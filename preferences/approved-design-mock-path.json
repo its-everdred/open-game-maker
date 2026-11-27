@@ -1,0 +1,15 @@
+{
+  "id": "approved-design-mock-path",
+  "date": "2026-11-27",
+  "quote": "now that we have a new UI claude design already, one of two options should have been presented to this agent to decide: 1. skip mock if existing components make this easier to review view prototype. 2. stay in mock phase but upload existing designs so mocks actually match what is built already.",
+  "source": "https://github.com/its-everdred/open-game-maker/issues/1485",
+  "scope": "all",
+  "topic": "approved-design-mock-path",
+  "value": "prototype-with-components-or-mock-with-design-references",
+  "owner_ticket": 1485,
+  "check": {
+    "kind": "review-only",
+    "reason": "Choosing a path and confirming screen coverage require reviewing the approved design; the ticket gate checks OGM glass references and artboard assignments."
+  },
+  "status": "active"
+}
