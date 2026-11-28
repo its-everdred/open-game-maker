@@ -86,7 +86,6 @@ for (const viewport of [
       ) as Record<string, unknown>;
       api = await startLocalApi(root, {
         repoProvisioner: localProvisioner(instance.checkout, instance.bare),
-        instanceDaemonRepo: 'instance/games',
         aiurClientFor: () => ({
           async message(ticket, text) {
             if (ticket !== '42') throw new Error('unexpected scope ticket');
