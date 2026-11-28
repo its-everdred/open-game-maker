@@ -19,12 +19,27 @@ describe('games-host environment', () => {
       port: 3400,
       root: resolve('./games'),
       workerScript: defaultWorkerScript,
+      releaseGate: false,
     });
+  });
+
+  it('turns the artifact release gate on only when asked', () => {
+    expect(loadGamesHostEnv({ ...validEnvironment, OGM_ARTIFACT_RELEASE_GATE: '1' }).releaseGate).toBe(true);
+    expect(loadGamesHostEnv({ ...validEnvironment, OGM_ARTIFACT_RELEASE_GATE: 'false' }).releaseGate).toBe(false);
   });
 
   it('resolves an explicit cache worker path', () => {
     expect(loadGamesHostEnv({ ...validEnvironment, OGM_GAMES_SW: './worker.js' }).workerScript).toBe(
       resolve('./worker.js'),
+    );
+  });
+
+  it('accepts only a loopback API origin for artifact authorization', () => {
+    expect(
+      loadGamesHostEnv({ ...validEnvironment, OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300' }).apiInternalUrl,
+    ).toBe('http://127.0.0.1:4300');
+    expect(() => loadGamesHostEnv({ ...validEnvironment, OGM_API_INTERNAL_URL: 'https://example.test' })).toThrow(
+      'OGM_API_INTERNAL_URL must be a loopback HTTP origin',
     );
   });
 

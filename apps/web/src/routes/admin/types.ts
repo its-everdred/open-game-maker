@@ -21,6 +21,7 @@ export type AdminMe = {
     capability: 'creator' | 'player';
   } | null;
   platformRole: 'maintainer' | 'admin' | 'none';
+  capability: 'creator' | 'player';
 };
 
 export type AdminMember = {
@@ -84,6 +85,7 @@ export type AdminGame = {
   ownerId: string;
   title: string;
   visibility: 'listed' | 'private';
+  releaseState?: 'released' | 'coming_soon';
   repoVisibility: 'public' | 'private';
   createdAt: string;
   delistedAt: string | null;
