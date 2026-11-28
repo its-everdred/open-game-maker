@@ -141,6 +141,7 @@ export default new Hono<ApiBindings>()
       game.id,
       result.map((round) => ({ ticket: round.ticket, id: round.id, postedAt: round.postedAt })),
       deps.log,
+      deps.reviewLogPath,
     );
     const previewChanges: { id: string; postedAt: string; sha: string }[] = [];
     if (historyTicket) {

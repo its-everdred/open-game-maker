@@ -46,6 +46,8 @@ BLOBS = {
     'd8811104c4b6dc4e111ad5887bd7f984': ('cat-minotaur.png', False, 'chierit Minotaur idle frame (CC-BY-4.0)', 288, 160),
     '2660a83461c102a6160593ebec2e4fa7': ('cat-fx-fire.jpg', False, 'Hivemind fire VFX store preview, torches crop (NoAI)', 300, 300),
     '7a4471c850fe621d6db33ced3900e688': ('cat-m-village.jpg', False, 'Leartes Medieval Russian Village store preview (NoAI)', 480, 270),
+    # Fonts step (core #1527)
+    '3073236bd1cded2f97f9cd40b82df8ca': ('font-bg-kingdom.jpg', False, 'Hivemind Medieval Kingdom castle render, PC Unity HDRP (store pack, NoAI)', 1280, 720),
 }
 # Fixes applied on top of the canvas. glass.css gained a global .pick (editor picks, 42x42) on 2026-11-27,
 # which squashes the square A/B choice tiles these three chats approved on 2026-11-26; restore height:auto and block display.
