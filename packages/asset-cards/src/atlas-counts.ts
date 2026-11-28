@@ -79,6 +79,15 @@ export function countAtlasMatches(db: DatabaseSync, file: string, match: string)
     const count = cached.terms[single];
     if (Number.isSafeInteger(count) && count! >= 0) return count!;
   }
+  const alternatives = /^\("([a-z0-9]+)" OR "([a-z0-9]+)"\)$/.exec(match);
+  if (alternatives && cached && cached.signature === version) {
+    const first = Object.hasOwn(cached.terms, alternatives[1]!) ? cached.terms[alternatives[1]!] : 0;
+    const second = Object.hasOwn(cached.terms, alternatives[2]!) ? cached.terms[alternatives[2]!] : 0;
+    if (Number.isSafeInteger(first) && Number.isSafeInteger(second) && first! >= 0 && second! >= 0) {
+      if (first === 0) return second!;
+      if (second === 0) return first!;
+    }
+  }
   const key = `${file}\0${version}\0${match}`;
   const prior = recent.get(key);
   if (prior !== undefined) return prior;

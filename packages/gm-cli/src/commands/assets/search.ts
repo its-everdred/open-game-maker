@@ -62,13 +62,15 @@ export const command: GmCommand = {
   example: 'assets search dungeon wall --kind model/kit',
   flags: {
     ...FILTER_FLAGS,
+    use: { ...FILTER_FLAGS.use!, help: 'allowed use, or all for ordinary catalogue searches' },
     'any-family': { type: 'boolean', default: false, help: "search outside this game's style family (needs --reason)" },
     reason: { type: 'string', help: "why the search leaves this game's family (logged)" },
   },
   async run(ctx, args, flags) {
     const assetsRoot = requireAssetsRoot(ctx);
     const index = await loadIndex(assetsRoot);
-    const q = toQuery('assets search', args, flags);
+    const allUses = flags.use === 'all';
+    const q = toQuery('assets search', args, allUses ? { ...flags, use: 'in-game' } : flags);
     if (!(await allowsAiGeneratedAssets(ctx))) q.excludeAiGenerated = true;
     // R55: inside a game repo, search stays in the lockfile's family (plus `any`) unless an exception is logged.
     const anyFamily = flags['any-family'] === true;
@@ -124,7 +126,7 @@ export const command: GmCommand = {
           {
             words: args.join(' '),
             kind: q.kind as CatalogKind | undefined,
-            use: q.use,
+            use: allUses ? undefined : q.use,
             ...(q.excludeAiGenerated ? { aiGenerated: false } : {}),
           },
           ctx.limit,
@@ -147,6 +149,11 @@ export const command: GmCommand = {
         return EXIT.ok;
       }
     }
+    if (allUses)
+      throw new UsageError(
+        '--use all requires an ordinary catalogue search outside a game',
+        'gm assets search <words> --use all',
+      );
     // Specialist card filters use the card vocabulary; translate catalogue aliases for those searches.
     const aliases: Record<string, { kind: string; subkind?: string }> = {
       animation: { kind: 'anim' },

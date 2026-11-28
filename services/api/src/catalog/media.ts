@@ -143,6 +143,15 @@ export function catalogMediaRoutes(
             ? recovered.previews[role as Exclude<CatalogMediaRole, 'source'>]
             : undefined;
       file = role === 'source' ? await safeSourceFile(assetsRoot, path) : await safeMediaFile(assetsRoot, path);
+      if (file && role !== 'source' && !recovered.rights.uses.includes('in-game') && recovered.sourcePath) {
+        const source = await safeSourceFile(assetsRoot, recovered.sourcePath);
+        if (!source) file = undefined;
+        else {
+          const [previewStat, sourceStat] = await Promise.all([stat(file.path), stat(source.path)]).catch(() => []);
+          if (!previewStat || !sourceStat || (previewStat.dev === sourceStat.dev && previewStat.ino === sourceStat.ino))
+            file = undefined;
+        }
+      }
     }
     if (!file) return c.json({ error: 'not_found' }, 404);
     return streamMedia(file, c.req.header('range'));

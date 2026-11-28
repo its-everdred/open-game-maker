@@ -4,10 +4,13 @@ import { basename, extname, isAbsolute, join, relative } from 'node:path';
 
 import { z } from 'zod';
 
+import { ATLAS_PACK } from './atlas.js';
 import type { CatalogKind } from './catalog-kind.js';
 import { catalogMediaRefs } from './catalog-media.js';
-import type { CatalogIndex, CatalogPackInput } from './catalog.js';
-import type { Rights } from './types.js';
+import { isUnclaimedFile, unclaimedDirectories } from './catalog-ownership.js';
+import { registerSearchText, type CatalogAsset, type CatalogIndex, type CatalogPackInput } from './catalog.js';
+import { packOf } from './families.js';
+import type { CardIndex, ResolvedCard, Rights } from './types.js';
 
 const usageSchema = z.object({
   uses: z.array(z.string()),
@@ -34,14 +37,43 @@ export async function indexUncardedPacks(
   root: string,
   inputs: readonly CatalogPackInput[],
   catalogue: CatalogIndex,
+  index: CardIndex,
 ): Promise<void> {
   const base = await realpath(root);
   const byId = new Map(catalogue.packs.map((pack) => [pack.id, pack]));
-  const cardedPacks = new Set(catalogue.assets.map((asset) => asset.pack.id));
+  const cardsByPack = new Map<string, ResolvedCard[]>();
+  const assetCounts = new Map<string, Partial<Record<CatalogKind, number>>>();
+  for (const asset of catalogue.assets) {
+    if (asset.cardType === 'collection' || !asset.kind) continue;
+    const counts = assetCounts.get(asset.pack.id) ?? {};
+    counts[asset.kind] = (counts[asset.kind] ?? 0) + 1;
+    assetCounts.set(asset.pack.id, counts);
+  }
+  const inputsByPack = new Map<string, number>();
+  const errorsByPack = new Set<string>();
+  for (const path of index.inputs ?? []) {
+    const id = /^packs\/([^/]+)\/cards\//.exec(path)?.[1];
+    if (id) inputsByPack.set(id, (inputsByPack.get(id) ?? 0) + 1);
+  }
+  for (const error of index.errors) {
+    const id = /^packs\/([^/]+)\/cards\//.exec(error.path)?.[1] ?? /^t1:([^/]+)\//.exec(error.path)?.[1];
+    if (id) errorsByPack.add(id);
+  }
+  for (const card of index.cards) {
+    if (card.card_type !== 'asset') continue;
+    const id = packOf(card.id);
+    if (id) {
+      const cards = cardsByPack.get(id) ?? [];
+      cards.push(card);
+      cardsByPack.set(id, cards);
+    }
+  }
   const pending = inputs.filter(
     (pack) =>
-      (pack.card === null || pack.asset_cards === 0) &&
-      !cardedPacks.has(pack.id) &&
+      pack.id !== ATLAS_PACK &&
+      !errorsByPack.has(pack.id) &&
+      (inputsByPack.get(pack.id) ?? 0) === (cardsByPack.get(pack.id)?.length ?? 0) &&
+      (!(pack.asset_cards && pack.asset_cards > 0) || (inputsByPack.get(pack.id) ?? 0) > 0) &&
       /^[a-z0-9][a-z0-9-]*$/.test(pack.id) &&
       !!pack.version &&
       /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(pack.version),
@@ -85,9 +117,10 @@ export async function indexUncardedPacks(
         )
           continue;
         const parsed = manifestSchema.safeParse(JSON.parse(await readFile(manifestFile, 'utf8')));
-        const declared = parsed.success ? parsed.data.versions[input.version]?.usage_rights : undefined;
+        if (!parsed.success || !parsed.data.versions[input.version]) continue;
+        const declared = parsed.data.versions[input.version]?.usage_rights;
         if (!pack.rights && !declared) continue;
-        if (parsed.success) {
+        {
           const version = parsed.data.versions[input.version];
           pack.aiGenerated ||=
             parsed.data.ai_generated === true ||
@@ -95,20 +128,47 @@ export async function indexUncardedPacks(
             version?.ai_generated === true ||
             version?.generation?.method === 'ai';
         }
-        const rights: Omit<Rights, 'uses'> & { uses: string[]; attribution: string | null } = pack.rights ?? {
-          uses: [...new Set(declared!.uses)],
-          audience: declared!.audience,
-          redistribution: declared!.redistribution,
-          attribution: declared!.attribution ?? null,
-        };
+        const rights: Omit<Rights, 'uses'> & { uses: string[]; attribution: string | null } = pack.rights
+          ? {
+              uses: declared ? pack.rights.uses.filter((use) => declared.uses.includes(use)) : pack.rights.uses,
+              audience: declared?.audience === 'private' ? 'private' : pack.rights.audience,
+              redistribution:
+                declared &&
+                ['none', 'in-build', 'free'].indexOf(declared.redistribution) <
+                  ['none', 'in-build', 'free'].indexOf(pack.rights.redistribution)
+                  ? declared.redistribution
+                  : pack.rights.redistribution,
+              attribution:
+                [pack.rights.attribution, declared?.attribution]
+                  .filter((value, at, values): value is string => !!value && values.indexOf(value) === at)
+                  .join('; ') || null,
+            }
+          : {
+              uses: [...new Set(declared!.uses)],
+              audience: declared!.audience,
+              redistribution: declared!.redistribution,
+              attribution: declared!.attribution ?? null,
+            };
         pack.rights = rights;
         const discovered: Partial<Record<CatalogKind, number>> = {};
         const entries = await readdir(extractedPath, { recursive: true, withFileTypes: true });
+        const files = entries
+          .filter((entry) => entry.isFile())
+          .map((entry) => relative(extractedPath, join(entry.parentPath, entry.name)));
+        const owned = await unclaimedDirectories(packRoot, input.version, cardsByPack.get(input.id) ?? [], files);
+        if (!owned) continue;
         for (const entry of entries) {
           if (!entry.isFile()) continue;
           const file = join(entry.parentPath, entry.name);
           const local = relative(extractedPath, file);
-          if (!local || isAbsolute(local) || local === '..' || local.startsWith('../')) continue;
+          if (
+            !local ||
+            isAbsolute(local) ||
+            local === '..' ||
+            local.startsWith('../') ||
+            !isUnclaimedFile(local, owned)
+          )
+            continue;
           const kind = fileKind(local, input);
           if (!kind) continue;
           const sourcePath = join('packs', input.id, input.version, 'extracted', local);
@@ -116,11 +176,23 @@ export async function indexUncardedPacks(
           const image = ['.png', '.webp', '.jpg', '.jpeg', '.gif'].includes(extname(local).toLowerCase());
           const previews = image && rights.uses.includes('in-game') ? { thumb: sourcePath } : {};
           const title =
-            basename(local, extname(local))
-              .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+            Array.from(basename(local, extname(local)))
+              .filter((character) => {
+                const code = character.codePointAt(0)!;
+                return !(
+                  code < 32 ||
+                  (code >= 127 && code <= 159) ||
+                  code === 0x061c ||
+                  code === 0x200e ||
+                  code === 0x200f ||
+                  (code >= 0x202a && code <= 0x202e) ||
+                  (code >= 0x2066 && code <= 0x2069)
+                );
+              })
+              .join('')
               .replaceAll(/[_-]+/g, ' ')
               .trim() || id;
-          catalogue.assets.push({
+          const asset: CatalogAsset = {
             id,
             title,
             kind,
@@ -128,18 +200,20 @@ export async function indexUncardedPacks(
             license: pack.license,
             rights,
             aiGenerated: pack.aiGenerated,
-            style: null,
+            style: catalogue.collectionStyles.get(`${input.id}\0${input.version}`) ?? null,
             tags: [],
             previews: catalogMediaRefs(id, previews, rights.uses.includes('in-game')),
             usedIn: [],
             clips: [],
-          });
+          };
+          registerSearchText(asset, local);
+          catalogue.assets.push(asset);
           catalogue.recovered.set(id, { rights, previews, sourcePath });
           discovered[kind] = (discovered[kind] ?? 0) + 1;
         }
         for (const [kind, count] of Object.entries(discovered)) {
           const key = kind as CatalogKind;
-          if (pack.counts[key] === undefined) pack.counts[key] = count;
+          pack.counts[key] = Math.max(pack.counts[key] ?? 0, (assetCounts.get(input.id)?.[key] ?? 0) + count);
         }
       } catch {
         /* Missing, unreadable, or unverified packs stay visible without exposing their files. */

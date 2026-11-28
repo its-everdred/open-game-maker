@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -174,6 +174,50 @@ it('denies original image bytes for a reference-only uncarded asset', async () =
       (await app.request(`/api/catalog/assets/${encodeURIComponent(asset.id)}/media/${role}`, { headers })).status,
     ).toBe(404);
   }
+});
+
+it('does not serve a hard-linked source as a reference-only card preview', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-reference-card-'));
+  roots.push(root);
+  cpSync(fixture, root, { recursive: true });
+  const pack = join(root, 'packs', 'kenney-mini-dungeon');
+  const collectionPath = join(pack, 'collection.card.json');
+  const cardPath = join(pack, 'cards', 'character-orc.card.json');
+  const collection = JSON.parse(readFileSync(collectionPath, 'utf8'));
+  const card = JSON.parse(readFileSync(cardPath, 'utf8'));
+  Object.assign(collection.rights, { uses: ['style-reference'], audience: 'private', redistribution: 'none' });
+  for (const basis of collection.rights.basis)
+    Object.assign(basis, { uses: ['style-reference'], audience: 'private', redistribution: 'none' });
+  writeFileSync(collectionPath, JSON.stringify(collection));
+  const source = join(pack, '2.0', 'extracted', card.source.files[0].path);
+  mkdirSync(dirname(source), { recursive: true });
+  writeFileSync(source, 'original source');
+  const linked = join(pack, 'linked-preview.png');
+  linkSync(source, linked);
+  writeFileSync(join(pack, 'safe-preview.png'), 'separate preview');
+  card.previews = {
+    thumb: 'packs/kenney-mini-dungeon/linked-preview.png',
+    sheet: 'packs/kenney-mini-dungeon/safe-preview.png',
+  };
+  writeFileSync(cardPath, JSON.stringify(card));
+  writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
+  const deps = makeDeps();
+  installUsers(deps, [
+    {
+      kind: 'user',
+      userId: 'u_media',
+      email: 'media@example.test',
+      displayName: 'Media',
+      familyId: null,
+      platformRole: 'none',
+      capability: 'creator',
+    },
+  ]);
+  const app = createApp(deps);
+  app.route(prefix, catalogRoutes({ assetsRoot: root }));
+  const url = `/api/catalog/assets/${encodeURIComponent(card.id)}/media`;
+  expect((await app.request(`${url}/thumb`, { headers: asUser('u_media') })).status).toBe(404);
+  expect((await app.request(`${url}/sheet`, { headers: asUser('u_media') })).status).toBe(200);
 });
 
 it('serves a private thumbnail for an atlas result without materializing files', async () => {

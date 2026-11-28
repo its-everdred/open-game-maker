@@ -26,6 +26,7 @@ export {
   writeIndex,
 } from './build.js';
 export { formatRow, info, kindsOf, passes, search, statusAllowed } from './search.js';
+export { decodeCatalogCursor } from './catalog-cursor.js';
 export { facets } from './facets.js';
 export { SHEET_MAX, labelOf, writeSheet } from './sheet.js';
 export {

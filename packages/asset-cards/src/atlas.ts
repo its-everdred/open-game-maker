@@ -207,7 +207,7 @@ export function readAtlasRgba(extractedRoot: string, rowId: number): Buffer {
   }
 }
 
-function quotedFts(words: string[]): string {
+function quotedFts(words: string[], normalized = false): string {
   return words
     .flatMap((word) =>
       word
@@ -215,7 +215,7 @@ function quotedFts(words: string[]): string {
         .split(/[^a-z0-9]+/)
         .filter(Boolean),
     )
-    .map((word) => `"${word.replaceAll('"', '""')}"`)
+    .map((word) => (normalized && word.length >= 3 ? `("${word}" OR "${word}s")` : `"${word}"`))
     .join(' AND ');
 }
 
@@ -315,7 +315,7 @@ export function searchAtlasPage(
   if (!collection) return { cards: [], total: 0 };
   const use = allUses && !query.use ? collection.resolved.rights.uses[0] : query.use;
   if ((allUses && !use) || !passes(index, collection, { ...query, use })) return { cards: [], total: 0 };
-  const match = quotedFts(query.words ?? []);
+  const match = quotedFts(query.words ?? [], true);
   if (query.words?.length && !match) return { cards: [], total: 0 };
   const db = openAtlas(assetsRoot);
   if (!db) return { cards: [], total: 0 };

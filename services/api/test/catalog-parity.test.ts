@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,11 @@ it('returns the same ids in the same order through the API and gm assets search'
       join(root, 'catalog.json'),
       JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon', title: 'Mini Dungeon', vendor: 'Kenney' }] }),
     );
+    const collectionPath = join(root, 'packs/kenney-mini-dungeon/collection.card.json');
+    const collection = JSON.parse(readFileSync(collectionPath, 'utf8'));
+    collection.title = 'Needle collection';
+    collection.collection_info.counts = {};
+    writeFileSync(collectionPath, JSON.stringify(collection));
     const deps = makeDeps();
     installUsers(deps, [
       {
@@ -48,7 +53,39 @@ it('returns the same ids in the same order through the API and gm assets search'
     expect({ code, errors }).toEqual({ code: 0, errors: [] });
     expect(output.map((line) => (JSON.parse(line) as { id: string }).id)).toEqual(body.assets.map((asset) => asset.id));
     expect(body.assets.length).toBeGreaterThan(0);
+    const collectionResponse = await app.request('/api/catalog/assets?q=needle', { headers: asUser('u_parity') });
+    const collectionBody = (await collectionResponse.json()) as { assets: { id: string; cardType?: string }[] };
+    const collectionOutput: string[] = [];
+    const collectionCode = await run(['assets', 'search', 'needle', '--json'], {
+      cwd: root,
+      env: { OGM_ASSETS_ROOT: root },
+      out: (line) => collectionOutput.push(line),
+      err: (line) => errors.push(line),
+    });
+    expect(collectionCode).toBe(0);
+    expect(collectionOutput.map((line) => (JSON.parse(line) as { id: string }).id)).toEqual(
+      collectionBody.assets.map((asset) => asset.id),
+    );
+    expect(collectionBody.assets.some((asset) => asset.id === collection.id && asset.cardType === 'collection')).toBe(
+      true,
+    );
+    const allResponse = await app.request('/api/catalog/assets?q=example%20dungeon&use=all', {
+      headers: asUser('u_parity'),
+    });
+    const allBody = (await allResponse.json()) as { assets: { id: string }[] };
+    const allOutput: string[] = [];
+    const allCode = await run(['assets', 'search', 'example', 'dungeon', '--use', 'all', '--json'], {
+      cwd: root,
+      env: { OGM_ASSETS_ROOT: root },
+      out: (line) => allOutput.push(line),
+      err: (line) => errors.push(line),
+    });
+    expect(allCode).toBe(0);
+    expect(allOutput.map((line) => (JSON.parse(line) as { id: string }).id)).toEqual(
+      allBody.assets.map((asset) => asset.id),
+    );
+    expect(allBody.assets.some((asset) => asset.id.includes('example-dungeon-01'))).toBe(true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-}, 60_000);
+}, 180_000);

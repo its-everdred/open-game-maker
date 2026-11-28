@@ -8,6 +8,10 @@ to include reference-only material. `GET /api/catalog/assets/<encoded-id>` and `
 details, while `GET /api/catalog/packs` lists packs and their counts. Media URLs in an asset response require a signed-in
 session; audio and model sources support byte ranges. The catalogue reads the local index and pack metadata, and does not
 copy their files.
+Search results can include collection cards, marked `cardType: "collection"`, with their covered kinds in `kinds` and
+`kind: null` when none are classified;
+facet counts count individual assets.
+Use the returned `nextCursor` as an opaque value for the next page of the same search.
 
 ## Layout
 

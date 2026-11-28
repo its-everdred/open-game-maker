@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { catalogKind } from './catalog-kind.js';
 import { catalogMediaRefs, type CatalogMediaRole } from './catalog-media.js';
 import { addCatalogCounts, registerRecoveredSearch, type CatalogAsset, type CatalogIndex } from './catalog.js';
+import { STYLE_FAMILY_IDS } from './families.js';
 import { intersectRights } from './resolve.js';
 import type { CardIndex, Rights } from './types.js';
 
@@ -26,6 +27,7 @@ const preview = z
   })
   .optional();
 const status = z.enum(['draft', 'measured', 'tagged', 'reviewed', 'quarantined', 'rejected']);
+const describe = z.object({ style_family: z.enum([...STYLE_FAMILY_IDS, 'photoreal', 'any']).optional() }).optional();
 const cardSchema = z.object({
   id: z.string(),
   title: z.string().min(1),
@@ -34,6 +36,7 @@ const cardSchema = z.object({
   kind: z.string(),
   subkind: z.string().optional(),
   collection: z.string(),
+  describe,
   rights: z.unknown().optional(),
   license: z.string().optional(),
   previews: preview,
@@ -51,6 +54,7 @@ const collectionSchema = z.object({
   id: z.string(),
   card_type: z.literal('collection'),
   status,
+  describe,
   rights: z.unknown(),
   license: z.string().optional(),
   generation: z.object({ method: z.literal('ai') }).optional(),
@@ -107,6 +111,9 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
             const declared = validateCardRights(parsed.data.rights);
             if (!declared.ok) continue;
             pack.rights = { ...effective, attribution: declared.rights.attribution ?? null };
+            const version = /@([^@/]+)$/.exec(parsed.data.id)?.[1];
+            if (version && parsed.data.describe?.style_family)
+              catalogue.collectionStyles.set(`${pack.id}\0${version}`, parsed.data.describe.style_family);
             pack.license = parsed.data.license ?? pack.license;
             pack.aiGenerated = parsed.data.generation?.method === 'ai';
             addCatalogCounts(pack, parsed.data.collection_info?.counts ?? {});
@@ -160,7 +167,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         license: card.license ?? parent.data.license ?? 'NOASSERTION',
         rights,
         aiGenerated: (card.generation ?? parent.data.generation)?.method === 'ai',
-        style: null,
+        style: card.describe?.style_family ?? parent.data.describe?.style_family ?? null,
         tags: [],
         previews: catalogMediaRefs(card.id, previews, !!sourcePath && rights.uses.includes('in-game')),
         usedIn: [],

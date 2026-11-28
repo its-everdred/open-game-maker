@@ -16,12 +16,15 @@ it('recovers compatible fields from an older card only after validating its pare
     const card = JSON.parse(readFileSync(cardPath, 'utf8'));
     parent.legacy_metadata = true;
     card.legacy_metadata = true;
+    parent.describe.style_family = 'pixel-art';
+    card.describe.style_family = 'flat-cartoon';
     writeFileSync(collectionPath, JSON.stringify(parent));
     writeFileSync(cardPath, JSON.stringify(card));
     writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
     const index = await loadCatalog(root);
     const recovered = index.assets.find((asset) => asset.id === card.id);
     expect(recovered?.rights.uses).toContain('in-game');
+    expect(recovered?.style).toBe('flat-cartoon');
     expect(recovered?.previews.source).toContain('/media/source');
     expect(index.recovered.has(card.id)).toBe(true);
 

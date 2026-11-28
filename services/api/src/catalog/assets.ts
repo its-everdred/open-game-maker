@@ -1,6 +1,7 @@
 import {
   CATALOG_KINDS,
   cardById,
+  decodeCatalogCursor,
   searchCatalogPage,
   toCatalogAsset,
   type CatalogIndex,
@@ -36,8 +37,7 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
       if (ai !== undefined && ai !== 'true' && ai !== 'false') return c.json({ error: 'invalid_ai_generated' }, 400);
       if (ai !== undefined) query.aiGenerated = ai === 'true';
       const cursor = c.req.query('cursor');
-      if (cursor && !cursor.startsWith('t1:') && !cursor.startsWith('t2:') && !cursor.startsWith('t3:'))
-        return c.json({ error: 'invalid_cursor' }, 400);
+      if (cursor && !decodeCatalogCursor(cursor)) return c.json({ error: 'invalid_cursor' }, 400);
       return c.json(searchCatalogPage(source, query, limit, cursor));
     })
     .get('/assets/:id', async (c) => {

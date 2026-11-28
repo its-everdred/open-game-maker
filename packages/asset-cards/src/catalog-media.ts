@@ -10,7 +10,7 @@ const PREVIEW_ROLES = ['thumb', 'sheet', 'waveform', 'clip', 'specimen', 'dioram
 export function catalogMedia(card: ResolvedCard, prefix = '/api/catalog'): CatalogMedia {
   return catalogMediaRefs(
     card.id,
-    card.previews ?? {},
+    card.resolved.rights.uses.length ? (card.previews ?? {}) : {},
     card.resolved.rights.uses.includes('in-game') && !!card.source?.files.some((file) => file.role === 'primary'),
     prefix,
   );

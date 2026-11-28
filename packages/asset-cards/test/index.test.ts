@@ -279,6 +279,19 @@ describe('loadIndex', () => {
     expect(rebuilt.vocab).not.toBe('old-cache');
   });
 
+  it('rebuilds a cache that predates recorded input paths', async () => {
+    const root = libraryCopy();
+    const current = await loadIndex(root);
+    const legacy = { ...current, vocab: 'legacy-cache' };
+    delete legacy.inputs;
+    await writeIndex(root, legacy);
+    const future = new Date(Date.now() + 60_000);
+    utimesSync(join(root, INDEX_PATH), future, future);
+    const loaded = await loadIndex(root);
+    expect(loaded.vocab).not.toBe('legacy-cache');
+    expect(loaded.inputs).toContain('packs/kenney-mini-dungeon/cards/character-orc.card.json');
+  });
+
   it('rebuilds when a previously indexed card is deleted', async () => {
     const root = libraryCopy();
     const first = await loadIndex(root);

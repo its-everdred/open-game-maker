@@ -39,6 +39,13 @@ export async function loadCatalog(root: string, existingIndex?: CardIndex): Prom
       // Libraries without the optional atlas need no vocabulary counts.
     }
   }
+  const result = await readProjection(root, existingIndex);
+  if (existingIndex) result.assets.sort((a, b) => a.id.localeCompare(b.id));
+  else prepareCatalog(result);
+  return result;
+}
+
+async function readProjection(root: string, existingIndex?: CardIndex): Promise<CatalogIndex> {
   const [index, raw] = await Promise.all([
     existingIndex ?? loadIndex(root),
     readFile(join(root, 'catalog.json'), 'utf8'),
@@ -57,9 +64,7 @@ export async function loadCatalog(root: string, existingIndex?: CardIndex): Prom
     },
   };
   await recoverCatalogCards(root, index, result);
-  await indexUncardedPacks(root, parsed.packs, result);
+  await indexUncardedPacks(root, parsed.packs, result, index);
   await loadCatalogLinks(root, parsed.packs, result);
-  if (existingIndex) result.assets.sort((a, b) => a.id.localeCompare(b.id));
-  else prepareCatalog(result);
   return result;
 }

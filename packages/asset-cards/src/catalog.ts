@@ -1,9 +1,11 @@
 import { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js';
 import { ATLAS_COLLECTION_ID, ATLAS_PACK, ATLAS_VERSION, isAtlasSpriteId, searchAtlasPage } from './atlas.js';
 import { catalogMedia, type CatalogMedia } from './catalog-media.js';
+import { decodeCatalogCursor, encodeCatalogCursor } from './catalog-cursor.js';
+import { catalogRank, compareCatalogRank, type CatalogRank } from './catalog-ranking.js';
 import type { RecoveredMedia } from './catalog-recover.js';
 import { packOf } from './families.js';
-import { statusAllowed } from './search.js';
+import { kindsOf, prepareSearchRank, statusAllowed, type PreparedSearchRank } from './search.js';
 import type { CardIndex, ResolvedCard, Rights } from './types.js';
 
 export type CatalogPackInput = {
@@ -30,7 +32,9 @@ export type CatalogPack = {
 export type CatalogAsset = {
   id: string;
   title: string;
-  kind: CatalogKind;
+  kind: CatalogKind | null;
+  cardType?: 'collection';
+  kinds?: CatalogKind[];
   pack: Pick<CatalogPack, 'id' | 'vendor' | 'title' | 'storeUrl'>;
   license: string;
   rights: Omit<Rights, 'uses'> & { uses: string[]; attribution: string | null };
@@ -46,6 +50,7 @@ export type CatalogIndex = {
   packs: CatalogPack[];
   catalogPackCount: number;
   recovered: Map<string, RecoveredMedia>;
+  collectionStyles: Map<string, string>;
   uncardedRoots: string[];
   atlas?: { root: string; cards: CardIndex };
 };
@@ -96,6 +101,10 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
   }
   const assets: CatalogAsset[] = [];
   const recovered = new Map<string, RecoveredMedia>();
+  const collectionStyles = new Map<string, string>();
+  const animatedRigs = new Set(
+    index.cards.flatMap((card) => (card.card_type === 'asset' && card.anim ? [card.anim.target_rig_id] : [])),
+  );
   for (const card of index.cards) {
     const packId = packOf(card.id);
     const pack = packId && packs.get(packId);
@@ -105,7 +114,41 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       pack.license = card.resolved.license;
       pack.rights = { ...card.resolved.rights, attribution: card.rights?.attribution ?? null };
       pack.aiGenerated = card.generation?.method === 'ai';
+      const version = /@([^@/]+)$/.exec(card.id)?.[1];
+      if (version && card.resolved.style_family)
+        collectionStyles.set(`${pack.id}\0${version}`, card.resolved.style_family);
       addCatalogCounts(pack, card.collection_info?.counts ?? {});
+      const kinds = [
+        ...new Set(
+          Object.keys(card.collection_info?.counts ?? {})
+            .map((key) => catalogKind(key))
+            .filter((kind): kind is CatalogKind => !!kind),
+        ),
+      ];
+      {
+        const entry = toCatalogAsset(
+          card,
+          kinds[0] ?? null,
+          { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl },
+          card,
+        );
+        entry.cardType = 'collection';
+        entry.kinds = kinds;
+        delete entry.previews.source;
+        collectionKinds.set(entry, new Set(kinds));
+        collectionAllowedKinds.set(
+          entry,
+          new Set(
+            Object.keys(card.collection_info?.counts ?? {})
+              .filter((key) => statusAllowed(key.split('/')[0], card.status))
+              .map((key) => catalogKind(key))
+              .filter((kind): kind is CatalogKind => !!kind),
+          ),
+        );
+        rankDocuments.set(entry, prepareSearchRank(card, animatedRigs));
+        assets.push(entry);
+        recovered.set(card.id, { rights: card.resolved.rights, previews: card.previews ?? {} });
+      }
       continue;
     }
     const kind = catalogKind(card.kind ?? '', card.subkind);
@@ -119,7 +162,9 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
     )
       continue;
     const packInfo = { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl };
-    assets.push(toCatalogAsset(card, kind, packInfo, collection));
+    const asset = toCatalogAsset(card, kind, packInfo, collection);
+    rankDocuments.set(asset, prepareSearchRank(card, animatedRigs));
+    assets.push(asset);
     const version = /@([^@/]+)$/.exec(card.id)?.[1];
     const primary = card.source?.files.find((file) => file.role === 'primary');
     const sourcePath =
@@ -137,6 +182,7 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
     packs: [...packs.values()].sort((a, b) => a.id.localeCompare(b.id)),
     assets,
     recovered,
+    collectionStyles,
     catalogPackCount: inputs.length,
     uncardedRoots: [],
   };
@@ -158,7 +204,7 @@ export function addCatalogCounts(pack: CatalogPack, counts: Record<string, numbe
 
 export function toCatalogAsset(
   card: ResolvedCard,
-  kind: CatalogKind,
+  kind: CatalogKind | null,
   pack: CatalogAsset['pack'],
   collection: ResolvedCard | undefined,
 ): CatalogAsset {
@@ -208,7 +254,13 @@ export function toCatalogAsset(
       ...(card.anim?.clips ?? []).flatMap((clip) => [clip.name, clip.canonical]),
     ].join(' '),
   );
-  searchableStatus.set(asset, statusAllowed(card.kind, card.status));
+  const kinds = kindsOf(card);
+  searchableStatus.set(
+    asset,
+    card.card_type === 'collection'
+      ? (kinds.length ? kinds : [undefined]).some((kind) => statusAllowed(kind, card.status))
+      : statusAllowed(card.kind, card.status),
+  );
   return asset;
 }
 
@@ -223,8 +275,14 @@ export type CatalogQuery = {
 };
 
 const searchableText = new WeakMap<CatalogAsset, string>();
+const rankDocuments = new WeakMap<CatalogAsset, PreparedSearchRank>();
+const collectionKinds = new WeakMap<CatalogAsset, Set<CatalogKind>>();
+const collectionAllowedKinds = new WeakMap<CatalogAsset, Set<CatalogKind>>();
 const extraSearchText = new WeakMap<CatalogAsset, string>();
 const searchableStatus = new WeakMap<CatalogAsset, boolean>();
+export function registerSearchText(asset: CatalogAsset, text: string): void {
+  extraSearchText.set(asset, text);
+}
 export function registerRecoveredSearch(
   asset: CatalogAsset,
   kind: string,
@@ -244,6 +302,16 @@ function searchTokens(text: string): string[] {
     .filter(Boolean)
     .map((word) => (word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word));
 }
+
+function kindMatches(wanted: CatalogKind, actual: CatalogKind | null): boolean {
+  return wanted === actual || (wanted === 'sprite' && (actual === 'tile' || actual === 'sheet'));
+}
+
+function hasKind(kinds: ReadonlySet<CatalogKind> | undefined, wanted: CatalogKind): boolean {
+  if (!kinds) return false;
+  for (const kind of kinds) if (kindMatches(wanted, kind)) return true;
+  return false;
+}
 function textOf(asset: CatalogAsset): string {
   let text = searchableText.get(asset);
   if (text === undefined) {
@@ -262,6 +330,7 @@ function textOf(asset: CatalogAsset): string {
     ].join(' ');
     text = ` ${searchTokens(text).join(' ')} `;
     searchableText.set(asset, text);
+    extraSearchText.delete(asset);
   }
   return text;
 }
@@ -269,25 +338,21 @@ function textOf(asset: CatalogAsset): string {
 /** Prepare stable ordering and searchable text once when rebuilding the projection. */
 export function prepareCatalog(index: CatalogIndex): void {
   index.assets.sort((a, b) => a.id.localeCompare(b.id));
-  const gramsOf = (asset: CatalogAsset) => {
-    const text = textOf(asset);
-    const grams = new Set<string>();
-    for (let at = 0; at + 3 <= text.length; at++) grams.add(text.slice(at, at + 3));
-    return grams;
-  };
+  const tokensOf = (asset: CatalogAsset) => new Set(textOf(asset).trim().split(' ').filter(Boolean));
   const counts = new Map<string, number>();
-  for (const asset of index.assets) for (const gram of gramsOf(asset)) counts.set(gram, (counts.get(gram) ?? 0) + 1);
+  for (const asset of index.assets)
+    for (const token of tokensOf(asset)) counts.set(token, (counts.get(token) ?? 0) + 1);
   const postings = new Map<string, Uint32Array>();
   const offsets = new Map<string, number>();
-  for (const [gram, count] of counts) {
-    postings.set(gram, new Uint32Array(count));
-    offsets.set(gram, 0);
+  for (const [token, count] of counts) {
+    postings.set(token, new Uint32Array(count));
+    offsets.set(token, 0);
   }
   for (let position = 0; position < index.assets.length; position++) {
-    for (const gram of gramsOf(index.assets[position]!)) {
-      const offset = offsets.get(gram)!;
-      postings.get(gram)![offset] = position;
-      offsets.set(gram, offset + 1);
+    for (const token of tokensOf(index.assets[position]!)) {
+      const offset = offsets.get(token)!;
+      postings.get(token)![offset] = position;
+      offsets.set(token, offset + 1);
     }
   }
   postingsByIndex.set(index, postings);
@@ -296,31 +361,49 @@ export function prepareCatalog(index: CatalogIndex): void {
 /** Identical deterministic ordering for every caller of the catalogue. */
 export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePostings = true): CatalogAsset[] {
   const words = searchTokens(query.words ?? '');
+  if (query.words?.trim() && !words.length) return [];
   if (usePostings && !postingsByIndex.has(index)) prepareCatalog(index);
   const postings = usePostings ? postingsByIndex.get(index) : undefined;
-  let candidates: Uint32Array | undefined;
-  for (const word of postings ? words : []) {
-    for (let at = 0; at + 3 <= word.length; at++) {
-      const list = postings!.get(word.slice(at, at + 3));
-      if (!list) return [];
-      if (!candidates || list.length < candidates.length) candidates = list;
-    }
+  const lists: Uint32Array[] = [];
+  for (const word of postings ? new Set(words) : []) {
+    const list = postings!.get(word);
+    if (!list) return [];
+    lists.push(list);
   }
-  const matches = (asset: CatalogAsset) => {
+  lists.sort((a, b) => a.length - b.length);
+  const candidates = lists[0];
+  const matches = (asset: CatalogAsset, tokensVerified = false) => {
     if (searchableStatus.get(asset) === false) return false;
-    if (query.kind && asset.kind !== query.kind) return false;
+    if (query.kind && !kindMatches(query.kind, asset.kind) && !hasKind(collectionKinds.get(asset), query.kind))
+      return false;
+    if (query.kind && asset.cardType === 'collection') {
+      if (!hasKind(collectionAllowedKinds.get(asset), query.kind)) return false;
+    }
     if (query.pack && asset.pack.id !== query.pack) return false;
     if (query.style && asset.style !== query.style) return false;
     if (query.license && asset.license !== query.license) return false;
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
     if (query.aiGenerated !== undefined && asset.aiGenerated !== query.aiGenerated) return false;
-    return words.length === 0 || words.every((word) => textOf(asset).includes(` ${word} `));
+    return tokensVerified || words.length === 0 || words.every((word) => textOf(asset).includes(` ${word} `));
   };
-  if (!candidates) return index.assets.filter(matches);
+  if (!candidates) return index.assets.filter((asset) => matches(asset));
   const result: CatalogAsset[] = [];
+  const positions = new Uint32Array(lists.length);
   for (const position of candidates) {
+    let found = true;
+    for (let at = 1; at < lists.length; at++) {
+      const list = lists[at]!;
+      let offset = positions[at]!;
+      while (offset < list.length && list[offset]! < position) offset++;
+      positions[at] = offset;
+      if (offset === list.length || list[offset] !== position) {
+        found = false;
+        break;
+      }
+    }
+    if (!found) continue;
     const asset = index.assets[position]!;
-    if (matches(asset)) result.push(asset);
+    if (matches(asset, true)) result.push(asset);
   }
   return result;
 }
@@ -349,6 +432,15 @@ export function searchCatalogPage(
   includeFacets = true,
 ) {
   const ordinary = searchCatalog(index, query, includeFacets);
+  const words = (query.words ?? '').split(/\s+/).filter(Boolean);
+  const normalized = searchTokens(query.words ?? '');
+  const ranks = new Map<CatalogAsset, CatalogRank>();
+  for (const asset of ordinary) {
+    ranks.set(asset, catalogRank(asset, rankDocuments.get(asset), words, normalized, searchTokens));
+  }
+  ordinary.sort((a, b) => compareCatalogRank(ranks.get(a)!, ranks.get(b)!) || compareIds(a.id, b.id));
+  const position = cursor ? decodeCatalogCursor(cursor) : { ordinary: 0, atlas: -1, next: 'ordinary' as const };
+  if (!position) throw new RangeError('invalid catalogue cursor');
   const facets: Record<string, Record<string, number>> = {
     kind: Object.fromEntries(CATALOG_KINDS.map((value) => [value, 0])),
     pack: Object.create(null) as Record<string, number>,
@@ -358,11 +450,12 @@ export function searchCatalogPage(
     aiGenerated: Object.create(null) as Record<string, number>,
   };
   const count = (asset: CatalogAsset, amount: number) => {
+    if (asset.cardType === 'collection') return;
     const add = (name: string, value: string) => {
       const bucket = facets[name]!;
       bucket[value] = (bucket[value] ?? 0) + amount;
     };
-    add('kind', asset.kind);
+    if (asset.kind) add('kind', asset.kind);
     add('pack', asset.pack.id);
     if (asset.style) add('style', asset.style);
     add('license', asset.license);
@@ -375,6 +468,7 @@ export function searchCatalogPage(
   let atlas: CatalogAsset[] = [];
   if (
     index.atlas &&
+    (!query.words?.trim() || normalized.length > 0) &&
     pack &&
     collection &&
     (!query.kind || query.kind === 'sprite') &&
@@ -387,19 +481,16 @@ export function searchCatalogPage(
       (!query.license || exemplar.license === query.license) &&
       query.aiGenerated !== false
     ) {
-      const cursorRow = cursor ? atlasRow(cursor) : undefined;
-      const after = cursorRow ?? -1;
-      const beforeAtlas = !cursor || cursorRow !== undefined || cursor.localeCompare(ATLAS_PREFIX) < 0;
       const result = searchAtlasPage(
         index.atlas.root,
         index.atlas.cards,
         {
-          words: (query.words ?? '').split(/\s+/).filter(Boolean),
+          words: searchTokens(query.words ?? ''),
           kind: 'sprite',
           use: query.use as import('@ogm/contracts').Use | undefined,
         },
-        after,
-        beforeAtlas ? limit + 1 : 0,
+        position.atlas,
+        limit + 1,
         !query.use,
         includeFacets,
       );
@@ -407,8 +498,21 @@ export function searchCatalogPage(
       atlas = result.cards.map((card) => toCatalogAsset(card, 'sprite', packInfo, collection));
     }
   }
-  const candidates = [...ordinary.filter((asset) => !cursor || compareIds(asset.id, cursor) > 0), ...atlas];
-  candidates.sort((a, b) => compareIds(a.id, b.id));
-  const assets = candidates.slice(0, limit);
-  return { assets, facets, nextCursor: candidates.length > limit ? (assets.at(-1)?.id ?? null) : null };
+  const assets: CatalogAsset[] = [];
+  let atlasPosition = 0;
+  while (assets.length < limit && (position.ordinary < ordinary.length || atlasPosition < atlas.length)) {
+    const useOrdinary =
+      position.ordinary < ordinary.length && (position.next === 'ordinary' || atlasPosition >= atlas.length);
+    if (useOrdinary) {
+      assets.push(ordinary[position.ordinary++]!);
+      position.next = 'atlas';
+    } else {
+      const asset = atlas[atlasPosition++]!;
+      assets.push(asset);
+      position.atlas = atlasRow(asset.id)!;
+      position.next = 'ordinary';
+    }
+  }
+  const hasMore = position.ordinary < ordinary.length || atlasPosition < atlas.length;
+  return { assets, facets, nextCursor: hasMore ? encodeCatalogCursor(position) : null };
 }

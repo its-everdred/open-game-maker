@@ -643,9 +643,12 @@ gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>]
 
 Catalogue searches accept `--kind sprite`, `sheet`, `model`, `animation`, `map`, `tile`, `effect`, `music`, `sfx`,
 `voice`, or `ui-kit`. Ordinary searches outside a game use the same result order as the signed-in catalogue API; the
-default use remains `in-game`. A file-only entry comes from a pack without an asset card and exposes its declared
-rights and preview in JSON. File-only entries need an asset card before `gm assets info`, `why`, or `use` can resolve
+default use remains `in-game`. A file-only entry represents an unclaimed pack file without an asset card and exposes its
+verified rights and preview in JSON. File-only entries need an asset card before `gm assets info`, `why`, or `use` can resolve
 them. Game-lock and specialist card filters retain their existing restrictions.
+Matching collection cards remain searchable; the catalogue API marks them with `cardType: "collection"`.
+`--kind sprite` includes sprite, tile, and sheet cards; `tile` and `sheet` select those kinds specifically.
+Outside a game, `--use all` includes reference-only material; specialist filters keep their usual rights rules.
 
 `--set` restricts results to one exact curated compatibility set, such as `smallscaleint`. Inside a game repository,
 the lockfile's family and compatible sets still apply unless the existing `--any-family --reason` escape is used.
