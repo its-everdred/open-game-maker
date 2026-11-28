@@ -4,6 +4,7 @@
 # Executor when a run fails. New Game runs for template, games API or commit-service changes and on the daily timer.
 # Deploys that touch a player's boot path (the shell, the bridge, the SDK, the games host, publishing) also play every
 # published game in the production shell (ops/bin/ogm-qa-game-play, #1272); a game publish plays that game.
+# Deploys that touch the ticket chat run its round trip as the QA creator (`gm qa ticket-chat`, #1417).
 # Every run also checks that paid APIs stay refused to games while the admin setting is off (ops/bin/ogm-qa-paid-apis).
 # The host's auto-update calls it right after a successful deploy with the commits it
 # deployed from and to.
@@ -174,6 +175,10 @@ review='^apps/web/src/(.*[Rr]eview|features/(worker-builds|commands-inbox)/|app/
 review+='|^services/api/src/(review-rounds|commands|previews|qa|worker-progress|blobs|blob-proxy)/'
 runs=()
 grep -qE "$review" <<< "$changed" && runs+=(review)
+# The ticket chat (#1417): its dialog and composer, the conversation and Command routes, the aiur client.
+ticket_chat='^apps/web/src/features/(worker-builds/|build-chat/(AiurComposer|attachments))'
+ticket_chat+='|^services/api/src/(worker-progress|qa|build-chat|commands)/|^packages/aiur-client/'
+grep -qE "$ticket_chat" <<< "$changed" && runs+=(ticket-chat)
 mapfile -t voice_paths < "$(dirname -- "${BASH_SOURCE[0]}")/../voice-paths"
 git -C "$repo" diff --quiet "$have" "$want" -- "${voice_paths[@]}" 2> /dev/null || runs+=(voice)
 new_game='^(templates/game-[^/]+/|packages/game-repo-template/|services/api/src/games/|services/commit/)'
@@ -202,6 +207,7 @@ for kind in "${runs[@]}"; do
   [[ $kind == game-play ]] && name=qa-game-play
   [[ $kind == paid-apis ]] && name=qa-paid-apis
   [[ $kind == executor-notify ]] && name=qa-executor-notify
+  [[ $kind == ticket-chat ]] && name=qa-ticket-chat
   stills=qa-e2e
   [[ $kind == voice ]] && stills=voice-e2e
   [[ $kind == new-game ]] && stills=new-game-e2e
@@ -210,6 +216,7 @@ for kind in "${runs[@]}"; do
   [[ $kind == game-boot ]] && logs=$qa_root/game-boot
   [[ $kind == game-play ]] && logs=$qa_root/game-play
   [[ $kind == paid-apis ]] && logs=$qa_root/paid-apis
+  [[ $kind == ticket-chat ]] && logs=$qa_root/ticket-chat
   mkdir -p "$logs"
   log=$logs/$sha.log
   : > "$log"
@@ -230,6 +237,8 @@ for kind in "${runs[@]}"; do
       timeout --kill-after=30 "$limit" "${play[@]}" >> "$log" 2>&1
     elif [[ $kind == game-boot ]]; then
       timeout --kill-after=30 "$limit" ${OGM_QA_GAME_BOOT:-$repo/ops/bin/ogm-qa-game-boot} >> "$log" 2>&1
+    elif [[ $kind == ticket-chat ]]; then
+      (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa ticket-chat) >> "$log" 2>&1
     elif [[ $kind == games-cache ]]; then
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa games-cache --game blobs --json) >> "$log" 2>&1
     else

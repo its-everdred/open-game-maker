@@ -9,11 +9,15 @@ import { requirePrincipal } from '../app/principal.js';
 import type { ChatJob } from '../app/registry.js';
 import type { ApiBindings } from '../app/types.js';
 import { authorizedGameById } from '../games/authorize.js';
+import { isReviewAdmin } from '../games/review-admin.js';
 
-export async function authorizedChatJob(c: Context<ApiBindings>): Promise<ChatJob> {
-  requirePrincipal(c, ['user']);
+// Review administrators may read any game's chat; writing to it still needs edit rights on the game.
+export async function authorizedChatJob(c: Context<ApiBindings>, read = false): Promise<ChatJob> {
+  const principal = requirePrincipal(c, ['user']);
   const job = await c.get('deps').registry.chatJobs?.get(c.req.param('jobId') ?? '');
   if (!job) throw new HttpError(404, 'job_not_found');
+  if (read && isReviewAdmin(c.get('deps'), principal)) return job;
+  if (principal.capability !== 'creator') throw new HttpError(403, 'forbidden');
   authorizeChatJobAccess(c, job);
   return job;
 }

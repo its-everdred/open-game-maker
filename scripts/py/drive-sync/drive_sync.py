@@ -786,18 +786,26 @@ class Syncer:
                 dest = qdir / "files" / rel
                 self._download_verified(fid, rec, dest)
                 entry.update(downloaded=True, **inspect_file(dest, rec["name"], self.cfg))
-                a = entry.get("archive")
-                if a:
-                    problems += [f"{rel}: {p}" for p in a["problems"]]
-                    licenses += [f"{rel}!/{m}" for m in a.get("license_files", [])]
-                    if a.get("executables"):
-                        warnings.append(f"{rel}: contains executables (never run): {a['executables'][:5]}")
-                    if a.get("nested_archives"):
-                        warnings.append(f"{rel}: nested archives need a second pass: {a['nested_archives'][:5]}")
+                a, note = entry.get("archive"), ""
                 if entry["executable"]:
                     warnings.append(f"{rel}: executable file (never run)")
             else:
-                entry.update(downloaded=False, previous_quarantine=rec.get("quarantine"))
+                prev = rec.get("quarantine")
+                entry.update(downloaded=False, previous_quarantine=prev)
+                # An unchanged file keeps the findings of the revision that downloaded it, so a
+                # corrupt archive can't pass a later revision's integrity check by not being refetched.
+                a, note = self._previous_archive(prev, fid), f" (unchanged since {prev})"
+                if a is False:
+                    a = None
+                    if entry["kind"] == "archive":
+                        warnings.append(f"{rel}: unchanged, but no earlier check found in {prev}")
+            if a:
+                problems += [f"{rel}: {p}{note}" for p in a["problems"]]
+                licenses += [f"{rel}!/{m}" for m in a.get("license_files", [])]
+                if a.get("executables"):
+                    warnings.append(f"{rel}: contains executables (never run): {a['executables'][:5]}")
+                if a.get("nested_archives"):
+                    warnings.append(f"{rel}: nested archives need a second pass: {a['nested_archives'][:5]}")
             if is_license_name(rec["name"]):
                 licenses.append(str(rel))
             entries.append(entry)
@@ -826,6 +834,16 @@ class Syncer:
         out = qdir / "manifest.json"
         out.write_text(json.dumps(manifest, indent=1) + "\n")
         return manifest
+
+    def _previous_archive(self, qname, fid):
+        """The archive report for `fid` from the revision that downloaded it; False if not found
+        (that quarantine may already be cleaned up after intake)."""
+        try:
+            m = json.loads((self.cfg["inbox"] / "quarantine" / qname / "manifest.json").read_text())
+        except (TypeError, OSError, ValueError):
+            return False
+        e = next((e for e in m.get("files", []) if e.get("drive_id") == fid), None)
+        return False if e is None else e.get("archive")
 
     def _download_verified(self, fid, rec, dest: Path) -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)

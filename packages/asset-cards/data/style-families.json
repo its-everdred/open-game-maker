@@ -121,7 +121,7 @@
     "fidelity": "low-poly, textured atlas, more facets",
     "packs": {
       "primary": ["synty-sidekick-goblin-fighters", "synty-animation-goblin-locomotion"],
-      "extras": ["synty-interface-apocalypse-hud"]
+      "extras": ["synty-interface-apocalypse-hud", "quaternius-fantasy-props-megakit"]
     },
     "sets": [
       {

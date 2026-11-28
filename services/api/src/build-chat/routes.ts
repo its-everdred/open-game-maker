@@ -36,6 +36,7 @@ import {
 import { createChatHub, formatChatFrame, type ChatHub } from './stream.js';
 import { getNarrationRenderer } from '../narration/render.js';
 import { authorizeChatJobAccess } from './authorization.js';
+import { isReviewAdmin } from '../games/review-admin.js';
 
 export const prefix = '/api/v1/jobs';
 
@@ -156,7 +157,7 @@ function chatStream(c: Context<ApiBindings>, job: ChatJob, since: number) {
   auth.get('/', (context) => {
     const principal = requirePrincipal(context, ['user']);
     if (principal.userId !== userId) return context.body(null, 403);
-    authorizeChatJobAccess(context, job);
+    if (!isReviewAdmin(deps, principal)) authorizeChatJobAccess(context, job);
     return context.body(null, 204);
   });
   const allowed = async () => {
@@ -181,10 +182,18 @@ function chatStream(c: Context<ApiBindings>, job: ChatJob, since: number) {
       chain = chain
         .then(async () => {
           for (;;) {
+            if (!(await allowed())) {
+              finish();
+              return;
+            }
             const rows = listSince(deps.sqlite, job.jobId, cursor);
             if (rows.length === 0) return;
             for (const row of rows) {
               if (shownInChat(row)) {
+                if (!(await allowed())) {
+                  finish();
+                  return;
+                }
                 const message = await messageOf(deps, row, runtime.sign);
                 if (!(await allowed())) {
                   finish();
@@ -226,11 +235,11 @@ function chatStream(c: Context<ApiBindings>, job: ChatJob, since: number) {
 
 export default new Hono<ApiBindings>()
   .get('/:jobId/chat', async (c) => {
-    const job = await authorizedChatJob(c);
+    const job = await authorizedChatJob(c, true);
     return chatStream(c, job, sinceOf(c));
   })
   .get('/:jobId/chat/messages', async (c) => {
-    const job = await authorizedChatJob(c);
+    const job = await authorizedChatJob(c, true);
     const since = sinceOf(c);
     const { sign } = getChatRuntime(c.get('deps'));
     const rows = listSince(c.get('deps').sqlite, job.jobId, since);

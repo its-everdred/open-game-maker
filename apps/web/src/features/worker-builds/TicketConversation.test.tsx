@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { AiurComposer as ComposerElement } from '@aiur/conversation';
 import { TicketConversation } from './TicketConversation';
 
 vi.mock('./CommandReviewCard', () => ({ CommandReviewCard: () => <input aria-label="Review note" /> }));
@@ -37,6 +38,12 @@ it('retries an unconfirmed message with its original ID after reopening', async 
   expect(JSON.parse(String(post?.[1]?.body))).toEqual({ text: 'Hello', id: 'message-1' });
 });
 
+const composer = async () => {
+  const element = document.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(element.onSend).toBeTypeOf('function'), { timeout: 30000 });
+  return element;
+};
+
 it('keeps a new draft when retrying an earlier unconfirmed message', async () => {
   let failed = false;
   const fetcher = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
@@ -60,16 +67,17 @@ it('keeps a new draft when retrying an earlier unconfirmed message', async () =>
       <TicketConversation ticket={{ gameId: 'game', ticket: '12', title: 'Build' }} onClose={() => {}} />
     </QueryClientProvider>,
   );
-  fireEvent.change(screen.getByLabelText('Message the builder'), { target: { value: 'First' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  const input = await composer();
+  input.value = 'First';
+  await input.send();
   const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 30000 });
-  fireEvent.change(screen.getByLabelText('Message the builder'), { target: { value: 'New draft' } });
+  input.value = 'New draft';
   fireEvent.click(retry);
-  await waitFor(() => expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(2), {
-    timeout: 30000,
-  });
-  await waitFor(() => expect(screen.getByLabelText('Message the builder')).toBeEnabled(), { timeout: 30000 });
-  expect(screen.getByLabelText('Message the builder')).toHaveValue('New draft');
+  const posts = () =>
+    fetcher.mock.calls.filter(([url, init]) => init?.method === 'POST' && String(url).endsWith('/conversation'));
+  await waitFor(() => expect(posts()).toHaveLength(2), { timeout: 30000 });
+  expect(JSON.parse(String(posts()[1]![1]?.body))).toEqual({ text: 'First', id: 'retry-id' });
+  expect(input.value).toBe('New draft');
 });
 
 it('sends to the ticket and displays the worker reply', async () => {
@@ -89,12 +97,58 @@ it('sends to the ticket and displays the worker reply', async () => {
       <TicketConversation ticket={{ gameId: 'game', ticket: '12', title: 'Build' }} onClose={() => {}} />
     </QueryClientProvider>,
   );
-  fireEvent.change(screen.getByLabelText('Message the builder'), { target: { value: 'Hello worker' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  const input = await composer();
+  input.value = 'Hello worker';
+  await input.send();
   await waitFor(() => expect(screen.getByText('Worker reply')).toBeVisible(), { timeout: 30000 });
   const post = fetcher.mock.calls.find(([, init]) => init?.method === 'POST');
   expect(post?.[0]).toBe('/api/v1/games/game/tickets/12/conversation');
   expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ text: 'Hello worker', id: expect.any(String) });
+});
+
+// The creator shows the worker what they mean: the picture uploads to this ticket and its message names the upload, so
+// the API can hand the file to the worker with the words (#1417).
+it('sends an image to the ticket and shows it in the thread', async () => {
+  let sent = false;
+  const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url).endsWith('/uploads'))
+      return new Response(JSON.stringify({ id: 'a_1', kind: 'image', name: 'sky.png', mime: 'image/webp', bytes: 1 }), {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+      });
+    if (init?.method === 'POST') sent = true;
+    return new Response(
+      JSON.stringify(
+        init?.method === 'POST'
+          ? { status: 'sent' }
+          : {
+              messages: sent
+                ? [{ text: 'Like this', images: [{ name: 'sky.png', url: '/api/v1/blobs/sha256/ab' }] }]
+                : [],
+            },
+      ),
+      { headers: { 'content-type': 'application/json' } },
+    );
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TicketConversation ticket={{ gameId: 'game', ticket: '12', title: 'Build' }} onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+  const input = await composer();
+  const attachment = await input.adapters.upload!(new File([new Uint8Array([1])], 'sky.png', { type: 'image/png' }));
+  await input.onSend!('Like this', [attachment]);
+  expect(await screen.findByRole('img', { name: 'sky.png' }, { timeout: 30000 })).toHaveAttribute(
+    'src',
+    '/api/v1/blobs/sha256/ab',
+  );
+  const upload = fetcher.mock.calls.find(([url]) => String(url).endsWith('/uploads'));
+  expect(upload?.[0]).toBe('/api/v1/games/game/tickets/12/conversation/uploads');
+  const post = fetcher.mock.calls.find(
+    ([url, init]) => init?.method === 'POST' && String(url).endsWith('/conversation'),
+  );
+  expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ text: 'Like this', attachments: ['a_1'] });
 });
 
 it('switches between chat and this ticket’s reviews', async () => {

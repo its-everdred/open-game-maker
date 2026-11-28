@@ -85,6 +85,9 @@ export type CreatorAnswer = {
 
 // One Command media file as aiur serves it. `body` is the response stream; the caller must read or cancel it. The
 // request's `signal` also aborts the body read, so a stalled transfer ends when it fires.
+// A file sent with an operator message (aiur #8082): aiur writes it into the worker's workspace under `.aiur/inbox/`.
+export type MessageAttachment = { name: string; mime_type: string; data: string };
+
 export type DecisionMediaFile = { mime: string; body: ReadableStream<Uint8Array> };
 
 export interface AiurClient {
@@ -102,6 +105,7 @@ export interface AiurClient {
     text: string,
     messageId?: string,
     signal?: AbortSignal,
+    attachments?: MessageAttachment[],
   ): Promise<{ request_id: string; warning?: 'outcome_unknown' }>;
   nudgeTodo(ids: string[]): Promise<void>;
   enqueueTodo(ids: string[], signal?: AbortSignal): Promise<void>;
@@ -202,8 +206,19 @@ export function createAiurClient(
     await fetchResponse('POST', path, { write: true });
   }
 
-  async function sendMessage(id: string, text: string, messageId?: string, signal?: AbortSignal, retry = false) {
-    const body = messageId ? { text, message_id: messageId } : { text };
+  async function sendMessage(
+    id: string,
+    text: string,
+    messageId?: string,
+    signal?: AbortSignal,
+    attachments?: MessageAttachment[],
+    retry = false,
+  ): Promise<{ request_id: string; warning?: 'outcome_unknown' }> {
+    const body = {
+      text,
+      ...(messageId ? { message_id: messageId } : {}),
+      ...(attachments?.length ? { attachments } : {}),
+    };
     const result = await fetchResponse('POST', `/api/v1/${encodeURIComponent(id)}/messages`, {
       body,
       write: true,
@@ -212,7 +227,7 @@ export function createAiurClient(
     const parsed = MessageResultSchema.parse(result.body);
     if (parsed.outcome === 'unknown' && messageId && !retry) {
       await sleep(retryDelay);
-      return sendMessage(id, text, messageId, signal, true);
+      return sendMessage(id, text, messageId, signal, attachments, true);
     }
     return {
       request_id: parsed.request_id ?? '',
@@ -262,7 +277,7 @@ export function createAiurClient(
     },
     pause: (id) => writeWithoutResult(`/api/v1/${encodeURIComponent(id)}/pause`),
     resume: (id) => writeWithoutResult(`/api/v1/${encodeURIComponent(id)}/resume`),
-    message: (id, text, messageId, signal) => sendMessage(id, text, messageId, signal),
+    message: (id, text, messageId, signal, attachments) => sendMessage(id, text, messageId, signal, attachments),
     async rework(id, reason, key) {
       if (!ISSUE_ID.test(id) || !reason.trim() || !key.trim()) throw new TypeError('Invalid rework request');
       const bytes = randomBytes(16);

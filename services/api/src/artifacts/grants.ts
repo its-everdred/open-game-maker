@@ -7,6 +7,7 @@ import { principalMiddleware } from '../app/principal.js';
 import { authorize } from '@ogm/policy';
 import { actorFromPrincipal } from '../accounts/families.js';
 import { getGameAccess, hasGameGrant } from '../games/games.js';
+import { isReviewAdmin } from '../games/review-admin.js';
 import { currentPublishedBuild } from './published.js';
 import { sameSecret } from '../app/internal-auth.js';
 import { HttpError } from '../app/errors.js';
@@ -276,7 +277,7 @@ async function validOwner(deps: AppDeps, grant: Grant): Promise<boolean> {
             granted: hasGameGrant(deps.db, game.id, principal.userId),
             gameAccess: getGameAccess(deps.db, game.id, principal.userId),
           }).ok
-        : canAccessDraft(deps, game, principal);
+        : (Boolean(grant.previewSource) && isReviewAdmin(deps, principal)) || canAccessDraft(deps, game, principal);
     return c.json({ allowed });
   });
   const response = await app.request('http://127.0.0.1/', { headers: grant.headers });
