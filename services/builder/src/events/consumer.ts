@@ -51,6 +51,8 @@ export function createConsumers(deps: FeedDeps) {
 
   function start(daemon: RunningDaemon): void {
     const controller = new AbortController();
+    // After a failed apply, heartbeat positions stop moving the cursor, so the failed record replays on restart.
+    let applyFailed = false;
     const done = subscribe(daemon.client, {
       after: readCursor(deps.db, daemon.slug),
       patterns: FEED_PATTERNS,
@@ -60,11 +62,13 @@ export function createConsumers(deps: FeedDeps) {
         try {
           deps.apply.record(daemon.slug, record);
         } catch (error) {
+          applyFailed = true;
           log({ event: 'aiur-record-apply-failed', daemon: daemon.slug, seq: record.seq, error: String(error) });
         }
       },
       // Keeps a cursor on rarely matching topics near head, so a rejoin or restart replays seconds, not the journal.
       onPosition: (seq) => {
+        if (applyFailed) return;
         try {
           advanceCursor(deps.db, daemon.slug, seq, now());
         } catch (error) {

@@ -434,6 +434,73 @@ describe('subscribeEvents', () => {
     await promise;
   });
 
+  // After a journal reset, a cursor past head names records that no longer exist: join at the new head.
+  it('joins at head, as a reset, when the cursor is ahead of head', async () => {
+    const { sockets, socketFactory } = collectSockets();
+    const onReset = vi.fn();
+    const controller = new AbortController();
+    const promise = subscribeEvents(
+      fakeClient(undefined, vi.fn().mockResolvedValue(headPage(1000))),
+      { after: 5000, patterns: [], onRecord: vi.fn(), onReset, onError: vi.fn(), signal: controller.signal },
+      { socketFactory, sleep: async () => undefined },
+    );
+    await until(() => sockets.length === 1);
+
+    expect(onReset).toHaveBeenCalledWith({ oldest_seq: 1, head_seq: 1000, epoch: 'e1' });
+    expect(sockets[0]!.channelInstance.joinPayload).toMatchObject({ after: 1000 });
+    controller.abort();
+    await promise;
+  });
+
+  it('reports a failed head read, backs off and retries before joining', async () => {
+    const { sockets, socketFactory } = collectSockets();
+    const onError = vi.fn();
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    const events = vi.fn().mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(headPage(1000));
+    const controller = new AbortController();
+    const promise = subscribeEvents(
+      fakeClient(undefined, events),
+      { after: 990, patterns: [], onRecord: vi.fn(), onReset: vi.fn(), onError, signal: controller.signal },
+      { socketFactory, sleep, random: () => 0.5 },
+    );
+    await until(() => sockets.length === 1);
+
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'timeout' }));
+    expect(sleep).toHaveBeenCalledWith(1000, controller.signal);
+    expect(events).toHaveBeenCalledTimes(2);
+    controller.abort();
+    await promise;
+  });
+
+  it('forgets the heartbeat head seen before a reset', async () => {
+    const { sockets, socketFactory } = collectSockets();
+    const onPosition = vi.fn();
+    const controller = new AbortController();
+    const promise = subscribeEvents(
+      fakeClient(),
+      {
+        after: 990,
+        patterns: [],
+        onRecord: vi.fn(),
+        onReset: vi.fn(),
+        onPosition,
+        onError: vi.fn(),
+        signal: controller.signal,
+      },
+      { socketFactory, sleep: async () => undefined },
+    );
+    await until(() => sockets.length === 1);
+    const channel = sockets[0]!.channelInstance;
+    channel.pushHeartbeat(5000);
+    channel.pushRecord({ type: 'reset', oldest_seq: 1, head_seq: 20, epoch: 'e2' });
+    channel.pushHeartbeat(30);
+    expect(onPosition).not.toHaveBeenCalled();
+    channel.pushHeartbeat(40);
+    expect(onPosition.mock.calls).toEqual([[30]]);
+    controller.abort();
+    await promise;
+  });
+
   it('stops for good when the head read says the feed is disabled', async () => {
     const { sockets, socketFactory } = collectSockets();
     const onError = vi.fn();

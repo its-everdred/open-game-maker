@@ -49,19 +49,24 @@ export function createExecutorNotifier(
     running = true;
     try {
       const clock = () => (options.now?.() ?? new Date()).getTime();
-      const started = clock();
+      let readMs = 0;
+      const read = async (from: number | undefined, limit: number) => {
+        const started = clock();
+        try {
+          return await client.events(from, limit, [EXECUTOR_NOTIFY_TOPIC]);
+        } finally {
+          readMs += clock() - started;
+        }
+      };
       if (after === undefined) {
         // No `after` reads at the head; `after: 0` would make the daemon replay its whole journal.
-        const head = await client.events(undefined, 1, [EXECUTOR_NOTIFY_TOPIC]);
+        const head = await read(undefined, 1);
         after = Math.max(0, head.head_seq - LOOKBACK);
       }
       const now = options.now?.() ?? new Date();
       for (;;) {
         const from: number = after;
-        const page = await client.events(from, PAGE, [EXECUTOR_NOTIFY_TOPIC]);
-        // A short page scanned the journal through head_seq: start there next time, not at the last notice, or a
-        // rare topic makes every pass rescan everything since it last fired.
-        if (page.records.length < PAGE) after = Math.max(after, page.head_seq);
+        const page = await read(from, PAGE);
         for (const record of page.records) {
           if (record.type === 'reset') {
             after = record.head_seq;
@@ -106,10 +111,16 @@ export function createExecutorNotifier(
             deps.log({ event: 'executor_notify_delivery_error', error: (error as Error).name });
           }
         }
-        if (page.records.length < PAGE || after <= from) break;
+        if (page.records.length < PAGE) {
+          // A short page scanned the journal through head_seq: start there next time, not at the last notice, or a
+          // rare topic makes every pass rescan everything since it last fired.
+          if (!page.records.some((record) => record.type === 'reset')) after = Math.max(after, page.head_seq);
+          break;
+        }
+        if (after <= from) break;
       }
       unavailableCode = undefined;
-      retryAt = clock() - started > SLOW_READ_MS ? clock() + SLOW_BACKOFF_MS : 0;
+      retryAt = readMs > SLOW_READ_MS ? clock() + SLOW_BACKOFF_MS : 0;
     } catch (error) {
       if (error instanceof AiurHttpError && ['topic_not_exported', 'feature_disabled'].includes(error.code)) {
         if (unavailableCode !== error.code) {

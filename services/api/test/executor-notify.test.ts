@@ -114,6 +114,26 @@ describe('executor notices', () => {
     expect(events.mock.calls.length).toBeGreaterThan(reads);
   });
 
+  it('counts only read time toward the slow-read backoff, not a slow delivery', async () => {
+    const deps = makeDeps();
+    deps.config.instanceOwnerId = OWNER;
+    let clock = NOW.getTime();
+    const events = vi.fn(async (_after: number | undefined, limit: number) =>
+      limit === 1 ? page([], 10) : page(events.mock.calls.length === 2 ? [notice(9, 'live')] : [], 10),
+    );
+    deps.registry.coreAiurClient = { events } as unknown as AiurClient;
+    const deliver = vi.fn(async () => {
+      clock += 6_000;
+    });
+    const notify = createExecutorNotifier(deps, { deliver, now: () => new Date(clock) });
+    await notify();
+    expect(deliver).toHaveBeenCalledOnce();
+    const reads = events.mock.calls.length;
+    clock += 30_000;
+    await notify();
+    expect(events.mock.calls.length).toBeGreaterThan(reads);
+  });
+
   it('does nothing without a core daemon or an owner', async () => {
     const { deps, events, notify } = setup([]);
     deps.config.instanceOwnerId = undefined as unknown as string;

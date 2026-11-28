@@ -169,6 +169,7 @@ async function runConnection(
     options.signal.addEventListener('abort', abort, { once: true });
     socket.onClose(() => settle(options.signal.aborted ? 'abort' : 'closed'));
     socket.onError(() => settle(options.signal.aborted ? 'abort' : 'closed'));
+    let previousHead: number | undefined;
     channel.on('record', (payload) => {
       const parsed = EventRecordSchema.safeParse(payload);
       if (!parsed.success) {
@@ -183,12 +184,13 @@ async function runConnection(
         options.onError(new AiurEventFeedError(record.code));
         settle(record.code === 'feature_disabled' ? 'terminal' : 'closed');
       } else {
+        // A reset may start a new epoch: a head seen before it is no position in the new journal.
+        if (record.type === 'reset') previousHead = undefined;
         onRecord(record);
       }
     });
     // A heartbeat's head can be ahead of what the channel has pushed (a record appended a moment before, a backlog
     // still replaying); by the next heartbeat, 25 s later, the channel has sent it. So the previous head is the safe one.
-    let previousHead: number | undefined;
     channel.on('heartbeat', (payload) => {
       const seq = (payload as { head_seq?: unknown } | null)?.head_seq;
       if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) return;
