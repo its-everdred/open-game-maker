@@ -425,13 +425,13 @@ report passed, 1 a step failed or a look is unanswered, 64 bad usage, 65 no game
 from the deployed checkout (built `gm` CLI, Playwright Chromium, a QA account as below):
 
 ```
-ops/bin/ogm-qa launch                     # the table on stdout and in ~/.local/state/ogm/qa/launch/<stamp>/launch.md
+ops/bin/ogm-qa launch                     # the table on stdout and in ~/.local/state/ogm/qa/launch/<stamp>.<id>/launch.md
 ops/bin/ogm-qa launch --post <issue>      # also comment it on that GitHub issue
 ```
 
 It runs two parts and never creates or deletes a game on prod:
 
-- **System (local, temporary folders):** builds the web app and API, then runs `apps/web/e2e/auth-system.spec.ts`, the
+- **System (local, temporary folders):** builds the gm CLI, web app and API, then runs `apps/web/e2e/auth-system.spec.ts`, the
   New Game local-stack journey (`system.playwright.config.ts`) and the play and edit menu specs. The hosted Blobs
   tests need a built Blobs dist: `--blobs-dist <dir>` or `OGM_BLOBS_DIST`, default
   `~/games/open-games/games/blobs/dist`.
