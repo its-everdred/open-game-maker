@@ -33,6 +33,8 @@ export async function startLocalApi(
     repoProvisioner?: RepoProvisioner;
     draftScopeAssistant?: DraftScopeAssistant;
     aiurClientFor?: AiurClientResolver;
+    /** Repo of an operator-registered daemon; drafts deliver chat only through one. */
+    instanceDaemonRepo?: string;
   } = {},
 ) {
   mkdirSync(root, { recursive: true });
@@ -86,6 +88,20 @@ export async function startLocalApi(
       .values({ id: user.familyId, name: 'System test', ownerUserId: user.userId, createdAt: new Date().toISOString() })
       .run();
     installUsers(deps, [user]);
+    if (options.instanceDaemonRepo) {
+      db.insert(schema.gameDaemons)
+        .values({
+          slug: 'instance',
+          repo: options.instanceDaemonRepo,
+          checkoutPath: join(root, 'instance'),
+          unit: 'instance',
+          envFile: join(root, 'instance.env'),
+          port: 4101,
+          status: 'running',
+          createdAt: new Date().toISOString(),
+        })
+        .run();
+    }
     deps.registry.chatJobs = createChatJobDirectory(db);
     deps.registry.aiurClientFor = options.aiurClientFor ?? null;
     deps.registry.repoProvisioner = options.repoProvisioner ?? null;
