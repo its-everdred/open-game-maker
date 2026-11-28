@@ -81,7 +81,7 @@ describe('CommandsInbox', () => {
     act(() =>
       client.setQueryData(['game-commands', 'g_1'], { commands: [{ ...review, version: review.version + 1 }] }),
     );
-    expect(screen.getByLabelText('Note (optional)')).toHaveValue('');
+    await waitFor(() => expect(screen.getByLabelText('Note (optional)')).toHaveValue(''));
     expect(screen.getByRole('checkbox', { name: 'Re-review' })).not.toBeChecked();
   });
   it('shows nothing when the game has no open Commands', async () => {

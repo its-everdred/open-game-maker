@@ -137,7 +137,12 @@ it('likes multiple options and includes per-option like notes', async () => {
       json: {
         option_id: 'a',
         version: 2,
-        review: { likes: ['a', 'b'], dislikes: [], liked_notes: [{ option_id: 'a', reason: 'Keep blue' }] },
+        review: {
+          likes: ['a', 'b'],
+          dislikes: [],
+          liked_notes: [{ option_id: 'a', reason: 'Keep blue' }],
+          reReview: false,
+        },
       },
     }),
   );
@@ -256,7 +261,11 @@ it('sends a note-only answer and shows the recommendation only when set', async 
     expect(api).toHaveBeenCalledWith(
       '/games/g/commands/d/answer',
       expect.objectContaining({
-        json: { option_id: 'a', version: 2, review: { likes: [], dislikes: [], notes: 'A little brighter' } },
+        json: {
+          option_id: 'a',
+          version: 2,
+          review: { likes: [], dislikes: [], notes: 'A little brighter', reReview: false },
+        },
       }),
     ),
   );

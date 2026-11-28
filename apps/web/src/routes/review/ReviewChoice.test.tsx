@@ -36,7 +36,7 @@ afterEach(() => {
 
 describe('review choices', () => {
   it('locks the note and checkbox while the answer is sending', async () => {
-    answer.mockImplementationOnce(() => new Promise<void>(() => {}));
+    answer.mockImplementationOnce(() => new Promise<undefined>(() => {}));
     render(
       <QueryClientProvider client={new QueryClient()}>
         <ReviewChoice gameId="g_1" command={command} />

@@ -53,7 +53,6 @@ describe('review round posting', () => {
   });
   it('keeps an explicitly requested re-review on an approval in any phase', () => {
     const { deps, round } = setup();
-    postRound(deps.db, round);
     expect(
       answerRound(deps.db, GAME, round.id, {
         verdict: 'approved',
@@ -172,7 +171,7 @@ describe('review rounds', () => {
     };
     expect(answerRound(deps.db, GAME, round.id, answer)).toBe(true);
     expect(answerRound(deps.db, GAME, round.id, answer)).toBe(true);
-    expect(answerRound(deps.db, GAME, round.id, { ...answer, verdict: 'approved' })).toBe(false);
+    expect(answerRound(deps.db, GAME, round.id, { ...answer, verdict: 'approved', notes: null })).toBe(false);
     expect(getRound(deps.db, GAME, round.id)).toMatchObject({ verdict: 'needs_work', notes: answer.notes });
     expect(consumeRound(deps.db, GAME, round.id, 'run-1', answer.at)).toBe(true);
     expect(consumeRound(deps.db, GAME, round.id, 'run-2', answer.at)).toBe(false);

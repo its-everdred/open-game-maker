@@ -225,7 +225,8 @@ async function answerCommandLocked(input: AnswerInput): Promise<AnswerOutcome> {
 
   try {
     let decided: Decision;
-    if (review && input.creatorId && job.aiur.ticket) {
+    // A verdict review (it carries Re-review) must be the creator's own answer, or the round's verdict sync ignores it.
+    if (review?.reReview !== undefined && input.creatorId && job.aiur.ticket) {
       if (!client.answerAsCreator) return { kind: 'client_unavailable' };
       await client.answerAsCreator(command.decision_id, {
         ticket: job.aiur.ticket,

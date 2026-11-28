@@ -820,7 +820,7 @@ describe('a registered game’s own Commands', () => {
       notes: 'Softer edges\nRound: Less boxy',
     });
     expect(listReviews(deps.db, ids.game)).toEqual([
-      expect.objectContaining({ option_id: 'needs_work', notes: 'Softer edges' }),
+      expect.objectContaining({ option_id: 'needs_work', notes: 'Softer edges\nRound: Less boxy' }),
     ]);
   });
 

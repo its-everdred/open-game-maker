@@ -51,8 +51,16 @@ export function answerRound(
   id: string,
   answer: { verdict: Verdict; notes: string | null; source: VerdictSource; at: string; reReview?: boolean },
 ): boolean {
+  const current = getRound(db, gameId, id);
+  // A note on an approval is a change request on a fidelity rung, or whenever the answer carries the Re-review flag.
   const verdict =
-    answer.verdict === 'approved' && (answer.reReview === true || answer.notes?.trim()) ? 'needs_work' : answer.verdict;
+    answer.verdict === 'approved' &&
+    (answer.reReview === true ||
+      (answer.notes?.trim() &&
+        (answer.reReview !== undefined ||
+          (current && ['mock', 'prototype', 'build', 'polish'].includes(current.phase)))))
+      ? 'needs_work'
+      : answer.verdict;
   const changed = db
     .update(schema.reviewRounds)
     .set({

@@ -50,7 +50,7 @@ Keep every render and score in `round-N/` and append scores to the local `scores
 - the best score improves by the configured margin since the last round Kevin saw; or
 - 10 rounds or 20 minutes have elapsed since the last Command, whichever comes first.
 
-If a verdict includes a note, wait until the first round that changes the part it names. Its question must say which part of the note changed, and its comparison must show the judged round beside the new round. Do not send an unrelated round as the response to the note.
+If a Needs changes verdict has Re-review unchecked and its note is clear, apply it and settle the round with `gm review changed` (see `gm-design-loop`) instead of posting a new round. Otherwise, wait until the first round that changes the part it names. Its question must say which part of the note changed, and its comparison must show the judged round beside the new round. Do not send an unrelated round as the response to the note.
 
 When choosing a direction, put up to three candidates (A/B/C) with their media into one Command. Do not raise a separate Command for each candidate.
 

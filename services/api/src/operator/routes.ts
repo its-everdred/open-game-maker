@@ -197,10 +197,8 @@ const routes = new Hono<ApiBindings>()
         const preview = JSON.parse(value) as { gameId?: unknown; ticket?: unknown; reReview?: unknown; at?: unknown };
         if (preview.gameId !== game.id || typeof preview.ticket !== 'string' || preview.reReview !== false) continue;
         if (values.get(`review:latest-preview:${game.id}:${preview.ticket}`) !== id) continue;
-        if (
-          typeof preview.at !== 'string' ||
-          rounds.some((round) => round.ticket === preview.ticket && round.postedAt >= preview.at)
-        )
+        const at = preview.at;
+        if (typeof at !== 'string' || rounds.some((round) => round.ticket === preview.ticket && round.postedAt >= at))
           continue;
         if (
           values.get(`review:changed-pr:${id}:${preview.ticket}`) === pr &&
