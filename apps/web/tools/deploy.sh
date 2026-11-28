@@ -14,14 +14,52 @@ case "${1:-}" in
   *) printf 'usage: %s [--dry-run]\n' "$0" >&2; exit 2 ;;
 esac
 
+# shellcheck source=deploy-lib.sh
+source "$ROOT/apps/web/tools/deploy-lib.sh"
+DEPLOY_STARTED="$(date +%s)"
 DEPLOY_DIR="$(mktemp -d)"
 PREVIEW_PID=''
+PROTO_PID=''
+PROTO_LOG=''
+CHECKS_FILE="$DEPLOY_DIR.checks.jsonl"
+CHECKS_SHA=''
+CHECKS_SIZES=''
+PUBLISH_RESULT=skipped
+RECORD_DEPLOY=false
+BUILD_GIT_SHA="$(git -C "$ROOT" rev-parse HEAD)"
+BUILD_GIT_SHORT="$(git -C "$ROOT" rev-parse --short "$BUILD_GIT_SHA")"
+record_check() {
+  printf '{"name":"%s","result":"%s"}\n' "$1" "$2" >>"$CHECKS_FILE"
+}
 cleanup() {
+  local deploy_status=$?
+  if [[ "$RECORD_DEPLOY" == true ]]; then
+  if ((deploy_status != 0)) && ! grep -q '"result":"failed"' "$CHECKS_FILE" 2>/dev/null; then record_check preparation failed; fi
+  if [[ ! -s "$CHECKS_FILE" ]]; then record_check preparation failed; fi
+  # This metadata file is outside the staged output and never uploaded.
+  CHECKS_SHA="$CHECKS_SHA" CHECKS_SIZES="$CHECKS_SIZES" PUBLISH_RESULT="$PUBLISH_RESULT" DEPLOY_STARTED="$DEPLOY_STARTED" BUILD_GIT_SHA="$BUILD_GIT_SHA" \
+    node -e 'const fs=require("node:fs"); const dir=process.argv[1];
+      const checks=fs.readFileSync(dir+".checks.jsonl","utf8").trim().split("\n").map(JSON.parse);
+      const gitSha=process.env.BUILD_GIT_SHA;
+      fs.writeFileSync(dir+".record.json",JSON.stringify({gitSha,surface:"app",attemptedAt:new Date(Number(process.env.DEPLOY_STARTED)*1000).toISOString(),sizes:process.env.CHECKS_SIZES ? [process.env.CHECKS_SIZES] : [],checks,publishResult:process.env.PUBLISH_RESULT,...(process.env.CHECKS_SHA ? {artifactSha256:process.env.CHECKS_SHA} : {})}));' "$DEPLOY_DIR" &&
+    node "$ROOT/apps/web/tools/record-publish-checks.mjs" "$DEPLOY_DIR.record.json" ||
+    printf '%s\n' 'deploy: could not record app publish checks' >&2
+  fi
+  rm -f -- "$DEPLOY_DIR.record.json" "$CHECKS_FILE"
+
+  # Let a background prototype build finish so a retry never runs two builds over the same trees.
+  if [[ -n "$PROTO_PID" ]]; then
+    wait "$PROTO_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$PROTO_LOG" ]]; then
+    rm -f -- "$PROTO_LOG"
+  fi
   if [[ -n "$PREVIEW_PID" ]]; then
     kill "$PREVIEW_PID" 2>/dev/null || true
     wait "$PREVIEW_PID" 2>/dev/null || true
   fi
   rm -rf -- "$DEPLOY_DIR"
+  return "$deploy_status"
 }
 trap cleanup EXIT
 
@@ -67,18 +105,83 @@ require_directory "$ROOT/apps/web/title-town/models/variants"
 require_directory "$ROOT/apps/web/title-town/models/candidates"
 require_directory "$ROOT/apps/web/title-town/models/mdungeon"
 
-if [[ ! -d "$ROOT/apps/web/title-town/vendor" ]]; then
-  bash "$ROOT/apps/web/title-town/tools/build.sh"
+RECORD_DEPLOY=true
+if ! source_unchanged "$ROOT" "$BUILD_GIT_SHA"; then
+  record_check 'source integrity' failed
+  printf '%s\n' 'deploy: commit or source files changed; commit the changes before deploying' >&2
+  exit 1
 fi
-if [[ ! -d "$ROOT/apps/web/title-town/models/sounds" ]]; then
-  bash "$ROOT/apps/web/title-town/tools/sounds.sh"
-fi
-bash "$ROOT/apps/web/tools/town.sh" "${ASSET_FILTER_ARGS[@]}"
 
-VITE_GAMES_ORIGIN="$GAMES_ORIGIN" VITE_INSTANCE_LOGO_URL="$INSTANCE_LOGO_URL" \
-  pnpm --dir "$ROOT" --filter @ogm/web build
-# The archived prototype's generated art/, demo/, and town/ payload is gitignored.
-bash "$ROOT/prototypes/studio-v0/tools/build.sh"
+TC="$ROOT/apps/web/title-town"
+PACKS="$ROOT/assets-local/packs"
+# Step results keyed by their inputs; delete this directory to force every step.
+CACHE="$ROOT/node_modules/.cache/ogm-deploy"
+if [[ ! -d "$TC/vendor" ]]; then
+  timed title-town-vendor bash "$TC/tools/build.sh"
+fi
+if [[ ! -d "$TC/models/sounds" ]]; then
+  timed title-town-sounds bash "$TC/tools/sounds.sh"
+fi
+
+# The archived prototype's generated art/, demo/, and town/ payload is gitignored. Nothing in the web build reads it,
+# so it builds alongside the web build.
+PROTO_LOG="$(mktemp)"
+PROTO_KEY="$(inputs_key "$ROOT/prototypes/studio-v0/tools" "$ROOT/prototypes/ui-v0/site" "$TC" --packs "$PACKS")"
+cached "$CACHE" prototype "$PROTO_KEY" \
+  "$ROOT/prototypes/studio-v0/art" "$ROOT/prototypes/studio-v0/demo" "$ROOT/prototypes/studio-v0/town" -- \
+  bash "$ROOT/prototypes/studio-v0/tools/build.sh" >"$PROTO_LOG" 2>&1 &
+PROTO_PID=$!
+
+TOWN_KEY="$(inputs_key "${ASSET_FILTER_ARGS[@]}" "$ROOT/apps/web/tools/town.sh" "$TC" \
+  "$ROOT/prototypes/ui-v0/site/assets/img/logo.png" --packs "$PACKS")"
+cached "$CACHE" town "$TOWN_KEY" "$ROOT/apps/web/public/town" "$ROOT/apps/web/public/art" -- \
+  bash "$ROOT/apps/web/tools/town.sh" "${ASSET_FILTER_ARGS[@]}"
+
+if timed web-deps pnpm --dir "$ROOT/apps/web" run build:deps; then
+  record_check web-deps passed
+else
+  record_check web-deps failed
+  exit 1
+fi
+if ci_typechecked "$ROOT"; then
+  printf '%s\n' 'deploy step: typecheck skipped, CI typechecked this commit'
+  record_check 'CI typecheck' passed
+else
+  mkdir -p "$CACHE"
+  if timed typecheck pnpm --dir "$ROOT/apps/web" exec tsc --noEmit --incremental --tsBuildInfoFile "$CACHE/web.tsbuildinfo"; then
+    record_check typecheck passed
+  else
+    record_check typecheck failed
+    exit 1
+  fi
+fi
+# VITE_APP_VERSION tags every telemetry event with the commit that is live (#1318).
+if timed web-build env VITE_GAMES_ORIGIN="$GAMES_ORIGIN" VITE_INSTANCE_LOGO_URL="$INSTANCE_LOGO_URL" \
+  VITE_APP_VERSION="$BUILD_GIT_SHORT" \
+  pnpm --dir "$ROOT/apps/web" exec vite build; then
+  record_check web-build passed
+else
+  record_check web-build failed
+  exit 1
+fi
+
+PROTO_STATUS=0
+wait "$PROTO_PID" || PROTO_STATUS=$?
+PROTO_PID=''
+cat "$PROTO_LOG"
+if ((PROTO_STATUS != 0)); then
+  record_check prototype-build failed
+  exit "$PROTO_STATUS"
+fi
+record_check prototype-build passed
+if ! source_unchanged "$ROOT" "$BUILD_GIT_SHA"; then
+  record_check 'source integrity' failed
+  printf '%s\n' 'deploy: commit or source files changed during the build' >&2
+  exit 1
+fi
+record_check 'source integrity' passed
+
+STAGE_STARTED="$(date +%s)"
 cp -R "$ROOT/apps/web/dist/." "$DEPLOY_DIR/"
 node "$ROOT/apps/web/tools/stage-prototype.mjs" \
   "$ROOT/prototypes/studio-v0" "$ROOT/prototypes/ui-v0/site" "$DEPLOY_DIR/proto" "${ASSET_FILTER_ARGS[@]}"
@@ -103,50 +206,105 @@ if [[ "$DRY_RUN" == true ]]; then
   printf '%s\n' 'prototype payload:'
   find "$DEPLOY_DIR/proto" -type f -printf 'proto/%P\n' | LC_ALL=C sort
 fi
+# Hash the exact staged payload, excluding the private in-progress check log.
+CHECKS_SHA="$(tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner --exclude='./.publish-checks.jsonl' -cf - -C "$DEPLOY_DIR" . | sha256sum | cut -d ' ' -f 1)"
+printf 'deploy step: stage %ds\n' $(($(date +%s) - STAGE_STARTED))
 
-RECORD_DIR="$(mktemp -d)"
-PREVIEW_LOG="$RECORD_DIR/preview.log"
-LOAD_LOG="$RECORD_DIR/loadrec.log"
-LOAD_SECONDS="${OGM_DEPLOY_LOAD_SECONDS:-240}"
-pnpm --dir "$ROOT/apps/web" exec vite preview \
-  --host 127.0.0.1 --port 43171 --outDir "$DEPLOY_DIR" \
-  >"$PREVIEW_LOG" 2>&1 &
-PREVIEW_PID=$!
-for _attempt in {1..40}; do
-  if curl --fail --silent --output /dev/null http://127.0.0.1:43171/; then
-    break
+# Serve the staged payload and record a throttled phone visit until the title town reports ready. Runs with errexit
+# off (it is called in a condition), so every failure returns explicitly.
+load_check() {
+  local record_dir preview_log load_log video sheet town_ready
+  record_dir="$(mktemp -d)" || return 1
+  preview_log="$record_dir/preview.log"
+  load_log="$record_dir/loadrec.log"
+  # The bin shim execs node, so PREVIEW_PID is the server itself and cleanup stops it.
+  "$ROOT/apps/web/node_modules/.bin/vite" preview "$ROOT/apps/web" \
+    --host 127.0.0.1 --port 43171 --strictPort --outDir "$DEPLOY_DIR" \
+    >"$preview_log" 2>&1 &
+  PREVIEW_PID=$!
+  for _attempt in {1..40}; do
+    if curl --fail --silent --output /dev/null http://127.0.0.1:43171/; then
+      break
+    fi
+    sleep 0.25
+  done
+  if ! curl --fail --silent --output /dev/null http://127.0.0.1:43171/; then
+    sed -n '1,120p' "$preview_log" >&2
+    return 1
   fi
-  sleep 0.25
-done
-if ! curl --fail --silent --output /dev/null http://127.0.0.1:43171/; then
-  sed -n '1,120p' "$PREVIEW_LOG" >&2
-  exit 1
-fi
 
-node "$ROOT/apps/web/tools/loadrec.mjs" \
-  "$RECORD_DIR" http://127.0.0.1:43171/ "$LOAD_SECONDS" >"$LOAD_LOG"
-sed -n '1,160p' "$LOAD_LOG"
+  if ! node "$ROOT/apps/web/tools/loadrec.mjs" \
+    "$record_dir" http://127.0.0.1:43171/ "${OGM_DEPLOY_LOAD_SECONDS:-240}" >"$load_log"; then
+    sed -n '1,160p' "$load_log"
+    return 1
+  fi
+  sed -n '1,160p' "$load_log"
 
-VIDEO="$(find "$RECORD_DIR" -maxdepth 1 -type f -name '*.webm' | head -n 1)"
-if [[ -z "$VIDEO" ]]; then
-  printf '%s\n' 'load recording did not produce a video' >&2
-  exit 1
-fi
-SHEET="$RECORD_DIR/sheet.png"
-ffmpeg -loglevel error -ss 0 -t 3 -i "$VIDEO" \
-  -vf 'fps=12.5,scale=156:-2,tile=10x4' -frames:v 1 "$SHEET"
+  video="$(find "$record_dir" -maxdepth 1 -type f -name '*.webm' | head -n 1)"
+  if [[ -z "$video" ]]; then
+    printf '%s\n' 'load recording did not produce a video' >&2
+    return 1
+  fi
+  sheet="$record_dir/sheet.png"
+  ffmpeg -loglevel error -ss 0 -t 3 -i "$video" \
+    -vf 'fps=12.5,scale=156:-2,tile=10x4' -frames:v 1 "$sheet" || return 1
 
-TOWN_READY="$(grep ' msg town-ready$' "$LOAD_LOG" | tail -n 1 || true)"
-printf 'contact sheet: %s\n' "$SHEET"
-if [[ -z "$TOWN_READY" ]]; then
-  printf '%s\n' 'deploy: load check did not report town-ready; refusing to deploy' >&2
-  exit 1
-fi
-printf 'town-ready: %s\n' "$TOWN_READY"
+  town_ready="$(grep ' msg town-ready$' "$load_log" | tail -n 1)"
+  printf 'contact sheet: %s\n' "$sheet"
+  if [[ -z "$town_ready" ]]; then
+    printf '%s\n' 'deploy: load check did not report town-ready' >&2
+    return 1
+  fi
+  printf 'town-ready: %s\n' "$town_ready"
+}
+
+total() {
+  printf 'deploy step: %s after %ds\n' "$1" $(($(date +%s) - DEPLOY_STARTED))
+}
 
 if [[ "$DRY_RUN" == true ]]; then
+  if ! timed load-check load_check; then
+    record_check load-check failed
+    printf '%s\n' 'deploy: load check failed; refusing to deploy' >&2
+    exit 1
+  fi
+  record_check load-check passed
+  CHECKS_SIZES=390x844
+  total done
   exit 0
 fi
 
-netlify deploy --prod --no-build --filter @ogm/web --dir "$DEPLOY_DIR" \
-  --site "$(<"$ROOT/apps/web/.netlify-site-id")"
+# Energy counts production deploys as Netlify credits (#1219). Prepared before deploying, and a failed append after a
+# successful deploy only warns, so it never prompts a second (paid) deploy.
+DEPLOY_LOG="${OGM_NETLIFY_DEPLOY_LOG:-$HOME/.local/share/ogm/netlify-deploys.log}"
+mkdir -p "$(dirname "$DEPLOY_LOG")"
+
+PUBLISH_RESULT=failed
+if timed upload netlify deploy --prod --no-build --filter @ogm/web --dir "$DEPLOY_DIR" \
+  --site "$(<"$ROOT/apps/web/.netlify-site-id")"; then
+  PUBLISH_RESULT=published
+else
+  exit 1
+fi
+
+date -u +%Y-%m-%dT%H:%M:%SZ >>"$DEPLOY_LOG" ||
+  printf 'deploy: succeeded, but could not record it in %s\n' "$DEPLOY_LOG" >&2
+total uploaded
+# Post-deploy QA: the payload is live, so a failed load check wakes the Executor instead of holding the upload back.
+if timed load-check load_check; then
+  record_check load-check passed
+  CHECKS_SIZES=390x844
+else
+  record_check load-check failed
+  report_attention 'the load check on the uploaded payload failed (see the deploy log)'
+fi
+# Every app domain must frame a game in WebKit, as on an iPhone (#1297): an alias whose 301 is missing, or a games
+# host whose frame-ancestors lacks the app, shows Try again in every game.
+# Its own attention line is suppressed: report_attention writes the one line for this deploy.
+if timed frame-check env OGM_QA_ATTENTION= "$ROOT/ops/bin/ogm-qa-game-play" --frames-only --repo "$ROOT"; then
+  record_check frame-check passed
+else
+  record_check frame-check failed
+  report_attention 'the frame check on the app domains failed (see the deploy log)'
+fi
+total done

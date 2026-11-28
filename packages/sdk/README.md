@@ -120,6 +120,19 @@ and answers `error { code: 'unsupported' }` when the game has none; throw for an
 
 Obey it only in edit mode; play mode keeps the manifest rig. `templates/game-2d` and `templates/game-3d` show both.
 
+## Editor lighting (HD-2D)
+
+A game that runs `createHd2d` from `@gm/sdk/hd2d` gets the map maker's lighting panel with no code of its own. The
+facade links itself to `boot`, which reports the running scene's HD-2D document, biome and weather to the host as
+`hd2d.scene` (`doc: null` once it is disposed) and again after every change. The host sends edits as
+`hd2d.apply { doc, weather? }`: the facade validates the document and calls `applyScene`, and `weather` previews the
+scene in that weather (`lighting.setConditions`). An invalid document answers `error { code: 'hd2d_rejected' }` and the
+scene keeps the old one (the host leaves the game running); a scene without HD-2D answers `error { code: 'unsupported' }`. Like `design.apply`, only an owner or editor
+may send it. When two scenes overlap, the newest `createHd2d` is the one the editor edits.
+
+Saving goes through the game's agent: the panel's Save asks it to write the exact document over the scene's own (the
+file the game passes to `createHd2d`), so the next build boots with what the creator saw.
+
 ## Authority modes
 
 A game declares who simulates in its manifest:
@@ -230,3 +243,15 @@ Call `host.haptics.pulse('light' | 'medium' | 'heavy')` for a short response, or
 Mark the visible board element with `data-gm-play-area`. For reserved control bands inside the game viewport, set `data-gm-control-top` and `data-gm-control-bottom` to their heights in CSS pixels. Fixed-aspect play areas can set `data-gm-play-area-aspect` to their width divided by height; the minimum fill then tracks the largest rectangle of that aspect that fits. The verification shell measures the board on each captured screen; see the `gm-verify` skill for thresholds and configuration.
 
 Canvas-rendered HUD elements can participate in the play-area gate by calling `reportUiSprites(() => sprites)` from `@gm/sdk`. Return current visible sprite bounds as `{ name, left, top, width, height }` in game-frame CSS pixels; set `overlayAllowed: true` for intentional overlays. Call the returned cleanup function when the reporter is no longer active. Mark the game rendering canvas and intentional DOM overlays with `data-gm-overlay-allowed`. If the rendering canvas is fully opaque, also mark it `data-gm-opaque` so the gate can ignore elements entirely behind it.
+
+## Effects (Effekseer)
+
+`@gm/sdk/vfx` plays Effekseer `.efk` effects on a canvas laid over the game canvas, for Phaser (`phaserCamera`) and
+three.js (`threeCamera`). `createVfx({ canvas, wasmUrl })` loads the runtime on first use; in Vite, import the wasm URL
+with `import wasmUrl from '@gm/sdk/vfx/effekseer.wasm?url'`. Pixel games set `pixelSize`, and optionally a `palette`,
+so effects render coarse and upscale with hard pixels. Each scene caps its effects and particles, and slow frames step
+quality down to off. The `gm-vfx` skill covers authoring effects by script and the budget.
+
+### Host Back button
+
+Games declare the shared Back control with `host.back?.set({ enabled: true, label: 'Back' })` and register its action with `host.back?.on(() => ...)`. Disable it when the current screen cannot go back; call the returned unsubscribe function when the handler is no longer needed. The host draws the control, so games should not draw a duplicate. `host.capabilities.has('host.back')` identifies embedding surfaces that support this contract. Deploy the supporting host before deploying a game that relies on it; an older host cannot display or invoke Back.

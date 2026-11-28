@@ -1,13 +1,17 @@
+import { homedir } from 'node:os';
+
 import type { AiurClient } from '@ogm/aiur-client';
-import type { FeedFleet } from '@ogm/builder';
+import { daemonPaths, isRegisteredDaemon, type FeedFleet } from '@ogm/builder';
 import { schema, type Db } from '@ogm/db';
-import { eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 
 import { HttpError } from '../app/errors.js';
 import { gameSlugFor } from '../games/games.js';
 
 // A daemon is keyed by the game's slug, so a game id resolves to its row through the game's own slug. Two games in
-// one instance repository therefore reach their own daemon and never each other's.
+// one instance repository therefore reach their own daemon and never each other's. A game registered into a
+// repository whose daemon is already registered (`gm games register` shares it) has no row of its own and uses that
+// repository's daemon; never guess when more than one matches.
 export function daemonRowForGame(db: Db, gameId: string): typeof schema.gameDaemons.$inferSelect | undefined {
   const slug = gameSlugFor(db, gameId);
   if (slug === null) return undefined;
@@ -22,7 +26,35 @@ export function daemonRowForGame(db: Db, gameId: string): typeof schema.gameDaem
     const daemon = db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, oldSlug)).get();
     if (daemon) return daemon;
   }
-  return undefined;
+  const game = db
+    .select({ owner: schema.games.githubOwner, repo: schema.games.githubRepo })
+    .from(schema.games)
+    .where(eq(schema.games.id, gameId))
+    .get();
+  if (!game?.owner || !game.repo) return undefined;
+  const repo = `${game.owner}/${game.repo}`.toLowerCase();
+  const shared = db
+    .select()
+    .from(schema.gameDaemons)
+    .where(sql`lower(${schema.gameDaemons.repo}) = ${repo}`)
+    .all();
+  const registered = shared.filter((row) => isRegisteredDaemon(homedir(), row));
+  return registered.length === 1 ? registered[0] : undefined;
+}
+
+// Drafts have no game yet; use an operator-registered daemon, which the fleet will not stop when idle.
+export function daemonRowForRepo(db: Db, repo: string): typeof schema.gameDaemons.$inferSelect | undefined {
+  const matches = db
+    .select()
+    .from(schema.gameDaemons)
+    .where(sql`lower(${schema.gameDaemons.repo}) = ${repo.toLowerCase()}`)
+    .orderBy(asc(schema.gameDaemons.createdAt), asc(schema.gameDaemons.slug))
+    .all();
+  // `core` is reserved by the chat client resolver for the platform daemon.
+  const registered = matches.filter(
+    (row) => row.slug !== 'core' && row.checkoutPath !== daemonPaths(homedir(), row.slug).dir,
+  );
+  return registered.length === 1 ? registered[0] : undefined;
 }
 
 export function createDaemonDirectory(db: Db, fleet: Pick<FeedFleet, 'daemonFor'>) {

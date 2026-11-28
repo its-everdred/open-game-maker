@@ -29,6 +29,10 @@ export interface GameFrameOptions {
   buildId: string;
   /** A scoped preview capability, served outside the published-build service worker scope. */
   preview?: boolean;
+  live?: boolean;
+  liveVersion?: string;
+  /** Revocable owner access to a draft build. */
+  draftGrant?: string;
   build: 'draft' | 'test' | 'published';
   /** Extra query parameters the game reads at boot, such as a review deck's scenario (`speed=slow`). */
   params?: Readonly<Record<string, string>>;
@@ -47,6 +51,8 @@ export interface GameFrameOptions {
   onAudioRelay?: (payload: AudioRelayPayload) => void;
   onRawKey?: (code: string, down: boolean) => void;
   onError?: (failure: HostFailure) => void;
+  /** A non-fatal failure inside the game frame (uncaught error, CSP block, failed asset, lost WebGL context). */
+  onFault?: (fault: GamePayload<'fault'>) => void;
   readyTimeoutMs?: number;
 }
 
@@ -77,6 +83,7 @@ export class HostError extends Error {
 }
 
 export function createGameFrame(options: GameFrameOptions): GameFrame {
+  const isPreview = !!(options.preview || options.live || options.draftGrant);
   let gamesOrigin: URL;
   let appOrigin: URL;
   try {
@@ -96,12 +103,20 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   iframe.title = 'Game';
   iframe.setAttribute(
     'sandbox',
-    options.preview ? 'allow-scripts allow-pointer-lock' : 'allow-scripts allow-same-origin allow-pointer-lock',
+    isPreview ? 'allow-scripts allow-pointer-lock' : 'allow-scripts allow-same-origin allow-pointer-lock',
   );
   iframe.setAttribute('allow', 'autoplay; fullscreen; gamepad');
   iframe.setAttribute('referrerpolicy', 'origin');
   Object.assign(iframe.style, { border: '0', width: '100%', height: '100%', display: 'block' });
-  const path = `/${options.preview ? 'p' : 'g'}/${encodeURIComponent(options.gameId)}/${encodeURIComponent(options.buildId)}/index.html`;
+  const prefix = options.live ? 'l' : isPreview ? 'p' : 'g';
+  const suffix = options.live
+    ? options.liveVersion
+      ? `${encodeURIComponent(options.liveVersion)}/index.html`
+      : ''
+    : 'index.html';
+  const path = options.draftGrant
+    ? `/d/${encodeURIComponent(options.gameId)}/${encodeURIComponent(options.buildId)}/${encodeURIComponent(options.draftGrant)}/index.html`
+    : `/${prefix}/${encodeURIComponent(options.gameId)}/${encodeURIComponent(options.buildId)}/${suffix}`;
   const source = new URL(path, gamesOrigin.origin);
   /* The host's own parameters are set after, so a scenario can never change the build or the protocol. */
   for (const [key, value] of Object.entries(options.params ?? {})) source.searchParams.set(key, value);
@@ -119,14 +134,20 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     if (
       !iframe.contentWindow ||
       event.source !== iframe.contentWindow ||
-      event.origin !== (options.preview ? 'null' : gamesOrigin.origin)
+      event.origin !== (isPreview ? 'null' : gamesOrigin.origin)
     )
       return;
     if (typeof event.data !== 'object' || event.data === null || event.data.type !== 'ogm.frame.ready.v2') return;
     if (sdkSignalsFrame === undefined) pendingObservedFrame = true;
-    else if (!sdkSignalsFrame) options.onLoad?.({ t: 'load.frame', payload: {} });
+    else if (!sdkSignalsFrame) firstFrame();
   };
   window.addEventListener('message', observeFirstFrame);
+
+  /* The controls wait for the game's first frame, so they never cover its loading screen. */
+  const firstFrame = () => {
+    overlay.setLoading(false);
+    options.onLoad?.({ t: 'load.frame', payload: {} });
+  };
 
   let disposed = false;
   const dispose = () => {
@@ -142,7 +163,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   const bridge = new HostBridge({
     iframe,
     origin: gamesOrigin.origin,
-    ...(options.preview ? { opaqueOrigin: true } : {}),
+    ...(isPreview ? { opaqueOrigin: true } : {}),
     role: options.role,
     readyTimeoutMs: options.readyTimeoutMs,
     onFatal: dispose,
@@ -156,7 +177,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
       tier: options.tier,
     },
   });
-  if (options.preview) {
+  if (isPreview) {
     let loaded = false;
     iframe.addEventListener('load', () => {
       if (!loaded) {
@@ -176,6 +197,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     playerIndex: options.playerIndex,
     onFrame: (frame) => bridge.send('input.frame', frame),
   });
+  overlay.setLoading(true);
   const gamepads = new GamepadPoller({ onActivity: (at) => overlay.noteGamepadInput(at) });
   gamepads.onFrame((frame) => bridge.send('input.frame', frame));
   const viewport = new ViewportTracker({
@@ -187,7 +209,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
 
   bridge.on('ready', ({ manifest, marks, firstFrameSignal, startupHold }) => {
     sdkSignalsFrame = firstFrameSignal === true;
-    if (!sdkSignalsFrame && pendingObservedFrame) options.onLoad?.({ t: 'load.frame', payload: {} });
+    if (!sdkSignalsFrame && pendingObservedFrame) firstFrame();
     gamepads.setMapping(options.inputMapping?.gamepad, manifest.inputs.actions);
     const sticks = Object.values(manifest.inputs.actions).filter((kind) => kind === 'stick').length;
     const touch =
@@ -200,8 +222,13 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   bridge.on('haptics.pulse', ({ pattern }) => haptics.pulse(pattern));
   bridge.on('save.write', (payload) => options.onSaveWrite?.(payload));
   bridge.on('event', ({ kind, payload }) => options.onEvent?.(kind, payload));
+  bridge.on('fault', (payload) => options.onFault?.(payload));
   bridge.on('load.progress', (payload) => options.onLoad?.({ t: 'load.progress', payload }));
-  bridge.on('load.frame', (payload) => options.onLoad?.({ t: 'load.frame', payload }));
+  bridge.on('load.frame', (payload) => {
+    overlay.setLoading(false);
+    options.onLoad?.({ t: 'load.frame', payload });
+  });
+  bridge.on('host.controls', ({ layout }) => overlay.setLayout(layout));
   bridge.on('load.done', (payload) => options.onLoad?.({ t: 'load.done', payload }));
   bridge.on('audio.relay', (payload) => options.onAudioRelay?.(payload));
   bridge.on('input.rawKey', ({ code, down }) => {

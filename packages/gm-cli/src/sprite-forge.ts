@@ -55,7 +55,8 @@ export const recipeSchema = z
       .strictObject({
         record: relativePath,
         record_sha256: z.string().regex(/^[a-f0-9]{64}$/),
-        round: z.number().int().positive(),
+        round: z.union([z.number().int().positive(), z.string().regex(/^[a-z0-9-]+$/)]),
+        record_format: z.literal('captured-blender').optional(),
         files: z.array(
           z.strictObject({
             path: z.string().regex(/^rebuild_[NWSE]\.png$/),
@@ -78,6 +79,7 @@ export const recipeSchema = z
     skills: z.array(versioned),
     tools: z.array(versioned).min(1),
     scores: z.record(z.string(), z.number().finite()),
+    gate_results: z.record(z.string(), z.object({ pass: z.boolean() }).passthrough()).optional(),
     ticket: z.number().int().positive(),
     created_at: z.iso.datetime({ offset: true }),
     approved_by_creator: z.boolean(),
@@ -345,6 +347,7 @@ export function variation(value: unknown, recipe: Recipe): Recipe[] {
     approved_by_creator: false,
     verdict_quote: undefined,
     scores: {},
+    gate_results: {},
     parameters: { ...recipe.parameters, [key]: min + ((max - min) * index) / (count - 1) },
   }));
 }

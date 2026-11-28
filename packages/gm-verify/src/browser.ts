@@ -1,6 +1,7 @@
 import type { Tier, ViewId } from '@ogm/contracts';
 import {
   chromium,
+  webkit,
   type Browser,
   type BrowserContext,
   type BrowserContextOptions,
@@ -8,7 +9,10 @@ import {
   type Page,
 } from 'playwright';
 
+import { gameHeaders } from '@ogm/contracts';
+
 import { ConsoleCollector } from './console.js';
+import { watchCspViolations } from './csp.js';
 import { HookDriver } from './hooks.js';
 import { SOFTWARE_RENDERER, type ViewportName } from './report.js';
 
@@ -28,11 +32,21 @@ export function isSoftware(renderer: string): boolean {
   return SOFTWARE_RENDERER.test(renderer);
 }
 
-export function launch(software: boolean, disableGpuCompositing = false, handleSIGINT = true): Promise<Browser> {
+export function launch(
+  software: boolean,
+  disableGpuCompositing = false,
+  handleSIGINT = true,
+  extraArgs: readonly string[] = [],
+): Promise<Browser> {
   const args = software
     ? [...SOFTWARE_ARGS, ...(disableGpuCompositing ? ['--disable-gpu-compositing'] : [])]
     : GPU_ARGS;
-  return chromium.launch({ headless: true, args, handleSIGINT });
+  return chromium.launch({ headless: true, args: [...args, ...extraArgs], handleSIGINT });
+}
+
+/** Headless WebKit, the engine behind every iPhone browser. */
+export function launchWebkit(): Promise<Browser> {
+  return webkit.launch({ headless: true });
 }
 
 /** The WebGL `UNMASKED_RENDERER_WEBGL` string of this page's GPU process. */
@@ -87,7 +101,7 @@ export const GAME_FILE = /^\/g\/[^/]+\/[^/]+\/(.*)$/;
  * Serves the games origin from the local build: `/g/<gameId>/<buildId>/<file>` is `<file>`, and once that origin is
  * known any other path on it (a test build loads `/assets/...` from the root) is the same path in the local build.
  */
-async function routeGameToLocal(context: BrowserContext, app: AppFrame & { localUrl: string }): Promise<void> {
+export async function routeGameToLocal(context: BrowserContext, app: AppFrame & { localUrl: string }): Promise<void> {
   const appOrigin = new URL(app.url).origin;
   let gamesOrigin: string | undefined;
   await context.route(
@@ -98,11 +112,18 @@ async function routeGameToLocal(context: BrowserContext, app: AppFrame & { local
       if (file !== undefined) gamesOrigin = url.origin;
       const path = file ?? url.pathname.slice(1);
       const local = new URL(path === '' ? 'index.html' : path, app.localUrl);
+      if (local.origin !== new URL(app.localUrl).origin) {
+        await route.fulfill({ status: 403, body: 'invalid local build path' });
+        return;
+      }
       local.search = url.search;
       const response = await fetch(local);
       await route.fulfill({
         status: response.status,
-        headers: { 'content-type': response.headers.get('content-type') ?? 'application/octet-stream' },
+        headers: {
+          ...gameHeaders(appOrigin),
+          'content-type': response.headers.get('content-type') ?? 'application/octet-stream',
+        },
         body: Buffer.from(await response.arrayBuffer()),
       });
     },
@@ -123,7 +144,7 @@ function captureParams({ appOrigin, tier }: { appOrigin: string; tier: Tier }): 
 }
 
 /** The game's frame inside the app shell, once the app has mounted it. */
-async function gameFrame(page: Page, appOrigin: string, timeoutMs: number): Promise<Frame> {
+export async function gameFrame(page: Page, appOrigin: string, timeoutMs: number): Promise<Frame> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const frame = page.frames().find((candidate) => {
@@ -189,6 +210,22 @@ export async function openGame(browser: Browser, url: string, options: OpenGameO
     /* A service worker would answer game requests before the local-build route sees them. */
     ...(app?.localUrl ? { serviceWorkers: 'block' as const } : {}),
   });
+  const collector = options.console ?? new ConsoleCollector();
+  let failEarly: (error: Error) => void = () => {};
+  const early = new Promise<never>((_, reject) => {
+    failEarly = reject;
+  });
+  early.catch(() => {});
+  let ready = false;
+  /* The games host's CSP blocks what a player's browser blocks; a capture that hides it proves nothing. */
+  await watchCspViolations(
+    context,
+    (text) => {
+      collector.add('error', text);
+      if (!ready) failEarly(new Error(`page failed before ready: ${text}`));
+    },
+    app ? new URL(app.url).origin : undefined,
+  );
   if (options.trailerAudio) {
     await context.addInitScript(() => {
       (window as unknown as { __gmTrailerAudio: unknown }).__gmTrailerAudio = {
@@ -204,13 +241,6 @@ export async function openGame(browser: Browser, url: string, options: OpenGameO
   }
   const page = await context.newPage();
   if (options.trailerAudio) await page.clock.install();
-  const collector = options.console ?? new ConsoleCollector();
-  let failEarly: (error: Error) => void = () => {};
-  const early = new Promise<never>((_, reject) => {
-    failEarly = reject;
-  });
-  early.catch(() => {});
-  let ready = false;
   page.on('pageerror', (error) => {
     collector.add('error', error.message);
     if (!ready) failEarly(new Error(`page failed before ready: ${error.message}`));

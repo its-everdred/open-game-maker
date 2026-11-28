@@ -17,6 +17,8 @@ const playerTags = new Set([
 type TileProps = {
   game: GameSummary;
   sharedCover?: boolean;
+  /** On the first screen: its art loads first. */
+  eager?: boolean;
   job?: JobView;
   selected: boolean;
   tabIndex: number;
@@ -24,29 +26,51 @@ type TileProps = {
   onFocus(): void;
 };
 
-export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCover }: TileProps) {
+export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCover, eager }: TileProps) {
+  const unavailable = game.creationStatus === 'creating' || game.creationStatus === 'failed';
+  const comingSoon = game.releaseState === 'coming_soon';
+  const statusLabel = game.creationStatus === 'creating' ? 'Creating' : 'Setup failed';
+  const accessibleName = comingSoon
+    ? `${game.title}: Coming Soon`
+    : unavailable
+      ? `${game.title}: ${statusLabel}`
+      : game.tagline
+        ? `${game.title}: ${game.tagline}`
+        : game.title;
   if (game.showcase) {
     const tags = game.showcase.displayTags.filter((tag) => tag.kind === 'genre' || tag.kind === 'vibe').slice(0, 4);
     return (
       <button
         type="button"
         className="game-tile showcase-tile"
-        aria-label={`${game.title}: ${game.showcase.tagline}`}
+        aria-label={unavailable || comingSoon ? accessibleName : `${game.title}: ${game.showcase.tagline}`}
         aria-pressed={selected}
+        disabled={unavailable}
         tabIndex={tabIndex}
         onClick={onClick}
         onFocus={onFocus}
       >
         <span className="game-cover">
-          {sharedCover ? <span data-cover-slot /> : <Cover game={game} />}
+          {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
           {job && <span className="game-building-chip">{jobLabel(job)}</span>}
-          {game.showcase.badge && <span className="game-new-badge">{game.showcase.badge}</span>}
+          {unavailable && (
+            <span className="game-building-chip">
+              {game.creationStatus === 'creating' ? 'Creating…' : 'Setup failed'}
+            </span>
+          )}
+          {comingSoon ? (
+            <span className="game-new-badge">Coming Soon</span>
+          ) : (
+            game.showcase.badge && <span className="game-new-badge">{game.showcase.badge}</span>
+          )}
           {game.logoUrl && (
             <DisplayImage
               className="game-logo"
               src={game.logoUrl}
               image={game.logoImage}
-              sizes="(max-width: 600px) 55vw, 320px"
+              sizes="(max-width: 600px) 80vw, 560px"
+              priority={eager}
+              keepShown
             />
           )}
           <span className="game-tile-meta">
@@ -79,7 +103,7 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
       ]),
     ).values(),
   ].slice(0, 4);
-  const label = game.tagline ? `${game.title}: ${game.tagline}` : game.title;
+  const label = accessibleName;
 
   return (
     <button
@@ -87,20 +111,32 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
       className="game-tile"
       aria-label={label}
       aria-pressed={selected}
+      disabled={unavailable}
       tabIndex={tabIndex}
       onClick={onClick}
       onFocus={onFocus}
     >
       <span className="game-cover">
-        {sharedCover ? <span data-cover-slot /> : <Cover game={game} />}
+        {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
         {job && <span className="game-building-chip">{jobLabel(job)}</span>}
-        {!game.publishedReleaseId && <span className="game-new-badge">New</span>}
+        {unavailable && (
+          <span className="game-building-chip">
+            {game.creationStatus === 'creating' ? 'Creating…' : 'Setup failed'}
+          </span>
+        )}
+        {comingSoon ? (
+          <span className="game-new-badge">Coming Soon</span>
+        ) : (
+          !game.publishedReleaseId && <span className="game-new-badge">New</span>
+        )}
         {game.logoUrl && (
           <DisplayImage
             className="game-logo"
             src={game.logoUrl}
             image={game.logoImage}
-            sizes="(max-width: 600px) 55vw, 320px"
+            sizes="(max-width: 600px) 80vw, 560px"
+            priority={eager}
+            keepShown
           />
         )}
         <span className="game-tile-meta">

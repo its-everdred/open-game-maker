@@ -2,6 +2,7 @@ import { createGameFrame, type GameFrame, type GameFrameOptions, type GameLoadEv
 import type {
   DesignDoc,
   Envelope,
+  GameFault,
   GameManifest,
   GameToHost,
   HostToGame,
@@ -25,6 +26,9 @@ type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSet
 export type GameLoadProgress = Extract<GameLoadEvent, { t: 'load.progress' }>['payload'];
 export type GameLoadDone = Extract<GameLoadEvent, { t: 'load.done' }>['payload'];
 
+/** The running scene's HD-2D as the game last reported it (`hd2d.scene`); `doc` is `null` when it has none. */
+export type Hd2dReport = Extract<GameToHost, { t: 'hd2d.scene' }>['payload'];
+
 export type GameLoadMeasurement = Pick<GameLoadDone, 'ms' | 'fetchedBytes' | 'cachedBytes'>;
 export type GameFrameState = {
   bridgeState: 'connecting' | 'ready' | 'error';
@@ -40,11 +44,17 @@ export type GameFrameState = {
   load?: Pick<GameLoadProgress, 'phase' | 'loaded' | 'total'> & { done: boolean };
   /** The game's latest `host.pause.visible`; unset means visible, and a remount starts unset. */
   hostPauseVisible?: boolean;
+  back?: { enabled: boolean; label?: string };
+  /** Unset until the game reports; a game without the SDK's HD-2D never does. */
+  hd2d?: Hd2dReport;
 };
 
 /** The game hides the host Pause control only in play, while its bridge is up; any failure shows it again. */
-export function hidesHostPause(mode: 'play' | 'edit', state: Pick<GameFrameState, 'bridgeState' | 'hostPauseVisible'>) {
-  return mode === 'play' && state.bridgeState === 'ready' && state.hostPauseVisible === false;
+export function hidesHostPause(
+  mode: 'play' | 'edit',
+  state: Pick<GameFrameState, 'bridgeState' | 'hostPauseVisible' | 'back'>,
+) {
+  return mode === 'play' && state.bridgeState === 'ready' && state.hostPauseVisible === false && !state.back?.enabled;
 }
 
 export type GameFrameController = {
@@ -57,11 +67,15 @@ export type GameFrameController = {
   project(x: number, y: number, prefab?: string): Promise<[number, number, number] | null>;
   select(ids: readonly string[]): void;
   camera(mode: 'follow' | 'free', target?: string): void;
+  /** Re-renders the running scene from an edited HD-2D document; absent where no game runs (previews). */
+  applyHd2d?(doc: unknown, weather?: string): void;
   validatePlacement(prefab: string, pose: Pose, timeoutMs?: number): Promise<PlacementResult>;
   onPicked(callback: (targets: TargetRef[]) => void): () => void;
   onScreen(
     callback: (position: { id: string; x: number; y: number } | { id: string; offscreen: true }) => void,
   ): () => void;
+  /** Send Back to a running game; static editor previews do not implement it. */
+  back?(): void;
   pause(): void;
   resume(): void;
   restoreSave(save: SaveData<unknown>): Promise<SaveData<unknown>>;
@@ -89,6 +103,11 @@ export type MountGameFrameOptions = {
   gameId: string;
   buildId: string;
   preview?: boolean;
+  live?: boolean;
+  liveVersion?: string;
+  /** The embedding surface renders and handles the shared Back button. */
+  hostBack?: boolean;
+  draftGrant?: string;
   mode: 'play' | 'edit';
   design: { rev: number; doc: DesignDoc };
   build?: 'draft' | 'test' | 'published';
@@ -96,12 +115,14 @@ export type MountGameFrameOptions = {
   params?: Readonly<Record<string, string>>;
   /** Load an initial save while a compatible SDK holds simulation. */
   startupRestore?(manifest: GameManifest): Promise<SaveData<unknown> | undefined>;
-  onStartupRestoreError?(): void;
+  onStartupRestoreError?(error: unknown): void;
   resumeAfterStartup?(): boolean;
   create?(options: GameFrameOptions): FrameLike;
   onState?(state: GameFrameState): void;
   onSaveWrite?(payload: { saveSchemaVersion: number; data: unknown }): void;
   onEvent?(kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown): void;
+  /** A non-fatal failure inside the game frame; the game keeps running. */
+  onFault?(fault: GameFault): void;
   onRoomMessage?(envelope: Envelope<string, unknown>): void;
   onLoadDone?(measurement: GameLoadDone): void;
   onLoadStalled?(measurement: GameLoadMeasurement): void;
@@ -174,7 +195,16 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     });
   };
   const handleLoad = (event: GameLoadEvent) => {
-    if (disposed || current.bridgeState === 'error') return;
+    if (disposed) return;
+    if (current.bridgeState === 'error') {
+      /*
+       * A stall is a guess from silence. A game that was only busy (Blobs compiling its shaders reported nothing for
+       * 20 s under load and kept "Try again" up over a running game, #1260) and then reports again is alive: recover.
+       */
+      if (current.errorCode !== 'load-stalled' && current.errorCode !== 'first-frame-stalled') return;
+      if (current.errorCode === 'load-stalled') loadTerminal = false;
+      current = { ...current, bridgeState: 'ready', error: undefined, errorCode: undefined };
+    }
     if (event.t === 'load.frame') {
       clearFirstFrameTimer();
       current = { ...current, firstFrame: true };
@@ -218,7 +248,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   const observeOrigin = (event: MessageEvent) => {
     if (event.origin === trustedOrigin) return;
     if (
-      options.preview &&
+      (options.preview || options.live || options.draftGrant) &&
       event.origin === 'null' &&
       event.source === options.container.querySelector('iframe')?.contentWindow
     )
@@ -236,14 +266,23 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       gameId: options.gameId,
       buildId: options.buildId,
       ...(options.preview ? { preview: true } : {}),
+      ...(options.live ? { live: true } : {}),
+      ...(options.liveVersion ? { liveVersion: options.liveVersion } : {}),
+      ...(options.draftGrant ? { draftGrant: options.draftGrant } : {}),
+
       build: options.build ?? 'draft',
       ...(options.params === undefined ? {} : { params: options.params }),
       mode: options.mode,
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
-      capabilities: [],
+      capabilities: options.hostBack ? ['host.back'] : [],
       role: () => 'owner',
-      readyTimeoutMs: 10_000,
+      /*
+       * The handshake waits for the game's entry module to download and run. Over Funnel from a busy host that took
+       * 7-12 s for Dusk Helm (2026-11-24) and 10 s showed "Try again" before the title; slow loads after the handshake
+       * have their own 20 s stall timer, so this only guards a frame that never answers.
+       */
+      readyTimeoutMs: 30_000,
       onReady: (manifest, marks, startupHold) => {
         if (current.bridgeState === 'error') return;
         // The games host forwards the existing game-ready event for legacy builds; new SDKs also send load.frame.
@@ -284,7 +323,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
           });
         });
         void Promise.race([restore, deadline])
-          .catch(() => {
+          .catch((error: unknown) => {
             if (!disposed) {
               current = {
                 ...current,
@@ -293,7 +332,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
               };
               startupWrites.length = 0;
               startupWriteWindow = false;
-              options.onStartupRestoreError?.();
+              options.onStartupRestoreError?.(error);
             }
           })
           .finally(() => {
@@ -306,9 +345,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       onLoad: handleLoad,
       onSaveWrite: options.onSaveWrite,
       onEvent: options.onEvent,
+      onFault: options.onFault,
       onError: (failure) => {
-        /* The game declined an optional command (a camera mode, selection) and keeps running. */
-        if (failure.code === 'unsupported') return;
+        /* The game declined an optional command (a camera mode, selection) or an HD-2D edit, and keeps running. */
+        if (failure.code === 'unsupported' || failure.code === 'hd2d_rejected') return;
         /*
          * Only a `save.restore` dispatch answers `save_unsupported`, so this is a Load the build cannot read, not a
          * broken frame: report it to the pause dialog and leave the game running.
@@ -374,6 +414,16 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     current = { ...current, hostPauseVisible: visible };
     publish();
   });
+  const stopBack = frame.on('host.back', (back) => {
+    if (disposed) return;
+    current = { ...current, back };
+    publish();
+  });
+  const stopHd2d = frame.on('hd2d.scene', (report) => {
+    if (disposed) return;
+    current = { ...current, hd2d: report };
+    publish();
+  });
   const stopRoomMessages = (
     [
       'net.input',
@@ -418,11 +468,15 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     camera: (mode, target) => {
       frame.send('editor.camera', target === undefined ? { mode } : { mode, target });
     },
+    applyHd2d: (doc, weather) => {
+      frame.send('hd2d.apply', weather === undefined ? { doc } : { doc, weather });
+    },
     validatePlacement: (prefab, pose, timeoutMs = 3_000) =>
       new Promise((resolve) => {
         placementQueue.push({ prefab, pose, timeoutMs, resolve });
         sendNextPlacement();
       }),
+    back: () => frame.send('navigation.back', {}),
     onPicked: (callback) => frame.on('editor.picked', ({ targets }) => callback(targets)),
     onScreen: (callback) => frame.on('editor.screen', callback),
     pause: () => {
@@ -507,6 +561,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopStartupWrites();
       stopPlacement();
       stopHostPause();
+      stopBack();
+      stopHd2d();
       for (const stop of stopRoomMessages) stop();
       if (activePlacement !== undefined) {
         clearTimeout(activePlacement.timer);

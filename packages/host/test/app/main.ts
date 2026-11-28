@@ -6,6 +6,7 @@ interface BrowserHost {
   ready: GameManifest[];
   relays: unknown[];
   errors: unknown[];
+  loads: string[];
   forge(): void;
 }
 
@@ -18,6 +19,7 @@ declare global {
 const ready: GameManifest[] = [];
 const relays: unknown[] = [];
 const errors: unknown[] = [];
+const loads: string[] = [];
 const template = new URLSearchParams(location.search).get('template');
 const game =
   template === 'game-2d' || template === 'game-3d'
@@ -30,23 +32,34 @@ const game =
     : {
         build: 'draft' as const,
         buildId: 'draft-1',
-        gameId: 'fixture',
+        gameId: template === 'menu' ? 'menu-game' : 'fixture',
         mode: 'play' as const,
       };
+/** The menu game's title layout and first-frame hold, passed through from this page's query. */
+function menuParams(): Record<string, string> {
+  const query = new URLSearchParams(location.search);
+  return Object.fromEntries(['controls', 'hold'].flatMap((key) => (query.has(key) ? [[key, query.get(key)!]] : [])));
+}
+
 const frame = createGameFrame({
   container: document.querySelector<HTMLElement>('#game')!,
   gamesOrigin: 'http://127.0.0.1:4174',
   gameId: game.gameId,
   buildId: game.buildId,
+  ...(template === 'secure-draft' ? { draftGrant: 'draft-token' } : {}),
   build: game.build,
   mode: game.mode,
   playerIndex: 0,
   capabilities: [],
-  inputMapping: { touch: 'stick', gamepad: { move: 'leftStick', jump: 'a', use: 'x' } },
+  ...(template === 'menu' ? { params: menuParams() } : {}),
+  // The menu game keeps the host's default pad layout, the one its menus read.
+  inputMapping:
+    template === 'menu' ? undefined : { touch: 'stick', gamepad: { move: 'leftStick', jump: 'a', use: 'x' } },
   role: () => 'owner',
   onReady: (manifest) => ready.push(manifest),
   onAudioRelay: (payload) => relays.push(payload),
   onError: (failure) => errors.push(failure),
+  onLoad: (event) => loads.push(event.t),
 });
 
 window.__host = {
@@ -54,6 +67,7 @@ window.__host = {
   ready,
   relays,
   errors,
+  loads,
   forge: () => {
     const iframe = document.createElement('iframe');
     iframe.hidden = true;

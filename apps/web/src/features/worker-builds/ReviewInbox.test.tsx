@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { queryClient } from '../../app/query';
 import { ReviewInbox } from './ReviewInbox';
@@ -9,8 +9,65 @@ vi.mock('../../lib/api/client', () => ({ api }));
 afterEach(() => {
   cleanup();
   queryClient.clear();
+  sessionStorage.removeItem('ogm:answered-review-commands');
+  sessionStorage.removeItem('ogm:answered-review-game-ids');
   vi.clearAllMocks();
   vi.useRealTimers();
+});
+
+it('shows another creator’s round without verdict controls or missing-media requests', () => {
+  api.mockResolvedValue({ reviews: [] });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ReviewInbox
+        commands={[]}
+        onClose={() => {}}
+        readOnlyReviewGames={['g']}
+        reviews={[
+          {
+            kind: 'round',
+            gameId: 'g',
+            round: { id: 'a', ticket: '12', question: 'A view', media: [{ kind: 'still', url: '/image.png' }] },
+          },
+        ]}
+      />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText('A view')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Needs changes' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Looks right' })).toBeNull();
+  expect(api.mock.calls.some(([path]) => String(path).includes('missing-media'))).toBe(false);
+});
+
+it('lets an administrator inspect another creator’s text Command without answering it', () => {
+  api.mockResolvedValue({ reviews: [] });
+  const command = {
+    game_id: 'foreign',
+    game_title: 'Other game',
+    job_id: null,
+    ticket: '12',
+    title: 'Colors',
+    command_id: 'c',
+    decision_id: 'd',
+    version: 1,
+    question: 'Which color?',
+    blocking: false,
+    opened_at: '2026-01-01T00:00:00Z',
+    text_only: true as const,
+    options: [
+      { id: 'a', label: 'Red' },
+      { id: 'b', label: 'Blue' },
+    ],
+  };
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ReviewInbox reviews={[]} commands={[command]} readOnlyReviewGames={['foreign']} onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText('Which color?')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Pick A/ })).toBeNull();
+  expect(api.mock.calls.some(([path]) => String(path).includes('missing-media'))).toBe(false);
 });
 
 it('answers a ledger round with a note and advances to the next review', async () => {
@@ -46,7 +103,7 @@ it('answers a ledger round with a note and advances to the next review', async (
     </QueryClientProvider>,
   );
   expect(screen.getByText('2 left')).toBeVisible();
-  expect(screen.getByText('First?')).toBeVisible();
+  expect(screen.getAllByText('First?').length).toBeGreaterThan(0);
   expect(screen.queryByText('Second?')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Needs changes' }));
   fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'More contrast' } });
@@ -63,10 +120,104 @@ it('answers a ledger round with a note and advances to the next review', async (
     { timeout: 7000 },
   );
   await screen.findByText('Saved · sending to agent');
+  const answeredRow = screen.getByRole('button', { name: /First\?.*Answered in this session/ });
+  expect(answeredRow).toBeVisible();
+  fireEvent.click(answeredRow);
+  expect(screen.getAllByText('First?').length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   expect(screen.getByText('Second?')).toBeVisible();
   expect(screen.getByText('1 left')).toBeVisible();
 }, 10000);
+
+it('restores a saved Command answer and resends its still-live Command', async () => {
+  const saved = {
+    id: 'r_1',
+    game_id: 'g',
+    job_id: null,
+    ticket: '45',
+    title: 'Castle',
+    command_id: 'c',
+    decision_id: 'd',
+    question: 'Which colors?',
+    option_id: 'b',
+    likes: [{ option_id: 'b', label: 'Blue' }],
+    dislikes: [{ option_id: 'a', label: 'Red', reason: 'Too dark' }],
+    notes: 'Keep the trim',
+    at: '2026-01-01T00:00:00Z',
+  };
+  api.mockImplementation((path: string) =>
+    Promise.resolve(path.endsWith('/reviews') ? { reviews: [saved] } : { status: 'answered' }),
+  );
+  const command = {
+    game_id: 'g',
+    game_title: 'Game',
+    job_id: null,
+    ticket: '45',
+    title: 'Castle',
+    command_id: 'c',
+    decision_id: 'd',
+    version: 2,
+    question: 'Which colors?',
+    blocking: true,
+    opened_at: '2026-01-01T00:00:00Z',
+    options: [
+      { id: 'a', label: 'Red', media: { url: '/red.png', width: 10, height: 10 } },
+      { id: 'b', label: 'Blue', media: { url: '/blue.png', width: 10, height: 10 } },
+    ],
+  };
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ReviewInbox reviews={[]} commands={[command]} onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: /Liked Blue.*disliked Red: Too dark.*Keep the trim/ }));
+  expect(screen.getByRole('button', { name: 'Pick A: Red' })).toBeVisible();
+  expect(screen.getByLabelText('Note (optional)')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Pick A: Red' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Send choice' }));
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', expect.objectContaining({ method: 'POST' })),
+  );
+});
+
+it('keeps a core Command answer when the deck closes and reopens in the same session', async () => {
+  api.mockResolvedValue({ status: 'answered' });
+  const command = {
+    source: 'core' as const,
+    job_id: null,
+    ticket: '45',
+    title: 'Castle',
+    command_id: 'c',
+    decision_id: 'core-d',
+    version: 2,
+    question: 'Which colors?',
+    blocking: true,
+    opened_at: '2026-01-01T00:00:00Z',
+    options: [{ id: 'a', label: 'Red', media: { url: '/red.png', width: 10, height: 10 } }],
+  };
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <ReviewInbox reviews={[]} commands={[command]} onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Pick A: Red' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Send choice' }));
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith('/core/commands/core-d/answer', expect.objectContaining({ method: 'POST' })),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  view.unmount();
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ReviewInbox reviews={[]} commands={[]} onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+  // Core Commands have no ledger, so the row keeps the answer the deck sent, as a game's ledger row would show it.
+  expect(await screen.findByRole('button', { name: /Liked Red/ })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /Liked Red/ }));
+  expect(screen.getAllByText('Liked Red')).toHaveLength(2);
+  expect(screen.getByText('The worker already has this answer.')).toBeVisible();
+});
 
 it('opens the selected review while keeping the rest of the queue', () => {
   const first = {
@@ -323,7 +474,9 @@ it('asks for missing media on later cards without waiting for the creator to ope
   await waitFor(() => expect(api).toHaveBeenCalledWith('/games/g/review-rounds/b/missing-media', { method: 'POST' }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   expect(await screen.findByText('Asked the agent for media in the next round.')).toBeVisible();
-  expect(api).toHaveBeenCalledTimes(1);
+  expect(api.mock.calls.filter(([path]) => typeof path === 'string' && path.endsWith('/missing-media'))).toHaveLength(
+    1,
+  );
 });
 
 it('lists a review-stage ticket without an artifact and asks its worker for media', async () => {
@@ -366,7 +519,7 @@ it('lists core Commands alongside game reviews', () => {
       <ReviewInbox commands={[core]} reviews={[]} onClose={close} />
     </QueryClientProvider>,
   );
-  expect(screen.getByRole('button', { name: 'Pick A: A' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '👍' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   expect(close).toHaveBeenCalledOnce();
 });
@@ -391,8 +544,6 @@ it('refreshes the version and options of the open command', () => {
     </QueryClientProvider>,
   );
   fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Keep my note' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Pick A: Old' }));
-  expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
   view.rerender(
     <QueryClientProvider client={queryClient}>
       <ReviewInbox
@@ -404,8 +555,7 @@ it('refreshes the version and options of the open command', () => {
       />
     </QueryClientProvider>,
   );
-  expect(screen.getByRole('button', { name: 'Pick A: New' })).toBeVisible();
-  expect(screen.queryByRole('dialog', { name: 'Pick A: Old' })).toBeNull();
+  expect(screen.getByRole('button', { name: '👍' })).toBeVisible();
   expect(screen.getByLabelText('Note (optional)')).toHaveValue('Keep my note');
 });
 
@@ -514,16 +664,11 @@ it('keeps a command open while an answer is sending', async () => {
       <ReviewInbox commands={[command]} reviews={[]} onClose={close} />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Pick A: A' }));
-  const sheet = within(screen.getByRole('dialog', { name: 'Pick A: A' }));
-  const note = sheet.getByLabelText('Note (optional)');
-  note.focus();
-  fireEvent.keyDown(note, { key: 'Tab' });
-  expect(note).toHaveFocus();
-  fireEvent.click(sheet.getByRole('button', { name: 'Send choice' }));
-  expect(screen.getByRole('button', { name: 'Pick A: A' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '👍' }));
+  fireEvent.click(screen.getByText('Send', { selector: 'button' }));
+  expect(screen.getByRole('button', { name: '👍' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
-  fireEvent.keyDown(screen.getByRole('dialog', { name: 'Pick A: A' }), { key: 'Escape' });
+  fireEvent.keyDown(screen.getByRole('dialog', { name: 'Needs Review' }), { key: 'Escape' });
   expect(close).not.toHaveBeenCalled();
   finish({ status: 'answered' });
   await screen.findByText(/Saved/);

@@ -7,10 +7,10 @@ description: Load first in every Game Maker build. Routes the work, keeps the br
 
 ## The job
 Build the game in `gm scope`. The scope owns the WHAT: theme, art, names, palette, and mechanics. Templates, skills,
-pattern cards, and engine references are HOW. Never add a mechanic the scope does not list; suggest it in the build chat instead. Loading artwork: declare `loading.portrait` and `loading.landscape` PNG paths under `media/` in `gm.manifest.json`, with 9:16 (at least 1440×2560) and 16:9 (at least 2560×1440) art in `public/media/`. Keep the subject in the centre 70%, the top 25% calm for the shell logo, and the bottom 20% calm for progress. Run `gm check`. For asynchronous startup, set `runtime.hooks.ready = false` before starting work and `true` only after the first frame renders.
+pattern cards, and engine references are HOW. Never add a mechanic the scope does not list; suggest it in the build chat instead. Loading artwork: declare `loading.portrait` and `loading.landscape` PNG paths under `media/` in `gm.manifest.json`, with 9:16 (at least 1440×2560) and 16:9 (at least 2560×1440) art in `public/media/`. Also declare `images.loading` with `per-ratio` variants for phone-portrait, phone-landscape, tablet-portrait, tablet-landscape, and desktop, each matching its display ratio.
+Keep the subject in the centre 70%, the top 25% calm for the shell logo, and the bottom 20% calm for progress. Run `gm check`. For asynchronous startup, set `runtime.hooks.ready = false` before starting work and `true` only after the first frame renders.
 
-Before coding, write a five-line plan and a short list titled "defaults I'd reach for." Drop each default or justify it
-against the scope. Templates are scaffolds, not game designs: do not inherit a theme, entity, HUD, name, or mechanic.
+Before coding, write a five-line plan and a short list titled "defaults I'd reach for." Drop each default or justify it against the scope. Templates are scaffolds, not game designs: do not inherit a theme, entity, HUD, name, or mechanic.
 Play spends no paid API unless `gm policy` says an admin turned it on (default off): bake LLM, voice and media at build time; never put a provider key in the game. Publishing refuses both.
 
 ## Keep the layers honest
@@ -19,7 +19,7 @@ Pack facts go on asset cards or in the set adapter, never in the game. Call adap
 
 ## Choose assets before making them
 
-Use this order and say when you move down a tier:
+Start from approved work: `gm context` lists what this game's earlier tickets got approved (kits, biomes, ground maps, generators); it is inlined below as **Build on this approved work** when it found any. Reuse or extend it, never rebuild it, and say in the workpad what you reused or why none applied. Then use this order and say when you move down a tier:
 
 1. Installed packs: search, inspect, and make a labelled lineup before choosing.
 2. Mirrors: search tier 2 when the installed set has no fit.
@@ -38,7 +38,7 @@ missing or unreadable, or a card's files will not load, stop asset work and tell
 workpad) the path and the error. Never present procedural stand-ins, primitives or placeholders as options for a
 creator's choice; a choice shown with stand-ins is not a choice.
 
-Set `IMPECCABLE_BIN="$HOME/.impeccable/bin/0.1.25/impeccable"` and `DO_NOT_TRACK=1` in the worker environment; if unavailable, the skill continues in degraded mode. For DOM/CSS UI (shell, menus, HUD overlays, review pages), load [impeccable](../vendor/impeccable/impeccable/SKILL.md) and use critique, audit, polish, layout, typeset or adapt; GM rules win: keep the prototype palette, avoid needless text, never stretch images or cover the board, and target Kevin’s concept. In-canvas art keeps its own skills; Catalog rolls and card images are allowed with tracking off; workers must not use live, generate, login or health, or re-enable tracking or update checks.
+Set `IMPECCABLE_BIN="$HOME/.impeccable/bin/0.1.25/impeccable"` and `DO_NOT_TRACK=1` in the worker environment; if unavailable, the skill continues in degraded mode. For DOM/CSS UI (shell, menus, HUD overlays, review pages), load [impeccable](../vendor/impeccable/impeccable/SKILL.md) and use critique, audit, polish, layout, typeset or adapt; GM rules win: keep the prototype palette, avoid needless text, never stretch images or cover the board, and target Kevin’s concept. Approved OGM UI: `prototypes/ogm-glass/` (open `index.html`); match it exactly. In-canvas art keeps its own skills; Catalog rolls and card images are allowed with tracking off; workers must not use live, generate, login or health, or re-enable tracking or update checks.
 
 ## Build loop
 
@@ -59,7 +59,6 @@ strongest model and effort. `balanced` is in between. When Energy is `limited` o
 `gm energy` fails, work as `balanced`.
 
 ## Activity markers
-
 Wrap long work in the Agent Workpad with these exact markers:
 
 ```text
@@ -67,20 +66,19 @@ Wrap long work in the Agent Workpad with these exact markers:
 <!-- gm-activity: <activity> end -->
 ```
 
-Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animation_and_vfx`, `audio`,
-`ui_and_hud`, `playtesting_and_verification`, `deploy_and_release`, `writing`.
+Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animation_and_vfx`, `audio`, `ui_and_hud`, `playtesting_and_verification`, `deploy_and_release`, `writing`.
 
 ## `gm` cheat sheet
 
 - `gm assets search|facets|info` finds and inspects candidate cards.
 - `gm assets sheet` makes the labelled lineup; `gm assets use|vendor|register|variant|list|unused|why` records choices and derivatives; record an asset with `gm assets use` as soon as the code names it (the build fails on an unlisted id).
-- `gm-map-inspiration` owns agent-only map choice; `gm maps search|info` supplies layout facts and graphs.
+- `gm-map-inspiration` owns agent-only map choice; `gm maps search|info` supplies layout facts and graphs. Edit a shared scene with `gm scene pull <game> <scene>`, change `doc` in the copy it writes under `.gm/scenes/`, then `gm scene push`; a refused push lists what the creator owns: pull again and build around it.
 - `gm check`, `gm test`, and `gm run` are the definition-of-done gates.
 - `gm shot` captures evidence; `gm perf` checks frame and resource budgets.
 - `gm docs pattern` retrieves a mechanic card without loading a whole reference game.
 - `gm chat post` sends the current still or clip to the build chat.
 - `gm decide` asks; `gm command wait` waits, or park on it; a `gm-decision-answer` comment answers. `gm ask` queues words.
-- `gm changes` summarizes the current game-repo diff.
+- `gm changes` summarizes the current game-repo diff; `gm context [ticket]` lists the game's approved work to build on.
 - `gm preview [--ticket <number>] [--branch <id>]` builds this workspace for creator review without changing the live release; the verdict returns to the ticket. The game branch defaults to `main`. `gm publish` (operator, on the host) builds a registered game at its repository's remote main and publishes it.
 - `gm energy` shows the instance's Energy and the creator's Save/Balanced/Best preference.
 ## Load when…
@@ -91,8 +89,11 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 | gm-map-inspiration | Building the first map, a level, dungeon, world layout, or terrain. |
 | gm-asset-variants | Recolouring a model, attaching a prop to a rig joint, or making any variant of a library asset. |
 | gm-sprite-forge | Measuring or making sprites to match the SmallScaleInt style. |
+| gm-trailer | Making or refreshing a game's gameplay trailer: inventory, shot list on the music, capture, self-check. |
 | gm-video | Rendering a short deterministic title card, trailer beat, or motion graphic locally. |
 | gm-voiceover | Making a short consented local voice draft and caption timing. |
+| gm-hd2d | Turning on HD-2D lighting, focus or particles, or editing an HD-2D scene document. |
+| gm-vfx | Adding or authoring an effect: fire, torch, cast, hit, aura; or tuning the effects budget. |
 | gm-3d | Authoring or checking offline 3D assets with Blender before Three.js runtime work. |
 | gm-dream-loop | Matching a game render to approved concept art. |
 | gm-reference-qa | Reviewing a 3D asset against its reference. |
@@ -108,6 +109,7 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 | gm-scope-options | Turning a vague brief into distinct creator-facing options. |
 | gm-new-game-design | Scoping a new game from the New Game flow with the player. |
 | gm-prototype | Follow the current rung of a creator request carrying a `phase:*` label; see [gm-prototype](../gm-prototype/SKILL.md). |
+| gm-scene-clone | Rebuilding an approved scene mock in the real game and comparing the capture with it. |
 | gm-new-game-plan | Executor: turning a new-game spec into a prototype ladder of staged tickets and a Build Order. |
 | gm-editor-tuning | Exposing safe creator-tunable values. |
 | gm-repair | Repairing a failed build or verification gate. |

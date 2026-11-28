@@ -1,10 +1,18 @@
 // Icons: Phosphor duotone (MIT, phosphoricons.com), inlined from prototypes/studio-v0/icons.js plus close, paperclip, carets
 // and send. The line icons (menu circles: volume, bug, energy, build, decisions, credits, sign out, admin, game actions)
-// are drawn here.
+// and the duotone tag icons for pixel art, turn-based and story are drawn here.
 // They draw in currentColor; the soft fill is the duotone layer.
 const svg = (body: string) => `<svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">${body}</svg>`;
 const line = (body: string) =>
   `<svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
+
+/** A 24-unit line icon drawn on the 256 grid (16 / 10.667 keeps the stroke weight). */
+const mock = (body: string) => line(`<g transform="scale(10.667)" stroke-width="1.5">${body}</g>`);
+
+const duo = (fill: string, body: string) =>
+  svg(
+    `<path d="${fill}" opacity="0.2"/><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">${body}</g>`,
+  );
 
 export const ICONS: Record<string, string> = {
   menu: line('<path d="M40 72h176M40 128h176M40 184h176"/>'),
@@ -170,6 +178,18 @@ export const ICONS: Record<string, string> = {
   haunted: svg(
     '<path d="M216,120v96l-29.33-24-29.34,24L128,192,98.67,216,69.33,192,40,216V120a88,88,0,0,1,176,0Z" opacity="0.2"/><path d="M112,116a12,12,0,1,1-12-12A12,12,0,0,1,112,116Zm44-12a12,12,0,1,0,12,12A12,12,0,0,0,156,104Zm68,16v96a8,8,0,0,1-13.07,6.19l-24.26-19.85L162.4,222.19a8,8,0,0,1-10.13,0L128,202.34l-24.27,19.85a8,8,0,0,1-10.13,0L69.33,202.34,45.07,222.19A8,8,0,0,1,32,216V120a96,96,0,0,1,192,0Zm-16,0a80,80,0,0,0-160,0v79.12l16.27-13.31a8,8,0,0,1,10.13,0l24.27,19.85,24.26-19.85a8,8,0,0,1,10.14,0l24.26,19.85,24.27-19.85a8,8,0,0,1,10.13,0L208,199.12Z"/>',
   ),
+  pixel: duo(
+    'M40 40h176v176H40Z',
+    '<rect x="40" y="40" width="176" height="176" rx="12"/><path d="M84 40v176M128 40v176M172 40v176M40 84h176M40 128h176M40 172h176"/>',
+  ),
+  turns: duo(
+    'M88 216c0-32 40-44 40-64 0 20 40 32 40 64Z',
+    '<path d="M64 32h128M64 224h128M80 32c0 56 48 64 48 96s-48 40-48 96M176 32c0 56-48 64-48 96s48 40 48 96"/>',
+  ),
+  story: duo(
+    'M128 72c-24-20-56-24-96-24v136c40 0 72 4 96 24 24-20 56-24 96-24V48c-40 0-72 4-96 24Z',
+    '<path d="M128 72c-24-20-56-24-96-24v136c40 0 72 4 96 24 24-20 56-24 96-24V48c-40 0-72 4-96 24ZM128 72v136"/>',
+  ),
   solo: svg(
     '<path d="M192,96a64,64,0,1,1-64-64A64,64,0,0,1,192,96Z" opacity="0.2"/><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"/>',
   ),
@@ -227,6 +247,9 @@ export const ICONS: Record<string, string> = {
   decisions: line(
     '<path d="M44 56h168v112H120l-48 40v-40H44Z"/><path d="M108 96a20 20 0 1 1 28 18c-6 3-8 7-8 14M128 148v2"/>',
   ),
+  chat: line(
+    '<path d="M44 56h168v112H120l-48 40v-40H44Z"/><path d="M92 112h.01M128 112h.01M164 112h.01" stroke-width="24"/>',
+  ),
   build: line('<g transform="rotate(35 128 136)"><path d="M68 52h104v48H68ZM120 100v128M172 64h20v24h-20"/></g>'),
   caretLeft: line('<path d="M160 208 80 128l80-80"/>'),
   caretRight: line('<path d="m96 48 80 80-80 80"/>'),
@@ -239,5 +262,53 @@ export const ICONS: Record<string, string> = {
   ),
   link: svg(
     '<path d="M122.66,194.34a8,8,0,0,1,0,11.32l-16,16a56,56,0,0,1-79.2-79.2l40-40a56,56,0,0,1,79.2,0,8,8,0,0,1-11.32,11.32,40,40,0,0,0-56.56,0l-40,40a40,40,0,0,0,56.56,56.56l16-16A8,8,0,0,1,122.66,194.34Z"/><path d="M240,88a56,56,0,0,1-16.4,39.6l-40,40a56,56,0,0,1-79.2,0,8,8,0,0,1,11.32-11.32,40,40,0,0,0,56.56,0l40-40a40,40,0,0,0-56.56-56.56l-16,16a8,8,0,0,1-11.32-11.32l16-16A56,56,0,0,1,240,88Z"/>',
+  ),
+  person: line('<circle cx="128" cy="72" r="36"/><path d="M56 216v-32a72 72 0 0 1 144 0v32"/>'),
+  agent: line('<rect x="40" y="88" width="176" height="120" rx="28"/><path d="M128 88V40M96 148h.01M160 148h.01" />'),
+  plus: line('<path d="M128 48v160M48 128h160"/>'),
+  map: line('<path d="M96 48 32 72v136l64-24 64 24 64-24V48l-64 24Z"/><path d="M96 48v136M160 72v136"/>'),
+  /* The map maker's lighting tool (#1211): sun, clouds, rain, light, focus and particles. */
+  sun: line(
+    '<circle cx="128" cy="128" r="44"/><path d="M128 24v20M128 212v20M24 128h20M212 128h20M54 54l14 14M188 188l14 14M54 202l14-14M188 68l14-14"/>',
+  ),
+  cloud: line('<path d="M80 192a48 48 0 1 1 12-94 64 64 0 0 1 124 22 36 36 0 0 1-8 72Z"/>'),
+  rain: line(
+    '<path d="M80 152a44 44 0 1 1 12-86 60 60 0 0 1 116 20 34 34 0 0 1-8 66Z"/><path d="M96 184l-12 32M136 184l-12 32M176 184l-12 32"/>',
+  ),
+  bulb: line('<path d="M96 184v-12a72 72 0 1 1 64 0v12Z"/><path d="M100 216h56M128 184v-48M108 140l20-20 20 20"/>'),
+  focus: line('<circle cx="128" cy="128" r="32"/><path d="M40 88V40h48M168 40h48v48M216 168v48h-48M88 216H40v-48"/>'),
+  leaf: line('<path d="M56 200C56 104 104 48 216 40c-8 112-64 160-160 160Z"/><path d="M56 200l96-96"/>'),
+  /* The map maker library's chips: the approved mock's 24-unit line icons (prototypes/map-maker-mocks/icons.js). */
+  search: mock('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
+  ground: mock('<path d="m12 4 9 5-9 5-9-5z"/><path d="M3 14l9 5 9-5"/>'),
+  fence: mock('<path d="M4 21V7l2-3 2 3v14M16 21V7l2-3 2 3v14M4 11h16M4 17h16"/>'),
+  wall: mock('<path d="m3 12 9-8 9 8M5 10v10h14V10"/>'),
+  door: mock('<path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M3 21h18M14 12h.01"/>'),
+  roof: mock('<path d="M2 16 12 6l10 10"/><path d="M5 19h14"/>'),
+  tree: mock('<path d="M12 22v-6"/><path d="M12 2 5 12h4l-3 4h12l-3-4h4z"/>'),
+  chest: mock('<rect x="3" y="9" width="18" height="11" rx="1"/><path d="M3 9a9 4 0 0 1 18 0M12 12v3"/>'),
+  sparkle: mock('<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><path d="M19 3v4M17 5h4"/>'),
+  /* Map maker tools (#1209). */
+  undo: line('<path d="M80 136 32 88l48-48"/><path d="M32 88h128a56 56 0 0 1 0 112H88"/>'),
+  redo: line('<path d="m176 136 48-48-48-48"/><path d="M224 88H96a56 56 0 0 0 0 112h72"/>'),
+  check: line('<path d="m40 136 56 56L216 72"/>'),
+  rotate: line('<path d="M176 96h48V48"/><path d="M190 184a80 80 0 1 1 2-112l32 24"/>'),
+  copy: line('<path d="M168 168h48V40H88v48"/><rect x="40" y="88" width="128" height="128" rx="8"/>'),
+  trash: line(
+    '<path d="M216 56H40M104 104v64M152 104v64M200 56v152a8 8 0 0 1-8 8H64a8 8 0 0 1-8-8V56M168 56V40a16 16 0 0 0-16-16h-48a16 16 0 0 0-16 16v16"/>',
+  ),
+  pointer: line('<path d="M56 40 104 216l28-84 84-28Z"/>'),
+  brush: line(
+    '<path d="M224 32c-48 8-96 56-120 96l24 24c40-24 88-72 96-120Z"/><path d="M104 128c-32 0-48 24-48 48s-16 40-24 40h64a56 56 0 0 0 56-56"/>',
+  ),
+  eraser: line(
+    '<path d="M216 216H96L44 164a16 16 0 0 1 0-22.6L141.4 44a16 16 0 0 1 22.6 0L212 92a16 16 0 0 1 0 22.6L112 216"/><path d="m92 96 68 68"/>',
+  ),
+  layers: line('<path d="m32 176 96 56 96-56"/><path d="m32 128 96 56 96-56"/><path d="m32 80 96 56 96-56-96-56Z"/>'),
+  eye: line(
+    '<path d="M128 56C48 56 16 128 16 128s32 72 112 72 112-72 112-72-32-72-112-72Z"/><circle cx="128" cy="128" r="40"/>',
+  ),
+  eyeOff: line(
+    '<path d="M128 56C48 56 16 128 16 128s32 72 112 72 112-72 112-72-32-72-112-72Z"/><circle cx="128" cy="128" r="40"/><path d="M40 40l176 176"/>',
   ),
 };

@@ -1,7 +1,10 @@
+import { holdRecordingSession } from './session.js';
+
 const TARGET_RATE = 16_000;
 
 export interface CaptureHandle {
   context: AudioContext;
+  setMuted(muted: boolean): void;
   stop(): void;
 }
 
@@ -28,17 +31,37 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-export async function startCapture(onChunk: (dataBase64: string) => void): Promise<CaptureHandle> {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true },
-  });
-  const context = new AudioContext();
+export async function startCapture(
+  onChunk: (dataBase64: string) => void,
+  onLevel?: (level: number) => void,
+): Promise<CaptureHandle> {
+  const releaseSession = holdRecordingSession();
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true },
+    });
+  } catch (error) {
+    releaseSession();
+    throw error;
+  }
+  let context: AudioContext;
+  try {
+    context = new AudioContext();
+  } catch (error) {
+    for (const track of stream.getTracks()) track.stop();
+    releaseSession();
+    throw error;
+  }
   const nodes: AudioNode[] = [];
   let stopped = false;
 
+  let muted = false;
   const publish = (samples: Float32Array) => {
     const pcm = resamplePcm16(samples, context.sampleRate);
     onChunk(bytesToBase64(new Uint8Array(pcm.buffer)));
+    const squareSum = samples.reduce((sum, sample) => sum + sample * sample, 0);
+    onLevel?.(muted || samples.length === 0 ? 0 : Math.min(1, Math.sqrt(squareSum / samples.length) * 4));
   };
 
   try {
@@ -72,17 +95,24 @@ export async function startCapture(onChunk: (dataBase64: string) => void): Promi
     await context.resume();
   } catch (error) {
     for (const track of stream.getTracks()) track.stop();
+    releaseSession();
     await context.close();
     throw error;
   }
 
   return {
     context,
+    setMuted(isMuted) {
+      muted = isMuted;
+      if (isMuted) onLevel?.(0);
+      for (const track of stream.getAudioTracks()) track.enabled = !isMuted;
+    },
     stop() {
       if (stopped) return;
       stopped = true;
       for (const node of nodes) node.disconnect();
       for (const track of stream.getTracks()) track.stop();
+      releaseSession();
       void context.close();
     },
   };

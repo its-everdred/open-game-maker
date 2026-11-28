@@ -28,6 +28,14 @@ export type RepoProvisioner = {
     repository?: { owner: string; name: string };
   }): Promise<{ owner: string; repo: string; url: string; path: string }>;
 };
+export type DraftScopeAssistant = {
+  create(input: { draftId: string; choices: import('@ogm/contracts').ScopeChoices }): Promise<{
+    repo: string;
+    ticket: string;
+  }>;
+  close(input: { repo: string; ticket?: string; draftId: string }): Promise<void>;
+  transcript(input: { repo: string; ticket: string }): Promise<{ body: string; turn_id: string | null }[]>;
+};
 // The GitHub account an App installation belongs to. A login is only answered for proof of ownership.
 export type GitHubInstallationLookup = {
   // The login of the installation the creator who authorized `code` controls; null when GitHub does not report it.
@@ -65,6 +73,8 @@ export type UserDirectory = {
   userIdForEmail(email: string): Promise<string | null>;
 };
 export interface IssueStateWriter {
+  close?(repo: string, issue: number): Promise<void>;
+  findByMarkers?(repo: string, jobId: string, key: string): Promise<{ number: number } | null>;
   setStateLabel(repo: string, issue: number, state: 'cancelled', prefix?: string): Promise<void>;
 }
 
@@ -75,6 +85,7 @@ export interface Registry {
   principalResolvers: Resolver[];
   gameResolver: GameResolver | null;
   repoProvisioner: RepoProvisioner | null;
+  draftScopeAssistant: DraftScopeAssistant | null;
   githubInstallations: GitHubInstallationLookup | null;
   mailSender: MailSender | null;
   userDirectory: UserDirectory | null;
@@ -82,6 +93,11 @@ export interface Registry {
   chatJobs: ChatJobDirectory | null;
   aiurClientFor: AiurClientResolver | null;
   coreAiurClient: import('@ogm/aiur-client').AiurClient | null;
+  coreAiurClients: {
+    id: 'core' | 'pc';
+    client: import('@ogm/aiur-client').AiurClient;
+    repo?: { owner: string; name: string };
+  }[];
   workerWorkpad: ((ticket: string, repo?: { owner: string; name: string }) => Promise<string>) | null;
   workerTitle: ((ticket: string, repo?: { owner: string; name: string }) => Promise<string>) | null;
   trackerTickets:
@@ -105,9 +121,16 @@ export interface Registry {
         ticket: string,
         slugs: string[],
         owned: boolean,
-      ) => Promise<{ text: string }[]>)
+      ) => Promise<{ text: string; at?: string }[]>)
     | null;
+  plannerBaseVerifier: import('../previews/planner-base.js').PlannerBaseVerifier | null;
   issueStateWriter: IssueStateWriter | null;
+  // Swaps a ticket's `phase:`/`model:` labels when the creator approves its rung from a review card (#1124).
+  fidelityWriter: Pick<import('../review-rounds/issues.js').ReviewIssues, 'setFidelity'> | null;
+  // Provider readings for Energy (#1217); null leaves them out (tests, or no host to read).
+  energyReadings: import('../energy/providers.js').ProviderReadings | null;
+  // The production deploy log `deploy.sh` appends to (#1219); null leaves Netlify unknown.
+  energyNetlifyLog: string | null;
 }
 
 export function createRegistry(): Registry {
@@ -115,6 +138,7 @@ export function createRegistry(): Registry {
     principalResolvers: [],
     gameResolver: null,
     repoProvisioner: null,
+    draftScopeAssistant: null,
     githubInstallations: null,
     mailSender: null,
     userDirectory: null,
@@ -122,13 +146,18 @@ export function createRegistry(): Registry {
     chatJobs: null,
     aiurClientFor: null,
     coreAiurClient: null,
+    coreAiurClients: [],
     workerWorkpad: null,
     workerTitle: null,
     trackerTickets: null,
     trackerTicket: null,
     reviewEpisode: null,
     ticketConversation: null,
+    plannerBaseVerifier: null,
     issueStateWriter: null,
+    fidelityWriter: null,
+    energyReadings: null,
+    energyNetlifyLog: null,
   };
 }
 

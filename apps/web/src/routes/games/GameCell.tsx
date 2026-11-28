@@ -9,17 +9,19 @@ import type { GameSummary } from './types';
 export function GameCell({
   game,
   selected,
+  eager = false,
   tile,
   spotlight,
 }: {
   game: GameSummary;
   selected: boolean;
+  eager?: boolean;
   tile: ReactNode;
   spotlight: ReactNode;
 }) {
   if (selected) {
     preloadDisplayImage(game.coverImage, game.coverUrl, '(max-width: 600px) 85vw, (max-width: 1000px) 50vw, 640px');
-    preloadDisplayImage(game.logoImage, game.logoUrl, '(max-width: 600px) 55vw, 320px');
+    preloadDisplayImage(game.logoImage, game.logoUrl, '(max-width: 600px) 80vw, 560px');
   }
   const cell = useRef<HTMLDivElement>(null);
   const lastSpotlight = useRef<ReactNode>(null);
@@ -87,7 +89,7 @@ export function GameCell({
       )}
       {createPortal(
         <>
-          <Cover game={game} hero={selected} />
+          <Cover game={game} hero={selected} eager={eager} />
           {game.trailerUrl && selected && showTrailer && (
             <span className={`game-trailer-layer${selected ? '' : ' is-closing'}`}>
               <GameTrailer game={game} transparentPoster />

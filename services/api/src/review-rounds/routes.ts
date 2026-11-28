@@ -7,7 +7,8 @@ import type { ApiBindings } from '../app/types.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import { parseBody } from '../app/validate.js';
-import { authorizedGame } from '../games/authorize.js';
+import { authorizedCreatorReviewGame, authorizedReviewGame } from '../games/authorize.js';
+import { editorBuildUrl, sliceUrl } from '../games/editor-url.js';
 import { reviewMediaUrl } from '../blobs/review-url.js';
 import { currentPreview, listPreviews } from '../previews/store.js';
 import { answerRound, getRound, latestPublishedPrototypeRound, latestRoundForTicket } from './store.js';
@@ -19,20 +20,24 @@ const Answer = z
   .object({ verdict: z.enum(['approved', 'needs_work']), note: z.string().max(3900).optional() })
   .strict();
 
-type Media = { kind: string; ref: string; role?: 'target' };
+type Media = { kind: string; ref: string; role?: 'target'; meta?: unknown; scenario?: string };
 export default new Hono<ApiBindings>()
   .get('/games/:gameId/review-rounds', async (c) => {
-    const game = authorizedGame(c, 'game.edit');
+    const game = authorizedReviewGame(c);
     const deps = c.get('deps');
     const includeGameplay = c.req.query('includeGameplay') === '1';
+    const historyTicket = c.req.query('historyTicket');
+    if (historyTicket !== undefined && !/^[1-9]\d*$/u.test(historyTicket)) throw new HttpError(400, 'invalid_ticket');
     const rounds = deps.db
       .select()
       .from(schema.reviewRounds)
       .where(
         and(
           eq(schema.reviewRounds.gameId, game.id),
-          isNull(schema.reviewRounds.verdict),
-          sql`NOT EXISTS (
+          historyTicket ? eq(schema.reviewRounds.ticket, historyTicket) : isNull(schema.reviewRounds.verdict),
+          historyTicket
+            ? undefined
+            : sql`NOT EXISTS (
             SELECT 1 FROM review_rounds AS newer
             WHERE newer.game_id = ${schema.reviewRounds.gameId}
               AND (
@@ -48,6 +53,7 @@ export default new Hono<ApiBindings>()
             : or(
                 ne(schema.reviewRounds.category, 'gameplay'),
                 eq(schema.reviewRounds.track, 'prototype-publish'),
+                sql`EXISTS (SELECT 1 FROM json_each(${schema.reviewRounds.media}) WHERE json_extract(value, '$.kind') = 'build' AND json_extract(value, '$.ref') = 'live-' || ${schema.reviewRounds.id})`,
                 and(
                   eq(schema.reviewRounds.phase, 'mock'),
                   sql`NOT EXISTS (SELECT 1 FROM json_each(${schema.reviewRounds.media}) WHERE json_extract(value, '$.kind') = 'build')`,
@@ -73,9 +79,21 @@ export default new Hono<ApiBindings>()
             .map(async (item) => ({
               kind: item.kind,
               ...(item.role === 'target' ? { role: item.role } : {}),
+              ...(item.meta === undefined ? {} : { meta: item.meta }),
               url: await reviewMediaUrl(deps.blobStore, deps.config.appOrigin, item.ref as BlobHash),
             })),
         );
+        const build = media.find((item) => item.kind === 'build');
+        const published = round.track === 'prototype-publish' && build && game.slug ? build : undefined;
+        const live =
+          build?.ref === `live-${round.id}` && game.slug && /^[1-9]\d{0,15}$/u.test(round.ticket) ? build : undefined;
+        const liveUrl = live
+          ? new URL(
+              `/live/${encodeURIComponent(game.slug!)}/${encodeURIComponent(round.ticket)}`,
+              deps.config.appOrigin,
+            )
+          : undefined;
+        if (liveUrl && live?.scenario) liveUrl.searchParams.set('scenario', live.scenario);
         return {
           id: round.id,
           ticket: round.ticket,
@@ -89,11 +107,14 @@ export default new Hono<ApiBindings>()
           clipStatus: round.clipStatus,
           sourceTickets: JSON.parse(round.sourceTickets) as string[],
           playUrl:
-            round.track === 'prototype-publish' && media.find((item) => item.kind === 'build') && game.slug
-              ? `${deps.config.gamesOrigin.replace(/\/$/u, '')}/g/${encodeURIComponent(game.id)}/${encodeURIComponent(media.find((item) => item.kind === 'build')!.ref)}/`
-              : null,
+            liveUrl?.href ??
+            (published ? editorBuildUrl(deps.config.appOrigin, game.id, published.ref, published.scenario) : null),
+          sliceUrl: published?.scenario
+            ? sliceUrl(deps.config.appOrigin, game.id, published.ref, published.scenario)
+            : null,
           media: items,
           postedAt: round.postedAt,
+          ...(historyTicket ? { verdict: round.verdict, verdictAt: round.verdictAt } : {}),
         };
       }),
     );
@@ -102,11 +123,12 @@ export default new Hono<ApiBindings>()
       game.id,
       result.map((round) => ({ ticket: round.ticket, id: round.id, postedAt: round.postedAt })),
       deps.log,
+      deps.reviewLogPath,
     );
     return c.json({ rounds: result });
   })
   .get('/games/:gameId/review-rounds/:id/status', async (c) => {
-    const game = authorizedGame(c, 'game.edit');
+    const game = authorizedCreatorReviewGame(c);
     if (requirePrincipal(c, ['user']).userId !== game.ownerId) throw new HttpError(403, 'forbidden');
     const deps = c.get('deps');
     const round = getRound(deps.db, game.id, c.req.param('id'));
@@ -136,7 +158,7 @@ export default new Hono<ApiBindings>()
     });
   })
   .post('/games/:gameId/review-rounds/:id/missing-media', async (c) => {
-    const game = authorizedGame(c, 'game.edit');
+    const game = authorizedCreatorReviewGame(c);
     if (requirePrincipal(c, ['user']).userId !== game.ownerId) throw new HttpError(403, 'forbidden');
     const deps = c.get('deps');
     const round = getRound(deps.db, game.id, c.req.param('id'));
@@ -152,6 +174,7 @@ export default new Hono<ApiBindings>()
     if (c.req.query('kind') === 'build' && round.track !== 'prototype-publish') {
       const build = media.find((item) => item.kind === 'build' && item.ref !== '');
       if (!build) throw new HttpError(409, 'review_changed');
+      if (build.ref === `live-${round.id}`) throw new HttpError(409, 'media_present');
       const previews = await listPreviews(deps, game.id);
       if (
         previews.some(
@@ -190,7 +213,7 @@ export default new Hono<ApiBindings>()
     return c.json({ status: 'asked' });
   })
   .post('/games/:gameId/review-rounds/:id/answer', async (c) => {
-    const game = authorizedGame(c, 'game.edit');
+    const game = authorizedCreatorReviewGame(c);
     if (requirePrincipal(c, ['user']).userId !== game.ownerId) throw new HttpError(403, 'forbidden');
     const answer = await parseBody(c, Answer);
     const deps = c.get('deps');
@@ -199,7 +222,7 @@ export default new Hono<ApiBindings>()
       !round ||
       (round.track !== 'prototype-publish' &&
         round.category === 'gameplay' &&
-        (JSON.parse(round.media) as Media[]).some((item) => item.kind === 'build'))
+        (JSON.parse(round.media) as Media[]).some((item) => item.kind === 'build' && item.ref !== `live-${round.id}`))
     )
       throw new HttpError(404, 'review_round_not_found');
     let guard: string | undefined;

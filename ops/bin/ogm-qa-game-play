@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""OGM post-deploy game play check (#1272): play every published game's latest tested build in the production app shell.
+
+ogm-qa-game-boot only proves a game's files return 200; on 2026-11-22 every game still showed "Try again" for a day
+(#1252, #1266, #1267). For each released game with a tested build, private family games included (the QA account is a family member
+with play invites; 2026-11-28 the check skipped Blobs and Dusk Helm), QA games excluded, this runs `gm qa play-check`: the
+production shell at 390x844 with the QA session, the bridge handshake and first frame, the game's first tap path, and
+one input that must change the frame. One game at a time; each play has a load-adjusted wall-time budget capped at 340 s. A game that
+fails is played once more and fails only if both plays fail: a loaded host can miss one boot, a broken game misses both.
+
+First, every app domain (OGM_PUBLIC_APP_ORIGIN, then each OGM_APP_ALIAS_ORIGINS entry, in web.env) frames the first
+game's build in WebKit (`gm qa frame-check`, #1297): a domain the games host's frame-ancestors does not allow showed Try
+again in every game on an iPhone, and an alias must redirect to the app origin. A failing frame check is run once more,
+like a play; a missing web.env origin or OGM_GAMES_ORIGIN fails it, and only an instance with no tested build skips it.
+Then the games list shows every game's card on the app origin in WebKit (`gm qa cards-check`, #1312): each thumbnail and
+logo must load and stay visible for 5 s. It also runs with --frames-only; a failure is checked once more.
+
+usage: ogm-qa-game-play [--db <ogm.sqlite3>] [--game <slug> [--build <id>]] [--repo <checkout>] [--attention <file>]
+                        [--frames-only]
+  --game         play only this game (the publish hook passes the game it published)
+  --build        play this build of that game instead of its latest tested one (the build just published)
+  --attention    append one line per failing game: its failures, bridge trace, play-check.json and stills
+  --frames-only  run only the frame check (web deploys)
+Stills and play-check.json land in <repo>/assets-local/review/app/play-check/<build>/. Prints one line per game, a `frames` line, and
+`exit=<n> qa-game-play`. exit 0 every game played; 1 a game or the frame check failed (its attention line is written);
+64 bad usage; 70 the check itself crashed (no per-game line).
+"""
+
+import json
+import os
+import re
+import shlex
+import sqlite3
+import subprocess
+import sys
+import urllib.request
+from urllib.parse import quote, urlsplit
+from datetime import datetime, timezone
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def env_file(path):
+    values = {}
+    try:
+        with open(path) as handle:
+            for line in handle:
+                if '=' in line and not line.lstrip().startswith('#'):
+                    key, value = line.split('=', 1)
+                    values[key.strip()] = value.strip().strip('"')
+    except FileNotFoundError:
+        pass
+    return values
+
+
+def clean(text, limit=300):
+    """Game-sent text is untrusted: one line, no control characters, bounded, so it cannot forge attention lines."""
+    redacted = re.sub(r'(/d/[^/]+/[^/]+/)[^/\s]+', r'\1<redacted>', str(text))
+    return re.sub(r'[\x00-\x1f\x7f]+', ' ', redacted)[:limit]
+
+
+def scoped_url(api, games, game_id, build_id):
+    port, token = api.get('OGM_API_PORT'), api.get('OGM_INTERNAL_TOKEN')
+    if not port or not port.isdigit() or not token:
+        return f'{games}/g/{quote(game_id, safe="")}/{quote(build_id, safe="")}/'
+    request = urllib.request.Request(
+        f'http://127.0.0.1:{port}/internal/operator/games/{quote(game_id, safe="")}/builds/{quote(build_id, safe="")}/access',
+        data=b'', headers={'x-ogm-internal': token}, method='POST')
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            url = json.load(response)['url']
+        actual, expected = urlsplit(url), urlsplit(games)
+        if (actual.scheme, actual.netloc) != (expected.scheme, expected.netloc):
+            raise ValueError('unexpected games origin')
+        return url
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise RuntimeError('scoped build access unavailable') from error
+
+
+def trace_line(report):
+    """The bridge messages the shell received, in order, repeats folded: hello>ready>load.progress x65>load.frame."""
+    seen = [entry for entry in report.get('observation', {}).get('trace', []) if entry.get('dir') in ('in', 'window')]
+    parts = [
+        (entry['t'] if re.fullmatch(r'[A-Za-z0-9._:-]{1,40}', str(entry.get('t'))) else '?')
+        + (f" x{entry['n']}" if entry.get('n', 1) > 1 else '')
+        for entry in seen[-12:]
+    ]
+    return '>'.join(parts) or 'no bridge messages'
+
+
+def play(gm, repo, game_id, build_id, out):
+    os.makedirs(out, exist_ok=True)
+    report_path = os.path.join(out, 'play-check.json')
+    if os.path.exists(report_path):
+        os.remove(report_path)
+    # The command's own deadline covers the play; this one also covers waiting for the capture slot.
+    command = [*gm, 'qa', 'play-check', game_id, build_id, '--out', out]
+    try:
+        run = subprocess.run(command, cwd=repo, capture_output=True, text=True, timeout=540)
+        code, stderr = run.returncode, run.stderr
+    except subprocess.TimeoutExpired as error:
+        partial = error.stderr or b''
+        if isinstance(partial, bytes):
+            partial = partial.decode(errors='replace')
+        code, stderr = 124, f'timed out after 540 s; {partial[-250:]}'
+    try:
+        with open(report_path) as handle:
+            report = json.load(handle)
+    except (FileNotFoundError, json.JSONDecodeError):
+        report = {'failures': [f'check/host problem: gm qa play-check exited {code} without a report: {stderr.strip()[-300:]}']}
+    if code != 0 and not report.get('failures'):
+        report['failures'] = [f'check/host problem: gm qa play-check exited {code}: {stderr.strip()[-300:]}']
+    return report
+
+
+def app_origins(env_dir):
+    """The app domains a player can open: the public app origin first, then every alias that redirects to it."""
+    web = env_file(os.path.join(env_dir, 'web.env'))
+    canonical = web.get('OGM_PUBLIC_APP_ORIGIN', '').rstrip('/')
+    aliases = [origin.rstrip('/') for origin in web.get('OGM_APP_ALIAS_ORIGINS', '').split()]
+    return [canonical, *aliases] if canonical else []
+
+
+def frame_check(gm, repo, frame_url, apps):
+    command = [*gm, 'qa', 'frame-check', frame_url, *[part for app in apps for part in ('--app', app)]]
+    try:
+        run = subprocess.run(command, cwd=repo, capture_output=True, text=True, timeout=300)
+        code, output = run.returncode, (run.stdout + run.stderr).strip()
+    except subprocess.TimeoutExpired:
+        code, output = 124, 'timed out after 300 s'
+    return code, output
+
+
+def cards_check(gm, repo, app):
+    out = os.path.join(repo, 'assets-local', 'review', 'app', 'cards-check')
+    command = [*gm, 'qa', 'cards-check', '--app', app, '--out', out]
+    try:
+        run = subprocess.run(command, cwd=repo, capture_output=True, text=True, timeout=600)
+        code, output = run.returncode, (run.stdout + run.stderr).strip()
+    except subprocess.TimeoutExpired:
+        code, output = 124, 'timed out after 600 s'
+    return code, output, out
+
+
+def main(argv):
+    frames_only = '--frames-only' in argv
+    argv = [arg for arg in argv if arg != '--frames-only']
+    args = dict(zip(argv[::2], argv[1::2]))
+    if len(argv) % 2 or set(args) - {'--db', '--game', '--build', '--repo', '--attention'}:
+        print(__doc__.split('\n\n')[1], file=sys.stderr)
+        return 64
+    if '--build' in args and ('--game' not in args or not args['--build']):
+        print('ogm-qa-game-play: --build needs a build id and --game', file=sys.stderr)
+        return 64
+    repo = args.get('--repo') or os.path.dirname(os.path.dirname(HERE))
+    env_dir = os.environ.get('OGM_ENV_DIR', os.path.expanduser('~/.config/ogm/env'))
+    api = env_file(os.path.join(env_dir, 'api.env'))
+    db = args.get('--db') or os.path.join(api.get('OGM_DATA_DIR', ''), 'ogm.sqlite3')
+    if not os.path.exists(db):
+        print('ogm-qa-game-play: no database', file=sys.stderr)
+        return 64
+    gm = shlex.split(os.environ.get('OGM_QA_GM') or f'node {repo}/packages/gm-cli/dist/index.js')
+    attention = args.get('--attention') or os.environ.get('OGM_QA_ATTENTION')
+    with sqlite3.connect(f'file:{db}?mode=ro', uri=True) as conn:
+        rows = conn.execute(
+            """select g.id, g.slug, (select b.id from builds b where b.game_id = g.id and b.status = 'tested'
+                                      order by b.created_at desc limit 1)
+               from games g where g.delisted_at is null and g.release_state = 'released' and g.slug not like 'qa-%' order by g.slug"""
+        ).fetchall()
+    if args.get('--game'):
+        rows = [row for row in rows if row[1] == args['--game']]
+        if not rows:
+            with sqlite3.connect(f'file:{db}?mode=ro', uri=True) as conn:
+                protected = conn.execute(
+                    "select 1 from games where slug = ? and delisted_at is null and release_state = 'coming_soon'",
+                    (args['--game'],),
+                ).fetchone()
+            if protected:
+                print(f"{clean(args['--game'])}: not checked (coming soon)")
+                print('exit=0 qa-game-play')
+                return 0
+            print(f"ogm-qa-game-play: no published game {args['--game']}", file=sys.stderr)
+            return 64
+        if args.get('--build'):
+            with sqlite3.connect(f'file:{db}?mode=ro', uri=True) as conn:
+                found = conn.execute(
+                    'select 1 from builds where id = ? and game_id = ?', (args['--build'], rows[0][0])
+                ).fetchone()
+            if not found:
+                print(f"ogm-qa-game-play: {args['--game']} has no build {args['--build']}", file=sys.stderr)
+                return 64
+            rows = [(rows[0][0], rows[0][1], args['--build'])]
+    failed = 0
+    framed = next((row for row in rows if row[2]), None)
+    apps = app_origins(env_dir)
+    games = api.get('OGM_GAMES_ORIGIN', '').rstrip('/')
+    stamp = lambda: datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    if not framed:
+        print('frames: not checked (no tested build yet)')
+    elif not (apps and games):
+        failed = 1
+        line = 'frames: not checked: OGM_PUBLIC_APP_ORIGIN in web.env or OGM_GAMES_ORIGIN in api.env is missing'
+        print(line)
+        if attention:
+            with open(attention, 'a') as handle:
+                handle.write(f'{stamp()} qa-frame-check failed: {line}\n')
+    else:
+        try:
+            frame_url = scoped_url(api, games, framed[0], framed[2])
+        except RuntimeError as error:
+            print(f'frames {framed[1]} {framed[2]}: {error}')
+            return 1
+        code, output = frame_check(gm, repo, frame_url, apps)
+        if code != 0:
+            print(f'frames {framed[1]} {framed[2]}: first check failed ({clean(output)}), checking again')
+            code, output = frame_check(gm, repo, frame_url, apps)
+        if code == 0:
+            print(f'frames {framed[1]} {framed[2]}: ok on {" ".join(apps)}')
+        else:
+            failed = 1
+            line = f'frames {framed[1]} {framed[2]}: {clean(output, 600)}'
+            print(line)
+            if attention:
+                with open(attention, 'a') as handle:
+                    handle.write(f'{stamp()} qa-frame-check failed: {line}\n')
+    # Every game card's thumbnail and logo must show and stay for 5 s on the list (#1312: logos showed, then vanished).
+    if apps:
+        code, output, out = cards_check(gm, repo, apps[0])
+        if code != 0:
+            print(f'cards: first check failed ({clean(output)}), checking again')
+            code, output, out = cards_check(gm, repo, apps[0])
+        if code == 0:
+            print('cards: ok')
+        else:
+            failed = 1
+            line = f'cards: {clean(output, 600)}; report {out}'
+            print(line)
+            if attention:
+                with open(attention, 'a') as handle:
+                    handle.write(f'{stamp()} qa-cards-check failed: {line}\n')
+    if frames_only:
+        rows = []
+    for game_id, slug, build_id in rows:
+        if not build_id:
+            print(f'{slug}: no tested build, not played')
+            continue
+        out = os.path.join(repo, 'assets-local', 'review', 'app', 'play-check', build_id)
+        report = play(gm, repo, game_id, build_id, out)
+        failures = report.get('failures') or []
+        if failures:
+            # A loaded host can miss one boot (a handshake timer, a slow tap); a broken game fails both plays.
+            print(f"{slug} {build_id}: first play failed ({clean('; '.join(failures))}), playing again")
+            report = play(gm, repo, game_id, build_id, out)
+            failures = report.get('failures') or []
+        if not failures:
+            unchecked = report.get('unchecked') or []
+            print(f'{slug} {build_id}: ok' + (f" (unchecked: {'; '.join(clean(item) for item in unchecked)})" if unchecked else ''))
+            continue
+        failed = 1
+        # The browser shares this host: a heavy load average makes a slow boot the host's, not the game's.
+        load = f'{os.getloadavg()[0]:.0f}'
+        line = (
+            f"{slug} {build_id}: {'; '.join(clean(item) for item in failures)}; trace {trace_line(report)}; "
+            f'host load {load}; stills {out}'
+        )
+        print(line)
+        if attention:
+            stamp = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+            with open(attention, 'a') as handle:
+                handle.write(f'{stamp} qa-game-play failed: {line}\n')
+    print(f'exit={failed} qa-game-play')
+    return failed
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception as error:  # noqa: BLE001 - a crash must not read as "a game failed and said so"
+        print(f'ogm-qa-game-play: crashed: {error!r}', file=sys.stderr)
+        print('exit=70 qa-game-play')
+        sys.exit(70)

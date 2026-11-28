@@ -1,10 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 
 import { queryClient } from '../../app/query';
 import { api } from '../../lib/api/client';
 import { SwipeVerdict } from '../../features/worker-builds/SwipeVerdict';
 import { RoundMedia } from './RoundMedia';
+import type { MediaMeta as MediaMetaValue } from '@ogm/contracts';
 
 export type Round = {
   category?: 'art' | 'gameplay' | 'sound';
@@ -16,10 +18,15 @@ export type Round = {
   sourceTickets?: string[];
   clipStatus?: 'captured' | 'unchecked' | null;
   playUrl?: string | null;
+  /** The reviewed build started in its scenario, which the card plays in place (#1281). */
+  sliceUrl?: string | null;
   id: string;
+  postedAt?: string;
+  verdict?: 'approved' | 'needs_work' | 'kill' | null;
+  verdictAt?: string | null;
   ticket: string;
   question: string | null;
-  media: { kind: 'still' | 'clip' | 'audio'; url: string; role?: 'target' }[];
+  media: { kind: 'still' | 'clip' | 'audio'; url: string; role?: 'target'; meta?: MediaMetaValue }[];
 };
 const key = (gameId: string) => ['game-review-rounds', gameId] as const;
 
@@ -58,14 +65,18 @@ export function RoundCard({
   onAnswered,
   swipe = false,
   onPendingChange,
+  onPlay,
   isNew = false,
+  readOnly = false,
 }: {
   gameId: string;
   round: Round;
   onAnswered?(): void;
   swipe?: boolean;
   onPendingChange?(pending: boolean): void;
+  onPlay?(): void;
   isNew?: boolean;
+  readOnly?: boolean;
 }) {
   const [note, setNote] = useState('');
   const answer = useMutation({
@@ -89,15 +100,29 @@ export function RoundCard({
     refetchInterval: 5000,
     retry: false,
   });
+  const needsPreview =
+    Boolean(round.buildId) && round.track !== 'prototype-publish' && round.buildId !== `live-${round.id}`;
   const media = (
     <>
       <RoundMedia media={round.media} />
+      {round.sliceUrl ? (
+        <div className="review-deck-playable">
+          <iframe
+            allow="autoplay; fullscreen; gamepad"
+            className="review-slice"
+            loading="lazy"
+            src={inAppPath(round.sliceUrl)}
+            title={`Play the build for ticket ${round.ticket}`}
+          />
+        </div>
+      ) : null}
       {round.question ? <p>{round.question}</p> : null}
       {round.playUrl ? (
         <p>
-          <a href={round.playUrl} target="_blank" rel="noreferrer">
+          {/* The build opens in the game's editor inside the app; a new tab would take a home-screen app to the browser. */}
+          <Link to={inAppPath(round.playUrl)} onClick={onPlay}>
             Play this build
-          </a>
+          </Link>
         </p>
       ) : null}
       {round.buildId && !round.playUrl && <p role="alert">The playable review is unavailable. Try again later.</p>}
@@ -126,11 +151,11 @@ export function RoundCard({
           New round
         </p>
       ) : null}
-      {swipe ? (
+      {readOnly ? (
+        media
+      ) : swipe ? (
         <SwipeVerdict
-          disabled={
-            answer.isPending || answer.isSuccess || (Boolean(round.buildId) && round.track !== 'prototype-publish')
-          }
+          disabled={answer.isPending || answer.isSuccess || needsPreview}
           onPendingChange={onPendingChange}
           onSend={async (verdict, answerNote) => {
             await answer.mutateAsync({ verdict, note: answerNote });
@@ -144,7 +169,7 @@ export function RoundCard({
           <label>
             Note (optional)
             <textarea
-              disabled={Boolean(round.buildId) && round.track !== 'prototype-publish'}
+              disabled={needsPreview}
               value={note}
               maxLength={3900}
               onChange={(event) => setNote(event.target.value)}
@@ -153,18 +178,14 @@ export function RoundCard({
           <div className="review-deck-actions">
             <button
               type="button"
-              disabled={
-                answer.isPending || answer.isSuccess || (Boolean(round.buildId) && round.track !== 'prototype-publish')
-              }
+              disabled={answer.isPending || answer.isSuccess || needsPreview}
               onClick={() => answer.mutate({ verdict: 'approved', note })}
             >
               Looks right
             </button>
             <button
               type="button"
-              disabled={
-                answer.isPending || answer.isSuccess || (Boolean(round.buildId) && round.track !== 'prototype-publish')
-              }
+              disabled={answer.isPending || answer.isSuccess || needsPreview}
               onClick={() => answer.mutate({ verdict: 'needs_work', note })}
             >
               Needs work
@@ -184,4 +205,9 @@ export function RoundCard({
       {answer.isError ? <p role="alert">The review may not have sent. Tap the same verdict to retry.</p> : null}
     </section>
   );
+}
+
+function inAppPath(url: string): string {
+  const parsed = new URL(url, window.location.origin);
+  return `${parsed.pathname}${parsed.search}`;
 }

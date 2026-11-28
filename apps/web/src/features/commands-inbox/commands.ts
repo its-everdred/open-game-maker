@@ -6,6 +6,7 @@ import { queryClient } from '../../app/query';
 import { api, ApiError } from '../../lib/api/client';
 import { answerJobCommand } from '../build-chat/commands';
 import type { CoreReviewCommand, ReviewTarget } from '../worker-builds/review-command';
+import { useMissingMedia } from '../worker-builds/MissingMedia';
 
 // The game's open aiur Commands (M3). Polling matches the build list: a Command opened by a running agent shows up
 // without a reload.
@@ -23,6 +24,11 @@ export function useGameCommands(gameId: string | null | undefined) {
     refetchInterval: POLL_MS,
     retry: false,
   });
+  const missingMediaPaths = (query.data?.missing_media_commands ?? []).map(
+    ({ game_id, decision_id }) =>
+      `/games/${encodeURIComponent(game_id)}/commands/${encodeURIComponent(decision_id)}/missing-media`,
+  );
+  useMissingMedia(missingMediaPaths);
   return { ...query, commands: query.data?.commands ?? EMPTY };
 }
 
@@ -50,16 +56,27 @@ export function useCreatorCommands(creatorId: string | undefined) {
 }
 
 // The review screen includes every creator Command, including questions queued for voice.
-export function useCreatorReviewCommands(creatorId: string | undefined) {
+export function useCreatorReviewCommands(creatorId: string | undefined, allGames = false) {
   const query = useQuery({
-    queryKey: [...creatorCommandsQueryKey, creatorId, 'review'],
+    queryKey: [...creatorCommandsQueryKey, creatorId, 'review', allGames ? 'all' : 'own'],
     enabled: Boolean(creatorId),
-    queryFn: () => api<CreatorCommandsPage & { unavailable?: boolean }>('/me/commands?includeQuestions=1'),
+    queryFn: () =>
+      api<CreatorCommandsPage & { unavailable?: boolean }>(
+        `/me/commands?includeQuestions=1${allGames ? '' : '&owned=1'}`,
+      ),
     refetchInterval: REVIEW_POLL_MS,
     retry: false,
   });
+  const missingMediaPaths = creatorId
+    ? (query.data?.missing_media_commands ?? []).map(
+        ({ game_id, decision_id }) =>
+          `/games/${encodeURIComponent(game_id)}/commands/${encodeURIComponent(decision_id)}/missing-media`,
+      )
+    : [];
+  useMissingMedia(missingMediaPaths);
   return {
     commands: creatorId ? (query.data?.commands ?? NO_DECISIONS) : NO_DECISIONS,
+    decisionIds: creatorId ? (query.data?.game_decision_ids ?? []) : [],
     error: query.isError || query.data?.unavailable === true,
     loading: query.isLoading,
   };

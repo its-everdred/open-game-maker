@@ -3,9 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { cachePlanSchema, type CachePlan, type CachePlanEntry } from '@ogm/contracts';
+import { cachePlanSchema, gameToHostSchema, type CachePlan, type CachePlanEntry } from '@ogm/contracts';
 import { schema } from '@ogm/db';
-import { blobPath } from '@ogm/games-host/layout';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
@@ -112,8 +111,94 @@ function plan(deps: ReturnType<typeof world>['deps'], gameId: string, buildId: s
   );
 }
 
-describe('published cache plans', () => {
-  it('deduplicates shared blobs, records branch lineage, and keeps hashes referenced by live builds', async () => {
+describe('draft cache plans', () => {
+  it('keeps build references inside the draft rather than exposing shared addresses (#1197)', async () => {
+    const { deps } = world();
+    completeRun(deps);
+    const dir = cachedBuild([]);
+    writeFileSync(
+      join(dir, 'index.html'),
+      '<!doctype html><script type="module" src="./assets/main.js"></script>' +
+        '<link rel="modulepreload" href="assets/main.js"><link rel="preload" href="/assets/main.js">\n',
+    );
+    const buildId = await publishFixture(deps, ids.job, dir, SHA);
+    const html = readFileSync(join(deps.config.gamesRoot, ids.game, buildId, 'index.html'), 'utf8');
+    expect(html).not.toMatch(/\/\/a\//u);
+    expect(html).toContain('src="./assets/main.js"');
+    expect(html).toContain('href="assets/main.js"');
+    expect(html).toContain('href="/assets/main.js"');
+  });
+
+  /* The SDK's Vite plugin inlines the manifest; its media paths must stay valid inside the draft. */
+  it('publishes a bundle with an inlined logo and loading screen whose ready handshake passes (#1250)', async () => {
+    const { deps } = world();
+    completeRun(deps);
+    const dir = cachedBuild([]);
+    const inlined = {
+      ...(JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as Record<string, unknown>),
+      logo: 'media/logo.png',
+      loading: { portrait: 'media/loading-portrait.png', landscape: 'media/loading-landscape.png' },
+    };
+    writeFileSync(join(dir, 'manifest.json'), JSON.stringify(inlined));
+    mkdirSync(join(dir, 'media'));
+    for (const name of ['logo', 'loading-portrait', 'loading-landscape'])
+      writeFileSync(join(dir, 'media', `${name}.png`), `${name} bytes`);
+    const prefix = 'globalThis.manifest=';
+    writeFileSync(join(dir, 'assets', 'main.js'), `${prefix}${JSON.stringify(inlined)};\n`);
+    const buildId = await publishFixture(deps, ids.job, dir, SHA);
+    const main = readFileSync(join(deps.config.gamesRoot, ids.game, buildId, 'assets', 'main.js'), 'utf8');
+    const published = JSON.parse(main.slice(prefix.length, -2)) as Record<string, unknown>;
+    expect(published).toMatchObject({
+      logo: 'media/logo.png',
+      loading: { portrait: 'media/loading-portrait.png' },
+    });
+    const ready = { v: 1, id: 'ready-1', t: 'ready', payload: { protocol: 1, manifest: published, marks: [] } };
+    expect(gameToHostSchema.safeParse(ready).error?.issues).toBeUndefined();
+  });
+
+  /* Two URLs for one module make the browser run it twice: Dusk Helm booted a second game whose hello no host answered
+     (BridgeError: timeout) and whose state the lazy chunks bound to, so the shell never saw a first frame (#1260). */
+  it('gives an entry that lazy chunks import back one URL everywhere, so the game boots once (#1260)', async () => {
+    const { deps } = world();
+    completeRun(deps);
+    const dir = cachedBuild([]);
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><script type="module" src="/assets/main.js"></script>\n');
+    writeFileSync(join(dir, 'assets', 'main.js'), 'export const state={};import("./World.js");\n');
+    writeFileSync(join(dir, 'assets', 'World.js'), 'import{state}from"./main.js";import"./util.js";\n');
+    writeFileSync(join(dir, 'assets', 'util.js'), 'export const u=1;\n');
+    const buildId = await publishFixture(deps, ids.job, dir, SHA);
+    const read = (path: string) => readFileSync(join(deps.config.gamesRoot, ids.game, buildId, path), 'utf8');
+    const urls = new Map(plan(deps, ids.game, buildId).entries.map((entry) => [entry.sourcePath, entry.url]));
+    expect(urls.get('assets/main.js')).toBe('assets/main.js');
+    expect(urls.get('assets/World.js')).toBe('assets/World.js');
+    expect(read('index.html')).toContain('src="/assets/main.js"');
+    expect(read('assets/World.js')).toContain('from"./main.js"');
+    expect(read('assets/main.js')).toContain('import("./World.js")');
+    expect(urls.get('assets/util.js')).toBe('assets/util.js');
+  });
+
+  it('preserves draft-relative names without modifying external URLs (#1197)', async () => {
+    const { deps } = world();
+    completeRun(deps);
+    const dir = cachedBuild([]);
+    const data = '{"sprites":[]}\n';
+    writeFileSync(join(dir, 'assets', 'data.json'), data);
+    // What Vite emits for `new URL('assets/data.json', document.baseURI)` in a chunk under assets/: every Dusk Helm
+    // bundle became `assets//a/<hash>.json` and the game stuck on its loading layer.
+    writeFileSync(
+      join(dir, 'assets', 'main.js'),
+      'fetch(new URL("assets/data.json",document.baseURI).href);fetch("data.json");' +
+        'fetch("https://cdn.example/assets/data.json");\n',
+    );
+    const buildId = await publishFixture(deps, ids.job, dir, SHA);
+    const main = readFileSync(join(deps.config.gamesRoot, ids.game, buildId, 'assets', 'main.js'), 'utf8');
+    expect(main).toBe(
+      'fetch(new URL("assets/data.json",document.baseURI).href);fetch("data.json");' +
+        'fetch("https://cdn.example/assets/data.json");\n',
+    );
+  });
+
+  it('isolates draft blobs, records lineage, and retains assets in live builds', async () => {
     const { deps } = world();
     completeRun(deps);
     const sharedMusic = Buffer.from('shared music');
@@ -171,15 +256,13 @@ describe('published cache plans', () => {
       'd'.repeat(40),
     );
 
-    expect(readdirSync(join(deps.config.gamesRoot, '_a')).sort()).toEqual(
-      [`${firstHash}.png`, `${secondHash}.png`, `${sharedHash}.mp3`].sort(),
-    );
+    expect(existsSync(join(deps.config.gamesRoot, '_a'))).toBe(false);
     for (const [gameId, buildId] of [
       [ids.game, firstBuild],
       [ids.game, secondBuild],
       [otherGame, otherBuild],
     ]) {
-      expect(existsSync(join(deps.config.gamesRoot, gameId, buildId, 'a'))).toBe(false);
+      expect(existsSync(join(deps.config.gamesRoot, gameId, buildId, 'a', `${sharedHash}.mp3`))).toBe(true);
     }
 
     const firstPlan = plan(deps, ids.game, firstBuild);
@@ -187,12 +270,11 @@ describe('published cache plans', () => {
     const otherPlan = plan(deps, otherGame, otherBuild);
     expect(firstPlan).toMatchObject({ gameId: ids.game, buildId: firstBuild, sdkVersion: '^1.0.0' });
     expect(firstPlan.lineage).toBeUndefined();
-    expect(
-      firstPlan.entries
-        .filter(({ kind }) => kind === 'code')
-        .map(({ url }) => url)
-        .sort(),
-    ).toEqual(['assets/main.js', 'index.html']);
+    const firstCode = firstPlan.entries.filter(({ kind }) => kind === 'code');
+    expect(firstCode.find(({ sourcePath }) => sourcePath === 'assets/main.js')?.url).toBe('assets/main.js');
+    const indexHtml = readFileSync(join(deps.config.gamesRoot, ids.game, firstBuild, 'index.html'), 'utf8');
+    expect(indexHtml).toContain('src="./assets/main.js"');
+    expect(indexHtml).not.toMatch(/\/\/a\//u);
     expect(secondPlan.lineage).toEqual({
       previousBuildId: firstBuild,
       added: [secondHash],
@@ -203,9 +285,9 @@ describe('published cache plans', () => {
     expect(otherPlan.lineage).toBeUndefined();
 
     await collectBuildArtifact(deps, firstBuild);
-    expect(existsSync(blobPath(deps.config.gamesRoot, `${sharedHash}.mp3`))).toBe(true);
-    expect(existsSync(blobPath(deps.config.gamesRoot, `${secondHash}.png`))).toBe(true);
-    expect(existsSync(blobPath(deps.config.gamesRoot, `${firstHash}.png`))).toBe(false);
+    expect(existsSync(join(deps.config.gamesRoot, ids.game, secondBuild, 'a', `${sharedHash}.mp3`))).toBe(true);
+    expect(existsSync(join(deps.config.gamesRoot, ids.game, secondBuild, 'a', `${secondHash}.png`))).toBe(true);
+    expect(existsSync(join(deps.config.gamesRoot, ids.game, firstBuild, 'a', `${firstHash}.png`))).toBe(false);
   });
 
   it('refuses bytes that do not match their content address before publishing the build', async () => {

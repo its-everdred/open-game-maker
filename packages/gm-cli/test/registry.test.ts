@@ -1,5 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
@@ -34,107 +35,21 @@ describe('command registry', () => {
 
   it('registers every dropped-in command, each with help of at most 15 lines', async () => {
     const registry = await loadCommands(COMMANDS_DIR);
-    expect([...registry.keys()].sort()).toEqual([
-      'ask',
-      'assets export',
-      'assets facets',
-      'assets import',
-      'assets info',
-      'assets list',
-      'assets register',
-      'assets search',
-      'assets sheet',
-      'assets unused',
-      'assets use',
-      'assets variant',
-      'assets vendor',
-      'assets why',
-      'build',
-      'build assets',
-      'build hold-pr',
-      'build park',
-      'build pause',
-      'build requeue',
-      'build resume',
-      'build state',
-      'capture shell',
-      'chat post',
-      'check',
-      'check assets',
-      'check boot',
-      'check hooks',
-      'check static',
-      'checkpoint open',
-      'checkpoint wait',
-      'command request',
-      'command wait',
-      'decide',
-      'decisions answer',
-      'decisions check',
-      'decisions next',
-      'decisions raise',
-      'decisions render',
-      'design current',
-      'docs pattern',
-      'energy',
-      'games register',
-      'instance init',
-      'look check',
-      'look evidence',
-      'look judge',
-      'look scope add',
-      'look score',
-      'look sheet',
-      'look shell',
-      'maps index',
-      'maps info',
-      'maps search',
-      'new',
-      'options check',
-      'options reject',
-      'packs blocklist',
-      'packs import',
-      'packs index',
-      'packs sync',
-      'packs tag',
-      'perf',
-      'plan check',
-      'plan premises',
-      'policy',
-      'preview',
-      'publish',
-      'py',
-      'py setup',
-      'qa drive',
-      'qa look',
-      'qa new-game-e2e',
-      'qa open',
-      'qa playtest',
-      'qa publish-review-check',
-      'qa review-e2e',
-      'qa room',
-      'qa voice-e2e',
-      'review close-check',
-      'review post',
-      'run',
-      'scenery add',
-      'scenery list',
-      'scenery move',
-      'scenery render',
-      'scenery sync',
-      'scope done',
-      'shot',
-      'skills config',
-      'skills list',
-      'skills search',
-      'skills show',
-      'skills sync',
-      'sprite-forge promote',
-      'sprite-forge rerun',
-      'test',
-      'trailer',
-      'verify serve',
-    ]);
+    const commandFiles = readdirSync(COMMANDS_DIR, { withFileTypes: true })
+      .filter((entry) => statSync(join(COMMANDS_DIR, entry.name)).isDirectory())
+      .sort()
+      .flatMap(({ name: namespace }) => {
+        const namespaceDir = join(COMMANDS_DIR, namespace);
+        return readdirSync(namespaceDir)
+          .filter((name) => /\.(?:js|ts)$/.test(name) && !name.endsWith('.d.ts') && !/\.test\.(?:js|ts)$/.test(name))
+          .map((name) => join(namespaceDir, name));
+      })
+      .map(async (file) => {
+        const module = (await import(pathToFileURL(file).href)) as { command?: { name?: string } };
+        return module.command?.name;
+      });
+    const expectedNames = (await Promise.all(commandFiles)).filter((name): name is string => name !== undefined).sort();
+    expect([...registry.keys()].sort()).toEqual(expectedNames);
     for (const command of registry.values()) expect(commandHelp(command).length).toBeLessThanOrEqual(15);
     const help = await gm(['help', 'assets', 'search']);
     expect(help.out[0]).toBe('usage: gm assets search <words...> [filters]');
@@ -146,5 +61,30 @@ describe('command registry', () => {
     expect(bad.code).toBe(2);
     expect(bad.err).toHaveLength(1);
     expect(bad.err[0]).toMatch(/--colour.*\. Try: gm help assets search$/);
+  });
+
+  it('lists group commands for bare groups, help, and unknown subcommands', async () => {
+    const dir = tempDir();
+    for (const [namespace, names] of Object.entries({ look: ['shell', 'scope add'], decisions: ['list', 'sync'] })) {
+      mkdirSync(join(dir, namespace));
+      for (const [index, name] of names.entries())
+        writeFileSync(join(dir, namespace, `${index}.js`), ping(`${namespace} ${name}`));
+    }
+    for (const [args, code, expected] of [
+      [['look'], 2, 'look shell'],
+      [['look', '--help'], 0, 'look shell'],
+      [['decisions'], 2, 'decisions list'],
+      [['decisions', 'nope'], 2, 'decisions sync'],
+      [['look', 'scope', '--help'], 0, 'look scope add'],
+      [['look', 'scope', 'nope'], 2, 'look scope add'],
+    ] as const) {
+      const result = await gm([...args], { commandsDir: dir });
+      expect(result.code).toBe(code);
+      const text = [...result.out, ...result.err].join('\n');
+      expect(text).toContain(expected);
+      expect(text).toContain('reply pong');
+      expect(text).not.toContain('Try: gm help');
+      if (args[1] === 'scope') expect(text).not.toContain('look shell');
+    }
   });
 });

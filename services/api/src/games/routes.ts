@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
+import { invalidateArtifactGrants } from '../artifacts/session-grants.js';
 import { z } from 'zod';
 
 import { schema } from '@ogm/db';
@@ -8,15 +9,19 @@ import { and, count, eq, inArray, lt, sql } from 'drizzle-orm';
 
 import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
 import { HttpError } from '../app/errors.js';
+import { sameSecret } from '../app/internal-auth.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import {
+  GameProvisioningOutcomeUnknown,
   createGameRow,
   findGame,
   findGameForFamily,
+  findGameForPlay,
   gameResponse,
   hasGameGrant,
+  isGameProvisioning,
   listGames,
   provisionGame,
 } from './games.js';
@@ -25,8 +30,72 @@ import { gameStats } from './stats.js';
 import { assignSlug, findGameBySlugOrId } from './slug.js';
 import { CommitServiceRepoProvisioner } from './repo-provisioner.js';
 import { readQaState } from '../qa/state.js';
+import { budgetDefaults } from '../admin/family.js';
+import { getBudgetSettings } from '../budget/settings.js';
+import { newGameDailyUsage } from '../jobs/new-game-daily-limit.js';
+import { publicCardMedia, readPublicCardImage } from './public-card.js';
 
 export const prefix = '/api/v1';
+
+async function commitAuditIds(deps: AppDeps): Promise<string[]> {
+  try {
+    const response = await fetch(
+      `${deps.config.commitInternalUrl.replace(/\/$/u, '')}/internal/admin/games/failed-create-audits`,
+      {
+        headers: { 'x-ogm-internal': deps.config.internalToken, 'x-ogm-service': 'commit' },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!response.ok) throw new Error('audit lookup failed');
+    const body = (await response.json().catch(() => null)) as { gameIds?: unknown } | null;
+    if (!Array.isArray(body?.gameIds) || body.gameIds.some((id) => typeof id !== 'string'))
+      throw new Error('invalid audit response');
+    return body.gameIds as string[];
+  } catch {
+    throw new HttpError(503, 'create_audit_unavailable');
+  }
+}
+
+export async function failedCreateCandidates(deps: AppDeps) {
+  // The commit service only includes creates whose repository lookup failed, so no remote game folder was reachable.
+  const auditedIds = await commitAuditIds(deps);
+  return auditedIds.flatMap((id) => failedCreateCandidate(deps, id));
+}
+
+function failedCreateCandidate(deps: AppDeps, id: string) {
+  const game = deps.db.select().from(schema.games).where(eq(schema.games.id, id)).get();
+  if (!game || game.repoUrl !== null || game.githubOwner !== null || game.githubRepo !== null) return [];
+  const release = deps.db
+    .select({ id: schema.releases.id })
+    .from(schema.releases)
+    .where(eq(schema.releases.gameId, id))
+    .get();
+  const job = deps.db.select({ id: schema.jobs.id }).from(schema.jobs).where(eq(schema.jobs.gameId, id)).get();
+  const scope = deps.db
+    .select({ id: schema.scopeSessions.id })
+    .from(schema.scopeSessions)
+    .where(eq(schema.scopeSessions.gameId, id))
+    .get();
+  const daemon =
+    game.slug === null
+      ? undefined
+      : deps.db
+          .select({ slug: schema.gameDaemons.slug })
+          .from(schema.gameDaemons)
+          .where(eq(schema.gameDaemons.slug, game.slug))
+          .get();
+  return release || job || scope || daemon ? [] : [{ id, title: game.title, createdAt: game.createdAt }];
+}
+
+export async function pruneFailedCreate(deps: AppDeps, id: string): Promise<boolean> {
+  if (isGameProvisioning(id)) return false;
+  if (failedCreateCandidate(deps, id).length === 0 || isGameProvisioning(id)) return false;
+  const auditIds = await commitAuditIds(deps);
+  if (!auditIds.includes(id) || failedCreateCandidate(deps, id).length === 0 || isGameProvisioning(id)) return false;
+  const removed = deps.db.delete(schema.games).where(eq(schema.games.id, id)).run();
+  if (removed.changes === 0) return false;
+  return true;
+}
 
 export function setup(deps: AppDeps): void {
   deps.registry.repoProvisioner ??= new CommitServiceRepoProvisioner({
@@ -57,15 +126,28 @@ const patchBody = z
     title: z.string().trim().min(1).max(120).optional(),
     preserveSlug: z.boolean().optional(),
     visibility: z.enum(['listed', 'private']).optional(),
+    releaseState: z.enum(['released', 'coming_soon']).optional(),
     allowAiGeneratedAssets: z.boolean().optional(),
   })
   .strict()
   .refine(
-    (body) => body.title !== undefined || body.visibility !== undefined || body.allowAiGeneratedAssets !== undefined,
+    (body) =>
+      body.title !== undefined ||
+      body.visibility !== undefined ||
+      body.releaseState !== undefined ||
+      body.allowAiGeneratedAssets !== undefined,
     { message: 'no changes' },
   );
 
 const routes = new Hono<ApiBindings>()
+  .get('/games/:id/card-image/:token', async (c) => {
+    const image = await readPublicCardImage(c.get('deps'), c.req.param('id'), c.req.param('token'));
+    c.header('Content-Type', image.type);
+    c.header('Content-Security-Policy', "default-src 'none'; sandbox");
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Cache-Control', 'no-store');
+    return c.body(new Uint8Array(image.bytes));
+  })
   .post('/games', async (c) => {
     const principal = requirePrincipal(c, ['user']);
     requireAuthorization(authorize(actorFromPrincipal(principal), 'game.create', { familyId: principal.familyId }));
@@ -83,17 +165,51 @@ const routes = new Hono<ApiBindings>()
           `${deps.config.instanceRepo.owner}/${deps.config.instanceRepo.name}`.toLowerCase())
     )
       throw new HttpError(503, 'qa_repository_not_configured');
-    const game = createGameRow(deps.db, {
-      familyId: principal.familyId,
-      ownerId: principal.userId,
-      title: body.title,
-      repoVisibility: body.repoVisibility,
-      allowAiGeneratedAssets: body.allowAiGeneratedAssets,
-      repository,
-    });
-    return c.json(gameResponse(await provisionGame(c.get('deps'), game)), 201);
+    const result = deps.sqlite
+      .transaction(() => {
+        const zone = getBudgetSettings(deps.db, principal.familyId, budgetDefaults(deps)).resetZone;
+        const daily = newGameDailyUsage(deps.db, principal.userId, new Date(), zone);
+        if (
+          principal.platformRole === 'none' &&
+          deps.config.testerNewGamesPerDay !== undefined &&
+          daily.count >= deps.config.testerNewGamesPerDay
+        )
+          return { refusal: daily.resetsAt } as const;
+        return {
+          game: createGameRow(deps.db, {
+            familyId: principal.familyId,
+            ownerId: principal.userId,
+            title: body.title,
+            repoVisibility: body.repoVisibility,
+            allowAiGeneratedAssets: body.allowAiGeneratedAssets,
+            repository,
+          }),
+        } as const;
+      })
+      .immediate();
+    if ('refusal' in result)
+      return c.json(
+        {
+          error: 'energy_limit_reached',
+          remainingMicroUsd: 0,
+          resetsAt: result.refusal,
+          offers: ['ask_admin'],
+          window: 'day',
+        },
+        402,
+      );
+    const game = result.game;
+    try {
+      return c.json(gameResponse(await provisionGame(deps, game)), 201);
+    } catch (error) {
+      // A transport failure can hide a successful remote commit, so keep that row for recovery.
+      if (!(error instanceof GameProvisioningOutcomeUnknown))
+        deps.db.delete(schema.games).where(eq(schema.games.id, game.id)).run();
+      throw error;
+    }
   })
   .get('/games', async (c) => {
+    c.header('Cache-Control', 'no-store');
     const principal = requirePrincipal(c, ['user']);
     requireAuthorization(
       authorize(actorFromPrincipal(principal), 'game.play', {
@@ -108,6 +224,13 @@ const routes = new Hono<ApiBindings>()
     const media = await gameMedia(
       c.get('deps'),
       games.map((game) => game.id),
+      { principal, headers: c.req.raw.headers },
+    );
+    /* A coming soon card shows the same artwork to everyone, so it is read without the viewer's build access, as the
+       card-image route checks it. */
+    const cardMedia = await gameMedia(
+      c.get('deps'),
+      games.filter((game) => game.releaseState === 'coming_soon').map((game) => game.id),
     );
     const stats = gameStats(db, games);
     // A game with a published release is live: the menu's status shows it beside the game (#854).
@@ -127,40 +250,80 @@ const routes = new Hono<ApiBindings>()
             .map((row) => row.gameId),
     );
     return c.json({
-      games: games.map((game) => ({
-        ...gameResponse(game),
-        ...media.get(game.id),
-        stats: stats.get(game.id),
-        lastPlayedAt: playedAt.get(game.id) ?? null,
-        live: live.has(game.id),
-      })),
+      games: games.map((game) => {
+        const canPlay = authorize(actorFromPrincipal(principal), 'game.play', {
+          familyId: game.familyId,
+          ownerId: game.ownerId,
+          visibility: game.visibility,
+          releaseState: game.releaseState,
+          granted: hasGameGrant(db, game.id, principal.userId),
+        }).ok;
+        return {
+          ...gameResponse(game),
+          ...(canPlay ? {} : { repo: null, familyId: '', ownerId: '' }),
+          canManageRelease:
+            (game.releaseState === 'coming_soon' &&
+              (principal.platformRole === 'admin' || principal.platformRole === 'maintainer')) ||
+            authorize(actorFromPrincipal(principal), 'game.delist', {
+              familyId: game.familyId,
+              ownerId: game.ownerId,
+            }).ok,
+          canPlay,
+          ...(game.releaseState === 'coming_soon'
+            ? publicCardMedia(game.id, cardMedia.get(game.id))
+            : media.get(game.id)),
+          stats: stats.get(game.id),
+          lastPlayedAt: playedAt.get(game.id) ?? null,
+          live: live.has(game.id),
+        };
+      }),
     });
   })
   .get('/games/:id', async (c) => {
+    c.header('Cache-Control', 'no-store');
     const principal = requirePrincipal(c, ['user']);
-    const game = findGameForFamily(c.get('deps').db, c.req.param('id'), principal.familyId);
+    const game = findGameForPlay(c.get('deps').db, c.req.param('id'), actorFromPrincipal(principal));
     requireAuthorization(
       authorize(actorFromPrincipal(principal), 'game.play', {
         familyId: game.familyId,
         ownerId: game.ownerId,
         visibility: game.visibility,
+        releaseState: game.releaseState,
         granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
       }),
     );
-    const media = await gameMedia(c.get('deps'), [game.id]);
+    const media =
+      game.releaseState === 'coming_soon'
+        ? publicCardMedia(game.id, (await gameMedia(c.get('deps'), [game.id])).get(game.id))
+        : (await gameMedia(c.get('deps'), [game.id], { principal, headers: c.req.raw.headers })).get(game.id);
     const stats = gameStats(c.get('deps').db, [game]);
-    return c.json({ ...gameResponse(game), ...media.get(game.id), stats: stats.get(game.id) });
+    return c.json({
+      ...gameResponse(game),
+      ...media,
+      stats: stats.get(game.id),
+    });
   })
   // Every shareable `/play/<ref>` link lands here: the current slug, a slug the game has outgrown, or its id.
   .get('/games/resolve/:ref', (c) => {
-    const principal = requirePrincipal(c, ['user']);
     const game = findGameBySlugOrId(c.get('deps').db, c.req.param('ref'));
     if (!game) throw new HttpError(404, 'game_not_found');
+    if (game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
+    const current = c.get('principal');
+    if (game.releaseState === 'coming_soon' && current.kind === 'anonymous') throw new HttpError(403, 'coming_soon');
+    const principal = requirePrincipal(c, ['user']);
+    if (
+      game.releaseState === 'coming_soon' &&
+      principal.familyId !== game.familyId &&
+      principal.platformRole === 'none' &&
+      !hasGameGrant(c.get('deps').db, game.id, principal.userId)
+    )
+      throw new HttpError(403, 'coming_soon');
     requireAuthorization(
       authorize(actorFromPrincipal(principal), 'game.play', {
         familyId: game.familyId,
         ownerId: game.ownerId,
         visibility: game.visibility,
+        releaseState: game.releaseState,
         granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
       }),
     );
@@ -175,6 +338,7 @@ const routes = new Hono<ApiBindings>()
         familyId: game.familyId,
         ownerId: game.ownerId,
         visibility: game.visibility,
+        releaseState: game.releaseState,
         granted: hasGameGrant(db, game.id, principal.userId),
       }),
     );
@@ -221,22 +385,47 @@ const routes = new Hono<ApiBindings>()
   })
   .patch('/games/:id', async (c) => {
     const principal = requirePrincipal(c, ['user']);
-    const game = findGameForFamily(c.get('deps').db, c.req.param('id'), principal.familyId);
-    requireAuthorization(
-      authorize(actorFromPrincipal(principal), 'game.edit', { familyId: game.familyId, ownerId: game.ownerId }),
-    );
     const body = await parseBody(c, patchBody);
+    const stateOnly =
+      body.releaseState !== undefined &&
+      body.title === undefined &&
+      body.visibility === undefined &&
+      body.allowAiGeneratedAssets === undefined &&
+      body.preserveSlug === undefined;
+    const globalAdmin = principal.platformRole === 'admin' || principal.platformRole === 'maintainer';
+    const game =
+      stateOnly && globalAdmin
+        ? findGame(c.get('deps').db, c.req.param('id'))
+        : findGameForFamily(c.get('deps').db, c.req.param('id'), principal.familyId);
+    if (!(stateOnly && globalAdmin))
+      requireAuthorization(
+        authorize(actorFromPrincipal(principal), stateOnly ? 'game.delist' : 'game.edit', {
+          familyId: game.familyId,
+          ownerId: game.ownerId,
+        }),
+      );
     const db = c.get('deps').db;
-    const { preserveSlug, ...changes } = body;
+    const { preserveSlug, ...requestedChanges } = body;
+    const changes =
+      body.releaseState === 'released' && game.releaseState === 'coming_soon'
+        ? { ...requestedChanges, visibility: 'listed' as const }
+        : requestedChanges;
     const title = changes.title;
     const slug =
       title !== undefined && title !== game.title && !preserveSlug
         ? assignSlug(db, title, { gameId: game.id, slug: game.slug })
         : game.slug;
-    db.update(schema.games)
-      .set({ ...changes, slug })
-      .where(eq(schema.games.id, game.id))
-      .run();
+    db.transaction((tx) => {
+      tx.update(schema.games)
+        .set({ ...changes, slug })
+        .where(eq(schema.games.id, game.id))
+        .run();
+      if (
+        (changes.visibility !== undefined && changes.visibility !== game.visibility) ||
+        (changes.releaseState !== undefined && changes.releaseState !== game.releaseState)
+      )
+        invalidateArtifactGrants(tx, 'game', game.id);
+    });
     return c.json(gameResponse(findGame(db, game.id)));
   })
   .post('/games/:id/provision', async (c) => {
@@ -246,6 +435,23 @@ const routes = new Hono<ApiBindings>()
       authorize(actorFromPrincipal(principal), 'game.edit', { familyId: game.familyId, ownerId: game.ownerId }),
     );
     return c.json(gameResponse(await provisionGame(c.get('deps'), game)));
+  })
+  .get('/internal/admin/games/prune-failed-candidates', async (c) => {
+    requireCommitService(c);
+    return c.json({ games: await failedCreateCandidates(c.get('deps')) });
+  })
+  .delete('/internal/admin/games/:id/prune-failed', async (c) => {
+    requireCommitService(c);
+    return c.json({ removed: await pruneFailedCreate(c.get('deps'), c.req.param('id')) });
   });
+
+function requireCommitService(c: Parameters<typeof requirePrincipal>[0]): void {
+  const deps = c.get('deps');
+  if (
+    !sameSecret(c.req.header('x-ogm-internal') ?? '', deps.config.internalToken) ||
+    c.req.header('x-ogm-service') !== 'commit'
+  )
+    throw new HttpError(403, 'forbidden');
+}
 
 export default routes;

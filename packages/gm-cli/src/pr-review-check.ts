@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 import { inventoryPath, markdownSection, readInventory, ticketDecisionIds } from './decision-inventory.js';
+import { playScenario, waivesPrototypeReview } from './prototype-review.js';
 
 export function checkPrReview(cwd: string, bodyFile: string, base: string): string[] {
   let body: string;
@@ -49,13 +50,26 @@ export function checkPrReview(cwd: string, bodyFile: string, base: string): stri
   );
   const reviewSection = markdownSection(body, 'Prototype review') ?? '';
   const hasReview = reviewSection.trim() !== '';
-  const waivesReview = /^Prototype review:\s*none\s*$/im.test(body);
+  const waivesReview = waivesPrototypeReview(body);
   if (visiblePaths.length > 0 && !hasReview && !waivesReview)
     problems.push('creator-visible changes need a ## Prototype review section or Prototype review: none');
   if (hasReview) {
     const field = (name: string) => new RegExp(`^${name}\\s*:\\s*(.+)$`, 'im').exec(reviewSection)?.[1]?.trim() ?? '';
     for (const required of ['Play', 'Clip', 'Works now', 'Known limitations', 'Weigh in on'])
       if (!field(required)) problems.push(`Prototype review is missing ${required}`);
+    const playLink = /\bhttps?:\/\/\S+/u.exec(field('Play'))?.[0];
+    if (playLink && gamesHostLink(playLink))
+      problems.push(
+        `Prototype review Play links the games host (${playLink}), which opens the browser from the home-screen app; link the game's editor: <app>/g/<gameId>?mode=edit&build=<buildId>`,
+      );
+    else if (playLink && !namesBuild(playLink))
+      problems.push(
+        `Prototype review Play (${playLink}) opens the game without the reviewed build; link <app>/g/<gameId>?mode=edit&build=<buildId>`,
+      );
+    else if (playLink && !playScenario(reviewSection))
+      problems.push(
+        `Prototype review Play (${playLink}) starts no scenario, so the creator plays through the title to reach it; add &scenario=<name> from the game's scenarios`,
+      );
     const reviewedIds = field('Weigh in on').match(/[A-Za-z][A-Za-z0-9_-]*/g) ?? [];
     if (reviewedIds.length < 3 || reviewedIds.length > 6)
       problems.push('Prototype review must name 3–6 decision ids under Weigh in on');
@@ -66,4 +80,26 @@ export function checkPrReview(cwd: string, bodyFile: string, base: string): stri
     }
   }
   return problems;
+}
+
+/* A build on the games host: its `/g/<gameId>/<buildId>/` path, or the host's port. The editor page is `/g/<gameId>`. */
+function gamesHostLink(link: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return false;
+  }
+  return url.port === '10000' || /^\/g\/[^/]+\/[^/]+/u.test(url.pathname);
+}
+
+/* A link to a game's page must carry the reviewed build, or it plays the branch head instead. */
+function namesBuild(link: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return true;
+  }
+  return !url.pathname.startsWith('/g/') || !!url.searchParams.get('build');
 }

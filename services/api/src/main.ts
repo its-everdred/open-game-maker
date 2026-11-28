@@ -1,3 +1,4 @@
+import { createPlannerTerminals } from './jobs/planner-terminals.js';
 import { startPreviewRelay } from './previews/relay.js';
 import { previewTicketVerifier } from './previews/ticket.js';
 import { homedir } from 'node:os';
@@ -6,7 +7,7 @@ import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 
 import { FsBlobStore } from '@ogm/blob-store';
-import { createAiurClient } from '@ogm/aiur-client';
+import { AiurHttpError, createAiurClient } from '@ogm/aiur-client';
 import { createDbDaemonStore, createFleet, createIntake, createIssuesClient, startFeedConsumers } from '@ogm/builder';
 import { parseRepositoryName } from '@ogm/config';
 import { migrate, openDb } from '@ogm/db';
@@ -22,14 +23,22 @@ import { readGitVersion } from './app/version.js';
 import { startAnalyticsRetention } from './analytics/retention.js';
 import { startEstimateRefinement } from './budget/estimate.js';
 import { createApplyUsage, startUsageReconciler } from './budget/aiur-usage.js';
+import { envFileValue, FAL_CAP_USD, providerReadings } from './energy/providers.js';
+import { readEnergySnapshot } from './energy/source.js';
+import { sendResourceThresholdMail } from './energy/threshold-mail.js';
+import { parseEmailList } from './auth/access.js';
+import { loadAuthEnv } from './auth/env.js';
 import { createChatJobDirectory } from './build-chat/job-directory.js';
+import { createDraftScopeAssistant } from './new-game/draft-assistant.js';
+import { startDraftCleanup } from './game-drafts/cleanup.js';
 import { finishRun, startBuildSweep } from './builds/publish.js';
-import { gameSlugFor } from './games/games.js';
-import { createDaemonDirectory } from './jobs/daemons.js';
+import { plannerBaseVerifier } from './previews/planner-base.js';
+import { createDaemonDirectory, daemonRowForGame } from './jobs/daemons.js';
 import { recordDaemonReadTokenStatus } from './job-commands/health.js';
 import { activeJobs, activeJobsForSlug, byTicket } from './jobs/repo.js';
 import { applyAiurEvent, applyIssueSnapshot, applyProgress } from './jobs/projection.js';
 import { startScheduler } from './jobs/scheduler.js';
+import { ticketJobResolver } from './internal/ticket-job.js';
 import { markPaused, markRunning, markTerminal } from './jobs/spend-cap.js';
 import { createDecisionWaitPoller } from './decision-waits/poller.js';
 import { createReviewSync } from './review-rounds/runner.js';
@@ -46,6 +55,7 @@ import { createTicketLookup } from './worker-progress/lookup.js';
 import { createReviewEpisodeReader } from './worker-progress/review-episode.js';
 import { createTicketConversationReader } from './worker-progress/conversation.js';
 import { startBriefingPush } from './voice/briefing-push.js';
+import { startAppCheckQueue } from './builds/app-check-queue.js';
 import { questionSession } from './voice/question-session.js';
 import { createQaAiurClient, withQaAiur } from './qa/aiur.js';
 
@@ -64,6 +74,7 @@ const fleet = createFleet({
     builderBotLogin: env.OGM_BUILDER_BOT_LOGIN,
     intakeLogin: env.OGM_INTAKE_BOT_LOGIN,
     assetsLocalDir: join(home, 'games', 'open-game-maker-2000', 'assets-local'),
+    blobRoot: env.OGM_BLOB_ROOT,
     apiPort: env.OGM_API_PORT,
   },
   alert: (message) => log({ event: 'daemon_alert', message }),
@@ -93,8 +104,10 @@ const deps: AppDeps = {
     instanceRepo: parseRepositoryName(env.OGM_INSTANCE_REPO),
     qaInstanceRepo: env.OGM_QA_INSTANCE_REPO ? parseRepositoryName(env.OGM_QA_INSTANCE_REPO) : undefined,
     coreRepo: env.OGM_CORE_BUMP_CORE_REPO ? parseRepositoryName(env.OGM_CORE_BUMP_CORE_REPO) : undefined,
+    pcCoreRepo: env.OGM_CORE_PC_REPO ? parseRepositoryName(env.OGM_CORE_PC_REPO) : undefined,
     instanceOwnerId: env.OGM_INSTANCE_OWNER_ID,
     gamesRoot: env.OGM_GAMES_ROOT ?? join(env.OGM_DATA_DIR, '..', 'games'),
+    artifactReleaseGate: env.OGM_ARTIFACT_RELEASE_GATE === true,
     vapidKeyFile: env.OGM_VAPID_KEY_FILE,
     vapidSubject: `mailto:${env.OGM_VAPID_SUBJECT}`,
     builderWorkspacesRoot: env.OGM_BUILDER_WORKSPACES_ROOT,
@@ -109,7 +122,10 @@ const deps: AppDeps = {
     voiceInternalSecret: env.OGM_VOICE_INTERNAL_SECRET,
     narrationConcurrency: env.OGM_NARRATION_CONCURRENCY,
     defaultDailyAllowanceMicroUsd: env.OGM_DEFAULT_DAILY_ALLOWANCE_MICROUSD,
+    defaultDailyAllowanceConfigured: env.defaultDailyAllowanceConfigured,
     resetZoneDefault: env.OGM_RESET_ZONE_DEFAULT,
+    testerNewGamesPerDay: env.OGM_TESTER_NEW_GAMES_PER_DAY,
+    plannerTicketLimit: env.OGM_NEW_GAME_PLAN_TICKET_LIMIT,
     intakeDir: env.OGM_INTAKE_DIR,
     reportBundleMaxBytes: env.OGM_REPORT_BUNDLE_MAX_BYTES,
     blobPutMaxBytes: env.OGM_BLOB_PUT_MAX_BYTES,
@@ -127,14 +143,40 @@ const deps: AppDeps = {
   log,
 };
 deps.registry.chatJobs = createChatJobDirectory(db);
-deps.registry.aiurClientFor = daemonDirectory.clientForSlug;
+deps.registry.energyReadings = providerReadings({
+  aiur: env.AIUR_API_URL && env.AIUR_API_TOKEN ? { baseUrl: env.AIUR_API_URL, token: env.AIUR_API_TOKEN } : null,
+  elevenLabsKey: () => envFileValue(env.OGM_VOICE_ENV_FILE, 'ELEVENLABS_API_KEY'),
+  falLedger: env.OGM_FAL_LEDGER,
+  falCapUsd: FAL_CAP_USD,
+});
+deps.registry.energyNetlifyLog = env.OGM_NETLIFY_DEPLOY_LOG;
+deps.registry.aiurClientFor = async (slug) =>
+  slug === 'core' ? deps.registry.coreAiurClient : daemonDirectory.clientForSlug(slug);
 if (env.AIUR_API_URL && env.AIUR_API_TOKEN) {
   deps.registry.coreAiurClient = createAiurClient({
     baseUrl: env.AIUR_API_URL,
     token: env.AIUR_API_TOKEN,
     supervisorToken: env.AIUR_API_TOKEN,
   });
+  deps.registry.coreAiurClients.push({ id: 'core', client: deps.registry.coreAiurClient, repo: deps.config.coreRepo });
 }
+if (env.OGM_CORE_PC_AIUR_URL && env.OGM_CORE_PC_AIUR_TOKEN) {
+  deps.registry.coreAiurClients.push({
+    id: 'pc',
+    client: createAiurClient({
+      baseUrl: env.OGM_CORE_PC_AIUR_URL,
+      token: env.OGM_CORE_PC_AIUR_TOKEN,
+      supervisorToken: env.OGM_CORE_PC_AIUR_TOKEN,
+    }),
+    repo: deps.config.pcCoreRepo,
+  });
+}
+deps.registry.draftScopeAssistant = createDraftScopeAssistant({
+  db,
+  repo: `${deps.config.instanceRepo.owner}/${deps.config.instanceRepo.name}`,
+  issues,
+  clientForSlug: daemonDirectory.clientForSlug,
+});
 deps.registry.workerWorkpad = createWorkpadReader(deps.config.instanceRepo, env.OGM_INTAKE_GITHUB_TOKEN);
 deps.registry.workerTitle = createTicketTitleReader(deps.config.instanceRepo, env.OGM_INTAKE_GITHUB_TOKEN);
 deps.registry.trackerTickets = createTrackerReader(env.OGM_INTAKE_GITHUB_TOKEN);
@@ -142,13 +184,23 @@ deps.registry.trackerTicket = createTicketLookup(env.OGM_INTAKE_GITHUB_TOKEN);
 deps.registry.reviewEpisode = createReviewEpisodeReader(env.OGM_INTAKE_GITHUB_TOKEN);
 deps.registry.ticketConversation = createTicketConversationReader(env.OGM_INTAKE_GITHUB_TOKEN);
 deps.registry.issueStateWriter = issues;
+deps.registry.fidelityWriter = createReviewIssues(env.OGM_INTAKE_GITHUB_TOKEN);
+deps.registry.plannerBaseVerifier = plannerBaseVerifier(env.OGM_INTAKE_GITHUB_TOKEN);
+deps.registry.ticketJobResolver = ticketJobResolver(db);
 startPreviewRelay(deps, previewTicketVerifier(env.OGM_INTAKE_GITHUB_TOKEN));
 
 const budgetDefaults = {
   dailyAllowanceMicroUsd: deps.config.defaultDailyAllowanceMicroUsd,
+  defaultAllowanceConfigured: deps.config.defaultDailyAllowanceConfigured,
   resetZone: deps.config.resetZoneDefault,
 };
 const lifecycleDeps = { db, sqlite, events: deps.events, defaults: budgetDefaults };
+const plannerTerminals = createPlannerTerminals(
+  db,
+  (jobId, state) => finishRun(deps, jobId, state),
+  (error) => log({ event: 'planner_terminal_error', error: error instanceof Error ? error.name : 'unknown' }),
+);
+
 const projectionDeps = {
   db,
   events: deps.events,
@@ -157,7 +209,7 @@ const projectionDeps = {
     markRunning: (jobId: string) => void markRunning(lifecycleDeps, jobId),
     markPaused: (jobId: string, reason: 'over_reservation' | 'budget_exhausted' | 'admin') =>
       void markPaused(lifecycleDeps, jobId, reason),
-    markTerminal: (jobId: string, state: 'done' | 'failed' | 'cancelled') => finishRun(deps, jobId, state),
+    markTerminal: (jobId: string, state: 'done' | 'failed' | 'cancelled') => void plannerTerminals.apply(jobId, state),
   },
 };
 
@@ -165,19 +217,19 @@ const intake = createIntake({
   db,
   fleet,
   issues,
-  async aiurForGame(gameSlug) {
-    const running = await fleet.daemonFor(gameSlug);
-    if (!running) throw new Error(`Aiur daemon is unavailable for ${gameSlug}`);
+  async aiurForGame(daemonSlug) {
+    const running = await fleet.daemonFor(daemonSlug);
+    if (!running) throw new Error(`Aiur daemon ${daemonSlug} is unavailable`);
     return running.client;
   },
   shippedSkills: skillPack().discovery.map(({ name }) => name),
+  plannerTicketLimit: env.OGM_NEW_GAME_PLAN_TICKET_LIMIT,
   coreRepo: env.OGM_CORE_BUMP_CORE_REPO || undefined,
   failJob: (jobId) => void markTerminal(lifecycleDeps, jobId, 'failed'),
-  // A New Game request's parent issue hands the Build Order to the Executor, so the request job ends at filing.
-  completeJob: (jobId) => void markTerminal(lifecycleDeps, jobId, 'done'),
+  cancelJob: (jobId) => void markTerminal(lifecycleDeps, jobId, 'cancelled'),
   subscribeAdmitted(listener) {
     return deps.events.on('job.changed', ({ jobId, state }) => {
-      if (state === 'admitted') listener(jobId);
+      if (state === 'admitted' || state === 'queued') listener(jobId);
     });
   },
   onJobChanged: (event) => deps.events.emit('job.changed', event),
@@ -190,9 +242,13 @@ const stopAnalyticsRetention = startAnalyticsRetention({
   retentionDays: deps.config.analyticsRetentionDays,
   log,
 });
+await plannerTerminals.reconcile();
 intake.start();
+const stopDraftCleanup = startDraftCleanup(deps);
 const stopScheduler = startScheduler({ ...lifecycleDeps, log });
+const stopPlannerTerminals = plannerTerminals.start();
 const stopEstimateRefinement = startEstimateRefinement({ db, events: deps.events, log });
+const stopAppCheckQueue = startAppCheckQueue(deps);
 const stopBuildSweep = startBuildSweep(deps, { graceMs: 30 * 60_000, intervalMs: 60_000 });
 // Tickets parked on a decision start as soon as it is answered, with no Executor step (#680).
 const decisionWaits = createDecisionWaitPoller({
@@ -228,8 +284,8 @@ const stopBriefingPush =
 const usageReconciler = startUsageReconciler({
   ...lifecycleDeps,
   daemonFor: async (gameId) => {
-    const slug = gameSlugFor(db, gameId);
-    return slug === null ? null : ((await fleet.daemonFor(slug))?.client ?? null);
+    const row = daemonRowForGame(db, gameId);
+    return row ? ((await fleet.daemonFor(row.slug))?.client ?? null) : null;
   },
   applyUsage: createApplyUsage(lifecycleDeps),
   log,
@@ -248,6 +304,29 @@ const feed = startFeedConsumers({
 
 const app = createApp(deps);
 for (const { prefix, file } of (await scanRoutes(app, { deps })).mounted) log({ event: 'mounted', prefix, file });
+const resourceMaintainers = parseEmailList(loadAuthEnv().OGM_MAINTAINER_EMAILS);
+let resourceMailPending: Promise<void> | null = null;
+const resourceMailTick = () => {
+  if (resourceMailPending || !deps.registry.mailSender) return;
+  const mail = deps.registry.mailSender;
+  resourceMailPending = readEnergySnapshot(
+    {
+      db,
+      zone: deps.config.resetZoneDefault,
+      readings: deps.registry.energyReadings,
+      netlifyLog: deps.registry.energyNetlifyLog,
+    },
+    new Date(),
+  )
+    .then((snapshot) => sendResourceThresholdMail(db, mail, snapshot.resources, resourceMaintainers))
+    .catch((error: unknown) => log({ event: 'resource_threshold_mail_error', error: (error as Error).name }))
+    .finally(() => {
+      resourceMailPending = null;
+    });
+};
+resourceMailTick();
+const resourceMailTimer = setInterval(resourceMailTick, 60_000);
+resourceMailTimer.unref();
 const reviewNotifications = startReadyReviewNotifier(
   createReadyReviewNotifier(deps, {
     deliver: (notification) => getNotifyRuntime(deps).deliverStored(notification, { retryFailures: true }),
@@ -260,26 +339,43 @@ const executorNotify = createExecutorNotifier(deps, {
 });
 setInterval(() => {
   void executorNotify().catch((error: unknown) =>
-    log({ event: 'executor_notify_error', error: (error as Error).name }),
+    log({
+      event: 'executor_notify_error',
+      error: (error as Error).name,
+      ...(error instanceof AiurHttpError ? { status: error.status, code: error.code } : {}),
+    }),
   );
 }, 30_000).unref();
 // Give the first scheduled pass one interval to start before the independent monitor checks it.
 recordReconcileHeartbeat(db, Date.now());
 decisionWaits.start(env.OGM_COMMAND_POLL_MS);
 
+await fleet
+  .refreshManagedHooks()
+  .catch((error: unknown) =>
+    log({ event: 'daemon_hooks_refresh_failed', reason: error instanceof Error ? error.name : 'unknown_error' }),
+  );
 const server = serve({ fetch: app.fetch, hostname: API_HOST, port: env.OGM_API_PORT });
 server.once('listening', () => log({ event: 'listening', host: API_HOST, port: env.OGM_API_PORT }));
 process.once('SIGTERM', () => {
+  clearInterval(resourceMailTimer);
   intake.stop();
+  stopDraftCleanup();
   stopAnalyticsRetention();
   stopScheduler();
+  stopPlannerTerminals();
   stopEstimateRefinement();
   stopBuildSweep();
+  const appCheckQueueDone = stopAppCheckQueue();
   decisionWaits.stop();
   reviewNotifications.stop();
   stopBriefingPush();
   usageReconciler.stop();
-  void Promise.all([feed.stop(), usageReconciler.idle(), reviewNotifications.idle()]).finally(() =>
-    server.close(() => sqlite.close()),
-  );
+  void Promise.all([
+    feed.stop(),
+    usageReconciler.idle(),
+    reviewNotifications.idle(),
+    appCheckQueueDone,
+    resourceMailPending,
+  ]).finally(() => server.close(() => sqlite.close()));
 });

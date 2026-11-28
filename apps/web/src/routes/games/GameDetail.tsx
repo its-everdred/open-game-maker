@@ -3,12 +3,14 @@ import { CommandsInbox } from '../../features/commands-inbox/CommandsInbox';
 import { openConversation } from '../../features/build-chat/conversation';
 import { Icon } from '../../components/Icon';
 import { Cover } from './Cover';
+import { DisplayImage } from './DisplayImage';
 import { Ambient } from './Ambient';
 import { GameTrailer } from './GameTrailer';
 import { splatMask } from './splatMask';
 import showcaseRecords from './showcase-data.json';
-import { gameTags, genreIcon, type GameSummary, type JobView } from './types';
+import { gameGenres, gameTags, genreIcon, type GameSummary, type JobView } from './types';
 import { jobLabel } from './Tile';
+import { STATIC_STEPS } from '../new/options';
 
 // Every game's trailer sits in Goblin Cellar's splatter frame.
 const FRAME_SEED = 'goblin-cellar';
@@ -19,6 +21,9 @@ type DetailStats = { played?: string; rating?: number; version?: string; plays?:
 const curatedColors = new Map(
   showcaseRecords.flatMap((record) => record.displayTags.map((tag) => [tag.key, tag.color] as const)),
 );
+
+const genreKeys = new Set(STATIC_STEPS.genre.options.map(({ id }) => id));
+const playModeKeys = new Set(['coop', 'versus', 'online', 'bots', 'pass']);
 
 const tagPalette = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple'].map((name) => `var(--${name}-b)`);
 
@@ -40,18 +45,29 @@ export function detailOf(game: GameSummary): { description?: string; tags: Detai
   const curated = game.showcase;
   const publishedTags = gameTags(game);
   const showcaseOnly = game.id.startsWith('showcase:');
+  const genres = new Set(gameGenres(game).map((name) => name.trim().toLowerCase()));
+  // Solo and multiplayer lead, then genre, then the other play modes, then style; a tag whose icon is already
+  // shown is dropped (#1287).
+  const rank = ({ key, label }: DetailTag) =>
+    key === 'solo'
+      ? 0
+      : key === 'party'
+        ? 1
+        : genreKeys.has(key) || genres.has(label.trim().toLowerCase())
+          ? 2
+          : playModeKeys.has(key)
+            ? 3
+            : 4;
   const ordered = (tags: DetailTag[]) =>
-    [...tags].sort((a, b) => {
-      const rank = (label: string) =>
-        label.trim().toLowerCase() === 'solo' ? 0 : label.trim().toLowerCase() === 'multiplayer' ? 1 : 2;
-      return rank(a.label) - rank(b.label);
-    });
+    [...tags]
+      .sort((a, b) => rank(a) - rank(b))
+      .filter((tag, index, all) => all.findIndex(({ key }) => key === tag.key) === index);
   return {
     description: game.tagline ?? curated?.tagline,
     tags: ordered(
       game.tags !== undefined || !curated
         ? publishedTags.map((name) => {
-            const key = name.trim().toLowerCase() === 'multiplayer' ? 'party' : genreIcon(name);
+            const key = genreIcon(name);
             const label = name === name.toLowerCase() ? name.charAt(0).toUpperCase() + name.slice(1) : name;
             return { key, label, color: tagColor(key) };
           })
@@ -78,18 +94,24 @@ export function detailOf(game: GameSummary): { description?: string; tags: Detai
 export function GameDetail({
   game,
   job,
-  canOpen,
   onPlay,
   onEdit,
+  onRelease,
+  onComingSoon,
+  releasePending,
+  releaseError,
   onClose,
   sharedCover,
 }: {
   game: GameSummary;
   job?: JobView;
   sharedCover?: boolean;
-  canOpen: boolean;
   onPlay(): void;
   onEdit(): void;
+  onRelease?(): void;
+  onComingSoon?(): void;
+  releasePending?: boolean;
+  releaseError?: boolean;
   onClose(): void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
@@ -191,24 +213,39 @@ export function GameDetail({
           </dl>
         )}
         <div className="games-spotlight-actions">
-          <button
-            type="button"
-            className="tap-primary games-play"
-            disabled={!canOpen}
-            aria-label={`Play ${game.title}`}
-            onClick={onPlay}
-          >
-            ▶
-          </button>
-          <button
-            type="button"
-            className="tap-primary games-edit"
-            disabled={!canOpen}
-            aria-label={`Edit ${game.title}`}
-            onClick={onEdit}
-          >
-            <Icon name="pencil" />
-          </button>
+          {game.releaseState === 'coming_soon' && game.canPlay === false ? (
+            <span>Coming Soon</span>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="tap-primary games-play"
+                aria-label={`Play ${game.title}`}
+                onClick={onPlay}
+              >
+                ▶
+              </button>
+              <button
+                type="button"
+                className="tap-primary games-edit"
+                aria-label={`Edit ${game.title}`}
+                onClick={onEdit}
+              >
+                <Icon name="pencil" />
+              </button>
+            </>
+          )}
+          {game.releaseState === 'coming_soon' && game.canManageRelease && onRelease && (
+            <button type="button" className="tap-secondary" onClick={onRelease} disabled={releasePending}>
+              Release
+            </button>
+          )}
+          {game.releaseState === 'released' && game.canManageRelease && onComingSoon && (
+            <button type="button" className="tap-secondary" onClick={onComingSoon} disabled={releasePending}>
+              Coming Soon
+            </button>
+          )}
+          {releaseError && <p role="alert">Couldn’t change the release state. Try again.</p>}
         </div>
       </div>
       <div
@@ -223,6 +260,16 @@ export function GameDetail({
             <GameTrailer game={game} />
           ) : (
             <Cover game={game} hero />
+          )}
+          {!game.trailerUrl && game.logoUrl && (
+            <DisplayImage
+              className="game-logo"
+              src={game.logoUrl}
+              image={game.logoImage}
+              sizes="(max-width: 600px) 80vw, 560px"
+              priority
+              keepShown
+            />
           )}
         </span>
       </div>

@@ -46,7 +46,6 @@ set preview; the client displays only the pre-rendered files.
 
 Finding and previewing new packs before any download: `gm-pack-scout`.
 
-
 1. **Licence first**, on the author's official page and on each model's own page. CC0 or the creator's explicit OK.
 2. Download into its own folder under `~/Downloads/<source>/<pack>/` with the fetchers (standard library, resumable):
    - Poly Pizza bundles or models: `scripts/assets/fetch_polypizza_bundle.py <url> <out> [--licenses CC0]` (writes
@@ -72,6 +71,19 @@ otherwise reads as a tinted box, and re-simulates effects for any time. Recolour
 a thin bolt (`pxBolt`) instead. A camera above the action squashes y-only billboards to slivers: turn big sprites and
 effects fully to the camera (copy its quaternion). Never repeat one effect identically (the same campfire on every ruin
 read as copy-paste): vary seed, size, options and start, or clone a variant. Run image Python tools with `gm py --`.
+
+When a game needs a pack asset at angles or rotations the pack doesn't ship (free rotation, smooth turning, vehicles or props seen from any direction) and the pack has four orthographic views (top, side, front, back), use `vendor/sprite-stacking` to build a spinnable stacked sprite, and keep the pack's pixel style. It makes stacked-slice fake 3D (a strip of flat layers drawn with a lift per layer), not a real mesh, so it does not replace the 3D→2D pipeline in `gm-sprite-forge`. Isometric N/E/S/W pack views are not orthographic and have no top view: a stack built from them is an approximation, and thin parts (branches, posts) carve into solid masses. Render the stack at every angle and compare it with the pack original before using it.
+
+## Structures are assembled, not placed
+
+Fences, walls, buildings, paths and dressing in a SmallScaleInt scene come from the adapter's assemblers
+(`edgeRun`, `building`, `path`, `scatter`, written out with `assemblyMap`; `@gm/pack-smallscaleint` README). Never place
+structural pieces one sprite at a time or hard-code a facing-to-edge table in a game: a missing kind or style goes into
+the adapter as a measured fact with a test, so every game gets it. For an inspected `yMax` fence opening, pass Stone
+A14 facing E at scale 0.4 to `edgeRun` for vertex-aligned posts; source-mask contact is measured, while in-game depth
+and traversal remain unverified. Stone and timber buildings have provisional two-row gables; actor occlusion and
+traversal need game verification. Other post styles, gate orientations and steps are not bound yet.
+Leave those gaps visible rather than hand-placing sprites.
 
 ## Sound
 

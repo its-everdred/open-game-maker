@@ -26,15 +26,13 @@ describe('local resource-policy source', () => {
   it('sums the build ledger per calendar window and leaves voice and images unknown', () => {
     const snapshot = energySource({ db: worked().db, zone: ZONE }).snapshot(NOW);
     expect(snapshot.usage).toEqual({ day: 3_000_000, week: 3_000_000, month: 3_000_000, voice: null, images: null });
-    expect(snapshot.resources).toEqual([
-      {
-        label: 'Builds',
-        provider: 'aiur',
-        kind: 'metered',
-        spentMicroUsd: 3_000_000,
-        remainingMicroUsd: null,
-        resetsAt: null,
-      },
+    // The build ledger shows as the three instance caps (none set), then fal's balance, which needs a key we lack.
+    expect(snapshot.resources.map(({ id, used, limit, basis }) => [id, used, limit, basis])).toEqual([
+      ['instance/day', 3, null, 'estimate'],
+      ['instance/week', 3, null, 'estimate'],
+      ['instance/month', 3, null, 'estimate'],
+      ['fal/balance', null, null, 'unknown'],
+      ['netlify/credits', null, null, 'unknown'],
     ]);
   });
 
@@ -89,10 +87,11 @@ describe('energy level', () => {
   it('is unknown with no limit set, never healthy by default', () => expect(level({})).toBe('unknown'));
   it('is unknown when the only cap is on a service Game Maker does not meter', () =>
     expect(level({ voice: 1_000_000 })).toBe('unknown'));
-  it('is healthy with room in every window', () => expect(level({ day: 10_000_000 })).toBe('healthy'));
-  it('follows the tightest overlapping window', () =>
-    expect(level({ day: 10_000_000, month: 3_500_000 })).toBe('limited'));
-  it('is critical once a window is spent', () => expect(level({ week: 3_000_000 })).toBe('critical'));
+  it('keeps aggregate build windows out of resource status', () => expect(level({ day: 10_000_000 })).toBe('unknown'));
+  it('does not use overlapping build windows as resource usage', () =>
+    expect(level({ day: 10_000_000, month: 3_500_000 })).toBe('unknown'));
+  it('does not use a spent build window as resource exhaustion', () =>
+    expect(level({ week: 3_000_000 })).toBe('unknown'));
 });
 
 describe('energy routes', () => {
@@ -105,8 +104,13 @@ describe('energy routes', () => {
     const body = await response.json();
     expect(EnergyView.parse(body)).toEqual(body);
     expect(body).toEqual({
-      level: 'healthy',
+      level: 'unknown',
       preference: 'balanced',
+      weeklyJobs: {
+        newGames: { limit: 2, remaining: 2 },
+        edits: { limit: 20, remaining: 19 },
+        resetsAt: '2026-11-02T08:00:00.000Z',
+      },
       windows: [
         { window: 'day', usedPercent: 75, resetsAt: RESETS_AT },
         { window: 'week', usedPercent: null, resetsAt: '2026-11-02T08:00:00.000Z' },
@@ -116,6 +120,33 @@ describe('energy routes', () => {
         { service: 'voice', usedPercent: null },
         { service: 'images', usedPercent: null },
       ],
+      sources: [],
+    });
+  });
+
+  it('keeps an exhausted interim limit out of resource status', async () => {
+    const deps = worked();
+    const date = new Date();
+    deps.db
+      .insert(schema.user)
+      .values({
+        id: ids.creator,
+        name: 'Tester',
+        email: 'energy@example.test',
+        emailVerified: true,
+        createdAt: date,
+        updatedAt: date,
+      })
+      .run();
+    deps.db
+      .insert(schema.allowedUsers)
+      .values({ email: 'energy@example.test', role: 'maker', addedBy: 'env', addedAt: date.toISOString() })
+      .run();
+    deps.db.insert(schema.weeklyJobBudgets).values({ email: 'energy@example.test', newGames: 2, edits: 0 }).run();
+    const { app } = await makeApp(deps);
+    expect(await (await app.request('/api/v1/energy', { headers: asUser(ids.creator) })).json()).toMatchObject({
+      level: 'unknown',
+      weeklyJobs: { edits: { limit: 0, remaining: 0 } },
     });
   });
 
@@ -148,7 +179,7 @@ describe('energy routes', () => {
     const set = await app.request('/api/v1/energy/admin/limits', { method: 'PUT', ...json(ids.admin, limits) });
     expect(set.status).toBe(200);
     const view = EnergyAdminView.parse(await set.json());
-    expect(view).toMatchObject({ limits, usage: { week: 3_000_000, images: null }, level: 'healthy' });
+    expect(view).toMatchObject({ limits, usage: { week: 3_000_000, images: null }, level: 'unknown' });
     const player = await (await app.request('/api/v1/energy', { headers: asUser(ids.creator) })).json();
     expect(player.windows[1]).toMatchObject({ window: 'week', usedPercent: 50 });
   });

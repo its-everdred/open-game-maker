@@ -10,9 +10,14 @@ export const apiEnvSpec = {
   OGM_API_PORT: { kind: 'port' },
   AIUR_API_URL: { kind: 'url', required: false },
   AIUR_API_TOKEN: { kind: 'secret', required: false },
+  OGM_CORE_PC_AIUR_URL: { kind: 'url', required: false },
+  OGM_CORE_PC_AIUR_TOKEN: { kind: 'secret', required: false },
+  OGM_CORE_PC_REPO: { kind: 'string', required: false },
   OGM_CORE_BUMP_CORE_REPO: { kind: 'string', required: false },
   OGM_ANALYTICS_RETENTION_DAYS: { kind: 'int', default: '90' },
   OGM_DEFAULT_DAILY_ALLOWANCE_MICROUSD: { kind: 'int', default: '5000000' },
+  OGM_TESTER_NEW_GAMES_PER_DAY: { kind: 'int', default: '1' },
+  OGM_NEW_GAME_PLAN_TICKET_LIMIT: { kind: 'int', default: '1' },
   OGM_RESET_ZONE_DEFAULT: { kind: 'string', default: hostTimeZone },
   OGM_INTAKE_DIR: { kind: 'path', required: false },
   OGM_REPORT_BUNDLE_MAX_BYTES: { kind: 'int', default: '2097152' },
@@ -42,6 +47,15 @@ export const apiEnvSpec = {
   OGM_INTAKE_BOT_LOGIN: { kind: 'string' },
   OGM_INTAKE_SWEEP_SECONDS: { kind: 'int', default: '60' },
   OGM_VAPID_KEY_FILE: { kind: 'path', default: join(homedir(), '.config', 'ogm', 'env', 'ogm-api.vapid.json') },
+  // The host-wide fal ledger that skills/gm-sprite-forge/scripts/fal3d.py books every call in (#1217).
+  OGM_FAL_LEDGER: { kind: 'path', default: join(homedir(), '.local', 'share', 'ogm', 'fal-ledger.json') },
+  // One line per production Netlify deploy, appended by apps/web/tools/deploy.sh; Energy counts its credits.
+  OGM_NETLIFY_DEPLOY_LOG: {
+    kind: 'path',
+    default: join(homedir(), '.local', 'share', 'ogm', 'netlify-deploys.log'),
+  },
+  // The voice host's env file; Energy reads its ElevenLabs key to show the character quota.
+  OGM_VOICE_ENV_FILE: { kind: 'path', default: join(homedir(), '.config', 'ogm', 'env', 'voice-host.env') },
   OGM_VAPID_SUBJECT: { kind: 'string' },
   OGM_VOICE_TOKEN_SECRET: { kind: 'secret', required: false },
   OGM_VOICE_WS_URL: { kind: 'string', required: false },
@@ -55,10 +69,21 @@ export const apiEnvSpec = {
   OGM_DESIGN_DEFAULT_MS: { kind: 'int', default: '300000' },
   // How many queued product questions offer the creator a quick voice chat (#612).
   OGM_VOICE_QUESTIONS_AT: { kind: 'int', default: '5' },
+  OGM_ARTIFACT_RELEASE_GATE: { kind: 'bool', required: false },
 } as const;
 
 export function loadApiEnv(source?: Record<string, string | undefined>) {
   const env = loadEnv('api', apiEnvSpec, source);
+  if (env.OGM_TESTER_NEW_GAMES_PER_DAY <= 0) {
+    throw new ConfigError('api', [], [{ name: 'OGM_TESTER_NEW_GAMES_PER_DAY', reason: 'must be a positive integer' }]);
+  }
+  if (env.OGM_NEW_GAME_PLAN_TICKET_LIMIT <= 0) {
+    throw new ConfigError(
+      'api',
+      [],
+      [{ name: 'OGM_NEW_GAME_PLAN_TICKET_LIMIT', reason: 'must be a positive integer' }],
+    );
+  }
   if (env.OGM_ANALYTICS_RETENTION_DAYS <= 0) {
     throw new ConfigError('api', [], [{ name: 'OGM_ANALYTICS_RETENTION_DAYS', reason: 'must be a positive integer' }]);
   }
@@ -99,6 +124,15 @@ export function loadApiEnv(source?: Record<string, string | undefined>) {
   ) {
     throw new ConfigError('api', [], [{ name: 'AIUR_API_URL', reason: 'must be a loopback URL' }]);
   }
+  if (
+    env.OGM_CORE_PC_AIUR_URL !== undefined &&
+    !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(env.OGM_CORE_PC_AIUR_URL).hostname)
+  ) {
+    throw new ConfigError('api', [], [{ name: 'OGM_CORE_PC_AIUR_URL', reason: 'must be a loopback URL' }]);
+  }
+  if ((env.OGM_CORE_PC_AIUR_URL === undefined) !== (env.OGM_CORE_PC_AIUR_TOKEN === undefined)) {
+    throw new ConfigError('api', ['OGM_CORE_PC_AIUR_URL', 'OGM_CORE_PC_AIUR_TOKEN'], []);
+  }
   const voiceUrl = env.OGM_VOICE_HOST_INTERNAL_URL;
   if (voiceUrl !== undefined && !['127.0.0.1', 'localhost'].includes(new URL(voiceUrl).hostname)) {
     throw new ConfigError('api', [], [{ name: 'OGM_VOICE_HOST_INTERNAL_URL', reason: 'must be a loopback URL' }]);
@@ -115,5 +149,13 @@ export function loadApiEnv(source?: Record<string, string | undefined>) {
   if (env.OGM_BLOB_PUT_MAX_BYTES <= 0) {
     throw new ConfigError('api', [], [{ name: 'OGM_BLOB_PUT_MAX_BYTES', reason: 'must be a positive integer' }]);
   }
-  return env;
+  const configuredAllowance = loadEnv(
+    'api',
+    { OGM_DEFAULT_DAILY_ALLOWANCE_MICROUSD: { kind: 'int', required: false } },
+    source,
+  );
+  return {
+    ...env,
+    defaultDailyAllowanceConfigured: configuredAllowance.OGM_DEFAULT_DAILY_ALLOWANCE_MICROUSD !== undefined,
+  };
 }

@@ -2,10 +2,11 @@
 import { resolve } from 'node:path';
 import type { Browser, BrowserContext, Frame, Page } from 'playwright';
 import type { DesignDoc } from '@ogm/contracts/browser';
+import { gameHeaders } from '@ogm/contracts';
 import { installAuthRoutes } from '../../../apps/web/e2e/fixtures/auth-routes';
 import { buildId, installGameApi } from '../../../apps/web/e2e/support/mock-game-api';
 import { captureUrlFile } from '../../../apps/web/e2e/support/shell-capture-files';
-import { gameHeaders } from '../../../services/games-host/src/headers';
+import { watchCspViolations } from '../src/csp';
 
 export { buildId };
 
@@ -27,6 +28,8 @@ export interface ShellOptions {
   gameConsole?: boolean;
   /** Install capture instrumentation before any page script runs. */
   initScript?: () => void;
+  /** Start the game in this declared scenario (`?scenario=`), the same entry a review slice uses. */
+  scenario?: string;
 }
 
 export interface OpenShell {
@@ -34,6 +37,28 @@ export interface OpenShell {
   page: Page;
   /** Page errors, missing game files and (with `gameConsole`) game console errors, in order. */
   errors: string[];
+}
+
+const GAMES_ORIGIN = 'http://127.0.0.1:10000';
+const SHARED_FILE = /^\/a\/[0-9a-f]{64}\.[a-z0-9]{1,12}$/u;
+
+function isGameEntry(value: string): boolean {
+  const url = new URL(value);
+  const segments = url.pathname.split('/');
+  return (
+    url.origin === GAMES_ORIGIN &&
+    ['g', 'd', 'p'].includes(segments[1] ?? '') &&
+    segments[2] === 'game' &&
+    segments[3] === buildId &&
+    segments.slice(segments[1] === 'd' ? 5 : 4).join('/') === 'index.html'
+  );
+}
+
+/** The build's own files and the shared files a cache-plan build loads from the games origin. */
+function isGameFile(url: string): boolean {
+  if (!url.startsWith(`${GAMES_ORIGIN}/`)) return false;
+  const path = new URL(url).pathname;
+  return path.includes(`/${buildId}/`) || SHARED_FILE.test(path);
 }
 
 /** Opens the shell at one viewport and waits for the game bridge; the caller closes `context`. */
@@ -50,24 +75,36 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
   });
   try {
     if (options.initScript) await context.addInitScript(options.initScript);
-    const page = await context.newPage();
     const errors: string[] = [];
+    await watchCspViolations(context, (text) => errors.push(text), new URL(options.server.url).origin);
+    const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     if (options.gameConsole)
       page.on('console', (message) => {
-        if (message.type() === 'error' && message.location().url.includes(`/${buildId}/`))
+        if (message.type() === 'error' && isGameFile(message.location().url))
           errors.push(`console: ${message.text().slice(0, 200)}`);
       });
     await installAuthRoutes(page, { signedIn: true });
     await installGameApi(page, options.design, options.title);
     // The real web build expects this games origin; intercept it without opening a listener.
-    await page.route('http://127.0.0.1:10000/**', async (route) => {
-      const path = new URL(route.request().url()).pathname;
-      const suffix = path.includes(`/${buildId}/`) ? path.split(`/${buildId}/`)[1]! : path.slice(1);
-      const headers = gameHeaders(new URL(options.server.url).origin);
+    await page.route(`${GAMES_ORIGIN}/**`, async (route) => {
+      const request = new URL(route.request().url());
+      const path = request.pathname;
+      const segments = path.split('/');
+      const buildPath =
+        ['g', 'd', 'p'].includes(segments[1] ?? '') && segments[2] === 'game' && segments[3] === buildId;
+      const suffix = buildPath ? segments.slice(segments[1] === 'd' ? 5 : 4).join('/') : path.slice(1);
+      const headers = {
+        ...gameHeaders(new URL(options.server.url).origin),
+        ...(buildPath && (segments[1] === 'd' || segments[1] === 'p') ? { 'Access-Control-Allow-Origin': '*' } : {}),
+      };
       if ('url' in options.game) {
-        const target = new URL(suffix || 'index.html', options.game.url);
-        if (!target.href.startsWith(options.game.url)) return route.abort();
+        // A cache-plan build names its files by shared address at the games origin's root, not under the build.
+        const shared = SHARED_FILE.test(path);
+        const target = new URL(shared ? path : suffix || 'index.html', options.game.url);
+        // The host asks for `?frameObserver=2`; without it the games host redirects index.html away from the observer.
+        target.search = request.search;
+        if (!shared && !target.href.startsWith(options.game.url)) return route.abort();
         const response = await route.fetch({ url: target.href }).catch(() => null);
         if (!response?.ok()) {
           errors.push(`game resource missing: ${path}`);
@@ -85,10 +122,12 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
     await page.route(`${options.server.url}g/game**`, (route) =>
       route.fulfill({ path: resolve(options.web, 'index.html'), contentType: 'text/html' }),
     );
-    const entry = page.waitForResponse((response) => response.url().includes(`/${buildId}/index.html`), {
+    const entry = page.waitForResponse((response) => isGameEntry(response.url()), {
       timeout: 30_000,
     });
-    await page.goto(new URL('g/game?test=1', options.server.url).href);
+    const entryUrl = new URL('g/game?test=1', options.server.url);
+    if (options.scenario) entryUrl.searchParams.set('scenario', options.scenario);
+    await page.goto(entryUrl.href);
     console.error(`shell capture: waiting for game entry at ${size}`);
     const response = await entry;
     if (!response.ok()) throw new Error(`game entry failed: ${response.status()}`);
@@ -103,6 +142,17 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
       { timeout: 30_000 },
     );
     if ((await state.jsonValue()) !== 'ready') throw new Error('game bridge did not become ready');
+    if (options.scenario) {
+      /* An undeclared name boots the game from its title, so a capture of it would pass while showing the wrong moment. */
+      const declared = await page.evaluate(
+        () =>
+          (window as unknown as { __ogmHost?: { game?: { scenarios?: string[] } } }).__ogmHost?.game?.scenarios ?? [],
+      );
+      if (!declared.includes(options.scenario))
+        throw new Error(
+          `scenario "${options.scenario}" is not declared by this build (declared: ${declared.join(', ') || 'none'})`,
+        );
+    }
     console.error(`shell capture: game ready at ${size}`);
     return { context, page, errors };
   } catch (error) {
@@ -113,5 +163,5 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
 
 /** The game's own frame inside the shell. */
 export function gameFrame(page: Page): Frame | undefined {
-  return page.frames().find((item) => item.url().includes(`/${buildId}/index.html`));
+  return page.frames().find((item) => isGameEntry(item.url()));
 }

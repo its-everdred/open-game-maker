@@ -1,21 +1,25 @@
 import { AiurHttpError } from '@ogm/aiur-client';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { schema } from '@ogm/db';
+import { isNull } from 'drizzle-orm';
 
-import { CommandAnswerBody, decisionKeyFromMarker, type GameCommandsPage } from '@ogm/contracts';
+import { CommandAnswerBody, decisionKeyFromMarker } from '@ogm/contracts';
 
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import { parseBody } from '../app/validate.js';
 import type { ApiBindings } from '../app/types.js';
-import { authorizedGame } from '../games/authorize.js';
+import { authorizedCreatorReviewGame, authorizedReviewGame } from '../games/authorize.js';
+import { isReviewAdmin } from '../games/review-admin.js';
 import { reviewDecisionFields, reviewProblem } from '../reviews/review-answer.js';
 import { tryRecordReview } from '../reviews/store.js';
 import { toGameCommand } from './aiur.js';
+import { currentRung, deliverAdvance } from './advance.js';
 import coreRoutes, { hasMissingDeclaredMedia } from './core.js';
 import { findCommand, parseCommand } from '../build-chat/store.js';
 import { isForCreator } from '../job-commands/correlate.js';
-import { listCreatorCommands, listGameCommands, shownOneByOne } from './list.js';
+import { findGameCommand, listCreatorCommands, listGameCommandPage } from './list.js';
 import { gameTicketFilter } from './scope.js';
 import {
   beginReviewAnswer,
@@ -40,12 +44,27 @@ const AnswerCommandBody = CommandAnswerBody.extend({
 
 export default new Hono<ApiBindings>()
   .route('/', coreRoutes)
+  .get('/me/review-games', (c) => {
+    const principal = requirePrincipal(c, ['user']);
+    if (!isReviewAdmin(c.get('deps'), principal)) throw new HttpError(403, 'forbidden');
+    const games = c
+      .get('deps')
+      .db.select({
+        id: schema.games.id,
+        title: schema.games.title,
+        ownerId: schema.games.ownerId,
+        slug: schema.games.slug,
+      })
+      .from(schema.games)
+      .where(isNull(schema.games.delistedAt))
+      .all();
+    return c.json({ games });
+  })
   .get('/games/:gameId/commands', async (c) => {
-    const game = authorizedGame(c, 'game.edit');
+    const game = authorizedReviewGame(c);
+    const principal = requirePrincipal(c, ['user']);
     // A product question waits for a voice session (#612); the game's inbox shows the decisions only.
-    const page: GameCommandsPage = {
-      commands: shownOneByOne(c.get('deps'), await listGameCommands(c.get('deps'), game)),
-    };
+    const page = await listGameCommandPage(c.get('deps'), game, principal);
     await logReviewFeedRefresh(
       'game_commands',
       game.id,
@@ -53,13 +72,19 @@ export default new Hono<ApiBindings>()
         command.ticket ? [{ ticket: command.ticket, id: command.decision_id, postedAt: command.opened_at }] : [],
       ),
       c.get('deps').log,
+      c.get('deps').reviewLogPath,
     );
     return c.json(page);
   })
   // The menu's decision inbox: the caller's player-facing Commands across every game they may edit.
   .get('/me/commands', async (c) => {
     const principal = requirePrincipal(c, ['user']);
-    const page = await listCreatorCommands(c.get('deps'), principal, c.req.query('includeQuestions') === '1');
+    const page = await listCreatorCommands(
+      c.get('deps'),
+      principal,
+      c.req.query('includeQuestions') === '1',
+      c.req.query('owned') === '1',
+    );
     await logReviewFeedRefresh(
       'creator_commands',
       'creator',
@@ -67,14 +92,15 @@ export default new Hono<ApiBindings>()
         command.ticket ? [{ ticket: command.ticket, id: command.decision_id, postedAt: command.opened_at }] : [],
       ),
       c.get('deps').log,
+      c.get('deps').reviewLogPath,
     );
     return c.json(page);
   })
   .post('/games/:gameId/commands/:decisionId/missing-media', async (c) => {
-    const game = authorizedGame(c, 'game.edit');
+    const game = authorizedCreatorReviewGame(c);
     if (requirePrincipal(c, ['user']).userId !== game.ownerId) throw new HttpError(403, 'forbidden');
     const deps = c.get('deps');
-    const command = (await listGameCommands(deps, game)).find((item) => item.decision_id === c.req.param('decisionId'));
+    const command = await findGameCommand(deps, game, c.req.param('decisionId'));
     if (!command || !command.ticket) throw new HttpError(404, 'command_not_found');
     if (command.options.every((option) => option.media || option.audio || option.audioClips?.length || option.playable))
       throw new HttpError(409, 'media_present');
@@ -103,7 +129,7 @@ export default new Hono<ApiBindings>()
   // A Command with no job: the player answered one the game's own aiur instance holds. Aiur's canonical Decision API
   // validates the option and the version, so an answer from here lands exactly as one from the aiur dashboard would.
   .post('/games/:gameId/commands/:decisionId/answer', async (c) => {
-    const game = authorizedGame(c, 'game.edit');
+    const game = authorizedCreatorReviewGame(c);
     const deps = c.get('deps');
     const body = await parseBody(c, AnswerCommandBody);
     const decisionId = c.req.param('decisionId');
@@ -123,11 +149,8 @@ export default new Hono<ApiBindings>()
     if (!canonical.options.some((option) => option.id === body.option_id))
       throw new HttpError(400, 'command_option_invalid');
     // Retain the owning job in the ledger; aiur's decision remains authoritative for the options.
-    const owned = review
-      ? (await listGameCommands(deps, game)).find(
-          (item) => item.decision_id === decisionId && item.ticket === canonical.ticket,
-        )
-      : undefined;
+    const ownedCandidate = review ? await findGameCommand(deps, game, decisionId) : undefined;
+    const owned = ownedCandidate?.ticket === canonical.ticket ? ownedCandidate : undefined;
     const command = owned?.job_id
       ? { ...canonical, job_id: owned.job_id, command_id: owned.command_id, title: owned.title }
       : canonical;
@@ -135,9 +158,13 @@ export default new Hono<ApiBindings>()
       const problem = reviewProblem(command.options, review);
       if (problem !== null) throw new HttpError(400, 'command_review_invalid', problem);
     }
+    const advance = body.advance;
+    const repo = game.githubOwner && game.githubRepo ? { owner: game.githubOwner, name: game.githubRepo } : undefined;
+    const phase = advance ? await currentRung(deps, repo, canonical.ticket, advance) : undefined;
     const key = decisionKeyFromMarker(decision.context?.long_context_markdown);
     const round = key ? getRound(deps.db, game.id, key) : null;
     const keyedChange =
+      !advance &&
       body.change_request &&
       review &&
       review.likes.length === 0 &&
@@ -148,13 +175,18 @@ export default new Hono<ApiBindings>()
       !round.verdict &&
       canonical.options.some((option) => option.id === 'needs_work');
     const decisionReview = keyedChange ? { likes: ['needs_work'], dislikes: [], notes: review.notes } : review;
+    // An advance with no other answer is the answer itself: an empty map that carries it.
     const fields =
-      decisionReview === undefined ? undefined : reviewDecisionFields(command.options, decisionReview, body.option_id);
+      decisionReview === undefined && !advance
+        ? undefined
+        : reviewDecisionFields(command.options, decisionReview ?? { likes: [], dislikes: [] }, body.option_id, advance);
     const singlePick =
+      advance === undefined &&
       review !== undefined &&
       review.likes.length === 1 &&
       review.likes[0] === body.option_id &&
       review.dislikes.length === 0 &&
+      review.liked_notes === undefined &&
       review.notes === undefined;
     const selectedOption = keyedChange ? 'needs_work' : body.option_id;
     const ledgerInput =
@@ -221,8 +253,22 @@ export default new Hono<ApiBindings>()
       );
       if (guard) bindReviewEpisode(deps.db, game.id, canonical.ticket, guard, episode);
     }
+    const advanced = phase
+      ? await deliverAdvance(deps, {
+          client,
+          repo: repo!,
+          ticket: canonical.ticket,
+          phase,
+          key: `${decisionId}:${body.version}`,
+        })
+      : undefined;
     return c.json(
-      { status: 'answered' as const, decision_id: decisionId, option_id: keyedChange ? 'needs_work' : body.option_id },
+      {
+        status: 'answered' as const,
+        decision_id: decisionId,
+        option_id: keyedChange ? 'needs_work' : body.option_id,
+        ...(advanced === undefined ? {} : { advanced }),
+      },
       200,
     );
   });

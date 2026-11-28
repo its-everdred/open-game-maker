@@ -1,5 +1,5 @@
 import { AiurHttpError, type AiurClient, type Decision } from '@ogm/aiur-client';
-import { GameCommand, playablesFromMarker } from '@ogm/contracts';
+import { GameCommand, playablesFromMarker, reviewMetaFromMarker } from '@ogm/contracts';
 
 import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
@@ -53,6 +53,7 @@ export function toGameCommand(
   const recommend = recommendOf(decision);
   const summary = summaryOf(decision);
   const playables = playablesFromMarker(decision.context?.long_context_markdown);
+  const reviewMeta = reviewMetaFromMarker(decision.context?.long_context_markdown);
   const command = GameCommand.safeParse({
     job_id: null,
     ticket: decision.ticket.identifier,
@@ -65,7 +66,15 @@ export function toGameCommand(
     question: decision.question,
     options: decision.options.map(({ id, label }) => {
       const playable = playables.get(id);
-      return { id, label, ...media.get(id), ...(playable === undefined ? {} : { playable }) };
+      const annotation = reviewMeta.get(id);
+      return {
+        id,
+        label,
+        ...media.get(id),
+        ...(annotation?.meta === undefined ? {} : { meta: annotation.meta }),
+        ...(annotation?.layout === undefined ? {} : { layout: annotation.layout }),
+        ...(playable === undefined ? {} : { playable }),
+      };
     }),
     ...(recommend === undefined ? {} : { recommend }),
     blocking: decision.blocking,
@@ -109,6 +118,7 @@ export async function gameCommandsFromAiur(
   sign: MediaSigner,
   onUnavailable?: () => void,
   linkedDecisions: ReadonlyMap<string, { version: number; ticket: string | null }> = new Map(),
+  onScopedDecision?: (decisionId: string) => void,
 ): Promise<GameCommand[]> {
   // An unlinked game has no daemon. The QA game deliberately uses its synthetic daemon without a repository.
   if (!game.githubOwner && !game.githubRepo && !isQaGame(deps.db, game.id)) return [];
@@ -139,8 +149,7 @@ export async function gameCommandsFromAiur(
     linkedDecisions.get(decision.decision_id)?.ticket === decision.ticket.identifier;
   const candidates = decisions.filter(
     (decision) =>
-      (!jobTickets.has(decision.ticket.identifier) || linked(decision)) &&
-      isOpen(decision) &&
+      (isOpen(decision) || (decision.decision_status === 'pending' && !decision.answer && !decision.active_answer)) &&
       (isForCreator(decision) || linked(decision)) &&
       toGameCommand(decision) !== null,
   );
@@ -152,10 +161,11 @@ export async function gameCommandsFromAiur(
     onUnavailable?.();
     return [];
   }
-  const open = candidates.filter(
+  const scoped = candidates.filter((decision) => allowed(decision.ticket.identifier));
+  for (const decision of scoped) onScopedDecision?.(decision.decision_id);
+  const open = scoped.filter(
     (decision) =>
       (!jobTickets.has(decision.ticket.identifier) || linked(decision)) &&
-      allowed(decision.ticket.identifier) &&
       isOpen(decision) &&
       (isForCreator(decision) || linked(decision)) &&
       toGameCommand(decision) !== null,

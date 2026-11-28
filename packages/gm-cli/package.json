@@ -19,9 +19,9 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "pretypecheck": "pnpm --filter @ogm/contracts --filter @ogm/config --filter @ogm/asset-cards --filter @ogm/asset-measure --filter @ogm/asset-previews --filter @ogm/blob-store --filter @ogm/game-repo-template --filter @ogm/gm-verify build",
+    "pretypecheck": "pnpm --filter @ogm/contracts --filter @ogm/design-log --filter @ogm/config --filter @ogm/asset-cards --filter @ogm/asset-measure --filter @ogm/asset-previews --filter @ogm/blob-store --filter @ogm/game-repo-template --filter @ogm/gm-verify --filter @gm/pack-smallscaleint build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "pretest": "pnpm --filter @ogm/contracts --filter @ogm/iframe-bridge --filter @gm/sdk --filter @ogm/config --filter @ogm/asset-cards --filter @ogm/asset-measure --filter @ogm/asset-previews --filter @ogm/blob-store --filter @ogm/game-repo-template --filter @ogm/gm-verify build",
+    "pretest": "pnpm --filter @ogm/contracts --filter @ogm/design-log --filter @ogm/iframe-bridge --filter @gm/sdk --filter @ogm/config --filter @ogm/asset-cards --filter @ogm/asset-measure --filter @ogm/asset-previews --filter @ogm/blob-store --filter @ogm/game-repo-template --filter @ogm/gm-verify --filter @gm/pack-smallscaleint build",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts",
     "lint": "eslint src"
@@ -30,13 +30,16 @@
     "@gltf-transform/core": "4.5.1",
     "@gltf-transform/extensions": "4.5.1",
     "@gltf-transform/functions": "4.5.1",
+    "@gm/pack-smallscaleint": "workspace:*",
     "@gm/sdk": "workspace:*",
+    "@ogm/aiur-client": "workspace:*",
     "@ogm/asset-cards": "workspace:*",
     "@ogm/asset-measure": "workspace:*",
     "@ogm/asset-previews": "workspace:*",
     "@ogm/blob-store": "workspace:*",
     "@ogm/config": "workspace:*",
     "@ogm/contracts": "workspace:*",
+    "@ogm/design-log": "workspace:*",
     "@ogm/game-repo-template": "workspace:*",
     "@ogm/gm-verify": "workspace:*",
     "adm-zip": "0.6.1",
@@ -47,9 +50,11 @@
     "three": "0.186.1",
     "ulid": "3.0.2",
     "yaml": "2.9.1",
+    "yauzl": "3.2.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/three": "0.186.0"
+    "@types/three": "0.186.0",
+    "@types/yauzl": "2.10.3"
   }
 }

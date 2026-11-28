@@ -2,7 +2,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
+import { afterEach, vi } from 'vitest';
 import { gm, tempDir } from './helpers.js';
+import { syncInventory } from '../src/commands/decisions/sync.js';
 
 const data = [
   {
@@ -34,6 +36,26 @@ function game() {
 }
 
 describe('gm decisions', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('warns with invalid entry ids and renders the valid entries', async () => {
+    const root = game();
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    writeFileSync(
+      file,
+      JSON.stringify([
+        { ...data[0], why: 'A | B' },
+        { ...data[0], id: 'broken', options: [] },
+      ]),
+    );
+    const result = await gm(['decisions', 'render'], { cwd: root });
+    expect(result.code).toBe(0);
+    expect(result.err.join('\n')).toContain('warning: invalid decision broken');
+    const markdown = readFileSync(join(root, 'docs', basename(root), 'decisions.md'), 'utf8');
+    expect(markdown).toContain('enemy-style');
+    expect(markdown).toContain('A \\| B');
+    expect(markdown).toContain('brief.md');
+    expect(markdown).not.toContain('broken');
+  });
   it('renders by area, then rejects stale markdown', async () => {
     const root = game();
     expect(await gm(['decisions', 'render'], { cwd: root })).toMatchObject({ code: 0 });
@@ -76,6 +98,27 @@ describe('gm decisions', () => {
     const result = await gm(['decisions', 'raise', 'enemy-style'], { cwd: game() });
     expect(result.code).toBe(2);
     expect(result.err.join('\n')).toContain('Golems');
+  });
+
+  it('requires a structured recommendation before raising a legacy decision', async () => {
+    const root = game();
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    writeFileSync(
+      file,
+      JSON.stringify([{ ...data[0], recommendation: 'Slimes', recommendation_reason: 'Already chosen' }]),
+    );
+    const result = await gm(['decisions', 'raise', 'enemy-style'], { cwd: root });
+    expect(result.code).toBe(2);
+    expect(result.err.join('\n')).toContain('option: reason');
+  });
+
+  it('rejects a legacy decision with too few options before posting media', async () => {
+    const root = game();
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    writeFileSync(file, JSON.stringify([{ ...data[0], mode: 'pick-one', options: [data[0]!.options[0]] }]));
+    const result = await gm(['decisions', 'raise', 'enemy-style'], { cwd: root });
+    expect(result.code).toBe(2);
+    expect(result.err.join('\n')).toContain('at least two options');
   });
 
   it('raises inventory options through gm decide as a non-blocking Command', async () => {
@@ -122,6 +165,158 @@ describe('gm decisions', () => {
     expect(JSON.parse(readFileSync(file, 'utf8'))[0]).toMatchObject({
       status: 'answered',
       answer: 'Golems: likes the darker look',
+    });
+  });
+
+  it("records an approved round's reusable outputs so later tickets build on them (#1311)", async () => {
+    const root = game();
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    const inventory = structuredClone(data);
+    inventory[0]!.options[1] = { label: 'Golems', media: 'chat:chat-golems' };
+    inventory[0]!.status = 'asked';
+    writeFileSync(file, JSON.stringify(inventory));
+    const orphan = await gm(['decisions', 'answer', 'enemy-style', 'Golems', '--generator', 'gen.py'], { cwd: root });
+    expect(orphan.code).toBe(2);
+    expect(JSON.parse(readFileSync(file, 'utf8'))[0].status).toBe('asked');
+    const args = ['decisions', 'answer', 'enemy-style', 'Golems', '--reuse', 'src/golem.ts', '--reuse', 'review/9/'];
+    const result = await gm([...args, '--generator', 'scripts/golem.py', '--reuse-note', 'Recolour per biome'], {
+      cwd: root,
+    });
+    expect(result.code, result.err.join('\n')).toBe(0);
+    expect(JSON.parse(readFileSync(file, 'utf8'))[0].reuse).toEqual({
+      paths: ['src/golem.ts', 'review/9/'],
+      generator: 'scripts/golem.py',
+      notes: 'Recolour per biome',
+    });
+  });
+
+  it('raises creator inventory decisions and stores the ledger command id', async () => {
+    const root = game();
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    const inventory = structuredClone(data);
+    for (const [index, label] of ['Slimes', 'Golems'].entries()) {
+      const image = join(root, `raise-option-${index}.png`);
+      writeFileSync(image, `image ${index}`);
+      const posted = await gm(['chat', 'post', '--job', JOB_ID, '--text', label, '--image', image], { cwd: root });
+      inventory[0]!.options[index] = { label, media: `chat:${posted.out[0]!}` };
+    }
+    writeFileSync(file, JSON.stringify(inventory));
+    const raised = await gm(['decisions', 'raise', 'enemy-style', '--json'], { cwd: root, env: { GM_JOB: JOB_ID } });
+    expect(raised.code, raised.err.join('\n')).toBe(0);
+    expect(JSON.parse(raised.out[0]!).emit_event.payload.context.long_context_markdown).toContain(
+      'gm-audience:creator',
+    );
+    expect(JSON.parse(raised.out[0]!).emit_event.payload.questions).toEqual([{ multi_select: true }]);
+    expect(JSON.parse(readFileSync(file, 'utf8'))[0].command_id).toMatch(/^cp_/);
+  });
+
+  it('synchronizes note-only and multi-like review answers once, preserving the note text', () => {
+    const inventory = structuredClone(data);
+    inventory[0]!.status = 'asked';
+    inventory[0]!.command_id = 'cp_01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    const decision = (answers: unknown[], notes?: string, commandId = inventory[0]!.command_id) => ({
+      decision_id: 'decision-1',
+      question: inventory[0]!.question,
+      decision_status: 'answered',
+      context: { long_context_markdown: `<!-- gm-command:${commandId} -->` },
+      answer: {
+        custom_response: JSON.stringify({
+          kind: 'question_answers',
+          answers,
+          ...(notes === undefined ? {} : { notes }),
+        }),
+      },
+    });
+    const multi = decision(
+      [
+        { option_id: 'golems', verdict: 'like', note: '  bigger  ' },
+        { option_id: 'slimes', verdict: 'like' },
+      ],
+      'global note',
+    );
+    expect(syncInventory({ inventory, decisions: [multi], now: () => '2026-11-21T00:00:00.000Z' })).toBe(1);
+    expect(inventory[0]).toMatchObject({
+      status: 'answered',
+      answer: 'Golems:   bigger  , Slimes: global note',
+      answered_at: '2026-11-21T00:00:00.000Z',
+    });
+    expect(syncInventory({ inventory, decisions: [multi] })).toBe(0);
+
+    const noteOnly = structuredClone(data);
+    noteOnly[0]!.status = 'asked';
+    noteOnly[0]!.command_id = 'cp_01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    expect(
+      syncInventory({
+        inventory: noteOnly,
+        decisions: [decision([], 'Just the note', noteOnly[0]!.command_id!)],
+        now: () => '2026-11-21T00:00:00.000Z',
+      }),
+    ).toBe(1);
+    expect(noteOnly[0]!.answer).toBe('Just the note');
+
+    const colonNote = structuredClone(data);
+    colonNote[0]!.status = 'asked';
+    colonNote[0]!.command_id = 'cp_01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    expect(
+      syncInventory({
+        inventory: colonNote,
+        decisions: [decision([], 'Kevin: use the blue one', colonNote[0]!.command_id!)],
+      }),
+    ).toBe(1);
+    expect(colonNote[0]!.answer).toBe('Kevin: use the blue one');
+  });
+
+  it('loads answered decisions from the local Aiur registry and writes inventory state', async () => {
+    const root = game();
+    const home = tempDir('gm-decisions-home-');
+    mkdirSync(join(home, '.aiur'), { recursive: true });
+    const token = join(home, '.aiur', 'token');
+    writeFileSync(token, 'local-token');
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    const inventory = structuredClone(data);
+    inventory[0]!.status = 'asked';
+    inventory[0]!.command_id = 'cp_01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    inventory[0]!.options[1] = { label: 'Golems', media: 'chat-golems' };
+    writeFileSync(file, JSON.stringify(inventory));
+    writeFileSync(
+      join(home, '.aiur', 'remote-instances.yaml'),
+      `instances:\n  game:\n    url: http://127.0.0.1:43123\n    token_file: ${token}\n`,
+    );
+    const response = {
+      decisions: [
+        {
+          decision_id: 'decision-1',
+          version: 2,
+          ticket: { identifier: 'OGM-1' },
+          kind: 'direction_checkpoint',
+          authority: 'supervisor_allowed',
+          blocking: false,
+          reversibility: 'reversible',
+          question: 'Which enemies?',
+          options: [],
+          context: { long_context_markdown: '<!-- gm-command:cp_01ARZ3NDEKTSV4RRFFQ69G5FAV -->' },
+          answer: {
+            custom_response: JSON.stringify({
+              kind: 'question_answers',
+              answers: [{ option_id: 'golems', verdict: 'like', note: 'bigger' }],
+              notes: 'Use these in the tower',
+            }),
+          },
+          created_at: '2026-11-21T00:00:00.000Z',
+          decision_status: 'answered',
+        },
+      ],
+    };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(response), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await gm(['decisions', 'sync'], { cwd: root, home });
+    expect(result.code, result.err.join('\n')).toBe(0);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(JSON.parse(readFileSync(file, 'utf8'))[0]).toMatchObject({
+      status: 'answered',
+      answer: 'Golems: bigger: Use these in the tower',
+      answered_at: expect.any(String),
+      command_id: null,
     });
   });
 
@@ -194,9 +389,13 @@ describe('gm decisions', () => {
     const missing = await gm(['check', '--body', 'pr.md', '--base', 'origin/main'], { cwd: root });
     expect(missing.code).toBe(1);
     expect(missing.err.join('\n')).toContain('Prototype review');
+    /* The waiver with a reason must pass here too, or publish accepts a body the PR gate rejects (#1250). */
+    writeFileSync(body, 'Closes #71\n\nPrototype review: none (mock images only; no playable change)\n');
+    const waived = await gm(['check', '--body', 'pr.md', '--base', 'origin/main', '--json'], { cwd: root });
+    expect(JSON.parse(waived.out[0]!).prototypeReview.problems).toEqual([]);
     writeFileSync(
       body,
-      'Closes #71\n\n## Creator decisions\n- enemy-style\n\n## Prototype review\nPlay: https://example.test\nClip: clip.mp4\nWorks now: move.\nKnown limitations: none.\nWeigh in on: enemy-style, map-style, loot-style, inventory-ui.\n',
+      'Closes #71\n\n## Creator decisions\n- enemy-style\n\n## Prototype review\nPlay: https://example.test/g/g_1?mode=edit&build=build_1&scenario=wave-3\nClip: clip.mp4\nWorks now: move.\nKnown limitations: none.\nWeigh in on: enemy-style, map-style, loot-style, inventory-ui.\n',
     );
     const open = await gm(['check', '--body', 'pr.md', '--base', 'origin/main', '--json'], { cwd: root });
     expect(open.code).toBe(1);
@@ -204,10 +403,32 @@ describe('gm decisions', () => {
     expect(JSON.parse(open.out[0]!).prototypeReview.problems.join('\n')).toContain('enemy-style is still open');
     writeFileSync(
       body,
-      'Closes #71\n\n## Prototype review\nPlay: https://example.test\nClip: clip.mp4\nWorks now: move.\nKnown limitations: none.\nWeigh in on: enemy-style, map-style, loot-style, inventory-ui.\n',
+      'Closes #71\n\n## Prototype review\nPlay: https://example.test/g/g_1?mode=edit&build=build_1&scenario=wave-3\nClip: clip.mp4\nWorks now: move.\nKnown limitations: none.\nWeigh in on: enemy-style, map-style, loot-style, inventory-ui.\n',
     );
     const reviewed = await gm(['check', '--body', 'pr.md', '--base', 'origin/main', '--json'], { cwd: root });
     expect(JSON.parse(reviewed.out[0]!).prototypeReview.problems).toEqual([]);
+    /* Kevin, #1278: a games-host play link throws the home-screen app out to the browser; reviews open the editor. */
+    const review = (play: string) =>
+      `Closes #71\n\n## Prototype review\nPlay: ${play}\nClip: clip.mp4\nWorks now: move.\nKnown limitations: none.\nWeigh in on: enemy-style, map-style, loot-style, inventory-ui.\n`;
+    for (const hosted of [
+      'https://host.example.ts.net:10000/g/g_1/build_1/',
+      'https://games.example.test/g/g_1/build_1/',
+    ]) {
+      writeFileSync(body, review(hosted));
+      const result = await gm(['check', '--body', 'pr.md', '--base', 'origin/main', '--json'], { cwd: root });
+      expect(result.code).toBe(1);
+      expect(JSON.parse(result.out[0]!).prototypeReview.problems.join('\n')).toContain('Play links the games host');
+    }
+    writeFileSync(body, review('https://app.example.test/g/g_1?mode=edit'));
+    const headOnly = await gm(['check', '--body', 'pr.md', '--base', 'origin/main', '--json'], { cwd: root });
+    expect(JSON.parse(headOnly.out[0]!).prototypeReview.problems.join('\n')).toContain('without the reviewed build');
+    /* Kevin, #1281: a review plays the slice it reviews, never from the title; the Play link names its scenario. */
+    writeFileSync(body, review('https://app.example.test/g/g_1?mode=edit&build=build_1'));
+    const fromTitle = await gm(['check', '--body', 'pr.md', '--base', 'origin/main', '--json'], { cwd: root });
+    expect(JSON.parse(fromTitle.out[0]!).prototypeReview.problems.join('\n')).toContain('starts no scenario');
+    writeFileSync(body, review('https://app.example.test/g/g_1?mode=edit&build=build_1&scenario=town%2Flantern-dusk'));
+    const inApp = await gm(['check', '--body', 'pr.md', '--base', 'origin/main', '--json'], { cwd: root });
+    expect(JSON.parse(inApp.out[0]!).prototypeReview.problems).toEqual([]);
   });
 
   it('reports unreadable review inputs as failed PR gate results', async () => {

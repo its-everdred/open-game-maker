@@ -14,6 +14,10 @@ const session = vi.hoisted(() => ({ userId: undefined as string | undefined }));
 vi.mock('../../lib/api/session', () => ({
   useSession: () => ({ data: session.userId ? { user: { id: session.userId } } : undefined }),
 }));
+vi.mock('../admin/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../admin/api')>()),
+  useAdminMe: () => ({ data: session.userId ? { capability: 'creator', platformRole: 'none' } : undefined }),
+}));
 vi.mock('../../lib/sound', () => ({ set: vi.fn(), getVolume: () => 1, status: () => 'on', onChange: () => () => {} }));
 
 const games = [
@@ -210,7 +214,6 @@ it('sorts by last played or created time, with real games ahead of curated place
     const ids = [...document.querySelectorAll('[data-game-id]')].map((node) => node.getAttribute('data-game-id'));
     expect(ids.slice(0, 4)).toEqual(['g_4', 'g_2', 'g_3', 'g_5']);
     expect(ids.slice(4)).toEqual([
-      'showcase:restorebound',
       'showcase:mossy-leap',
       'showcase:skyward-squadron',
       'showcase:powder-rush',
@@ -236,19 +239,19 @@ it('moves an older game to first when it is played most recently', async () => {
 describe('GamesScreen', () => {
   it('opens the selected prototype showcase even when Goblin Cellar has a build', async () => {
     renderGames();
-    fireEvent.click(await screen.findByRole('button', { name: /^RestoreBound:/ }, AUTO_SELECT));
-    expect(await screen.findByText('A sleepy village, one repair at a time.')).toBeVisible();
-    const play = await screen.findByRole('button', { name: 'Play RestoreBound' });
+    fireEvent.click(await screen.findByRole('button', { name: /^Mossy Leap:/ }, AUTO_SELECT));
+    expect(await screen.findByText('Hop, bop and collect every coin in the Greenwood.')).toBeVisible();
+    const play = await screen.findByRole('button', { name: 'Play Mossy Leap' });
     await waitFor(() => expect(play).toBeEnabled());
     fireEvent.click(play);
-    expect(screen.getByTestId('location')).toHaveTextContent('/g/showcase/restorebound?mode=play');
+    expect(screen.getByTestId('location')).toHaveTextContent('/g/showcase/mossy-leap?mode=play');
   });
   it('opens the prototype demo for a showcase game before Goblin Cellar is registered', async () => {
     gamesResponse = [];
     renderGames();
-    fireEvent.click(await screen.findByRole('button', { name: /^RestoreBound:/ }, AUTO_SELECT));
-    fireEvent.click(await screen.findByRole('button', { name: 'Play RestoreBound' }));
-    expect(screen.getByTestId('location')).toHaveTextContent('/g/showcase/restorebound?mode=play');
+    fireEvent.click(await screen.findByRole('button', { name: /^Mossy Leap:/ }, AUTO_SELECT));
+    fireEvent.click(await screen.findByRole('button', { name: 'Play Mossy Leap' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/g/showcase/mossy-leap?mode=play');
   });
   it('does not show a share button for a selected game', async () => {
     const { container } = renderGames('/all?spotlight=g_2');
@@ -260,7 +263,7 @@ describe('GamesScreen', () => {
     gamesResponse = [];
     renderGames();
 
-    expect(await screen.findByRole('button', { name: /^RestoreBound:/ })).toBeVisible();
+    expect(await screen.findByRole('button', { name: /^Mossy Leap:/ })).toBeVisible();
     expect(screen.queryByRole('region', { name: /spotlight/ })).toBeNull();
   });
 
@@ -276,7 +279,7 @@ describe('GamesScreen', () => {
     // slow first render under the fully parallel suite.
     await screen.findByRole('button', { name: /^Midnight Crumbs/ });
     expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
-    expect(container.querySelectorAll('.game-tile')).toHaveLength(7 + count - (count >= 2 ? 1 : 0));
+    expect(container.querySelectorAll('.game-tile')).toHaveLength(6 + count - (count >= 2 ? 1 : 0));
     expect(container.querySelectorAll('[data-game-id].is-selected')).toHaveLength(0);
   });
 
@@ -288,7 +291,7 @@ describe('GamesScreen', () => {
     await screen.findByRole('button', { name: 'Fourth Game' });
     expect(screen.queryByRole('region', { name: /spotlight/ })).toBeNull();
     expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
-    expect(container.querySelectorAll('.game-tile')).toHaveLength(10);
+    expect(container.querySelectorAll('.game-tile')).toHaveLength(9);
   });
 
   it('starts a selected trailer during the tile click and adopts that video', async () => {
@@ -314,14 +317,25 @@ describe('GamesScreen', () => {
     await waitFor(() => expect(pause).toHaveBeenCalled());
   });
 
-  it('does not open a game via Enter while its new build is running', async () => {
+  // Kevin: a game is always playable or editable at once; the game screen shows its loading screen until ready.
+  it('opens a game via Enter even while its new build is running', async () => {
     jobsResponse = [{ ...jobs[0]!, gameId: 'g_2' }];
     renderGames('/all?test');
     const tile = await screen.findByRole('button', { name: /^Goblin Cellar:/ });
     fireEvent.click(tile);
-    expect(await screen.findByRole('button', { name: 'Play Goblin Cellar' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Play Goblin Cellar' })).toBeEnabled();
     fireEvent.keyDown(screen.getByRole('grid', { name: 'Your games' }), { key: 'Enter' });
-    expect(screen.getByTestId('location')).toHaveTextContent('/all');
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/g/g_2'));
+  });
+
+  it('does not open a restricted game with Enter', async () => {
+    gamesResponse = [{ ...games[1]!, releaseState: 'coming_soon', canPlay: false }];
+    renderGames('/all?test');
+    fireEvent.click(await screen.findByRole('button', { name: 'Goblin Cellar: Coming Soon' }, { timeout: 20_000 }));
+    expect(await screen.findByRole('region', { name: 'Goblin Cellar spotlight' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Play Goblin Cellar' })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('grid', { name: 'Your games' }), { key: 'Enter' });
+    expect(screen.getByTestId('location')).not.toHaveTextContent('/g/g_2');
   });
 
   it('stops a gesture-started trailer if the screen unmounts before the detail mounts', async () => {
@@ -368,6 +382,7 @@ describe('GamesScreen', () => {
   });
 
   it('updates build progress without selecting a game', async () => {
+    session.userId = 'u_1';
     let resolveJobs!: (response: Response) => void;
     const pendingJobs = new Promise<Response>((resolve) => {
       resolveJobs = resolve;
@@ -395,6 +410,7 @@ describe('GamesScreen', () => {
   });
 
   it('renders real tiles, prioritizes the building game, and shows its friendly progress', async () => {
+    session.userId = 'u_1';
     const { container } = renderGames();
 
     await screen.findByRole('button', { name: /^Midnight Crumbs/ });
@@ -412,8 +428,9 @@ describe('GamesScreen', () => {
     expect(screen.queryByText(/Your library|My games|Selected game|Choose what happens next|Versions/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Close game' })).toContainHTML('<svg');
     expect(screen.queryByRole('listitem', { name: 'main' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Play Midnight Crumbs' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Edit Midnight Crumbs' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit Midnight Crumbs' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Play Midnight Crumbs' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/g/g_1?mode=play'));
   });
 
   it('uses the prototype creation affordance without adding helper copy', async () => {
@@ -553,7 +570,7 @@ describe('GamesScreen', () => {
     const { container } = renderGames('/all', client);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t refresh the library');
-    expect(container.querySelectorAll('[data-game-id]')).toHaveLength(9);
+    expect(container.querySelectorAll('[data-game-id]')).toHaveLength(8);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
   });
 
@@ -568,7 +585,7 @@ describe('GamesScreen', () => {
     const { container } = renderGames();
 
     await screen.findByRole('button', { name: /^Midnight Crumbs/ });
-    expect(container.querySelectorAll('[data-game-id]')).toHaveLength(9);
+    expect(container.querySelectorAll('[data-game-id]')).toHaveLength(8);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

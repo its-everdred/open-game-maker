@@ -1,4 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { queryClient } from '../../app/query';
@@ -10,6 +11,37 @@ afterEach(() => {
   cleanup();
   send.mockReset().mockResolvedValue({ status: 'answered' });
   queryClient.clear();
+});
+
+it('lets the creator play and answer a live gameplay round', async () => {
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={queryClient}>
+        <RoundReviews
+          gameId="game"
+          rounds={[
+            {
+              id: 'round',
+              ticket: '42',
+              track: 'gameplay',
+              buildId: 'live-round',
+              playUrl: 'https://app.test/live/demo/42?scenario=yard',
+              question: 'How does it feel?',
+              media: [],
+            },
+          ]}
+        />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  expect(screen.getByText('Play this build')).toHaveAttribute('href', '/live/demo/42?scenario=yard');
+  fireEvent.click(screen.getByText('Looks right'));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith(
+      '/games/game/review-rounds/round/answer',
+      expect.objectContaining({ json: { verdict: 'approved' } }),
+    ),
+  );
 });
 
 it('offers playback for an audio mock', () => {
@@ -95,30 +127,38 @@ it('shows the capture and sends the creator notes without trimming', async () =>
 
 it('shows published prototype details and lets the creator submit a verdict', async () => {
   render(
-    <QueryClientProvider client={queryClient}>
-      <RoundReviews
-        gameId="game"
-        rounds={[
-          {
-            id: 'published-round',
-            ticket: 'publish',
-            track: 'prototype-publish',
-            buildId: 'build_1',
-            playUrl: 'https://app.example/play/game',
-            question: 'Review the published build',
-            works: ['Walk around'],
-            limitations: ['No attack yet'],
-            decisionIds: ['enemy-lineup'],
-            clipStatus: 'unchecked',
-            media: [],
-          },
-        ]}
-      />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={queryClient}>
+        <RoundReviews
+          gameId="game"
+          rounds={[
+            {
+              id: 'published-round',
+              ticket: 'publish',
+              track: 'prototype-publish',
+              buildId: 'build_1',
+              playUrl: 'https://app.example/g/game?mode=edit&build=build_1&scenario=wave-3',
+              sliceUrl: 'https://app.example/g/game/play?build=build_1&scenario=wave-3',
+              question: 'Review the published build',
+              works: ['Walk around'],
+              limitations: ['No attack yet'],
+              decisionIds: ['enemy-lineup'],
+              clipStatus: 'unchecked',
+              media: [],
+            },
+          ]}
+        />
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
-  expect(screen.getByRole('link', { name: 'Play this build' })).toHaveAttribute(
-    'href',
-    'https://app.example/play/game',
+  /* Same-tab, in-app: a target=_blank link throws a home-screen app out to the browser. */
+  const play = screen.getByRole('link', { name: 'Play this build' });
+  expect(play).toHaveAttribute('href', '/g/game?mode=edit&build=build_1&scenario=wave-3');
+  expect(play).not.toHaveAttribute('target');
+  /* Kevin, #1281: the card plays the reviewed slice in place, on the app's origin, past the title. */
+  expect(screen.getByTitle('Play the build for ticket publish')).toHaveAttribute(
+    'src',
+    '/g/game/play?build=build_1&scenario=wave-3',
   );
   expect(screen.getByText('Walk around')).toBeVisible();
   expect(screen.getByText('No attack yet')).toBeVisible();

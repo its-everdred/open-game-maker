@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
 import { loadPhaseSchema, tierSchema } from './assets.js';
+import { GameFault } from './telemetry.js';
 import { gameManifestSchema, poseSchema, targetRefSchema } from './game.js';
-import { actionFrameSchema, insetsSchema, MAX_PLAYERS } from './input.js';
+import { actionFrameSchema, controlsLayoutSchema, insetsSchema, MAX_PLAYERS } from './input.js';
 import {
   authorityModeSchema,
   netEventPayloadSchema,
@@ -105,6 +106,7 @@ export const hostToGameSchema = z
         tier: tierSchema.optional(),
       }),
     ),
+    envelope('navigation.back', empty),
     envelope('lifecycle.pause', empty),
     envelope('lifecycle.resume', empty),
     envelope('lifecycle.dispose', empty),
@@ -128,6 +130,11 @@ export const hostToGameSchema = z
      * default player when absent); `free` is the editor pan/zoom. Edit mode only; play mode keeps the play rig.
      */
     envelope('editor.camera', cameraCommand),
+    /**
+     * The editor's HD-2D document for the running scene (`Hd2dSceneConfig`, which the game validates), and the weather
+     * to preview it in. The game re-renders through its own HD-2D, so what the editor shows is what plays.
+     */
+    envelope('hd2d.apply', z.looseObject({ doc: z.unknown(), weather: z.string().min(1).max(64).optional() })),
     /** Host pad + touch overlay. */
     envelope('input.frame', actionFrameSchema),
     envelope(
@@ -252,6 +259,22 @@ export const hostToGameSchema = z
   .meta({ id: 'HostToGame' });
 export type HostToGame = z.infer<typeof hostToGameSchema>;
 
+/**
+ * A published bundle inlines its manifest, and the cache plan rewrites the build-relative media paths in it to the
+ * shared `/a/<sha256>.<ext>` address (#1250), so the handshake accepts either form for the logo and loading images.
+ */
+const sharedMedia = (extensions: string) => z.string().regex(new RegExp(`^/a/[0-9a-f]{64}\\.(${extensions})$`, 'u'));
+const buildLoading = gameManifestSchema.shape.loading.unwrap().shape;
+const readyManifestSchema = gameManifestSchema.extend({
+  logo: gameManifestSchema.shape.logo.unwrap().or(sharedMedia('png|webp|svg')).optional(),
+  loading: z
+    .looseObject({
+      portrait: buildLoading.portrait.or(sharedMedia('png')),
+      landscape: buildLoading.landscape.or(sharedMedia('png')),
+    })
+    .optional(),
+});
+
 export const gameToHostSchema = z
   .discriminatedUnion('t', [
     envelope(
@@ -267,7 +290,7 @@ export const gameToHostSchema = z
       'ready',
       z.looseObject({
         protocol: z.number().int().min(1),
-        manifest: gameManifestSchema,
+        manifest: readyManifestSchema,
         marks: z.array(z.tuple([z.string(), z.number()])),
         firstFrameSignal: z.boolean().optional(),
         startupHold: z.boolean().optional(),
@@ -310,8 +333,23 @@ export const gameToHostSchema = z
         z.looseObject({ id: z.string(), offscreen: z.literal(true) }),
       ]),
     ),
+    /**
+     * The running scene's HD-2D document (`Hd2dSceneConfig`) and the biome and weather it is shown in; `doc: null`
+     * when the scene has none. Sent when the game creates or drops its HD-2D and after each `hd2d.apply`.
+     */
+    envelope(
+      'hd2d.scene',
+      z.looseObject({
+        doc: z.unknown(),
+        biome: z.string().max(64).optional(),
+        weather: z.string().max(64).optional(),
+      }),
+    ),
     /** Hides the host Pause control while false (the game shows its own menu); a reload or exit shows it again. */
     envelope('host.pause.visible', z.looseObject({ visible: z.boolean() })),
+    /** Which host touch controls the current screen shows; `gameplay` until the game says otherwise. */
+    envelope('host.controls', z.looseObject({ layout: controlsLayoutSchema })),
+    envelope('host.back', z.looseObject({ enabled: z.boolean(), label: z.string().min(1).max(80).optional() })),
     /** Host hotkeys while the iframe has focus. */
     envelope('input.rawKey', z.looseObject({ code: z.string().max(32), down: z.boolean() })),
     /** The host fills identity and slot. */
@@ -351,6 +389,7 @@ export const gameToHostSchema = z
       z.looseObject({ ok: z.boolean(), value: z.unknown().optional(), error: z.string().optional() }),
     ),
     envelope('error', z.looseObject({ code: z.string().min(1).max(64), message: z.string() })),
+    envelope('fault', GameFault),
   ])
   .meta({ id: 'GameToHost' });
 export type GameToHost = z.infer<typeof gameToHostSchema>;

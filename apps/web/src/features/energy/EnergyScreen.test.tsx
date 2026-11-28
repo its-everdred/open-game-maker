@@ -1,15 +1,16 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { EnergyAdminView, EnergyView } from '@ogm/contracts/browser';
+import type { EnergyView } from '@ogm/contracts/browser';
 
 import { queryClient } from '../../app/query';
 import { energyRefusalText } from './api';
-import { EnergyScreen, parseLimits } from './EnergyScreen';
+import { parseLimits } from './EnergyAdmin';
+import { EnergyScreen } from './EnergyScreen';
 
-const view: EnergyView = {
+const baseView: EnergyView = {
   level: 'healthy',
   preference: 'balanced',
   windows: [
@@ -21,22 +22,30 @@ const view: EnergyView = {
     { service: 'voice', usedPercent: null },
     { service: 'images', usedPercent: null },
   ],
+  sources: [],
 };
-const adminView: EnergyAdminView = {
-  ...view,
-  limits: { day: 4_000_000, week: null, month: null, voice: null, images: null },
-  usage: { day: 1_000_000, week: 1_000_000, month: 1_000_000, voice: null, images: null },
-  resources: [
-    {
-      label: 'Builds',
-      provider: 'aiur',
-      kind: 'metered',
-      spentMicroUsd: 1_000_000,
-      remainingMicroUsd: null,
-      resetsAt: null,
-    },
-  ],
-};
+// Readings as the NUC reported them on 2026-11-22: Claude fresh, Codex stale, ElevenLabs fresh.
+const sources: EnergyView['sources'] = [
+  {
+    id: 'claude:seven_day',
+    label: 'Claude',
+    usedPercent: 53,
+    resetsAt: '2026-11-27T09:00:00.000Z',
+    basis: 'reported',
+    observedAt: '2026-11-22T22:07:20.000Z',
+    stale: false,
+  },
+  {
+    id: 'codex:codex:primary',
+    label: 'Codex',
+    usedPercent: null,
+    resetsAt: '2026-11-25T16:28:48.000Z',
+    basis: 'unknown',
+    observedAt: '2026-11-22T05:07:24.000Z',
+    stale: true,
+  },
+  { id: 'fal', label: 'fal', usedPercent: 20, resetsAt: null, basis: 'estimate', observedAt: null, stale: false },
+];
 
 afterEach(() => {
   cleanup();
@@ -44,17 +53,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function serve(role: 'admin' | 'none') {
+function serve(role: 'admin' | 'none', view: EnergyView = baseView) {
   const calls: { method: string; path: string; body?: unknown }[] = [];
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
     const path = url.replace('/api/v1', '');
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method: init.method ?? 'GET', path, body });
     if (path === '/me') return Response.json({ platformRole: role });
-    if (path === '/energy/admin')
-      return role === 'admin' ? Response.json(adminView) : new Response(null, { status: 403 });
     if (path === '/energy/preference') return Response.json({ ...view, preference: body.preference });
-    if (path === '/energy/admin/limits') return Response.json({ ...adminView, limits: body });
     return Response.json(view);
   });
   vi.stubGlobal('fetch', fetch);
@@ -71,38 +77,50 @@ function serve(role: 'admin' | 'none') {
 describe('EnergyScreen', () => {
   it('shows a player status and percentages, never dollars, and keeps unknown as unknown', async () => {
     serve('none');
-    expect(await screen.findByRole('heading', { name: 'Energy: Healthy' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Minerals and Gas: Healthy' })).toBeVisible();
     const page = document.body.textContent ?? '';
     expect(page).toMatch(/Today75% left/);
     expect(page).toMatch(/Voice ?Unknown/);
     expect(page).not.toContain('$');
-    expect(screen.queryByRole('form', { name: 'Energy limits' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Resource limits' })).not.toBeInTheDocument();
+  });
+
+  it('lists each provider reading with its reset and basis, and a stale one as unknown with its age', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-22T22:10:00.000Z') });
+    serve('none', { ...baseView, sources });
+    await screen.findByRole('heading', { name: 'Minerals and Gas: Healthy' });
+    const lines = screen.getAllByRole('listitem').map((item) => item.textContent?.trim());
+    expect(lines.indexOf('Minerals')).toBeLessThan(lines.findIndex((line) => line?.startsWith('Claude')));
+    expect(lines.indexOf('Gas')).toBeGreaterThan(lines.findIndex((line) => line?.startsWith('Codex')));
+    expect(lines).toContainEqual(expect.stringMatching(/^Today75% left.*estimate$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^Claude47% left.*resets Nov 27 · reported$/));
+    // The stale 97 % is not shown as a share: it reads Unknown with its age, never 0 % or 100 % left.
+    expect(lines).toContainEqual(expect.stringMatching(/^CodexUnknown.*resets Nov 25 · unknown · 17 h old$/));
+    expect(lines).toContainEqual(expect.stringMatching(/^fal80% left.*estimate$/));
+    expect(document.body.textContent).not.toContain('$');
+    vi.useRealTimers();
   });
 
   it('saves the Save / Balanced / Best preference', async () => {
     const calls = serve('none');
     expect(await screen.findByRole('radio', { name: 'Balanced' })).toBeChecked();
-    fireEvent.click(screen.getByRole('radio', { name: 'Save Energy' }));
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'Save Energy' })).toBeChecked());
+    fireEvent.click(screen.getByRole('radio', { name: 'Save resources' }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Save resources' })).toBeChecked());
     expect(calls).toContainEqual({ method: 'PUT', path: '/energy/preference', body: { preference: 'save' } });
   });
 
-  it('lets an admin set overlapping window and service limits and see real costs and providers', async () => {
+  it('renders fractional reported usage without floating-point artifacts', async () => {
+    serve('none', { ...baseView, sources: [{ ...sources[0]!, usedPercent: 94.8 }] });
+    expect(await screen.findByText('5.2% left')).toBeVisible();
+  });
+
+  // The limits form and costs moved to the admin dashboard (/admin/energy); settings shows an admin the player view.
+  it('keeps limits and dollars off the settings screen, even for an admin', async () => {
     const calls = serve('admin');
-    const form = await screen.findByRole('form', { name: 'Energy limits' });
-    expect(within(form).getByLabelText(/Today/)).toHaveValue('4');
-    fireEvent.change(within(form).getByLabelText(/This week/), { target: { value: '20' } });
-    fireEvent.change(within(form).getByLabelText(/Images/), { target: { value: '2.5' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(calls).toContainEqual({
-        method: 'PUT',
-        path: '/energy/admin/limits',
-        body: { day: 4_000_000, week: 20_000_000, month: null, voice: null, images: 2_500_000 },
-      }),
-    );
-    const row = within(screen.getByRole('table', { name: 'Energy resources' })).getAllByRole('row')[1]!;
-    expect(row).toHaveTextContent(/Builds\s*aiur\s*metered\s*\$1\.00\s*Unknown/);
+    await screen.findByRole('heading', { name: 'Minerals and Gas: Healthy' });
+    expect(screen.queryByRole('form', { name: 'Resource limits' })).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('$');
+    expect(calls.map(({ path }) => path)).not.toContain('/energy/admin');
   });
 });
 
@@ -122,7 +140,35 @@ describe('energy limits and refusals', () => {
   });
 
   it('explains an Energy refusal in terms of the build', () => {
-    expect(energyRefusalText('week')).toBe('This build needs more Energy than is left this week.');
+    expect(energyRefusalText('week')).toBe('This build exceeds the overall build budget this week.');
     expect(energyRefusalText(undefined)).toBeUndefined();
+  });
+});
+
+describe('weekly job Energy', () => {
+  it('labels game and edit counts as interim limits', async () => {
+    serve('none', {
+      ...baseView,
+      weeklyJobs: {
+        newGames: { limit: 2, remaining: 1 },
+        edits: { limit: 20, remaining: 18 },
+        resetsAt: '2026-11-30T08:00:00.000Z',
+      },
+    });
+    expect(await screen.findByText('Interim new-game limit')).toBeVisible();
+    expect(screen.getByText('Interim edit limit')).toBeVisible();
+  });
+  it('keeps interim job allowances out of the resource ring', async () => {
+    const { energyLeftPercent } = await import('./api');
+    expect(
+      energyLeftPercent({
+        ...baseView,
+        weeklyJobs: {
+          newGames: { limit: 2, remaining: 1 },
+          edits: { limit: 20, remaining: 2 },
+          resetsAt: '2026-11-09T08:00:00.000Z',
+        },
+      }),
+    ).toBeNull();
   });
 });

@@ -1,11 +1,15 @@
 import type { GameManifest } from '@ogm/contracts/game';
-import type { ActionFrame, ActionValue, RigInputMapping } from '@ogm/contracts/input';
+import type { ActionFrame, ActionValue, ControlsLayout, RigInputMapping, TouchIcon } from '@ogm/contracts/input';
+
+import { iconForWords, TOUCH_ICON_SVG } from './touch-icons.js';
 
 type TouchMode = RigInputMapping['touch'];
 
 const EDGE = 24;
 const STICK_SIZE = 100;
 const BUTTON_PITCH = 76;
+/* What `@gm/sdk/menu` reads: the first stick moves focus, the first button confirms and the third goes back. */
+const MENU_BUTTONS = [0, 2];
 
 /** `rotateCCW` → `Rotate CCW`, `soft_drop` → `Soft drop`: what a player hears, never the raw id. */
 export function actionLabel(action: string): string {
@@ -19,25 +23,11 @@ export function actionLabel(action: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** First match wins, so the narrower words (counter-clockwise, hard drop) come before the broader ones. */
-const ICONS: [RegExp, string][] = [
-  [/\bccw\b|counter|anti/u, '\u21BA'],
-  [/rotate|turn|\bcw\b|spin/u, '\u21BB'],
-  [/hard drop|slam/u, '\u2913'],
-  [/drop|down|crouch/u, '\u2193'],
-  [/jump|\bup\b/u, '\u2191'],
-  [/\bleft\b/u, '\u2190'],
-  [/\bright\b/u, '\u2192'],
-  [/hold|swap/u, '\u21C4'],
-  [/fire|shoot|attack/u, '\u2726'],
-  [/pause/u, '\u23F8\uFE0E'],
-];
-
-/** A glyph for the action's own words, else the first letter of its spoken label; never the raw id. */
-export function actionIcon(action: string): string {
-  const label = actionLabel(action);
-  const words = label.toLowerCase();
-  return ICONS.find(([pattern]) => pattern.test(words))?.[1] ?? label.charAt(0);
+/** The game's declared icon for a button, else one picked from the action's words; never a letter or the raw id. */
+export function actionIcon(action: string, declared?: GameManifest['inputs']['icons']): TouchIcon {
+  return (
+    (declared && Object.hasOwn(declared, action) ? declared[action] : undefined) ?? iconForWords(actionLabel(action))
+  );
 }
 
 export interface TouchOverlayOptions {
@@ -61,6 +51,9 @@ export class TouchOverlay {
   private inputs: GameManifest['inputs'];
   private touch: TouchMode;
   private enabled = true;
+  private layout: ControlsLayout = 'gameplay';
+  private loading = false;
+  private outsideMenu: HTMLElement[] = [];
   private suppressedUntil = -Infinity;
   private showTimer: ReturnType<typeof setTimeout> | undefined;
   private keepaliveTimer: ReturnType<typeof setInterval> | undefined;
@@ -93,6 +86,22 @@ export class TouchOverlay {
     this.refreshVisibility();
   }
 
+  /** The game's choice for its current screen; `menu` keeps only what a menu reads, in the same places. */
+  setLayout(layout: ControlsLayout): void {
+    if (layout === this.layout) return;
+    this.deactivate(true);
+    this.layout = layout;
+    this.applyLayout();
+    this.refreshVisibility();
+  }
+
+  /** Hidden while the game has not drawn its first frame. */
+  setLoading(loading: boolean): void {
+    if (loading) this.deactivate(true);
+    this.loading = loading;
+    this.refreshVisibility();
+  }
+
   noteGamepadInput(at = this.now()): void {
     this.suppress(at);
   }
@@ -113,10 +122,15 @@ export class TouchOverlay {
   private render(): void {
     const layer = this.options.layer;
     layer.replaceChildren();
+    this.outsideMenu = [];
     const entries = Object.entries(this.inputs.actions);
     if (this.touch === 'tap') return this.refreshVisibility();
     const sticks = entries.filter(([, kind]) => kind === 'stick').slice(0, this.touch === 'two-stick' ? 2 : 1);
-    sticks.forEach(([action], index) => layer.append(this.createStick(action, index)));
+    sticks.forEach(([action], index) => {
+      const stick = this.createStick(action, index);
+      if (index > 0) this.outsideMenu.push(stick);
+      layer.append(stick);
+    });
     const buttons = entries.filter(([, kind]) => kind === 'button').slice(0, 5);
     if (entries.filter(([, kind]) => kind === 'button').length > 5) {
       console.warn('TouchOverlay supports at most five button actions');
@@ -125,7 +139,12 @@ export class TouchOverlay {
     const aboveStick = this.touch === 'two-stick' && sticks.length > 1;
     const base = EDGE + (aboveStick ? STICK_SIZE + 12 : 0);
     const columns = aboveStick ? 3 : 2;
-    buttons.forEach(([action], index) => layer.append(this.createButton(action, index, base, columns)));
+    buttons.forEach(([action], index) => {
+      const button = this.createButton(action, index, base, columns);
+      if (!MENU_BUTTONS.includes(index)) this.outsideMenu.push(button);
+      layer.append(button);
+    });
+    this.applyLayout();
     this.refreshVisibility();
   }
 
@@ -171,6 +190,7 @@ export class TouchOverlay {
       this.emit();
     };
     stick.addEventListener('pointerdown', (event) => {
+      if (!this.shown(stick)) return;
       pointerId = event.pointerId;
       startX = event.clientX;
       startY = event.clientY;
@@ -184,7 +204,8 @@ export class TouchOverlay {
       this.emit();
     });
     stick.addEventListener('pointermove', (event) => {
-      if (event.pointerId === pointerId) move(event);
+      /* A layout change hides the stick under a thumb that keeps dragging; it must not steer anything. */
+      if (event.pointerId === pointerId && this.shown(stick)) move(event);
     });
     const release = (event: PointerEvent) => {
       if (event.pointerId !== pointerId) return;
@@ -208,9 +229,12 @@ export class TouchOverlay {
     const size = index === 0 ? 64 : 44;
     const icon = this.hostDocument.createElement('span');
     icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = actionIcon(action);
-    icon.style.fontSize = `${Math.round(size * 0.45)}px`;
-    icon.style.lineHeight = '1';
+    const name = actionIcon(action, this.inputs.icons);
+    icon.dataset.icon = name;
+    icon.innerHTML = TOUCH_ICON_SVG[name];
+    icon.style.display = 'block';
+    icon.style.width = `${Math.round(size * 0.5)}px`;
+    icon.style.height = `${Math.round(size * 0.5)}px`;
     button.append(icon);
     const inset = (64 - size) / 2;
     Object.assign(button.style, {
@@ -231,6 +255,7 @@ export class TouchOverlay {
     });
     button.addEventListener('pointerdown', (event) => {
       event.preventDefault();
+      if (!this.shown(button)) return;
       try {
         button.setPointerCapture?.(event.pointerId);
       } catch {
@@ -269,8 +294,21 @@ export class TouchOverlay {
     this.refreshVisibility();
   }
 
+  private shown(control: HTMLElement): boolean {
+    return !this.options.layer.hidden && control.style.visibility !== 'hidden';
+  }
+
+  private applyLayout(): void {
+    for (const control of this.outsideMenu) control.style.visibility = this.layout === 'menu' ? 'hidden' : '';
+  }
+
   private refreshVisibility(): void {
-    const hidden = !this.enabled || !this.coarsePointer() || this.now() < this.suppressedUntil;
+    const hidden =
+      !this.enabled ||
+      this.loading ||
+      this.layout === 'none' ||
+      !this.coarsePointer() ||
+      this.now() < this.suppressedUntil;
     this.options.layer.hidden = hidden;
     this.options.layer.setAttribute('aria-hidden', String(hidden));
   }

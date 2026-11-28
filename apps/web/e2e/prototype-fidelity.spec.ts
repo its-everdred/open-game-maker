@@ -33,15 +33,15 @@ const prototypeGames = [
     updatedAt: '2026-11-01T03:00:00Z',
   },
   {
-    id: 'restorebound',
-    title: 'RestoreBound',
+    id: 'skyward-squadron',
+    title: 'Skyward Squadron',
     ownerId: 'u_1',
     familyId: 'f_1',
     repo: null,
     coverUrl: null,
     publishedReleaseId: 'r_2',
-    tagline: 'A sleepy village, one repair at a time.',
-    choices: { genre: ['adventure', 'craft'], vibe: ['cozy', 'calm'] },
+    tagline: 'Island-hopping dogfights over a pixel sea.',
+    choices: { genre: ['shooter'], vibe: ['retro', 'epic'] },
     createdAt: '2026-10-20T00:00:00Z',
     updatedAt: '2026-11-01T02:00:00Z',
   },
@@ -115,11 +115,14 @@ for (const scenario of scenarios) {
         const expectedMissingGameResource =
           response.status() === 404 && ['/api/v1/games/game/published', '/api/v1/games/game/saves'].includes(pathname);
         const expectedThreadRefusal = response.status() === 403 && pathname === '/api/v1/me/executor/thread';
+        // A pagehide beacon can bypass the route stub; telemetry failures are silent in the app by design.
+        const telemetry = pathname === '/api/v1/telemetry/client-events';
         if (
           response.status() >= 400 &&
           !expectedVoiceFallback &&
           !expectedMissingGameResource &&
-          !expectedThreadRefusal
+          !expectedThreadRefusal &&
+          !telemetry
         ) {
           failedResponses.push(`${response.status()} ${response.url()}`);
         }
@@ -132,6 +135,9 @@ for (const scenario of scenarios) {
           route.fulfill({ json: { commands: [], targets: [] } }),
         );
         await page.route('**/api/v1/notifications?*', (route) => route.fulfill({ json: [] }));
+        await page.route('**/api/v1/telemetry/client-events', (route) =>
+          route.fulfill({ status: 202, json: { stored: 1 } }),
+        );
         await page.route('**/api/v1/me/executor/thread', (route) => route.fulfill({ status: 403, json: {} }));
         const masks = await test.step('prepare app and prototype', () => scenario.prepare(page, reference));
         if (scenario.name === 'editor') {
@@ -174,7 +180,9 @@ test('keeps the editor preview usable on a landscape phone', async ({ browser, p
   try {
     await prepareEditor(page, reference);
     const stage = await page.locator('.game-stage').boundingBox();
-    expect(stage!.height).toBeGreaterThan(245);
+    /* The turned phone previews the wide game across the whole page under the top bar (#1295). */
+    expect(stage!.width).toBeGreaterThanOrEqual(843);
+    expect(stage!.y + stage!.height).toBeGreaterThanOrEqual(389);
   } finally {
     await reference.context().close();
   }
@@ -351,7 +359,9 @@ async function prepareEditor(app: Page, reference: Page): Promise<Masks> {
   await installGameApi(app);
   await app.route('**/api/v1/me/commands**', (route) => route.fulfill({ json: { commands: [], sessions: [] } }));
   await app.route('**/api/v1/me/core-commands', (route) => route.fulfill({ json: { commands: [], targets: [] } }));
-  await app.route('**/api/v1/me', (route) => route.fulfill({ json: { platformRole: 'none' } }));
+  await app.route('**/api/v1/me', (route) =>
+    route.fulfill({ json: { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' } }),
+  );
   await app.route('**/api/v1/me/executor/thread', (route) => route.fulfill({ status: 403, json: {} }));
   await app.route('**/api/v1/energy', (route) =>
     route.fulfill({
@@ -406,34 +416,13 @@ async function prepareEditor(app: Page, reference: Page): Promise<Masks> {
   }
   await expect(app.locator('.edit-workspace')).toBeVisible();
   await expect(reference.locator('#editor')).toBeVisible();
-  const stage = await app.locator('.game-stage-area').boundingBox();
-  const chat = await app.locator('.edit-workspace-chat').boundingBox();
-  expect(stage).not.toBeNull();
-  expect(chat).not.toBeNull();
-  if (app.viewportSize()!.width < app.viewportSize()!.height) {
-    expect(chat!.y).toBeGreaterThanOrEqual(stage!.y + stage!.height);
-    expect(Math.abs(chat!.height - stage!.height)).toBeLessThan(5);
-  } else {
-    expect(chat!.x + chat!.width).toBeLessThanOrEqual(stage!.x);
-    expect(Math.abs(chat!.width - stage!.width)).toBeLessThan(5);
-  }
+  /* The chat waits behind its bubble (#1295), so the preview fills the page. */
+  await expect(app.locator('.edit-workspace-chat')).toBeHidden();
+  await expect(app.getByRole('button', { name: 'Chat' })).toBeVisible();
   const frame = await app.locator('.game-stage').boundingBox();
-  const portraitDevice = app.viewportSize()!.width < app.viewportSize()!.height;
-  expect(frame!.width / frame!.height).toBeCloseTo(portraitDevice ? 16 / 9 : 9 / 16, 1);
-  await app.getByRole('button', { name: portraitDevice ? 'Vertical game' : 'Wide game' }).click();
-  await expect
-    .poll(async () => {
-      const box = await app.locator('.game-stage').boundingBox();
-      return box!.width / box!.height;
-    })
-    .toBeCloseTo(portraitDevice ? 9 / 16 : 16 / 9, 1);
-  await app.getByRole('button', { name: portraitDevice ? 'Wide game' : 'Vertical game' }).click();
-  await expect
-    .poll(async () => {
-      const box = await app.locator('.game-stage').boundingBox();
-      return box!.width / box!.height;
-    })
-    .toBeCloseTo(portraitDevice ? 16 / 9 : 9 / 16, 1);
+  const viewport = app.viewportSize()!;
+  expect(frame!.width).toBeGreaterThanOrEqual(viewport.width - 1);
+  expect(frame!.y + frame!.height).toBeGreaterThanOrEqual(viewport.height - 1);
   return { app: [app.locator('.game-stage')], reference: [reference.locator('#stage')] };
 }
 

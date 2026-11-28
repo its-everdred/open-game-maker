@@ -21,7 +21,7 @@ gameplay calls, so the same model drives the screen, tests, and spectators. Keep
 
 ## Layout
 
-Follow [image distortion guidance](references/image-distortion.md) for UI art and canvas sprites.
+Follow [image distortion guidance](references/image-distortion.md) for UI art and canvas sprites. Before a new UI kit, panel or screen style, run `gm context`: extend the game's approved kit, never start a second one.
 Read the `Viewport` from `HostApi.viewport.current()` on the `host` that `mount` receives, and follow
 `HostApi.viewport.onChange`; it carries size, `dpr`, orientation, and `safe` insets. Keep every HUD element inside the
 safe insets. Lay out against the manifest's `presentation.minLogical` reference size and scale uniformly from it;
@@ -29,8 +29,8 @@ anchor elements to corners and edges, never to absolute pixels of one device. Re
 including rotation.
 
 Budget the HUD to at most 25% of the screen and keep the centre clear for play. The host's Pause button sits in its play
-bar outside the game, so the top corners are the game's; on touch screens the host's overlay fills the lower-left
-and lower-right corners. Put status top-left, score top-centre, and prompts bottom-centre. Hide what does
+bar outside the game. The host's Back and Menu occupy the top-left and top-right; leave those corners clear. On touch
+screens the host's overlay fills the lower-left and lower-right corners. Put score top-centre and prompts bottom-centre. Hide what does
 not matter in the current state.
 
 On phones the host's on-screen buttons must never cover important content. Keep a 140 × 200 CSS px zone clear in each
@@ -55,7 +55,7 @@ player sees what a phone player sees.
 
 List the game's screens before building them: title, play, paused, won, and lost. Paused is the host's dialog over a
 frozen game; the others are the game's, and each needs a clear way forward (start, retry, next) reachable by every
-declared input.
+declared input. Build menus with `createMenu` (gm-input's Menus).
 
 - Title: `gm run --viewport both --frames 0,2,5`. Its stills come from a fresh run; inputs do not reach them.
 - Play, won, and lost: write one input script that reaches each, then `gm test --inputs won.json --ticks 900`

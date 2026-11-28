@@ -111,6 +111,41 @@
             },
             "t": {
               "type": "string",
+              "const": "navigation.back"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
               "const": "lifecycle.pause"
             },
             "payload": {
@@ -586,6 +621,51 @@
               },
               "required": [
                 "mode"
+              ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
+              "const": "hd2d.apply"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "doc": {},
+                "weather": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "doc"
               ],
               "additionalProperties": {}
             },
@@ -3091,8 +3171,16 @@
                       }
                     },
                     "logo": {
-                      "type": "string",
-                      "pattern": "^media\\/[a-zA-Z0-9_-]+\\.(png|webp|svg)$"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^media\\/[a-zA-Z0-9_-]+\\.(png|webp|svg)$"
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^\\/a\\/[0-9a-f]{64}\\.(png|webp|svg)$"
+                        }
+                      ]
                     },
                     "menus": {
                       "type": "object",
@@ -3122,12 +3210,28 @@
                       "type": "object",
                       "properties": {
                         "portrait": {
-                          "type": "string",
-                          "pattern": "^media\\/[a-zA-Z0-9_-]+\\.png$"
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^media\\/[a-zA-Z0-9_-]+\\.png$"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^\\/a\\/[0-9a-f]{64}\\.(png)$"
+                            }
+                          ]
                         },
                         "landscape": {
-                          "type": "string",
-                          "pattern": "^media\\/[a-zA-Z0-9_-]+\\.png$"
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^media\\/[a-zA-Z0-9_-]+\\.png$"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^\\/a\\/[0-9a-f]{64}\\.(png)$"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -3163,6 +3267,40 @@
                         "touch": {
                           "type": "string",
                           "const": "self"
+                        },
+                        "icons": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "enum": [
+                              "attack",
+                              "heavy-attack",
+                              "block",
+                              "roll",
+                              "use",
+                              "cast",
+                              "potion",
+                              "map",
+                              "inventory",
+                              "jump",
+                              "confirm",
+                              "back",
+                              "rotate-cw",
+                              "rotate-ccw",
+                              "down",
+                              "hard-drop",
+                              "left",
+                              "right",
+                              "swap",
+                              "pause",
+                              "action"
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -3563,26 +3701,13 @@
                         "additionalProperties": {}
                       }
                     },
-                    "playMenuButton": {
-                      "type": "object",
-                      "properties": {
-                        "colour": {
-                          "type": "string",
-                          "pattern": "^#[0-9a-fA-F]{6}$"
-                        },
-                        "icon": {
-                          "type": "string",
-                          "enum": [
-                            "pause",
-                            "menu"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "colour",
-                        "icon"
-                      ],
-                      "additionalProperties": {}
+                    "scenarios": {
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}(?:\\/[a-z0-9][a-z0-9_-]{0,63})?$"
+                      }
                     },
                     "saves": {
                       "type": "boolean"
@@ -4271,6 +4396,54 @@
             },
             "t": {
               "type": "string",
+              "const": "hd2d.scene"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "doc": {},
+                "biome": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "weather": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "doc"
+              ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
               "const": "host.pause.visible"
             },
             "payload": {
@@ -4282,6 +4455,100 @@
               },
               "required": [
                 "visible"
+              ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
+              "const": "host.controls"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "layout": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "menu",
+                    "gameplay"
+                  ]
+                }
+              },
+              "required": [
+                "layout"
+              ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
+              "const": "host.back"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                }
+              },
+              "required": [
+                "enabled"
               ],
               "additionalProperties": {}
             },
@@ -5533,6 +5800,64 @@
               },
               "required": [
                 "code",
+                "message"
+              ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
+              "const": "fault"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "error",
+                    "rejection",
+                    "csp",
+                    "asset",
+                    "webgl"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "stack": {
+                  "type": "string",
+                  "maxLength": 4000
+                }
+              },
+              "required": [
+                "kind",
                 "message"
               ],
               "additionalProperties": {}

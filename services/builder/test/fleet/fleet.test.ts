@@ -7,10 +7,20 @@ import { parse } from 'yaml';
 import { renderDaemonFiles } from '@ogm/game-repo-template';
 
 import { IDLE_STOP_MS } from '../../src/fleet/fleet.js';
+import { gameRepoDaemonFiles } from '../../src/fleet/daemon-dir.js';
 import { READY_TIMEOUT_MS, START_POLL_MS } from '../../src/fleet/health.js';
 import { daemonPaths, writeAtomic } from '../../src/fleet/secrets.js';
 import { preflight as realPreflight } from '../../src/policy/preflight.js';
-import { buildFleet, cleanupHomes, fakeFetch, liveRow, memoryStore, systemctlCalls, tempHome } from './helpers.js';
+import {
+  buildFleet,
+  cleanupHomes,
+  fakeFetch,
+  fleetEnv,
+  liveRow,
+  memoryStore,
+  systemctlCalls,
+  tempHome,
+} from './helpers.js';
 
 afterEach(cleanupHomes);
 
@@ -24,6 +34,24 @@ async function mode(path: string): Promise<number> {
 }
 
 describe('ensureDaemon', () => {
+  it('refreshes live managed hooks while leaving registered daemon hooks untouched', async () => {
+    const home = await tempHome();
+    const { fleet, store } = buildFleet(home, { preflight: okPreflight });
+    await fleet.ensureDaemon({ slug, repo }, 'feature');
+    const managed = join(home, '.local/share/ogm/daemons', slug, '.aiur/hooks');
+    await writeFile(managed, 'old hooks');
+    const checkout = join(home, 'external');
+    await mkdir(join(checkout, '.aiur'), { recursive: true });
+    await writeFile(join(checkout, '.aiur/hooks'), 'custom hooks');
+    await store.insert(liveRow(2, 'running', { slug: 'external', checkoutPath: checkout }));
+
+    await fleet.refreshManagedHooks();
+
+    expect(await readFile(managed, 'utf8')).toBe(
+      (await gameRepoDaemonFiles(fleetEnv(home))(store.rows.get(slug)!)).hooks,
+    );
+    expect(await readFile(join(checkout, '.aiur/hooks'), 'utf8')).toBe('custom hooks');
+  });
   it('renders the directory, writes 0600 secrets, mints two tokens, starts the unit and polls health to running', async () => {
     const home = await tempHome();
     const preflight = vi.fn(async () => ({ ok: true as const }));
@@ -38,7 +66,9 @@ describe('ensureDaemon', () => {
     expect(config.tracker.github.label_prefix).toBe(slug);
     expect(config.server).toMatchObject({ host: '127.0.0.1', port: 4101 });
     expect(config.instance.id).toBe(slug);
-    expect(await readFile(join(dir, '.aiur/hooks'), 'utf8')).toBe(renderDaemonFiles({ gameSlug: slug }).hooks);
+    expect(await readFile(join(dir, '.aiur/hooks'), 'utf8')).toBe(
+      (await gameRepoDaemonFiles(fleetEnv(home))(store.rows.get(slug)!)).hooks,
+    );
     expect(await readFile(join(dir, '.aiur/prompt.md'), 'utf8')).toBe(renderDaemonFiles({ gameSlug: slug }).prompt);
     expect((await stat(join(dir, 'workspaces'))).isDirectory()).toBe(true);
 
@@ -215,6 +245,48 @@ describe('ensureDaemon', () => {
       }
     },
   );
+
+  // #1270: Dusk Helm shares the operator-registered open-games daemon. A job for it once inserted a second row and
+  // an empty daemon directory, which re-pointed every lookup for the game away from its real checkout.
+  it('works a game through its repository’s registered daemon and never provisions one beside it', async () => {
+    const home = await tempHome();
+    const checkout = join(home, 'games/open-games');
+    await mkdir(join(checkout, '.aiur'), { recursive: true });
+    await writeFile(join(checkout, '.aiur/config'), 'tracker:\n  github:\n    label_prefix: agent\n');
+    const shared = liveRow(1, 'running', { slug: 'blobs', repo: 'owner/open-games', checkoutPath: checkout });
+    const store = memoryStore([shared]);
+    const { fleet, runner } = buildFleet(home, { store, preflight: okPreflight });
+
+    // The shared daemon reads `agent:` labels, so a `dusk-helm:todo` ticket would never be picked up.
+    await expect(fleet.ensureDaemon({ slug: 'dusk-helm', repo: 'owner/open-games' }, 'feature')).resolves.toMatchObject(
+      {
+        status: 'running',
+        daemon: { slug: 'blobs', checkoutPath: checkout },
+        labelPrefix: 'agent',
+      },
+    );
+    await fleet.prepareDaemonDir({ slug: 'dusk-helm', repo: 'owner/open-games' }, 'feature');
+
+    expect([...store.rows.keys()]).toEqual(['blobs']);
+    expect(store.rows.get('blobs')).toMatchObject({ checkoutPath: checkout, status: 'running' });
+    await expect(lstat(join(home, '.local/share/ogm/daemons/dusk-helm'))).rejects.toThrow(/ENOENT/);
+    await expect(lstat(join(home, '.local/share/ogm/daemons/blobs'))).rejects.toThrow(/ENOENT/);
+    expect(runner.calls).toEqual([]);
+  });
+
+  it('never starts a stopped registered daemon for a game that shares it', async () => {
+    const home = await tempHome();
+    const shared = liveRow(1, 'stopped', { slug: 'blobs', repo: 'owner/open-games', checkoutPath: join(home, 'og') });
+    const store = memoryStore([shared]);
+    const { fleet, runner } = buildFleet(home, { store, preflight: okPreflight });
+
+    await expect(fleet.ensureDaemon({ slug: 'dusk-helm', repo: 'owner/open-games' }, 'feature')).resolves.toEqual({
+      status: 'stopped',
+      reasons: [`registered daemon blobs (${shared.unit}) is not running`],
+    });
+    expect([...store.rows.keys()]).toEqual(['blobs']);
+    expect(runner.calls).toEqual([]);
+  });
 
   it('refuses a fifth daemon with waiting_capacity while four are live, without touching systemd', async () => {
     const home = await tempHome();

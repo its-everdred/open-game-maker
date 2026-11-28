@@ -8,6 +8,7 @@ export * from './jobs.js';
 export * from './budget.js';
 export * from './analytics.js';
 export * from './reports.js';
+export * from './telemetry.js';
 export * from './notifications.js';
 export * from './room.js';
 export * from './net.js';
@@ -45,4 +46,9 @@ export * from './decision-waits.js';
 
 export * from './scenery.js';
 export * from './review-rounds.js';
+export * from './media-meta.js';
 export * from './decision-inventory.js';
+export * from './image-slots.js';
+export * from './scene.js';
+export * from './game-headers.js';
+export * from './editor-library.js';

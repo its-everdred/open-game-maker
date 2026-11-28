@@ -6,7 +6,7 @@ game to its ticket identifiers and never receives aiur supervisor credentials.
 
 ## Reading the inbox
 
-`GET /api/v1/games/:gameId/commands` returns the open Commands of every job in the game that the caller may edit:
+`GET /api/v1/games/:gameId/commands` returns reviewable Commands of every job in the game that the caller may edit:
 
 ```json
 {
@@ -21,7 +21,7 @@ game to its ticket identifiers and never receives aiur supervisor credentials.
       "question": "Which gate should the courtyard use?",
       "options": [
         { "id": "stone", "label": "Stone arch", "media": { "url": "...", "width": 640, "height": 360 } },
-        { "id": "wood", "label": "Wooden door" }
+        { "id": "wood", "label": "Wooden door", "media": { "url": "...", "width": 640, "height": 360 } }
       ],
       "recommend": "stone",
       "blocking": true,
@@ -36,6 +36,11 @@ are always present; answered, moot and uncorrelated Commands are left out. `summ
 `short_summary`) when it has one; a builder's Command keeps its job's title instead, since `gm command request` sends
 the same placeholder topic for every question. `media` is a signed blob URL, the same one the build chat renders for an
 option that carries an image, GIF, video or audio.
+Review Commands appear only when every option has media or a playable preview. Incomplete reviews are omitted until their
+ticket supplies the missing media. The creator review feed (`GET /api/v1/me/commands?includeQuestions=1`) includes
+`missing_media_commands` descriptors for those hidden reviews; the web review screen uses them to request repair from the
+owning ticket. The game inbox response also includes these descriptors for the game owner. Product questions marked
+text-only remain eligible for their separate question queue.
 
 ### Player-facing only
 
@@ -83,7 +88,11 @@ add a note before sending it.
 Core Commands are labeled Core and are visible only to the instance owner. The API connects to the local core daemon
 using `AIUR_API_URL` and `AIUR_API_TOKEN` from its environment. `OGM_INSTANCE_OWNER_ID` authorizes the owner and
 `OGM_CORE_BUMP_CORE_REPO` identifies the core tracker. The core source or its target list is unavailable when its required
-settings are unset.
+settings are unset or the tracker cannot be read; the API cannot safely separate core and game tickets without it.
+Administrators can inspect other creators' review cards, while verdicts remain with the game creator.
+PC core daemon Commands can also be included by setting `OGM_CORE_PC_AIUR_URL` and
+`OGM_CORE_PC_AIUR_TOKEN` to the PC daemon's loopback endpoint and token, and `OGM_CORE_PC_REPO` to its `owner/repository` tracker. Core command routes accept `?daemon=pc`;
+they default to the existing core daemon.
 A Command card sends a pick or change note through `POST /api/v1/games/:gameId/commands/:decisionId/answer`
 with the displayed version. Aiur records the creator's answer and the review ledger records its notes.
 
@@ -184,9 +193,14 @@ menu, the editor's feature scoping dock and New Game creation, whose scope sessi
 Maker's proxy URLs for `commands`, `conversation` and `stream`) plus its features, and reads answers back from the
 element's `aiur-answer` event. Every URL in that scope is an Open Game Maker route: the browser never calls aiur.
 
-## Completed ticket discussions
+## Ticket discussions
 
-The Builds panel opens the existing build chat for tickets associated with a job. For a completed ticket without a
-job, it shows only issue comments explicitly marked `<!-- gm:creator-visible -->`. Adding that marker makes the comment
-visible to the game's creator; unmarked operator discussion, agent workpads and Aiur agent-authored bookkeeping stay private. The API rechecks the
-closed issue's current game label before reading its discussion.
+The Builds panel opens the existing build chat for tickets associated with a job. For a running or completed ticket
+without a job (an Executor-filed ticket), it shows shared comments, agent workpads and comments, and the daemon's
+recent worker progress and assistant replies. The creator can send a message to the ticket's worker from this view;
+sent messages are stored with the game and ticket. The API rechecks the issue's
+current game label before reading or sending. The view refreshes periodically; delivery follows the daemon's existing
+message policy.
+
+The conversation's Reviews tab collects that ticket's open and past reviews in time order, with the newest at the
+bottom. Review cards also remain in the chat.

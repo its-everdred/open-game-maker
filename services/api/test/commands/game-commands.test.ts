@@ -1,5 +1,5 @@
 import { AiurHttpError, type AiurClient, type Decision } from '@ogm/aiur-client';
-import { CREATOR_AUDIENCE_MARKER, decisionKeyMarker, type OptionPlayable } from '@ogm/contracts';
+import { CREATOR_AUDIENCE_MARKER, decisionKeyMarker, playableMarker, type OptionPlayable } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -134,8 +134,8 @@ function command(
       decision_id: overrides.decision_id ?? `d_${id.slice(-6)}`,
       question: 'Which door?',
       options: overrides.options ?? [
-        { id: 'wood', label: 'Wooden door' },
-        { id: 'iron', label: 'Iron door' },
+        { id: 'wood', label: 'Wooden door', playable: { scenario: 'door=wood', seconds: 8 } },
+        { id: 'iron', label: 'Iron door', playable: { scenario: 'door=iron', seconds: 8 } },
       ],
       recommend: 'wood',
       blocking: true,
@@ -187,8 +187,8 @@ describe('game commands inbox', () => {
       version: 3,
     });
     expect(body.commands[0]!.options).toEqual([
-      { id: 'wood', label: 'Wooden door' },
-      { id: 'iron', label: 'Iron door' },
+      { id: 'wood', label: 'Wooden door', playable: { scenario: 'door=wood', seconds: 8 } },
+      { id: 'iron', label: 'Iron door', playable: { scenario: 'door=iron', seconds: 8 } },
     ]);
   });
 
@@ -267,7 +267,12 @@ describe('game commands inbox', () => {
     });
     command(deps, ids.job, ULID, {
       options: [
-        { id: 'wood', label: 'Wooden door', media_id: '01JBX2Q7M3K8V5N4R6T9W0YZAE' },
+        {
+          id: 'wood',
+          label: 'Wooden door',
+          media_id: '01JBX2Q7M3K8V5N4R6T9W0YZAE',
+          playable: { scenario: 'door=wood', seconds: 8 },
+        },
         { id: 'iron', label: 'Iron door', media_id: '01JBX2Q7M3K8V5N4R6T9W0YZAF' },
       ],
     });
@@ -279,11 +284,26 @@ describe('game commands inbox', () => {
       }>;
     };
 
-    expect(body.commands[0]!.ticket).toBe('478');
-    expect(body.commands[0]!.options[0]!.media).toMatchObject({ width: 320 });
-    expect(body.commands[0]!.options[0]!.media?.url).toContain('/blobs/');
-    // A media id that names no row in this job leaves the option without media.
-    expect(body.commands[0]!.options[1]).toEqual({ id: 'iron', label: 'Iron door' });
+    // A media id that names no row in this job makes the whole Command incomplete.
+    expect(body.commands).toEqual([]);
+
+    insertChatRow(deps.sqlite, {
+      id: '01JBX2Q7M3K8V5N4R6T9W0YZAF',
+      jobId: ids.job,
+      actor: 'agent',
+      kind: 'image',
+      media: { hash: `sha256:${'b'.repeat(64)}`, width: 240, height: 160 },
+    });
+    const complete = (await (await get(app, ids.game)).json()) as {
+      commands: Array<{
+        ticket: string | null;
+        options: Array<{ id: string; media?: { url: string; width: number } }>;
+      }>;
+    };
+    expect(complete.commands[0]!.ticket).toBe('478');
+    expect(complete.commands[0]!.options[0]!.media).toMatchObject({ width: 320 });
+    expect(complete.commands[0]!.options[0]!.media?.url).toContain('/blobs/');
+    expect(complete.commands[0]!.options[1]!.media).toMatchObject({ width: 240 });
   });
 
   // A gameplay-feel question (#608) is answered by playing each option, so the card needs the scenario the agent set.
@@ -309,8 +329,8 @@ describe('game commands inbox', () => {
     const { app, deps } = await appWithJobs();
     command(deps, ids.job, ULID, {
       options: [
-        { id: 'generated', label: 'Generated mock', aiGenerated: true },
-        { id: 'authored', label: 'Authored mock' },
+        { id: 'generated', label: 'Generated mock', aiGenerated: true, playable: { scenario: 'a=a', seconds: 8 } },
+        { id: 'authored', label: 'Authored mock', playable: { scenario: 'b=b', seconds: 8 } },
       ],
     });
 
@@ -319,8 +339,8 @@ describe('game commands inbox', () => {
     };
 
     expect(body.commands[0]!.options).toEqual([
-      { id: 'generated', label: 'Generated mock', aiGenerated: true },
-      { id: 'authored', label: 'Authored mock' },
+      { id: 'generated', label: 'Generated mock', aiGenerated: true, playable: { scenario: 'a=a', seconds: 8 } },
+      { id: 'authored', label: 'Authored mock', playable: { scenario: 'b=b', seconds: 8 } },
     ]);
   });
 
@@ -396,7 +416,15 @@ const decision = (overrides: Partial<Decision> = {}): Decision => ({
     { id: 'square', label: 'Square blobs' },
   ],
   recommendation: { option_id: 'round' },
-  context: { short_summary: 'Blobs look', long_context_markdown: CREATOR_AUDIENCE_MARKER },
+  context: {
+    short_summary: 'Blobs look',
+    long_context_markdown: `${CREATOR_AUDIENCE_MARKER}\n${playableMarker(
+      new Map([
+        ['round', { scenario: 'blobs=round', seconds: 8 }],
+        ['square', { scenario: 'blobs=square', seconds: 8 }],
+      ]),
+    )}`,
+  },
   answer: null,
   active_answer: null,
   created_at: '2026-11-04T12:00:00.000Z',
@@ -558,7 +586,9 @@ describe('a registered game’s own Commands', () => {
   });
 
   it('carries a review deck’s map into aiur and the ledger when no job owns the Command', async () => {
-    const { app, deps, answerAsCreator } = await appWithAiur([decision()]);
+    const { app, deps, answerAsCreator } = await appWithAiur([
+      decision({ context: { long_context_markdown: CREATOR_AUDIENCE_MARKER } }),
+    ]);
     const review = {
       likes: ['round'],
       dislikes: [{ option_id: 'square', reason: 'Too boxy for blobs' }],
@@ -592,7 +622,7 @@ describe('a registered game’s own Commands', () => {
       expect.objectContaining({
         game_id: ids.game,
         job_id: null,
-        title: 'Blobs look',
+        title: 'Which blobs?',
         command_id: 'd_aiur_1',
         option_id: 'round',
         likes: [{ option_id: 'round', label: 'Round blobs' }],
@@ -600,6 +630,30 @@ describe('a registered game’s own Commands', () => {
         notes: 'Both read too sharp; round is closer.',
       }),
     ]);
+  });
+
+  it('carries a liked option note even when that is the only vote', async () => {
+    const { app, answerAsCreator } = await appWithAiur([decision()]);
+    const response = await app.request(`/api/v1/games/${ids.game}/commands/d_aiur_1/answer`, {
+      method: 'POST',
+      headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        option_id: 'round',
+        version: 2,
+        review: { likes: ['round'], dislikes: [], liked_notes: [{ option_id: 'round', reason: 'Favorite' }] },
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(answerAsCreator).toHaveBeenCalledWith(
+      'd_aiur_1',
+      expect.objectContaining({
+        response: JSON.stringify({
+          kind: 'question_answers',
+          answers: [{ option_id: 'round', verdict: 'like', note: 'Favorite' }],
+        }),
+      }),
+    );
   });
 
   it('records a keyed round change request with its notes', async () => {
@@ -774,7 +828,9 @@ describe('a registered game’s own Commands', () => {
   });
 
   it('retains the owning job when a creator answers its review', async () => {
-    const { app, deps, answerAsCreator } = await appWithAiur([decision()]);
+    const { app, deps, answerAsCreator } = await appWithAiur([
+      decision({ context: { long_context_markdown: CREATOR_AUDIENCE_MARKER } }),
+    ]);
     job(deps, ids.job, ids.game, AT);
     deps.db.update(schema.jobs).set({ aiurIssueNumber: 478 }).run();
     command(deps, ids.job, ULID, {
@@ -880,12 +936,24 @@ describe('a registered game’s own Commands', () => {
   });
 });
 
-it('asks the owning worker once by stable message id when a command has no media', async () => {
-  const { app, deps } = await appWithAiur([decision()]);
+it('omits a Command with options missing media from the creator inbox', async () => {
+  const incomplete = decision({ context: { long_context_markdown: CREATOR_AUDIENCE_MARKER } });
+  const { app, deps } = await appWithAiur([incomplete]);
   const message = vi.fn().mockResolvedValue({ request_id: 'r' });
   deps.aiurClientForGame = async () =>
-    ({ decisions: async () => [decision()], decision: async () => decision(), message }) as unknown as AiurClient;
+    ({ decisions: async () => [incomplete], decision: async () => incomplete, message }) as unknown as AiurClient;
   const path = `/api/v1/games/${ids.game}/commands/d_aiur_1/missing-media`;
+  const inbox = (await (await get(app, ids.game)).json()) as {
+    commands: unknown[];
+    missing_media_commands: Array<{ game_id: string; decision_id: string }>;
+  };
+  expect(inbox.commands).toEqual([]);
+  expect(inbox.missing_media_commands).toContainEqual({ game_id: ids.game, decision_id: 'd_aiur_1' });
+  const reviewFeed = (await (
+    await app.request('/api/v1/me/commands?includeQuestions=1', { headers: asUser(ids.user) })
+  ).json()) as { commands: unknown[]; missing_media_commands: Array<{ game_id: string; decision_id: string }> };
+  expect(reviewFeed.commands).toEqual([]);
+  expect(reviewFeed.missing_media_commands).toContainEqual({ game_id: ids.game, decision_id: 'd_aiur_1' });
   expect((await app.request(path, { method: 'POST', headers: asUser(ids.outsider) })).status).toBeGreaterThanOrEqual(
     400,
   );
@@ -899,15 +967,55 @@ it('asks the owning worker once by stable message id when a command has no media
   );
 });
 
+it('does not advertise ticketless incomplete Commands as media-repair actions', async () => {
+  const ticketless = decision({
+    ticket: null,
+    context: { long_context_markdown: CREATOR_AUDIENCE_MARKER },
+  });
+  const { app } = await appWithAiur([ticketless]);
+  const reviewFeed = (await (
+    await app.request('/api/v1/me/commands?includeQuestions=1', { headers: asUser(ids.user) })
+  ).json()) as { missing_media_commands: Array<{ game_id: string; decision_id: string }> };
+  expect(reviewFeed.missing_media_commands).toEqual([]);
+});
+
+it('keeps playable-only reviews out of the missing-media repair feed', async () => {
+  const { app } = await appWithAiur([decision()]);
+  const reviewFeed = (await (
+    await app.request('/api/v1/me/commands?includeQuestions=1', { headers: asUser(ids.user) })
+  ).json()) as { commands: Array<{ decision_id: string }>; missing_media_commands: unknown[] };
+  expect(reviewFeed.commands).toContainEqual(expect.objectContaining({ decision_id: 'd_aiur_1' }));
+  expect(reviewFeed.missing_media_commands).toEqual([]);
+});
+
 it('lists and answers core Commands only for the instance owner', async () => {
   const { app, deps } = await appWithAiur([]);
   deps.registry.coreAiurClient = {} as AiurClient;
   expect((await app.request('/api/v1/me/core-commands', { headers: asUser(ids.user) })).status).toBe(403);
   deps.config.instanceOwnerId = ids.user;
   deps.config.coreRepo = { owner: 'fixture', name: 'core' };
+  deps.sqlite.prepare('UPDATE games SET github_repo = ? WHERE id = ?').run('core', ids.game);
   deps.registry.trackerTickets = async () => ({
     stale: false,
     tickets: [
+      {
+        ticket: '478',
+        title: 'Core decision',
+        labels: [],
+        closedAt: null,
+        updatedAt: AT,
+        outcome: 'Closed',
+        url: 'https://example.test/issue/478',
+      },
+      {
+        ticket: '7',
+        title: 'PC decision',
+        labels: [],
+        closedAt: null,
+        updatedAt: AT,
+        outcome: 'Closed',
+        url: 'https://example.test/issue/7',
+      },
       {
         ticket: '479',
         title: 'Review core build',
@@ -917,7 +1025,28 @@ it('lists and answers core Commands only for the instance owner', async () => {
         outcome: 'Closed',
         url: 'https://example.test/issue',
       },
+      {
+        ticket: '480',
+        title: 'Game review',
+        labels: ['agent:human-review', 'game:game-1'],
+        closedAt: null,
+        updatedAt: AT,
+        outcome: 'Closed',
+        url: 'https://example.test/issue/480',
+      },
     ],
+  });
+  postRound(deps.db, {
+    id: 'foreign-round',
+    gameId: ids.game,
+    track: 'art',
+    phase: 'mock',
+    category: 'art',
+    round: 1,
+    ticket: '480',
+    sha: 'a'.repeat(40),
+    media: '[]',
+    postedAt: AT,
   });
   const coreDecision = decision({
     audience: 'creator',
@@ -949,23 +1078,93 @@ it('lists and answers core Commands only for the instance owner', async () => {
     answerAsCreator,
     message,
   } as unknown as AiurClient;
+  const pcDecision = decision({ decision_id: 'd_pc_9', ticket: { identifier: '7' } });
+  const pcAnswer = vi.fn().mockResolvedValue(undefined);
+  deps.registry.coreAiurClients = [
+    { id: 'core', client: deps.registry.coreAiurClient, repo: deps.config.coreRepo },
+    {
+      id: 'pc',
+      client: {
+        decisions: vi.fn().mockResolvedValue([pcDecision]),
+        decision: vi.fn().mockResolvedValue(pcDecision),
+        issue: vi.fn().mockResolvedValue({ status: 'open' }),
+        answerAsCreator: pcAnswer,
+      } as unknown as AiurClient,
+      repo: { owner: 'fixture', name: 'pc-core' },
+    },
+  ];
   expect((await app.request('/api/v1/me/core-commands', { headers: asUser(ids.outsider) })).status).toBe(403);
   const page = await app.request('/api/v1/me/core-commands', { headers: asUser(ids.user) });
-  expect(await page.json()).toMatchObject({
-    targets: [{ source: 'core', ticket: '479', title: 'Review core build' }],
-    commands: [
-      {
-        source: 'core',
-        decision_id: 'd_aiur_1',
-        options: [{ media: { url: 'https://example.test/a.png' } }, { media: { url: 'https://example.test/b.png' } }],
-      },
-    ],
+  const pageBody = await page.json();
+  expect(pageBody).toMatchObject({
+    targets: expect.arrayContaining([
+      expect.objectContaining({ source: 'core', daemon: 'core', ticket: '479', title: 'Review core build' }),
+    ]),
+    commands: expect.arrayContaining([
+      expect.objectContaining({ source: 'core', daemon: 'core', decision_id: 'd_aiur_1' }),
+    ]),
   });
+  expect(pageBody.targets).not.toEqual(expect.arrayContaining([expect.objectContaining({ ticket: '480' })]));
+  const gameDecision = decision({ decision_id: 'd_game', ticket: { identifier: '480' }, audience: 'creator' });
+  vi.mocked(deps.registry.coreAiurClient!.decisions).mockResolvedValue([coreDecision, gameDecision]);
+  vi.mocked(deps.registry.coreAiurClient!.decision).mockResolvedValue(gameDecision);
+  const scopedPage = await (await app.request('/api/v1/me/core-commands', { headers: asUser(ids.user) })).json();
+  expect(scopedPage.commands).not.toEqual(expect.arrayContaining([expect.objectContaining({ decision_id: 'd_game' })]));
+  const denied = await app.request('/api/v1/core/commands/d_game/answer', {
+    method: 'POST',
+    headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+    body: JSON.stringify({ option_id: 'round', version: 2 }),
+  });
+  expect(denied.status).toBe(404);
+  expect(
+    (await app.request('/api/v1/core/commands/d_game/missing-media', { method: 'POST', headers: asUser(ids.user) }))
+      .status,
+  ).toBe(404);
+  expect((await app.request('/api/v1/core/tickets/480/state', { headers: asUser(ids.user) })).status).toBe(404);
+  expect(answerAsCreator).not.toHaveBeenCalled();
+  vi.mocked(deps.registry.coreAiurClient!.decisions).mockResolvedValue([coreDecision]);
+  vi.mocked(deps.registry.coreAiurClient!.decision).mockResolvedValue(coreDecision);
+  expect(pageBody.commands).toEqual(
+    expect.arrayContaining([expect.objectContaining({ decision_id: 'd_pc_9', daemon: 'pc' })]),
+  );
+  expect(
+    await (await app.request('/api/v1/core/tickets/7/state?daemon=pc', { headers: asUser(ids.user) })).json(),
+  ).toEqual({ state: 'open' });
+  const pcAnswerResponse = await app.request('/api/v1/core/commands/d_pc_9/answer?daemon=pc', {
+    method: 'POST',
+    headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+    body: JSON.stringify({ option_id: 'round', version: 2 }),
+  });
+  expect(pcAnswerResponse.status).toBe(200);
+  expect(pcAnswer).toHaveBeenCalled();
+  const pcEntry = deps.registry.coreAiurClients[1]!;
+  deps.registry.coreAiurClients[1] = {
+    ...pcEntry,
+    client: { decisions: vi.fn().mockRejectedValue(new AiurHttpError(503, 'unavailable')) } as unknown as AiurClient,
+  };
+  const pcDown = await (await app.request('/api/v1/me/core-commands', { headers: asUser(ids.user) })).json();
+  expect(pcDown).toMatchObject({
+    targetsUnavailable: true,
+    commands: expect.arrayContaining([expect.objectContaining({ daemon: 'core' })]),
+  });
+  deps.registry.coreAiurClients[1] = pcEntry;
   deps.registry.reviewEpisode = async () => '100@2026-01-01T00:00:00Z';
   const originalTracker = deps.registry.trackerTickets!;
   deps.registry.trackerTickets = async () => ({ stale: true, tickets: [] });
   const partial = await (await app.request('/api/v1/me/core-commands', { headers: asUser(ids.user) })).json();
-  expect(partial).toMatchObject({ targetsUnavailable: true, commands: [{ decision_id: 'd_aiur_1' }] });
+  expect(partial).toMatchObject({
+    targetsUnavailable: true,
+    commands: [],
+  });
+  expect(
+    (
+      await app.request('/api/v1/core/commands/d_aiur_1/answer', {
+        method: 'POST',
+        headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+        body: JSON.stringify({ option_id: 'square', version: 2 }),
+      })
+    ).status,
+  ).toBe(503);
   expect(
     (await app.request('/api/v1/core/tickets/479/missing-review', { method: 'POST', headers: asUser(ids.user) }))
       .status,
@@ -1042,6 +1241,7 @@ it('lists and answers core Commands only for the instance owner', async () => {
   });
   expect(pending.status).toBe(409);
   deps.registry.coreAiurClient = null;
+  deps.registry.coreAiurClients = [];
   expect((await app.request('/api/v1/me/core-commands', { headers: asUser(ids.user) })).status).toBe(503);
 });
 
@@ -1102,6 +1302,8 @@ it('does not report a declared attachment as absent while its copy is pending', 
 it('does not expose a core daemon error or its connection details', async () => {
   const { app, deps } = await appWithAiur([]);
   deps.config.instanceOwnerId = ids.user;
+  deps.config.coreRepo = { owner: 'fixture', name: 'core' };
+  deps.registry.trackerTickets = async () => ({ stale: false, tickets: [] });
   deps.registry.coreAiurClient = {
     decisions: vi.fn().mockRejectedValue(new Error('private-core-value')),
   } as unknown as AiurClient;
@@ -1140,4 +1342,100 @@ it('does not list or answer another game’s decision on a shared daemon', async
   });
   expect(answer.status).toBe(404);
   expect(answerAsCreator).not.toHaveBeenCalled();
+});
+
+// Kevin should never have to type "move to the next phase": one button on the card approves the rung (#1124). The
+// worker's next turn must read the new rung, so the labels change after the answer and before the rework.
+describe('approving a phase ticket’s rung from a review card', () => {
+  async function phaseApp(phaseLabels: string[]) {
+    const calls: string[] = [];
+    const answerAsCreator = vi.fn(async () => {
+      calls.push('answer');
+    });
+    const { app, deps } = await appWithAiur([decision()], answerAsCreator);
+    const ticket = (repo: { name: string }) => ({
+      ticket: '478',
+      title: 'Ticket',
+      labels: [`game:${repo.name}`, ...phaseLabels],
+      closedAt: null,
+      updatedAt: AT,
+      outcome: 'Closed',
+      url: 'https://example.test/issue',
+    });
+    deps.registry.trackerTickets = async (repo) => ({ stale: false, tickets: [ticket(repo)] });
+    deps.registry.trackerTicket = async (repo) => ticket(repo);
+    const setFidelity = vi.fn(async () => {
+      calls.push('labels');
+    });
+    deps.registry.fidelityWriter = { setFidelity };
+    const rework = vi.fn(async () => {
+      calls.push('rework');
+    });
+    const base = deps.aiurClientForGame;
+    deps.aiurClientForGame = async (id) => ({ ...(await base(id)), rework }) as AiurClient;
+    const answer = (body: Record<string, unknown>) =>
+      app.request(`/api/v1/games/${ids.game}/commands/d_aiur_1/answer`, {
+        method: 'POST',
+        headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+        body: JSON.stringify({ option_id: 'round', version: 2, ...body }),
+      });
+    return { app, calls, answerAsCreator, setFidelity, rework, answer };
+  }
+  const sentPayload = (answerAsCreator: ReturnType<typeof vi.fn>) =>
+    JSON.parse((answerAsCreator.mock.calls[0]![1] as { response: string }).response) as Record<string, unknown>;
+
+  it('shows the rung from the ticket’s phase label, and none for a build-order phase number', async () => {
+    const mock = await phaseApp(['phase:mock']);
+    expect(((await (await get(mock.app, ids.game)).json()) as { commands: unknown[] }).commands[0]).toMatchObject({
+      phase: 'mock',
+    });
+    const order = await phaseApp(['phase:3']);
+    expect(
+      ((await (await get(order.app, ids.game)).json()) as { commands: Record<string, unknown>[] }).commands[0],
+    ).not.toHaveProperty('phase');
+  });
+
+  it('keeps the card’s votes, then moves a mock ticket to prototype before reworking it', async () => {
+    const { calls, answerAsCreator, setFidelity, rework, answer } = await phaseApp(['phase:mock', 'model:low']);
+    const response = await answer({ advance: 'prototype', review: { likes: ['round'], dislikes: [] } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: 'answered', advanced: true });
+    expect(sentPayload(answerAsCreator)).toMatchObject({
+      answers: [{ option_id: 'round', verdict: 'like' }],
+      advance: 'prototype',
+    });
+    expect(setFidelity).toHaveBeenCalledWith('fixture/game-1', '478', 'prototype', 'medium');
+    expect(rework).toHaveBeenCalledWith('478', expect.stringContaining('phase:prototype'), 'advance:d_aiur_1:2');
+    expect(calls).toEqual(['answer', 'labels', 'rework']);
+  });
+
+  it('takes the advance alone as the answer when the card has nothing else', async () => {
+    const { answerAsCreator, setFidelity, answer } = await phaseApp(['phase:prototype']);
+    expect((await answer({ advance: 'build', review: { likes: [], dislikes: [] } })).status).toBe(200);
+    expect(sentPayload(answerAsCreator)).toEqual({ kind: 'question_answers', answers: [], advance: 'build' });
+    expect(setFidelity).toHaveBeenCalledWith('fixture/game-1', '478', 'build', 'xhigh');
+  });
+
+  it('refuses an advance from a card shown before the ticket moved, without answering', async () => {
+    const { answerAsCreator, setFidelity, rework, answer } = await phaseApp(['phase:prototype']);
+    const response = await answer({ advance: 'prototype', review: { likes: ['round'], dislikes: [] } });
+    expect(response.status).toBe(409);
+    expect(answerAsCreator).not.toHaveBeenCalled();
+    expect(setFidelity).not.toHaveBeenCalled();
+    expect(rework).not.toHaveBeenCalled();
+  });
+
+  it('moves an approved build to polish, and ships an approved polish without relabelling', async () => {
+    const build = await phaseApp(['phase:build']);
+    expect((await build.answer({ advance: 'ship', review: { likes: [], dislikes: [] } })).status).toBe(200);
+    expect(build.setFidelity).toHaveBeenCalledWith('fixture/game-1', '478', 'polish', 'high');
+    const polish = await phaseApp(['phase:polish']);
+    expect((await polish.answer({ advance: 'ship', review: { likes: [], dislikes: [] } })).status).toBe(200);
+    expect(polish.setFidelity).not.toHaveBeenCalled();
+    expect(polish.rework).toHaveBeenCalledWith(
+      '478',
+      expect.stringContaining('close the ticket'),
+      'advance:d_aiur_1:2',
+    );
+  });
 });

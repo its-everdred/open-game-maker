@@ -11,6 +11,7 @@ import type {
   SaveData,
   SaveRevision,
   SaveSlot,
+  SceneDoc,
   Transaction,
 } from '@ogm/contracts/browser';
 import type { Scenery } from '@ogm/contracts/scenery';
@@ -19,6 +20,10 @@ import { PatchTooLargeError, validatePatches } from '@ogm/design-log/browser';
 
 import { api, ApiError, apiFetch, sse } from '../../lib/api/client';
 import { createStableId } from './transactions';
+
+export function requestDraftGrant(gameId: string, buildId: string): Promise<{ grant: string }> {
+  return api('/artifacts/grant', { method: 'POST', json: { gameId, buildId } });
+}
 
 export type GameMetadata = {
   id: string;
@@ -97,10 +102,50 @@ export async function getDesignSnapshot(gameId: string, branch: string): Promise
   return { ...snapshot, buildId: snapshot.buildId ?? NO_BUILD_ID };
 }
 
+/** One build's own design, for a link that names the build to play rather than the branch head. */
+export function getBuildDesign(gameId: string, buildId: string): Promise<DesignSnapshot> {
+  return api(`/games/${segment(gameId)}/builds/${segment(buildId)}/design`);
+}
+
 export function getScenerySource(gameId: string, branch = 'main', buildId?: string): Promise<ScenerySource> {
   return api(
     `/games/${segment(gameId)}/scenery/source?branch=${encodeURIComponent(branch)}${buildId ? `&build=${encodeURIComponent(buildId)}` : ''}`,
   );
+}
+
+/** The game's scene documents, each with who wrote its head revision. */
+export function getEditorScenes(gameId: string): Promise<{
+  scenes: {
+    id: string;
+    rev: number;
+    author: string;
+    updatedAt: string;
+    ticket?: string;
+    agents: Record<string, number>;
+  }[];
+}> {
+  return api(`/games/${segment(gameId)}/editor/scenes`);
+}
+
+/** A scene document as the map maker opens it (#1209): its head, who wrote it, and the facing images of its sprites. */
+export type EditorScene = {
+  rev: number;
+  doc: SceneDoc;
+  author: string | null;
+  sprites: Record<string, { facings: Record<string, string> }>;
+};
+
+export function getEditorScene(gameId: string, scene: string): Promise<EditorScene> {
+  return api(`/games/${segment(gameId)}/editor/scenes/${segment(scene)}`);
+}
+
+/** Save the creator's edits as a revision on the shared scene; the head comes back with their units locked. */
+export function saveEditorScene(
+  gameId: string,
+  scene: string,
+  body: { baseRev: number; doc: SceneDoc; label?: string },
+): Promise<{ rev: number; doc: SceneDoc; saved: boolean }> {
+  return api(`/games/${segment(gameId)}/editor/scenes/${segment(scene)}/revisions`, { method: 'POST', json: body });
 }
 
 export function getFallbackPalette(gameId: string): Promise<FallbackPalette> {

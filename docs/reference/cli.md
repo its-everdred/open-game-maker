@@ -29,6 +29,23 @@ reads. A set id (for example `limezu-modern`) is refused with its family named; 
 `--set` must name a set in that registry and, when `--family` is present, belong to the chosen family. It records the
 set in `gm.lock.json` and pins the exact `@gm/pack-<set>` version.
 
+## Prune failed game creates
+
+```text
+gm admin games prune-failed [--dry-run | --prune] [--api <url>]
+```
+
+Lists games whose latest commit audit records a refused or failed `create_game` before a repository could be resolved,
+with no repository metadata or release. The default is a dry run; `--dry-run` makes that explicit. Pass `--prune` to
+remove only those audited rows. The command uses the host's `OGM_INTERNAL_TOKEN` and
+`OGM_API_PORT` from `api.env`; `--api` can select a loopback API explicitly.
+
+## Live workspace prototype
+
+Run `gm live-build` in the game folder after each change. It builds into a separate workspace generation and switches
+the live pointer only after the build succeeds. A signed-in reviewer can open
+`/live/<slug>/<ticket>?scenario=<name>` on the app to play the latest completed generation.
+
 ## Preview an unmerged build
 
 ```text
@@ -49,6 +66,8 @@ gm review post <submission.json>
 ```
 
 In a configured worker workspace, the submission uses that ticket's scoped relay credential.
+For a live gameplay round, run `gm live-build` first and use a build media item with `"ref": "live"` and its
+`"scenario"`. The round links to the workspace's current completed generation without uploading a preview.
 
 Host merge tools can call `gm review close-check <game> <ticket> <sha>` before closing a ticket. It exits successfully
 only when the API confirms that the ticket's review phases permit closure; missing configuration and API errors refuse it.
@@ -61,7 +80,9 @@ or `sound`), owning `ticket`, commit `sha`, optional `prNumber`, and `media` arr
 committed game directory at `review/tracks/<track>.json`, with the track `id`, `category`, and an ordered `phases` array.
 Each phase has an `id` and literal `template`; the first can specify its existing `ticket`. The API records the owner
 of later phases when approval creates their tickets. Gameplay submissions need
-a `build` reference from `gm preview` and a `question`. Sound submissions after mock need a `clip` reference to a
+a `build` reference from `gm preview` and a `question`. Every `build` item names the `scenario` it reviews, one of
+the game's `GameModule.scenarios`; `gm review post` refuses a build item without one, because the review card plays the
+build from that moment. Sound submissions after mock need a `clip` reference to a
 stored MP4 containing video and audio, with `hasAudio: true`; sound mocks can also use an audio file. Art stills and clips use stored
 blob hashes as `ref`; media entries use `kind` and `ref`.
 To compare against a concept, include one still with `role: "target"` alongside the submitted work. The review shows
@@ -73,25 +94,54 @@ the target and work side by side.
 gm publish <slug> [--sha <ref>] [--checkout <path>] [--api <url>]
 ```
 
+The game must provide a `test` script. The publisher runs it against the candidate build in the game's checkout;
+a failed check prevents the upload. It records the source commit and check results for the Releases screen. Listed
+games are automatically released after a passing build; private games remain private.
+For `gm test`, the publisher retains the production artifact while building a separate test-mode smoke build; the test
+script must use the default `dist` directory. Release numbers can skip after a failed or interrupted publication so an orphaned
+tag cannot block the next release.
+
 After a successful publish, `gm publish` checks merged PRs since the last reviewed build and posts one prototype review
 for creator-visible changes. It captures the hosted build with `gm qa playtest --all-modes`; when capture fails, it
 posts any stills that were produced and marks the clip unchecked. A missing `## Prototype review` section posts the
 play link with “Limitations not stated” and reports the merged PRs that need review notes. If every PR says
 `Prototype review: none`, no round is posted. The review links to the published build and carries current works,
-limitations and eligible decision ids.
+limitations and eligible decision ids. When the merged PRs' Play links name a `scenario=`, the latest one rides on the
+build, and the review card embeds that slice (`/g/<gameId>/play?build=<buildId>&scenario=<name>`) to play in place.
 
-The publish host's `api.env` supplies `OGM_GAMES_ORIGIN` so the review link opens the exact published build.
+The publish host's `api.env` supplies `OGM_APP_ORIGIN` for the owner link and `OGM_GAMES_ORIGIN` for scoped capture. Set
+`OGM_PUBLISH_BUILD_TIMEOUT_MS` in that file to change the production build deadline in milliseconds; it defaults to
+1,800,000 (30 minutes). A timed-out build reports its deadline directly and is not reported as missing `dist/` output.
 
-The post-publish check runs through `ops/bin/ogm-qa-review-hook`. For a direct check, use
+The post-publish check runs through `ops/bin/ogm-qa-review-hook`; it also plays the published game in the production
+shell with `gm qa play-check <game id> <build id> --out <dir>` (first frame, first tap path, one input; see the ops
+runbook), after `gm qa frame-check <frame url> --app <origin>...` frames that build in WebKit on every app domain and
+`gm qa cards-check [<cards.json>] --app <origin> --out <dir>` checks every games-list card's thumbnail and logo load
+and stay visible for 5 s (`--hold`; `--load` caps the wait for each, 30 s) in WebKit. For a direct check, use
 `gm qa publish-review-check <slug> <build-id>`; `gm qa publish-review-check --all` lists any published builds still
 waiting for a round. The host timer runs the sweep every ten minutes and records gaps in the configured QA attention file.
 
 ## Verify a game
 
+Measure the second games-list load in a phone-sized browser with the QA account. The command reports the named game's
+logo and thumbnail URLs, HTTP status, transferred bytes, duration, response `Cache-Control`, and the games-list API
+duration. A zero transfer size means no network bytes were transferred; Chromium does not identify whether the source
+was memory or disk cache. The default game is `blobs`. `--origin` must match the app origin configured for the QA host.
+After a no-op `gm publish`, pass its build ID with `--after-publish`; the command loads that build and its predecessor
+in one browser context, totals bytes transferred and compares content hashes. It fails if a file other than the build
+manifest or `index.html` changes. Restricted artifacts use `no-store`, so repeated transfers are expected. This mode
+needs `OGM_GAMES_ORIGIN`, `OGM_API_PORT` and `OGM_INTERNAL_TOKEN` in the QA host's `api.env`.
+
 ```text
-gm check [--phase mock|prototype|build|polish] [--json]
+gm qa games-cache [--origin <app origin>] [--game <slug>] [--after-publish <buildId>] [--json]
+```
+
+```text
+gm check [--body <file>] [--base <ref>] [--lane <creative|clone>] [--phase mock|prototype|build|polish] [--json]
 gm check static [--json]
 gm check hooks [--json]
+gm check images [--json]
+gm images compose
 gm check boot [--dist <dir>] [--viewport both|phone|tablet-landscape] [--json]
 gm test [--inputs <script.json>] [--ticks <count>] [--deadline <seconds>] [--serve <dir>] [--out <dir>] [--json]
 gm run [--verify-source] [--frame host|app|bare] [--viewport touch|all|<one>] [--inputs <script.json>] [--frames <seconds,...>] [--out <dir>]
@@ -103,7 +153,8 @@ gm decisions check [--game <slug>]
 gm decisions render
 gm decisions next --ticket <n> [--body <file>]
 gm decisions raise <id>
-gm decisions answer <id> <option label> [--note <text>]
+gm decisions answer <id> <option label> [--note <text>] [--reuse <path>]... [--generator <path>] [--reuse-note <text>]
+gm decisions sync
 ```
 
 `gm check` runs TypeScript, deterministic simulation-source, test-hook, and registered asset gates. Use `static` or
@@ -112,15 +163,34 @@ gate result. `--phase` supplies the current look rung when evaluating provisiona
 `prototype` when no provisional scope is declared. A provisional scope requires the caller to pass the current rung, so
 expiry cannot remain green because a command defaulted to an earlier phase.
 In ticket PR mode, pass `--body <file>` and `--base <ref>` to also reject open creator decisions and
-creator-visible changes without a prototype review section (or `Prototype review: none` for code-only changes).
+creator-visible changes without a prototype review section (or `Prototype review: none` for code-only changes), and a
+Play link that starts no `scenario=`.
+Pass `--lane creative` or `--lane clone` when checking a PR for those ticket lanes. A creative mock PR cannot change
+game source; changed mock images need their `request-mock.py` image record with two real pack/set references, or the
+game logo for title, loading, end, and thumbnail screens. Prototype and build rungs require an approved target in the
+checked-in review decisions with an approval `phase` (`mock`, `prototype`, `build`, or `polish`): prototype work accepts
+`mock` or later, while build work needs `prototype` or later. Clone lane PRs require a valid `recipe.json`, its generated sprite output, creator approval,
+attached originals, numeric scores and passing `gate_results`.
 `gm publish` requires a prototype review round for the commit when the game has a decision inventory; games without an
 inventory continue with a reported gate line.
+
+`gm check images` validates creator-visible image slots against `@ogm/contracts`; `gm check` runs the same check for
+games with a manifest. It checks required viewport variants, display aspect ratios, layered safe areas, and phone text
+size and contrast. Legacy `loading.portrait` and `loading.landscape` keep their existing 9:16 and 16:9 source checks;
+when either is shipped, also declare a complete `images.loading` viewport set. Games without shipped thumbnail, logo,
+loading art, or `images` slots pass without image checks.
+
+`gm images compose` renders every layered image slot into its declared viewport variants. It writes 2x PNGs under
+`public/media/slots/` by default, or to the paths listed in the slot's `variants` map.
 
 `gm decisions check` validates `docs/<slug>/decisions.json` and fails when its grouped `decisions.md` render is stale;
 `gm decisions render` refreshes it. `gm decisions next --ticket <n> --body <ticket-body.md>` prints the ticket's open
 decisions as JSON, including IDs linked from its `## Creator decisions` section when the inventory has no ticket number.
 Raise an entry with `gm decisions raise <id>` after every option has media, then record the creator's answer with
-`gm decisions answer <id> <option label> [--note <text>]`.
+`gm decisions answer <id> <option label> [--note <text>]`. When the answer approves work later tickets should extend,
+add `--reuse <path>` (repeatable) with an optional `--generator <script>` and `--reuse-note <text>`; they are stored as
+the entry's `reuse` record. `gm decisions sync` reads answered review maps from the local
+Aiur API and records likes and notes for raised decisions in `decisions.json`.
 
 `gm check boot` serves the build and checks readiness and visible frames at phone and landscape sizes. Frames with
 more than 98% of pixels near one color fail. It writes
@@ -157,6 +227,47 @@ stylesheets, at 390x844, 844x390, 820x1180 and 1180x820 with touch on (`--viewpo
 default `~/.config/ogm/qa/storage.json`, minted on the host by `ops/bin/ogm-qa-signin`) and answers the app's requests
 for the game build from `./dist`. `--frame bare` captures the game page alone, as before.
 
+`gm scene pull <game> <scene> [--pack <adapter>]` copies a scene's latest revision, Kevin's edits included, to
+`.gm/scenes/<game>/<scene>.json` (`doc` plus the `baseRev` it came from). The scene lives in the game at
+`scenes/<scene>.scene.json` with its revision log `scenes/<scene>.revs.jsonl`; `--pack` names the pack adapter for a
+scene that doesn't exist yet. A scene on an older schema version is upgraded on pull and the upgrade recorded as a
+`migration` revision. `gm scene push <game> <scene> [--label <what changed>]` saves the edited `doc` as a revision by
+`agent:<ticket>`. A push from an older `baseRev` is rebased onto the latest one. If it would change anything Kevin
+edited, the whole push is refused with one line per conflict and nothing is saved: pull again and redo the rest.
+A saved push also prints the link that opens the scene in the map maker at that revision
+(`/<game>/edit?scene=<scene>&rev=<n>`, on `OGM_APP_ORIGIN` when set; the app resolves the game's slug to its editor page) for the agent's update to Kevin. The
+scene's chip on the ticket's review card and ticket detail opens the same link.
+`--json` prints `{ ok, rev, rebased, saved, link }`, or `{ ok: false, conflicts, hint }` on a refusal (exit 1).
+Inside a game daemon (`OGM_INTERNAL_URL` and `OGM_HOOK_SECRET_FILE` set), both go through the API's shared scene
+store, where the map maker saves Kevin's edits: pull reads it (starting it from the game folder's copy the first time),
+push commits there, and both then rewrite `scenes/<scene>.scene.json` and its log to match, ready to commit.
+
+`gm scene match <mock.png> <brief.json> --pack <id> --facing <direction> --out <new.json>` searches the
+specified pack locally using the reviewed regions in the brief. It checks pack rights and source hashes; the
+caller must establish that local vision processing of the mock is allowed. The output includes embeddings and
+reports whether the search was truncated. `--encoder siglip` selects a cached SigLIP model instead of CLIP;
+models must already be available locally.
+Use `--python <path>` when the local tagging worker's Python environment is elsewhere.
+The brief is JSON: `image` `{width,height}` (must equal the mock's size), `story`, `mood`, `light`, `focalRegion`
+(a region id) and `regions` entries with `id`, `label`, `layer` (`ground`, `background`, `landmark`, `prop`,
+`character`, `light` or `effect`) and `bounds` `{x,y,width,height}` in mock pixels. The `--out` file feeds
+`gm scene identify`.
+
+`gm scene identify <mock.png> <brief.json> <match.json>` ranks up to three sprite candidates per reviewed
+brief region from a local scene-matcher result. It checks the mock hash and crop coordinates, and reports the
+searched pack, facing and completeness. Candidate selection and kit-gap decisions still require review; the
+command does not validate the provenance or usage rights of a supplied match file.
+
+`gm scene compare-ground <reference.png> <render.png> <registration.json>` ranks ground-plane regions by
+image mismatch using four supplied corresponding points. The JSON has `anchors` entries with `reference` and
+`render` pixel points, and `regions` entries with an `id` and `{x,y,w,h}` bounds in reference pixels. Confirm the
+points and regions by eye: a ground-plane warp does not align elevated objects, detect missing assets, verify
+camera framing, or explain a mismatch. Regions without complete render coverage are rejected. Output records
+the hashes of both images and the registration file.
+Add `--out <new-sheet.png>` for reference, warped render and 50% overlay side by side; uncovered pixels are
+magenta in the render panel. The command refuses to overwrite an existing file. The sheet is a ground-plane
+diagnostic, so elevated objects may not align.
+
 `gm look score <target.png> <candidate.png>` compares images locally and prints JSON. It writes `look-score.png` (or
 `--out <path>`) with target, candidate, difference heatmap and 50% overlay, plus a provenance sidecar. The crop applied to both inputs
 `--crop x,y,w,h` and repeatable `--region name=x,y,w,h` use pixel coordinates; regions refer to the cropped target. When none are named, a 3-by-3 grid supplies the worst five regions.
@@ -177,8 +288,9 @@ exits 1. A broker error or timeout (for example a 402) is reported as `blocked` 
 For a failed look, the check prints the answer so its reported differences can guide the next fixes. New look requests
 ask for those differences worst first.
 
-A game records the render the creator approved for each screen in `review/decisions.json`
-(`{"screens": {"select": {"target": "review/mock-matrix/select.png"}}}`). `gm look sheet <screen> --still <png>` puts the
+A game records the render and approval rung the creator approved for each screen in `review/decisions.json`
+(`{"screens": {"select": {"target": "review/mock-matrix/select.png", "phase": "mock"}}}`). Creative prototype PRs require a
+mock-or-later approval; creative build PRs require a prototype-or-later approval. `gm look sheet <screen> --still <png>` puts the
 still beside that target (`--target` overrides it) at one height in `look/<screen>.sheet.png`, and `gm look check`
 judges every such sheet like a still: a screen with no sheet, or whose sheet's newest look reads a mismatch, exits 1.
 Every PNG in `design/flow/screens/target/` must also be named as a target in that file; unrecorded targets fail the
@@ -186,8 +298,8 @@ check and are listed by name.
 
 During prototype work, a screen may mark its look scope provisional with an owner and expiry rung, for example
 `{"screens":{"play":{"provisional":{"owner":"Kevin","until":"build"}}}}`.
-Before the expiry rung, `gm check` reports a visible warning and exits successfully for the missing approved target and
-sheet. At the expiry rung or later, it fails until the provisional declaration is replaced by an approved look target.
+Before the expiry rung, `gm look check` reports a visible warning and exits successfully for the missing approved target and
+sheet. The creative ticket gate still requires a recorded mock approval before prototype work and a prototype approval before build work. At the expiry rung or later, `gm look check` fails until the provisional declaration is replaced by an approved look target.
 Pass the active rung with `gm check --phase <rung>`; the phase does not auto-advance from the branch or ticket. While a
 provisional scope exists, omitting `--phase` fails closed and asks for the current rung.
 
@@ -195,6 +307,25 @@ provisional scope exists, omitting `--phase` fails closed and asks for the curre
 (`.png`, `.jpg`, `.gif`, `.webp`, `.mp4`, `.webm`) that is not committed at HEAD, from the repository root or the game
 folder, as a regular file (a symlink does not count). A worker's `assets-local/` and `shots/` are deleted after merge, so
 evidence goes in `review/<ticket>/` in the game folder. URLs are not checked.
+
+`gm verify scene <game> <scene>` checks that a map is structurally coherent and prints a ranked list to fix from the
+top. `<scene>` is a Tiled-style isometric map file or a name under `<game>/maps/`. Pack facts (measured edges and alpha
+bounds) come from the adapter of the set in `gm.lock.json`; a derived asset uses the facts of its `derived_from` source.
+A fence or wall piece with no measured edge is reported as `facts/unmeasured-edge` (high): an unchecked run never passes.
+Checks, each with a stable id: `connected-runs` (fence and wall runs end at a post, corner, building or tagged gate),
+`coherent-buildings` (closed shell, roof over the footprint, a door), `no-overlap` (shared cells, sprites overlapping in
+one depth band, characters inside solids), `facing` (shipped facings, edge pieces along their run, doors onto walkable
+cells), `traversable` (the spawn reaches every character, door and gate; paths connect two places),
+`natural-placement` (density, regular grids unless tagged `formal`, pieces over the void, void inside the frame) and,
+with `--mock`, `framing`. Tiles may carry `role`, `tags` (`ruin`, `formal`, `gate`, `exit`) and `elevation`. A failing
+high finding exits 1 unless `--allow` lists its id or check as a known limitation. `--out <base>` writes `<base>.json`
+and `<base>.md`; `--overlay` writes a numbered diagnostic map.
+
+```text
+gm verify scene <game> <scene> [--under <map.json>@dx,dy] [--view WxH] [--zoom <n>] [--center x,y]
+  [--mock <png> [--mock-character <px> --character-height <px>]] [--min-density <n>] [--allow <id>]
+  [--out <base>] [--overlay <png>] [--json]
+```
 
 ## Refresh the skill pack
 
@@ -251,7 +382,8 @@ gm command request [--job <id>] --question "<question>" --option <id>=<label> --
 gm command wait <command-id|decision-id> [--timeout <seconds>]
 ```
 
-`gm chat post` copies media into `.gm/outbox/media/` and prints the chat message id. `gm command request` prints
+`gm chat post` copies media into `.gm/outbox/media/` and prints the chat message id. `gm command request` requires
+image, audio, video, or playable media for each option, then prints
 the Command id and the `decision.requested` `emit_event` call the agent must make. `gm command wait` prints
 the selected option id, exits 3 on timeout, and exits 4 when the Command becomes moot.
 `gm command request` and `gm decide` raise every creator Command with `blocking: true`, with or without
@@ -306,10 +438,30 @@ Command, or is missing from the history, or when a spec or owned file changed be
 prints one JSON report (`flagged` with each ticket's reasons, `clean`, and `unchecked` for tickets that name no
 premise) and exits 1 when any ticket is flagged. It needs no model; run it from the game's folder.
 
+## List approved work to build on
+
+```text
+gm context [ticket] [--inject <skills dir>] [--json] [--limit <n>]
+```
+
+`gm context` runs in an instance repository and lists the earlier work in the ticket's game (`game:<slug>` label) that
+the ticket should build on: sibling tickets with a creator approval (the latest review-page verdict or answered
+decision on the ticket, from an owner, member or collaborator, likes or approves something), their merged PRs and the files they touched, their review folders under
+`games/<slug>/review/` and `assets-local/review/<slug>/` with any generator scripts, answered entries in `docs/<slug>/decisions.json`
+with their picked media and `reuse` record, defaulted entries with the recommendation that stands, and approved screens in
+`review/decisions.json`. It ranks siblings by shared `role:*` and `feature:*` labels, rare words shared in titles and
+bodies, and folders touched; tickets with only rejections and no merged work are left out. The ticket defaults to the
+workspace's own (`AIUR_HOOK_TICKET_IDENTIFIER` or `.gm/context/ticket`); it reads GitHub through `gh`.
+`--inject <dir>` writes the list as a **Build on this approved work** block at the end of `<dir>/gm-core/SKILL.md`,
+replacing an earlier block; until the run finishes the block says it did not, so a failed or timed-out refresh never
+leaves an old list standing. A sibling whose timeline cannot be read is skipped with a warning. A game daemon's `before_run` hook runs `gm context <ticket> --limit 5 --inject .claude/skills`
+(bounded to five minutes), so aiur's skill preload inlines the block in the worker's prompt; a failure never stops the
+turn. `--limit` caps the tickets and the decisions listed (default 10).
+
 ## Check ticket roles
 
 ```text
-gm plan check --tickets <issues.json> [--game <slug>]
+gm plan check --tickets <issues.json> [--game <slug>] [--first-playable] [--max-tickets <count>]
 ```
 
 `gm plan check` reads `--tickets` (from `gh issue list --json number,title,labels`) and fails each ticket that lacks
@@ -318,6 +470,10 @@ carries a role the table does not list. The roles come from the platform skill p
 the same table the builder uses. The new-game parent (`request:new-game`) is skipped, and with `--game` so is a ticket
 carrying exactly one other game's label. It prints one line per failing ticket (or `plan ok`), `--json` prints the
 report, and it exits 1 on any failure or when no ticket was left to check.
+With `--game`, the check also validates ticket decision references against the game's inventory. Use
+`--first-playable` for a bounded starter plan to leave later inventory decisions unassigned.
+`--max-tickets` also checks the game child count, excluding its parent and planner; supply all issues, including closed
+ones, when using this limit.
 
 ## Agree a scope session
 
@@ -338,7 +494,8 @@ Runs `pnpm build` in the game repository, then checks that `dist/` holds `manife
 that both match the `@ogm/contracts` schemas the publisher and API read. It also requires `index.html` and `credits.json` and rejects origin-root asset paths in `index.html`, as publish does. The templates' Vite config writes both files
 (`@gm/sdk/vite`): the manifest from `src/manifest.ts`, and the design folded from every design-doc `design/*.json`
 (a key defined in two files fails the build). The creator feedback ledger `design/feedback.json` is skipped, so a game
-that carries one still builds. Exits 1 naming each missing or invalid file.
+that carries one still builds. Exits 1 naming each missing or invalid file. Warns, without failing, for each host-drawn
+touch button with no icon in the manifest's `inputs.icons` (stderr `warning ...` lines; `warnings` in `--json`).
 
 ## Pause, resume and inspect build tickets
 
@@ -404,10 +561,16 @@ exactly as it does beside the copied files in a dev server; the lock keeps the c
 card names but the lock does not list keep their own spelling, and a basename two files share is left unresolved
 rather than guessed.
 
-Generated work is cached under `.gm/cache/assets/`. Use `--no-cache` to rebuild without reading or updating that
-cache, `--strict` to stop at the first invalid asset, or `--json` for manifest and budget data on stdout. The selected
+Generated work is cached in one directory every checkout on the host shares, so a fresh workspace (og-merge, og-publish,
+a worker build) reuses any asset another checkout already built and rebuilds only the ones whose source changed:
+`GM_ASSET_CACHE_DIR`, else `$XDG_CACHE_HOME/ogm/assets`, else `~/.cache/ogm/assets`. Entries are keyed by the source
+files' hashes, the tiers, the tool versions and the builder's own code. After each build the cache is trimmed, least
+recently used first, to `GM_ASSET_CACHE_MAX_MB` (default 8192). When that directory can't be created or written the
+build uses the repo's `.gm/cache/assets/` instead. Use `--no-cache` to rebuild without reading or updating the cache,
+`--strict` to stop at the first invalid asset, or `--json` for manifest and budget data on stdout. The selected
 `--budget` tier determines the exit status when a limit is exceeded. `--ktx2` requires `toktx`; KTX2 encoding is
-reserved for a later release, so V1 builds should omit that flag. Audio builds also require `ffmpeg`.
+reserved for a later release, so V1 builds should omit that flag. Audio builds also require `ffmpeg`; a conversion that
+fails or writes an empty file is retried once, with its stderr in the build log, and an empty output is never cached.
 
 ## Find a map or a tileset
 
@@ -420,14 +583,14 @@ gm maps info <map-card-id> [--json]
 ```
 
 `gm maps index` writes `assets-local/index/maps.index.json`: one row per inspiration map and tileset card an agent may
-build from, with the layout as columns (biome, features, scale, grid, rooms, loops, secrets, levels, size, flow). A map
-needs `derive-layout` in its resolved rights and a tileset needs `in-game`; anything else is counted in a `hidden` line
+use, with the layout as columns (biome, features, scale, grid, rooms, loops, secrets, levels, size, flow). A map
+needs `vision-input` or `derive-layout` in its resolved rights and a tileset needs `in-game`; anything else is counted in a `hidden` line
 and never reaches the file. `gm packs index` refreshes the same index, so one command keeps both current.
 
-`gm maps search` reads only that file — no card index parse, no spec scan per query — and prints one line per hit:
+`gm maps search` reads the index and prints one line per hit:
 
 ```text
-t1:<collection>/<map>@<version>  crypt  crypt  battlemap  square@32  4/1/1  small  loop  road,stairs,tomb,water
+t1:<collection>/<map>@<version>  crypt  crypt  battlemap  square@32  4/1/1  small  loop  road,stairs,tomb,water  private/previews/<thumb>  inspiration/<collection>  maps/<file>
 ```
 
 The columns are the id, the map type (or the tileset set), the biome, the scale, the grid and its cell size, rooms /
@@ -435,10 +598,19 @@ loops / secrets, the size class, the flow and the drawn features. A filter never
 so `--rooms 3-5` excludes a map with no layout spec rather than assuming it has three rooms. The command prints a facet
 line (`2 of 2 (map 1, tileset 1) — biome: crypt 1, dungeon 1`) so a caller narrows instead of paging.
 
-**A map row never carries a path.** Maps are chosen from the columns and facts here; there is no preview or tile key in
-the output and no preview command for an inspiration map, so an agent cannot end up looking at a four-thousand-file
-library. Once an agent chooses a searchable map, `gm maps info` returns its validated abstract layout graph without a
-file or preview path. Contact sheets stay a human tool: `gm assets sheet`.
+Vision-authorized maps include a thumbnail and source location for local inspection. With `--maps` and text, search
+also ranks matching local CLIP embeddings when the map-tagger Python environment and cached model are available; it
+warns when falling back to text alone. `gm maps info` returns a validated abstract graph only when `derive-layout` is
+authorized and a graph has been extracted. A vision-only result can be inspected but has no graph to derive from.
+
+## Find packs and scenes
+
+```text
+gm packs search [--camera <camera>] [--setting <setting>] [--style <family-or-set>] [--json]
+gm packs scenes [--setting <setting>] [--json]
+```
+
+Pack search matches all supplied filters against non-quarantined collection cards with effective `in-game` rights. Cameras are `isometric`, `top-down`, `third-person`, `first-person` and `side`; settings use the controlled pack settings in the asset-card schema. Scene search lists matching pre-assembled sources and their preview paths; `null` means no scene preview has been made. Unknown metadata does not match a filter. Intake preserves Unity scenes, prefabs and metadata sidecars and proposes settings from their names; these tags should be reviewed against the content. Supply `--style <family>` and `--cameras <comma-separated cameras>` to `gm packs import` when the pack's style or views are known and are not in the registry. Mixed-license imports discard scene and prefab sources until those sources can carry individual rights.
 
 ## Tag local asset packs
 

@@ -155,8 +155,9 @@ test('persists confirmed admin changes, retries failures, and refetches their vi
   await activate(page.getByRole('button', { name: 'Confirm' }));
   expect((await delistResponse).status()).toBe(204);
   await expect.poll(() => requests.delists).toBe(1);
-  await expect(page.getByRole('row').filter({ hasText: game.title })).toContainText('delisted');
+  // The dialog closes only after the refetch, so wait for it before reading the row.
   await expect(page.getByRole('alertdialog')).not.toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('row').filter({ hasText: game.title })).toContainText('delisted');
 
   const buildsBeforeFlag = requests.buildGets;
   requests.holdFlags = true;
@@ -222,6 +223,7 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
         user: { id: 'u1', email: owner.email },
         family: { id: ids.family, name: 'Door Family', role: 'owner', capability: 'creator' },
         platformRole,
+        capability: 'creator',
       });
     }
     if (path === '/api/v1/admin/members' && request.method() === 'GET') {

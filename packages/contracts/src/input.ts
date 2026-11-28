@@ -47,6 +47,39 @@ export const rigInputMappingSchema = z.looseObject({
 });
 export type RigInputMapping = z.infer<typeof rigInputMappingSchema>;
 
+/**
+ * Which host touch controls a screen needs: `gameplay` (all, the default), `menu` (the first stick, A and B, what
+ * `@gm/sdk/menu` reads) or `none` (title art, cutscenes, dialogue the game drives itself).
+ */
+export const controlsLayoutSchema = z.enum(['none', 'menu', 'gameplay']);
+export type ControlsLayout = z.infer<typeof controlsLayoutSchema>;
+
+/** The shared icons the host touch overlay draws on its buttons; a manifest maps button actions to them. */
+export const touchIconSchema = z.enum([
+  'attack',
+  'heavy-attack',
+  'block',
+  'roll',
+  'use',
+  'cast',
+  'potion',
+  'map',
+  'inventory',
+  'jump',
+  'confirm',
+  'back',
+  'rotate-cw',
+  'rotate-ccw',
+  'down',
+  'hard-drop',
+  'left',
+  'right',
+  'swap',
+  'pause',
+  'action',
+]);
+export type TouchIcon = z.infer<typeof touchIconSchema>;
+
 /** One instance per local player; implemented by OGM-025. */
 export interface CameraRig {
   id: ViewId;

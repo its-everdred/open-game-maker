@@ -1,10 +1,14 @@
 import { z } from 'zod';
+import { SLOT_IDS, VIEWPORT_IDS } from './image-slots.js';
+import { scenarioNameSchema } from './game.js';
+import { MediaMeta } from './media-meta.js';
 
 const Key = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/u);
 const Ticket = z.string().regex(/^[1-9]\d{0,15}$/u);
 const ReviewTicket = z.union([Ticket, z.literal('publish')]);
 
 export const FidelityPhase = z.enum(['mock', 'prototype', 'build', 'polish']);
+export type FidelityPhase = z.infer<typeof FidelityPhase>;
 export const ReviewEffort = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 export const fidelityEffort = { mock: 'low', prototype: 'medium', build: 'xhigh', polish: 'high' } as const;
 export function phaseEffort(phase: { id: string; effort?: z.infer<typeof ReviewEffort> }, index: number) {
@@ -50,11 +54,33 @@ export type ReviewTrack = z.infer<typeof ReviewTrack>;
 
 export const ReviewMedia = z.discriminatedUnion('kind', [
   z
-    .object({ kind: z.literal('still'), ref: z.string().min(1).max(512), role: z.literal('target').optional() })
+    .object({
+      kind: z.literal('still'),
+      ref: z.string().min(1).max(512),
+      role: z.literal('target').optional(),
+      viewport: z.enum(VIEWPORT_IDS).optional(),
+      slot: z.enum(SLOT_IDS).optional(),
+      meta: MediaMeta.optional(),
+    })
     .strict(),
-  z.object({ kind: z.literal('clip'), ref: z.string().min(1).max(512), hasAudio: z.boolean() }).strict(),
-  z.object({ kind: z.literal('build'), ref: z.string().min(1).max(512) }).strict(),
-  z.object({ kind: z.literal('audio'), ref: z.string().min(1).max(512) }).strict(),
+  z
+    .object({
+      kind: z.literal('clip'),
+      ref: z.string().min(1).max(512),
+      hasAudio: z.boolean(),
+      meta: MediaMeta.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('build'),
+      ref: z.string().min(1).max(512),
+      /** The scenario the review plays (`GameModule.scenarios`): the card embeds the build started there (#1281). */
+      scenario: scenarioNameSchema.optional(),
+      meta: MediaMeta.optional(),
+    })
+    .strict(),
+  z.object({ kind: z.literal('audio'), ref: z.string().min(1).max(512), meta: MediaMeta.optional() }).strict(),
 ]);
 
 export const ReviewSubmission = z

@@ -9,12 +9,13 @@ import { openConversation } from '../build-chat/conversation';
 import { TicketConversation } from './TicketConversation';
 import { TicketDetail } from './TicketDetail';
 import type { PastTicket } from './usePastTickets';
+import type { ConversationTarget } from './TicketConversation';
 import type { WorkerReview } from './useWorkerReviews';
 import type { FinishedWorker } from './useWorkerFinishes';
-import { readUpdates, useNotify } from '../../lib/notify/slice';
+import { readUpdates, useNotify, type Update } from '../../lib/notify/slice';
 import './build-tracker.css';
 
-const EMPTY_UPDATES: readonly { id: number; text: string }[] = [];
+const EMPTY_UPDATES: readonly Update[] = [];
 
 export type WorkerBuild = {
   ticket: string;
@@ -25,6 +26,8 @@ export type WorkerBuild = {
   elapsedSeconds?: number;
   state?: string;
   phase?: string;
+  /** One plain line on where the ticket stands (aiur's live activity or summary). */
+  last?: string;
 };
 
 export function combinedPercent(workers: readonly WorkerBuild[]): number | null {
@@ -37,6 +40,7 @@ type PanelProps = {
   workers: WorkerBuild[];
   reviews?: readonly WorkerReview[];
   commands?: readonly ReviewCommand[];
+  readOnlyReviewGames?: readonly string[];
   coreTargets?: readonly ReviewTarget[];
   past?: readonly PastTicket[];
   historyError?: boolean;
@@ -53,6 +57,7 @@ export function BuildTracker({
   finished = [],
   reviews = [],
   commands = [],
+  readOnlyReviewGames,
   coreTargets = [],
   past = [],
   historyError,
@@ -137,6 +142,7 @@ export function BuildTracker({
           workers={workers}
           reviews={reviews}
           commands={commands}
+          readOnlyReviewGames={readOnlyReviewGames}
           coreTargets={coreTargets}
           past={past}
           historyError={historyError}
@@ -159,6 +165,7 @@ export function BuildPanel({
   workers,
   reviews = [],
   commands = [],
+  readOnlyReviewGames,
   coreTargets = [],
   past = [],
   historyError,
@@ -170,20 +177,21 @@ export function BuildPanel({
   jobs = [],
   finished = [],
   id,
+  gameId,
   onClose,
-}: PanelProps & { id: string; onClose?(): void }) {
-  const updates = useNotify((state) => (state.updateOwner === creatorId ? state.updates : EMPTY_UPDATES));
+}: PanelProps & { id: string; gameId?: string; onClose?(): void }) {
+  const allUpdates = useNotify((state) => (state.updateOwner === creatorId ? state.updates : EMPTY_UPDATES));
+  const updates = gameId === undefined ? allUpdates : allUpdates.filter((update) => update.gameId === gameId);
   const [modal, setModal] = useState<'review' | 'completed' | undefined>();
   const [filtered, setFiltered] = useState(false);
   const [selectedReview, setSelectedReview] = useState<WorkerReview>();
   const [selectedCommand, setSelectedCommand] = useState<ReviewCommand>();
   const [selectedTarget, setSelectedTarget] = useState<ReviewTarget>();
   const [expandedWorker, setExpandedWorker] = useState<string>();
-  const [conversation, setConversation] = useState<PastTicket>();
+  const [conversation, setConversation] = useState<ConversationTarget>();
   const [detail, setDetail] = useState<DetailTarget>();
   const missingTargets = missingReviewTargets(workers, reviews, commands);
   const reviewCount = reviews.length + commands.length + missingTargets.length + coreTargets.length;
-  const talk = detail && conversationOf(detail, jobs);
   return (
     <section className="worker-tracker-panel" id={id} aria-label="Builds">
       <div className="worker-tracker-heading">
@@ -208,7 +216,6 @@ export function BuildPanel({
           ))}
         </ul>
       )}
-      {workerError && <p role="alert">Could not load all build updates.</p>}
       {reviewError && <p role="alert">Could not load all reviews.</p>}
       {reviewCount > 0 && (
         <button
@@ -353,6 +360,7 @@ export function BuildPanel({
           workers={workers}
           reviews={reviews}
           commands={commands}
+          readOnlyReviewGames={readOnlyReviewGames}
           initialReview={selectedReview}
           initialCommand={selectedCommand}
           initialTarget={selectedTarget}
@@ -410,15 +418,12 @@ export function BuildPanel({
           title={detail.title}
           creatorId={creatorId}
           onClose={() => setDetail(undefined)}
-          onConversation={
-            talk === undefined
-              ? undefined
-              : () => {
-                  setDetail(undefined);
-                  if (typeof talk === 'string') openConversation(talk);
-                  else setConversation(talk);
-                }
-          }
+          onConversation={() => {
+            const talk = conversationOf(detail, jobs);
+            setDetail(undefined);
+            if (typeof talk === 'string') openConversation(talk);
+            else setConversation(talk);
+          }}
         />
       )}
       {conversation && (
@@ -444,14 +449,14 @@ function WorkerRow({ worker, expanded, onToggle }: { worker: WorkerBuild; expand
   );
 }
 
-// A ticket's conversation from its detail: its job's build chat when a job filed it, else a closed ticket's
-// creator-visible discussion. A running ticket no job owns has none.
-function conversationOf(target: DetailTarget, jobs: readonly Job[]): string | PastTicket | undefined {
+// A ticket's conversation from its detail: its job's build chat when a job filed it, else the ticket's own
+// creator-visible discussion, running or closed.
+function conversationOf(target: DetailTarget, jobs: readonly Job[]): string | ConversationTarget {
   const past = 'outcome' in target ? target : undefined;
   const job =
     (past?.jobId ? jobs.find((item) => item.id === past.jobId) : undefined) ??
     jobs.find((item) => item.gameId === target.gameId && String(item.aiurIssueNumber) === target.ticket);
-  return job?.id ?? past;
+  return job?.id ?? target;
 }
 
 export function missingReviewTargets(

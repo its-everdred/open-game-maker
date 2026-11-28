@@ -3,7 +3,8 @@ import { homedir } from 'node:os';
 import { skillPack } from '@ogm/game-repo-template';
 
 import { agentDesignRoutes } from './agent-design.js';
-import { bundleRoutes, hookIdentityFiles, hookSecretFiles, type SkillTarball } from './bundle.js';
+import { agentSceneRoutes } from './agent-scenes.js';
+import { bundleRoutes, hookIdentityFiles, hookSecretFiles, managedTicketAccess, type SkillTarball } from './bundle.js';
 import { tarGz } from './tarball.js';
 
 // Game-repo hooks call these on the API's loopback port with their daemon's hook secret.
@@ -13,6 +14,7 @@ let tarball: SkillTarball | undefined;
 
 export default bundleRoutes({
   daemonForSecret: hookSecretFiles(homedir()),
+  ticketAccess: managedTicketAccess(homedir()),
   skills: () => {
     if (!tarball) {
       const pack = skillPack();
@@ -20,4 +22,6 @@ export default bundleRoutes({
     }
     return tarball;
   },
-}).route('/', agentDesignRoutes({ identityForSecret: hookIdentityFiles(homedir()) }));
+})
+  .route('/', agentDesignRoutes({ identityForSecret: hookIdentityFiles(homedir()) }))
+  .route('/', agentSceneRoutes({ identityForSecret: hookIdentityFiles(homedir()) }));

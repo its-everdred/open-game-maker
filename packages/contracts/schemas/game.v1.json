@@ -113,6 +113,40 @@
         "touch": {
           "type": "string",
           "const": "self"
+        },
+        "icons": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "attack",
+              "heavy-attack",
+              "block",
+              "roll",
+              "use",
+              "cast",
+              "potion",
+              "map",
+              "inventory",
+              "jump",
+              "confirm",
+              "back",
+              "rotate-cw",
+              "rotate-ccw",
+              "down",
+              "hard-drop",
+              "left",
+              "right",
+              "swap",
+              "pause",
+              "action"
+            ]
+          }
         }
       },
       "required": [
@@ -513,26 +547,13 @@
         "additionalProperties": {}
       }
     },
-    "playMenuButton": {
-      "type": "object",
-      "properties": {
-        "colour": {
-          "type": "string",
-          "pattern": "^#[0-9a-fA-F]{6}$"
-        },
-        "icon": {
-          "type": "string",
-          "enum": [
-            "pause",
-            "menu"
-          ]
-        }
-      },
-      "required": [
-        "colour",
-        "icon"
-      ],
-      "additionalProperties": {}
+    "scenarios": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}(?:\\/[a-z0-9][a-z0-9_-]{0,63})?$"
+      }
     },
     "saves": {
       "type": "boolean"

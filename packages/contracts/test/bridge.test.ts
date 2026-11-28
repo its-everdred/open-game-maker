@@ -138,6 +138,21 @@ describe('bridge contract', () => {
     expect(bridgeJson(doc)).toBe(false);
   });
 
+  /* A published bundle's inlined manifest names its media by shared address (#1250); a rejected ready never boots. */
+  it('accepts a ready whose logo and loading images point at shared blobs', () => {
+    const ready = loadJson<{ payload: { manifest: Record<string, unknown> } }>('fixtures/bridge-ready.v1.json');
+    const shared = (n: number) => `/a/${String(n).repeat(64)}.png`;
+    ready.payload.manifest.logo = shared(1);
+    ready.payload.manifest.loading = { portrait: shared(2), landscape: shared(3) };
+    expect(gameToHostSchema.safeParse(ready).success).toBe(true);
+    expect(bridgeJson(ready)).toBe(true);
+    for (const logo of ['/a/not-a-hash.png', `/a/${'1'.repeat(64)}.js`, '/g/x/media/logo.png']) {
+      ready.payload.manifest.logo = logo;
+      expect(issuePaths(gameToHostSchema, ready)).toEqual(['payload.manifest.logo']);
+      expect(bridgeJson(ready)).toBe(false);
+    }
+  });
+
   it('keeps direction: a game cannot send design.apply and a host cannot send ready', () => {
     expect(gameToHostSchema.safeParse(loadJson('fixtures/bridge-design-apply.v1.json')).success).toBe(false);
     expect(hostToGameSchema.safeParse(loadJson('fixtures/bridge-ready.v1.json')).success).toBe(false);
@@ -191,6 +206,23 @@ describe('bridge contract', () => {
     expect(issuePaths(hostToGameSchema, { ...bad, payload: { mode: 'follow', target: '' } })).toEqual([
       'payload.target',
     ]);
+  });
+
+  // The editor's HD-2D tool only works one way round: it sends a document, the game reports the one it renders.
+  it('carries hd2d.apply host → game and hd2d.scene game → host', () => {
+    const doc = { version: 1, lighting: { ambient: { color: '#ffffff', intensity: 1 } } };
+    const apply = { v: 1, id: 'h1', t: 'hd2d.apply', payload: { doc, weather: 'rain' } };
+    expect(hostToGameSchema.parse(JSON.parse(JSON.stringify(apply)))).toEqual(apply);
+    expect(bridgeJson(apply)).toBe(true);
+    expect(gameToHostSchema.safeParse(apply).success).toBe(false);
+    expect(issuePaths(hostToGameSchema, { ...apply, payload: { doc, weather: '' } })).toEqual(['payload.weather']);
+
+    for (const payload of [{ doc, biome: 'forest', weather: 'clear' }, { doc: null }]) {
+      const scene = { v: 1, id: 'h2', t: 'hd2d.scene', payload };
+      expect(gameToHostSchema.parse(JSON.parse(JSON.stringify(scene)))).toEqual(scene);
+      expect(bridgeJson(scene)).toBe(true);
+      expect(hostToGameSchema.safeParse(scene).success).toBe(false);
+    }
   });
 
   it('builds envelopes with a literal type', () => {

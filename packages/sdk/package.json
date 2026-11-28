@@ -36,13 +36,25 @@
       "types": "./dist/camera/index.d.ts",
       "import": "./dist/camera/index.js"
     },
+    "./hd2d": {
+      "types": "./dist/hd2d/index.d.ts",
+      "import": "./dist/hd2d/index.js"
+    },
     "./fx": {
       "types": "./dist/fx/index.d.ts",
       "import": "./dist/fx/index.js"
     },
+    "./hd2d/schemas": {
+      "types": "./dist/hd2d/schemas.d.ts",
+      "import": "./dist/hd2d/schemas.js"
+    },
     "./input": {
       "types": "./dist/input/index.d.ts",
       "import": "./dist/input/index.js"
+    },
+    "./menu": {
+      "types": "./dist/menu/index.d.ts",
+      "import": "./dist/menu/index.js"
     },
     "./nav": {
       "types": "./dist/nav/index.d.ts",
@@ -79,7 +91,12 @@
     "./scenery": {
       "types": "./dist/scenery/index.d.ts",
       "import": "./dist/scenery/index.js"
-    }
+    },
+    "./vfx": {
+      "types": "./dist/vfx/index.d.ts",
+      "import": "./dist/vfx/index.js"
+    },
+    "./vfx/effekseer.wasm": "./dist/vfx/effekseer.wasm"
   },
   "scripts": {
     "prebuild": "node scripts/list-pixelfx.mjs --check",
@@ -88,7 +105,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "pretest": "node scripts/list-pixelfx.mjs --check && tsc -b",
     "test": "vitest run",
-    "test:browser": "tsx src/audio/fixture/build.ts && tsx src/camera/fixture/build.ts && playwright test --config playwright.config.ts",
+    "test:browser": "tsx src/audio/fixture/build.ts && tsx src/camera/fixture/build.ts && tsx src/hd2d/fixture/build.ts && tsx src/vfx/fixture/build.ts && playwright test --config playwright.config.ts",
     "lint": "eslint src"
   },
   "dependencies": {

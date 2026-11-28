@@ -481,7 +481,7 @@
 }
 
 .game-screen .update-indicator,
-.game-screen .platform-pause-dialog,
+.game-screen .platform-pause-dialog:not(.game-menu),
 .game-screen .room-phase-card,
 .game-screen .reapply-card {
   border-color: var(--ink);
@@ -780,36 +780,18 @@
   align-items: center;
 }
 
-.game-stage-area > [role='group'] {
+/* Keeps the strip under the play and menu buttons clear of the frame. */
+.game-stage-area[data-edit-frame]::before {
+  content: '';
   flex: none;
-  display: flex;
-  gap: 4px;
+  height: var(--edit-bar);
 }
 
-.game-stage-area > [role='group'] button {
-  min-width: 44px;
-  min-height: 44px;
-  border: 1px solid var(--ink);
-  border-radius: 8px;
-  background: var(--editor-card);
-  color: var(--ink);
-  font-size: 24px;
-}
-
-.game-stage-area > [role='group'] button[aria-pressed='true'] {
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-}
-
-.game-stage-area[data-frame-orientation] .game-stage {
-  flex: none;
-  width: min(100cqw, (100cqh - 44px) * 16 / 9);
-  aspect-ratio: 16 / 9;
-}
-
-.game-stage-area[data-frame-orientation='vertical'] .game-stage {
-  width: min(100cqw, (100cqh - 44px) * 9 / 16);
-  aspect-ratio: 9 / 16;
+/* The preview fills the rest of the page, so the game lays out for the space it really has. */
+.game-stage-area[data-edit-frame] .game-stage {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
 }
 
 .game-screen.is-playing .game-stage-area .game-stage {

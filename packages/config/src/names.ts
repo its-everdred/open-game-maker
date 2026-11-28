@@ -29,6 +29,18 @@ export type EnvName = {
 export const OGM_ENV_NAMES: readonly EnvName[] = [
   { name: 'OGM_API_PORT', unit: 'api', kind: 'port', doc: 'loopback port of the API' },
   {
+    name: 'OGM_TESTER_NEW_GAMES_PER_DAY',
+    unit: 'api',
+    kind: 'int',
+    doc: 'maximum new games per tester per local day (default 1)',
+  },
+  {
+    name: 'OGM_NEW_GAME_PLAN_TICKET_LIMIT',
+    unit: 'api',
+    kind: 'int',
+    doc: 'maximum child tickets in an automated New Game plan (default 1)',
+  },
+  {
     name: 'OGM_ANALYTICS_RETENTION_DAYS',
     unit: 'api',
     kind: 'int',
@@ -82,7 +94,13 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     name: 'OGM_PUBLIC_APP_ORIGIN',
     unit: 'web',
     kind: 'url',
-    doc: 'public app origin deploy.sh uses for the retired Netlify-host redirect',
+    doc: 'the one app origin; every OGM_APP_ORIGIN must list it',
+  },
+  {
+    name: 'OGM_APP_ALIAS_ORIGINS',
+    unit: 'web',
+    kind: 'string',
+    doc: 'other app domains (space-separated); deploy.sh 301s each to OGM_PUBLIC_APP_ORIGIN',
   },
   {
     name: 'OGM_INSTANCE_ALL_ASSETS',
@@ -124,6 +142,24 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     unit: 'api',
     kind: 'path',
     doc: '~/.config/ogm/env/ogm-api.vapid.json (generated Web Push keys)',
+  },
+  {
+    name: 'OGM_FAL_LEDGER',
+    unit: 'api',
+    kind: 'path',
+    doc: '~/.local/share/ogm/fal-ledger.json (host-wide fal ledger, also read by fal3d.py)',
+  },
+  {
+    name: 'OGM_NETLIFY_DEPLOY_LOG',
+    unit: 'api',
+    kind: 'path',
+    doc: '~/.local/share/ogm/netlify-deploys.log (one line per production deploy; Energy counts Netlify credits)',
+  },
+  {
+    name: 'OGM_VOICE_ENV_FILE',
+    unit: 'api',
+    kind: 'path',
+    doc: '~/.config/ogm/env/voice-host.env (Energy reads its ElevenLabs quota)',
   },
   { name: 'OGM_VAPID_SUBJECT', unit: 'api', kind: 'string', doc: 'contact email for Web Push (without mailto:)' },
   { name: 'OGM_SESSION_SECRET', unit: 'api', kind: 'secret', doc: 'Better Auth secret' },
@@ -191,6 +227,9 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
   },
   { name: 'AIUR_API_URL', unit: 'api', kind: 'url', doc: 'http://127.0.0.1:4001 (platform) or the daemon in question' },
   { name: 'AIUR_API_TOKEN', unit: 'api', kind: 'secret', doc: 'one write token per daemon; never in the sandbox' },
+  { name: 'OGM_CORE_PC_AIUR_URL', unit: 'api', kind: 'url', doc: 'loopback URL for the optional PC core daemon' },
+  { name: 'OGM_CORE_PC_AIUR_TOKEN', unit: 'api', kind: 'secret', doc: 'write token for the optional PC core daemon' },
+  { name: 'OGM_CORE_PC_REPO', unit: 'api', kind: 'string', doc: 'owner/repository for PC core review tickets' },
   { name: 'AIUR_ERLANG_COOKIE', unit: 'aiur', kind: 'secret', doc: 'aiur run --container cookie (>= 16 chars)' },
   { name: 'GITHUB_TOKEN', unit: 'aiur', kind: 'secret', doc: 'machine-user bot PAT for game repos (aiur name)' },
   { name: 'GITHUB_APP_ID', unit: 'commit', kind: 'string', doc: 'OGM GitHub App id' },
@@ -259,10 +298,22 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
   { name: 'OGM_INTERNAL_URL', unit: 'gm', kind: 'url', doc: 'loopback API URL a game daemon puts blobs to' },
   { name: 'OGM_HOOK_SECRET_FILE', unit: 'gm', kind: 'path', doc: "file holding the game daemon's hook secret" },
   {
+    name: 'OGM_PUBLISH_BUILD_TIMEOUT_MS',
+    unit: 'gm',
+    kind: 'int',
+    doc: 'maximum gm publish build duration in milliseconds (default 1800000)',
+  },
+  {
     name: 'OGM_API_INTERNAL_URL',
     unit: 'shared',
     kind: 'url',
-    doc: 'loopback URL of the internal API (commit, voice-host, repair)',
+    doc: 'loopback URL of the internal API (commit, games-host, voice-host, repair)',
+  },
+  {
+    name: 'OGM_ARTIFACT_RELEASE_GATE',
+    unit: 'shared',
+    kind: 'bool',
+    doc: 'api + games-host serve game artifacts only for released builds (default false until #1505)',
   },
   {
     name: 'OGM_BUILDER_WORKSPACES_ROOT',

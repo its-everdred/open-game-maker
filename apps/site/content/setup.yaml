@@ -81,8 +81,8 @@ steps:
         check: ffmpeg -version && 7z
         cites: [scripts/py/drive-sync/README.md]
       - kind: hand
-        text: Install Chromium for Playwright, including its sudo-managed system dependencies once.
-        command: pnpm --dir apps/web exec playwright install --with-deps chromium
+        text: Install Chromium and WebKit for Playwright, including their sudo-managed system dependencies once.
+        command: pnpm --dir apps/web exec playwright install --with-deps chromium webkit
         writes: [~/.cache/ms-playwright]
         check: pnpm --dir apps/web run e2e -- --list
         cites: [apps/web/package.json, .github/workflows/ci.yml]
@@ -103,6 +103,7 @@ steps:
           # Fill OGM_API_PORT=4300, OGM_COMMIT_PORT=4301,
           # OGM_ROOMS_PORT=4302, OGM_GAMES_PORT=<unused-loopback-port>,
           # OGM_VOICE_PORT=40400, and OGM_VOICE_INTERNAL_PORT=40401.
+          # Set OGM_API_INTERNAL_URL=http://127.0.0.1:4300 in games.env.
           # Optional: OGM_ROOMS_SEAT_RECONNECT_SEC=60 in rooms.env (default 30).
           # Fill OGM_DATA_DIR=~/.local/share/ogm/data,
           # OGM_BLOB_ROOT=~/.local/share/ogm/blobs,
@@ -363,10 +364,12 @@ steps:
           # Write the Netlify site id to apps/web/.netlify-site-id.
           pnpm --filter @ogm/config exec ogm-env-init web
           # Set OGM_PUBLIC_APP_ORIGIN=<app-origin> in web.env; each instance uses its own subdomain or domain.
+          # List any other domain the site answers on in OGM_APP_ALIAS_ORIGINS in web.env; deploy.sh 301s each to the app origin.
           # OGM_INSTANCE_ALL_ASSETS=1 is the generated instance default; licensed files stay gitignored and are staged only for this deploy.
           # Set VITE_GAMES_ORIGIN=https://<tailnet-host>:10000 in web.env; deploy.sh bakes it in and refuses without it.
           # Set VITE_API_ORIGIN=https://<tailnet-host>:8443 in web.env; deploy.sh writes _redirects from it.
           # Optional: export OGM_DEPLOY_LOAD_SECONDS=<seconds> to override the 240-second title readiness window.
+          # --dry-run fails on that load check; a real deploy runs it after the upload and reports a failure to $OGM_QA_ATTENTION.
           # Set OGM_APP_ORIGIN=<app-origin> in games.env so the games host allows the app as a frame ancestor.
           apps/web/tools/town.sh
           apps/web/tools/deploy.sh --dry-run
@@ -415,12 +418,12 @@ steps:
         check: curl --fail --silent http://127.0.0.1:40401/healthz
         cites: [services/voice-host/README.md, .env.example]
       - kind: run
-        text: Set the default daily allowance and reset zone, then adjust per-family budgets in the admin page after sign-in.
+        text: Set the reset zone and, if needed, a daily cost cap. Adjust interim weekly job limits per user in the admin page after sign-in.
         command: |-
-          # Set OGM_DEFAULT_DAILY_ALLOWANCE_MICROUSD and OGM_RESET_ZONE_DEFAULT in api.env.
+          # Set OGM_RESET_ZONE_DEFAULT in api.env. Optionally set OGM_DEFAULT_DAILY_ALLOWANCE_MICROUSD to enforce a daily cap.
           systemctl --user restart ogm-api
         writes: [~/.config/ogm/env/api.env]
-        check: /admin/budgets shows the configured defaults after sign-in
+        check: /admin/users shows interim weekly job limits after sign-in
         cites: [.env.example, docs/ops/runbook.md]
       - kind: hand
         text: Choose a backup target with enough space, configure absolute data and blob roots, and run the backup and restore proof.

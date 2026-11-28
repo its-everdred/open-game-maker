@@ -39,13 +39,15 @@ export async function installGameApi(
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname.slice('/api/v1'.length);
+    if (path === '/me') return json(route, { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' });
+    if (path === '/artifacts/grant' && request.method() === 'POST') return json(route, { grant: 'fixture-grant' });
     if (path === '/notifications/stream') return eventStream(route);
     if (path === '/notifications' && request.method() === 'GET') return json(route, []);
     if (path === '/games/game' && request.method() === 'GET') {
       return json(route, {
         id: 'game',
         familyId: 'family',
-        ownerId: 'user',
+        ownerId: 'u1',
         title,
         visibility: 'private',
         repoVisibility: 'private',
@@ -55,6 +57,9 @@ export async function installGameApi(
     if (path === '/games/game/workers' && request.method() === 'GET') return json(route, { workers: [] });
     if (path === '/games/game/editor/fallback' && request.method() === 'GET')
       return json(route, { mode: 'request', palette: { categories: [], items: [] } });
+    if (path === '/games/game/editor/scenes' && request.method() === 'GET') return json(route, { scenes: [] });
+    if (path === '/games/game/editor/library' && request.method() === 'GET')
+      return json(route, { groups: [], packs: [], items: [] });
     if (path === '/games/game/published') return json(route, { error: 'not_found' }, 404);
     if (path === '/games/game/saves') return json(route, { error: 'not_found' }, 404);
     if (path === '/games/game/branches/main/design' && request.method() === 'GET') {

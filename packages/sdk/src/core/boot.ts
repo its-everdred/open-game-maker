@@ -4,13 +4,17 @@ import type { ActionFrame } from '@ogm/contracts/input';
 import { openGameBridge } from '@ogm/iframe-bridge';
 
 import { EventRing } from './events.js';
+import { installFaultRelay } from './faults.js';
+import { linkedHd2d, watchHd2d } from './hd2d-link.js';
 import { SdkHostApi, type SendEnvelope } from './host-api.js';
 import { RuntimeImpl, type BuildKind, type Runtime } from './runtime.js';
 import { GM_PAUSED_FLAG, GM_PAUSE_EVENT } from '../audio/unlock.js';
+import { deliverMenuFrame, setMenuActionKinds } from '../menu/host-frames.js';
 import { createNetController } from '../net/index.js';
 import { createSaveMachine, type SaveMachine } from '../saves/machine.js';
 import { createSaveThumbnailCache } from '../saves/thumbnail.js';
 import { installQa } from './qa.js';
+import { declaredScenarios, startScenario } from './scenarios.js';
 import { dispatchTest } from '../test/dispatch.js';
 import { SdkHooks } from '../test/hooks.js';
 
@@ -51,7 +55,15 @@ function compiledBuild(): BuildKind {
  * stored slot before it offers Load. Both come from the running instance, so a static `manifest.json` cannot drift
  * from the code that actually writes saves — and a build without a `migrate` hook cannot claim a migration it lacks.
  */
-function readyManifest<D, S>(manifest: GameManifest, instance: GameInstance<D, S>): GameManifest {
+function readyManifest<D, S>(
+  module: GameModule<D, S>,
+  instance: GameInstance<D, S>,
+  inScenario: boolean,
+): GameManifest {
+  const names = declaredScenarios(module);
+  const manifest: GameManifest = names.length ? { ...module.manifest, scenarios: names } : module.manifest;
+  /* A scenario run is a slice, not the player's game: the host neither restores nor keeps its saves. */
+  if (inScenario) return { ...manifest, saves: false, manualSaveSlots: false };
   if (!manifest.saves) return manifest;
   const saveSchema = instance.serialize().saveSchemaVersion;
   const next: GameManifest = { ...manifest, saveSchema };
@@ -62,6 +74,7 @@ function readyManifest<D, S>(manifest: GameManifest, instance: GameInstance<D, S
 
 export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions = {}): Promise<Runtime<D, S>> {
   const configuredHostOrigin = options.hostOrigin ?? module.manifest.hostOrigin;
+  setMenuActionKinds(module.manifest.inputs.actions);
   const hostOrigin = configuredHostOrigin ? canonicalOrigin(configuredHostOrigin) : originFromDocument();
   const marks: [string, number][] = [['start', markNow()]];
   const queued: HostToGame[] = [];
@@ -138,13 +151,18 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     throw new Error('published build cannot enable test mode');
   }
 
+  const stopFaults =
+    typeof window !== 'undefined' && !options.headless
+      ? installFaultRelay(window, (fault) => send('fault', fault))
+      : () => undefined;
   const host = new SdkHostApi(send, (kind, payload) => events.push(++eventCursor, kind, payload));
   const designState: { current?: D } = {};
   try {
     host.setCapabilities(hello.payload.capabilities);
     const initialDesign = module.designSchema.parse({});
     designState.current = structuredClone(initialDesign);
-    const instance = await module.mount(host, initialDesign);
+    const scenario = startScenario(module, typeof location === 'undefined' ? '' : location.search);
+    const instance = await module.mount(host, initialDesign, scenario?.save);
     const runtime = new RuntimeImpl(
       instance,
       host,
@@ -154,6 +172,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       () => bridge.close(),
     );
     runtime.attachSender(send);
+    runtime.addCleanup(stopFaults);
     runtime.addCleanup(installQa(instance));
     runtime.setLocalPlayerIndex(hello.payload.playerIndex);
     runtimeState.current = runtime;
@@ -184,11 +203,16 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     runtime.attachHooks(hooks);
     host.test.register(hooks);
     const thumbnails =
-      module.manifest.saves && module.manifest.manualSaveSlots
+      !scenario && module.manifest.saves && module.manifest.manualSaveSlots
         ? createSaveThumbnailCache({ onFrame: (callback) => runtime.onFrame(callback) })
         : undefined;
     if (thumbnails) runtime.addCleanup(() => thumbnails.dispose());
-    const saveMachine = createSaveMachine({ instance, send, captureThumbnail: () => thumbnails?.current() });
+    const saveMachine = createSaveMachine({
+      instance,
+      // A scenario run never writes the player's save.
+      send: scenario ? () => undefined : send,
+      captureThumbnail: () => thumbnails?.current(),
+    });
     saveMachineState.current = saveMachine;
     runtime.addCleanup(() => saveMachine.dispose());
     runtime.onStep(() => saveMachine.markDirty());
@@ -232,7 +256,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     hooks.ready = true;
     send('ready', {
       protocol: SDK_PROTOCOL,
-      manifest: readyManifest(module.manifest, instance),
+      manifest: readyManifest(module, instance, scenario !== undefined),
       marks,
       firstFrameSignal: true,
       ...(hello.payload.startupHold ? { startupHold: true } : {}),
@@ -244,6 +268,18 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       });
       runtime.addCleanup(() => cancelAnimationFrame(paintFrame));
     }
+    /* The editor's HD-2D tool reads what the scene renders. A slider drag changes it many times a frame: one report each. */
+    let hd2dReport = false;
+    const reportHd2d = () => {
+      if (hd2dReport) return;
+      hd2dReport = true;
+      queueMicrotask(() => {
+        hd2dReport = false;
+        if (runtimeState.current === runtime) send('hd2d.scene', linkedHd2d()?.state() ?? { doc: null });
+      });
+    };
+    runtime.addCleanup(watchHd2d(reportHd2d));
+    if (linkedHd2d()) reportHd2d();
     for (const envelope of queued.splice(0)) dispatchRuntime(envelope);
     const trailerCapture =
       build === 'test' &&
@@ -252,6 +288,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     if (!options.headless && !trailerCapture) runtime.startLiveLoop();
     return runtime;
   } catch (error) {
+    stopFaults();
     try {
       send('error', { code: 'boot_failed', message: String(error) });
     } catch {
@@ -280,6 +317,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     try {
       switch (envelope.t) {
         case 'hello':
+          return;
+        case 'navigation.back':
+          host.dispatchBack();
           return;
         case 'lifecycle.pause':
           if (lifecyclePaused) return;
@@ -343,6 +383,20 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           if (active.instance.setCamera) active.instance.setCamera(envelope.payload.mode, envelope.payload.target);
           else send('error', { code: 'unsupported', message: 'camera modes are not supported' }, envelope.id);
           return;
+        case 'hd2d.apply': {
+          const link = linkedHd2d();
+          if (!link) {
+            send('error', { code: 'unsupported', message: 'this scene has no HD-2D' }, envelope.id);
+            return;
+          }
+          try {
+            link.apply(envelope.payload.doc, envelope.payload.weather);
+          } catch (error) {
+            /* The scene keeps the document it had: an editor slip, not a broken game. */
+            send('error', { code: 'hd2d_rejected', message: String(error) }, envelope.id);
+          }
+          return;
+        }
         case 'editor.pick':
           send(
             'editor.picked',
@@ -374,6 +428,8 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           );
           return;
         case 'input.frame':
+          // Paused means the host's own dialog has the controls: game menus only note what is held.
+          deliverMenuFrame(envelope.payload as ActionFrame, !active.clock.paused);
           active.acceptHostFrame(envelope.payload as ActionFrame);
           return;
         case 'viewport':

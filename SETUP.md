@@ -136,19 +136,19 @@ Check: ffmpeg -version && 7z
 
 Hand back to the human: Install ffmpeg, p7zip, git, curl, OpenSSL, unrar from non-free, and optional Blender with sudo.
 
-### 2.5 Install Chromium for Playwright, including its sudo-managed system dependencies once. (HAND)
+### 2.5 Install Chromium and WebKit for Playwright, including their sudo-managed system dependencies once. (HAND)
 
 Command:
 
 ```sh
-pnpm --dir apps/web exec playwright install --with-deps chromium
+pnpm --dir apps/web exec playwright install --with-deps chromium webkit
 ```
 
 Writes: `~/.cache/ms-playwright`
 
 Check: pnpm --dir apps/web run e2e -- --list
 
-Hand back to the human: Install Chromium for Playwright, including its sudo-managed system dependencies once.
+Hand back to the human: Install Chromium and WebKit for Playwright, including their sudo-managed system dependencies once.
 
 ### 2.6 Install the Codex CLI and Claude Code through their official installers and complete their subscription logins without API keys. (HAND)
 
@@ -176,6 +176,7 @@ cp services/commit/ops/ogm-commit.env.example ~/.config/ogm/env/ogm-commit.env
 # Fill OGM_API_PORT=4300, OGM_COMMIT_PORT=4301,
 # OGM_ROOMS_PORT=4302, OGM_GAMES_PORT=<unused-loopback-port>,
 # OGM_VOICE_PORT=40400, and OGM_VOICE_INTERNAL_PORT=40401.
+# Set OGM_API_INTERNAL_URL=http://127.0.0.1:4300 in games.env.
 # Optional: OGM_ROOMS_SEAT_RECONNECT_SEC=60 in rooms.env (default 30).
 # Fill OGM_DATA_DIR=~/.local/share/ogm/data,
 # OGM_BLOB_ROOT=~/.local/share/ogm/blobs,
@@ -203,7 +204,7 @@ Check: bash scripts/sandbox/seed-store.sh prints the store size
 
 > You are setting up Open Game Maker 2000 on this machine for me. Clone `https://github.com/its-everdred/open-game-maker-2000` (I have access) if it is not at `~/games/open-game-maker-2000`, read `SETUP.md` at its root, and do **step 2, Install dependencies**, sub-steps in order. Run each step's Check before moving on. Stop when you reach a hand step and print it for me exactly as written (sudo, browser sign-ins and consoles are mine); continue after I say done. Never add a provider API key, never authorise spending, never print a secret, and never commit anything under `assets-local/` or `~/.config/ogm`. Report each sub-step as done, skipped (why) or blocked (what you need from me).
 >
-> Hand steps in this step: `Install ffmpeg, p7zip, git, curl, OpenSSL, unrar from non-free, and optional Blender with sudo`; `Install Chromium for Playwright, including its sudo-managed system dependencies once`; `Install the Codex CLI and Claude Code through their official installers and complete their subscription logins without API keys`.
+> Hand steps in this step: `Install ffmpeg, p7zip, git, curl, OpenSSL, unrar from non-free, and optional Blender with sudo`; `Install Chromium and WebKit for Playwright, including their sudo-managed system dependencies once`; `Install the Codex CLI and Claude Code through their official installers and complete their subscription logins without API keys`.
 
 ## 3. Set up aiur for agent orchestration
 
@@ -568,10 +569,12 @@ Command:
 # Write the Netlify site id to apps/web/.netlify-site-id.
 pnpm --filter @ogm/config exec ogm-env-init web
 # Set OGM_PUBLIC_APP_ORIGIN=<app-origin> in web.env; each instance uses its own subdomain or domain.
+# List any other domain the site answers on in OGM_APP_ALIAS_ORIGINS in web.env; deploy.sh 301s each to the app origin.
 # OGM_INSTANCE_ALL_ASSETS=1 is the generated instance default; licensed files stay gitignored and are staged only for this deploy.
 # Set VITE_GAMES_ORIGIN=https://<tailnet-host>:10000 in web.env; deploy.sh bakes it in and refuses without it.
 # Set VITE_API_ORIGIN=https://<tailnet-host>:8443 in web.env; deploy.sh writes _redirects from it.
 # Optional: export OGM_DEPLOY_LOAD_SECONDS=<seconds> to override the 240-second title readiness window.
+# --dry-run fails on that load check; a real deploy runs it after the upload and reports a failure to $OGM_QA_ATTENTION.
 # Set OGM_APP_ORIGIN=<app-origin> in games.env so the games host allows the app as a frame ancestor.
 apps/web/tools/town.sh
 apps/web/tools/deploy.sh --dry-run
@@ -635,18 +638,18 @@ Check: curl --fail --silent http://127.0.0.1:40401/healthz
 
 Hand back to the human: Keep the no-spend fake voice provider, or explicitly accept ElevenLabs charges and configure live dictation, conversation, and cleanup values.
 
-### 7.7 Set the default daily allowance and reset zone, then adjust per-family budgets in the admin page after sign-in.
+### 7.7 Set the reset zone and, if needed, a daily cost cap. Adjust interim weekly job limits per user in the admin page after sign-in.
 
 Command:
 
 ```sh
-# Set OGM_DEFAULT_DAILY_ALLOWANCE_MICROUSD and OGM_RESET_ZONE_DEFAULT in api.env.
+# Set OGM_RESET_ZONE_DEFAULT in api.env. Optionally set OGM_DEFAULT_DAILY_ALLOWANCE_MICROUSD to enforce a daily cap.
 systemctl --user restart ogm-api
 ```
 
 Writes: `~/.config/ogm/env/api.env`
 
-Check: /admin/budgets shows the configured defaults after sign-in
+Check: /admin/users shows interim weekly job limits after sign-in
 
 ### 7.8 Choose a backup target with enough space, configure absolute data and blob roots, and run the backup and restore proof. (HAND)
 

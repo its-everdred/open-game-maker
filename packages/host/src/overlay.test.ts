@@ -157,8 +157,8 @@ describe('TouchOverlay', () => {
     expect(buttons).toHaveLength(3);
     for (const button of buttons) {
       const icon = button.querySelector('[aria-hidden="true"]');
-      expect(icon?.textContent).toBe(button.textContent);
-      expect(icon?.textContent).toHaveLength(1);
+      expect(icon?.querySelector('svg')).not.toBeNull();
+      expect(button.textContent).toBe('');
     }
     for (const action of Object.keys(actions)) expect(layer.textContent).not.toContain(action);
     expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
@@ -167,6 +167,49 @@ describe('TouchOverlay', () => {
       'Hard drop',
     ]);
     expect(layer.querySelector('[data-stick="move"]')?.getAttribute('aria-label')).toBe('Move');
+    overlay.dispose();
+  });
+
+  /* A thumb still on a button when the game swaps to its menu must not keep that action held underneath it. */
+  it('releases a held control when the game changes layout', () => {
+    const layer = document.createElement('div');
+    const onFrame = vi.fn();
+    const overlay = new TouchOverlay({
+      layer,
+      inputs: { actions: { attack: 'button' } },
+      touch: 'stick',
+      playerIndex: 0,
+      onFrame,
+      coarsePointer: () => true,
+    });
+    layer.querySelector('button')!.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 0, clientY: 0 }));
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { attack: true } }));
+    overlay.setLayout('none');
+    expect(layer.hidden).toBe(true);
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { attack: false } }));
+    overlay.dispose();
+  });
+
+  it('ignores a thumb still dragging a stick the game just hid', () => {
+    const layer = document.createElement('div');
+    const onFrame = vi.fn();
+    const overlay = new TouchOverlay({
+      layer,
+      inputs: { actions: { move: 'stick', look: 'stick' } },
+      touch: 'two-stick',
+      playerIndex: 0,
+      onFrame,
+      coarsePointer: () => true,
+    });
+    const look = layer.querySelector<HTMLElement>('[data-stick="look"]')!;
+    look.setPointerCapture = vi.fn();
+    look.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 10, clientY: 10 }));
+    overlay.setLayout('menu');
+    expect(look.style.visibility).toBe('hidden');
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { look: { x: 0, y: 0 } } }));
+    const frames = onFrame.mock.calls.length;
+    look.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 40, clientY: 10 }));
+    expect(onFrame).toHaveBeenCalledTimes(frames);
     overlay.dispose();
   });
 
@@ -180,9 +223,79 @@ describe('TouchOverlay', () => {
   // Identical marks would leave a player guessing which circle rotates and which drops.
   it('gives each of a falling-block game’s actions its own icon', () => {
     const actions = ['rotateCCW', 'rotateCW', 'softDrop', 'hardDrop', 'hold'];
-    const icons = actions.map(actionIcon);
-    expect(icons).toEqual(['\u21BA', '\u21BB', '\u2193', '\u2913', '\u21C4']);
-    expect(actionIcon('interact')).toBe('I');
+    expect(actions.map((action) => actionIcon(action))).toEqual([
+      'rotate-ccw',
+      'rotate-cw',
+      'down',
+      'hard-drop',
+      'swap',
+    ]);
+  });
+
+  it('picks a fighting icon for each Dusk Helm button and a neutral one for an unknown action', () => {
+    const actions = ['attack', 'block', 'charge', 'use', 'roll', 'map', 'inventory', 'confirm', 'back'];
+    expect(actions.map((action) => actionIcon(action))).toEqual([
+      'attack',
+      'block',
+      'heavy-attack',
+      'use',
+      'roll',
+      'map',
+      'inventory',
+      'confirm',
+      'back',
+    ]);
+    expect(actionIcon('interact')).toBe('use');
+    expect(actionIcon('zorp')).toBe('action');
+  });
+
+  it.each([
+    ['fire', 'cast'],
+    ['shoot', 'cast'],
+    ['heavyAttack', 'heavy-attack'],
+    ['dodge', 'roll'],
+    ['heal', 'potion'],
+    ['jump', 'jump'],
+    ['moveLeft', 'left'],
+    ['moveRight', 'right'],
+    ['pause', 'pause'],
+    ['cancel', 'back'],
+    ['counterattack', 'attack'],
+    ['returnHome', 'back'],
+  ] as const)('guesses the %s button as the %s icon', (action, icon) => {
+    expect(actionIcon(action)).toBe(icon);
+  });
+
+  it('ignores inherited object keys when a game declares icons', () => {
+    expect(actionIcon('constructor', { attack: 'attack' })).toBe('action');
+  });
+
+  it('draws the declared icon over the name guess, with no letter on any button', () => {
+    const layer = document.createElement('div');
+    const overlay = new TouchOverlay({
+      layer,
+      inputs: {
+        actions: { move: 'stick', attack: 'button', charge: 'button', zorp: 'button', x: 'button' },
+        icons: { charge: 'cast', x: 'potion' },
+      },
+      touch: 'stick',
+      playerIndex: 0,
+      onFrame: vi.fn(),
+      coarsePointer: () => true,
+    });
+    const buttons = [...layer.querySelectorAll<HTMLButtonElement>('button')];
+    expect(buttons.map((button) => button.querySelector<HTMLElement>('[data-icon]')!.dataset.icon)).toEqual([
+      'attack',
+      'cast',
+      'action',
+      'potion',
+    ]);
+    for (const button of buttons) {
+      expect(button.textContent).toBe('');
+      expect(button.querySelector('svg')).not.toBeNull();
+    }
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Attack', 'Charge', 'Zorp', 'X']);
+    overlay.dispose();
   });
 
   it.each([

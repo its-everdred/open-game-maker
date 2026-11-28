@@ -52,7 +52,7 @@ const goblin: GameSummary = {
 };
 
 function detail(game: GameSummary, props: Partial<Parameters<typeof GameDetail>[0]> = {}) {
-  return render(<GameDetail game={game} canOpen onPlay={vi.fn()} onEdit={vi.fn()} onClose={vi.fn()} {...props} />);
+  return render(<GameDetail game={game} onPlay={vi.fn()} onEdit={vi.fn()} onClose={vi.fn()} {...props} />);
 }
 
 // Element tags and classes only; repeated siblings (one chip per tag, one cell per stat) collapse to one,
@@ -64,6 +64,18 @@ function shape(element: Element): string {
 }
 
 describe('game detail', () => {
+  it('offers release to an authorized owner of a coming soon game', () => {
+    const onRelease = vi.fn();
+    detail({ ...blobs, releaseState: 'coming_soon', canPlay: true, canManageRelease: true }, { onRelease });
+    fireEvent.click(screen.getByRole('button', { name: 'Release' }));
+    expect(onRelease).toHaveBeenCalledOnce();
+  });
+  it('does not offer play or edit to a restricted viewer', () => {
+    detail({ ...blobs, releaseState: 'coming_soon', canPlay: false });
+    expect(screen.getByText('Coming Soon')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Play Blobs' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Blobs' })).not.toBeInTheDocument();
+  });
   it('can dismiss with Escape as soon as the detail is committed', () => {
     const onClose = vi.fn();
     function PressEscape() {
@@ -74,7 +86,7 @@ describe('game detail', () => {
     }
     render(
       <>
-        <GameDetail game={blobs} canOpen onPlay={vi.fn()} onEdit={vi.fn()} onClose={onClose} />
+        <GameDetail game={blobs} onPlay={vi.fn()} onEdit={vi.fn()} onClose={onClose} />
         <PressEscape />
       </>,
     );
@@ -131,11 +143,29 @@ describe('game detail', () => {
     expect(container.querySelector('.game-logo')).toBeNull();
   });
 
+  // Kevin, 2026-11-21: with no trailer yet, the expanded view shows the thumbnail with the logo on it, as the tile does.
+  it('lays the logo over the cover when there is no trailer, shared cover or not', () => {
+    const untrailered = { ...blobs, trailerUrl: undefined, coverUrl: '/cover.png' };
+    for (const sharedCover of [false, true]) {
+      const { container, unmount } = detail(untrailered, { sharedCover });
+      expect(container.querySelector('video')).toBeNull();
+      expect(
+        container.querySelector('.games-spotlight-media .game-cover img.game-logo[src="/blobs-logo.png"]'),
+      ).not.toBeNull();
+      unmount();
+    }
+  });
+
+  it('shows no logo for a game without one', () => {
+    const { container } = detail({ ...blobs, trailerUrl: undefined, logoUrl: undefined, coverUrl: '/cover.png' });
+    expect(container.querySelector('.game-logo')).toBeNull();
+  });
+
   it('shows a published game its description, tag chips, stats and icon-only buttons', () => {
     detail(blobs);
     expect(screen.getByText('Match colour blobs and drop blocks in a forest duel.')).toBeVisible();
     const tags = screen.getByRole('list', { name: 'Tags' });
-    expect([...tags.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['Versus', 'Cozy', 'Puzzle']);
+    expect([...tags.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['Puzzle', 'Versus', 'Cozy']);
     expect(tags.querySelectorAll('svg')).toHaveLength(3);
     expect(screen.getByText('v2.1.0')).toBeVisible();
     expect(screen.getByText('31.4k')).toBeVisible();
@@ -154,12 +184,54 @@ describe('game detail', () => {
     expect(tags[1]?.key).toBe('party');
   });
 
+  it('gives every tag on a card its own icon, genre before style (#1287)', () => {
+    // Kevin on RestoreBound: four tags shared the generic sparkle. Each published game's list must stay distinct.
+    const published: Pick<GameSummary, 'slug' | 'tags' | 'choices'>[] = [
+      {
+        slug: 'restorebound',
+        tags: ['Pixel art', 'Turn-based', 'Story', 'Single player'],
+        choices: { genre: ['RPG', 'Adventure'] },
+      },
+      { slug: 'dusk-helm', tags: undefined, choices: { genre: ['rpg', 'roguelike', 'adventure'] } },
+      { slug: 'blobs', tags: ['Versus', 'Cozy', 'Solo', 'Multiplayer'], choices: undefined },
+      {
+        slug: 'odd',
+        tags: ['Zany', 'Wacky', 'solo', 'Single-player', 'singleplayer', 'Narrative', 'Story'],
+        choices: undefined,
+      },
+    ];
+    for (const game of published) {
+      const keys = detailOf({ ...blobs, ...game }).tags.map(({ key }) => key);
+      expect(new Set(keys).size, `${game.slug}: ${keys.join(', ')}`).toBe(keys.length);
+    }
+    const restorebound = detailOf({ ...blobs, ...published[0] }).tags;
+    expect(restorebound.map(({ label, key }) => `${label}:${key}`)).toEqual([
+      'Single player:solo',
+      'RPG:rpg',
+      'Adventure:adventure',
+      'Pixel art:pixel',
+      'Turn-based:turns',
+      'Story:story',
+    ]);
+  });
+
+  it('keeps genre ahead of other play modes and style on curated cards', () => {
+    // Little Fronts has nine curated tags; a phone row shows five, so its genre must not fall behind Versus/Online.
+    const fronts = mergeShowcase([]).find(({ title }) => title === 'Little Fronts')!;
+    const keys = detailOf(fronts).tags.map(({ key }) => key);
+    expect(keys.slice(0, 5)).toEqual(['solo', 'strategy', 'battle', 'versus', 'online']);
+    for (const card of mergeShowcase([])) {
+      const cardKeys = detailOf(card).tags.map(({ key }) => key);
+      expect(new Set(cardKeys).size, `${card.title}: ${cardKeys.join(', ')}`).toBe(cardKeys.length);
+    }
+  });
+
   it('colours a tag with no curated colour from the shared palette tokens', () => {
     // Chrome colours live only in tokens.css, so an unknown tag must reuse a token, never a literal.
-    const [tag] = detailOf({ ...blobs, tags: ['Zany'] }).tags;
+    const [tag] = detailOf({ ...blobs, slug: 'other', tags: ['Zany'], choices: undefined }).tags;
     expect(tag!.key).toBe('other');
     expect(tag!.color).toMatch(/^var\(--(?:red|orange|yellow|green|aqua|blue|purple)-b\)$/);
-    expect(detailOf({ ...blobs, tags: ['Zany'] }).tags[0]!.color).toBe(tag!.color);
+    expect(detailOf({ ...blobs, slug: 'other', tags: ['Zany'], choices: undefined }).tags[0]!.color).toBe(tag!.color);
   });
 
   it('hides only the rows a game has no data for', () => {

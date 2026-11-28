@@ -1,6 +1,6 @@
 import { ICONS } from '../../icons';
 import type { Showcase } from './showcase';
-import type { Branch, Job, JobKind, JobState } from '@ogm/contracts';
+import type { Branch, Job, JobKind, JobState, SlotId, ViewportId } from '@ogm/contracts';
 
 export type { Branch };
 
@@ -15,6 +15,7 @@ export type DisplayImage = {
 export type GameSummary = {
   showcase?: Showcase;
   id: string;
+  creationStatus?: 'creating' | 'failed' | 'ready';
   familyId: string;
   ownerId: string;
   title: string;
@@ -22,6 +23,9 @@ export type GameSummary = {
   /** The shareable `/play/<slug>` segment; null only for a game written before slugs existed. */
   slug?: string | null;
   visibility?: 'listed' | 'private';
+  releaseState?: 'released' | 'coming_soon';
+  canPlay?: boolean;
+  canManageRelease?: boolean;
   repoVisibility?: 'public' | 'private';
   repo: { owner: string; name: string; url?: string; visibility?: 'public' | 'private' } | null;
   createdAt: string;
@@ -30,6 +34,7 @@ export type GameSummary = {
   logoUrl?: string | null;
   logoImage?: DisplayImage | null;
   coverImage?: DisplayImage | null;
+  slotImages?: Partial<Record<SlotId, Partial<Record<ViewportId, DisplayImage>>>>;
   loadingUrls?: { portrait: string; landscape: string };
   loadingImages?: { portrait: DisplayImage; landscape: DisplayImage };
   coverUrl?: string | null;
@@ -66,8 +71,22 @@ export function gameUpdatedAt(game: GameSummary): string {
   return game.updatedAt ?? game.createdAt;
 }
 
+// Manifest tags are free text; these spellings name an icon the set already has.
+const TAG_ICONS: Record<string, string> = {
+  'pixel art': 'pixel',
+  'turn based': 'turns',
+  narrative: 'story',
+  'single player': 'solo',
+  singleplayer: 'solo',
+  multiplayer: 'party',
+};
+
 /** Genre labels can come from creators; unknown labels use the existing generic icon. */
 export function genreIcon(name: string): string {
-  const key = name.trim().toLowerCase();
+  const key = name
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, ' ');
+  if (Object.hasOwn(TAG_ICONS, key)) return TAG_ICONS[key]!;
   return Object.hasOwn(ICONS, key) ? key : 'other';
 }

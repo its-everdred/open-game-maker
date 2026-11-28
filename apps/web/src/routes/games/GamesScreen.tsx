@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useMutation } from '@tanstack/react-query';
 
 import { registerTestApi } from '../../app/testHook';
 import { set as setMusic } from '../../lib/sound';
+import { api } from '../../lib/api/client';
 import { GameCell } from './GameCell';
 import {
   cancelGlides,
@@ -28,6 +30,8 @@ import { useGridCapacity } from './useGridCapacity';
 import './games.css';
 import './games-responsive.css';
 
+// Cards a phone or a desktop row shows before scrolling: their art loads first.
+const FIRST_SCREEN = 4;
 let gamesApiRegistered = false;
 const gamesTestSnapshot: { selected: string | null; tiles: string[] } = { selected: null, tiles: [] };
 
@@ -38,6 +42,11 @@ export function GamesScreen() {
   const spotlightDismissed = isSpotlightDismissed(location.state);
 
   const gamesQuery = useGames();
+  const release = useMutation({
+    mutationFn: ({ gameId, releaseState }: { gameId: string; releaseState: 'released' | 'coming_soon' }) =>
+      api(`/games/${encodeURIComponent(gameId)}`, { method: 'PATCH', json: { releaseState } }),
+    onSuccess: () => gamesQuery.refetch(),
+  });
   const jobsQuery = useActiveJobs();
   const realGames = gamesQuery.data ?? [];
   const games = useMemo(() => mergeShowcase(gamesQuery.data ?? []), [gamesQuery.data]);
@@ -77,8 +86,7 @@ export function GamesScreen() {
 
   const branch = branches.find((item) => item.name === 'main') ?? branches[0];
   const canOpen = Boolean(
-    (selected?.id.startsWith('showcase:') && selected.showcase?.id !== 'goblin-cellar') ||
-    (selected && target && branch?.latestBuildId && activeJobs.get(selected.id)?.kind !== 'new_game'),
+    (selected?.id.startsWith('showcase:') && selected.showcase?.id !== 'goblin-cellar') || (selected && target),
   );
 
   const captureTransition = () => {
@@ -111,13 +119,15 @@ export function GamesScreen() {
 
   const open = (index: number, mode: 'play' | 'edit' = 'play') => {
     const game = sortedGames[index];
-    if (!game || game.id !== selected?.id || !canOpen) return;
+    if (!game || game.id !== selected?.id || !canOpen || game.canPlay === false) return;
     if (game.id.startsWith('showcase:') && game.showcase && game.showcase.id !== 'goblin-cellar') {
       navigate(`/g/showcase/${encodeURIComponent(game.showcase.id)}?mode=${mode}`);
       return;
     }
-    if (!target || !branch?.latestBuildId) return;
-    navigate(`/g/${encodeURIComponent(target.id)}?v=${encodeURIComponent(branch.id)}&mode=${mode}`);
+    if (!target) return;
+    // Opens at once; the game screen resolves main itself and shows the loading screen until the build is ready.
+    const version = branch?.latestBuildId ? `v=${encodeURIComponent(branch.id)}&` : '';
+    navigate(`/g/${encodeURIComponent(target.id)}?${version}mode=${mode}`);
   };
 
   const nav = useGridNav({
@@ -235,11 +245,13 @@ export function GamesScreen() {
                     key={game.id}
                     game={game}
                     selected={game.id === selected?.id}
+                    eager={index < FIRST_SCREEN}
                     tile={
                       <>
                         <Tile
                           game={game}
                           sharedCover
+                          eager={index < FIRST_SCREEN}
                           job={activeJobs.get(game.id)}
                           selected={false}
                           tabIndex={nav.tabIndexFor(index)}
@@ -257,9 +269,12 @@ export function GamesScreen() {
                           game={selected}
                           sharedCover
                           job={activeJobs.get(selected.id)}
-                          canOpen={canOpen}
                           onPlay={() => open(selectedIndex ?? -1, 'play')}
                           onEdit={() => open(selectedIndex ?? -1, 'edit')}
+                          onRelease={() => release.mutate({ gameId: selected.id, releaseState: 'released' })}
+                          onComingSoon={() => release.mutate({ gameId: selected.id, releaseState: 'coming_soon' })}
+                          releasePending={release.isPending}
+                          releaseError={release.isError && release.variables?.gameId === selected.id}
                           onClose={close}
                         />
                       ) : null

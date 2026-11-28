@@ -1,6 +1,8 @@
 import { authorize } from '@ogm/policy';
+import { schema } from '@ogm/db';
+import { isNull } from 'drizzle-orm';
 
-import { GameCommand, type CreatorCommandsPage, type Principal } from '@ogm/contracts';
+import { GameCommand, type CreatorCommandsPage, type GameCommandsPage, type Principal } from '@ogm/contracts';
 
 import { actorFromPrincipal } from '../accounts/families.js';
 import type { AppDeps } from '../app/types.js';
@@ -9,8 +11,11 @@ import { hasGameGrant, listGames, type GameRow } from '../games/games.js';
 import { listJobs } from '../jobs/repo.js';
 import { reviewNumbers } from '../reviews/numbers.js';
 import { gameCommandsFromAiur } from './aiur.js';
+import { withPhases } from './advance.js';
 import { reviewMediaUrl } from '../blobs/review-url.js';
 import { isCreatorCommand } from './audience.js';
+import { isReviewAdmin } from '../games/review-admin.js';
+import { hasCreatorMembership } from '../artifacts/grants.js';
 
 type UserPrincipal = Extract<Principal, { kind: 'user' }>;
 
@@ -20,12 +25,12 @@ async function optionMedia(deps: AppDeps, jobId: string, mediaId: string, sign: 
   return (await toMessage(row, sign)).media;
 }
 
-// One game's open player-facing Commands, newest first: its jobs' correlated Commands, plus the Commands its own aiur
-// instance holds when no job owns them. Each keeps the short review number it got the first time it was listed.
-export async function listGameCommands(
+// Resolve all creator Commands, including incomplete reviews that need the media-repair action.
+async function resolveGameCommands(
   deps: AppDeps,
   game: GameRow,
   onUnavailable?: () => void,
+  decisionIds?: Set<string>,
 ): Promise<GameCommand[]> {
   const sign: MediaSigner = (hash) => reviewMediaUrl(deps.blobStore, deps.config.appOrigin, hash);
   const commands: GameCommand[] = [];
@@ -81,7 +86,9 @@ export async function listGameCommands(
   const listed = new Map(
     commands.map((command) => [command.decision_id, { version: command.version, ticket: command.ticket }]),
   );
-  for (const command of await gameCommandsFromAiur(deps, game, jobTickets, sign, onUnavailable, listed)) {
+  for (const command of await gameCommandsFromAiur(deps, game, jobTickets, sign, onUnavailable, listed, (id) =>
+    decisionIds?.add(id),
+  )) {
     const index = commands.findIndex(
       (item) =>
         item.decision_id === command.decision_id && item.version === command.version && item.ticket === command.ticket,
@@ -108,16 +115,89 @@ export async function listGameCommands(
     }
   }
 
-  // Each Command keeps the short number it got the first time it was listed; new ones are numbered oldest first.
-  const oldestFirst = [...commands].sort((left, right) => left.opened_at.localeCompare(right.opened_at));
+  return withPhases(
+    deps,
+    game.githubOwner && game.githubRepo ? { owner: game.githubOwner, name: game.githubRepo } : undefined,
+    commands,
+  );
+}
+
+// A creator Command is a review card only when every option has media or is playable. Product questions use the
+// explicit text-only marker; a partially media-backed Command is omitted instead of falling back to plain text.
+function reviewableCommands(commands: GameCommand[]): GameCommand[] {
+  return commands.filter(
+    (command) =>
+      command.text_only === true ||
+      command.options.every(
+        (option) =>
+          option.media !== undefined ||
+          option.audio !== undefined ||
+          (option.audioClips?.length ?? 0) > 0 ||
+          option.playable !== undefined,
+      ),
+  );
+}
+
+function numberedReviewableCommands(deps: AppDeps, gameId: string, commands: GameCommand[]): GameCommand[] {
+  const reviewable = reviewableCommands(commands);
+  const oldestFirst = [...reviewable].sort((left, right) => left.opened_at.localeCompare(right.opened_at));
   const numbers = reviewNumbers(
     deps.db,
-    game.id,
+    gameId,
     oldestFirst.map((command) => command.decision_id),
   );
-  return commands
+  return reviewable
     .sort((left, right) => right.opened_at.localeCompare(left.opened_at))
     .map((command) => ({ ...command, review_number: numbers.get(command.decision_id)! }));
+}
+
+function missingMediaReviewCommands(game: GameRow, commands: GameCommand[]) {
+  return commands
+    .filter((command) => command.ticket !== null && !reviewableCommands([command]).length)
+    .map((command) => ({ game_id: game.id, decision_id: command.decision_id }));
+}
+
+// One game's reviewable Commands, newest first, with stable numbers assigned only to cards shown in the inbox.
+export async function listGameCommands(
+  deps: AppDeps,
+  game: GameRow,
+  onUnavailable?: () => void,
+): Promise<GameCommand[]> {
+  return numberedReviewableCommands(deps, game.id, await resolveGameCommands(deps, game, onUnavailable));
+}
+
+// Notifications also cover incomplete Commands so creators can open the inbox and repair missing review media.
+export async function listGameCommandRefs(
+  deps: AppDeps,
+  game: GameRow,
+): Promise<Pick<GameCommand, 'decision_id' | 'version' | 'ticket'>[]> {
+  return (await resolveGameCommands(deps, game)).map(({ decision_id, version, ticket }) => ({
+    decision_id,
+    version,
+    ticket,
+  }));
+}
+
+export async function listGameCommandPage(
+  deps: AppDeps,
+  game: GameRow,
+  principal: Principal,
+  onUnavailable?: () => void,
+): Promise<GameCommandsPage> {
+  const resolved = await resolveGameCommands(deps, game, onUnavailable);
+  const commands = shownOneByOne(deps, numberedReviewableCommands(deps, game.id, resolved));
+  const missingMediaCommands =
+    principal.kind === 'user' && game.ownerId === principal.userId ? missingMediaReviewCommands(game, resolved) : [];
+  return { commands, missing_media_commands: missingMediaCommands };
+}
+
+// Find a Command regardless of card completeness, for repair and answer-ledger ownership checks.
+export async function findGameCommand(
+  deps: AppDeps,
+  game: GameRow,
+  decisionId: string,
+): Promise<GameCommand | undefined> {
+  return (await resolveGameCommands(deps, game)).find((command) => command.decision_id === decisionId);
 }
 
 // How many queued product questions open a voice session when `OGM_VOICE_QUESTIONS_AT` is not set.
@@ -149,35 +229,54 @@ export async function listCreatorCommands(
   deps: AppDeps,
   principal: UserPrincipal,
   includeQuestions = false,
+  ownOnly = false,
 ): Promise<CreatorCommandsPage & { unavailable?: boolean }> {
+  if (
+    !isReviewAdmin(deps, principal) &&
+    (principal.capability !== 'creator' || !hasCreatorMembership(deps, principal.familyId, principal.userId))
+  )
+    return { commands: [], question_sessions: [] };
   let unavailable = false;
   const actor = actorFromPrincipal(principal);
-  const games = listGames(deps.db, principal.familyId, principal.userId).filter(
-    (game) =>
-      authorize(actor, 'game.edit', {
-        familyId: game.familyId,
-        ownerId: game.ownerId,
-        visibility: game.visibility,
-        granted: hasGameGrant(deps.db, game.id, principal.userId),
-      }).ok,
-  );
+  const games =
+    includeQuestions && !ownOnly && isReviewAdmin(deps, principal)
+      ? deps.db.select().from(schema.games).where(isNull(schema.games.delistedAt)).all()
+      : listGames(deps.db, principal.familyId, principal.userId).filter(
+          (game) =>
+            authorize(actor, 'game.edit', {
+              familyId: game.familyId,
+              ownerId: game.ownerId,
+              visibility: game.visibility,
+              releaseState: game.releaseState,
+              granted: hasGameGrant(deps.db, game.id, principal.userId),
+            }).ok,
+        );
   // One game that fails to list is left out of this read, so it never hides the other games' decisions.
   const perGame = await Promise.all(
     games.map(async (game) => {
       try {
-        return (
-          await listGameCommands(deps, game, () => {
+        const decisionIds = new Set<string>();
+        const resolved = await resolveGameCommands(
+          deps,
+          game,
+          () => {
             unavailable = true;
-          })
-        ).map((command) => ({
+          },
+          decisionIds,
+        );
+        const commands = numberedReviewableCommands(deps, game.id, resolved).map((command) => ({
           ...command,
           game_id: game.id,
           game_title: game.title.slice(0, 200),
         }));
+        const missingMediaCommands =
+          includeQuestions && game.ownerId === principal.userId ? missingMediaReviewCommands(game, resolved) : [];
+        for (const command of resolved) decisionIds.add(command.decision_id);
+        return { commands, missingMediaCommands, decisionIds: [...decisionIds] };
       } catch (error) {
         unavailable = true;
         deps.log({ event: 'creator_commands_game_failed', gameId: game.id, error: (error as Error).name });
-        return [];
+        return { commands: [], missingMediaCommands: [], decisionIds: [] };
       }
     }),
   );
@@ -185,11 +284,20 @@ export async function listCreatorCommands(
   const questionSessions = !voiceConfigured(deps)
     ? []
     : games.flatMap((game, index) => {
-        const count = perGame[index]!.filter((command) => command.text_only === true).length;
+        const count = perGame[index]!.commands.filter((command) => command.text_only === true).length;
         return count >= threshold ? [{ game_id: game.id, game_title: game.title.slice(0, 200), count }] : [];
       });
-  const commands = (includeQuestions ? perGame.flat() : shownOneByOne(deps, perGame.flat())).sort(
+  const allCommands = perGame.flatMap(({ commands: items }) => items);
+  const commands = (includeQuestions ? allCommands : shownOneByOne(deps, allCommands)).sort(
     (left, right) => Number(right.blocking) - Number(left.blocking) || left.opened_at.localeCompare(right.opened_at),
   );
-  return { commands, question_sessions: questionSessions, ...(unavailable ? { unavailable: true } : {}) };
+  const missingMediaCommands = perGame.flatMap(({ missingMediaCommands: items }) => items);
+  return {
+    commands,
+    question_sessions: questionSessions,
+    ...(includeQuestions
+      ? { missing_media_commands: missingMediaCommands, game_decision_ids: perGame.flatMap((game) => game.decisionIds) }
+      : {}),
+    ...(unavailable ? { unavailable: true } : {}),
+  };
 }

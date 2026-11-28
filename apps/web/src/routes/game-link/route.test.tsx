@@ -117,6 +117,11 @@ afterEach(() => {
 });
 
 describe('short game links', () => {
+  it('shows Coming Soon when access is restricted', async () => {
+    mockedApi.mockRejectedValue(new ApiError(403, { error: 'coming_soon' }));
+    renderAt('/dusk-helm');
+    expect(await screen.findByText(/Coming Soon/)).toBeVisible();
+  });
   it('unsubscribes from the session atom', () => {
     const atom = authClient.$store.atoms.session;
     const unsubscribe = atom.listen(() => {});
@@ -221,6 +226,15 @@ describe('short game links', () => {
     renderAt('/blobs/play?chat=j_1');
 
     expect(await screen.findByText('/g/g_blobs?chat=j_1&mode=play')).toBeVisible();
+  });
+
+  // The link `gm scene push` prints (#1212): agents know the game by its slug, but the editor page needs its id.
+  it('opens the scene an agent pushed from /<slug>/edit, healing an old slug', async () => {
+    serve([]);
+
+    renderAt('/old-blobs/edit?scene=goblin-cave&rev=3');
+
+    expect(await screen.findByText('/g/g_blobs?scene=goblin-cave&rev=3&mode=edit')).toBeVisible();
   });
 });
 
