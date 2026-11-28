@@ -196,6 +196,27 @@ tile only where the contract lists the direction (`AUDIO_STYLES`) and the file e
 carded yet shows no tile. The montage is for the creator to judge the direction; the build's audio is still chosen card
 by card. See `docs/research/audio-style-selection-2026-11-06.md`.
 
+## Fonts: style categories and the faces a family ships
+
+Measuring a font (`measureFont`, run on every font card at intake) records its `font.categories`, the New Game Fonts
+step's filters: `pixel`, `handwritten`, `serif`, `sans`, `display`, `monospace`, `blackletter`, `condensed`. They come
+from the font itself: its OS/2 class and PANOSE when the foundry set them, else its outlines (straight edges on a grid
+are pixel; feet on the I are serif; ends tapering to points, or a lowercase that repeats the capitals, are display;
+capitals off a shared baseline are handwritten), plus words in its name (Mono, Narrow, Fraktur, Hand). Each face also
+records `italic` and its `weight`, or `weight_range` for a variable font.
+
+```sh
+gm assets fonts                              # every .ttf/.otf under packs/: family  categories  faces  toggles
+gm assets fonts packs/kenney-fonts --json    # one family per line
+```
+
+A family offers the Bold toggle only when it has a face under weight 600 and one at 600 or more (a variable font whose
+range spans both counts), and Italic only when it has both upright and italic faces. Duplicate copies of a face (a UI
+kit bundling Kenney Future) are listed once.
+
+Known limits: a pixel font drawn with fully rounded pixels, and a decorative face with no metadata, can land in `sans`
+or `serif`; the vision tagging step can propose more.
+
 ## Drive inbox (`scripts/drive-sync/`)
 
 `drive_sync.py` watches one shared Google Drive folder with a read-only service account. It waits until each drop (a top-level file or subfolder) has settled, downloads it into a fresh `inbox/quarantine/` folder, verifies MD5s, and tests archives for zip-slip, links, corruption and size limits without unpacking them. Then it writes `manifest.json` with strict default rights (`vision-input` only, private, no redistribution) and queues the drop. Setup and details are in `scripts/py/drive-sync/README.md`.

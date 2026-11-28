@@ -13,6 +13,7 @@ export {
 } from './build.js';
 export { formatRow, info, kindsOf, passes, search, statusAllowed } from './search.js';
 export { facets } from './facets.js';
+export { fontFamilies, type FontFace, type FontFamily } from './fonts.js';
 export { SHEET_MAX, labelOf, writeSheet } from './sheet.js';
 export {
   COVERAGE_KEYS,
