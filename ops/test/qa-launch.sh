@@ -16,27 +16,30 @@ export OGM_TEST_CALLS=$scratch/calls OGM_QA_ROOT=$scratch/state
 unset OGM_QA_ATTENTION
 
 # The fake pnpm writes a Playwright JSON report for each run: every auth-system test at both sizes, the New Game
-# journey, one menu test. OGM_TEST_SKIP_BLOBS skips the landscape hosted Blobs tests: one size passing is not a pass.
+# journey, one menu test that skips itself in the phone project (as game-menu.spec.ts does on purpose). OGM_TEST_SKIP_BLOBS
+# skips the landscape hosted Blobs tests: one size passing is not a pass. OGM_TEST_NEW_FAIL adds a failing auth-system
+# test that no row names.
 cat > "$scratch/pnpm" << 'PNPM'
 #!/usr/bin/env bash
 printf 'pnpm %s tmp=%s\n' "$*" "$TMPDIR" >> "$OGM_TEST_CALLS"
 [[ " $* " == *" playwright "* ]] || exit "${OGM_TEST_RC_BUILD:-0}"
 node - "$*" << 'NODE'
 const args = process.argv[2];
-const auth = ['email sign-in enforces permissions', 'room invites admit a separate signed-in player',
+const auth = [...(process.env.OGM_TEST_NEW_FAIL ? ['a test added later'] : []), 'email sign-in enforces permissions', 'room invites admit a separate signed-in player',
   'build chat stores the message', 'dictation reaches the chat composer', 'review records a verdict and note',
   'resource limits are visible and refuse a consuming job', 'player files a bug from a hosted game',
   'hosted Blobs starts a CPU match', 'hosted Blobs starts an online match with two players',
   'manual edit persists through the real game host'];
 const skip = (size, title) => process.env.OGM_TEST_SKIP_BLOBS && size === '844x390' && title.startsWith('hosted Blobs');
-const spec = (title, size) => ({ title, tests: [{ status: skip(size, title) ? 'skipped' : 'expected' }] });
+const status = (size, title) => (title === 'a test added later' ? 'unexpected' : skip(size, title) ? 'skipped' : 'expected');
+const spec = (title, size) => ({ title, tests: [{ status: status(size, title) }] });
 let suites;
 if (args.includes('auth-system')) {
   suites = [{ title: 'auth-system.spec.ts', specs: [], suites: ['390x844', '844x390'].map((size) => ({ title: size, specs: auth.map((title) => spec(title, size)) })) }];
 } else if (args.includes('system.playwright')) {
   suites = [{ title: 'local-stack.case.ts', specs: ['390x844', '844x390'].map((s) => spec(`real local API and web admit New Game at ${s}`)) }];
 } else {
-  suites = [{ title: 'game-menu.spec.ts', specs: [spec('pause menu opens')] }];
+  suites = [{ title: 'game-menu.spec.ts', specs: [{ title: 'pause menu opens', tests: [{ status: 'expected' }, { status: 'skipped' }] }] }];
 }
 require('node:fs').writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, JSON.stringify({ suites }));
 NODE
@@ -72,6 +75,8 @@ assert_not_grep '| skip |' "$report"
 app=$(sed -n '/^## App checks/,/^## Game checks/p' "$report")
 game=$(sed -n '/^## Game checks/,/^## Prod writes/p' "$report")
 grep -Fq '| S9 | sign-in | email sign-in and permissions | local (temp) | pass |' <<< "$app" || fail "the system sign-in row is missing"
+grep -Fq '| S5 | play and edit menus | menu specs (fixtures), desktop and phone | local (temp) | pass | 1 passed' <<< "$app" ||
+  fail "a test that skips itself in one project and passes in another must pass"
 grep -Fq '| S1 | New Game | New Game admission, both sizes | local (temp) | pass | 2 passed' <<< "$app" || fail "New Game row"
 grep -Fq '| S4 | ticket chat |' <<< "$app" || fail "the ticket chat prod row is missing"
 grep -Fq 'blobs' <<< "$app" && fail "a Blobs row leaked into the app table"
@@ -79,7 +84,7 @@ grep -Fq '| S7 | blobs | hosted CPU match | local (temp) | pass | 2 passed' <<< 
 grep -Fq 'blobs build_7: ok' <<< "$game" || fail "the game-play row must record which build each game played"
 grep -Fq '| S8 | dusk-helm |' <<< "$game" || fail "Coming Soon row"
 # Every prod check that writes names its write; read-only ones are not listed.
-assert_grep '- QA session: mints a 7-day session' "$report"
+assert_grep '- QA session: mints a 7-day session for the QA account (on a new host' "$report"
 assert_grep '- consuming job refused at the limit: sets a weekly limit on the fenced QA account' "$report"
 assert_grep '- text, image and verdict to a running ticket: sends one text' "$report"
 assert_not_grep '- entry files served:' "$report"
@@ -100,6 +105,12 @@ assert_eq 1 "$rc" "a skipped system test must exit 1"
 assert_grep '# ogm-qa launch: NO-GO' "$scratch/skip/launch.md"
 assert_grep '| S7 | blobs | hosted CPU match | local (temp) | skip | 1 passed, 0 failed, 1 skipped: 844x390 hosted Blobs starts a CPU match' "$scratch/skip/launch.md"
 assert_grep "ogm-qa launch NO-GO on" "$attention"
+
+# A failing test no row names still fails the run.
+rc=0
+OGM_TEST_NEW_FAIL=1 "$repo/ops/bin/ogm-qa-launch" --out "$scratch/unmatched" > /dev/null || rc=$?
+assert_eq 1 "$rc" "a failing test outside every row must exit 1"
+assert_grep '| - | system | auth-system: tests no row covers | local (temp) | fail | 0 passed, 2 failed, 0 skipped' "$scratch/unmatched/launch.md"
 
 # No QA session: every prod check behind it fails without running, and the system suite still runs.
 : > "$OGM_TEST_CALLS"
