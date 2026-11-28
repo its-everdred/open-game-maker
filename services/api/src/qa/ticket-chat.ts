@@ -16,6 +16,15 @@ export async function seedTicketChatFixture(deps: AppDeps, run: string, still: U
   const { hash } = await deps.blobStore.put(still, 'image/png');
   const at = new Date().toISOString();
   const identifier = chatTicket(run);
+  const picture = [
+    {
+      kind: 'image' as const,
+      mime_type: 'image/png',
+      width: 640,
+      height: 360,
+      locator: { kind: 'attachment' as const, attachment_id: hash },
+    },
+  ];
   const ticket: TicketDetail = {
     identifier,
     title: 'QA ticket chat',
@@ -38,20 +47,10 @@ export async function seedTicketChatFixture(deps: AppDeps, run: string, still: U
     blocking: false,
     reversibility: 'reversible',
     question: 'QA: here is the picture you asked for. Does it work?',
+    // A creator Command needs two options (core contracts); both show the same picture.
     options: [
-      {
-        id: 'a',
-        label: 'Picture',
-        media: [
-          {
-            kind: 'image',
-            mime_type: 'image/png',
-            width: 640,
-            height: 360,
-            locator: { kind: 'attachment', attachment_id: hash },
-          },
-        ],
-      },
+      { id: 'a', label: 'Keep it', media: picture },
+      { id: 'b', label: 'Change it', media: picture },
     ],
     context: { short_summary: 'QA ticket chat reply', long_context_markdown: CREATOR_AUDIENCE_MARKER },
     answer: null,
