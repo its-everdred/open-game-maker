@@ -44,7 +44,7 @@ function safeDestination(cwd: string, value: string): string {
 }
 
 /** The card's primary file first, then its textures and companions, each located and hashed in the library. */
-async function librarySources(
+export async function librarySources(
   assetsRoot: string,
   card: ResolvedCard,
   collection: ResolvedCard,
