@@ -556,6 +556,25 @@ a deploy that touches a path in `ops/voice-paths` (the list CI's voice host job 
 appends a `qa-voice-e2e failed` line to the attention file when it
 fails. Run `ops/bin/ogm-voice-host build` and `restart` before it when the voice host changed.
 
+## Check the ticket chat round trip
+
+`gm qa ticket-chat` (#1417) chats with a running QA ticket as the QA creator (`qa.env`, from `ops/bin/ogm-qa-session`),
+over the API routes the app's ticket chat uses. It seeds a running ticket and a worker reply on the QA game, then:
+
+1. send: uploads a picture and posts it with words to the ticket's conversation.
+2. thread: the conversation shows the message as delivered, with the picture, which loads.
+3. delivered: the ticket's aiur boundary received the words and one image whose bytes match the one the thread shows.
+4. reply: the worker's reply on that ticket is a Command whose picture loads.
+5. verdict: the creator's answer to that Command reaches the boundary.
+
+It makes no agent run and spends nothing: the QA game's aiur boundary records what a real daemon would receive (a real
+daemon writes the picture into the worker's `.aiur/inbox/`). The real worker leg is checked on a phone. It shares the
+review E2E's lock, because both seed and clear Commands on the QA game, and deletes its fixtures when it ends. It prints
+one line per step and ends with `exit=<n> qa-ticket-chat`. `ogm-qa-review-hook` runs it after a deploy that touches the
+ticket chat (`apps/web/src/features/worker-builds/`, the composer, the API's `worker-progress`, `qa`, `build-chat` or
+`commands` routes, or `packages/aiur-client/`), logs to `~/.local/state/ogm/qa/ticket-chat/<sha>.log`, and appends a
+`qa-ticket-chat failed` line to the attention file when it fails.
+
 ## Check paid APIs stay off during gameplay
 
 `ops/bin/ogm-qa-paid-apis` proves on prod that a played game cannot spend on a paid provider while the admin setting
