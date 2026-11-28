@@ -60,6 +60,8 @@ function serve(role: 'admin' | 'none', view: EnergyView = baseView) {
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method: init.method ?? 'GET', path, body });
     if (path === '/me') return Response.json({ platformRole: role });
+    if (path === '/energy/admin')
+      return Response.json({ resources: [{ id: 'fal/ledger', unit: 'usd', used: 2, limit: 10 }] });
     if (path === '/energy/preference') return Response.json({ ...view, preference: body.preference });
     return Response.json(view);
   });
@@ -114,12 +116,21 @@ describe('EnergyScreen', () => {
     expect(await screen.findByText('5.2% left')).toBeVisible();
   });
 
-  // The limits form and costs moved to the admin dashboard (/admin/energy); settings shows an admin the player view.
-  it('keeps limits and dollars off the settings screen, even for an admin', async () => {
-    const calls = serve('admin');
-    await screen.findByRole('heading', { name: 'Minerals and Gas: Healthy' });
-    expect(screen.queryByRole('form', { name: 'Resource limits' })).not.toBeInTheDocument();
+  it('allows only an admin to reveal dollar amounts on demand', async () => {
+    const calls = serve('admin', { ...baseView, sources });
+    const toggle = await screen.findByRole('checkbox', { name: 'Show dollar amounts' });
     expect(document.body.textContent).not.toContain('$');
+    expect(calls.map(({ path }) => path)).not.toContain('/energy/admin');
+    fireEvent.click(toggle);
+    expect(await screen.findByText('$2.00 used / $10.00 limit')).toBeVisible();
+    fireEvent.click(toggle);
+    expect(document.body.textContent).not.toContain('$');
+  });
+
+  it('does not offer the dollar toggle to players', async () => {
+    const calls = serve('none');
+    await screen.findByRole('heading', { name: 'Minerals and Gas: Healthy' });
+    expect(screen.queryByRole('checkbox', { name: 'Show dollar amounts' })).not.toBeInTheDocument();
     expect(calls.map(({ path }) => path)).not.toContain('/energy/admin');
   });
 });

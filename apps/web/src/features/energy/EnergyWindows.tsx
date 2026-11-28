@@ -1,4 +1,4 @@
-import type { EnergyLevel, EnergySource, EnergyView } from '@ogm/contracts/browser';
+import type { EnergyLevel, EnergyResource, EnergySource, EnergyView } from '@ogm/contracts/browser';
 
 import { WINDOW_LABELS } from './api';
 
@@ -16,11 +16,13 @@ function Meter({
   usedPercent,
   note,
   unlimited = false,
+  dollars,
 }: {
   label: string;
   usedPercent: number | null;
   note?: string;
   unlimited?: boolean;
+  dollars?: string;
 }) {
   return (
     <li className="energy-meter" data-known={usedPercent !== null}>
@@ -35,6 +37,7 @@ function Meter({
       <span className="energy-meter-bar" aria-hidden="true">
         <span style={{ width: `${usedPercent === null ? 0 : 100 - usedPercent}%` }} />
       </span>
+      {dollars ? <small>{dollars}</small> : null}
       {note ? <small className="energy-meter-note">{note}</small> : null}
     </li>
   );
@@ -61,11 +64,27 @@ export function sourceNote(source: EnergySource, now = Date.now()): string {
 
 // Daily, weekly and monthly windows, then one line per provider reading; per-service lines only where `services` is
 // asked for (the settings breakdown).
-export function EnergyWindows({ view, services = false }: { view: EnergyView; services?: boolean }) {
+export function EnergyWindows({
+  view,
+  services = false,
+  dollarResources,
+}: {
+  view: EnergyView;
+  services?: boolean;
+  dollarResources?: EnergyResource[];
+}) {
   const sources = view.sources ?? [];
-  const coding = sources.filter((source) => /^(claude|codex):/.test(source.id));
-  const gas = sources.filter((source) => source.id === 'fal');
-  const other = sources.filter((source) => !/^(claude|codex):/.test(source.id) && source.id !== 'fal');
+  const coding = sources.filter((source) => /^(claude|codex)(:|$)/.test(source.id));
+  const gas = sources.filter(
+    (source) => source.id === 'fal' || source.id === 'elevenlabs' || source.id.startsWith('openrouter'),
+  );
+  const other = sources.filter((source) => !/^(claude|codex)(:|$)/.test(source.id) && !gas.includes(source));
+  const dollarsFor = (id: string) => {
+    const resource = dollarResources?.find((item) => item.id === (id === 'fal' ? 'fal/ledger' : id));
+    if (!resource || resource.unit !== 'usd') return undefined;
+    const format = (value: number | null) => (value === null ? 'Unknown' : `$${value.toFixed(2)}`);
+    return `${format(resource.used)} used / ${format(resource.limit)} limit`;
+  };
   return (
     <ul className="energy-windows" data-level={view.level}>
       {view.weeklyJobs
@@ -109,16 +128,30 @@ export function EnergyWindows({ view, services = false }: { view: EnergyView; se
       </li>
       <li>Actual paid API spend: Unknown</li>
       {gas.map((source) => (
-        <Meter key={source.id} label={source.label} usedPercent={source.usedPercent} note={sourceNote(source)} />
+        <Meter
+          key={source.id}
+          label={source.label}
+          usedPercent={source.usedPercent}
+          note={sourceNote(source)}
+          dollars={dollarsFor(source.id)}
+        />
       ))}
       <li>Estimated overall build budget (includes reservations)</li>
       {view.windows.map(({ window, usedPercent }) => (
-        <Meter key={window} label={WINDOW_LABELS[window]} usedPercent={usedPercent} note="estimate" />
+        <Meter
+          key={window}
+          label={WINDOW_LABELS[window]}
+          usedPercent={usedPercent}
+          note="estimate"
+          dollars={dollarsFor(`instance/${window}`)}
+        />
       ))}
       {services
-        ? view.services.map(({ service, usedPercent }) => (
-            <Meter key={service} label={SERVICE_LABELS[service]} usedPercent={usedPercent} />
-          ))
+        ? view.services
+            .filter(({ service }) => !sources.some((source) => service === 'voice' && source.id === 'elevenlabs'))
+            .map(({ service, usedPercent }) => (
+              <Meter key={service} label={SERVICE_LABELS[service]} usedPercent={usedPercent} />
+            ))
         : null}
       {/* An API from before #1217 sends no sources. */}
       {other.length ? <li>Other provider limits</li> : null}

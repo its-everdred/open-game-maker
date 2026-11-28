@@ -25,11 +25,12 @@ export function useEnergy(enabled = true) {
   });
 }
 
-export function useEnergyAdmin() {
+export function useEnergyAdmin(enabled = true) {
   return useQuery({
     queryKey: energyKeys.admin(),
     queryFn: () => api<EnergyAdminView>('/energy/admin'),
     retry: false,
+    enabled,
   });
 }
 
