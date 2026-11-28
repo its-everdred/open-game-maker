@@ -419,6 +419,30 @@ checkout. The run lands in `~/.local/state/ogm/qa/<slug>/<buildId>/` (`OGM_QA_RO
 `look/answers.json` there after opening the stills, then `gm qa look --report --out <run>` again. Exit codes: 0 the
 report passed, 1 a step failed or a look is unanswered, 64 bad usage, 65 no game, build, origin or token.
 
+## Launch go/no-go
+
+`ogm-qa launch` (`ops/bin/ogm-qa-launch`) runs every launch check and writes one pass table. Run it on the API host
+from the deployed checkout (built `gm` CLI, Playwright Chromium, a QA account as below):
+
+```
+ops/bin/ogm-qa launch                     # the table on stdout and in ~/.local/state/ogm/qa/launch/<stamp>/launch.md
+ops/bin/ogm-qa launch --post <issue>      # also comment it on that GitHub issue
+```
+
+It runs two parts and never creates or deletes a game on prod:
+
+- **System (local, temporary folders):** builds the web app and API, then runs `apps/web/e2e/auth-system.spec.ts`, the
+  New Game local-stack journey (`system.playwright.config.ts`) and the play and edit menu specs. The hosted Blobs
+  tests need a built Blobs dist: `--blobs-dist <dir>` or `OGM_BLOBS_DIST`, default
+  `~/games/open-games/games/blobs/dist`.
+- **Prod:** the QA session, `ogm-qa-signin`, `gm qa voice-e2e`, `gm qa review-e2e`, `gm qa ticket-chat`,
+  `qa-energy-budget`, `ogm-qa-paid-apis`, `ogm-qa-game-boot`, `ogm-qa-game-play` and `ogm-qa-coming-soon`.
+
+The table keeps app checks and game checks apart, records the checkout, where each row ran and on which surface, and
+lists every prod write with its reason under Prod writes; a new check that writes to prod needs that line. GO means
+every row passed: a failed or skipped test is NO-GO. Exit codes: 0 GO, 1 NO-GO, 64 bad usage. `--attention <file>`
+(or `OGM_QA_ATTENTION`) appends one line on NO-GO; each check's log is in the run's `logs/`.
+
 ## Sign the QA account in
 
 Headless capture of the app shell (`gm run --frame app`, the Executor's `executor/shell-shots.mjs` with `STORAGE=…`)
