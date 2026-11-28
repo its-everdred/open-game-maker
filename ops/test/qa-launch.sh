@@ -23,6 +23,7 @@ cat > "$scratch/pnpm" << 'PNPM'
 #!/usr/bin/env bash
 printf 'pnpm %s tmp=%s\n' "$*" "$TMPDIR" >> "$OGM_TEST_CALLS"
 [[ " $* " == *" playwright "* ]] || exit "${OGM_TEST_RC_BUILD:-0}"
+trap 'exit "${OGM_TEST_RC_PLAYWRIGHT:-0}"' EXIT
 node - "$*" << 'NODE'
 const args = process.argv[2];
 const auth = [...(process.env.OGM_TEST_NEW_FAIL ? ['a test added later'] : []), 'email sign-in enforces permissions', 'room invites admit a separate signed-in player',
@@ -66,7 +67,9 @@ mkdir -p "$TMPDIR"
 
 # All green: GO, exit 0, through `ogm-qa launch`, posted to the issue.
 : > "$OGM_TEST_CALLS"
-"$repo/ops/bin/ogm-qa" launch --out "$scratch/go" --post 1423 > "$scratch/go.out" || fail "an all-green run must exit 0"
+"$repo/ops/bin/ogm-qa" launch --out "$scratch/go" --post 1423 --attention "$scratch/go-attention" > "$scratch/go.out" ||
+  fail "an all-green run must exit 0"
+[[ ! -e $scratch/go-attention ]] || fail "a GO run must not wake the Executor"
 report=$scratch/go/launch.md
 assert_grep '# ogm-qa launch: GO' "$report"
 assert_not_grep '| fail |' "$report"
@@ -87,6 +90,7 @@ grep -Fq '| S8 | dusk-helm |' <<< "$game" || fail "Coming Soon row"
 assert_grep '- QA session: mints a 7-day session for the QA account (on a new host' "$report"
 assert_grep '- consuming job refused at the limit: sets a weekly limit on the fenced QA account' "$report"
 assert_grep '- text, image and verdict to a running ticket: sends one text' "$report"
+assert_grep '- plays in the prod shell (Blobs Endless and CPU journeys): opens each published game as the QA account' "$report"
 assert_not_grep '- entry files served:' "$report"
 # The system suite runs in a temporary folder, removed afterwards; the hosted Blobs tests get the dist.
 tmp=$(grep -o 'tmp=[^ ]*' "$OGM_TEST_CALLS" | head -n 1 | cut -d= -f2)
@@ -94,6 +98,7 @@ tmp=$(grep -o 'tmp=[^ ]*' "$OGM_TEST_CALLS" | head -n 1 | cut -d= -f2)
 [[ ! -e $tmp ]] || fail "the system temp folder must be removed"
 assert_grep 'pnpm exec playwright test e2e/auth-system.spec.ts --project=desktop --reporter=json' "$OGM_TEST_CALLS"
 assert_grep 'gm qa voice-e2e --sha' "$OGM_TEST_CALLS"
+assert_grep 'pnpm --filter @ogm/gm-cli build' "$OGM_TEST_CALLS"
 assert_grep 'gh issue comment 1423 --body-file' "$OGM_TEST_CALLS"
 cmp -s "$report" "$OGM_TEST_POSTED" || fail "the posted comment must be the table"
 
@@ -103,7 +108,7 @@ rc=0
 OGM_TEST_SKIP_BLOBS=1 "$repo/ops/bin/ogm-qa-launch" --out "$scratch/skip" --attention "$attention" > /dev/null || rc=$?
 assert_eq 1 "$rc" "a skipped system test must exit 1"
 assert_grep '# ogm-qa launch: NO-GO' "$scratch/skip/launch.md"
-assert_grep '| S7 | blobs | hosted CPU match | local (temp) | skip | 1 passed, 0 failed, 1 skipped: 844x390 hosted Blobs starts a CPU match' "$scratch/skip/launch.md"
+assert_grep '| S7 | blobs | hosted CPU match | local (temp) | skip | 1 passed, 0 failed, 1 skipped: auth-system.spec.ts 844x390 hosted Blobs starts a CPU match' "$scratch/skip/launch.md"
 assert_grep "ogm-qa launch NO-GO on" "$attention"
 
 # A failing test no row names still fails the run.
@@ -111,6 +116,12 @@ rc=0
 OGM_TEST_NEW_FAIL=1 "$repo/ops/bin/ogm-qa-launch" --out "$scratch/unmatched" > /dev/null || rc=$?
 assert_eq 1 "$rc" "a failing test outside every row must exit 1"
 assert_grep '| - | system | auth-system: tests no row covers | local (temp) | fail | 0 passed, 2 failed, 0 skipped' "$scratch/unmatched/launch.md"
+
+# Playwright failing with every test green (a web server crash after the tests, say) still fails the run.
+rc=0
+OGM_TEST_RC_PLAYWRIGHT=1 "$repo/ops/bin/ogm-qa-launch" --out "$scratch/rc" > /dev/null || rc=$?
+assert_eq 1 "$rc" "a failing Playwright exit must exit 1"
+assert_grep '| - | system | new-game: Playwright run | local (temp) | fail | exit 1 |' "$scratch/rc/launch.md"
 
 # No QA session: every prod check behind it fails without running, and the system suite still runs.
 : > "$OGM_TEST_CALLS"
@@ -128,5 +139,12 @@ OGM_TEST_RC_BUILD=1 "$repo/ops/bin/ogm-qa-launch" --out "$scratch/nobuild" > /de
 assert_eq 1 "$rc" "a failed build must exit 1"
 assert_grep '| S1 | New Game | New Game admission, both sizes | local (temp) | fail | no Playwright report (exit build failed)' "$scratch/nobuild/launch.md"
 assert_not_grep 'playwright' "$OGM_TEST_CALLS"
+
+# Two runs started in the same second get their own folders, so neither's rows reach the other's table.
+"$repo/ops/bin/ogm-qa-launch" > /dev/null &
+"$repo/ops/bin/ogm-qa-launch" > /dev/null
+wait
+runs=("$OGM_QA_ROOT"/launch/*/launch.md)
+assert_eq 2 "${#runs[@]}" "each default run must get its own folder"
 
 printf 'qa-launch: ok\n'

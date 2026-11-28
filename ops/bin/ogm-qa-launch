@@ -56,8 +56,14 @@ sha=$(git -C "$repo" rev-parse HEAD 2> /dev/null) || {
   exit 64
 }
 short=${sha:0:12}
+checkout=$short
 started=$(date -u +%FT%TZ)
-out=${out:-${OGM_QA_ROOT:-$HOME/.local/state/ogm/qa}/launch/$(date -u +%Y%m%dT%H%M%SZ)}
+[[ -z $(git -C "$repo" status --porcelain 2> /dev/null) ]] || checkout+=' (uncommitted changes)'
+if [[ -z $out ]]; then
+  # Its own folder even when two runs start in the same second: rows from one run must never land in the other's table.
+  mkdir -p "${OGM_QA_ROOT:-$HOME/.local/state/ogm/qa}/launch" || exit 64
+  out=$(mktemp -d "${OGM_QA_ROOT:-$HOME/.local/state/ogm/qa}/launch/$(date -u +%Y%m%dT%H%M%SZ).XXXX") || exit 64
+fi
 logs=$out/logs
 mkdir -p "$logs" || exit 64
 out=$(cd -- "$out" && pwd)
@@ -114,7 +120,7 @@ let outcomes = null;
 try {
   const runs = new Map();
   const walk = (suite, titles) => {
-    const here = suite.title && !suite.title.endsWith('.ts') ? [...titles, suite.title] : titles;
+    const here = suite.title ? [...titles, suite.title] : titles;
     for (const spec of suite.specs ?? []) {
       const title = [...here, spec.title].join(' ');
       runs.set(title, [...(runs.get(title) ?? []), ...(spec.tests ?? []).map((test) => test.status)]);
@@ -184,11 +190,13 @@ playwright() {
 }
 
 printf 'ogm-qa launch: checkout %s\n' "$short"
-(cd "$repo" && TMPDIR=$system_tmp timeout --kill-after=30 "$limit" $pnpm --filter @ogm/web build &&
+# The gm CLI too: the prod checks below run it, and a stale dist would credit this checkout with an old CLI's results.
+(cd "$repo" && TMPDIR=$system_tmp timeout --kill-after=30 "$limit" $pnpm --filter @ogm/gm-cli build &&
+  TMPDIR=$system_tmp timeout --kill-after=30 "$limit" $pnpm --filter @ogm/web build &&
   TMPDIR=$system_tmp timeout --kill-after=30 "$limit" $pnpm --filter @ogm/api exec tsc -b) > "$logs/system-build.log" 2>&1
 build_rc=$?
 if ((build_rc != 0)); then
-  record app - system "web and API build" "local (temp)" fail "$(summary "$logs/system-build.log")"
+  record app - system "gm CLI, web and API build" "local (temp)" fail "$(summary "$logs/system-build.log")"
 fi
 playwright auth-system auth_rows e2e/auth-system.spec.ts --project=desktop
 playwright new-game new_game_rows --config system.playwright.config.ts
@@ -234,7 +242,8 @@ prod energy app S6 Minerals/Gas "consuming job refused at the limit" \
   "$bin/qa-energy-budget"
 prod paid-apis app S9 "games API" "paid APIs refused to games" "" "$bin/ogm-qa-paid-apis"
 prod game-boot game S7 "every published game" "entry files served" "" "$bin/ogm-qa-game-boot"
-prod game-play game S7 "every published game" "plays in the prod shell (Blobs Endless and CPU journeys)" "" \
+prod game-play game S7 "every published game" "plays in the prod shell (Blobs Endless and CPU journeys)" \
+  "opens each published game as the QA account, which records its play sessions" \
   "$bin/ogm-qa-game-play" --repo "$repo"
 prod coming-soon game S8 dusk-helm "Coming Soon refuses the QA account and unsigned fetches" "" \
   "$bin/ogm-qa-coming-soon"
@@ -244,7 +253,7 @@ if awk -F'\t' '$6 != "pass" { bad = 1 } END { exit !bad }' "$rows"; then verdict
 report=$out/launch.md
 {
   printf '# ogm-qa launch: %s\n\n' "$verdict"
-  printf 'Checkout `%s`, started %s, finished %s. Logs: `%s`.\n\n' "$short" "$started" "$(date -u +%FT%TZ)" "$logs"
+  printf 'Checkout `%s`, started %s, finished %s. Logs: `%s`.\n\n' "$checkout" "$started" "$(date -u +%FT%TZ)" "$logs"
   for table in app game; do
     [[ $table == app ]] && printf '## App checks\n\n' || printf '\n## Game checks\n\n'
     printf '| Scope | Surface | Check | Where | Result |  |\n|---|---|---|---|---|---|\n'
