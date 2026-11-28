@@ -9,15 +9,13 @@ For design and implementation of screens or reusable UI, follow `gm-design-sourc
 
 ## Two HUDs
 
-The host owns the platform HUD: pause, saves, settings (sound and music volume, controls, text size, reduced motion), achievement
-toasts, and leaving the game. Never draw, restyle, cover, or duplicate it. The game owns only what the game knows:
+The host owns the platform HUD: pause, saves, settings (sound and music volume, controls, text size, reduced motion), achievement toasts, and leaving the game. Never draw, restyle, cover, or duplicate it. The game owns only what the game knows:
 score, health, timer, objective, inventory, prompts, and its title, won, and lost screens. Pause is the host's: the SDK
 stops the clock and calls `GameInstance.pause`, then `GameInstance.resume`; the game draws no pause menu of its own.
 
 ## One model per player
 
-Derive the HUD from game state as a `HudModel` per player: a flat record of strings, numbers, and booleans. Every
-game implements `MultiplayerHooks.hud`; a single-player game returns player 0's model, and in multiplayer each model
+Derive the HUD from game state as a `HudModel` per player: a flat record of strings, numbers, and booleans. Every game implements `MultiplayerHooks.hud`; a single-player game returns player 0's model, and in multiplayer each model
 leaves out every other player's private fields. Render the HUD from that model each frame, not from scattered
 gameplay calls, so the same model drives the screen, tests, and spectators. Keep HUD text in the design doc's strings.
 
