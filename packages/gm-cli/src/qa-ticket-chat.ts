@@ -53,17 +53,16 @@ export async function ticketChat(config: TicketChatConfig, fetcher: typeof fetch
   };
   const fixtures = `/internal/qa/ticket-chat-fixtures`;
   const report = () => json<{ received: Received[] }>(`${fixtures}/${config.run}`, { internal: true });
-  let seeded: { gameId: string; ticket: string; decisionId: string } | undefined;
   let shownSha = '';
   try {
     // A run that died midway leaves its ticket behind; clear every run's before seeding this one.
     await call(fixtures, { method: 'DELETE', internal: true });
-    seeded = await json(fixtures, {
+    const fixture = await json<{ gameId: string; ticket: string; decisionId: string }>(fixtures, {
       method: 'POST',
       internal: true,
       body: JSON.stringify({ run: config.run, still: REPLY_PNG }),
     });
-    const chat = `/api/v1/games/${encodeURIComponent(seeded.gameId)}/tickets/${encodeURIComponent(seeded.ticket)}/conversation`;
+    const chat = `/api/v1/games/${encodeURIComponent(fixture.gameId)}/tickets/${encodeURIComponent(fixture.ticket)}/conversation`;
 
     await step('send', async () => {
       const upload = await json<{ id: string }>(`${chat}/uploads`, {
@@ -106,8 +105,8 @@ export async function ticketChat(config: TicketChatConfig, fetcher: typeof fetch
       const page = await json<{ commands: { decision_id: string; version: number; ticket: string | null }[] }>(
         '/api/v1/me/commands',
       );
-      const reply = page.commands.find((item) => item.decision_id === seeded!.decisionId);
-      if (!reply || reply.ticket !== seeded!.ticket) throw new StepFailed("the worker's reply is not on the ticket");
+      const reply = page.commands.find((item) => item.decision_id === fixture.decisionId);
+      if (!reply || reply.ticket !== fixture.ticket) throw new StepFailed("the worker's reply is not on the ticket");
       version = reply.version;
       const media = JSON.stringify(reply).match(/"((?:https?:\/\/[^"]*)?\/api\/v1\/blobs\/sha256\/[^"]+)"/u)?.[1];
       if (!media) throw new StepFailed("the worker's reply carries no media");
@@ -118,7 +117,7 @@ export async function ticketChat(config: TicketChatConfig, fetcher: typeof fetch
     });
 
     await step('verdict', async () => {
-      await call(`/api/v1/games/${encodeURIComponent(seeded!.gameId)}/commands/${seeded!.decisionId}/answer`, {
+      await call(`/api/v1/games/${encodeURIComponent(fixture.gameId)}/commands/${fixture.decisionId}/answer`, {
         method: 'POST',
         body: JSON.stringify({ option_id: 'a', version }),
       });
