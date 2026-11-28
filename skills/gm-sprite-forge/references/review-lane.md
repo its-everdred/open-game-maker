@@ -58,7 +58,7 @@ On “Matches”, record the identified verdict in `calibration.jsonl` as below,
 
 ## Review and calibration
 
-At each checkpoint above, post one non-blocking Command on the rebuild ticket. Ask separately whether image gen matches and whether the 3D pipeline matches. The Command schema has one question and at most three suggested responses, so put both questions in that field and use the three outcomes below; when one needs changes, identify that track in the note. Ask for a note on each track needing changes. Include the round sheet, eight-direction still, an automatically looping GIF of the animation, plus the score JSON and gates in force. An MP4 may accompany the GIF but does not replace it. In the Command text list each point from Kevin’s last note and what changed for it, one line per point. Inspect the media first and verify that the GIF loops indefinitely. Attach the same media to every option:
+At each checkpoint above, post one non-blocking Command on the rebuild ticket. Ask separately whether image gen matches and whether the 3D pipeline matches. The Command schema has one question and at most three suggested responses, so put both questions in that field and use the three outcomes below; when one needs changes, identify that track in the note. Ask for a note on each track needing changes. Include the round sheet, eight-direction still, a looping H.264 MP4 (yuv420p) of the animation, plus the score JSON and gates in force. The review page takes only PNG and MP4: it rejects GIF, so loop the clip several times in the MP4. In the Command text list each point from Kevin’s last note and what changed for it, one line per point. Inspect the media first. Attach the same media to every option:
 
 ```json
 {
@@ -77,7 +77,7 @@ At each checkpoint above, post one non-blocking Command on the rebuild ticket. A
 }
 ```
 
-Add all applicable still and video entries to each option (local paths must be inside the workspace); do not upload pack assets to cloud services. A variant choice uses up to three labeled candidates with their media and scores, alongside the verdict choices. Record only an identified, relayed verdict in `calibration.jsonl`, one JSON object per line: `asset`, `class` (a key in `gates.json`), `round`, `head` (the actual full commit SHA for that round), `scores` (the unmodified `score.py` JSON or `compare.py still` per-view JSON), `verdict` (`matches` or `needs changes`), `note`, and ISO 8601 `date`. Keep missing provenance unresolved rather than guessing it.
+Add all applicable still and video entries to each option (real files inside the workspace: a path through the `assets-local/` symlink resolves outside it and is rejected as `artifact_path_outside_root`, so copy the media to a git-excluded workspace folder first); do not upload pack assets to cloud services. A variant choice uses up to three labeled candidates with their media and scores, alongside the verdict choices. Record only an identified, relayed verdict in `calibration.jsonl`, one JSON object per line: `asset`, `class` (a key in `gates.json`), `round`, `head` (the actual full commit SHA for that round), `scores` (the unmodified `score.py` JSON or `compare.py still` per-view JSON), `verdict` (`matches` or `needs changes`), `note`, and ISO 8601 `date`. Keep missing provenance unresolved rather than guessing it.
 
 Use `skills/gm-sprite-forge/scripts/review_checkpoints.py` as the reference checkpoint policy. Its fixture test scripts 30 local rounds and asserts at most four Commands, with at least 10 minutes between them.
 
