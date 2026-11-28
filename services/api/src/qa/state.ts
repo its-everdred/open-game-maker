@@ -10,10 +10,20 @@ export const QA_STATE_KEY = 'qa:review';
 // The aiur ticket every QA round and Command belongs to. The QA game has no aiur instance, so nothing dispatches it.
 export const QA_TICKET = 'qa-review';
 
-// What reached the QA game's aiur boundary: a Command answer or a round's rework, exactly as the real client gets it.
+// What reached the QA game's aiur boundary: a Command answer, a round's rework or a ticket message, as the real client
+// gets it.
 export type QaReceived =
   | { kind: 'answer'; at: string; ticket: string; decisionId: string; option?: string; response?: string }
-  | { kind: 'rework'; at: string; ticket: string; key: string; reason: string };
+  | { kind: 'rework'; at: string; ticket: string; key: string; reason: string }
+  // A ticket chat message (#1417), each attached file by its digest so a check can match the bytes it sent.
+  | {
+      kind: 'message';
+      at: string;
+      ticket: string;
+      id: string;
+      text: string;
+      attachments: { name: string; mime_type: string; sha256: string; bytes: number }[];
+    };
 
 export type QaState = {
   userId: string;
