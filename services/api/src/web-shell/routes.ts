@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { isReservedGameSlug } from '@ogm/contracts';
 
 import type { ApiBindings } from '../app/types.js';
 import { playerCatalogue } from '../games/player-catalogue.js';
@@ -28,7 +29,9 @@ const routes = new Hono<ApiBindings>().get('/*', async (c) => {
   if (principal.kind === 'user' && principal.capability === 'player') {
     const gamePath = /^\/g\/([^/]+)(?:\/|$)/iu.exec(path);
     const alias = /^\/(?:play\/([^/]+)|([^/]+)(?:\/play)?)\/?$/iu.exec(path);
-    const game = alias ? findGameBySlugOrId(c.get('deps').db, alias[1] ?? alias[2]!) : null;
+    const ref = alias?.[1] ?? alias?.[2];
+    const game =
+      ref && (alias?.[1] || !isReservedGameSlug(ref.toLowerCase())) ? findGameBySlugOrId(c.get('deps').db, ref) : null;
     const allowed = playerCatalogue(c.get('deps').db);
     if (
       creatorPage(path, new URL(c.req.url).searchParams) ||

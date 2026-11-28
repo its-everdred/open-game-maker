@@ -18,6 +18,7 @@ import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
+import { currentPublishedBuild } from '../artifacts/published.js';
 import { findGameForFamily, findGameForPlay, hasGameAccess, type GameRow } from '../games/games.js';
 import { FsBaseDocSource, type BaseDocSource } from './base-doc.js';
 import { acquireLease, heartbeatLease, LeaseMismatch, releaseLease } from './lease.js';
@@ -30,6 +31,7 @@ import {
   switchBranchBuild,
 } from './reapply.js';
 import { snapshotAt } from './snapshot.js';
+import { publishedSnapshot } from './published-snapshot.js';
 import {
   appendTransaction,
   BranchArchived,
@@ -332,6 +334,7 @@ const routes = new Hono<ApiBindings>()
   })
   .get('/games/:gameId/branches/:branch/transactions', (c) => {
     const game = readableGame(c);
+    if (requirePrincipal(c, ['user']).capability === 'player') throw new HttpError(403, 'forbidden');
     const branch = branchFor(c, game.id);
     const query = parseQuery(c, transactionsQuery);
     const after = effectiveAfter(c, query.after);
@@ -344,6 +347,17 @@ const routes = new Hono<ApiBindings>()
     const game = readableGame(c);
     const branch = branchFor(c, game.id);
     const query = parseQuery(c, designQuery);
+    if (requirePrincipal(c, ['user']).capability === 'player') {
+      if (query.rev !== undefined && query.rev !== 'head') throw new HttpError(403, 'forbidden');
+      const publishedBuild = currentPublishedBuild(c.get('deps'), game.id);
+      if (!publishedBuild || branch.name !== 'main') throw new HttpError(404, 'build_not_found');
+      if (c.get('deps').config.artifactReleaseGate) {
+        return c.json(
+          await publishedSnapshot(c.get('deps'), getDesignRuntime(c.get('deps')).source, game.id, publishedBuild),
+        );
+      }
+      // Before the release gate is enabled, the tested main branch and its overrides are the live game.
+    }
     return c.json(
       await snapshotAt(
         c.get('deps').sqlite,
@@ -357,6 +371,12 @@ const routes = new Hono<ApiBindings>()
   .get('/games/:gameId/builds/:buildId/design', async (c) => {
     const game = readableGame(c);
     const buildId = stableRouteParam(c, 'buildId');
+    if (requirePrincipal(c, ['user']).capability === 'player') {
+      if (currentPublishedBuild(c.get('deps'), game.id) !== buildId) throw new HttpError(404, 'build_not_found');
+      if (c.get('deps').config.artifactReleaseGate) {
+        return c.json(await publishedSnapshot(c.get('deps'), getDesignRuntime(c.get('deps')).source, game.id, buildId));
+      }
+    }
     let doc;
     try {
       doc = await getDesignRuntime(c.get('deps')).source.load(game.id, buildId);
@@ -367,6 +387,7 @@ const routes = new Hono<ApiBindings>()
   })
   .get('/games/:gameId/branches/:branch/reapply/:buildId', async (c) => {
     const game = readableGame(c);
+    if (requirePrincipal(c, ['user']).capability === 'player') throw new HttpError(403, 'forbidden');
     const branch = branchFor(c, game.id);
     const buildId = stableRouteParam(c, 'buildId');
     try {
