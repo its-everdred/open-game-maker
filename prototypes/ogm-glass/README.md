@@ -8,6 +8,27 @@ Design runtime. Unlike the archived prototypes beside it, this one is the live U
   page "Developer console"). Each artboard's canvas title (shown in `index.html`) says whether it restyles a shipped screen (`existing`), is new for the Monday
   launch (`Monday`) or is designed for later (`future`).
 - **Spec:** tokens, components, screen-to-route map and tickets are in [`docs/design/ogm-glass/`](../../docs/design/ogm-glass/).
+- **Catalogue page (core #1504, 2026-11-28, awaiting review):** 13 `Cat*` artboards for the asset catalogue: home
+  (phone, landscape, desktop), animation preview and compare-2, audio A/B, model turntable, map zoom, the "useful for a
+  game" note, a game's allowlist with "used in" counts, add from the catalogue, and the editor pickers for animation and
+  music. `catalogue.css` holds the 2026-11-27 button and field material (thin border light top and bottom, dark left
+  and right, soft shadow; flat buttons inside fields) and the one-blue accent; it is page-scoped until `glass.css`
+  adopts it.
+- **New Game page (core #1527, 2026-11-28, awaiting review):** 8 `Ng*` artboards. Today's style questions restyled
+  (`NgGenre`, `NgLook`; the Look answer pre-filters the catalogue), then Adjust: sets (`NgAdjust`), packs in a set
+  (`NgAdjustPacks`) and assets in a pack with a preview (`NgAdjustAssets`), each tile with want / don't-want toggles;
+  `NgAdjustLandscape` and `NgAdjustDesktop`; `NgSummary` is the allowlist the game starts with. The used-in count pill
+  (`.ngames`, games using a set, pack or asset, omitted at 0) is on these tiles and on the Catalogue home and add tiles.
+  `CatKit` (System page) collects the catalogue components with the new pill, toggle, drill count, tally and tiles.
+- **Fonts step (core #1527, 2026-11-28, awaiting review):** step 8 of 9, after Start with (`NgSummary`), before the
+  interview. A preview card shows the game title in the title font and a subtitle from the answers (genre, look) in the
+  game-text font, over the chosen visual pack's still behind the cover shade. Below it, Title and Game text selectors,
+  each with search, style chips and font tiles (sample in the font, licence badge, blue ring on the pick). `NgFonts`,
+  `NgFontsSearch` (searching), `NgFontsPicked` (preview after a new title font), `NgFontsLandscape`, `NgFontsDesktop`;
+  the preview card and font tile are in `CatKit`. The fonts are Google Fonts stand-ins (OFL) loaded from Google Fonts;
+  the build uses the purchased font pack's files from Drive intake, which may not be embedded in the canvas (licence),
+  and shows each font's own licence badge. The background is a Hivemind Medieval Kingdom render
+  (`font-bg-kingdom.jpg`, in `assets-local/`).
 
 ## Use it
 
@@ -37,7 +58,7 @@ of the same name. Icon buttons keep their words in `aria-label` only.
 
 1. With the Artifact tool, read `project/*.dc.html`, `project/glass.css` and `project/canvas.json` from the canvas
    artifact, and fetch any new `/_blob/<id>` assets (`scope: "assets"`).
-2. Put the blobs in one folder under the file names in `tools/convert.py` `BLOBS` (add new ids there, with `True` only
+2. Put the blobs in one folder under the file names in `tools/convert.py` `BLOBS` (the Catalogue's are `cat-*`) (add new ids there, with `True` only
    for OGM's own art), then run
    `python3 tools/convert.py <project dir> <blob dir> prototypes/ogm-glass assets-local/review/design-ogm-glass/img`
    and `python3 tools/index.py prototypes/ogm-glass`.

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 
 import { AiurHttpError, type AiurClient } from '@ogm/aiur-client';
@@ -85,8 +86,27 @@ export function createQaAiurClient(db: Db, blobStore: () => BlobStore): AiurClie
         state.received.push({ kind: 'rework', at, ticket, key, reason });
       });
     },
-    async message() {
-      return { request_id: 'qa' };
+    async message(ticket, text, id, _signal, attachments = []) {
+      const at = new Date().toISOString();
+      updateQaState(db, (state) => {
+        state.received.push({
+          kind: 'message',
+          at,
+          ticket,
+          id: id ?? '',
+          text,
+          attachments: attachments.map((file) => {
+            const bytes = Buffer.from(file.data, 'base64');
+            return {
+              name: file.name,
+              mime_type: file.mime_type,
+              sha256: createHash('sha256').update(bytes).digest('hex'),
+              bytes: bytes.byteLength,
+            };
+          }),
+        });
+      });
+      return { request_id: id ?? 'qa' };
     },
     async healthz() {
       return true;
