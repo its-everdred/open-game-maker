@@ -16,6 +16,5 @@ export function useCapability() {
 }
 
 export function useCreatorCapability(): boolean {
-  const account = useCapability();
-  return !account.isFetching && !account.isError && account.data?.capability === 'creator';
+  return useCapability().data?.capability === 'creator';
 }

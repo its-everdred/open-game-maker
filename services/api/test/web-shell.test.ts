@@ -52,6 +52,7 @@ describe('web shell authorization', () => {
       '/castle/review',
       '/castle/review/a',
       '/castle/edit',
+      '/live/castle/ticket',
     ]) {
       const response = await app.request(`/api/v1/web-shell${path}`, { headers: asUser(player.userId) });
       expect(response.status, path).toBe(403);

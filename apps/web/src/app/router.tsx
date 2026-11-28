@@ -82,7 +82,7 @@ function sessionReturnPath(pathname: string, search: string): string {
 
 function AppChrome({ children }: { children: ReactNode }) {
   const capability = useCapability();
-  const canCreate = !capability.isFetching && !capability.isError && capability.data?.capability === 'creator';
+  const canCreate = capability.data?.capability === 'creator';
   const { data: session } = useSession();
   useNotificationFeed(session?.user.id);
   const location = useLocation();
@@ -105,7 +105,7 @@ function AppChrome({ children }: { children: ReactNode }) {
       matchPath('/g/:gameId/releases', path) ||
       matchPath('/g/:gameId/merge/*', path),
     );
-  if (creatorPage && (capability.isPending || capability.isFetching)) return null;
+  if (creatorPage && capability.isPending) return null;
   if (creatorPage && !canCreate) return <Navigate replace to="/all" />;
   const gamePlay =
     matchPath('/g/:gameId', location.pathname) !== null && new URLSearchParams(location.search).get('mode') !== 'edit';

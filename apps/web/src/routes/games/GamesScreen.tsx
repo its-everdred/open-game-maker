@@ -51,8 +51,7 @@ export function GamesScreen() {
     onSuccess: () => gamesQuery.refetch(),
   });
   const jobsQuery = useActiveJobs();
-  const realGames =
-    !canCreate && (gamesQuery.isFetching || gamesQuery.isError) ? NO_GAMES : (gamesQuery.data ?? NO_GAMES);
+  const realGames = gamesQuery.data ?? NO_GAMES;
   const games = useMemo(() => mergeShowcase(realGames), [realGames]);
   const jobs = jobsQuery.data ?? [];
   const selectedId = searchParams.get('spotlight');

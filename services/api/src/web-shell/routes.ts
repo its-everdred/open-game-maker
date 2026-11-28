@@ -10,6 +10,7 @@ function creatorPage(path: string, query: URLSearchParams): boolean {
   return (
     /^\/new\/?$/iu.test(path) ||
     /^\/admin(?:\/.*)?$/iu.test(path) ||
+    /^\/live\/[^/]+\/[^/]+\/?$/iu.test(path) ||
     (/^\/g\/[^/]+\/?$/iu.test(path) && query.get('mode') === 'edit') ||
     /^\/g\/showcase\/[^/]+\/?$/iu.test(path) ||
     /^\/game\/[^/]+\/review\/[^/]+\/?$/iu.test(path) ||
