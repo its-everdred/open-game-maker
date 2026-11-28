@@ -24,6 +24,7 @@ description: Run Open Game Maker's agent fleet as its Executor. The OGM layer ov
 
 - Run `aiur-main` from the matching checkout.
 - Never touch Kevin's 5c1b32aea9.
+- **When a daemon RPC times out** ("timed out after 10s"), retry it with `AIUR_CONTROL_RPC_TIMEOUT_SECONDS=90`; status took about 60 s at load 45 on 2026-11-28. If it still hangs, use the no-GenServer.call stack dump (`bin/aiur rpc` with `RELEASE_NODE=aiur-$USER-<key>@127.0.0.1` and the cookie in `~/.config/aiur/cookie`) to find the blocked process before restarting anything.
 - **Route new scope the moment it arrives** (Kevin 11-27: "you are my source of truth … delegating to PC any time new scope arrives that it should own"). PC lanes: pack renders, GIFs and trailers (cards to `assets-local/review/pack-renders/`), pack capture, all aiur work, Khala, and spare core tickets on its `pc:*` daemon. The PC merges what it owns (visual and UX looks carded first). Send over Khala AND tmux in the same turn, then tell Kevin. Moving a ticket to the PC: strip EVERY agent:* label and add pc:queued plus pc:todo; a leftover agent:done makes the PC daemon skip it and delete its workspace (11-27, #1087, aiur#8191).
 - aiur repo work belongs to the PC aiur session (tmux `pc-aiur` on everdred@100.89.62.105). Deliver to it over Khala AND by `tmux send-keys … Enter`, then press Enter again if the text was pasted, and read the pane to confirm it was sent.
 
