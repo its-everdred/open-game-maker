@@ -86,6 +86,19 @@ export async function startLocalApi(
       .values({ id: user.familyId, name: 'System test', ownerUserId: user.userId, createdAt: new Date().toISOString() })
       .run();
     installUsers(deps, [user]);
+    // Drafts reach aiur only through an operator-registered daemon for the instance repo (daemonRowForRepo).
+    db.insert(schema.gameDaemons)
+      .values({
+        slug: 'instance',
+        repo: 'instance/games',
+        checkoutPath: join(root, 'instance'),
+        unit: 'aiur-main@instance',
+        envFile: join(root, 'instance', '.aiur', 'config'),
+        port: 4011,
+        status: 'running',
+        createdAt: new Date().toISOString(),
+      })
+      .run();
     deps.registry.chatJobs = createChatJobDirectory(db);
     deps.registry.aiurClientFor = options.aiurClientFor ?? null;
     deps.registry.repoProvisioner = options.repoProvisioner ?? null;
