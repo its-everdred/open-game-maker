@@ -106,3 +106,11 @@
 .cat .ftile .im{aspect-ratio:4/3;display:grid;place-items:center;padding:28px 8px 6px;background:rgba(28,25,38,.72);text-align:center}
 .cat .ftile .smp{display:block;max-width:100%;max-height:2.2em;line-height:1.05;overflow:hidden;text-wrap:balance;overflow-wrap:break-word;color:var(--ink)}
 .cat .tile.sel .im{background:color-mix(in srgb,var(--acc) 14%,rgba(28,25,38,.72))}
+/* Raised-glass rim (core #1551): the same light top and bottom and dark sides, blended round the corners instead of
+   split at them. --rim is the corner radius the blend runs over. */
+.cat .gb,.cat .gf,.cat .ngames,.cat .qt,.cat .fprev{border-color:transparent;--rim:50%}
+.cat .gf,.cat .fprev{--rim:24px}.cat .qt{--rim:20px}
+.cat .qt,.cat .fprev,.cat .ngames.st{position:relative}
+.cat .gb::before,.cat .gf::before,.cat .ngames::before,.cat .qt::before,.cat .fprev::before{content:'';position:absolute;inset:-1px;padding:1px;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(to bottom,var(--lt),var(--dk) var(--rim),var(--dk) calc(100% - var(--rim)),var(--lt));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
