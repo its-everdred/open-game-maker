@@ -43,4 +43,21 @@ describe('asset catalogue projection', () => {
     expect(maps[0]!.rights.uses).toContain('derive-layout');
     expect(searchCatalog(catalogue, { kind: 'map', use: 'in-game' })).toEqual([]);
   });
+
+  it('searches card descriptions and normalizes plural query words', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const orc = cards.cards.find((card) => card.id.includes('character-orc'))!;
+    orc.describe = { ...orc.describe, description: 'An enchanted lantern', hints: ['caverns'] };
+    const catalogue = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    expect(searchCatalog(catalogue, { words: 'lanterns cavern' }).map((asset) => asset.id)).toEqual([orc.id]);
+  });
+
+  it('keeps draft audio out of ordinary searches', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const audio = cards.cards.find((card) => card.id.includes('infinite-descent'))!;
+    audio.status = 'draft';
+    const catalogue = buildCatalog(cards, [{ id: 'kenney-music-loops' }]);
+    expect(catalogue.assets.some((asset) => asset.id === audio.id)).toBe(true);
+    expect(searchCatalog(catalogue, {}).some((asset) => asset.id === audio.id)).toBe(false);
+  });
 });

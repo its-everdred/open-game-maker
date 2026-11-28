@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { catalogKind } from './catalog-kind.js';
 import { catalogMediaRefs, type CatalogMediaRole } from './catalog-media.js';
-import { addCatalogCounts, type CatalogAsset, type CatalogIndex } from './catalog.js';
+import { addCatalogCounts, registerRecoveredSearch, type CatalogAsset, type CatalogIndex } from './catalog.js';
 import { intersectRights } from './resolve.js';
 import type { CardIndex, Rights } from './types.js';
 
@@ -166,6 +166,17 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         usedIn: [],
         clips: card.anim?.clips ?? [],
       };
+      registerRecoveredSearch(
+        asset,
+        card.kind,
+        card.status,
+        [
+          card.kind,
+          card.subkind,
+          ...(card.source?.files ?? []).map((file) => file.path),
+          ...(card.anim?.clips ?? []).map((clip) => clip.name),
+        ].join(' '),
+      );
       catalogue.assets.push(asset);
       catalogue.recovered.set(card.id, { rights, previews, sourcePath });
       known.add(card.id);

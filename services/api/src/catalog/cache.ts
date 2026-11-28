@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { stat } from 'node:fs/promises';
+import { lstat, readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
 import { cardFiles, loadCatalog, type CatalogIndex } from '@ogm/asset-cards';
@@ -25,6 +25,25 @@ async function fingerprint(root: string, current: CatalogIndex): Promise<string>
       const value = info[at];
       hash.update(`${relative(root, slice[at]!)}\0${value?.mtimeMs ?? 'missing'}\0${value?.size ?? 0}\n`);
     }
+  }
+  const base = await realpath(root);
+  for (const directory of current.uncardedRoots) {
+    const path = join(base, directory);
+    const entries = await (async () => {
+      const [info, resolved] = await Promise.all([lstat(path), realpath(path)]);
+      if (!info.isDirectory() || info.isSymbolicLink() || resolved !== path) return [];
+      return readdir(path, { recursive: true, withFileTypes: true });
+    })().catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    const names = entries
+      .map(
+        (entry) =>
+          `${relative(base, join(entry.parentPath, entry.name))}\0${entry.isFile() ? 'f' : entry.isDirectory() ? 'd' : 'other'}`,
+      )
+      .sort();
+    hash.update(`${directory}\0${names.join('\n')}\n`);
   }
   return hash.digest('hex');
 }
@@ -65,7 +84,7 @@ export function catalogCache(
           loading = undefined;
         });
     }
-    if (!current) return loading;
+    if (!current) return loading?.catch(() => undefined);
     if (loading) void loading.catch(() => undefined);
     return current;
   };

@@ -3,6 +3,7 @@ import { ATLAS_COLLECTION_ID, ATLAS_PACK, ATLAS_VERSION, isAtlasSpriteId, search
 import { catalogMedia, type CatalogMedia } from './catalog-media.js';
 import type { RecoveredMedia } from './catalog-recover.js';
 import { packOf } from './families.js';
+import { statusAllowed } from './search.js';
 import type { CardIndex, ResolvedCard, Rights } from './types.js';
 
 export type CatalogPackInput = {
@@ -45,6 +46,7 @@ export type CatalogIndex = {
   packs: CatalogPack[];
   catalogPackCount: number;
   recovered: Map<string, RecoveredMedia>;
+  uncardedRoots: string[];
   atlas?: { root: string; cards: CardIndex };
 };
 
@@ -136,6 +138,7 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
     assets,
     recovered,
     catalogPackCount: inputs.length,
+    uncardedRoots: [],
   };
   return result;
 }
@@ -153,7 +156,7 @@ export function addCatalogCounts(pack: CatalogPack, counts: Record<string, numbe
   }
 }
 
-function toCatalogAsset(
+export function toCatalogAsset(
   card: ResolvedCard,
   kind: CatalogKind,
   pack: CatalogAsset['pack'],
@@ -161,7 +164,7 @@ function toCatalogAsset(
 ): CatalogAsset {
   const previews = catalogMedia(card);
   if (isAtlasSpriteId(card.id)) previews.thumb = `/api/catalog/assets/${encodeURIComponent(card.id)}/media/thumb`;
-  return {
+  const asset: CatalogAsset = {
     id: card.id,
     title: card.title,
     kind,
@@ -185,6 +188,28 @@ function toCatalogAsset(
       ...(loop === undefined ? {} : { loop }),
     })),
   };
+  const describe = card.describe;
+  extraSearchText.set(
+    asset,
+    [
+      describe?.description,
+      ...(describe?.hints ?? []),
+      ...(describe?.roles ?? []),
+      ...(describe?.genre ?? []),
+      ...(describe?.instruments ?? []),
+      describe?.world,
+      ...(card.resolved.environments ?? []),
+      ...(card.resolved.settings ?? []),
+      card.kind,
+      card.subkind,
+      ...(card.source?.files ?? []).map((file) => file.path),
+      ...(card.sprite?.animations ?? []).map((animation) => animation.name),
+      ...(card.rig?.clips ?? []).flatMap((clip) => [clip.name, clip.canonical]),
+      ...(card.anim?.clips ?? []).flatMap((clip) => [clip.name, clip.canonical]),
+    ].join(' '),
+  );
+  searchableStatus.set(asset, statusAllowed(card.kind, card.status));
+  return asset;
 }
 
 export type CatalogQuery = {
@@ -198,7 +223,27 @@ export type CatalogQuery = {
 };
 
 const searchableText = new WeakMap<CatalogAsset, string>();
+const extraSearchText = new WeakMap<CatalogAsset, string>();
+const searchableStatus = new WeakMap<CatalogAsset, boolean>();
+export function registerRecoveredSearch(
+  asset: CatalogAsset,
+  kind: string,
+  status: ResolvedCard['status'],
+  text: string,
+): void {
+  searchableStatus.set(asset, statusAllowed(kind, status));
+  extraSearchText.set(asset, text);
+}
 const postingsByIndex = new WeakMap<CatalogIndex, Map<string, Uint32Array>>();
+function searchTokens(text: string): string[] {
+  return text
+    .replace(/([a-zA-Z])([0-9])/g, '$1 $2')
+    .replace(/([0-9])([a-zA-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .map((word) => (word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word));
+}
 function textOf(asset: CatalogAsset): string {
   let text = searchableText.get(asset);
   if (text === undefined) {
@@ -213,9 +258,9 @@ function textOf(asset: CatalogAsset): string {
       asset.license,
       ...asset.rights.uses,
       ...asset.tags,
-    ]
-      .join(' ')
-      .toLowerCase();
+      extraSearchText.get(asset),
+    ].join(' ');
+    text = ` ${searchTokens(text).join(' ')} `;
     searchableText.set(asset, text);
   }
   return text;
@@ -250,7 +295,7 @@ export function prepareCatalog(index: CatalogIndex): void {
 
 /** Identical deterministic ordering for every caller of the catalogue. */
 export function searchCatalog(index: CatalogIndex, query: CatalogQuery): CatalogAsset[] {
-  const words = (query.words ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const words = searchTokens(query.words ?? '');
   if (!postingsByIndex.has(index)) prepareCatalog(index);
   const postings = postingsByIndex.get(index)!;
   let candidates: Uint32Array | undefined;
@@ -262,13 +307,14 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery): Catalog
     }
   }
   const matches = (asset: CatalogAsset) => {
+    if (searchableStatus.get(asset) === false) return false;
     if (query.kind && asset.kind !== query.kind) return false;
     if (query.pack && asset.pack.id !== query.pack) return false;
     if (query.style && asset.style !== query.style) return false;
     if (query.license && asset.license !== query.license) return false;
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
     if (query.aiGenerated !== undefined && asset.aiGenerated !== query.aiGenerated) return false;
-    return words.length === 0 || words.every((word) => textOf(asset).includes(word));
+    return words.length === 0 || words.every((word) => textOf(asset).includes(` ${word} `));
   };
   if (!candidates) return index.assets.filter(matches);
   const result: CatalogAsset[] = [];
@@ -295,7 +341,13 @@ function compareIds(a: string, b: string): number {
 }
 
 /** Merge bounded atlas pages with indexed cards in one stable cursor order. */
-export function searchCatalogPage(index: CatalogIndex, query: CatalogQuery, limit: number, cursor?: string) {
+export function searchCatalogPage(
+  index: CatalogIndex,
+  query: CatalogQuery,
+  limit: number,
+  cursor?: string,
+  includeFacets = true,
+) {
   const ordinary = searchCatalog(index, query);
   const facets: Record<string, Record<string, number>> = {
     kind: Object.fromEntries(CATALOG_KINDS.map((value) => [value, 0])),
@@ -317,7 +369,7 @@ export function searchCatalogPage(index: CatalogIndex, query: CatalogQuery, limi
     add('aiGenerated', String(asset.aiGenerated));
     for (const use of asset.rights.uses) add('use', use);
   };
-  for (const asset of ordinary) count(asset, 1);
+  if (includeFacets) for (const asset of ordinary) count(asset, 1);
   const pack = index.packs.find((item) => item.id === ATLAS_PACK);
   const collection = index.atlas?.cards.collections[ATLAS_COLLECTION_ID];
   let atlas: CatalogAsset[] = [];
@@ -348,8 +400,10 @@ export function searchCatalogPage(index: CatalogIndex, query: CatalogQuery, limi
         },
         after,
         beforeAtlas ? limit + 1 : 0,
+        !query.use,
+        includeFacets,
       );
-      count(exemplar, result.total);
+      if (includeFacets) count(exemplar, result.total);
       atlas = result.cards.map((card) => toCatalogAsset(card, 'sprite', packInfo, collection));
     }
   }

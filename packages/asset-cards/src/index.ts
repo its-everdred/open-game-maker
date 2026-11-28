@@ -6,6 +6,7 @@ export {
   buildCatalog,
   searchCatalog,
   searchCatalogPage,
+  toCatalogAsset,
   type CatalogAsset,
   type CatalogIndex,
   type CatalogPack,

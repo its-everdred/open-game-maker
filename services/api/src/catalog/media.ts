@@ -152,6 +152,7 @@ export function catalogMediaRoutes(
     requirePrincipal(c, ['user']);
     if (!assetsRoot) return c.json({ error: 'not_found' }, 404);
     const catalogue = await index().catch(() => undefined);
+    if (!catalogue) return c.json({ error: 'catalog_unavailable' }, 503);
     const cards = catalogue?.atlas?.cards;
     if (!cards) return c.json({ error: 'not_found' }, 404);
     if (c.req.param('role') === 'thumb') {

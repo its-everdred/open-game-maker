@@ -46,6 +46,7 @@ export async function indexUncardedPacks(
       !!pack.version &&
       /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(pack.version),
   );
+  catalogue.uncardedRoots = pending.map((pack) => join('packs', pack.id, pack.version!, 'extracted'));
   let next = 0;
   const worker = async () => {
     while (next < pending.length) {
@@ -113,7 +114,7 @@ export async function indexUncardedPacks(
           const sourcePath = join('packs', input.id, input.version, 'extracted', local);
           const id = `t1:${input.id}/file-${createHash('sha256').update(local).digest('hex').slice(0, 24)}@${input.version}`;
           const image = ['.png', '.webp', '.jpg', '.jpeg', '.gif'].includes(extname(local).toLowerCase());
-          const previews = image ? { thumb: sourcePath } : {};
+          const previews = image && rights.uses.includes('in-game') ? { thumb: sourcePath } : {};
           const title =
             basename(local, extname(local))
               .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')

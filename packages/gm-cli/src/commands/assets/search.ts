@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
   ATLAS_PACK,
   CATALOG_KINDS,
+  cardById,
   familyFor,
   formatRow,
   loadCatalog,
@@ -116,7 +117,7 @@ export const command: GmCommand = {
       !q.genres?.length &&
       (!q.kind || CATALOG_KINDS.includes(q.kind as CatalogKind));
     if (catalogQuery && existsSync(join(assetsRoot, 'catalog.json'))) {
-      const catalogue = await loadCatalog(assetsRoot);
+      const catalogue = await loadCatalog(assetsRoot, index);
       if (catalogue.catalogPackCount) {
         const hits = searchCatalogPage(
           catalogue,
@@ -127,10 +128,12 @@ export const command: GmCommand = {
             ...(q.excludeAiGenerated ? { aiGenerated: false } : {}),
           },
           ctx.limit,
+          undefined,
+          false,
         ).assets;
         const byId = new Map(index.cards.map((card) => [card.id, card]));
         for (const hit of hits) {
-          const card = byId.get(hit.id);
+          const card = byId.get(hit.id) ?? cardById(assetsRoot, index, hit.id);
           if (ctx.json) printJson(ctx, card ?? hit);
           else
             ctx.out(

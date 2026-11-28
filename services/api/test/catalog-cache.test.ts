@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,3 +36,51 @@ it('refreshes the shared projection after a card changes', async () => {
     rmSync(root, { recursive: true, force: true });
   }
 }, 30_000);
+
+it('reports an unavailable catalogue when the configured library cannot be loaded', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-unavailable-'));
+  try {
+    const load = catalogCache(root);
+    await expect(load()).resolves.toBeUndefined();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('refreshes when an uncarded pack gains or loses a file', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-cache-files-'));
+  try {
+    const pack = join(root, 'packs', 'sample');
+    const extracted = join(pack, 'v1', 'extracted');
+    mkdirSync(extracted, { recursive: true });
+    writeFileSync(
+      join(pack, 'pack.json'),
+      JSON.stringify({
+        versions: {
+          v1: {
+            usage_rights: {
+              uses: ['in-game'],
+              audience: 'private',
+              redistribution: 'none',
+            },
+          },
+        },
+      }),
+    );
+    writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'sample', version: 'v1', card: null }] }));
+    let now = 0;
+    const load = catalogCache(root, () => now);
+    expect((await load())?.assets).toHaveLength(0);
+    const file = join(extracted, 'new.png');
+    writeFileSync(file, 'image');
+    now = 6000;
+    await load();
+    await vi.waitFor(async () => expect((await load())?.assets).toHaveLength(1), { timeout: 20_000 });
+    rmSync(file);
+    now = 12000;
+    await load();
+    await vi.waitFor(async () => expect((await load())?.assets).toHaveLength(0), { timeout: 20_000 });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 60_000);

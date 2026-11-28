@@ -131,6 +131,58 @@ it('serves a recovered card only when its original rights are valid', async () =
   expect((await app.request(url, { headers: asUser('u_media') })).status).toBe(404);
 });
 
+it('denies original image bytes for a reference-only uncarded asset', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-reference-media-'));
+  roots.push(root);
+  const pack = join(root, 'packs', 'reference');
+  const extracted = join(pack, 'v1', 'extracted');
+  mkdirSync(extracted, { recursive: true });
+  writeFileSync(join(extracted, 'image.png'), 'private image');
+  writeFileSync(
+    join(pack, 'pack.json'),
+    JSON.stringify({
+      versions: {
+        v1: {
+          usage_rights: {
+            uses: ['style-reference'],
+            audience: 'private',
+            redistribution: 'none',
+          },
+        },
+      },
+    }),
+  );
+  writeFileSync(
+    join(root, 'catalog.json'),
+    JSON.stringify({ packs: [{ id: 'reference', version: 'v1', card: null }] }),
+  );
+  const deps = makeDeps();
+  installUsers(deps, [
+    {
+      kind: 'user',
+      userId: 'u_media',
+      email: 'media@example.test',
+      displayName: 'Media',
+      familyId: null,
+      platformRole: 'none',
+      capability: 'creator',
+    },
+  ]);
+  const app = createApp(deps);
+  app.route(prefix, catalogRoutes({ assetsRoot: root }));
+  const headers = asUser('u_media');
+  const listing = await app.request('/api/catalog/assets?use=all', { headers });
+  const body = (await listing.json()) as { assets: { id: string; previews: { thumb?: string } }[] };
+  expect(body.assets).toHaveLength(1);
+  const asset = body.assets[0]!;
+  expect(asset.previews.thumb).toBeUndefined();
+  for (const role of ['thumb', 'source']) {
+    expect(
+      (await app.request(`/api/catalog/assets/${encodeURIComponent(asset.id)}/media/${role}`, { headers })).status,
+    ).toBe(404);
+  }
+});
+
 it('serves a private thumbnail for an atlas result without materializing files', async () => {
   const root = mkdtempSync(join(tmpdir(), 'catalog-atlas-'));
   roots.push(root);
@@ -157,7 +209,10 @@ it('serves a private thumbnail for an atlas result without materializing files',
     subjects: ['potion'],
     storageFiles: [{ path: 'tokens.npy', sha256: `sha256:${'a'.repeat(64)}`, bytes: tokens.length, format: 'npy' }],
   });
-  writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'angais-pixel-art-atlas' }] }));
+  writeFileSync(
+    join(root, 'catalog.json'),
+    JSON.stringify({ packs: [{ id: 'angais-pixel-art-atlas', store_url: 'https://example.test/atlas' }] }),
+  );
   const deps = makeDeps();
   installUsers(deps, [
     {
@@ -173,6 +228,8 @@ it('serves a private thumbnail for an atlas result without materializing files',
   const app = createApp(deps);
   app.route(prefix, catalogRoutes({ assetsRoot: root }));
   const id = 't1:angais-pixel-art-atlas/sprites/0@1.4m';
+  const detail = await app.request(`/api/catalog/assets/${encodeURIComponent(id)}`, { headers: asUser('u_media') });
+  expect(((await detail.json()) as { pack: { storeUrl: string } }).pack.storeUrl).toBe('https://example.test/atlas');
   const url = `/api/catalog/assets/${encodeURIComponent(id)}/media/thumb`;
   expect((await app.request(url)).status).toBe(401);
   const response = await app.request(url, { headers: asUser('u_media') });

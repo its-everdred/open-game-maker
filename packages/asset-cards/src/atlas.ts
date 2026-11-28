@@ -305,10 +305,14 @@ export function searchAtlasPage(
   query: SearchQuery,
   after: number,
   limit: number,
+  allUses = false,
+  includeTotal = true,
 ): { cards: ResolvedCard[]; total: number } {
   if (query.excludeAiGenerated) return { cards: [], total: 0 };
   const collection = index.collections[ATLAS_COLLECTION_ID];
-  if (!collection || !passes(index, collection, query)) return { cards: [], total: 0 };
+  if (!collection) return { cards: [], total: 0 };
+  const use = allUses && !query.use ? collection.resolved.rights.uses[0] : query.use;
+  if ((allUses && !use) || !passes(index, collection, { ...query, use })) return { cards: [], total: 0 };
   const match = quotedFts(query.words ?? []);
   if (query.words?.length && !match) return { cards: [], total: 0 };
   const db = openAtlas(assetsRoot);
@@ -325,11 +329,11 @@ export function searchAtlasPage(
             .prepare('SELECT row_id AS rowId, caption, subject FROM sprites WHERE row_id > ? ORDER BY row_id LIMIT ?')
             .all(after, limit)
     ) as AtlasRow[];
-    const result = (
-      match
-        ? db.prepare('SELECT COUNT(*) AS total FROM sprites_fts WHERE sprites_fts MATCH ?').get(match)
-        : db.prepare('SELECT COUNT(*) AS total FROM sprites').get()
-    ) as { total: number };
+    const result = !includeTotal
+      ? { total: 0 }
+      : ((match
+          ? db.prepare('SELECT COUNT(*) AS total FROM sprites_fts WHERE sprites_fts MATCH ?').get(match)
+          : db.prepare('SELECT COUNT(*) AS total FROM sprites').get()) as { total: number });
     const files = storageFiles(db);
     return { cards: rows.map((row) => atlasCard(row, collection, files)), total: result.total };
   } finally {

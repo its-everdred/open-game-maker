@@ -147,3 +147,37 @@ it('counts the supported file kinds in an uncarded pack', async () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it('does not expose an original image as a thumbnail when its rights are reference-only', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-reference-image-'));
+  try {
+    const pack = join(root, 'packs', 'reference');
+    const extracted = join(pack, 'v1', 'extracted');
+    mkdirSync(extracted, { recursive: true });
+    writeFileSync(join(extracted, 'image.png'), 'private image');
+    writeFileSync(
+      join(pack, 'pack.json'),
+      JSON.stringify({
+        versions: {
+          v1: {
+            usage_rights: {
+              uses: ['style-reference'],
+              audience: 'private',
+              redistribution: 'none',
+            },
+          },
+        },
+      }),
+    );
+    writeFileSync(
+      join(root, 'catalog.json'),
+      JSON.stringify({ packs: [{ id: 'reference', version: 'v1', card: null }] }),
+    );
+    const index = await loadCatalog(root);
+    expect(index.assets).toHaveLength(1);
+    expect(index.assets[0]!.previews).not.toHaveProperty('thumb');
+    expect(index.recovered.get(index.assets[0]!.id)?.previews).not.toHaveProperty('thumb');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

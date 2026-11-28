@@ -1,8 +1,8 @@
 import {
   CATALOG_KINDS,
-  buildCatalog,
   cardById,
   searchCatalogPage,
+  toCatalogAsset,
   type CatalogIndex,
   type CatalogKind,
   type CatalogQuery,
@@ -47,7 +47,9 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
       let asset = source.assets.find((item) => item.id === c.req.param('id'));
       if (!asset && source.atlas) {
         const card = cardById(source.atlas.root, source.atlas.cards, c.req.param('id'));
-        if (card) asset = buildCatalog({ ...source.atlas.cards, cards: [card] }, source.packs).assets[0];
+        const pack = source.packs.find((item) => item.id === 'angais-pixel-art-atlas');
+        if (card && pack)
+          asset = toCatalogAsset(card, 'sprite', pack, source.atlas.cards.collections[card.collection ?? '']);
       }
       return asset ? c.json(asset) : c.json({ error: 'not_found' }, 404);
     })

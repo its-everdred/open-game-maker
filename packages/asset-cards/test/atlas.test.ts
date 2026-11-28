@@ -80,11 +80,22 @@ async function atlasFixture(): Promise<{ root: string; index: CardIndex }> {
 }
 
 describe('Pixel Art Atlas', () => {
+  it('includes reference-only atlas rows when browsing all uses', async () => {
+    const { root, index } = await atlasFixture();
+    const collection = index.collections[ATLAS_COLLECTION_ID]!;
+    collection.resolved.rights.uses = ['style-reference'];
+    const catalogue = buildCatalog(index, [{ id: 'angais-pixel-art-atlas' }]);
+    catalogue.atlas = { root, cards: index };
+    expect(searchCatalogPage(catalogue, { kind: 'sprite' }, 10).assets).toHaveLength(2);
+    expect(searchCatalogPage(catalogue, { kind: 'sprite', use: 'in-game' }, 10).assets).toHaveLength(0);
+  });
+
   it('pages the complete atlas in stable order with matching facet counts', async () => {
     const { root, index } = await atlasFixture();
     const catalogue = buildCatalog(index, [{ id: 'angais-pixel-art-atlas' }]);
     catalogue.atlas = { root, cards: index };
     const first = searchCatalogPage(catalogue, { kind: 'sprite' }, 1);
+    expect(searchCatalogPage(catalogue, { kind: 'sprite' }, 1, undefined, false).assets).toEqual(first.assets);
     expect(first.assets.map((asset) => asset.id)).toEqual(['t1:angais-pixel-art-atlas/sprites/0@1.4m']);
     expect(first.facets.kind.sprite).toBe(2);
     expect(first.nextCursor).toBe(first.assets[0]!.id);
