@@ -1,0 +1,37 @@
+---
+title: Reviews and decisions
+summary: Every product choice goes to the creator with media; engineering choices are yours.
+section: Build a game
+order: 5
+kicker: Guide
+pair: reviews
+---
+## The contract
+
+- **Taste and product go to the creator,** every time. Never settle one silently.
+- **Engineering is yours:** scope, retries, tooling, shipping.
+- **Never wait.** Every question carries a recommendation; build it while the creator decides. An answer that comes later still wins.
+
+## Decision inventory
+
+Each game keeps every product decision in `docs/<slug>/decisions.json`, rendered to `decisions.md` with `gm decisions render`. One entry per thing judged by itself ("which three enemies", never "combat design"); nothing about engines, tooling or budgets.
+
+{{decision-fields}}
+
+## Commands
+
+A Command is a question with clickable options, raised non-blocking with media on every option: stills, a short muted loop, audio or a playable build. One decision per Command, or one Command with a question per option when the creator judges each separately; let the creator pick several unless the options exclude each other. `gm decide` asks, `gm command wait` waits.
+
+## Prototype review
+
+Every playable build that changes what the creator can do or see is raised as a prototype review:
+
+```md
+## Prototype review
+Play: <play link>   Clip: <phone-playable MP4>
+**Works now:** move with the stick, enter the shop, open the chest
+**Known limitations:** no attacking, no walk animation
+**Weigh in on:** enemies-first-biome, town-shop-building
+```
+
+The play link starts a named scenario the game declares (`GameModule.scenarios`), so the creator lands in the slice under review. `gm check` fails a play link with no scenario.
