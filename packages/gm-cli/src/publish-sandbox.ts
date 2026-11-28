@@ -12,7 +12,7 @@ export function writePublishSandbox(
   workRoot: string,
   checkout: string,
   assetRoots: string[] = [],
-  readRoots: string[] = [],
+  stagedRoots: string[] = [],
   pnpmProjects?: string,
 ): void {
   const denied = [
@@ -56,7 +56,9 @@ export function writePublishSandbox(
       rules,
       `${JSON.stringify(checkout)} = "write"`,
       ...(pnpmProjects ? [`${JSON.stringify(pnpmProjects)} = "write"`] : []),
-      ...readRoots.map((path) => `${JSON.stringify(path)} = "read"`),
+      // The staged copies sit under the denied work root, and codex mounts only "write" carve-outs there: a "read"
+      // carve-out left them missing, so every game build failed to find its blobs (#1548).
+      ...stagedRoots.map((path) => `${JSON.stringify(path)} = "write"`),
       '',
     ].join('\n'),
     { mode: 0o600 },

@@ -25,15 +25,6 @@ it('constructs a network-off profile input without host credentials in the game 
 
 it('runs an install in the real publish sandbox when sandboxing is available', ({ skip }) => {
   const root = tempDir('publish-install-integration-');
-  const probeHome = join(root, 'probe');
-  mkdirSync(probeHome);
-  const probe = spawnSync('codex', ['sandbox', '-C', root, '--', '/bin/true'], {
-    env: { ...process.env, CODEX_HOME: probeHome },
-    encoding: 'utf8',
-    timeout: 30_000,
-  });
-  if (probe.status !== 0) skip();
-
   const workRoot = join(root, 'publish');
   const profile = join(workRoot, 'job', 'sandbox-profile');
   const checkout = join(workRoot, 'job', 'game');
@@ -41,13 +32,22 @@ it('runs an install in the real publish sandbox when sandboxing is available', (
   mkdirSync(profile, { recursive: true });
   mkdirSync(checkout, { recursive: true });
   mkdirSync(assets, { recursive: true });
+  writeFileSync(join(assets, 'blob'), 'staged');
   const pnpm = join(checkout, 'pnpm');
+  // #1548: the build must see its staged assets under the denied work root; a "read" carve-out hid them.
   writeFileSync(
     pnpm,
-    '#!/bin/sh\n[ "$1" = install ] || exit 1\n[ ! -r "$CODEX_HOME/config.toml" ] || exit 2\ntouch installed\n',
+    `#!/bin/sh\n[ "$1" = install ] || exit 1\n[ ! -r "$CODEX_HOME/config.toml" ] || exit 2\n[ "$(cat ${JSON.stringify(join(assets, 'blob'))})" = staged ] || exit 3\ntouch installed\n`,
   );
   chmodSync(pnpm, 0o755);
   writePublishSandbox(profile, root, workRoot, checkout, [], [assets]);
+  // Probe with the profile itself: a sandbox that cannot start here (no codex, no namespaces) skips the test.
+  const probe = spawnSync('codex', ['sandbox', '-P', 'gamebuilder', '-C', checkout, '--', 'true'], {
+    env: publishSandboxEnv({ ...process.env, HOME: root }, profile),
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
+  if (probe.status !== 0) skip();
   const result = spawnSync(
     'codex',
     ['sandbox', '-P', 'gamebuilder', '--sandbox-state-disable-network', '-C', checkout, '--', pnpm, 'install'],
@@ -69,7 +69,7 @@ it('hides the install profile through its denied publish parent without a nested
   expect(config).toContain(`${JSON.stringify(workRoot)} = "deny"`);
   expect(config).not.toContain(`${JSON.stringify(profile)} = "deny"`);
   expect(config).toContain(`${JSON.stringify(checkout)} = "write"`);
-  expect(config).toContain(`${JSON.stringify(assets)} = "read"`);
+  expect(config).toContain(`${JSON.stringify(assets)} = "write"`);
 });
 
 // #1548: pnpm 10 links every install into <store>/projects; a read-only store failed every publish with EROFS.
