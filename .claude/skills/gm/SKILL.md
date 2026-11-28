@@ -13,7 +13,7 @@ description: Run Open Game Maker's agent fleet as its Executor. The OGM layer ov
    - the meta-improve listener (`MI_ALWAYS=1 …/listen.sh <repo>`);
    - the Khala watch (the 0.4.17 binary);
    - the review-page relay agent. It must ALWAYS be running (Kevin 2026-11-26: "always keep it on"); restart it after any interrupt as well.
-3. Attach this session to both daemons: `aiur-main executor-attach --harness claude`, run from each checkout (wrap it in `executor/retry.sh` under load). Then drain the wake backlog with `executor-wait --as nuc-ogm-executor`, because a tail-only monitor never moves the cursor (8,132 wakes were pending on 2026-11-28). Kevin, 2026-11-28: "whenever running /aiur-run agent should attach session and link me to the dashboard frequently". Put the dashboard link in replies next to the review link: core https://applekid.tailee0e71.ts.net:4010, games https://applekid.tailee0e71.ts.net.
+3. Attach this session to both daemons: `aiur-main executor-attach --harness claude`, run from each checkout (wrap it in `executor/retry.sh` under load). Then drain the wake backlog with `executor-wait --as nuc-ogm-executor`, because a tail-only monitor never moves the cursor (8,132 wakes were pending on 2026-11-28). Kevin, 2026-11-28: "whenever running /aiur-run agent should attach session". He later said "stop linking dashboard urls", so never put dashboard links in replies.
 4. Run `executor/quick-check.sh`. Then run `aiur-main queue show` in **both** repos.
 
 ## Daemons
