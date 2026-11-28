@@ -299,12 +299,13 @@ async function chatTicket(c: Context<ApiBindings>, game: GameRow) {
   const repo = game.githubOwner && game.githubRepo ? { owner: game.githubOwner, name: game.githubRepo } : undefined;
   if (!repo || !game.slug || !deps.registry.trackerTickets || !deps.registry.ticketConversation)
     throw new HttpError(503, 'ticket_conversation_unavailable');
+  const read = deps.registry.ticketConversation;
   const scope = ticketScope(deps.db, game.id, game.slug, `${repo.owner}/${repo.name}`);
   const owned = await ownsTicket(deps, repo, scope, ticket).catch(() => {
     throw new HttpError(503, 'ticket_scope_unavailable');
   });
   if (!owned) throw new HttpError(404, 'ticket_not_found');
-  return { ticket, key: ticketChatKey(game.id, repo, ticket), repo: { ...repo, scope } };
+  return { ticket, key: ticketChatKey(game.id, repo, ticket), repo: { ...repo, scope, read } };
 }
 
 // The creator's own messages on a ticket, each with the images it carried, links signed for the app origin.
@@ -333,8 +334,8 @@ routes.get('/games/:gameId/tickets/:ticket/conversation', async (c) => {
   const deps = c.get('deps');
   const { ticket: ticketId, key, repo: real } = await chatTicket(c, game);
   if (!real) return c.json({ messages: orderConversation(await sentMessages(deps, key)), workerUnavailable: false });
-  const { scope, ...repo } = real;
-  const comments = await deps.registry.ticketConversation(repo, ticketId, [...scope.slugs], scope.owned.has(ticketId));
+  const { scope, read, ...repo } = real;
+  const comments = await read(repo, ticketId, [...scope.slugs], scope.owned.has(ticketId));
   const sent = await sentMessages(deps, key);
   try {
     const client = await deps.aiurClientForGame(game.id);
@@ -385,7 +386,13 @@ routes.post('/games/:gameId/tickets/:ticket/conversation', async (c) => {
   if (requirePrincipal(c, ['user']).userId !== game.ownerId) throw new HttpError(403, 'forbidden');
   const deps = c.get('deps');
   const { ticket, key, repo } = await chatTicket(c, game);
-  if (repo) await deps.registry.ticketConversation!(repo, ticket, [...repo.scope.slugs], repo.scope.owned.has(ticket));
+  if (repo)
+    await repo.read(
+      { owner: repo.owner, name: repo.name },
+      ticket,
+      [...repo.scope.slugs],
+      repo.scope.owned.has(ticket),
+    );
   const body: unknown = await c.req.json().catch(() => null);
   const parsed = MessageBody.safeParse(body);
   if (!parsed.success || (!parsed.data.text.trim() && !parsed.data.attachments?.length))
