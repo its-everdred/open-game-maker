@@ -18,6 +18,7 @@ it('constructs a network-off profile input without host credentials in the game 
   expect(config).toContain('"/sandbox/user/publish" = "deny"');
   expect(config).toContain('"/sandbox/user/publish/this-game" = "write"');
   expect(config).toContain('":slash_tmp" = "deny"');
+  expect(config).not.toContain('pnpm');
   const env = publishSandboxEnv({ PATH: '/bin', GITHUB_TOKEN: 'private', OGM_INTERNAL_TOKEN: 'private' }, profile);
   expect(env).toEqual({ PATH: '/bin', CODEX_HOME: profile, GIT_TERMINAL_PROMPT: '0' });
 });
@@ -69,4 +70,31 @@ it('hides the install profile through its denied publish parent without a nested
   expect(config).not.toContain(`${JSON.stringify(profile)} = "deny"`);
   expect(config).toContain(`${JSON.stringify(checkout)} = "write"`);
   expect(config).toContain(`${JSON.stringify(assets)} = "read"`);
+});
+
+// #1548: pnpm 10 links every install into <store>/projects; a read-only store failed every publish with EROFS.
+it('lets a sandboxed install register its project in the pnpm store and nothing else in the store', ({ skip }) => {
+  const root = tempDir('publish-store-integration-');
+  const workRoot = join(root, 'publish');
+  const profile = join(workRoot, 'job', 'sandbox-profile');
+  const checkout = join(workRoot, 'job', 'game');
+  const store = join(root, '.local', 'share', 'pnpm', 'store', 'v10');
+  const projects = join(store, 'projects');
+  mkdirSync(profile, { recursive: true });
+  mkdirSync(checkout, { recursive: true });
+  mkdirSync(projects, { recursive: true });
+  writePublishSandbox(profile, root, workRoot, checkout, [], [], projects);
+  const run = (script: string) =>
+    spawnSync(
+      'codex',
+      ['sandbox', '-P', 'gamebuilder', '--sandbox-state-disable-network', '-C', checkout, '--', 'sh', '-c', script],
+      { env: publishSandboxEnv({ ...process.env, HOME: root }, profile), encoding: 'utf8', timeout: 30_000 },
+    );
+  // Probe with the profile itself: a sandbox that cannot start here (no codex, no namespaces) skips the test.
+  if (run('true').status !== 0) skip();
+
+  expect(run(`ln -s "${checkout}" "${join(projects, 'abc123')}"`).status).toBe(0);
+  expect(existsSync(join(projects, 'abc123'))).toBe(true);
+  expect(run(`touch "${join(store, 'index-entry')}"`).status).not.toBe(0);
+  expect(existsSync(join(store, 'index-entry'))).toBe(false);
 });
