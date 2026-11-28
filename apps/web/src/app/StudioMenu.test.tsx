@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -6,10 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameCommand } from '@ogm/contracts';
 import type { EnergyView } from '@ogm/contracts/browser';
 import type { WorkerReview } from '../features/worker-builds/useWorkerReviews';
+import { buildChatJob } from '../features/build-chat/test-fixtures';
 
 import { useDeckDraft, useReviewDraft } from '../features/commands-inbox/drafts';
 import { GameMenuProvider, useGameMenuControls, type GameMenuControls } from './GameMenu';
 import { StudioMenu } from './StudioMenu';
+import { queryClient } from './query';
 import { pushUpdate, setUpdateOwner } from '../lib/notify/slice';
 
 function TestStudioMenu() {
@@ -84,11 +87,11 @@ function GameMenuScreen({ hideButton }: { hideButton: boolean }) {
 }
 
 const state = vi.hoisted(() => ({
-  admin: {
-    data: undefined as
-      | { platformRole: 'maintainer' | 'admin' | 'none'; user?: { id: string }; capability?: 'creator' | 'player' }
-      | undefined,
+  admin: { data: undefined, attested: undefined } as {
+    data?: { platformRole: 'maintainer' | 'admin' | 'none'; capability?: 'creator' | 'player' };
+    attested?: boolean;
   },
+  adminReviewGames: null as null | { games: { id: string; ownerId: string; title: string; slug: string | null }[] },
   jobs: {
     jobs: [] as TestJob[],
     active: [] as TestJob[],
@@ -137,6 +140,9 @@ vi.mock('../features/worker-builds/useWorkers', () => ({
     return { workers: state.workers, feeds: [] };
   },
 }));
+vi.mock('../features/worker-builds/useAdminReviewGames', () => ({
+  useAdminReviewGames: () => ({ data: state.adminReviewGames, isError: false, isLoading: false }),
+}));
 vi.mock('../features/worker-builds/useWorkerReviews', () => ({
   useWorkerReviews: () => ({ reviews: state.workerReviews, error: false, loading: state.workerReviewsLoading }),
 }));
@@ -177,16 +183,7 @@ vi.mock('../lib/api/session', () => ({ useSession: () => state.session }));
 vi.mock('../lib/api/auth', () => auth);
 vi.mock('../features/bug-report/send', () => report);
 vi.mock('../lib/sound', () => sound);
-vi.mock('../routes/admin/api', () => ({
-  useAdminMe: () =>
-    state.admin.data
-      ? state.admin
-      : {
-          data: state.session.data
-            ? { user: state.session.data.user, capability: 'creator', platformRole: 'none' }
-            : undefined,
-        },
-}));
+vi.mock('../routes/admin/api', () => ({ useAdminMe: () => state.admin }));
 vi.mock('../features/energy/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../features/energy/api')>()),
   useEnergy: () => state.energy,
@@ -258,7 +255,8 @@ const runningJob = (overrides: Partial<TestJob> = {}): TestJob => ({
 
 afterEach(() => {
   cleanup();
-  state.admin = { data: undefined };
+  state.admin = { data: undefined, attested: undefined };
+  state.adminReviewGames = null;
   state.jobs = { jobs: [], active: [], games: [] };
   state.jobsLoading = false;
   state.workerReviews = [];
@@ -282,15 +280,93 @@ afterEach(() => {
 });
 
 describe('StudioMenu', () => {
-  it('hides jobs and decisions for a player even when old data is cached', () => {
-    const job = runningJob({ id: 'job-player' });
+  it('hides cached creator work while the current session is awaiting attestation', () => {
     state.session = { data: { user: { id: 'user-1' } } };
-    state.admin = { data: { user: { id: 'user-1' }, capability: 'player', platformRole: 'none' } };
-    state.jobs = { jobs: [job], active: [job], games: [{ id: 'game-1', title: 'Moon Vault', ownerId: 'user-1' }] };
-    state.decisions = [decision('d1')];
+    state.admin = { data: { platformRole: 'none', capability: 'creator' }, attested: false };
+    state.decisions = [decision('private')];
+    const job = {
+      ...buildChatJob({ creatorId: 'user-1', state: 'done' }),
+      state: 'done' as const,
+      stage: 'done' as const,
+    };
+    state.jobs = { jobs: [job], active: [], games: [{ id: 'game-1', title: 'Mine', ownerId: 'user-1' }] };
     renderMenu('/games');
+    expect(screen.queryByText('1', { selector: '.studio-menu-badge' })).toBeNull();
+    expect(screen.queryByText(job.plan.title)).toBeNull();
+  });
+  it('closes an open foreign review when the same administrator is demoted', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'admin', capability: 'creator' } };
+    state.adminReviewGames = { games: [{ id: 'foreign', ownerId: 'other', title: 'Other', slug: 'other' }] };
+    state.workerReviews = [
+      {
+        kind: 'round',
+        gameId: 'foreign',
+        round: { id: 'r', ticket: '3', question: 'Private review', media: [{ kind: 'still', url: '/review.png' }] },
+      },
+    ];
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/games']}>
+          <TestStudioMenu />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '1 builds to review' }));
+    fireEvent.click(screen.getByRole('button', { name: '1 need review' }));
+    fireEvent.click(screen.getByRole('button', { name: /Private review, Needs review/ }));
+    expect(screen.getByRole('dialog', { name: 'Needs Review' })).toBeVisible();
+    state.admin = { data: { platformRole: 'none', capability: 'creator' } };
+    state.adminReviewGames = null;
+    state.workerReviews = [];
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/games']}>
+          <TestStudioMenu />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByRole('dialog', { name: 'Needs Review' })).toBeNull();
+    expect(screen.queryByText('Private review')).toBeNull();
+  });
+  it('removes cached decisions and builds after the same user becomes a player', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'none', capability: 'creator' } };
+    state.decisions = [decision('d1')];
+    const job = {
+      ...buildChatJob({ creatorId: 'user-1', state: 'done' }),
+      state: 'done' as const,
+      stage: 'done' as const,
+    };
+    state.jobs = { jobs: [job], active: [], games: [{ id: 'game-1', title: 'Mine', ownerId: 'user-1' }] };
+    const view = renderMenu('/games');
+    expect(screen.getByText('1', { selector: '.studio-menu-badge' })).toBeVisible();
+    state.admin = { data: { platformRole: 'none', capability: 'player' } };
+    view.rerender(
+      <MemoryRouter initialEntries={['/games']}>
+        <TestStudioMenu />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText('1', { selector: '.studio-menu-badge' })).toBeNull();
+    expect(screen.queryByText(job.plan.title)).toBeNull();
+  });
+  it('hides a cached build update when an open Builds sheet is demoted to player', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'none', capability: 'creator' } };
+    setUpdateOwner('user-1');
+    const view = renderMenu('/g/game-blobs');
+    act(() => pushUpdate('Private build update', 'game-blobs'));
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    expect(screen.queryByRole('button', { name: /Jobs:|Decisions:/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '0 builds running, 1 new update' }));
+    expect(screen.getByText('Private build update')).toBeVisible();
+    state.admin = { data: { platformRole: 'none', capability: 'player' } };
+    view.rerender(
+      <MemoryRouter initialEntries={['/g/game-blobs']}>
+        <TestStudioMenu />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText('Private build update')).toBeNull();
+    setUpdateOwner(undefined);
   });
   it('requests build data only for the signed-in creator’s games', () => {
     state.session = { data: { user: { id: 'user-1' } } };
@@ -346,6 +422,7 @@ describe('StudioMenu', () => {
     expect(volume).toHaveAttribute('aria-expanded', 'false');
   });
   it('shows live worker progress in the builds control', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
     state.workers = [{ ticket: '12', title: 'Forest backdrop', percent: 50, etaSeconds: 10 }];
     renderMenu('/games');
     const builds = screen.getByRole('button', { name: '1 build running' });
@@ -452,7 +529,14 @@ describe('StudioMenu', () => {
     const trigger = screen.getByRole('button', { name: 'Menu' });
 
     fireEvent.click(trigger);
-    expect(circleNames()).toEqual(['Jobs: 42%', 'Energy: Unknown', 'Mute', 'Report a problem', 'Credits', 'Sign out']);
+    expect(circleNames()).toEqual([
+      'Jobs: 42%',
+      'Minerals and Gas: Unknown',
+      'Mute',
+      'Report a problem',
+      'Credits',
+      'Sign out',
+    ]);
     expect(document.querySelector('.studio-menu-sheet')).toBeNull();
 
     fireEvent.click(trigger);
@@ -513,8 +597,7 @@ describe('StudioMenu', () => {
 
   it('shows signed-in and game actions only in their relevant context', () => {
     state.session = { data: { user: { id: 'user-1' } } };
-    state.admin = { data: { platformRole: 'maintainer', user: { id: 'user-1' }, capability: 'creator' } };
-    state.jobs.games = [{ id: 'game-1', title: 'Game', ownerId: 'user-1' }];
+    state.admin = { data: { platformRole: 'maintainer' } };
 
     const view = renderMenu('/games');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
@@ -605,7 +688,7 @@ describe('StudioMenu', () => {
     expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
   });
 
-  it('rings what is left of the tightest Energy window and opens the windows, then settings', () => {
+  it('leaves the resource ring unknown when only build budget windows are available', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.energy = {
       data: {
@@ -626,12 +709,12 @@ describe('StudioMenu', () => {
 
     renderMenu('/games');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    const energy = screen.getByRole('button', { name: 'Energy: Limited' });
-    expect(energy.querySelector('circle:last-child')).toHaveAttribute('stroke-dasharray', '20 100');
-    expect(screen.queryByRole('link', { name: 'Energy settings' })).not.toBeInTheDocument();
+    const energy = screen.getByRole('button', { name: 'Minerals and Gas: Limited' });
+    expect(energy.querySelector('circle:last-child')).toHaveAttribute('stroke-dasharray', '0 100');
+    expect(screen.queryByRole('link', { name: 'Minerals and Gas settings' })).not.toBeInTheDocument();
 
     fireEvent.click(energy);
-    const detail = screen.getByRole('link', { name: 'Energy settings' });
+    const detail = screen.getByRole('link', { name: 'Minerals and Gas settings' });
     expect(detail).toHaveAttribute('href', '/settings/energy');
     expect(detail).toHaveTextContent(/Today.*60% left.*This week.*20% left.*This month.*Unknown/);
   });
@@ -660,16 +743,19 @@ describe('StudioMenu', () => {
           { service: 'voice', usedPercent: null },
           { service: 'images', usedPercent: null },
         ],
-        sources: [source('Codex', null), source('Claude', 90)],
+        sources: [
+          { ...source('codex:primary', null), label: 'Codex' },
+          { ...source('claude:week', 90), label: 'Claude' },
+        ],
       },
     };
 
     renderMenu('/games');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    const energy = screen.getByRole('button', { name: 'Energy: Limited' });
+    const energy = screen.getByRole('button', { name: 'Minerals and Gas: Limited' });
     expect(energy.querySelector('circle:last-child')).toHaveAttribute('stroke-dasharray', '10 100');
     fireEvent.click(energy);
-    expect(screen.getByRole('link', { name: 'Energy settings' })).toHaveTextContent(
+    expect(screen.getByRole('link', { name: 'Minerals and Gas settings' })).toHaveTextContent(
       /Codex\s*Unknown.*Claude\s*10% left/,
     );
   });
@@ -1148,7 +1234,7 @@ describe('StudioMenu', () => {
   });
 
   it('opens the problem report under the row, sends it and folds the sheet, or closes it unsent', async () => {
-    report.sendReport.mockResolvedValueOnce(undefined);
+    report.sendReport.mockResolvedValueOnce({ reportId: 'report' });
     renderMenu('/');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
 
@@ -1168,7 +1254,9 @@ describe('StudioMenu', () => {
   // A slow report must not close the sheet of the circle the creator tapped while it was sending.
   it('keeps another circle’s sheet open when a slow report finishes', async () => {
     let finish: () => void = () => undefined;
-    report.sendReport.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+    report.sendReport.mockReturnValueOnce(
+      new Promise<{ reportId: string }>((resolve) => (finish = () => resolve({ reportId: 'report' }))),
+    );
     renderMenu('/');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
@@ -1196,7 +1284,7 @@ describe('StudioMenu', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'What went wrong?' }), { target: { value: 'Gate stuck' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-    fireEvent.click(screen.getByRole('button', { name: /^Energy/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Minerals and Gas/ }));
     await act(async () => fail());
     fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
 

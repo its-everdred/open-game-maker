@@ -3,32 +3,12 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 
 import { StoredIssueWriter } from '../src/reports/issue-writer.js';
-import { asUser, installUsers } from './helpers.js';
+import { asUser } from './helpers.js';
 import { crash, ids, reportsApp } from './reports-helpers.js';
 
 type Created = { reportId: string; signature: string; route: string; jobId?: string; pendingBudget?: true };
 
 describe('POST /api/v1/reports', () => {
-  it('accepts a report from a player in another family for a published game', async () => {
-    const { deps, app } = await reportsApp();
-    installUsers(deps, [
-      {
-        kind: 'user',
-        userId: 'u-visitor',
-        familyId: '',
-        platformRole: 'none',
-        capability: 'player',
-        email: 'visitor@example.test',
-      },
-    ]);
-    deps.db.update(schema.games).set({ publishedReleaseId: ids.release }).where(eq(schema.games.id, ids.game)).run();
-    const response = await app.request('/api/v1/reports', {
-      method: 'POST',
-      headers: { ...asUser('u-visitor'), 'content-type': 'application/json' },
-      body: JSON.stringify(crash()),
-    });
-    expect(response.status).toBe(201);
-  });
   it('routes the worked example to one repair job and attaches the duplicate', async () => {
     const { deps, post } = await reportsApp();
     const first = await post(crash());
@@ -93,6 +73,29 @@ describe('POST /api/v1/reports', () => {
     ).json()) as Created;
     expect(body.route).toBe('editor_hint');
     expect(deps.db.select().from(schema.jobs).all()).toHaveLength(0);
+  });
+
+  it('accepts a player report with the running build id', async () => {
+    const { app, deps } = await reportsApp();
+    const response = await app.request('/api/v1/reports', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-test-user': ids.player },
+      body: JSON.stringify({ gameId: ids.game, buildHash: 'b_1f2e3d4c', text: 'the door is stuck' }),
+    });
+
+    expect(response.status).toBe(201);
+    expect(deps.db.select().from(schema.reports).get()?.buildHash).toBe('b_1f2e3d4c');
+  });
+
+  it('rejects build ids that could escape the game build directory', async () => {
+    const { app } = await reportsApp();
+    const response = await app.request('/api/v1/reports', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-test-user': ids.player },
+      body: JSON.stringify({ gameId: ids.game, buildHash: '../secrets', text: 'the door is stuck' }),
+    });
+
+    expect(response.status).toBe(400);
   });
 
   it('admits one repair on the third matching wrong-behaviour report', async () => {

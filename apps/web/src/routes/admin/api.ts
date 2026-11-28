@@ -1,5 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 
 import type { BuildTimeline, Rollup } from '@ogm/contracts';
 
@@ -51,54 +50,20 @@ export async function invalidateAdmin(...keys: readonly (readonly unknown[])[]):
 }
 
 export function useAdminMe(enabled = true) {
-  const client = useQueryClient();
   const { data: session } = useSession();
-  const userId = session?.user?.id;
-  const key = [...adminKeys.me(), userId] as const;
+  const userId = session?.user.id;
   const query = useQuery({
-    queryKey: key,
+    queryKey: [...adminKeys.me(), userId, session?.session?.id],
     queryFn: () => adminRequest<AdminMe>('/me'),
     retry: false,
     enabled: enabled && Boolean(userId),
+    refetchOnMount: 'always',
+    refetchInterval: 15_000,
   });
-  useEffect(() => {
-    if (!enabled) return;
-    const refresh = () => {
-      void client.invalidateQueries({ queryKey: key, exact: true }, { cancelRefetch: false });
-    };
-    const update = (event: Event) => {
-      const detail = (
-        event as CustomEvent<{
-          userId: string;
-          capability: AdminMe['capability'];
-          platformRole: AdminMe['platformRole'];
-        }>
-      ).detail;
-      if (detail.userId !== userId) return;
-      const current = client.getQueryData<AdminMe>(key);
-      if (
-        current &&
-        current.user.id === detail.userId &&
-        current.capability === detail.capability &&
-        current.platformRole === detail.platformRole
-      )
-        return;
-      if (current?.user.id === detail.userId)
-        client.setQueryData<AdminMe>(key, {
-          ...current,
-          capability: 'player',
-          platformRole: 'none',
-        });
-      void client.cancelQueries({ queryKey: key, exact: true }).then(() => query.refetch());
-    };
-    window.addEventListener('ogm:access-denied', refresh);
-    window.addEventListener('ogm:access-state', update);
-    return () => {
-      window.removeEventListener('ogm:access-denied', refresh);
-      window.removeEventListener('ogm:access-state', update);
-    };
-  }, [client, enabled, query.refetch, userId]);
-  return query;
+  return {
+    ...query,
+    attested: Boolean(userId && query.isFetchedAfterMount && !query.isError && query.data?.user.id === userId),
+  };
 }
 
 export function useMembers() {

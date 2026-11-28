@@ -13,13 +13,13 @@ import {
   getBuildDesign,
   getDesignSnapshot,
   getGame,
-  getOptionalPublished,
   getFallbackPalette,
   getEditorPreviews,
   getEditorStage,
   getPreviewDesign,
   getScenerySource,
   postAnalyticsEvent,
+  requestDraftGrant,
   NO_BUILD_ID,
   submitReapply,
   type DesignSnapshot,
@@ -67,12 +67,12 @@ import {
 import { api } from '../../lib/api/client';
 import { pushToast } from '../../lib/notify/slice';
 import { MapEditor } from '../../features/editor/map/MapEditor';
-import type { GameSummary } from '../games/types';
 import { DiagnosticsOverlay } from '../../net/diagnostics/DiagnosticsOverlay';
 import { RoomLayer } from '../../features/room/RoomLayer';
 import { useRoomRuntime } from '../../features/room/useRoomRuntime';
 import { useMenuRoomPause } from '../../features/room/useMenuRoomPause';
 import { useBranches } from '../games/useBranches';
+import type { GameSummary } from '../games/types';
 import { clearRoomGrant, storeRoomGrant } from '../join/grant-store';
 import { LoadingLayer } from './LoadingLayer';
 import { EditPlayBar, GameEditWorkspace } from './EditWorkspace';
@@ -117,67 +117,43 @@ export function GameScreen() {
   const roomId = searchParams.get('room')?.trim() || undefined;
   const scenario = searchParams.get('scenario');
   /* A link to one build (a review's "Play this build") names it here; the frame plays it instead of the branch head. */
-  const requestedBuild = searchParams.get('build')?.trim() || undefined;
+  const linkedBuild = searchParams.get('build')?.trim() || undefined;
   const isGameRoute = useMatch('/g/:gameId') !== null;
   const gamesOrigin = import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000';
+  const game = useQuery({ queryKey: ['game', gameId], queryFn: () => getGame(gameId), enabled: gameId !== '' });
   const { data: session } = useSession();
   const me = useAdminMe(Boolean(session));
-  const game = useQuery({
-    queryKey: ['game', gameId, session?.user?.id, me.data?.capability, me.data?.platformRole],
-    queryFn: () => getGame(gameId),
-    enabled: gameId !== '' && Boolean(session?.user?.id) && me.data?.user?.id === session?.user?.id,
-  });
-  const accessLoaded = Boolean(me.data);
-  const isAdmin =
-    Boolean(session?.user?.id) &&
-    me.data?.user?.id === session?.user?.id &&
-    (me.data?.platformRole === 'admin' || me.data?.platformRole === 'maintainer');
+  /* Only a game maker edits, and only their own game; a player-only account or another user just plays it. */
   const canEdit =
     Boolean(session?.user?.id) &&
     me.data?.user?.id === session?.user?.id &&
     me.data?.capability === 'creator' &&
     game.data?.ownerId === session?.user?.id;
   const mode: 'play' | 'edit' = searchParams.get('mode') === 'edit' && canEdit ? 'edit' : 'play';
-  const linkedBuild = canEdit || isAdmin ? requestedBuild : undefined;
   const loadedGameId = game.data?.id;
-  const listedGame = useMemo(() => {
-    if (!session?.user?.id || me.data?.user?.id !== session.user.id || !me.dataUpdatedAt) return undefined;
-    return queryClient
-      .getQueryCache()
-      .findAll({ queryKey: ['games', session.user.id, me.data.capability, me.data.platformRole] })
-      .filter((query) => query.state.dataUpdatedAt > me.dataUpdatedAt)
-      .flatMap((query) => (query.state.data as GameSummary[] | undefined) ?? [])
-      .find((item) => item.id === gameId);
-  }, [
-    queryClient,
-    gameId,
-    session?.user?.id,
-    me.data?.user?.id,
-    me.data?.capability,
-    me.data?.platformRole,
-    me.dataUpdatedAt,
-  ]);
+  /* The games list already holds this game's art, so the loading screen never waits on the game request. */
+  const listedGame = useMemo(
+    () =>
+      queryClient
+        .getQueriesData<GameSummary[]>({ queryKey: ['games'] })
+        .flatMap(([, games]) => games ?? [])
+        .find((item) => item.id === gameId),
+    [queryClient, gameId],
+  );
   useEffect(() => {
-    if (!isGameRoute || !accessLoaded || mode !== 'play' || loadedGameId !== gameId || !gameId) return;
+    if (!isGameRoute || mode !== 'play' || loadedGameId !== gameId || !gameId) return;
     const controller = new AbortController();
     void recordPlay(gameId, controller.signal)
       .then(() => queryClient.invalidateQueries({ queryKey: ['games'] }))
       .catch(() => {});
     return () => controller.abort();
-  }, [gameId, isGameRoute, loadedGameId, accessLoaded, mode, queryClient]);
+  }, [gameId, isGameRoute, loadedGameId, mode, queryClient]);
   const design = useQuery({
-    queryKey: ['design', gameId, branch, session?.user?.id, canEdit, isAdmin],
-    queryFn: async () => {
-      if (canEdit || isAdmin) {
-        return getDesignSnapshot(gameId, branch);
-      }
-      const release = await getOptionalPublished(gameId);
-      if (!release.available || !release.modified || !release.value.buildId) throw new Error('not_published');
-      return getBuildDesign(gameId, release.value.buildId);
-    },
-    enabled: gameId !== '' && !!game.data && !!me.data,
+    queryKey: ['design', gameId, branch],
+    queryFn: () => getDesignSnapshot(gameId, branch),
+    enabled: gameId !== '',
   });
-  const branches = useBranches(gameId === '' || !canEdit ? null : gameId);
+  const branches = useBranches(gameId === '' ? null : gameId);
   // Games open with the branch id in `v`; job admission only takes the canonical name of the main branch.
   const jobBranch = branches.data?.find(({ id }) => id === branch)?.name === 'main' ? 'main' : branch;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -199,24 +175,17 @@ export function GameScreen() {
   const fallbackInFlight = useRef(false);
   const [adopted, setAdopted] = useState<{ gameId: string; branch: string; snapshot: DesignSnapshot }>();
   const [pendingBuild, setPendingBuild] = useState<{ snapshot: DesignSnapshot; report: ReapplyReport }>();
-  useEffect(() => {
-    if (!canEdit) {
-      setPendingBuild(undefined);
-      setAdopted(undefined);
-    }
-  }, [canEdit]);
   const [publishedBuildId, setPublishedBuildId] = useState<string>();
   const [lastSaveAt, setLastSaveAt] = useState<string>();
   /* Outlives the watcher overlay (unmounted while playing); a new frame starts its game on the default follow camera. */
   const [watcherCamera, setWatcherCamera] = useState<'follow' | 'free'>('follow');
-  const activeSnapshot =
-    canEdit && adopted?.gameId === gameId && adopted.branch === branch ? adopted.snapshot : design.data;
+  const activeSnapshot = adopted?.gameId === gameId && adopted.branch === branch ? adopted.snapshot : design.data;
   const noBuild = activeSnapshot?.buildId === NO_BUILD_ID;
-  const designLoadFailed = me.isError || game.isError || (design.isError && activeSnapshot === undefined);
+  const designLoadFailed = design.isError && activeSnapshot === undefined;
   const otherBuild =
     linkedBuild !== undefined && activeSnapshot !== undefined && linkedBuild !== activeSnapshot.buildId;
   const linkedDesign = useQuery({
-    queryKey: ['build-design', gameId, session?.user?.id, linkedBuild],
+    queryKey: ['build-design', gameId, linkedBuild],
     queryFn: () => getBuildDesign(gameId, linkedBuild!),
     enabled: gameId !== '' && otherBuild,
     retry: false,
@@ -313,6 +282,29 @@ export function GameScreen() {
   );
   const previewSource = noBuild && !activePreview && !activeStage ? scenerySource.data : undefined;
   const previewSourceError = noBuild && !activePreview && !activeStage && scenerySource.isError;
+  const build = publishedBuildId !== undefined && publishedBuildId === runningBuildId ? 'published' : 'draft';
+  const needsGrant = build === 'draft' || game.data?.visibility === 'private';
+  const draftGrant = useQuery({
+    queryKey: ['draft-grant', gameId, runningBuildId],
+    queryFn: () => requestDraftGrant(gameId, runningBuildId!),
+    enabled:
+      !!gameId &&
+      !!runningBuildId &&
+      runningBuildId !== NO_BUILD_ID &&
+      needsGrant &&
+      (!activePreview || !!linkedSnapshot) &&
+      (!activeStage || !!linkedSnapshot),
+    retry: false,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: true,
+  });
+  const grantKey = `${gameId}:${runningBuildId ?? ''}:${frameAttempt}:${needsGrant}`;
+  const mountedGrant = useRef<{ key: string; token?: string }>({ key: grantKey });
+  if (mountedGrant.current.key !== grantKey) mountedGrant.current = { key: grantKey };
+  if (draftGrant.data?.grant) mountedGrant.current.token = draftGrant.data.grant;
+  const frameGrant = mountedGrant.current.token;
+  const grantError = draftGrant.isError && !frameRef.current;
   const nativePalette = frameState.manifest?.palette;
   const nativePaletteEmpty = nativePalette !== undefined && nativePalette.items.length === 0;
   const fallback = useQuery({
@@ -343,7 +335,14 @@ export function GameScreen() {
         : native;
     const buildId = activePreview?.accessId ?? runningBuildId;
     if (mode !== 'edit' || fallbackActive || !buildId || (noBuild && !activePreview)) return manifest;
-    return resolvePaletteThumbnails(manifest, gamesOrigin, gameId, buildId, !!activePreview);
+    return resolvePaletteThumbnails(
+      manifest,
+      gamesOrigin,
+      gameId,
+      buildId,
+      !!activePreview,
+      needsGrant ? frameGrant : undefined,
+    );
   }, [
     frameState.manifest,
     fallbackActive,
@@ -351,6 +350,9 @@ export function GameScreen() {
     fallback.data,
     activePreview,
     runningBuildId,
+    build,
+    needsGrant,
+    frameGrant,
     noBuild,
     gamesOrigin,
     gameId,
@@ -372,7 +374,9 @@ export function GameScreen() {
       void admitJob(request)
         .then((result) => {
           if (result.kind === 'refused') {
-            pushToast(energyRefusalText(result.window) ?? 'The build could not be started.');
+            pushToast(
+              energyRefusalText(result.window, result.resetsAt, result.reason) ?? 'The build could not be started.',
+            );
             onDone?.(false);
             return;
           }
@@ -467,7 +471,6 @@ export function GameScreen() {
     },
     [activeStage, fallbackPalette, fallbackActive, frameState.manifest, gameId, jobBranch, submitEditRequest],
   );
-  const build = publishedBuildId !== undefined && publishedBuildId === runningBuildId ? 'published' : 'draft';
   const room = useRoomRuntime({ frame: frameController, roomId, testMode: searchParams.has('test') });
   const wasMatchPaused = useRef(false);
   useEffect(() => {
@@ -488,15 +491,7 @@ export function GameScreen() {
     setLastSaveAt(undefined);
   }, [branch, gameId]);
 
-  useReadyBuild({
-    gameId,
-    branch,
-    jobBranch,
-    activeSnapshot,
-    jobs: canEdit ? jobs.data?.jobs : undefined,
-    setAdopted,
-    setPendingBuild,
-  });
+  useReadyBuild({ gameId, branch, jobBranch, activeSnapshot, jobs: jobs.data?.jobs, setAdopted, setPendingBuild });
 
   useEffect(() => {
     const container = containerRef.current;
@@ -510,6 +505,10 @@ export function GameScreen() {
     /* A linked build plays as it was built: no request-only preview, stage or scenery stands in for it. */
     const framePreview = linkedSnapshot ? undefined : activePreview;
     const frameStage = linkedSnapshot ? undefined : activeStage;
+    if (needsGrant && !framePreview && !frameStage && snapshot.buildId !== NO_BUILD_ID) {
+      if (grantError) setFrameState({ bridgeState: 'error', dropped: 0 });
+      if (!frameGrant) return;
+    }
     if (!linkedSnapshot) {
       if (waitingForPreview) return;
       if (waitingForStage) return;
@@ -535,11 +534,13 @@ export function GameScreen() {
         : snapshot.buildId === NO_BUILD_ID && !framePreview
           ? mountSceneryPreview(container, previewSource!, snapshot.doc, setFrameState)
           : mountGameFrame({
+              hostBack: true,
               container,
               gamesOrigin,
               gameId,
               buildId: framePreview?.accessId ?? snapshot.buildId,
               ...(framePreview ? { preview: true } : {}),
+              ...(needsGrant && !framePreview && frameGrant ? { draftGrant: frameGrant } : {}),
               mode: mode === 'edit' ? 'play' : mode,
               ...(scenario === null ? {} : { params: { scenario } }),
               ...(restoreOnStart
@@ -570,6 +571,7 @@ export function GameScreen() {
     activeSnapshot,
     branch,
     build,
+    needsGrant,
     frameAttempt,
     gameId,
     gamesOrigin,
@@ -588,6 +590,8 @@ export function GameScreen() {
     otherBuild,
     linkedDesign.isError,
     linkedSnapshot,
+    frameGrant,
+    grantError,
   ]);
 
   useEffect(() => {
@@ -686,7 +690,7 @@ export function GameScreen() {
   const fileBug = useCallback<FileBug>(
     async (text, log, attempt) => {
       const owner = ownsGame && room.snapshot?.role !== 'peer' && jobBranch === 'main';
-      if (!owner) setBugContext({ gameId });
+      if (!owner) setBugContext({ gameId, buildHash: runningBuildId });
       const result = await fileBugRequest(
         { admit: admitJob, report: sendReport },
         { gameId, branchId: jobBranch, owner },
@@ -698,7 +702,7 @@ export function GameScreen() {
       }
       return result;
     },
-    [gameId, jobBranch, ownsGame, queryClient, room.snapshot?.role],
+    [gameId, jobBranch, ownsGame, queryClient, room.snapshot?.role, runningBuildId],
   );
   const readBugLog = useCallback(
     () => bugLog({ gameId, buildId: runningBuildId, mode, frame: frameState }),
@@ -832,6 +836,7 @@ export function GameScreen() {
       extraProps,
       frameState.bridgeState,
       frameState.hostPauseVisible,
+      frameState.back?.enabled,
       leaveRoom,
       mode,
       requestMode,
@@ -867,7 +872,10 @@ export function GameScreen() {
   /** The lighting panel edits the running game, so it hides while the map covers it. */
   const [mapOpen, setMapOpen] = useState(false);
   const playFailed =
-    ((frameState.bridgeState === 'error' && !autoRetrying) || designLoadFailed) && !(mode === 'edit' && mapOpen);
+    ((frameState.bridgeState === 'error' && !autoRetrying) ||
+      designLoadFailed ||
+      (otherBuild && linkedDesign.isError)) &&
+    !(mode === 'edit' && mapOpen);
   const { reportFault, reportRestoreError } = usePlayTelemetry({
     gameId,
     buildId: runningBuildId,
@@ -884,6 +892,21 @@ export function GameScreen() {
         <Hd2dPanel report={frameState.hd2d} apply={frameController?.applyHd2d} onSave={saveLighting} />
       )}
       <div className="game-stage">
+        {frameState.bridgeState === 'ready' &&
+        frameState.firstFrame &&
+        frameState.back?.enabled &&
+        !menuOpen &&
+        room.snapshot?.matchPause === undefined ? (
+          <button
+            type="button"
+            className="studio-back-button studio-menu-button"
+            data-game-play="true"
+            aria-label={frameState.back.label ?? 'Back'}
+            onClick={() => frameRef.current?.back?.()}
+          >
+            <span aria-hidden="true">←</span>
+          </button>
+        ) : null}
         <div className="game-frame" ref={containerRef} />
         {mode === 'edit' && !mapOpen && !frameState.manifest?.palette?.items.length && <AssetLibrary gameId={gameId} />}
         {mode === 'edit' && openScene ? <MapEditor gameId={gameId} scene={openScene} onOpen={setMapOpen} /> : null}
@@ -897,6 +920,7 @@ export function GameScreen() {
           />
         ) : null}
         {!designLoadFailed &&
+        !(otherBuild && linkedDesign.isError) &&
         (!noBuild || activePreview !== undefined || linkedSnapshot !== undefined) &&
         frameState.bridgeState !== 'error' ? (
           <LoadingLayer
@@ -1160,11 +1184,10 @@ export function GameScreen() {
             className="tap-primary"
             type="button"
             onClick={() => {
-              if (me.isError) void me.refetch();
-              if (game.isError) void game.refetch();
-              if (design.isError) void design.refetch();
+              if (designLoadFailed) void design.refetch();
               if (activeSnapshot?.buildId === NO_BUILD_ID) void scenerySource.refetch();
               if (linkedDesign.isError) void linkedDesign.refetch();
+              if (draftGrant.isError) void draftGrant.refetch();
               setFrameAttempt((attempt) => attempt + 1);
             }}
           >

@@ -10,9 +10,20 @@ import { GamesScreen } from './GamesScreen';
 import { startTrailer } from './trailerVideo';
 import type { GameSummary } from './types';
 
-const session = vi.hoisted(() => ({ userId: undefined as string | undefined }));
+const session = vi.hoisted(() => ({
+  userId: undefined as string | undefined,
+  capability: 'creator' as 'creator' | 'player',
+}));
 vi.mock('../../lib/api/session', () => ({
   useSession: () => ({ data: session.userId ? { user: { id: session.userId } } : undefined }),
+}));
+vi.mock('../admin/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../admin/api')>()),
+  useAdminMe: () => ({
+    data: session.userId
+      ? { user: { id: session.userId }, capability: session.capability, platformRole: 'none' }
+      : undefined,
+  }),
 }));
 vi.mock('../../lib/sound', () => ({ set: vi.fn(), getVolume: () => 1, status: () => 'on', onChange: () => () => {} }));
 
@@ -71,7 +82,6 @@ const jobs = [
 
 let jobsResponse = jobs;
 let commandsResponse: unknown[] = [];
-let capability: 'creator' | 'player' = 'creator';
 
 const branches = [
   {
@@ -154,16 +164,15 @@ function setGridColumns(columns: number) {
 
 beforeEach(() => {
   session.userId = 'u_1';
+  session.capability = 'creator';
   localStorage.clear();
   gamesResponse = games;
   jobsResponse = jobs;
   commandsResponse = [];
-  capability = 'creator';
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.endsWith('/api/v1/me')) return json({ user: { id: 'u_1' }, capability, platformRole: 'none' });
       if (url.endsWith('/api/v1/games/g_2') && init?.method === 'PATCH') {
         const preference = JSON.parse(String(init.body)) as { allowAiGeneratedAssets: boolean };
         gamesResponse = gamesResponse.map((game) => (game.id === 'g_2' ? { ...game, ...preference } : game));
@@ -327,6 +336,16 @@ describe('GamesScreen', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/g/g_2'));
   });
 
+  it('does not open a restricted game with Enter', async () => {
+    gamesResponse = [{ ...games[1]!, releaseState: 'coming_soon', canPlay: false }];
+    renderGames('/all?test');
+    fireEvent.click(await screen.findByRole('button', { name: 'Goblin Cellar: Coming Soon' }, { timeout: 20_000 }));
+    expect(await screen.findByRole('region', { name: 'Goblin Cellar spotlight' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Play Goblin Cellar' })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('grid', { name: 'Your games' }), { key: 'Enter' });
+    expect(screen.getByTestId('location')).not.toHaveTextContent('/g/g_2');
+  });
+
   it('stops a gesture-started trailer if the screen unmounts before the detail mounts', async () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
     const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
@@ -371,6 +390,7 @@ describe('GamesScreen', () => {
   });
 
   it('updates build progress without selecting a game', async () => {
+    session.userId = 'u_1';
     let resolveJobs!: (response: Response) => void;
     const pendingJobs = new Promise<Response>((resolve) => {
       resolveJobs = resolve;
@@ -378,7 +398,6 @@ describe('GamesScreen', () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith('/api/v1/games')) return json({ games });
-      if (url.endsWith('/api/v1/me')) return json({ user: { id: 'u_1' }, capability: 'creator', platformRole: 'none' });
       if (url.includes('/api/v1/jobs')) return pendingJobs;
       if (url.endsWith('/commands')) return json({ commands: commandsResponse });
       if (url.endsWith('/api/v1/games/g_2/branches')) return json({ branches });
@@ -399,6 +418,7 @@ describe('GamesScreen', () => {
   });
 
   it('renders real tiles, prioritizes the building game, and shows its friendly progress', async () => {
+    session.userId = 'u_1';
     const { container } = renderGames();
 
     await screen.findByRole('button', { name: /^Midnight Crumbs/ });
@@ -421,14 +441,24 @@ describe('GamesScreen', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/g/g_1?mode=play'));
   });
 
-  it('hides creation and editing for a player', async () => {
-    capability = 'player';
+  it('offers a player-only account no editing or game creation', async () => {
+    session.capability = 'player';
     renderGames('/all?spotlight=g_1');
-    await screen.findByRole('heading', { name: 'Midnight Crumbs' });
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/me'), expect.anything()));
+
+    expect(await screen.findByRole('heading', { name: 'Midnight Crumbs' }, AUTO_SELECT)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Play Midnight Crumbs' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Edit Midnight Crumbs' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Close game' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Midnight Crumbs' })).toBeNull());
     expect(screen.queryByRole('button', { name: 'New game' })).toBeNull();
+  });
+
+  it('offers no editing on a game another creator owns', async () => {
+    session.userId = 'u_2';
+    renderGames('/all?spotlight=g_1');
+
+    expect(await screen.findByRole('heading', { name: 'Midnight Crumbs' }, AUTO_SELECT)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Edit Midnight Crumbs' })).toBeNull();
   });
 
   it('uses the prototype creation affordance without adding helper copy', async () => {
@@ -533,19 +563,18 @@ describe('GamesScreen', () => {
     expect(screen.queryByRole('region', { name: /spotlight/ })).toBeNull();
   });
 
-  it('does not show a saved library before the current request authorizes it', async () => {
+  it('shows the saved library immediately while refreshing it', async () => {
     session.userId = 'user-1';
-    localStorage.setItem('ogm.games.v1.user-1.creator.none', JSON.stringify(games));
+    localStorage.setItem('ogm.games.v1.user-1', JSON.stringify(games));
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       if (String(input).endsWith('/api/v1/games')) return new Promise<Response>(() => {});
-      if (String(input).endsWith('/api/v1/me'))
-        return json({ user: { id: 'user-1' }, capability: 'creator', platformRole: 'none' });
       return json({ jobs });
     });
     setGridColumns(20);
     renderGames();
-    await screen.findByRole('progressbar', { name: 'Loading' });
-    expect(screen.queryByRole('button', { name: /Midnight Crumbs/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Midnight Crumbs/ }).length).toBeGreaterThan(0);
+    expect(await screen.findByText('Building 40%')).toBeVisible();
+    expect(screen.queryByRole('progressbar', { name: 'Loading' })).toBeNull();
     expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
   });
 
@@ -556,21 +585,20 @@ describe('GamesScreen', () => {
     expect(screen.queryByText('Loading your games…')).toBeNull();
   });
 
-  it('offers retry without revealing cached tiles when a refresh fails', async () => {
+  it('keeps cached tiles visible and offers retry when a refresh fails', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith('/api/v1/games')) return json({ error: 'unavailable' }, 503);
-      if (url.endsWith('/api/v1/me')) return json({ user: { id: 'u_1' }, capability: 'creator', platformRole: 'none' });
       if (url.includes('/api/v1/jobs')) return json({ jobs: [] });
       return json({ error: 'not_found' }, 404);
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(['games', 'u_1', 'creator', 'none'], games);
+    client.setQueryData(['games', undefined], games);
 
     const { container } = renderGames('/all', client);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t refresh the library');
-    expect(container.querySelector('[data-game-id="g_1"]')).toBeNull();
+    expect(container.querySelectorAll('[data-game-id]')).toHaveLength(8);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
   });
 
@@ -578,7 +606,6 @@ describe('GamesScreen', () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith('/api/v1/games')) return json({ games });
-      if (url.endsWith('/api/v1/me')) return json({ user: { id: 'u_1' }, capability: 'creator', platformRole: 'none' });
       if (url.includes('/api/v1/jobs')) return json({ error: 'unavailable' }, 503);
       return json({ error: 'not_found' }, 404);
     });

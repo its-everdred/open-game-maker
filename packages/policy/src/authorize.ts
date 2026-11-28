@@ -15,14 +15,19 @@ const denied = (reason: string): Authorization => ({ ok: false, reason });
 
 export function authorize(actor: Actor, action: Action, resource: Resource = {}): Authorization {
   if (
-    resource.familyId !== undefined &&
-    resource.familyId !== actor.familyId &&
-    !(
-      (action === 'game.play' || action === 'report.file') &&
-      (resource.visibility === 'listed' || actor.platformRole !== 'none')
-    )
+    resource.releaseState !== undefined &&
+    resource.releaseState !== 'released' &&
+    resource.releaseState !== 'coming_soon'
   )
-    return denied('cross_family');
+    return denied('release_state_invalid');
+  if (resource.familyId !== undefined && resource.familyId !== actor.familyId) {
+    const earlyAccess = action === 'game.play' && resource.granted === true;
+    const adminAccess =
+      action === 'game.play' &&
+      resource.releaseState === 'coming_soon' &&
+      (actor.platformRole === 'admin' || actor.platformRole === 'maintainer');
+    if (!earlyAccess && !adminAccess) return denied('cross_family');
+  }
   if (ownerActions.has(action) && resource.ownerId === undefined) return denied('owner_required');
 
   if (actor.platformRole === 'maintainer') {
@@ -65,28 +70,25 @@ export function authorize(actor: Actor, action: Action, resource: Resource = {})
   }
 
   if (action === 'game.play') {
-    if (actor.platformRole === 'admin') return allowed();
-    if (resource.visibility === 'listed') {
-      return resource.published === true || (actor.capability === 'creator' && resource.ownerId === actor.userId)
+    if (resource.visibility === undefined) return denied('visibility_required');
+    if (resource.releaseState === 'coming_soon') {
+      return actor.platformRole === 'admin' || resource.ownerId === actor.userId || resource.granted === true
         ? allowed()
-        : denied('not_published');
+        : denied('coming_soon');
     }
+    if (resource.visibility === 'listed') return allowed();
     if (resource.visibility !== 'private') return denied('visibility_required');
-    if (actor.capability !== 'creator' && resource.granted !== true) return denied('private_game');
     return resource.ownerId === actor.userId || resource.granted === true ? allowed() : denied('private_game');
   }
 
   if (action === 'game.fork') {
     if (actor.capability !== 'creator') return denied('creator_required');
     if (resource.ownerId === actor.userId) return allowed();
+    if (resource.releaseState === 'coming_soon') return denied('coming_soon');
     return actor.capability === 'creator' && resource.visibility === 'listed' ? allowed() : denied('not_allowed');
   }
 
-  if (action === 'report.file') {
-    if (resource.familyId !== undefined && resource.familyId !== actor.familyId && resource.published !== true)
-      return denied('not_published');
-    return allowed();
-  }
+  if (action === 'report.file') return allowed();
   if (action === 'report.view') return actor.platformRole === 'admin' ? allowed() : denied('admin_required');
   return denied('not_allowed');
 }

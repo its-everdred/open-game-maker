@@ -1,5 +1,4 @@
 import { schema } from '@ogm/db';
-import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { allowanceRemaining } from '../src/budget/allowance.js';
@@ -151,8 +150,7 @@ describe('admin members, games and mail', () => {
   });
 
   it('delists a member game from the picker without giving admins an edit path', async () => {
-    const { app, call, deps } = await seededApp();
-    deps.db.update(schema.games).set({ publishedReleaseId: 'rel-fixture' }).where(eq(schema.games.id, X.game)).run();
+    const { app, call } = await seededApp();
     expect((await call(X.admin, 'POST', `/games/${X.game}/delist`)).status).toBe(200);
     const picker = (await (await app.request('/api/v1/games', { headers: asUser(X.player.userId) })).json()) as {
       games: unknown[];

@@ -63,7 +63,7 @@ test('plays each fall speed in the card, compares them, and sends the pick', asy
   const slow = await gameFrame(page, 'slow');
   await expect(page.locator('.review-deck-playable iframe')).toHaveAttribute(
     'sandbox',
-    'allow-scripts allow-same-origin allow-pointer-lock',
+    'allow-scripts allow-pointer-lock',
   );
   await expect.poll(() => slow.evaluate(() => window.__fixture.params)).toMatchObject({ scenario: 'sandbox' });
   await expect.poll(() => slow.evaluate(() => window.__fixture.messages.includes('design.apply'))).toBe(true);
@@ -112,7 +112,7 @@ test('plays each fall speed in the card, compares them, and sends the pick', asy
   // Each option's own slice loads in turn; the frame for that speed is the evidence it played.
   const loaded: string[] = [];
   page.on('framenavigated', (frame) => {
-    const speed = /\/g\/g_fall.*[?&]speed=(\w+)/.exec(frame.url())?.[1];
+    const speed = /\/d\/g_fall.*[?&]speed=(\w+)/.exec(frame.url())?.[1];
     if (speed !== undefined && loaded.at(-1) !== speed) loaded.push(speed);
   });
   await page.getByRole('button', { name: 'Compare every option' }).click();
@@ -156,7 +156,7 @@ async function gameFrame(page: Page, speed: string): Promise<Frame> {
     .poll(() => {
       found = page
         .frames()
-        .find((frame) => frame.url().includes('/g/g_fall') && frame.url().includes(`speed=${speed}`));
+        .find((frame) => frame.url().includes('/d/g_fall') && frame.url().includes(`speed=${speed}`));
       return found === undefined ? false : found.evaluate(() => window.__fixture !== undefined).catch(() => false);
     })
     .toBe(true);
@@ -173,16 +173,17 @@ async function judgeDislike(page: Page) {
 async function installApi(page: Page) {
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v1/artifacts/grant') return json(route, { grant: 'fixture-grant' });
     if (path === '/api/v1/notifications/stream') {
       return route.fulfill({ contentType: 'text/event-stream', body: 'retry: 60000\n\n' });
     }
-    if (path === '/api/v1/me') return json(route, { platformRole: 'none' });
+    if (path === '/api/v1/me') return json(route, { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' });
     if (path === '/api/v1/games/resolve/fall') {
       return json(route, {
         game: {
           id: gameId,
           familyId: 'f_1',
-          ownerId: 'u_1',
+          ownerId: 'u1',
           title: 'Block Fall',
           slug: 'fall',
           repo: null,

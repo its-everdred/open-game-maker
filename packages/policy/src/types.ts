@@ -33,7 +33,7 @@ export type Resource = {
   ownerId?: string;
   familyId?: string;
   visibility?: 'listed' | 'private';
-  published?: boolean;
+  releaseState?: 'released' | 'coming_soon';
   inviteKind?: 'member' | 'play' | 'room';
   targetRole?: 'owner' | 'admin' | 'member';
   granted?: boolean;

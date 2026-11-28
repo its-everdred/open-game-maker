@@ -82,7 +82,11 @@ export async function fetchMyJobs(creatorId: string): Promise<JobsData> {
   );
   const pages = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
   if (owned.length > 0 && pages.length === 0) {
-    throw results.find((result): result is PromiseRejectedResult => result.status === 'rejected')?.reason;
+    const failed = results.find(
+      (result): result is PromiseRejectedResult =>
+        result.status === 'rejected' && !(result.reason instanceof ApiError && result.reason.status === 403),
+    );
+    if (failed) throw failed.reason;
   }
   return {
     games,

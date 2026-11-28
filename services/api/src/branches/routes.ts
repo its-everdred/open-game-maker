@@ -14,7 +14,7 @@ import { parseBody } from '../app/validate.js';
 import { getDesignRuntime } from '../design/routes.js';
 import { BranchArchived, BranchNotFound } from '../design/store.js';
 import { LeaseMismatch } from '../design/lease.js';
-import { findGame, findGameForFamily, hasGameGrant, type GameRow } from '../games/games.js';
+import { findGameForFamily, findGameForPlay, hasGameGrant, type GameRow } from '../games/games.js';
 import { InvalidResolution, PatchTooLargeError, UnresolvedConflict } from '@ogm/design-log';
 import {
   InvalidBranchPair,
@@ -67,7 +67,7 @@ function authorizedGame(c: Context<ApiBindings>, action: 'game.edit' | 'game.pla
   const principal = requirePrincipal(c, ['user']);
   const game =
     action === 'game.play'
-      ? findGame(c.get('deps').db, routeParam(c, 'gameId'))
+      ? findGameForPlay(c.get('deps').db, routeParam(c, 'gameId'), actorFromPrincipal(principal))
       : findGameForFamily(c.get('deps').db, routeParam(c, 'gameId'), principal.familyId);
   requireAuthorization(
     authorize(
@@ -79,17 +79,12 @@ function authorizedGame(c: Context<ApiBindings>, action: 'game.edit' | 'game.pla
             familyId: game.familyId,
             ownerId: game.ownerId,
             visibility: game.visibility,
-            published: game.publishedReleaseId !== null,
+            releaseState: game.releaseState,
             granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
           },
     ),
   );
   return { game, userId: principal.userId };
-}
-
-function readableBranches(c: Context<ApiBindings>): { game: GameRow; userId: string } {
-  const principal = requirePrincipal(c, ['user']);
-  return authorizedGame(c, principal.platformRole !== 'none' ? 'game.play' : 'game.edit');
 }
 
 function branchError(c: Context<ApiBindings>, error: unknown): Response {
@@ -165,7 +160,7 @@ const routes = new Hono<ApiBindings>()
     }
   })
   .get('/games/:gameId/branches', async (c) => {
-    const { game } = readableBranches(c);
+    const { game } = authorizedGame(c, 'game.play');
     const counts = createVersionCounts(c.get('deps').sqlite);
     const branches = await Promise.all(
       listBranches(c.get('deps').sqlite, game.id).map(async (branch) => ({
@@ -176,7 +171,7 @@ const routes = new Hono<ApiBindings>()
     return c.json({ branches });
   })
   .get('/games/:gameId/branches/:branchId', async (c) => {
-    const { game } = readableBranches(c);
+    const { game } = authorizedGame(c, 'game.play');
     try {
       const branch = getBranch(c.get('deps').sqlite, game.id, routeParam(c, 'branchId'));
       const version = await createVersionCounts(c.get('deps').sqlite).versionFor(branch);

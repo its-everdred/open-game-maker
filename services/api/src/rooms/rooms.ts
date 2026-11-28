@@ -11,6 +11,7 @@ import type { AppDeps } from '../app/types.js';
 import { createInvitation } from '../invites/invites.js';
 import { hashOf } from '../invites/tokens.js';
 import { createRelayRoom, revokeRelayRoom } from './client.js';
+import { hasGameGrant } from '../games/games.js';
 
 const ROOM_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -94,7 +95,7 @@ export async function createRoom(
       familyId: game.familyId,
       ownerId: game.ownerId,
       visibility: game.visibility,
-      published: game.publishedReleaseId !== null,
+      releaseState: game.releaseState,
     }),
   );
 
@@ -215,8 +216,8 @@ export async function joinRoom(
     authorize(actorFromPrincipal(principal), 'game.play', {
       ownerId: game.ownerId,
       visibility: game.visibility,
-      published: game.publishedReleaseId !== null,
-      granted: true,
+      releaseState: game.releaseState,
+      granted: game.releaseState === 'coming_soon' ? hasGameGrant(deps.db, game.id, principal.userId) : true,
     }),
   );
 

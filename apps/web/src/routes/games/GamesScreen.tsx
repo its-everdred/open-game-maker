@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useMutation } from '@tanstack/react-query';
 
 import { registerTestApi } from '../../app/testHook';
 import { useAdminMe } from '../admin/api';
 import { useSession } from '../../lib/api/session';
 import { set as setMusic } from '../../lib/sound';
+import { api } from '../../lib/api/client';
 import { GameCell } from './GameCell';
 import {
   cancelGlides,
@@ -46,10 +48,15 @@ export function GamesScreen() {
   const me = useAdminMe(Boolean(session));
   const canCreate =
     Boolean(session?.user?.id) && me.data?.user?.id === session?.user?.id && me.data?.capability === 'creator';
-  const jobsQuery = useActiveJobs(canCreate);
+  const release = useMutation({
+    mutationFn: ({ gameId, releaseState }: { gameId: string; releaseState: 'released' | 'coming_soon' }) =>
+      api(`/games/${encodeURIComponent(gameId)}`, { method: 'PATCH', json: { releaseState } }),
+    onSuccess: () => gamesQuery.refetch(),
+  });
+  const jobsQuery = useActiveJobs();
   const realGames = gamesQuery.data ?? [];
   const games = useMemo(() => mergeShowcase(gamesQuery.data ?? []), [gamesQuery.data]);
-  const jobs = canCreate ? (jobsQuery.data ?? []) : [];
+  const jobs = jobsQuery.data ?? [];
   const selectedId = searchParams.get('spotlight');
   const selected = games.find((game) => game.id === selectedId) ?? null;
   const goblin = realGames.find(
@@ -60,7 +67,7 @@ export function GamesScreen() {
       ? goblin
       : null
     : selected;
-  const branchesQuery = useBranches(canCreate && target && target.ownerId === session?.user?.id ? target.id : null);
+  const branchesQuery = useBranches(target?.id ?? null);
   const branches = branchesQuery.data ?? [];
   const gridRef = useRef<HTMLDivElement>(null);
   const pendingRects = useRef<TileRects | null>(null);
@@ -118,7 +125,7 @@ export function GamesScreen() {
 
   const open = (index: number, mode: 'play' | 'edit' = 'play') => {
     const game = sortedGames[index];
-    if (!game || game.id !== selected?.id || !canOpen) return;
+    if (!game || game.id !== selected?.id || !canOpen || game.canPlay === false) return;
     if (game.id.startsWith('showcase:') && game.showcase && game.showcase.id !== 'goblin-cellar') {
       navigate(`/g/showcase/${encodeURIComponent(game.showcase.id)}?mode=${mode}`);
       return;
@@ -210,7 +217,6 @@ export function GamesScreen() {
     });
   }, []);
 
-  if (me.isError) return <RetryLine onRetry={() => void me.refetch()} />;
   if (gamesQuery.isPending)
     return (
       <div className="games-loading" role="progressbar" aria-label="Loading">
@@ -271,10 +277,14 @@ export function GamesScreen() {
                           job={activeJobs.get(selected.id)}
                           onPlay={() => open(selectedIndex ?? -1, 'play')}
                           onEdit={
-                            canCreate && target?.ownerId === session?.user?.id
+                            canCreate && selected.ownerId === session?.user?.id
                               ? () => open(selectedIndex ?? -1, 'edit')
                               : undefined
                           }
+                          onRelease={() => release.mutate({ gameId: selected.id, releaseState: 'released' })}
+                          onComingSoon={() => release.mutate({ gameId: selected.id, releaseState: 'coming_soon' })}
+                          releasePending={release.isPending}
+                          releaseError={release.isError && release.variables?.gameId === selected.id}
                           onClose={close}
                         />
                       ) : null

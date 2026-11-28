@@ -42,8 +42,6 @@ describe('session principal resolver', () => {
       });
       expect(response.status).toBe(200);
       expect(await whoami(app, { cookie: session })).toMatchObject({ capability });
-      const me = await app.request('/api/v1/me', { headers: { cookie: session } });
-      expect(me.headers.get('x-ogm-capability')).toBe(capability);
     }
   });
 
@@ -141,11 +139,9 @@ describe('session principal resolver', () => {
 
   it('names maintainers from OGM_MAINTAINER_EMAILS, case-insensitively', async () => {
     vi.stubEnv('OGM_MAINTAINER_EMAILS', 'other@example.com, Kevin@Example.com');
-    const { app, deps, outbox } = await setup();
+    const { app, outbox } = await setup();
     const { session } = await signIn(app, outbox, 'kevin@example.com');
     expect(await whoami(app, { cookie: session })).toMatchObject({ platformRole: 'maintainer' });
-    deps.sqlite.prepare('UPDATE allowed_users SET role = ? WHERE email = ?').run('player', 'kevin@example.com');
-    expect(await whoami(app, { cookie: session })).toMatchObject({ platformRole: 'maintainer', capability: 'creator' });
   });
 
   it('uses the stored display name and never exposes email as the room name', async () => {
@@ -173,12 +169,16 @@ describe('session principal resolver', () => {
         "INSERT INTO family_members (family_id, user_id, role, capability, joined_at) VALUES ('f_1', ?, 'admin', 'creator', '2026-11-01')",
       )
       .run(userId('sam@example.com'));
-    // The family row supplies the games this session can see; the allow-list role decides what it may do.
+    // Both the allow list and current family membership constrain creator capability.
     expect(await whoami(app, { cookie: session })).toMatchObject({
       familyId: 'f_1',
       platformRole: 'none',
       capability: 'creator',
     });
+    deps.sqlite
+      .prepare("UPDATE family_members SET capability = 'player' WHERE user_id = ?")
+      .run(userId('sam@example.com'));
+    expect(await whoami(app, { cookie: session })).toMatchObject({ capability: 'player' });
   });
 
   it('registers auth-backed user-directory and mail providers for the accounts contexts', async () => {

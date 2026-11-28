@@ -12,17 +12,14 @@ const admin: Actor = { ...creator, userId: 'admin', platformRole: 'admin' };
 const maintainer: Actor = { ...creator, userId: 'maintainer', platformRole: 'maintainer' };
 
 describe('deny-wins precedence', () => {
-  it('denies a demoted owner edits and permits listed games across families', () => {
+  it('takes editing away from an owner demoted to player-only and gives it back on promotion', () => {
+    // Capability is read per request, so a demotion must stop edits on the owner's own game, not only new games.
+    const own = { familyId: 'family-a', ownerId: creator.userId, visibility: 'listed' } as const;
     const player: Actor = { ...creator, capability: 'player' };
-    expect(authorize(player, 'game.edit', { familyId: 'family-a', ownerId: player.userId }).ok).toBe(false);
-    expect(authorize(player, 'game.play', { familyId: 'family-b', visibility: 'listed', published: true }).ok).toBe(
-      true,
-    );
-    expect(authorize(player, 'game.play', { familyId: 'family-b', visibility: 'listed', published: false }).ok).toBe(
-      false,
-    );
-    expect(authorize(player, 'game.play', { familyId: 'family-b', visibility: 'private' }).ok).toBe(false);
-    expect(authorize(admin, 'game.play', { familyId: 'family-b', visibility: 'private' }).ok).toBe(true);
+    for (const action of ['game.edit', 'game.publish', 'job.edit', 'job.cancel', 'game.fork', 'game.delist'] as const)
+      expect(authorize(player, action, own)).toEqual({ ok: false, reason: 'creator_required' });
+    expect(authorize(player, 'game.play', own).ok).toBe(true);
+    expect(authorize(creator, 'game.edit', own).ok).toBe(true);
   });
   it('denies cross-family actions even for a maintainer with audit enabled', () => {
     expect(
@@ -71,7 +68,40 @@ describe('deny-wins precedence', () => {
     expect(authorize(creator, 'game.play', { ...base, ownerId: creator.userId })).toEqual({ ok: true });
   });
 
+  it('restricts coming soon games to owners, admins, and grant holders', () => {
+    const base = {
+      familyId: 'family-a',
+      ownerId: 'another-user',
+      visibility: 'listed' as const,
+      releaseState: 'coming_soon' as const,
+    };
+    expect(authorize(creator, 'game.play', base)).toEqual({ ok: false, reason: 'coming_soon' });
+    expect(authorize(creator, 'game.play', { ...base, granted: true })).toEqual({ ok: true });
+    expect(authorize(creator, 'game.play', { ...base, ownerId: creator.userId })).toEqual({ ok: true });
+    expect(authorize(admin, 'game.play', base)).toEqual({ ok: true });
+    expect(authorize(admin, 'game.play', { ...base, familyId: 'family-b' })).toEqual({ ok: true });
+    expect(authorize(creator, 'game.play', { ...base, familyId: 'family-b', granted: true })).toEqual({ ok: true });
+    expect(authorize(creator, 'game.play', { ...base, familyId: 'family-b' })).toEqual({
+      ok: false,
+      reason: 'cross_family',
+    });
+    expect(
+      authorize(creator, 'game.play', { ...base, familyId: 'family-b', releaseState: 'released', granted: true }),
+    ).toEqual({ ok: true });
+    expect(authorize(creator, 'game.edit', { ...base, familyId: 'family-b', granted: true })).toEqual({
+      ok: false,
+      reason: 'cross_family',
+    });
+  });
+
   it('fails closed when game visibility or invitation kind is missing', () => {
+    expect(
+      authorize(creator, 'game.play', {
+        familyId: 'family-a',
+        visibility: 'listed',
+        releaseState: 'invalid' as 'released',
+      }),
+    ).toEqual({ ok: false, reason: 'release_state_invalid' });
     expect(authorize(creator, 'game.play', { familyId: 'family-a', ownerId: creator.userId })).toEqual({
       ok: false,
       reason: 'visibility_required',
