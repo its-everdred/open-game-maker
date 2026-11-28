@@ -5,6 +5,8 @@
 # stills over 3 days, while every hourly pass only logged what the Executor had done.
 # Prints one line per finding; silent when healthy. Usage: host-pipeline-health.sh [hours=24]
 H=${1:-24}; M=$((H*60))
+STATE=${HPH_STATE:-$HOME/.local/state/ogm/host-pipeline-health.last}; exec 3>&1; OUT=$(mktemp); exec 1>"$OUT"
+trap 'exec 1>&3; key(){ sed -E "s/[0-9]+[mh]\b//g; s/pid [0-9]+//; s/ [0-9]+ //g" | cut -c1-80; }; while read -r ln; do k=$(echo "$ln" | key); if [ -f "$STATE" ] && grep -qxF "$k" "$STATE"; then echo "PERSISTING (seen last pass; P0, fix now and tell Kevin) $ln"; else echo "$ln"; fi; done < "$OUT"; key < "$OUT" > "$STATE.tmp" 2>/dev/null; mv "$STATE.tmp" "$STATE"; rm -f "$OUT"' EXIT
 E=/home/orangekid/.aiur/repo/its-everdred/open-game-maker-2000/executor
 REV=/home/orangekid/games/open-game-maker-2000/assets-local/review
 S=$(ls -dt /tmp/claude-1001/-home-orangekid-games-open-game-maker-2000/*/scratchpad 2>/dev/null | head -1)
@@ -36,4 +38,10 @@ for r in open-game-maker open-games; do gh issue list -R its-everdred/$r --label
 [ -n "$S" ] && [ -f "$S/aiur-replies.md" ] && { since=$(date -u -d "-$H hours" +%FT%H:%M); f=$(grep -E 'qa-game-play failed|cards-check|card check' "$S/aiur-replies.md" | awk -v s="$since" '$1>=s' | wc -l); [ "$f" -gt 0 ] && echo "P0-POSTDEPLOY $f post-deploy check failures in ${H}h (aiur-replies.md)"; }
 # 8. Choppy review media: GIFs Kevin sees under 20 fps (11-28: PC GIFs were 8 fps after the "30 fps" fix, unseen for a day).
 c=0; for g in $(find "$REV/pack-renders" -name '*.gif' -mmin -$M 2>/dev/null | head -20); do r=$(ffprobe -v error -select_streams v:0 -show_entries stream=avg_frame_rate -of csv=p=0 "$g" 2>/dev/null); [ -n "$r" ] && awk -v r="$r" 'BEGIN{split(r,a,"/"); exit !(a[2]>0 && a[1]/a[2]<20)}' && c=$((c+1)); done; [ $c -gt 0 ] && echo "LOW-FPS-MEDIA $c pack-render GIFs under 20 fps (PC source; page rebuilds from MP4)"
+# 9. Host-step asks nobody handled for over an hour (11-28: 9 stills asks sat 7 h while every pass printed only a count).
+[ -n "$S" ] && [ -f "$S/aiur-replies.md" ] && now=$(date -u +%s) && grep -E -- '^- [0-9][0-9]:[0-9][0-9]Z host-steps:' "$S/aiur-replies.md" | { [ -f "$S/hs-handled.txt" ] && grep -vxFf "$S/hs-handled.txt" || cat; } | while read -r l; do t=$(echo "$l" | grep -oE '[0-9][0-9]:[0-9][0-9]Z' | head -1); ts=$(date -u -d "$(date -u +%F) ${t%Z}" +%s); [ $ts -gt $now ] && ts=$((ts-86400)); age=$(( (now-ts)/60 )); [ $age -ge 60 ] && echo "HS-UNHANDLED ${age}m: $(echo "$l" | cut -c3-160)"; done
+# 10. Captures hung for over 30 min (11-28: one Both-mode run hung 5 h and held the lane).
+for p in $(pgrep -f '^bash .*shell-local/(run|clip)\.sh' 2>/dev/null); do t=$(ps -o etimes= -p $p 2>/dev/null); [ "${t:-0}" -gt 1800 ] && echo "CAPTURE-HUNG pid $p $((t/60))m: $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-90)"; done
+# 11. The same stuck symptom on 2+ tickets = our host or capture tool, not the PRs.
+find "$REV" -path '*-auto/*/run.log' -mmin -$M 2>/dev/null | xargs -r grep -h '^stuck ' 2>/dev/null | awk '{print $3}' | sort | uniq -c | awk '$1>=3{print "HOST-FAULT stuck symptom \""$2"\" in "$1" stills across tickets ("H"h): fix the capture/host, do not rework workers"}' H=$H
 exit 0
