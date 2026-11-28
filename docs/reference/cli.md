@@ -169,7 +169,8 @@ gate result. `--phase` supplies the current look rung when evaluating provisiona
 `prototype` when no provisional scope is declared. A provisional scope requires the caller to pass the current rung, so
 expiry cannot remain green because a command defaulted to an earlier phase.
 `gm work search` reads matching aiur features and their members, associated open and recently updated PRs and files,
-ticket branches, matching tracked paths, local decisions, and available asset cards. Run it from the game's repository;
+ticket branches, matching tracked paths, local decisions, matching active creator preferences, and available asset
+cards. Run it from the game's repository;
 when its aiur daemon is keyed to a separate launch directory, supply `--aiur-root`. Read the reported limitations
 before concluding that no work overlaps. PR bodies checked with `gm check --body` need `## Related work` with
 `Reused:`, `Overlap:`, and `Verdict:` lines; documentation-only diffs are exempt.

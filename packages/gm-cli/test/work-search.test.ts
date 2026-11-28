@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 import { tempDir } from './helpers.js';
-import { command } from '../src/commands/work/search.js';
+import { command, matchingPreferences } from '../src/commands/work/search.js';
+import { readPreferences } from '../src/preferences.js';
+import { preferencesDirectory } from '../src/commands/prefs/list.js';
 import { matchesWorkTicket } from '../src/work-io.js';
 import type { GmContext } from '../src/command.js';
 
@@ -60,4 +62,13 @@ it('finds in-flight feature work, its files and decisions', async () => {
   output.length = 0;
   expect(await command.run(context, ['attack'], {})).toBe(0);
   expect(JSON.parse(output[0]!).features[0].feature.key).toBe('combat');
+});
+
+/* #1399 point 4: a worker searching a topic must see the creator's standing preferences on it before building. */
+it('reports active creator preferences that match the topic and skips superseded ones', () => {
+  const registry = readPreferences(preferencesDirectory);
+  const found = matchingPreferences(registry, new Set(['controller']));
+  expect(found.map((entry) => entry.id)).toContain('controller-icons');
+  expect(found.every((entry) => entry.status === 'active')).toBe(true);
+  expect(matchingPreferences(registry, new Set(['zzzunmatched']))).toEqual([]);
 });

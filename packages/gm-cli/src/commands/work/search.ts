@@ -5,8 +5,10 @@ import { loadIndex, search } from '@ogm/asset-cards';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { workspaceRoot } from '../../outbox.js';
+import { readPreferences, validatePreferences, type Preference } from '../../preferences.js';
 import { terms } from '../../related-work.js';
 import { matchesWorkTicket, pullFiles, workRead as run } from '../../work-io.js';
+import { preferencesDirectory } from '../prefs/list.js';
 
 type Feature = { key: string; label: string };
 type Detail = { feature: Feature; members: { id: number; epic: string }[]; also: number[] };
@@ -50,6 +52,16 @@ function readDecisions(root: string, words: Set<string>): unknown[] {
     }
   }
   return found;
+}
+
+/** Active creator preferences whose wording or topic mentions a search word. */
+export function matchingPreferences(entries: Preference[], words: Set<string>): Preference[] {
+  const { active, errors } = validatePreferences(entries);
+  if (errors.length) throw new CommandError(`invalid preference registry: ${errors.join('; ')}`);
+  return active.filter((entry) => {
+    const text = `${entry.topic} ${entry.value} ${entry.quote}`.toLowerCase();
+    return [...words].some((word) => text.includes(word));
+  });
 }
 
 export const command: GmCommand = {
@@ -168,6 +180,7 @@ export const command: GmCommand = {
       pulls: pullsWithFiles,
       branches,
       decisions: readDecisions(root, words),
+      preferences: matchingPreferences(readPreferences(preferencesDirectory), words),
       paths,
       assets,
       limitations: [
