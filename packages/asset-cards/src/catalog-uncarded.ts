@@ -20,6 +20,7 @@ const usageSchema = z.object({
 });
 const generationSchema = z.object({ method: z.string() });
 const manifestSchema = z.object({
+  usage_rights: usageSchema.optional(),
   generation: generationSchema.optional(),
   ai_generated: z.boolean().optional(),
   versions: z.record(
@@ -118,7 +119,7 @@ export async function indexUncardedPacks(
           continue;
         const parsed = manifestSchema.safeParse(JSON.parse(await readFile(manifestFile, 'utf8')));
         if (!parsed.success || !parsed.data.versions[input.version]) continue;
-        const declared = parsed.data.versions[input.version]?.usage_rights;
+        const declared = parsed.data.versions[input.version]?.usage_rights ?? parsed.data.usage_rights;
         if (!pack.rights && !declared) continue;
         {
           const version = parsed.data.versions[input.version];

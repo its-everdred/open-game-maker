@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { safeStoreUrl, type CatalogIndex, type CatalogPackInput } from './catalog.js';
 
 const manifest = z.object({
+  vendor: z.string().optional(),
+  source: z.object({ label: z.string().optional(), url: z.string().url().optional() }).optional(),
   versions: z.record(z.string(), z.object({ source: z.object({ official: z.string().url().optional() }).optional() })),
 });
 
@@ -28,7 +30,13 @@ export async function loadCatalogLinks(
         const [info, resolved] = await Promise.all([lstat(path), realpath(path)]);
         if (!info.isFile() || info.isSymbolicLink() || path !== resolved) continue;
         const parsed = manifest.safeParse(JSON.parse(await readFile(path, 'utf8')));
-        const url = parsed.success ? parsed.data.versions[input.version]?.source?.official : undefined;
+        const vendorUrl =
+          parsed.success &&
+          parsed.data.source?.label &&
+          (parsed.data.source.label === parsed.data.vendor || parsed.data.source.label === input.vendor)
+            ? parsed.data.source.url
+            : undefined;
+        const url = parsed.success ? (parsed.data.versions[input.version]?.source?.official ?? vendorUrl) : undefined;
         if (url) pack.storeUrl = safeStoreUrl(url);
       } catch {
         /* A missing or invalid manifest has no verified store link. */

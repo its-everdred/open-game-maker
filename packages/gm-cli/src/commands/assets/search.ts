@@ -17,7 +17,7 @@ import {
   type CatalogKind,
 } from '@ogm/asset-cards';
 
-import { FILTER_FLAGS, toQuery } from '../../assets-query.js';
+import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, toQuery } from '../../assets-query.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
 import { allowsAiGeneratedAssets } from '../../game-settings.js';
@@ -62,6 +62,7 @@ export const command: GmCommand = {
   example: 'assets search dungeon wall --kind model/kit',
   flags: {
     ...FILTER_FLAGS,
+    ...CATALOG_FILTER_FLAGS,
     use: { ...FILTER_FLAGS.use!, help: 'allowed use, or all for ordinary catalogue searches' },
     'any-family': { type: 'boolean', default: false, help: "search outside this game's style family (needs --reason)" },
     reason: { type: 'string', help: "why the search leaves this game's family (logged)" },
@@ -118,7 +119,16 @@ export const command: GmCommand = {
       !q.moods?.length &&
       !q.genres?.length &&
       (!q.kind || CATALOG_KINDS.includes(q.kind as CatalogKind));
-    if (catalogQuery && existsSync(join(assetsRoot, 'catalog.json'))) {
+    const catalogueFilters = {
+      ...(typeof flags.pack === 'string' ? { pack: flags.pack } : {}),
+      ...(typeof flags.style === 'string' ? { style: flags.style } : {}),
+      ...(typeof flags.license === 'string' ? { license: flags.license } : {}),
+      ...(flags['ai-generated'] === true ? { aiGenerated: true } : q.excludeAiGenerated ? { aiGenerated: false } : {}),
+    };
+    if (lock && Object.keys(catalogueFilters).length > 0)
+      throw new UsageError('catalogue-only filters need an ordinary search outside a game repo', 'gm assets search');
+    const ordinaryCatalogQuery = catalogQuery && !lock;
+    if (ordinaryCatalogQuery && existsSync(join(assetsRoot, 'catalog.json'))) {
       const catalogue = await loadCatalog(assetsRoot, index);
       if (catalogue.catalogPackCount) {
         const hits = searchCatalogPage(
@@ -127,7 +137,7 @@ export const command: GmCommand = {
             words: args.join(' '),
             kind: q.kind as CatalogKind | undefined,
             use: allUses ? undefined : q.use,
-            ...(q.excludeAiGenerated ? { aiGenerated: false } : {}),
+            ...catalogueFilters,
           },
           ctx.limit,
           undefined,
@@ -155,18 +165,7 @@ export const command: GmCommand = {
         'gm assets search <words> --use all',
       );
     // Specialist card filters use the card vocabulary; translate catalogue aliases for those searches.
-    const aliases: Record<string, { kind: string; subkind?: string }> = {
-      animation: { kind: 'anim' },
-      map: { kind: 'inspiration', subkind: 'map' },
-      tile: { kind: 'sprite', subkind: 'tile' },
-      sheet: { kind: 'sprite', subkind: 'sheet' },
-      effect: { kind: 'vfx' },
-      music: { kind: 'audio', subkind: 'music' },
-      sfx: { kind: 'audio', subkind: 'sfx' },
-      voice: { kind: 'audio', subkind: 'voice' },
-      'ui-kit': { kind: 'ui' },
-    };
-    const alias = q.kind && aliases[q.kind];
+    const alias = q.kind && CARD_KIND_ALIASES[q.kind];
     if (alias) {
       q.kind = alias.kind;
       q.subkind = [alias.subkind, q.subkind].filter(Boolean).join('/') || undefined;

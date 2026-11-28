@@ -25,6 +25,12 @@ it('returns the same ids in the same order through the API and gm assets search'
     collection.title = 'Needle collection';
     collection.collection_info.counts = {};
     writeFileSync(collectionPath, JSON.stringify(collection));
+    const cardPath = join(root, 'packs/kenney-mini-dungeon/cards/character-orc.card.json');
+    const duplicate = JSON.parse(readFileSync(cardPath, 'utf8'));
+    duplicate.id = 't1:kenney-mini-dungeon/orc-champion@2.0';
+    duplicate.title = 'Orc Champion';
+    duplicate.generation = { method: 'ai', tool: 'fixture generator' };
+    writeFileSync(join(root, 'packs/kenney-mini-dungeon/cards/orc-champion.card.json'), JSON.stringify(duplicate));
     const deps = makeDeps();
     installUsers(deps, [
       {
@@ -39,20 +45,62 @@ it('returns the same ids in the same order through the API and gm assets search'
     ]);
     const app = createApp(deps);
     app.route(prefix, catalogRoutes({ assetsRoot: root }));
-    const response = await app.request('/api/catalog/assets?q=orc&kind=model', { headers: asUser('u_parity') });
+    const response = await app.request(
+      '/api/catalog/assets?q=orc&kind=model&pack=kenney-mini-dungeon&style=chunky-low-poly&license=CC0-1.0&limit=10',
+      { headers: asUser('u_parity') },
+    );
     expect(response.status).toBe(200);
     const body = (await response.json()) as { assets: { id: string }[] };
     const output: string[] = [];
     const errors: string[] = [];
-    const code = await run(['assets', 'search', 'orc', '--kind', 'model', '--json'], {
-      cwd: root,
-      env: { OGM_ASSETS_ROOT: root },
-      out: (line) => output.push(line),
-      err: (line) => errors.push(line),
-    });
+    const code = await run(
+      [
+        'assets',
+        'search',
+        'orc',
+        '--kind',
+        'model',
+        '--pack',
+        'kenney-mini-dungeon',
+        '--style',
+        'chunky-low-poly',
+        '--license',
+        'CC0-1.0',
+        '--json',
+      ],
+      {
+        cwd: root,
+        env: { OGM_ASSETS_ROOT: root },
+        out: (line) => output.push(line),
+        err: (line) => errors.push(line),
+      },
+    );
     expect({ code, errors }).toEqual({ code: 0, errors: [] });
     expect(output.map((line) => (JSON.parse(line) as { id: string }).id)).toEqual(body.assets.map((asset) => asset.id));
-    expect(body.assets.length).toBeGreaterThan(0);
+    expect(body.assets.map((asset) => asset.id)).toEqual([
+      't1:kenney-mini-dungeon/character-orc@2.0',
+      't1:kenney-mini-dungeon/orc-champion@2.0',
+    ]);
+    const aiResponse = await app.request(
+      '/api/catalog/assets?q=orc&kind=model&pack=kenney-mini-dungeon&aiGenerated=true',
+      { headers: asUser('u_parity') },
+    );
+    const aiBody = (await aiResponse.json()) as { assets: { id: string }[] };
+    const aiOutput: string[] = [];
+    const aiCode = await run(
+      ['assets', 'search', 'orc', '--kind', 'model', '--pack', 'kenney-mini-dungeon', '--ai-generated', '--json'],
+      {
+        cwd: root,
+        env: { OGM_ASSETS_ROOT: root },
+        out: (line) => aiOutput.push(line),
+        err: (line) => errors.push(line),
+      },
+    );
+    expect(aiCode).toBe(0);
+    expect(aiOutput.map((line) => (JSON.parse(line) as { id: string }).id)).toEqual(
+      aiBody.assets.map((asset) => asset.id),
+    );
+    expect(aiBody.assets.map((asset) => asset.id)).toEqual(['t1:kenney-mini-dungeon/orc-champion@2.0']);
     const collectionResponse = await app.request('/api/catalog/assets?q=needle', { headers: asUser('u_parity') });
     const collectionBody = (await collectionResponse.json()) as { assets: { id: string; cardType?: string }[] };
     const collectionOutput: string[] = [];

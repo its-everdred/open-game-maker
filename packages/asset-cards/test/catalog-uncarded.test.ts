@@ -19,6 +19,7 @@ it('indexes uncarded pack files using the manifest rights without following syml
     writeFileSync(
       join(pack, 'pack.json'),
       JSON.stringify({
+        source: { label: 'Test', url: 'https://example.test/vendor-pack' },
         versions: {
           v1: {
             source: { official: 'https://example.test/sample-music?token=not-a-secret#download' },
@@ -50,6 +51,33 @@ it('indexes uncarded pack files using the manifest rights without following syml
     expect(index.packs[0]!.counts.music).toBe(1);
     expect(index.packs[0]!.storeUrl).toBe('https://example.test/sample-music');
     expect(index.recovered.get(page.assets[0]!.id)?.sourcePath).toContain('castle theme.ogg');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('uses root pack rights and a labelled vendor URL when version metadata omits them', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-root-rights-'));
+  try {
+    const pack = join(root, 'packs', 'root-rights');
+    const extracted = join(pack, 'v1', 'extracted');
+    mkdirSync(extracted, { recursive: true });
+    writeFileSync(join(extracted, 'theme.ogg'), 'audio');
+    writeFileSync(
+      join(pack, 'pack.json'),
+      JSON.stringify({
+        source: { label: 'Vendor', url: 'https://example.test/vendor-pack?token=ignored' },
+        usage_rights: { uses: ['in-game'], audience: 'public', redistribution: 'in-build', attribution: 'Composer' },
+        versions: { v1: { format: 'loose' } },
+      }),
+    );
+    writeFileSync(
+      join(root, 'catalog.json'),
+      JSON.stringify({ packs: [{ id: 'root-rights', title: 'Root Rights', vendor: 'Vendor', version: 'v1' }] }),
+    );
+    const index = await loadCatalog(root);
+    expect(index.assets[0]!.rights).toMatchObject({ uses: ['in-game'], attribution: 'Composer' });
+    expect(index.packs[0]!.storeUrl).toBe('https://example.test/vendor-pack');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -33,6 +33,14 @@ describe('asset catalogue projection', () => {
     expect(index.packs[0]!.counts.model).toBe(10);
   });
 
+  it('counts projected card assets when collection summaries omit them', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const collection = cards.cards.find((card) => card.id.startsWith('t1:kenney-mini-dungeon@'))!;
+    collection.collection_info!.counts = {};
+    const index = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    expect(index.packs[0]!.counts.model).toBe(2);
+  });
+
   it('includes reference-only map collections alongside packs', async () => {
     const cards = await buildIndex(FIXTURE);
     const catalogue = buildCatalog(cards, []);

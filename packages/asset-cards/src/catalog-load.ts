@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { loadIndex } from './build.js';
 import { ATLAS_COLLECTION_ID, atlasDatabasePath } from './atlas.js';
 import { warmAtlasCounts } from './atlas-counts.js';
-import { buildCatalog, prepareCatalog, type CatalogIndex } from './catalog.js';
+import { buildCatalog, floorCatalogPackCounts, prepareCatalog, type CatalogIndex } from './catalog.js';
 import { loadCatalogLinks } from './catalog-links.js';
 import { recoverCatalogCards } from './catalog-recover.js';
 import { indexUncardedPacks } from './catalog-uncarded.js';
@@ -66,5 +66,6 @@ async function readProjection(root: string, existingIndex?: CardIndex): Promise<
   await recoverCatalogCards(root, index, result);
   await indexUncardedPacks(root, parsed.packs, result, index);
   await loadCatalogLinks(root, parsed.packs, result);
+  floorCatalogPackCounts(result);
   return result;
 }

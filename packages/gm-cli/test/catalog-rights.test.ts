@@ -27,11 +27,18 @@ describe('catalogue rights and gm assets why', () => {
     }
     if (scenario === 'credit') parent.rights!.attribution = 'Example artist';
     const child = { ...structuredClone(source), id: `t1:${scenario}/asset@1`, collection: parent.id } as AssetCard;
+    child.rights = structuredClone(parent.rights!);
+    child.rights.uses = ['in-game'];
+    child.rights.redistribution = 'in-build';
+    for (const basis of child.rights.basis) {
+      basis.uses = ['in-game'];
+      basis.redistribution = 'in-build';
+    }
     const parents = { [parent.id]: parent };
     const collection = resolve(parent, parents);
     const card = resolve(child, parents);
     const index: CardIndex = { ...fixture, cards: [collection, card], collections: { [collection.id]: collection } };
-    const asset = buildCatalog(index, [{ id: scenario }]).assets[0]!;
+    const asset = buildCatalog(index, [{ id: scenario }]).assets.find((entry) => entry.id === child.id)!;
     expect(asset.rights).toEqual(rightsForCard(card, index.collections));
     if (scenario === 'no-ai') expect(asset.rights.uses).not.toContain('style-reference');
     if (scenario === 'credit') expect(asset.rights.attribution).toBe('Example artist');

@@ -186,7 +186,28 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
     catalogPackCount: inputs.length,
     uncardedRoots: [],
   };
+  floorCatalogPackCounts(result);
   return result;
+}
+
+/** Keep collection summaries while ensuring every projected individual asset appears in its pack totals. */
+export function floorCatalogPackCounts(catalogue: CatalogIndex): void {
+  const packs = new Map(catalogue.packs.map((pack) => [pack.id, pack]));
+  const projected = new Map<string, Partial<Record<CatalogKind, number>>>();
+  for (const asset of catalogue.assets) {
+    if (asset.cardType === 'collection' || !asset.kind) continue;
+    const counts = projected.get(asset.pack.id) ?? {};
+    counts[asset.kind] = (counts[asset.kind] ?? 0) + 1;
+    projected.set(asset.pack.id, counts);
+  }
+  for (const [id, counts] of projected) {
+    const pack = packs.get(id);
+    if (!pack) continue;
+    for (const [kind, count] of Object.entries(counts)) {
+      const key = kind as CatalogKind;
+      pack.counts[key] = Math.max(pack.counts[key] ?? 0, count ?? 0);
+    }
+  }
 }
 
 /** Broad totals may include the detailed keys; count their remainder only once. */
