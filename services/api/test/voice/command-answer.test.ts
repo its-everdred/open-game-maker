@@ -26,6 +26,14 @@ const scopeTarget = {
 
 function fixture() {
   const deps = worked();
+  deps.registry.userDirectory = {
+    emailForUser: async () => 'creator@example.test',
+    userIdForEmail: async () => ids.creator,
+  };
+  deps.db
+    .insert(schema.allowedUsers)
+    .values({ email: 'creator@example.test', role: 'maker', addedBy: ids.creator, addedAt: NOW.toISOString() })
+    .run();
   deps.db
     .update(schema.jobs)
     .set({ aiurRepo: 'owner/game', aiurIssueNumber: 7 })
@@ -107,6 +115,20 @@ async function withChatCommand(deps: ReturnType<typeof fixture>) {
 }
 
 describe('answerVoiceCommand', () => {
+  it('rejects an old voice session after a creator is downgraded', async () => {
+    const deps = fixture();
+    deps.db
+      .update(schema.allowedUsers)
+      .set({ role: 'player' })
+      .where(eq(schema.allowedUsers.email, 'creator@example.test'))
+      .run();
+    await expect(
+      answerVoiceCommand(deps, { target, command_id: 'decision-1', choice: 'ship', idempotency_key: 'downgraded' }),
+    ).resolves.toEqual({ status: 'failed' });
+    expect(
+      deps.db.select().from(schema.commands).where(eq(schema.commands.decisionId, 'decision-1')).get()?.status,
+    ).toBe('open');
+  });
   // Kevin (#597): clicked, typed and spoken answers write one decision record. A spoken answer that only reached aiur
   // left the inbox showing the Command open, so the review deck offered it again and a click then hit a conflict.
   it('writes a spoken answer to the same record a click writes', async () => {

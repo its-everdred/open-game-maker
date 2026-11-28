@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { registerTestApi } from '../../app/testHook';
 import { set as setMusic } from '../../lib/sound';
 import { api } from '../../lib/api/client';
+import { useCreatorCapability } from '../../lib/api/capability';
 import { GameCell } from './GameCell';
 import {
   cancelGlides,
@@ -32,10 +33,12 @@ import './games-responsive.css';
 
 // Cards a phone or a desktop row shows before scrolling: their art loads first.
 const FIRST_SCREEN = 4;
+const NO_GAMES: GameSummary[] = [];
 let gamesApiRegistered = false;
 const gamesTestSnapshot: { selected: string | null; tiles: string[] } = { selected: null, tiles: [] };
 
 export function GamesScreen() {
+  const canCreate = useCreatorCapability();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -48,8 +51,9 @@ export function GamesScreen() {
     onSuccess: () => gamesQuery.refetch(),
   });
   const jobsQuery = useActiveJobs();
-  const realGames = gamesQuery.data ?? [];
-  const games = useMemo(() => mergeShowcase(gamesQuery.data ?? []), [gamesQuery.data]);
+  const realGames =
+    !canCreate && (gamesQuery.isFetching || gamesQuery.isError) ? NO_GAMES : (gamesQuery.data ?? NO_GAMES);
+  const games = useMemo(() => mergeShowcase(realGames), [realGames]);
   const jobs = jobsQuery.data ?? [];
   const selectedId = searchParams.get('spotlight');
   const selected = games.find((game) => game.id === selectedId) ?? null;
@@ -270,7 +274,7 @@ export function GamesScreen() {
                           sharedCover
                           job={activeJobs.get(selected.id)}
                           onPlay={() => open(selectedIndex ?? -1, 'play')}
-                          onEdit={() => open(selectedIndex ?? -1, 'edit')}
+                          onEdit={canCreate ? () => open(selectedIndex ?? -1, 'edit') : undefined}
                           onRelease={() => release.mutate({ gameId: selected.id, releaseState: 'released' })}
                           onComingSoon={() => release.mutate({ gameId: selected.id, releaseState: 'coming_soon' })}
                           releasePending={release.isPending}
@@ -287,7 +291,7 @@ export function GamesScreen() {
         </>
       )}
 
-      {!selected && (
+      {!selected && canCreate && (
         <button type="button" className="tap-primary games-new" aria-label="New game" onClick={() => navigate('/new')}>
           <span className="plus" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="14" height="14">

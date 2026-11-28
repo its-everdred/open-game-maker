@@ -11,7 +11,7 @@ import { HttpError } from '../app/errors.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
 import { FsBaseDocSource } from '../design/base-doc.js';
-import { findGameForFamily, findGameForPlay, hasGameGrant } from '../games/games.js';
+import { findGameForFamily, findGameForPlay, hasGameAccess } from '../games/games.js';
 import { countSavesAboveSchema } from '../saves/store.js';
 import { CommitUnavailable, HttpCommitClient } from './commit-client.js';
 import { checkPublishRights, RightsCheckUnavailable } from './rights.js';
@@ -30,6 +30,7 @@ import {
 } from './service.js';
 import { publishPreview, rollbackPreview } from './preview.js';
 import { listCheckRecords } from '../builds/check-records.js';
+import { issueGrant } from '../artifacts/grants.js';
 
 export const prefix = '/';
 export type { ReleaseRuntime } from './service.js';
@@ -82,7 +83,7 @@ function requirePlayer(c: Parameters<typeof requirePrincipal>[0], gameId: string
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
+      granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
     }),
   );
 }
@@ -230,19 +231,32 @@ const routes = new Hono<ApiBindings>()
     requirePublisher(c, c.req.param('gameId'));
     return c.json({ releases: listReleases(c.get('deps'), c.req.param('gameId')) });
   })
-  .get('/api/v1/games/:gameId/published', (c) => {
+  .get('/api/v1/games/:gameId/published', async (c) => {
     requirePlayer(c, c.req.param('gameId'));
+    const principal = requirePrincipal(c, ['user']);
     try {
       const release = published(c.get('deps'), c.req.param('gameId'));
       const etag = `"${release.id}"`;
       c.header('ETag', etag);
-      c.header('Cache-Control', 'no-cache');
+      c.header('Cache-Control', c.get('deps').config.requireGameGrants ? 'no-store' : 'no-cache');
       if (c.req.header('if-none-match') === etag) return c.body(null, 304);
+      const grant = c.get('deps').config.requireGameGrants
+        ? await issueGrant(
+            c.get('deps'),
+            release.gameId,
+            release.buildId,
+            principal.userId,
+            c.req.raw.headers,
+            'player',
+          )
+        : undefined;
       return c.json({
         releaseId: release.id,
         version: release.version,
         buildId: release.buildId,
-        buildUrl: `${runtime(c).gamesOrigin.replace(/\/$/, '')}/g/${release.gameId}/${release.buildId}/`,
+        buildUrl: grant
+          ? `${runtime(c).gamesOrigin.replace(/\/$/, '')}/d/${release.gameId}/${release.buildId}/${grant}/`
+          : `${runtime(c).gamesOrigin.replace(/\/$/, '')}/g/${release.gameId}/${release.buildId}/`,
         changelog: release.changelog,
       });
     } catch (error) {

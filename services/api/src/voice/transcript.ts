@@ -12,6 +12,7 @@ import { gameDrafts } from '../new-game/drafts.js';
 import { targetKey } from './briefing-push.js';
 import { jobFor } from './briefing-push.js';
 import { deliverInstruction } from './instruct.js';
+import { hasCurrentCreatorAccess } from './creator-access.js';
 
 function stableUuid(value: string): string {
   const digest = createHash('sha256').update(value).digest('hex');
@@ -62,6 +63,7 @@ export async function appendVoiceTranscript(
   deps: AppDeps,
   request: VoiceTranscriptRequest,
 ): Promise<VoiceTranscriptResponse | null> {
+  if (!(await hasCurrentCreatorAccess(deps, request.target))) return null;
   if (request.target.kind === 'edit' && request.actor === 'creator' && !jobFor(deps.db, request.target)) {
     const result = await deliverInstruction(deps, {
       target: request.target,

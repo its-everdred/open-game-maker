@@ -6,6 +6,7 @@ import type { Actor } from '@ogm/policy';
 import { and, eq } from 'drizzle-orm';
 
 import type { AppDeps } from '../app/types.js';
+import { hasCurrentCreatorAccess } from './creator-access.js';
 import { getChatRuntime } from '../build-chat/routes.js';
 import { getChatRow, insertChatRow, markMirror } from '../build-chat/store.js';
 import { AdmissionRefused, admit } from '../jobs/admission.js';
@@ -265,6 +266,9 @@ async function attempt(deps: AppDeps, request: InstructRequest): Promise<Instruc
 }
 
 export async function deliverInstruction(deps: AppDeps, request: InstructRequest): Promise<InstructResponse> {
+  if (!(await hasCurrentCreatorAccess(deps, request.target))) {
+    return { delivery_id: receiptFor(request.target, request.idempotency_key), status: 'failed' };
+  }
   let cache = deliveries.get(deps);
   if (!cache) {
     cache = new Map();

@@ -16,6 +16,7 @@ export interface GamesHostEnv {
   workerScript: string;
   apiInternalUrl?: string;
   releaseGate: boolean;
+  requireGameGrants: boolean;
 }
 
 export function loadGamesHostEnv(environment: NodeJS.ProcessEnv = processEnvironment): GamesHostEnv {
@@ -23,12 +24,14 @@ export function loadGamesHostEnv(environment: NodeJS.ProcessEnv = processEnviron
     OGM_GAMES_SW: configuredWorkerScript,
     OGM_API_INTERNAL_URL: apiInternalUrl,
     OGM_ARTIFACT_RELEASE_GATE: releaseGate,
+    OGM_REQUIRE_GAME_GRANTS: requireGameGrants,
   } = loadEnv(
     'games',
     {
       OGM_GAMES_SW: { kind: 'path', required: false },
       OGM_API_INTERNAL_URL: { kind: 'string', required: false },
       OGM_ARTIFACT_RELEASE_GATE: { kind: 'bool', required: false },
+      OGM_REQUIRE_GAME_GRANTS: { kind: 'bool', required: false },
     },
     environment,
   );
@@ -67,6 +70,7 @@ export function loadGamesHostEnv(environment: NodeJS.ProcessEnv = processEnviron
     workerScript: configuredWorkerScript ? resolve(configuredWorkerScript) : DEFAULT_WORKER_SCRIPT,
     ...(apiInternalUrl ? { apiInternalUrl } : {}),
     releaseGate: releaseGate === true,
+    requireGameGrants: requireGameGrants !== false,
   };
 }
 

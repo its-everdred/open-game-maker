@@ -11,6 +11,7 @@ import { assignSlug } from './slug.js';
 import { GitHubRateLimitError, ProvisioningOutcomeUnknownError } from './repo-provisioner.js';
 import { readQaState } from '../qa/state.js';
 import type { Actor } from '@ogm/policy';
+import { playerCatalogue } from './player-catalogue.js';
 
 export type GameRow = typeof schema.games.$inferSelect;
 
@@ -78,7 +79,7 @@ export function findGameForPlay(db: Db, id: string, actor: Actor): GameRow {
   if (game.familyId === actor.familyId) return game;
   if (game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
   if (
-    hasGameGrant(db, id, actor.userId) ||
+    hasGameAccess(db, id, actor.userId, actor.capability) ||
     (game.releaseState === 'coming_soon' && (actor.platformRole === 'admin' || actor.platformRole === 'maintainer'))
   )
     return game;
@@ -136,6 +137,20 @@ export function hasGameGrant(db: Db, gameId: string, userId: string): boolean {
         .get(),
     )
   );
+}
+
+export function hasGameAccess(db: Db, gameId: string, userId: string, capability: Actor['capability']): boolean {
+  return capability === 'player' ? playerCatalogue(db).includes(gameId) : hasGameGrant(db, gameId, userId);
+}
+
+export function listPlayerGames(db: Db): GameRow[] {
+  const ids = playerCatalogue(db);
+  if (ids.length === 0) return [];
+  return db
+    .select()
+    .from(schema.games)
+    .where(and(inArray(schema.games.id, ids), isNull(schema.games.delistedAt)))
+    .all();
 }
 
 export function createGameRow(

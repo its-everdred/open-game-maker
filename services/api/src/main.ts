@@ -108,6 +108,7 @@ const deps: AppDeps = {
     instanceOwnerId: env.OGM_INSTANCE_OWNER_ID,
     gamesRoot: env.OGM_GAMES_ROOT ?? join(env.OGM_DATA_DIR, '..', 'games'),
     artifactReleaseGate: env.OGM_ARTIFACT_RELEASE_GATE === true,
+    requireGameGrants: env.OGM_REQUIRE_GAME_GRANTS !== false,
     vapidKeyFile: env.OGM_VAPID_KEY_FILE,
     vapidSubject: `mailto:${env.OGM_VAPID_SUBJECT}`,
     builderWorkspacesRoot: env.OGM_BUILDER_WORKSPACES_ROOT,

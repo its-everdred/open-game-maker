@@ -18,7 +18,7 @@ import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
-import { findGameForFamily, findGameForPlay, hasGameGrant, type GameRow } from '../games/games.js';
+import { findGameForFamily, findGameForPlay, hasGameAccess, type GameRow } from '../games/games.js';
 import { FsBaseDocSource, type BaseDocSource } from './base-doc.js';
 import { acquireLease, heartbeatLease, LeaseMismatch, releaseLease } from './lease.js';
 import {
@@ -122,7 +122,7 @@ function readableGame(c: Parameters<typeof requirePrincipal>[0]): GameRow {
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
+      granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
     }),
   );
   return game;

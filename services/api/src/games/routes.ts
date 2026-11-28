@@ -20,9 +20,10 @@ import {
   findGameForFamily,
   findGameForPlay,
   gameResponse,
-  hasGameGrant,
+  hasGameAccess,
   isGameProvisioning,
   listGames,
+  listPlayerGames,
   provisionGame,
 } from './games.js';
 import { gameMedia } from './media.js';
@@ -211,14 +212,9 @@ const routes = new Hono<ApiBindings>()
   .get('/games', async (c) => {
     c.header('Cache-Control', 'no-store');
     const principal = requirePrincipal(c, ['user']);
-    requireAuthorization(
-      authorize(actorFromPrincipal(principal), 'game.play', {
-        familyId: principal.familyId,
-        visibility: 'listed',
-      }),
-    );
     const db = c.get('deps').db;
-    const games = listGames(db, principal.familyId, principal.userId);
+    const games =
+      principal.capability === 'player' ? listPlayerGames(db) : listGames(db, principal.familyId, principal.userId);
     const plays = db.select().from(schema.gamePlays).where(eq(schema.gamePlays.userId, principal.userId)).all();
     const playedAt = new Map(plays.map((play) => [play.gameId, play.lastPlayedAt]));
     const media = await gameMedia(
@@ -256,7 +252,7 @@ const routes = new Hono<ApiBindings>()
           ownerId: game.ownerId,
           visibility: game.visibility,
           releaseState: game.releaseState,
-          granted: hasGameGrant(db, game.id, principal.userId),
+          granted: hasGameAccess(db, game.id, principal.userId, principal.capability),
         }).ok;
         return {
           ...gameResponse(game),
@@ -289,7 +285,7 @@ const routes = new Hono<ApiBindings>()
         ownerId: game.ownerId,
         visibility: game.visibility,
         releaseState: game.releaseState,
-        granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
+        granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
       }),
     );
     const media =
@@ -315,7 +311,7 @@ const routes = new Hono<ApiBindings>()
       game.releaseState === 'coming_soon' &&
       principal.familyId !== game.familyId &&
       principal.platformRole === 'none' &&
-      !hasGameGrant(c.get('deps').db, game.id, principal.userId)
+      !hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability)
     )
       throw new HttpError(403, 'coming_soon');
     requireAuthorization(
@@ -324,7 +320,7 @@ const routes = new Hono<ApiBindings>()
         ownerId: game.ownerId,
         visibility: game.visibility,
         releaseState: game.releaseState,
-        granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
+        granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
       }),
     );
     return c.json({ game: gameResponse(game) });
@@ -339,7 +335,7 @@ const routes = new Hono<ApiBindings>()
         ownerId: game.ownerId,
         visibility: game.visibility,
         releaseState: game.releaseState,
-        granted: hasGameGrant(db, game.id, principal.userId),
+        granted: hasGameAccess(db, game.id, principal.userId, principal.capability),
       }),
     );
     const lastPlayedAt = new Date().toISOString();

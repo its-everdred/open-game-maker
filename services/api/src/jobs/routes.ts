@@ -7,7 +7,7 @@ import { authorize } from '@ogm/policy';
 import { and, eq } from 'drizzle-orm';
 
 import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
-import { hasGameGrant, listGames as listVisibleGames } from '../games/games.js';
+import { hasGameAccess, listGames as listVisibleGames } from '../games/games.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
@@ -40,6 +40,7 @@ function gameFor(deps: AppDeps, gameId: string) {
 }
 
 function requireRead(deps: AppDeps, gameId: string, actor: ReturnType<typeof actorFromPrincipal>) {
+  requireAuthorization(authorize(actor, 'game.create'));
   const game = gameFor(deps, gameId);
   requireAuthorization(
     authorize(actor, 'game.play', {
@@ -47,7 +48,7 @@ function requireRead(deps: AppDeps, gameId: string, actor: ReturnType<typeof act
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: hasGameGrant(deps.db, game.id, actor.userId),
+      granted: hasGameAccess(deps.db, game.id, actor.userId, actor.capability),
     }),
   );
   return game;
@@ -85,6 +86,7 @@ const routes = new Hono<ApiBindings>()
     const query = parseQuery(c, listQuery);
     const deps = c.get('deps');
     const actor = actorFromPrincipal(principal);
+    requireAuthorization(authorize(actor, 'game.create'));
     if ('gameId' in query) {
       requireRead(deps, query.gameId, actor);
       return c.json({ jobs: listJobs(deps.db, query.gameId) });
@@ -99,7 +101,7 @@ const routes = new Hono<ApiBindings>()
             ownerId: game.ownerId,
             visibility: game.visibility,
             releaseState: game.releaseState,
-            granted: hasGameGrant(deps.db, game.id, principal.userId),
+            granted: hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
           }).ok,
       )
       .map((game) => game.id);

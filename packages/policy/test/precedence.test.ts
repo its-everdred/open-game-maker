@@ -59,6 +59,16 @@ describe('deny-wins precedence', () => {
     expect(authorize(creator, 'game.play', { ...base, ownerId: creator.userId })).toEqual({ ok: true });
   });
 
+  it('requires a game grant for a player even on a listed or owned game', () => {
+    const player: Actor = { ...creator, capability: 'player' };
+    const game = { familyId: player.familyId, ownerId: player.userId, visibility: 'listed' as const };
+    expect(authorize(player, 'game.play', game)).toEqual({ ok: false, reason: 'game_grant_required' });
+    expect(authorize(player, 'game.play', { ...game, granted: true })).toEqual({ ok: true });
+    expect(
+      authorize(player, 'game.play', { ...game, familyId: 'another-family', visibility: 'private', granted: true }),
+    ).toEqual({ ok: true });
+  });
+
   it('restricts coming soon games to owners, admins, and grant holders', () => {
     const base = {
       familyId: 'family-a',

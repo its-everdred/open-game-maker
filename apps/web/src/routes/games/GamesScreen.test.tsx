@@ -11,6 +11,11 @@ import { startTrailer } from './trailerVideo';
 import type { GameSummary } from './types';
 
 const session = vi.hoisted(() => ({ userId: undefined as string | undefined }));
+const capability = vi.hoisted(() => ({ creator: true }));
+vi.mock('../../lib/api/capability', () => ({
+  useCreatorCapability: () => capability.creator,
+  useCapability: () => ({ data: { capability: capability.creator ? 'creator' : 'player' }, isPending: false }),
+}));
 vi.mock('../../lib/api/session', () => ({
   useSession: () => ({ data: session.userId ? { user: { id: session.userId } } : undefined }),
 }));
@@ -152,6 +157,7 @@ function setGridColumns(columns: number) {
 }
 
 beforeEach(() => {
+  capability.creator = true;
   session.userId = undefined;
   localStorage.clear();
   gamesResponse = games;
@@ -180,13 +186,22 @@ beforeEach(() => {
   );
 });
 
+it('hides creation and editing for a player while leaving play available', async () => {
+  capability.creator = false;
+  renderGames('/all?spotlight=g_2');
+  expect(await screen.findByRole('button', { name: 'Play Goblin Cellar' }, { timeout: 20_000 })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Edit Goblin Cellar' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close game' }));
+  expect(screen.queryByRole('button', { name: 'New game' })).toBeNull();
+});
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-it('sorts by last played or created time, with real games ahead of curated placeholders', async () => {
+it('sorts real games by last played or created time', async () => {
   gamesResponse = [
     {
       ...games[0]!,
@@ -208,14 +223,7 @@ it('sorts by last played or created time, with real games ahead of curated place
   renderGames();
   await waitFor(() => {
     const ids = [...document.querySelectorAll('[data-game-id]')].map((node) => node.getAttribute('data-game-id'));
-    expect(ids.slice(0, 4)).toEqual(['g_4', 'g_2', 'g_3', 'g_5']);
-    expect(ids.slice(4)).toEqual([
-      'showcase:mossy-leap',
-      'showcase:skyward-squadron',
-      'showcase:powder-rush',
-      'showcase:little-fronts',
-      'showcase:puddle-postal',
-    ]);
+    expect(ids).toEqual(['g_4', 'g_2', 'g_3', 'g_5']);
   });
 });
 
@@ -233,33 +241,17 @@ it('moves an older game to first when it is played most recently', async () => {
 });
 
 describe('GamesScreen', () => {
-  it('opens the selected prototype showcase even when Goblin Cellar has a build', async () => {
-    renderGames();
-    fireEvent.click(await screen.findByRole('button', { name: /^Mossy Leap:/ }, AUTO_SELECT));
-    expect(await screen.findByText('Hop, bop and collect every coin in the Greenwood.')).toBeVisible();
-    const play = await screen.findByRole('button', { name: 'Play Mossy Leap' });
-    await waitFor(() => expect(play).toBeEnabled());
-    fireEvent.click(play);
-    expect(screen.getByTestId('location')).toHaveTextContent('/g/showcase/mossy-leap?mode=play');
-  });
-  it('opens the prototype demo for a showcase game before Goblin Cellar is registered', async () => {
-    gamesResponse = [];
-    renderGames();
-    fireEvent.click(await screen.findByRole('button', { name: /^Mossy Leap:/ }, AUTO_SELECT));
-    fireEvent.click(await screen.findByRole('button', { name: 'Play Mossy Leap' }));
-    expect(screen.getByTestId('location')).toHaveTextContent('/g/showcase/mossy-leap?mode=play');
-  });
   it('does not show a share button for a selected game', async () => {
     const { container } = renderGames('/all?spotlight=g_2');
     await screen.findByRole('heading', { name: 'Goblin Cellar' });
     expect(container.querySelector('.game-copy')).toBeNull();
     expect(screen.queryByRole('button', { name: /Copy link/ })).toBeNull();
   });
-  it('keeps the prototype showcase when there are no real games', async () => {
+  it('does not invent games when the catalogue is empty', async () => {
     gamesResponse = [];
     renderGames();
 
-    expect(await screen.findByRole('button', { name: /^Mossy Leap:/ })).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Mossy Leap:/ })).toBeNull());
     expect(screen.queryByRole('region', { name: /spotlight/ })).toBeNull();
   });
 
@@ -275,7 +267,7 @@ describe('GamesScreen', () => {
     // slow first render under the fully parallel suite.
     await screen.findByRole('button', { name: /^Midnight Crumbs/ });
     expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
-    expect(container.querySelectorAll('.game-tile')).toHaveLength(6 + count - (count >= 2 ? 1 : 0));
+    expect(container.querySelectorAll('.game-tile')).toHaveLength(count);
     expect(container.querySelectorAll('[data-game-id].is-selected')).toHaveLength(0);
   });
 
@@ -287,7 +279,7 @@ describe('GamesScreen', () => {
     await screen.findByRole('button', { name: 'Fourth Game' });
     expect(screen.queryByRole('region', { name: /spotlight/ })).toBeNull();
     expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
-    expect(container.querySelectorAll('.game-tile')).toHaveLength(9);
+    expect(container.querySelectorAll('.game-tile')).toHaveLength(4);
   });
 
   it('starts a selected trailer during the tile click and adopts that video', async () => {
@@ -544,6 +536,16 @@ describe('GamesScreen', () => {
     expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
   });
 
+  it('does not show a cached creator library while a Player catalogue is loading', () => {
+    capability.creator = false;
+    session.userId = 'user-1';
+    localStorage.setItem('ogm.games.v1.user-1', JSON.stringify(games));
+    vi.mocked(fetch).mockImplementation(async () => new Promise<Response>(() => {}));
+    renderGames();
+    expect(screen.getByRole('progressbar', { name: 'Loading' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Midnight Crumbs/ })).toBeNull();
+  });
+
   it('shows a wordless loading bar while the first library request is pending', () => {
     vi.mocked(fetch).mockImplementation(async () => new Promise<Response>(() => {}));
     renderGames();
@@ -559,12 +561,12 @@ describe('GamesScreen', () => {
       return json({ error: 'not_found' }, 404);
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(['games', undefined], games);
+    client.setQueryData(['games', undefined, 'creator'], games);
 
     const { container } = renderGames('/all', client);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t refresh the library');
-    expect(container.querySelectorAll('[data-game-id]')).toHaveLength(8);
+    expect(container.querySelectorAll('[data-game-id]')).toHaveLength(3);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
   });
 
@@ -579,7 +581,7 @@ describe('GamesScreen', () => {
     const { container } = renderGames();
 
     await screen.findByRole('button', { name: /^Midnight Crumbs/ });
-    expect(container.querySelectorAll('[data-game-id]')).toHaveLength(8);
+    expect(container.querySelectorAll('[data-game-id]')).toHaveLength(3);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

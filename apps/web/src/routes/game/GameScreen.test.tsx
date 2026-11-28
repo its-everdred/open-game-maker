@@ -51,6 +51,11 @@ const editorApi = vi.hoisted(() => ({
   requestDraftGrant: vi.fn(),
   submitReapply: vi.fn(),
 }));
+const capability = vi.hoisted(() => ({ creator: true }));
+vi.mock('../../lib/api/capability', () => ({
+  useCreatorCapability: () => capability.creator,
+  useCapability: () => ({ data: { requireGameGrants: false } }),
+}));
 
 const host = vi.hoisted(() => {
   const controller = {
@@ -170,6 +175,7 @@ async function readyPlayFrame(playMenuButton?: unknown) {
 }
 
 beforeEach(() => {
+  capability.creator = true;
   branchList.value = undefined;
   preview.mountSceneryPreview.mockReturnValue(host.controller);
   useDock.getState().reset();
@@ -217,6 +223,16 @@ afterEach(() => {
 });
 
 describe('GameScreen', () => {
+  it('does not enter edit mode for a player following an edit link', async () => {
+    capability.creator = false;
+    const { container } = renderGame('/g/game?mode=edit');
+    await screen.findByTestId('menu-controls');
+    expect(container.querySelector('.edit-workspace-chat')).toBeNull();
+    expect(container.querySelector('[data-edit-frame]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ask for a change' })).toBeNull();
+  });
   it('reconnects with a replacement draft grant after authorization changes', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderGame('/g/game', client);

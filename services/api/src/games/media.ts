@@ -191,7 +191,10 @@ export async function gameMedia(
           ]);
           const origin = deps.config.gamesOrigin.replace(/\/$/, '');
           let grant: string | undefined;
-          if (viewer && (game?.visibility !== 'listed' || releaseBuildId !== buildId)) {
+          if (
+            viewer &&
+            (deps.config.requireGameGrants || game?.visibility !== 'listed' || releaseBuildId !== buildId)
+          ) {
             try {
               grant = await issueGrant(
                 deps,

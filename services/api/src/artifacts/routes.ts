@@ -6,7 +6,7 @@ import type { ApiBindings, AppDeps } from '../app/types.js';
 import { hasCreatorMembership, issueGrant, validGrant, validPreview } from './grants.js';
 import { authorize } from '@ogm/policy';
 import { actorFromPrincipal } from '../accounts/families.js';
-import { hasGameGrant } from '../games/games.js';
+import { hasGameAccess } from '../games/games.js';
 import { currentPublishedBuild, publishedBuilds } from './published.js';
 
 export const prefix = '/api/v1/artifacts';
@@ -72,7 +72,9 @@ export default new Hono<ApiBindings>()
       principal.familyId === game.familyId &&
       principal.capability === 'creator' &&
       hasCreatorMembership(deps, game.familyId, principal.userId);
-    const released = currentPublishedBuild(deps, game.id) === build.id;
+    const released =
+      currentPublishedBuild(deps, game.id) === build.id ||
+      publishedBuilds(deps).some((published) => published.game_id === game.id && published.build_id === build.id);
     const canPlay =
       !!released &&
       authorize(actorFromPrincipal(principal), 'game.play', {
@@ -80,7 +82,7 @@ export default new Hono<ApiBindings>()
         ownerId: game.ownerId,
         visibility: game.visibility,
         releaseState: game.releaseState,
-        granted: hasGameGrant(deps.db, game.id, principal.userId),
+        granted: hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
       }).ok;
     if (!owner && !canPlay) return c.notFound();
     const token = await issueGrant(

@@ -6,7 +6,7 @@ import { actorFromPrincipal, requireAuthorization } from '../accounts/families.j
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
-import { findGameForFamily, findGameForPlay, hasGameGrant, type GameRow } from './games.js';
+import { findGameForFamily, findGameForPlay, hasGameAccess, type GameRow } from './games.js';
 
 // The game the caller may act on, checked against the caller's family and per-game grants. Every route that names a
 // game in its path reads the row through here, so the family and grant rules live in one place.
@@ -24,7 +24,7 @@ export function authorizedGame(c: Context<ApiBindings>, action: Action): GameRow
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
+      granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
     }),
   );
   return game;

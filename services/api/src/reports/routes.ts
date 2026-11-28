@@ -17,7 +17,7 @@ import { countDistinct, eq } from 'drizzle-orm';
 
 import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
 import { createRateLimiter } from '../auth/rate-limit.js';
-import { findGame, hasGameGrant } from '../games/games.js';
+import { findGame, hasGameAccess } from '../games/games.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import { readBoundedBody } from '../app/read-body.js';
@@ -188,7 +188,7 @@ const routes = new Hono<ApiBindings>()
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: hasGameGrant(deps.db, game.id, actor.userId),
+      granted: hasGameAccess(deps.db, game.id, actor.userId, actor.capability),
     };
     requireAuthorization(authorize(actor, 'game.play', resource));
     requireAuthorization(authorize(actor, 'report.file', resource));

@@ -6,7 +6,7 @@ import { listSince } from '../../src/build-chat/store.js';
 import { gameDrafts } from '../../src/new-game/drafts.js';
 import { scopeSessions } from '../../src/scope/store.js';
 import type { VoiceTarget } from '../../src/voice/briefing-push.js';
-import { ids, worked } from '../budget/fixture.js';
+import { ids, NOW, worked } from '../budget/fixture.js';
 import { makeApp } from '../helpers.js';
 
 const SECRET = 'voice-internal-secret-for-tests';
@@ -26,6 +26,14 @@ const scope: VoiceTarget = {
 
 async function setup() {
   const deps = worked();
+  deps.registry.userDirectory = {
+    emailForUser: async () => 'creator@example.test',
+    userIdForEmail: async () => ids.creator,
+  };
+  deps.db
+    .insert(schema.allowedUsers)
+    .values({ email: 'creator@example.test', role: 'maker', addedBy: ids.creator, addedAt: NOW.toISOString() })
+    .run();
   deps.config.voiceInternalSecret = SECRET;
   deps.db
     .update(schema.jobs)
@@ -71,6 +79,17 @@ async function setup() {
 }
 
 describe('POST /internal/voice/transcript', () => {
+  it('rejects a transcript from a downgraded creator session', async () => {
+    const { deps, request } = await setup();
+    deps.db
+      .update(schema.allowedUsers)
+      .set({ role: 'player' })
+      .where(eq(schema.allowedUsers.email, 'creator@example.test'))
+      .run();
+    const response = await request(build, 'creator', 'make a change');
+    expect(response.status).not.toBe(200);
+    expect(listSince(deps.sqlite, ids.running, 0)).toHaveLength(0);
+  });
   it('creates one edit job on the first spoken turn and attaches both sides of the conversation', async () => {
     const { deps, request } = await setup();
     const target: VoiceTarget = {

@@ -34,6 +34,14 @@ afterEach(() => {
 
 async function setup() {
   const deps = worked();
+  deps.registry.userDirectory = {
+    emailForUser: async () => 'creator@example.test',
+    userIdForEmail: async () => ids.creator,
+  };
+  deps.db
+    .insert(schema.allowedUsers)
+    .values({ email: 'creator@example.test', role: 'maker', addedBy: ids.creator, addedAt: NOW.toISOString() })
+    .run();
   deps.config.voiceInternalSecret = SECRET;
   deps.db
     .update(schema.jobs)
@@ -53,6 +61,26 @@ async function setup() {
 }
 
 describe('POST /internal/voice/instruct', () => {
+  it('refuses a voice instruction after the account is demoted to Player', async () => {
+    const { deps, message, request } = await setup();
+    deps.db
+      .update(schema.allowedUsers)
+      .set({ role: 'player' })
+      .where(eq(schema.allowedUsers.email, 'creator@example.test'))
+      .run();
+    const response = await request(build, 'Make the door red');
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ status: 'failed' });
+    expect(message).not.toHaveBeenCalled();
+    expect(listSince(deps.sqlite, ids.running, 0)).toEqual([]);
+  });
+  it('refuses a voice instruction after ownership changes', async () => {
+    const { deps, message, request } = await setup();
+    deps.db.update(schema.games).set({ ownerId: 'another-owner' }).where(eq(schema.games.id, ids.game)).run();
+    const response = await request(build, 'Make the door red');
+    expect(response.status).toBe(500);
+    expect(message).not.toHaveBeenCalled();
+  });
   it('does not report delivery when an edit instruction remains pending', async () => {
     const { deps, request } = await setup();
     const target: VoiceTarget = {

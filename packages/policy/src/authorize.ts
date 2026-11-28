@@ -71,6 +71,7 @@ export function authorize(actor: Actor, action: Action, resource: Resource = {})
 
   if (action === 'game.play') {
     if (resource.visibility === undefined) return denied('visibility_required');
+    if (actor.capability === 'player' && resource.granted !== true) return denied('game_grant_required');
     if (resource.releaseState === 'coming_soon') {
       return actor.platformRole === 'admin' || resource.ownerId === actor.userId || resource.granted === true
         ? allowed()

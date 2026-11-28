@@ -10,12 +10,14 @@ import { parseCommandOptions } from '../job-commands/options.js';
 import { jobFor } from './briefing-push.js';
 import { selectedOption } from './select-option.js';
 import { answerProductQuestion } from './question-session.js';
+import { hasCurrentCreatorAccess } from './creator-access.js';
 
 export async function answerVoiceCommand(
   deps: AppDeps,
   request: VoiceCommandAnswerRequest,
 ): Promise<VoiceCommandAnswerResponse> {
   const target = request.target;
+  if (!(await hasCurrentCreatorAccess(deps, target))) return { status: 'failed' };
   if (target.kind === 'questions') return answerProductQuestion(deps, { ...request, target });
   const job = jobFor(deps.db, target);
   if (

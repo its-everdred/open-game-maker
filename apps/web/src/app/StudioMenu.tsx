@@ -44,6 +44,7 @@ import {
 import { signOut } from '../lib/api/auth';
 import { readUpdates, scopedUpdates, useNotify } from '../lib/notify/slice';
 import { useSession } from '../lib/api/session';
+import { useCreatorCapability } from '../lib/api/capability';
 import { getVolume, onChange, setMuted, setVolume, status } from '../lib/sound';
 import { useAdminMe } from '../routes/admin/api';
 import { requireAdmin } from '../routes/admin/guard';
@@ -71,6 +72,7 @@ const activeBuildsByCreator = new Map<string, Set<string>>();
 type Sheet = 'volume' | 'bug' | 'builds' | 'jobs' | 'decisions' | 'energy';
 
 export function StudioMenu() {
+  const canCreate = useCreatorCapability();
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
@@ -150,7 +152,7 @@ export function StudioMenu() {
   // The badge counts every open player-facing decision across the creator's games, and each game's quick voice chat
   // as one entry; red when a decision blocks its build.
   const openDecisions = decisions.commands.length + decisions.sessions.length;
-  const blocked = decisions.commands.some((command) => command.blocking);
+  const blocked = canCreate && decisions.commands.some((command) => command.blocking);
   // The instance owner's thread with the Executor. A reply only raises a count, never text over the screen; its text
   // shows when the owner opens the thread.
   const threadAccess = useThreadAccess(isShowcase ? undefined : creatorId);
@@ -164,7 +166,7 @@ export function StudioMenu() {
   const menuBadge =
     openDecisions + unreadReplies + pendingReviews - reviewCommands.length + visibleFinished.length + unreadUpdates;
   // In a game's editor the menu is the paused modal (#1326): its badge counts only what is ready for review.
-  const isEdit = gameId !== undefined && new URLSearchParams(location.search).get('mode') === 'edit';
+  const isEdit = canCreate && gameId !== undefined && new URLSearchParams(location.search).get('mode') === 'edit';
   const editTargets = isEdit ? [...missingReviewTargets(workers, reviews, reviewCommands), ...coreReview.targets] : [];
   const editCards = isEdit ? reviewCards(reviews, reviewCommands, editTargets, workers) : [];
   const editSessions = isEdit ? decisions.sessions.filter((item) => item.game_id === gameId) : [];
@@ -189,7 +191,7 @@ export function StudioMenu() {
     : [];
   const editBadge = editCards.length + editDecisions.length + editSessions.length;
   // Play mode carries no tickets or agent context, so the button shows no count over a game.
-  const badge = isEdit ? editBadge : isGameView ? 0 : menuBadge;
+  const badge = canCreate ? (isEdit ? editBadge : isGameView ? 0 : menuBadge) : 0;
   const threadCommands = useMemo(
     // In a game, that game's Commands and the core's; on the library, all of them.
     () =>
@@ -299,7 +301,7 @@ export function StudioMenu() {
       ...controls.extras,
     );
   }
-  if (openDecisions > 0) {
+  if (canCreate && openDecisions > 0) {
     circles.push(
       <button
         key="decisions"
@@ -320,7 +322,7 @@ export function StudioMenu() {
       </button>,
     );
   }
-  if (buildGroups.length > 0) {
+  if (canCreate && buildGroups.length > 0) {
     circles.push(
       <button
         key="jobs"
@@ -338,6 +340,7 @@ export function StudioMenu() {
     );
   }
   if (
+    canCreate &&
     isGameView &&
     (hasUpdates ||
       (acknowledged && acknowledged.creatorId === creatorId && acknowledged.finished.length > 0) ||
@@ -385,7 +388,7 @@ export function StudioMenu() {
       </button>,
     );
   }
-  if (threadAccess) {
+  if (canCreate && threadAccess) {
     circles.push(
       <button
         key="ask"
@@ -408,7 +411,7 @@ export function StudioMenu() {
       </button>,
     );
   }
-  if (session) {
+  if (session && canCreate) {
     circles.push(<EnergyButton key="energy" open={sheet === 'energy'} onToggle={() => toggleSheet('energy')} />);
   }
   const volumeCircle = (
@@ -421,7 +424,7 @@ export function StudioMenu() {
       sliderOpen={sheet === 'volume'}
       menuOpen={hasStudioHeader && open}
       blocked={hasStudioHeader && blocked}
-      building={hasStudioHeader && buildingJobs.length > 0}
+      building={canCreate && hasStudioHeader && buildingJobs.length > 0}
       onMenu={
         hasStudioHeader
           ? () => {
@@ -438,7 +441,7 @@ export function StudioMenu() {
   );
   if (!hasStudioHeader && !inPause) circles.push(volumeCircle);
   circles.push(<BugButton key="bug" open={sheet === 'bug'} onToggle={() => toggleSheet('bug')} />);
-  if (gamePath) {
+  if (gamePath && canCreate) {
     circles.push(
       <MenuLink key="versions" label="Versions" icon="versions" to={`${gamePath}/versions`} close={close} />,
       <MenuLink
@@ -670,7 +673,7 @@ export function StudioMenu() {
           Long press or Shift+F10 opens the menu
         </span>
       )}
-      {!isGameView && (
+      {canCreate && !isGameView && (
         <BuildTracker
           key={creatorId ?? 'signed-out'}
           creatorId={creatorId}
@@ -702,7 +705,7 @@ export function StudioMenu() {
           (controls?.hideButton === true && !open && !blocked)
         }
         data-game-play={Boolean(isGameView && controls)}
-        data-building={buildingJobs.length > 0}
+        data-building={canCreate && buildingJobs.length > 0}
         data-blocking={blocked}
         aria-label="Menu"
         aria-describedby={badge > 0 ? 'studio-menu-requests' : undefined}
@@ -794,8 +797,8 @@ export function StudioMenu() {
       ) : (
         createPortal(tray, trayHost)
       )}
-      <JobConversationModal />
-      {threadAccess && creatorId ? (
+      {canCreate && <JobConversationModal />}
+      {canCreate && threadAccess && creatorId ? (
         <ExecutorThread
           creatorId={creatorId}
           title={(gameId && gameTitles.get(gameId)) || 'Executor'}

@@ -26,6 +26,7 @@ export interface GamesHostOptions {
   /** Off (the default until #1505 ships private releases and their backfill): /g/ and /a/ serve every complete
    * build as they did before #1473; draft grants (/d/) and previews (/p/) are checked either way. */
   releaseGate?: boolean;
+  requireGameGrants?: boolean;
   authorize?: (request: {
     gameId?: string;
     buildId?: string;
@@ -65,6 +66,10 @@ export function createApp(options: GamesHostOptions): Hono {
   app.use('/d/*', secureResponse);
   app.use('/a/*', secureResponse);
   app.use('/game-cache.js', secureResponse);
+
+  // Private launch mode only serves builds and shared assets through a checked /d/ grant.
+  app.use('/g/*', async (c, next) => (options.requireGameGrants ? c.text('Not Found', 404) : next()));
+  app.use('/a/*', async (c, next) => (options.requireGameGrants ? c.text('Not Found', 404) : next()));
 
   app.get('/healthz', (context) =>
     context.json(

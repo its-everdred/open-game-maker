@@ -26,23 +26,13 @@ export type Showcase = {
 // Keep real game identities and append other real games; showcase identities never pretend to be stored games.
 export function mergeShowcase(games: GameSummary[]): GameSummary[] {
   const used = new Set<string>();
-  const curated = (records as Showcase[]).map((record) => {
+  const curated = (records as Showcase[]).flatMap((record) => {
     const match = games.find((game) => game.slug === record.id || (!game.slug && game.title === record.title));
     if (match) {
       used.add(match.id);
-      return { ...match, showcase: record };
+      return [{ ...match, showcase: record }];
     }
-    return {
-      id: `showcase:${record.id}`,
-      familyId: '',
-      ownerId: '',
-      repo: null,
-      createdAt: '',
-      title: record.title,
-      tagline: record.tagline,
-      choices: { genre: record.genres, vibe: record.vibe },
-      showcase: record,
-    } satisfies GameSummary;
+    return [];
   });
   return [...curated, ...games.filter((game) => !used.has(game.id))];
 }

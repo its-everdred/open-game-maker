@@ -20,7 +20,13 @@ describe('games-host environment', () => {
       root: resolve('./games'),
       workerScript: defaultWorkerScript,
       releaseGate: false,
+      requireGameGrants: true,
     });
+  });
+
+  it('enables scoped game grants only when configured', () => {
+    expect(loadGamesHostEnv({ ...validEnvironment, OGM_REQUIRE_GAME_GRANTS: '1' }).requireGameGrants).toBe(true);
+    expect(loadGamesHostEnv({ ...validEnvironment, OGM_REQUIRE_GAME_GRANTS: 'false' }).requireGameGrants).toBe(false);
   });
 
   it('turns the artifact release gate on only when asked', () => {
