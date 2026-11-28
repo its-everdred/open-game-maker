@@ -5,12 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { mintPreviewToken } from '../../src/builds/preview-token.js';
 import { scanPreviewRelay } from '../../src/previews/relay.js';
 import { liveWorkspaceReady } from '../../src/previews/live-workspace.js';
 import { readTrack } from '../../src/review-rounds/tracks.js';
+import { answerRound, consumeRound } from '../../src/review-rounds/store.js';
+import { captureRoundTrack } from '../../src/review-rounds/capture-track.js';
+import { createReviewSync } from '../../src/review-rounds/runner.js';
 import { submitRelayedReview } from '../../src/review-rounds/relay.js';
 import { ids, world } from '../builds/fixtures.js';
 
@@ -97,6 +100,76 @@ it('posts a live gameplay round from a granted workspace without an uploaded bui
       id,
     });
     expect(deps.db.select().from(schema.reviewRounds).get()).toMatchObject({ id, ticket: '12' });
+    expect(
+      JSON.parse(
+        deps.db
+          .select()
+          .from(schema.appMeta)
+          .where(eq(schema.appMeta.key, `review:track:${id}`))
+          .get()!.value,
+      ),
+    ).toEqual(track);
+    // An open round posted before this release has no snapshot. Capture it while its grant still exists.
+    deps.db
+      .delete(schema.appMeta)
+      .where(eq(schema.appMeta.key, `review:track:${id}`))
+      .run();
+    const oldRound = deps.db.select().from(schema.reviewRounds).where(eq(schema.reviewRounds.id, id)).get()!;
+    await captureRoundTrack(deps, oldRound, home);
+    answerRound(deps.db, ids.game, id, {
+      verdict: 'needs_work',
+      notes: 'blue',
+      reReview: false,
+      source: 'command',
+      at: '2026-01-02',
+    });
+    consumeRound(deps.db, ids.game, id, 'run', '2026-01-03');
+    writeFileSync(join(workspace, 'games/demo/change.txt'), 'blue');
+    git('add', 'games/demo/change.txt');
+    git('commit', '-qm', 'Apply notes');
+    const changedSha = git('rev-parse', 'HEAD');
+    const changedRequest = randomUUID();
+    writeFileSync(
+      join(requestDir, `${changedRequest}.json`),
+      JSON.stringify({
+        state: 'pending',
+        kind: 'review-changed',
+        ticket: '12',
+        slug: 'demo',
+        sha: changedSha,
+        branch: 'main',
+        token: mintPreviewToken(secret, '12', grant, 'demo'),
+        submission: { id, prNumber: 123 },
+      }),
+    );
+    await scanPreviewRelay(deps, home, async () => true);
+    expect(JSON.parse(readFileSync(join(requestDir, `${changedRequest}.response`), 'utf8'))).toMatchObject({
+      state: 'done',
+    });
+    expect(deps.db.select().from(schema.reviewRounds).get()).toMatchObject({ changedPerNotesSha: changedSha });
+    expect(
+      deps.db
+        .select()
+        .from(schema.appMeta)
+        .where(eq(schema.appMeta.key, `review:changed-pr:${id}:12`))
+        .get()?.value,
+    ).toBe('123');
+    expect(
+      JSON.parse(
+        deps.db
+          .select()
+          .from(schema.appMeta)
+          .where(eq(schema.appMeta.key, `review:track:${id}`))
+          .get()!.value,
+      ),
+    ).toEqual(track);
+    rmSync(workspace, { recursive: true, force: true });
+    const integrated = vi.fn().mockResolvedValue(false);
+    const issues = { integrated, setFidelity: vi.fn(), close: vi.fn(), cancel: vi.fn(), legacyStarted: vi.fn() };
+    const log = vi.fn();
+    await createReviewSync({ db: deps.db, clientForGame: async () => ({}) as never, issues, log })();
+    expect(integrated).toHaveBeenCalledWith('example/games', changedSha, 123);
+    expect(log).not.toHaveBeenCalledWith(expect.objectContaining({ event: 'review_round_sync_error', roundId: id }));
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

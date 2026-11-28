@@ -31,10 +31,10 @@ export function CommandsInbox({
 
   if (commands.length === 0) return null;
 
-  const answer = async (command: GameCommand, optionId: string) => {
+  const answer = async (command: GameCommand, optionId: string, review?: import('@ogm/contracts').CommandReview) => {
     setAnswering(command.command_id);
     try {
-      await answerCommand(gameId, command, optionId);
+      await answerCommand(gameId, command, optionId, review);
     } catch {
       // The Command stays in the inbox; the route's status (409 for a Command another writer answered) is final.
     } finally {
@@ -44,7 +44,7 @@ export function CommandsInbox({
   const fromComponent = (detail: AiurCommandAnswer) => {
     // The Command id is unique across the inbox; a Command with no job carries aiur's decision id as its Command id.
     const command = commands.find((candidate) => candidate.command_id === detail.command_id);
-    if (command) void answer(command, detail.option_id);
+    if (command) void answer(command, detail.option_id, detail.review);
   };
 
   return (
@@ -67,9 +67,10 @@ export function CommandsInbox({
                 <>
                   <p className="commands-inbox-question">{withoutLinks(command.question)}</p>
                   <CommandOptions
+                    key={`${command.decision_id}:${command.version}`}
                     command={command}
                     disabled={answering !== undefined}
-                    onAnswer={(optionId) => void answer(command, optionId)}
+                    onAnswer={(optionId, review) => void answer(command, optionId, review)}
                   />
                 </>
               )}

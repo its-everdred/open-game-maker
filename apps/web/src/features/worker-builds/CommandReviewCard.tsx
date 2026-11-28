@@ -8,6 +8,7 @@ import { creatorCommandsQueryKey, gameCommandsQueryKey } from '../commands-inbox
 import { letterOf, mediaKindOf, withoutLinks } from '../commands-inbox/review';
 import { PlayableCard } from '../commands-inbox/playable';
 import { Dialog } from '../../components/Dialog';
+import { ReReviewCheckbox } from './ReReviewCheckbox';
 import { MediaMeta } from './MediaMeta';
 import { ReviewMatrix } from './ReviewMatrix';
 import { TicketScenes } from './TicketScenes';
@@ -82,6 +83,7 @@ export function CommandReviewCard({
   readOnly?: boolean;
 }) {
   const [note, setNote] = useState('');
+  const [reReview, setReReview] = useState(false);
   const [votes, setVotes] = useState<Record<string, 'like' | 'dislike'>>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [selectedOption, setSelectedOption] = useState(command.options[0]?.id ?? '');
@@ -95,6 +97,7 @@ export function CommandReviewCard({
   const suppressImageClick = useRef(false);
   useEffect(() => {
     setSaved(false);
+    setReReview(false);
     setSelectedOption(command.options[0]?.id ?? '');
     setVotes({});
     setReasons({});
@@ -122,6 +125,7 @@ export function CommandReviewCard({
       dislikes: { option_id: string; reason?: string }[];
       liked_notes?: { option_id: string; reason: string }[];
       notes?: string;
+      reReview?: boolean;
     },
     advance?: CommandAdvance,
   ) => {
@@ -136,6 +140,7 @@ export function CommandReviewCard({
             option_id: optionId,
             version: command.version,
             review,
+            ...(review.dislikes.length && !review.likes.length ? { change_request: true } : {}),
             ...(advance ? { advance } : {}),
           },
         },
@@ -177,6 +182,12 @@ export function CommandReviewCard({
           }
         : {}),
       ...(note.trim() ? { notes: note.trim() } : {}),
+      ...(reReview ||
+      note.trim() ||
+      likes.some((id) => reasons[id]?.trim()) ||
+      (!approve && (none || dislikes.length > 0))
+        ? { reReview }
+        : {}),
     };
     void send(optionId, review, approve);
   };
@@ -242,15 +253,18 @@ export function CommandReviewCard({
         </p>
       ) : null}
       {!readOnly && (
-        <label>
-          Note (optional)
-          <textarea
-            value={note}
-            disabled={sending || saved || readOnly}
-            maxLength={2000}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </label>
+        <div className="review-note-field">
+          <label>
+            Note (optional)
+            <textarea
+              value={note}
+              disabled={sending || saved || readOnly}
+              maxLength={2000}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </label>
+          <ReReviewCheckbox checked={reReview} disabled={sending || saved || readOnly} onChange={setReReview} />
+        </div>
       )}
       {rows ? (
         <ReviewMatrix
@@ -444,7 +458,14 @@ export function CommandReviewCard({
           {advance && (
             <button
               className="worker-review-change worker-review-advance"
-              disabled={sending || saved}
+              disabled={
+                sending ||
+                saved ||
+                reReview ||
+                Boolean(note.trim()) ||
+                dislikes.length > 0 ||
+                likes.some((id) => reasons[id]?.trim())
+              }
               type="button"
               onClick={() => sendReview(false, advance)}
             >
@@ -471,15 +492,18 @@ export function CommandReviewCard({
               if (!sending) setPicking(undefined);
             }}
           >
-            <label>
-              Note (optional)
-              <textarea
-                value={note}
-                disabled={sending}
-                maxLength={2000}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            </label>
+            <div className="review-note-field">
+              <label>
+                Note (optional)
+                <textarea
+                  value={note}
+                  disabled={sending}
+                  maxLength={2000}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+              </label>
+              <ReReviewCheckbox checked={reReview} disabled={sending} onChange={setReReview} />
+            </div>
             {error && <p role="alert">That answer did not send. Try again.</p>}
             <div className="review-deck-reason-actions">
               <button
@@ -491,6 +515,7 @@ export function CommandReviewCard({
                       likes: [picking.id],
                       dislikes: [],
                       ...(note.trim() ? { notes: note.trim() } : {}),
+                      reReview,
                     });
                 }}
               >

@@ -17,7 +17,7 @@ export function JobConversationModal() {
 
   const answer = (detail: AiurCommandAnswer) => {
     if (detail.job_id !== job.id) return;
-    void answerJobCommand(detail.job_id, detail.command_id, detail.option_id);
+    void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review);
   };
 
   return (

@@ -35,6 +35,17 @@ afterEach(() => {
 });
 
 describe('review choices', () => {
+  it('locks the note and checkbox while the answer is sending', async () => {
+    answer.mockImplementationOnce(() => new Promise<void>(() => {}));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReviewChoice gameId="g_1" command={command} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Choose B: Blue' }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Re-review' })).toBeDisabled());
+    expect(screen.getByLabelText('Note (optional)')).toBeDisabled();
+  });
   it('sends the selected letter and optional note to the command', async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -48,6 +59,7 @@ describe('review choices', () => {
         likes: ['blue'],
         dislikes: [],
         notes: 'More contrast',
+        reReview: false,
       }),
     );
   });
@@ -70,6 +82,7 @@ describe('review choices', () => {
         dislikes: [{ option_id: 'green' }],
         liked_notes: [{ option_id: 'blue', reason: 'Too dark' }],
         notes: 'Keep both',
+        reReview: false,
       }),
     );
   });
@@ -87,6 +100,7 @@ describe('review choices', () => {
         likes: [],
         dislikes: [],
         notes: 'None fit',
+        reReview: false,
       }),
     );
   });
@@ -105,7 +119,28 @@ describe('review choices', () => {
         likes: ['red'],
         dislikes: [],
         liked_notes: [{ option_id: 'red', reason: 'Favorite color' }],
+        reReview: false,
       }),
     );
   });
+});
+
+it('includes the re-review choice with a needs-work answer', async () => {
+  const reviewCommand = { ...command, options: [{ id: 'needs_work', label: 'Needs changes' }] };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ReviewChoice gameId="g_1" command={reviewCommand} />
+    </QueryClientProvider>,
+  );
+  const checkbox = screen.getByRole('checkbox', { name: 'Re-review' });
+  expect(checkbox).not.toBeChecked();
+  fireEvent.click(checkbox);
+  fireEvent.click(screen.getByRole('button', { name: 'Choose A: Needs changes' }));
+  await waitFor(() =>
+    expect(answer).toHaveBeenCalledWith('g_1', reviewCommand, 'needs_work', {
+      likes: ['needs_work'],
+      dislikes: [],
+      reReview: true,
+    }),
+  );
 });

@@ -32,6 +32,45 @@ const command: CreatorCommand = {
   ],
 };
 const sendButton = () => screen.getByText('Send', { selector: 'button' });
+it('keeps re-review on a note-only answer', async () => {
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CommandReviewCard command={command} onAnswered={() => {}} />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Adjust the color' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
+  fireEvent.click(sendButton());
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(
+      '/games/g/commands/d/answer',
+      expect.objectContaining({
+        json: expect.objectContaining({
+          review: expect.objectContaining({ notes: 'Adjust the color', reReview: true }),
+        }),
+      }),
+    ),
+  );
+});
+
+it('keeps a checked re-review with a liked option', async () => {
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CommandReviewCard command={command} onAnswered={() => {}} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
+  fireEvent.click(screen.getByRole('button', { name: '👍' }));
+  fireEvent.click(sendButton());
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(
+      '/games/g/commands/d/answer',
+      expect.objectContaining({
+        json: expect.objectContaining({ review: expect.objectContaining({ likes: ['a'], reReview: true }) }),
+      }),
+    ),
+  );
+});
 it('sends a pick through the creator answer route and shows it was saved', async () => {
   const answered = vi.fn();
   render(
@@ -69,7 +108,13 @@ it('records the displayed option as disliked for a change request', async () => 
       json: {
         option_id: 'a',
         version: 2,
-        review: { likes: [], dislikes: [{ option_id: 'b', reason: 'Too dark' }], notes: 'More contrast' },
+        change_request: true,
+        review: {
+          likes: [],
+          dislikes: [{ option_id: 'b', reason: 'Too dark' }],
+          notes: 'More contrast',
+          reReview: false,
+        },
       },
     }),
   );
@@ -115,6 +160,7 @@ it('keeps the displayed option fixed while its answer is sending', async () => {
   fireEvent.click(sendButton());
   expect(screen.getByRole('button', { name: 'View option B' })).toBeDisabled();
   expect(screen.getByLabelText('Note (optional)')).toBeDisabled();
+  expect(screen.getByRole('checkbox', { name: 'Re-review' })).toBeDisabled();
   finish({ status: 'answered' });
   await screen.findByText(/Saved/);
 });
@@ -160,13 +206,19 @@ it('answers a core review with the multi-vote payload', async () => {
       <CommandReviewCard command={{ ...core, source: 'core' }} onAnswered={() => {}} />
     </QueryClientProvider>,
   );
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
   fireEvent.click(screen.getByRole('button', { name: '👎' }));
   fireEvent.change(screen.getByLabelText('Note for A (optional)'), { target: { value: 'Too loud' } });
   fireEvent.click(sendButton());
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/core/commands/d/answer', {
       method: 'POST',
-      json: { option_id: 'a', version: 2, review: { likes: [], dislikes: [{ option_id: 'a', reason: 'Too loud' }] } },
+      json: {
+        option_id: 'a',
+        version: 2,
+        change_request: true,
+        review: { likes: [], dislikes: [{ option_id: 'a', reason: 'Too loud' }], reReview: true },
+      },
     }),
   );
 });
@@ -181,7 +233,12 @@ it('sends None of these as dislikes for every option', async () => {
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
-      json: { option_id: 'a', version: 2, review: { likes: [], dislikes: [{ option_id: 'a' }, { option_id: 'b' }] } },
+      json: {
+        option_id: 'a',
+        version: 2,
+        change_request: true,
+        review: { likes: [], dislikes: [{ option_id: 'a' }, { option_id: 'b' }], reReview: false },
+      },
     }),
   );
 });
@@ -322,7 +379,11 @@ it('lays out row-tagged options as a matrix and sends its votes as the review', 
       json: {
         option_id: 'knight-3d',
         version: 2,
-        review: { likes: ['knight-3d'], dislikes: [{ option_id: 'knight-2d', reason: 'Outline too thin' }] },
+        review: {
+          likes: ['knight-3d'],
+          dislikes: [{ option_id: 'knight-2d', reason: 'Outline too thin' }],
+          reReview: false,
+        },
       },
     }),
   );
@@ -341,9 +402,11 @@ it('never sends an original as rejected when none of the candidates fit', async 
       json: {
         option_id: 'knight-2d',
         version: 2,
+        change_request: true,
         review: {
           likes: [],
           dislikes: [{ option_id: 'knight-2d' }, { option_id: 'knight-3d' }, { option_id: 'tree-a' }],
+          reReview: false,
         },
       },
     }),
@@ -500,7 +563,6 @@ it('shows the phase strip with the current rung and approves it with the card’
   expect([...strip.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['Mock', 'Prototype', 'Build']);
   expect(strip.querySelector('[aria-current="step"]')).toHaveTextContent('Mock');
   fireEvent.click(screen.getByRole('button', { name: '👍' }));
-  fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Warmer light' } });
   fireEvent.click(screen.getByRole('button', { name: 'Approve → Prototype' }));
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
@@ -508,12 +570,23 @@ it('shows the phase strip with the current rung and approves it with the card’
       json: {
         option_id: 'a',
         version: 2,
-        review: { likes: ['a'], dislikes: [], notes: 'Warmer light' },
+        review: { likes: ['a'], dislikes: [] },
         advance: 'prototype',
       },
     }),
   );
-  expect(answered).toHaveBeenCalledWith({ likes: ['a'], dislikes: [], notes: 'Warmer light', advance: 'prototype' });
+  expect(answered).toHaveBeenCalledWith({ likes: ['a'], dislikes: [], advance: 'prototype' });
+});
+
+it.each([false, true])('does not advance while change notes are present with re-review %s', (checked) => {
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CommandReviewCard command={{ ...command, phase: 'mock' }} onAnswered={() => {}} />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Warmer light' } });
+  if (checked) fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
+  expect(screen.getByRole('button', { name: 'Approve → Prototype' })).toBeDisabled();
 });
 
 it('approves with nothing else on the card, adds Polish only on a polish ticket and ships from it', async () => {
@@ -551,4 +624,26 @@ it('shows no strip or approve button on a ticket without a phase rung', () => {
   );
   expect(screen.queryByRole('list', { name: 'Phase' })).toBeNull();
   expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull();
+});
+
+it('sends the checked re-review flag with change notes', async () => {
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CommandReviewCard command={command} onAnswered={() => {}} />
+    </QueryClientProvider>,
+  );
+  const checkbox = screen.getByRole('checkbox', { name: 'Re-review' });
+  expect(checkbox).not.toBeChecked();
+  fireEvent.click(checkbox);
+  fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Make it blue' } });
+  fireEvent.click(screen.getByRole('button', { name: '👎' }));
+  fireEvent.click(sendButton());
+  await waitFor(() =>
+    expect(api).toHaveBeenCalledWith(
+      '/games/g/commands/d/answer',
+      expect.objectContaining({
+        json: expect.objectContaining({ change_request: true, review: expect.objectContaining({ reReview: true }) }),
+      }),
+    ),
+  );
 });

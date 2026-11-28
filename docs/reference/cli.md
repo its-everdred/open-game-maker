@@ -69,6 +69,8 @@ In a configured worker workspace, the submission uses that ticket's scoped relay
 For a live gameplay round, run `gm live-build` first and use a build media item with `"ref": "live"` and its
 `"scenario"`. The round links to the workspace's current completed generation without uploading a preview.
 
+After applying clear notes from an unchecked Re-review verdict, run `gm review changed <ticket> <round-id-or-preview-id> <commit-sha> <pr-number>` from the ticket workspace. Keep the PR limited to those notes, include `Changed per notes: <round-id>` in its body, and reference only that ticket. The PR head must match the commit; the review settles after the PR merges. If the notes are ambiguous or Re-review was checked, post another round instead.
+
 Host merge tools can call `gm review close-check <game> <ticket> <sha>` before closing a ticket. It exits successfully
 only when the API confirms that the ticket's review phases permit closure; missing configuration and API errors refuse it.
 

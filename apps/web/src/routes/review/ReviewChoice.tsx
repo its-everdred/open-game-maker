@@ -3,12 +3,14 @@ import { useState } from 'react';
 
 import type { GameCommand } from '@ogm/contracts/browser';
 
+import { ReReviewCheckbox } from '../../features/worker-builds/ReReviewCheckbox';
 import { answerCommand } from '../../features/commands-inbox/commands';
 import { markSent } from '../../features/commands-inbox/drafts';
 import { letterOf, withoutLinks } from '../../features/commands-inbox/review';
 
 export function ReviewChoice({ gameId, command }: { gameId: string; command: GameCommand }) {
   const [note, setNote] = useState('');
+  const [reReview, setReReview] = useState(false);
   const [votes, setVotes] = useState<Record<string, 'like' | 'dislike'>>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const answer = useMutation({
@@ -23,12 +25,12 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
         await answerCommand(gameId, command, optionId, review);
         return;
       }
-      await answerCommand(
-        gameId,
-        command,
-        optionId,
-        note.trim() ? { likes: [optionId], dislikes: [], notes: note.trim() } : undefined,
-      );
+      await answerCommand(gameId, command, optionId, {
+        likes: [optionId],
+        dislikes: [],
+        ...(note.trim() ? { notes: note.trim() } : {}),
+        reReview,
+      });
     },
     onSuccess: () => markSent(command),
   });
@@ -78,6 +80,7 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
                 Note for {letterOf(command.options, option.id)} (optional)
                 <textarea
                   value={reasons[option.id] ?? ''}
+                  disabled={answer.isPending}
                   maxLength={1000}
                   onChange={(event) => setReasons((current) => ({ ...current, [option.id]: event.target.value }))}
                 />
@@ -85,10 +88,18 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
             ) : null}
           </fieldset>
         ))}
-        <label>
-          Note (optional)
-          <textarea value={note} maxLength={2000} onChange={(event) => setNote(event.target.value)} />
-        </label>
+        <div className="review-note-field">
+          <label>
+            Note (optional)
+            <textarea
+              value={note}
+              disabled={answer.isPending}
+              maxLength={2000}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </label>
+          <ReReviewCheckbox checked={reReview} disabled={answer.isPending} onChange={setReReview} />
+        </div>
         <button
           type="button"
           disabled={answer.isPending}
@@ -105,6 +116,7 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
               dislikes,
               ...(liked_notes.length ? { liked_notes } : {}),
               ...(note.trim() ? { notes: note } : {}),
+              reReview,
             };
             answer.mutate({ optionId: selected, review });
           }}
@@ -117,10 +129,18 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
   }
   return (
     <div className="review-choice">
-      <label>
-        Note (optional)
-        <textarea value={note} maxLength={2000} onChange={(event) => setNote(event.target.value)} />
-      </label>
+      <div className="review-note-field">
+        <label>
+          Note (optional)
+          <textarea
+            value={note}
+            disabled={answer.isPending}
+            maxLength={2000}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </label>
+        <ReReviewCheckbox checked={reReview} disabled={answer.isPending} onChange={setReReview} />
+      </div>
       <div className="review-choice-options" aria-label="Choose an option">
         {command.options.map((option) => (
           <button

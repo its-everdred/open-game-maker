@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open, readFile, readdir, readlink, realpath, rename, rm } from 'node:fs/promises';
@@ -19,7 +21,7 @@ import { submitRelayedReview } from '../review-rounds/relay.js';
 import { reviewDaemonForGame } from '../review-rounds/daemon.js';
 import { readTrack, reviewCheckout } from '../review-rounds/tracks.js';
 import { phaseOwner } from '../review-rounds/owners.js';
-import { submitRound } from '../review-rounds/store.js';
+import { latestPublishedPrototypeRound, submitRound } from '../review-rounds/store.js';
 import { withArtifactMutation } from '../builds/artifact-lock.js';
 import { plannerRequest } from './new-game.js';
 import { newGameContext } from '../new-game/context.js';
@@ -32,6 +34,7 @@ import { plannerCheckpointBranch } from './planner-base.js';
 import { and, eq, sql } from 'drizzle-orm';
 import type { PreviewTicketVerifier } from './ticket.js';
 
+const exec = promisify(execFile);
 const requestName = /^[0-9a-f-]{36}\.json$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 const ticketPattern = /^[1-9]\d{0,15}$/u;
@@ -242,6 +245,176 @@ async function processRequest(
           result = { id: attachment.id, data: Buffer.from(bytes).toString('base64') };
         }
         await response.writeFile(Buffer.from(JSON.stringify({ state: 'done', result })));
+        return;
+      }
+      if (data.kind === 'review-changed') {
+        const id =
+          data.submission && typeof data.submission === 'object' && 'id' in data.submission ? data.submission.id : null;
+        const prNumber =
+          data.submission && typeof data.submission === 'object' && 'prNumber' in data.submission
+            ? data.submission.prNumber
+            : null;
+        if (typeof id !== 'string' || typeof prNumber !== 'number' || !Number.isSafeInteger(prNumber) || prNumber < 1)
+          throw new Error('invalid_request');
+        if (/^preview-[0-9a-f-]{36}$/u.test(id)) {
+          const stored = deps.db
+            .select()
+            .from(schema.appMeta)
+            .where(eq(schema.appMeta.key, `review:preview-verdict:${id}`))
+            .get();
+          let verdict: { gameId?: unknown; ticket?: unknown; reReview?: unknown; at?: unknown } | undefined;
+          try {
+            verdict = stored ? (JSON.parse(stored.value) as typeof verdict) : undefined;
+          } catch {
+            throw new Error('review_completion_refused');
+          }
+          if (!verdict || verdict.gameId !== game.id || verdict.ticket !== data.ticket || verdict.reReview !== false)
+            throw new Error('review_completion_refused');
+          const { stdout } = await exec('git', ['-C', workspace, 'rev-parse', 'HEAD'], { timeout: 15000 });
+          if (stdout.trim() !== data.sha) throw new Error('review_completion_commit_invalid');
+          deps.db.transaction((tx) => {
+            const latest = tx
+              .select()
+              .from(schema.appMeta)
+              .where(eq(schema.appMeta.key, `review:latest-preview:${game.id}:${data.ticket}`))
+              .get();
+            if (latest?.value !== id) throw new Error('review_completion_refused');
+            if (
+              typeof verdict.at !== 'string' ||
+              tx
+                .select()
+                .from(schema.reviewRounds)
+                .where(and(eq(schema.reviewRounds.gameId, game.id), eq(schema.reviewRounds.ticket, data.ticket)))
+                .all()
+                .some((round) => round.postedAt >= (verdict.at as string))
+            )
+              throw new Error('review_completion_refused');
+            const prKey = `review:changed-pr:${id}:${data.ticket}`;
+            const oldPr = tx.select().from(schema.appMeta).where(eq(schema.appMeta.key, prKey)).get();
+            if (oldPr && oldPr.value !== String(prNumber)) throw new Error('review_completion_refused');
+            tx.insert(schema.appMeta)
+              .values({ key: prKey, value: String(prNumber) })
+              .onConflictDoNothing()
+              .run();
+            tx.insert(schema.appMeta)
+              .values({ key: `review:changed:${id}:${data.ticket}`, value: data.sha })
+              .onConflictDoUpdate({ target: schema.appMeta.key, set: { value: data.sha } })
+              .run();
+          });
+          await response.writeFile(Buffer.from(JSON.stringify({ state: 'done' })));
+          return;
+        }
+        const round = deps.db
+          .select()
+          .from(schema.reviewRounds)
+          .where(and(eq(schema.reviewRounds.id, id), eq(schema.reviewRounds.gameId, game.id)))
+          .get();
+        if (!round || round.verdict !== 'needs_work' || round.reReview !== false)
+          throw new Error('review_completion_refused');
+        const published = round.track === 'prototype-publish';
+        const sourceTickets: unknown = published ? JSON.parse(round.sourceTickets) : [];
+        if (published) {
+          if (
+            !Array.isArray(sourceTickets) ||
+            !sourceTickets.includes(data.ticket) ||
+            latestPublishedPrototypeRound(deps.db, game.id)?.id !== round.id
+          )
+            throw new Error('review_completion_refused');
+          const intent = deps.db
+            .select()
+            .from(schema.reviewDispatchIntents)
+            .where(eq(schema.reviewDispatchIntents.roundId, id))
+            .get();
+          if (!intent || !['delivered', 'consumed'].includes(intent.state))
+            throw new Error('review_completion_refused');
+        } else if (round.ticket !== data.ticket || !round.consumedByRun) throw new Error('review_completion_refused');
+        const latest = deps.db
+          .select()
+          .from(schema.reviewRounds)
+          .where(
+            and(
+              eq(schema.reviewRounds.gameId, game.id),
+              eq(schema.reviewRounds.ticket, data.ticket),
+              eq(schema.reviewRounds.track, round.track),
+              eq(schema.reviewRounds.phase, round.phase),
+            ),
+          )
+          .all()
+          .sort((a, b) => b.round - a.round)[0];
+        if (!published && latest?.id !== round.id) throw new Error('review_completion_refused');
+        const changedKey = `review:changed:${id}:${data.ticket}`;
+        const priorSha = published
+          ? deps.db.select().from(schema.appMeta).where(eq(schema.appMeta.key, changedKey)).get()?.value
+          : round.changedPerNotesSha;
+        const settled = deps.db
+          .select()
+          .from(schema.appMeta)
+          .where(eq(schema.appMeta.key, `review:changed-advance:${id}`))
+          .get();
+        const transitioning = deps.db
+          .select()
+          .from(schema.appMeta)
+          .where(eq(schema.appMeta.key, `review:changed-transition:${id}`))
+          .get();
+        if ((settled || transitioning) && priorSha !== data.sha) throw new Error('review_completion_refused');
+        try {
+          const { stdout } = await exec('git', ['-C', workspace, 'rev-parse', 'HEAD'], { timeout: 15000 });
+          const head = stdout.trim();
+          if (head !== data.sha) throw new Error('head_mismatch');
+        } catch {
+          throw new Error('review_completion_commit_invalid');
+        }
+        const trackKey = `review:track:${id}`;
+        let recoveredTrack: string | undefined;
+        if (!published && !deps.db.select().from(schema.appMeta).where(eq(schema.appMeta.key, trackKey)).get()) {
+          if (!game.githubPath) throw new Error('review_track_unavailable');
+          const track = await readTrack(workspace, game.githubPath, round.sha, round.track);
+          if (
+            track.category !== round.category ||
+            !track.phases.some((phase) => phase.id === round.phase) ||
+            phaseOwner(deps.db, game.id, track, round.phase) !== data.ticket
+          )
+            throw new Error('review_track_unavailable');
+          recoveredTrack = JSON.stringify(track);
+        }
+        deps.db.transaction((tx) => {
+          if (recoveredTrack)
+            tx.insert(schema.appMeta).values({ key: trackKey, value: recoveredTrack }).onConflictDoNothing().run();
+          const currentSha = published
+            ? tx.select().from(schema.appMeta).where(eq(schema.appMeta.key, changedKey)).get()?.value
+            : tx.select().from(schema.reviewRounds).where(eq(schema.reviewRounds.id, id)).get()?.changedPerNotesSha;
+          const transition = tx
+            .select()
+            .from(schema.appMeta)
+            .where(eq(schema.appMeta.key, `review:changed-transition:${id}`))
+            .get();
+          const complete = tx
+            .select()
+            .from(schema.appMeta)
+            .where(eq(schema.appMeta.key, `review:changed-advance:${id}`))
+            .get();
+          if (currentSha !== priorSha || ((transition || complete) && currentSha !== data.sha))
+            throw new Error('review_completion_refused');
+          const prKey = `review:changed-pr:${id}:${data.ticket}`;
+          const existingPr = tx.select().from(schema.appMeta).where(eq(schema.appMeta.key, prKey)).get();
+          if (existingPr && existingPr.value !== String(prNumber)) throw new Error('review_completion_refused');
+          tx.insert(schema.appMeta)
+            .values({ key: prKey, value: String(prNumber) })
+            .onConflictDoNothing()
+            .run();
+          if (published) {
+            tx.insert(schema.appMeta)
+              .values({ key: changedKey, value: data.sha })
+              .onConflictDoUpdate({ target: schema.appMeta.key, set: { value: data.sha } })
+              .run();
+          } else {
+            tx.update(schema.reviewRounds)
+              .set({ changedPerNotesSha: data.sha })
+              .where(eq(schema.reviewRounds.id, id))
+              .run();
+          }
+        });
+        await response.writeFile(Buffer.from(JSON.stringify({ state: 'done' })));
         return;
       }
       if (data.kind === 'review') {

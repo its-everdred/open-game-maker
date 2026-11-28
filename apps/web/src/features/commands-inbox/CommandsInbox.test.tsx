@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,7 @@ let answerStatus = 200;
 function renderInbox(onOpenJob = vi.fn(), slug?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return {
+    client,
     onOpenJob,
     ...render(
       <QueryClientProvider client={client}>
@@ -66,6 +67,23 @@ afterEach(() => {
 });
 
 describe('CommandsInbox', () => {
+  it('clears a prior note and checkbox when the same decision gets a new version', async () => {
+    const review = commandFixture({
+      options: [
+        { id: 'approved', label: 'Looks right' },
+        { id: 'needs_work', label: 'Needs changes' },
+      ],
+    });
+    commands = [review];
+    const { client } = renderInbox();
+    fireEvent.change(await screen.findByLabelText('Note (optional)'), { target: { value: 'First note' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
+    act(() =>
+      client.setQueryData(['game-commands', 'g_1'], { commands: [{ ...review, version: review.version + 1 }] }),
+    );
+    expect(screen.getByLabelText('Note (optional)')).toHaveValue('');
+    expect(screen.getByRole('checkbox', { name: 'Re-review' })).not.toBeChecked();
+  });
   it('shows nothing when the game has no open Commands', async () => {
     commands = [];
     renderInbox();

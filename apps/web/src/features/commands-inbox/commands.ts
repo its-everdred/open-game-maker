@@ -115,7 +115,13 @@ export async function answerCommand(
   optionId: string,
   review?: CommandReview,
 ): Promise<void> {
-  const carried = review === undefined ? {} : { review };
+  const carried =
+    review === undefined
+      ? {}
+      : {
+          review,
+          ...(review.dislikes.length && !review.likes.length ? { change_request: true } : {}),
+        };
   if (command.job_id === null) {
     await api(`/games/${encodeURIComponent(gameId)}/commands/${encodeURIComponent(command.decision_id)}/answer`, {
       method: 'POST',

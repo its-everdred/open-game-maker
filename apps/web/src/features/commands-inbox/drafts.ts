@@ -74,6 +74,8 @@ export function draftState(draft: ReviewDraft): 'open' | 'draft' | 'sent' {
 // closes onto the card.
 function serverDeck(deck: DeckState): ReviewDraftDeck {
   return {
+    reReview: deck.reReview,
+    ...(deck.note.trim() ? { note: deck.note.trim() } : {}),
     cards: deck.cards.map(({ optionId, verdict, reason }) => ({
       option_id: optionId,
       verdict,
@@ -112,11 +114,20 @@ export function hydrateDrafts(drafts: ReviewDraftsPage['drafts']): void {
     const next = { ...store.drafts };
     for (const { key, deck } of drafts) {
       if (next[key] !== undefined) continue;
-      saved.set(key, JSON.stringify(deck));
+      saved.set(
+        key,
+        JSON.stringify({
+          reReview: deck.reReview ?? false,
+          ...(deck.note ? { note: deck.note } : {}),
+          cards: deck.cards,
+        }),
+      );
       next[key] = {
         sent: false,
         deck: {
           ...initialDeck(),
+          reReview: deck.reReview ?? false,
+          note: deck.note ?? '',
           cards: deck.cards.map(({ option_id, verdict, reason }) => ({
             optionId: option_id,
             verdict,

@@ -352,6 +352,14 @@ export function buildRoutes(opts: {
           effort,
           audioItems.length > 0,
         );
+        // Preserve the validated committed track after a live workspace is removed.
+        if (getRound(deps.db, game.id, round.id)) {
+          const key = `review:track:${round.id}`;
+          const value = JSON.stringify(track);
+          const existing = deps.db.select().from(schema.appMeta).where(eq(schema.appMeta.key, key)).get();
+          if (existing && existing.value !== value) throw new Error('review_track_conflict');
+          deps.db.insert(schema.appMeta).values({ key, value }).onConflictDoNothing().run();
+        }
         if (!wasPublished)
           await (opts.publishLog ?? logReviewPublish)(
             game.id,
