@@ -17,7 +17,7 @@ import { afterEach, expect, it } from 'vitest';
 
 import { createApp } from '../src/app/app.js';
 import { catalogRoutes, prefix } from '../src/catalog/routes.js';
-import { catalogMediaFile } from '../src/catalog/media.js';
+import { safeMediaFile } from '../src/catalog/media.js';
 import { asUser, installUsers, makeDeps } from './helpers.js';
 
 const fixture = fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url));
@@ -80,14 +80,7 @@ it('serves only indexed media to signed-in users with byte ranges', async () => 
   expect(response.status).toBe(206);
   expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([2, 3]);
   expect((await app.request(url.replace('/thumb', '/unknown'), { headers: asUser('u_media') })).status).toBe(404);
-  expect(await catalogMediaFile(root, { ...card, previews: { thumb: '../outside.png' } }, 'thumb')).toBeUndefined();
-  expect(
-    await catalogMediaFile(
-      root,
-      { ...card, resolved: { ...card.resolved, rights: { ...card.resolved.rights, uses: [] } } },
-      'thumb',
-    ),
-  ).toBeUndefined();
+  expect(await safeMediaFile(root, '../outside.png')).toBeUndefined();
 });
 
 it('serves a recovered card only when its original rights are valid', async () => {

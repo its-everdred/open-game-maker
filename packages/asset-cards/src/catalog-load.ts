@@ -1,10 +1,12 @@
+import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { z } from 'zod';
 
 import { loadIndex } from './build.js';
-import { ATLAS_COLLECTION_ID } from './atlas.js';
+import { ATLAS_COLLECTION_ID, atlasDatabasePath } from './atlas.js';
+import { warmAtlasCounts } from './atlas-counts.js';
 import { buildCatalog, prepareCatalog, type CatalogIndex } from './catalog.js';
 import { loadCatalogLinks } from './catalog-links.js';
 import { recoverCatalogCards } from './catalog-recover.js';
@@ -29,6 +31,14 @@ const catalogueSchema = z.object({
 
 /** Load both authoritative inputs; card-index freshness is handled by loadIndex. */
 export async function loadCatalog(root: string, existingIndex?: CardIndex): Promise<CatalogIndex> {
+  if (!existingIndex) {
+    try {
+      const path = atlasDatabasePath(realpathSync(root));
+      if (realpathSync(path) === path) warmAtlasCounts(path);
+    } catch {
+      // Libraries without the optional atlas need no vocabulary counts.
+    }
+  }
   const [index, raw] = await Promise.all([
     existingIndex ?? loadIndex(root),
     readFile(join(root, 'catalog.json'), 'utf8'),
@@ -49,6 +59,7 @@ export async function loadCatalog(root: string, existingIndex?: CardIndex): Prom
   await recoverCatalogCards(root, index, result);
   await indexUncardedPacks(root, parsed.packs, result);
   await loadCatalogLinks(root, parsed.packs, result);
-  prepareCatalog(result);
+  if (existingIndex) result.assets.sort((a, b) => a.id.localeCompare(b.id));
+  else prepareCatalog(result);
   return result;
 }

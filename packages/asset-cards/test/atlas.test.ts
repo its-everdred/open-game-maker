@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { DatabaseSync } from 'node:sqlite';
 
 import {
   ATLAS_COLLECTION_ID,
@@ -22,6 +23,7 @@ import {
   type ResolvedCard,
 } from '../src/index.js';
 import { FIXTURE } from './helpers.js';
+import { countAtlasMatches, warmAtlasCounts } from '../src/atlas-counts.js';
 
 function npy(descr: string, shape: number[], bytes: Buffer): Buffer {
   const dictionary = `{'descr': '${descr}', 'fortran_order': False, 'shape': (${shape.join(', ')},), }`;
@@ -80,6 +82,30 @@ async function atlasFixture(): Promise<{ root: string; index: CardIndex }> {
 }
 
 describe('Pixel Art Atlas', () => {
+  it('prepares exact word counts without a query-time postings scan', async () => {
+    const { root } = await atlasFixture();
+    const dbPath = atlasDatabasePath(root);
+    const previousArgs = process.execArgv;
+    try {
+      process.execArgv = [...previousArgs, '--input-type=module'];
+      warmAtlasCounts(dbPath);
+    } finally {
+      process.execArgv = previousArgs;
+    }
+    const noScan = {
+      prepare: () => {
+        throw new Error('query-time scan');
+      },
+    } as unknown as DatabaseSync;
+    await vi.waitFor(
+      () => {
+        expect(countAtlasMatches(noScan, dbPath, '"icon"')).toBe(2);
+        expect(countAtlasMatches(noScan, dbPath, '"missing"')).toBe(0);
+      },
+      { timeout: 60_000, interval: 100 },
+    );
+  }, 90_000);
+
   it('includes reference-only atlas rows when browsing all uses', async () => {
     const { root, index } = await atlasFixture();
     const collection = index.collections[ATLAS_COLLECTION_ID]!;
@@ -94,8 +120,9 @@ describe('Pixel Art Atlas', () => {
     const { root, index } = await atlasFixture();
     const catalogue = buildCatalog(index, [{ id: 'angais-pixel-art-atlas' }]);
     catalogue.atlas = { root, cards: index };
+    const withoutFacets = searchCatalogPage(catalogue, { kind: 'sprite' }, 1, undefined, false);
     const first = searchCatalogPage(catalogue, { kind: 'sprite' }, 1);
-    expect(searchCatalogPage(catalogue, { kind: 'sprite' }, 1, undefined, false).assets).toEqual(first.assets);
+    expect(withoutFacets.assets).toEqual(first.assets);
     expect(first.assets.map((asset) => asset.id)).toEqual(['t1:angais-pixel-art-atlas/sprites/0@1.4m']);
     expect(first.facets.kind.sprite).toBe(2);
     expect(first.nextCursor).toBe(first.assets[0]!.id);

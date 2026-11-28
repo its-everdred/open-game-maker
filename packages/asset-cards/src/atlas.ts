@@ -6,6 +6,7 @@ import {
   openSync,
   readFileSync,
   readSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -13,6 +14,7 @@ import {
 import { lstat, mkdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { countAtlasMatches } from './atlas-counts.js';
 
 import sharp from 'sharp';
 
@@ -329,13 +331,9 @@ export function searchAtlasPage(
             .prepare('SELECT row_id AS rowId, caption, subject FROM sprites WHERE row_id > ? ORDER BY row_id LIMIT ?')
             .all(after, limit)
     ) as AtlasRow[];
-    const result = !includeTotal
-      ? { total: 0 }
-      : ((match
-          ? db.prepare('SELECT COUNT(*) AS total FROM sprites_fts WHERE sprites_fts MATCH ?').get(match)
-          : db.prepare('SELECT COUNT(*) AS total FROM sprites').get()) as { total: number });
+    const total = includeTotal ? countAtlasMatches(db, realpathSync(atlasDatabasePath(assetsRoot)), match) : 0;
     const files = storageFiles(db);
-    return { cards: rows.map((row) => atlasCard(row, collection, files)), total: result.total };
+    return { cards: rows.map((row) => atlasCard(row, collection, files)), total };
   } finally {
     db.close();
   }

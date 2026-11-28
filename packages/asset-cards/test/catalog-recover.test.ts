@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
 
-import { loadCatalog } from '../src/index.js';
+import { loadCatalog, searchCatalog } from '../src/index.js';
 import { libraryCopy } from './helpers.js';
 
 it('recovers compatible fields from an older card only after validating its parent rights', async () => {
@@ -30,6 +30,25 @@ it('recovers compatible fields from an older card only after validating its pare
     rmSync(join(root, 'index', 'cards.index.json'));
     const unsafe = await loadCatalog(root);
     expect(unsafe.assets.some((asset) => asset.id === card.id)).toBe(false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('does not expose draft audio recovered from an older card in ordinary search', async () => {
+  const root = libraryCopy();
+  try {
+    const path = join(root, 'packs', 'kenney-mini-dungeon', 'cards', 'character-orc.card.json');
+    const card = JSON.parse(readFileSync(path, 'utf8'));
+    card.legacy_metadata = true;
+    card.kind = 'audio';
+    card.subkind = 'sfx';
+    card.status = 'draft';
+    writeFileSync(path, JSON.stringify(card));
+    writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
+    const index = await loadCatalog(root);
+    expect(index.assets.some((asset) => asset.id === card.id)).toBe(true);
+    expect(searchCatalog(index, { words: 'orc' }).some((asset) => asset.id === card.id)).toBe(false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

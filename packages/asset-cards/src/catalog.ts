@@ -294,14 +294,14 @@ export function prepareCatalog(index: CatalogIndex): void {
 }
 
 /** Identical deterministic ordering for every caller of the catalogue. */
-export function searchCatalog(index: CatalogIndex, query: CatalogQuery): CatalogAsset[] {
+export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePostings = true): CatalogAsset[] {
   const words = searchTokens(query.words ?? '');
-  if (!postingsByIndex.has(index)) prepareCatalog(index);
-  const postings = postingsByIndex.get(index)!;
+  if (usePostings && !postingsByIndex.has(index)) prepareCatalog(index);
+  const postings = usePostings ? postingsByIndex.get(index) : undefined;
   let candidates: Uint32Array | undefined;
-  for (const word of words) {
+  for (const word of postings ? words : []) {
     for (let at = 0; at + 3 <= word.length; at++) {
-      const list = postings.get(word.slice(at, at + 3));
+      const list = postings!.get(word.slice(at, at + 3));
       if (!list) return [];
       if (!candidates || list.length < candidates.length) candidates = list;
     }
@@ -348,7 +348,7 @@ export function searchCatalogPage(
   cursor?: string,
   includeFacets = true,
 ) {
-  const ordinary = searchCatalog(index, query);
+  const ordinary = searchCatalog(index, query, includeFacets);
   const facets: Record<string, Record<string, number>> = {
     kind: Object.fromEntries(CATALOG_KINDS.map((value) => [value, 0])),
     pack: Object.create(null) as Record<string, number>,

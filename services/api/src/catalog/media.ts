@@ -5,11 +5,9 @@ import {
   atlasExtractedRoot,
   cardById,
   isAtlasSpriteId,
-  packOf,
   readAtlasRgba,
   type CatalogIndex,
   type CatalogMediaRole,
-  type ResolvedCard,
 } from '@ogm/asset-cards';
 import { Hono } from 'hono';
 import sharp from 'sharp';
@@ -36,31 +34,6 @@ const MIME: Record<string, string> = {
   '.obj': 'text/plain',
 };
 const PREVIEWS = new Set(['thumb', 'sheet', 'waveform', 'clip', 'specimen', 'diorama', 'loop']);
-
-/** Resolve only a named file from the indexed card, confined to the library root. */
-export async function catalogMediaFile(root: string, card: ResolvedCard, role: string): Promise<MediaFile | undefined> {
-  if (card.status === 'quarantined' || card.status === 'rejected' || !card.resolved.rights.uses.length) return;
-  let path: string | undefined;
-  if (role === 'source' && card.resolved.rights.uses.includes('in-game')) {
-    const pack = packOf(card.id);
-    const version = /@([^@/]+)$/.exec(card.id)?.[1];
-    const primary = card.source?.files.find((file) => file.role === 'primary');
-    if (
-      pack &&
-      version &&
-      version !== '.' &&
-      version !== '..' &&
-      primary &&
-      !isAbsolute(primary.path) &&
-      !primary.path.split(/[\\/]/).includes('..')
-    ) {
-      path = join('packs', pack, version, 'extracted', primary.path);
-    }
-  } else if (PREVIEWS.has(role)) {
-    path = card.previews?.[role as Exclude<CatalogMediaRole, 'source'>];
-  }
-  return role === 'source' ? safeSourceFile(root, path) : safeMediaFile(root, path);
-}
 
 /** Some older cards omit one vendor wrapper directory. Accept only a unique suffix match. */
 async function safeSourceFile(root: string, path: string | undefined): Promise<MediaFile | undefined> {
@@ -89,7 +62,7 @@ async function safeSourceFile(root: string, path: string | undefined): Promise<M
   }
 }
 
-async function safeMediaFile(root: string, path: string | undefined): Promise<MediaFile | undefined> {
+export async function safeMediaFile(root: string, path: string | undefined): Promise<MediaFile | undefined> {
   if (!path || isAbsolute(path) || path.split(/[\\/]/).includes('..')) return;
   const mime = MIME[extname(path).toLowerCase()];
   if (!mime) return;
