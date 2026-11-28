@@ -191,7 +191,7 @@ Sonniss and Synty audio never leaves the host.
 The creation flow's Sound step offers a creator one tile per audio direction (a style and a mood) and plays one 60 s
 montage per tile. `scripts/py/audio/style_montages.py` builds those files from the cards — one slice from each
 `variation_group` matching the direction, crossfaded into `audio-styles/<style>-<mood>.mp3` — and logs the slices per
-pack. Run it through the managed image Python (`gm py -- -I scripts/assets/preprocess_3d.py`), which gives Blender's FBX importer numpy. Helper meshes (helper, cube, collision, `UCX_`, LOD1+, blockout, cobweb, skybox, camera) are left out of conversion and cards. For a pack installed from a `.unitypackage`, each FBX material is bound to its base-colour texture (from the Unity `.mat` slots, else `T_<name>_color`) as a 512 px copy, and the GLB lands in `.ogm-unity-glb/` so vendor files are never overwritten. Run it with `--dry-run` first to print the plans without encoding; the API's `/api/catalog/audio-styles` offers a
+pack. Run it with `--dry-run` first to print the plans without encoding; the API's `/api/catalog/audio-styles` offers a
 tile only where the contract lists the direction (`AUDIO_STYLES`) and the file exists, so a style whose audio is not
 carded yet shows no tile. The montage is for the creator to judge the direction; the build's audio is still chosen card
 by card. See `docs/research/audio-style-selection-2026-11-06.md`.

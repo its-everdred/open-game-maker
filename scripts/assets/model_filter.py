@@ -9,5 +9,3 @@ def is_helper(path: Path) -> bool:
     return bool(re.search(r"helper|collision|blockout|cobweb|skybox|camera", name)
                 or re.search(r"(?:^|[_\- ])(?:cube|ucx_)", name)
                 or re.search(r"(?:^|[_\- ])lod[1-9][0-9]*(?:$|[_\- ])", name))
-
-
