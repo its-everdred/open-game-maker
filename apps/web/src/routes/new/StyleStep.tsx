@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 
 import { Icon } from '../../components/Icon';
 import { AiBadge, withAiGeneratedLabel } from '../../components/AiBadge';
-import { pickerFamilies, setsForFamily, type CatalogFamily, type StyleChoice } from './catalog';
+import { isSuggested, pickerFamilies, setsForFamily, type CatalogFamily, type StyleChoice } from './catalog';
+import type { Option } from './options';
+import { SuggestedBadge } from './SuggestedBadge';
 import { FamilyStep } from './FamilyStep';
 import { OtherTile } from './OtherTile';
 
@@ -18,6 +20,7 @@ export function StyleStep({
   full,
   allowAiGenerated,
   suggestedTags = [],
+  suggestedBy,
   onAllowAiGeneratedChange,
   onFull,
   onOtherChange,
@@ -30,6 +33,8 @@ export function StyleStep({
   allowAiGenerated: boolean;
   /** Use tags the picked genres suggest; their packs and styles come first (#1540). */
   suggestedTags?: readonly string[];
+  /** The picked genre those tags come from; its badge marks the promoted styles and sets. */
+  suggestedBy?: Option;
   onAllowAiGeneratedChange(value: boolean): void;
   onFull(): void;
   onOtherChange(value: string | undefined): void;
@@ -116,7 +121,7 @@ export function StyleStep({
       ) : null}
       {view.kind === 'families' ? (
         <div className="new-option-grid" role="group" aria-label="What should it look like?">
-          <FamilyStep families={familyOptions} onOpen={openFamily} />
+          <FamilyStep families={familyOptions} suggestedBy={suggestedBy} onOpen={openFamily} />
           <OtherTile title="Style" value={other} full={full} onFull={onFull} onChange={onOtherChange} />
         </div>
       ) : null}
@@ -139,6 +144,7 @@ export function StyleStep({
               <SetTile
                 key={choice.id}
                 choice={choice}
+                suggestedBy={suggestedBy && isSuggested(suggestedTags)(choice) ? suggestedBy : undefined}
                 onOpen={() => setView({ kind: 'detail', familyId: view.familyId, setId: choice.id })}
               />
             ))}
@@ -169,7 +175,7 @@ export function StyleStep({
   );
 }
 
-function SetTile({ choice, onOpen }: { choice: StyleChoice; onOpen(): void }) {
+function SetTile({ choice, suggestedBy, onOpen }: { choice: StyleChoice; suggestedBy?: Option; onOpen(): void }) {
   const firstStop = choice.showcase?.stops[0];
   const previewPack = choice.packs.find((pack) => pack.thumbnailUrl);
   const showcasePreview = firstStop?.region?.gifUrl ?? firstStop?.region?.posterUrl ?? firstStop?.tileFallbackUrl;
@@ -188,6 +194,7 @@ function SetTile({ choice, onOpen }: { choice: StyleChoice; onOpen(): void }) {
     >
       {preview ? <img src={preview} alt="" /> : <Icon name="other" className="new-option-icon" />}
       {generated ? <AiBadge /> : null}
+      {suggestedBy ? <SuggestedBadge genre={suggestedBy} /> : null}
     </button>
   );
 }

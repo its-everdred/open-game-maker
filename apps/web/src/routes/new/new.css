@@ -797,3 +797,23 @@
     outline-color: var(--new-color);
   }
 }
+
+/* The picked genre's badge on the styles and sets its use tags promote (#1540); top-left, clear of the AI badge. */
+.new-suggested-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--option-color);
+  color: var(--surface-deep);
+}
+.new-suggested-badge .icon,
+.new-suggested-badge svg {
+  width: 20px;
+  height: 20px;
+}

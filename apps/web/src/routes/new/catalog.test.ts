@@ -109,6 +109,7 @@ describe('genre suggestions (#1540)', () => {
       'flat-cartoon',
       'pixel-art',
     ]);
+    expect(pickerFamilies(all, true, ['use:tabletop']).map(({ suggested }) => suggested)).toEqual([true, true, false]);
   });
 
   it('puts tabletop sets and their tabletop packs first, so the preview shows them', () => {
@@ -120,6 +121,7 @@ describe('genre suggestions (#1540)', () => {
 
   it('keeps the curated order when the genre suggests nothing', () => {
     expect(pickerFamilies(all).map(({ id }) => id)).toEqual(['pixel-art', 'chunky-low-poly', 'flat-cartoon']);
+    expect(pickerFamilies(all).some(({ suggested }) => suggested)).toBe(false);
     expect(setsForFamily(all, 'chunky-low-poly').map(({ id }) => id)).toEqual(['forest', 'tabletop']);
   });
 });

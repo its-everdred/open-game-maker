@@ -2,7 +2,7 @@ import { api } from '../../lib/api/client';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { AgreedScope } from '@ogm/contracts';
-import { suggestedTagsFor } from '@ogm/contracts/browser';
+import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 
 import { registerTestApi } from '../../app/testHook';
 import { ScopeChat } from '../../features/scope-chat';
@@ -76,6 +76,9 @@ export function NewGameScreen() {
   const selectedFamily = families.find(({ id }) => id === choices.family?.picks[0]);
   const genrePicks = choices.genre?.picks;
   const suggestedTags = useMemo(() => suggestedTagsFor(genrePicks ?? []), [genrePicks]);
+  const suggestedBy = STATIC_STEPS.genre.options.find(
+    ({ id }) => genrePicks?.includes(id) && GENRE_SUGGESTED_TAGS[id] !== undefined,
+  );
 
   testState.step = step;
   testState.picks = choices;
@@ -246,6 +249,7 @@ export function NewGameScreen() {
                 full={count >= (current?.max ?? 1)}
                 allowAiGenerated={allowAiGeneratedAssets}
                 suggestedTags={suggestedTags}
+                suggestedBy={suggestedBy}
                 onAllowAiGeneratedChange={(allowed) => {
                   setAllowAiGeneratedAssets(allowed);
                   if (allowed) return;

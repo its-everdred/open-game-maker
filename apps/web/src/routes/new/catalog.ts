@@ -41,7 +41,7 @@ export type StyleChoice = {
   showcase?: CatalogShowcase;
 };
 
-export type PickerFamily = Pick<CatalogFamily, 'id' | 'label'>;
+export type PickerFamily = Pick<CatalogFamily, 'id' | 'label'> & { suggested: boolean };
 
 /** One audio style tile the Sound step offers: a direction and the 60 s montage that plays for it (#357). */
 export type AudioStyleTile = {
@@ -105,6 +105,7 @@ export function pickerFamilies(
     .map((family) => ({
       id: family.id,
       label: family.id === 'isometric-2d' ? 'Isometric' : family.label,
+      suggested: suggested(family.id),
     }));
 }
 
@@ -132,7 +133,7 @@ export function setsForFamily(
 const packSuggested = (tags: readonly string[]) => (pack: CatalogPack) =>
   pack.tags?.some((tag) => tags.includes(tag)) ?? false;
 
-const isSuggested = (tags: readonly string[]) => (choice: StyleChoice) => choice.packs.some(packSuggested(tags));
+export const isSuggested = (tags: readonly string[]) => (choice: StyleChoice) => choice.packs.some(packSuggested(tags));
 
 /** The picked genre's suggested packs first (#1540): tagged packs lead each style, and styles holding them lead. */
 function suggestFirst(choices: StyleChoice[], tags: readonly string[]): StyleChoice[] {

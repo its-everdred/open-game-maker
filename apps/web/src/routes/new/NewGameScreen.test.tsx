@@ -209,14 +209,17 @@ describe('NewGameScreen', () => {
     fireEvent.click(button('Skip'));
     await screen.findByRole('button', { name: 'Chunky low poly' }, { timeout: 10_000 });
     expect(styleOrder()).toEqual(['isometric-2d', 'chunky-low-poly']);
+    expect(screen.queryByRole('img', { name: 'Suggested for Tabletop' })).toBeNull();
 
     fireEvent.click(button('Back'));
     fireEvent.click(button('Back'));
     fireEvent.click(button('Tabletop'));
     fireEvent.click(button('Next'));
     fireEvent.click(button('Skip'));
-    await screen.findByRole('button', { name: 'Chunky low poly' }, { timeout: 10_000 });
+    const badge = await screen.findByRole('img', { name: 'Suggested for Tabletop' }, { timeout: 10_000 });
+    expect(badge.closest('[data-style-family]')).toHaveAttribute('data-style-family', 'chunky-low-poly');
     expect(styleOrder()).toEqual(['chunky-low-poly', 'isometric-2d']);
+    expect(screen.getAllByRole('img', { name: 'Suggested for Tabletop' })).toHaveLength(1);
   });
 
   it('replaces an Other style with the selected catalog set', async () => {
