@@ -40,7 +40,7 @@
     "vfx": { "$ref": "#/$defs/vfx" },
     "map": { "$ref": "#/$defs/map" },
     "collection_info": { "$ref": "#/$defs/collectionInfo" },
-    "style_family": { "enum": ["chunky-low-poly", "detailed-low-poly", "simple-low-poly", "pixel-art", "flat-cartoon", "isometric-2d", "sketch"] },
+    "style_family": { "enum": ["chunky-low-poly", "detailed-low-poly", "simple-low-poly", "pixel-art", "flat-cartoon", "isometric-2d", "sketch", "photoreal"] },
     "cameras": { "type": "array", "items": { "enum": ["isometric", "top-down", "third-person", "first-person", "side"] }, "uniqueItems": true },
     "settings": { "$ref": "#/$defs/packSettings" },
     "scenes": { "type": "array", "items": { "$ref": "#/$defs/packScene" } },
