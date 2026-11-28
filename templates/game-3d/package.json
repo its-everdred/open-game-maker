@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build --mode published",
+    "build": "tsc --noEmit && vite build --mode published && vite build --mode draft --outDir starter/dist",
     "dev": "vite --host 127.0.0.1",
     "lint": "eslint src tests",
     "preview": "vite preview --host 127.0.0.1 --port 23173 --strictPort",

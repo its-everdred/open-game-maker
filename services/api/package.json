@@ -13,7 +13,7 @@
     "build": "tsc -b",
     "pretypecheck": "tsc -b",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "pretest": "tsc -b",
+    "pretest": "tsc -b && pnpm --filter @gm/template-game-2d build",
     "test": "vitest run",
     "lint": "eslint src test vitest.config.ts",
     "rollup": "node dist/creator-analytics/rollup.js",
