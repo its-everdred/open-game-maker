@@ -80,6 +80,40 @@ describe('executor notices', () => {
     expect(events.mock.calls[1]![0]).toBe(300);
   });
 
+  // #1554: `after: 0` made the daemon replay its whole journal just to report its head.
+  it('finds the head without a cursor', async () => {
+    const { events, notify } = setup([], 500);
+    await notify();
+    expect(events.mock.calls[0]).toEqual([undefined, 1, ['operator.notify.*']]);
+  });
+
+  it('resumes from the head it last scanned, not from the last notice, so a quiet topic is not rescanned', async () => {
+    const { events, notify } = setup([page([notice(9, 'live')], 40_000)], 40_000);
+    await notify();
+    await notify();
+    expect(events.mock.calls.map(([after]) => after)).toEqual([undefined, 39_800, 40_000]);
+  });
+
+  it('waits five minutes after a slow read instead of reading again in 30 s', async () => {
+    const deps = makeDeps();
+    deps.config.instanceOwnerId = OWNER;
+    let clock = NOW.getTime();
+    const events = vi.fn(async () => {
+      clock += 6_000;
+      return page([], 10);
+    });
+    deps.registry.coreAiurClient = { events } as unknown as AiurClient;
+    const notify = createExecutorNotifier(deps, { deliver: vi.fn(), now: () => new Date(clock) });
+    await notify();
+    const reads = events.mock.calls.length;
+    clock += 60_000;
+    await notify();
+    expect(events).toHaveBeenCalledTimes(reads);
+    clock += 5 * 60_000;
+    await notify();
+    expect(events.mock.calls.length).toBeGreaterThan(reads);
+  });
+
   it('does nothing without a core daemon or an owner', async () => {
     const { deps, events, notify } = setup([]);
     deps.config.instanceOwnerId = undefined as unknown as string;

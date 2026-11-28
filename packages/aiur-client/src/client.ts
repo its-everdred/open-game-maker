@@ -118,7 +118,8 @@ export interface AiurClient {
     nextCursor: string | null;
   }>;
   accounts(): Promise<UsageAccounts>;
-  events(after: number, limit: number, patterns: string[]): Promise<EventPage>;
+  // `after` undefined reads at the head: aiur defaults the cursor to head_seq, so the page is empty and costs no replay.
+  events(after: number | undefined, limit: number, patterns: string[]): Promise<EventPage>;
   eventsToken(): Promise<{ token: string; expires_in_seconds: number }>;
   decisions(query?: DecisionQuery, signal?: AbortSignal): Promise<Decision[]>;
   decision(id: string): Promise<Decision>;
@@ -376,7 +377,11 @@ export function createAiurClient(
       return parseContract(UsageAccountsSchema, body);
     },
     async events(after, limit, patterns) {
-      const query = new URLSearchParams({ after: String(after), limit: String(limit), topics: patterns.join(',') });
+      const query = new URLSearchParams({
+        ...(after === undefined ? {} : { after: String(after) }),
+        limit: String(limit),
+        topics: patterns.join(','),
+      });
       const { body } = await fetchResponse('GET', `/api/v1/events?${query.toString()}`);
       return EventPageSchema.parse(body);
     },
