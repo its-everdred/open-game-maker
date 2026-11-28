@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,9 @@ vi.mock('../features/build-chat/jobs', () => ({
   setJobPaused: vi.fn(),
 }));
 vi.mock('../features/worker-builds/useWorkers', () => ({ useWorkers: () => ({ workers: [], feeds: [] }) }));
+vi.mock('../features/worker-builds/useAdminReviewGames', () => ({
+  useAdminReviewGames: () => ({ data: undefined, isError: false, isLoading: false }),
+}));
 vi.mock('../features/worker-builds/useWorkerReviews', () => ({
   useWorkerReviews: () => ({ reviews: [], error: false, loading: false }),
 }));
@@ -23,8 +27,14 @@ vi.mock('../features/commands-inbox/commands', () => ({
   useCreatorReviewCommands: () => ({ commands: [], error: false, loading: false }),
   useCreatorCommands: () => ({ commands: [], sessions: [] }),
 }));
-vi.mock('../lib/api/session', () => ({ useSession: () => ({ data: null }) }));
-vi.mock('../routes/admin/api', () => ({ useAdminMe: () => ({ data: undefined }) }));
+const account = vi.hoisted(() => ({ creator: false }));
+vi.mock('../lib/api/session', () => ({
+  useSession: () => ({ data: account.creator ? { user: { id: 'creator' } } : null }),
+}));
+vi.mock('../routes/admin/api', () => ({
+  useAdminMe: () =>
+    account.creator ? { data: { platformRole: 'none', capability: 'creator' }, attested: true } : { data: undefined },
+}));
 vi.mock('../lib/sound', () => ({
   getVolume: () => 0.75,
   onChange: () => () => undefined,
@@ -106,7 +116,11 @@ function circleNames() {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  account.creator = false;
+  vi.unstubAllGlobals();
+});
 
 describe('StudioMenu inside the pause panel', () => {
   it('returns focus to the trigger after the pause panel closes', async () => {
@@ -132,13 +146,21 @@ describe('StudioMenu inside the pause panel', () => {
     expect(trigger).toBeVisible();
   });
   it('opens the paused modal in the editor and hides the trigger behind it', async () => {
+    /* The editor is creator-only, so its paused modal is shown to a signed-in creator. */
+    account.creator = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Promise<Response>(() => {})),
+    );
     render(
-      <MemoryRouter initialEntries={['/g/game-1?mode=edit']}>
-        <GameMenuProvider>
-          <StudioMenu />
-          <PlayControls />
-        </GameMenuProvider>
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/g/game-1?mode=edit']}>
+          <GameMenuProvider>
+            <StudioMenu />
+            <PlayControls />
+          </GameMenuProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Menu' }));
     expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();

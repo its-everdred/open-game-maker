@@ -114,6 +114,6 @@ describe('player access to an owned game', () => {
     expect((await app.request(`/api/v1/games/${games[2]!.id}`, { headers })).status).toBe(403);
     expect((await app.request(`/api/v1/games/resolve/${games[2]!.slug}`, { headers })).status).toBe(403);
     expect((await app.request(`/api/v1/jobs?gameId=${games[0]!.id}`, { headers })).status).toBe(403);
-    expect((await app.request('/api/v1/jobs?state=active', { headers })).status).toBe(403);
+    expect(await (await app.request('/api/v1/jobs?state=active', { headers })).json()).toEqual({ jobs: [] });
   });
 });
