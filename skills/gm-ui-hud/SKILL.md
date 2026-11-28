@@ -10,8 +10,7 @@ description: Lay out the game's own HUD and screens around the host's platform H
 The host owns the platform HUD: pause, saves, settings (sound and music volume, controls, text size, reduced motion), achievement
 toasts, and leaving the game. Never draw, restyle, cover, or duplicate it. The game owns only what the game knows:
 score, health, timer, objective, inventory, prompts, and its title, won, and lost screens. Pause is the host's: the SDK
-stops the clock and calls `GameInstance.pause`, then `GameInstance.resume`; the game draws no pause menu of its own.
-Never hide, remove, or move functional menu, pause, or back controls as a visual fix without the creator's explicit request or a decision card.
+stops the clock and calls `GameInstance.pause`, then `GameInstance.resume`; the game draws no pause menu of its own. Never hide, remove, or move functional menu, pause, or back controls as a visual fix without the creator's explicit request or a decision card.
 
 ## One model per player
 
