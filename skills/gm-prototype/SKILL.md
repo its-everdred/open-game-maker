@@ -5,6 +5,8 @@ description: Use on every creator-request ticket (a screen, art, sound, gameplay
 
 # Fidelity ladder
 
+For UI design and implementation, use `gm-design-source` alongside this ladder: carry the exported design source forward between rungs.
+
 A creator request climbs rungs of rising fidelity on **one ticket**. Each rung ends in the creator's review. A
 "needs changes" verdict is another round on the same rung. Approval moves the ticket up a rung, and the system
 raises your reasoning effort. Lessons and evidence: `references/lessons.md`. Rung media rules:

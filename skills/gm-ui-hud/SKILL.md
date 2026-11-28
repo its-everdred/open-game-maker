@@ -5,6 +5,8 @@ description: Lay out the game's own HUD and screens around the host's platform H
 
 # Game Maker UI and HUD
 
+For design and implementation of screens or reusable UI, follow `gm-design-source` for the exported source and shared components.
+
 ## Two HUDs
 
 The host owns the platform HUD: pause, saves, settings (sound and music volume, controls, text size, reduced motion), achievement
