@@ -146,6 +146,19 @@ describe('createAiurClient', () => {
     expect(fetchImpl.mock.calls[0]![1]?.signal).toBe(signal);
   });
 
+  it('sends message attachments in the body aiur writes into the worker inbox', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(fixture('message'), 202));
+    const image = { name: 'sky.webp', mime_type: 'image/webp', data: 'UklGRg==' };
+
+    await createAiurClient(daemon, fetchImpl).message('142', 'look', 'stable-id', undefined, [image]);
+
+    expect(JSON.parse(String(fetchImpl.mock.calls[0]![1]?.body))).toEqual({
+      text: 'look',
+      message_id: 'stable-id',
+      attachments: [image],
+    });
+  });
+
   it('sends stable rework keys and encodes the reason as data', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () =>
       jsonResponse({
