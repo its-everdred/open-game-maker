@@ -37,6 +37,9 @@ export function authorize(actor: Actor, action: Action, resource: Resource = {})
     return allowed();
   }
 
+  if (actor.capability !== 'creator' && (ownerActions.has(action) || action === 'job.cancel' || action === 'game.fork'))
+    return denied('creator_required');
+
   if (action === 'game.create') return actor.capability === 'creator' ? allowed() : denied('creator_required');
 
   if (ownerActions.has(action)) {
@@ -53,7 +56,9 @@ export function authorize(actor: Actor, action: Action, resource: Resource = {})
   if (adminActions.has(action)) return actor.platformRole === 'admin' ? allowed() : denied('admin_required');
 
   if (action === 'game.delist') {
-    return actor.platformRole === 'admin' || resource.ownerId === actor.userId ? allowed() : denied('not_owner');
+    return actor.platformRole === 'admin' || (actor.capability === 'creator' && resource.ownerId === actor.userId)
+      ? allowed()
+      : denied('not_owner');
   }
 
   if (action === 'member.invite') {
