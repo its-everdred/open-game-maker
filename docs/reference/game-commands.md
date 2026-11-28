@@ -88,7 +88,9 @@ add a note before sending it.
 Core Commands are labeled Core and are visible only to the instance owner. The API connects to the local core daemon
 using `AIUR_API_URL` and `AIUR_API_TOKEN` from its environment. `OGM_INSTANCE_OWNER_ID` authorizes the owner and
 `OGM_CORE_BUMP_CORE_REPO` identifies the core tracker. The core source or its target list is unavailable when its required
-settings are unset. PC core daemon Commands can also be included by setting `OGM_CORE_PC_AIUR_URL` and
+settings are unset or the tracker cannot be read; the API cannot safely separate core and game tickets without it.
+Administrators can inspect other creators' review cards, while verdicts remain with the game creator.
+PC core daemon Commands can also be included by setting `OGM_CORE_PC_AIUR_URL` and
 `OGM_CORE_PC_AIUR_TOKEN` to the PC daemon's loopback endpoint and token, and `OGM_CORE_PC_REPO` to its `owner/repository` tracker. Core command routes accept `?daemon=pc`;
 they default to the existing core daemon.
 A Command card sends a pick or change note through `POST /api/v1/games/:gameId/commands/:decisionId/answer`
@@ -194,7 +196,11 @@ element's `aiur-answer` event. Every URL in that scope is an Open Game Maker rou
 ## Ticket discussions
 
 The Builds panel opens the existing build chat for tickets associated with a job. For a running or completed ticket
-without a job (an Executor-filed ticket), it shows only issue comments explicitly marked `<!-- gm:creator-visible -->`. Adding that marker makes the comment
-visible to the game's creator; unmarked operator discussion, agent workpads and Aiur agent-authored bookkeeping stay private. The API rechecks the
-issue's current game label before reading its discussion. This view is read-only until the per-ticket thread
-(aiur-team/aiur#8082) lets the creator send to the worker.
+without a job (an Executor-filed ticket), it shows shared comments, agent workpads and comments, and the daemon's
+recent worker progress and assistant replies. The creator can send a message to the ticket's worker from this view;
+sent messages are stored with the game and ticket. The API rechecks the issue's
+current game label before reading or sending. The view refreshes periodically; delivery follows the daemon's existing
+message policy.
+
+The conversation's Reviews tab collects that ticket's open and past reviews in time order, with the newest at the
+bottom. Review cards also remain in the chat.
