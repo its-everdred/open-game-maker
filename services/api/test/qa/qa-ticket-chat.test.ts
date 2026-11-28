@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
@@ -134,7 +134,31 @@ describe('QA ticket chat (#1417)', () => {
       body: 'not a picture',
     });
     expect(text.status).toBe(415);
-    // An upload another message already claimed cannot ride along a second time.
+    // aiur reads at most 8 MB per request and the files travel as base64: a message over that is refused up front,
+    // before it is stored as a pending message whose retry could never succeed.
+    // Noise does not compress: each 1200px picture stays about 1.2 MB as webp, so six pass 7.5 MB once base64-encoded.
+    const noisy = await sharp(randomBytes(1200 * 1200 * 3), { raw: { width: 1200, height: 1200, channels: 3 } })
+      .png()
+      .toBuffer();
+    const ids: string[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      const upload = await user('/tickets/run-2-chat/conversation/uploads', {
+        method: 'POST',
+        headers: { 'content-type': 'image/png' },
+        body: noisy,
+      });
+      ids.push(((await upload.json()) as { id: string }).id);
+    }
+    const tooBig = await user('/tickets/run-2-chat/conversation', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: 'msg-big', text: 'six photos', attachments: ids }),
+    });
+    expect(tooBig.status).toBe(413);
+    expect(
+      ((await (await user('/tickets/run-2-chat/conversation')).json()) as { messages: unknown[] }).messages,
+    ).toEqual([]);
+    // A message with neither words nor a picture is not a message.
     const empty = await user('/tickets/run-2-chat/conversation', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

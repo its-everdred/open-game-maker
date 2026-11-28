@@ -35,6 +35,7 @@ import {
   attachmentType,
   claimAttachments,
   displayName,
+  getAttachment,
   messageAttachments,
   readBlob,
   storeAttachment,
@@ -42,6 +43,7 @@ import {
 } from '../build-chat/attachments.js';
 import { readBoundedBody } from '../app/read-body.js';
 
+const AIUR_BODY_BUDGET = 7_500_000;
 const MessageBody = z.object({
   text: z.string().max(10000),
   id: z.string().regex(/^[a-zA-Z0-9-]{1,100}$/),
@@ -393,6 +395,13 @@ routes.post('/games/:gameId/tickets/:ticket/conversation', async (c) => {
   if (existing && (existing.jobId !== key || existing.text !== message.text))
     throw new HttpError(409, 'message_id_conflict');
   if (existing?.mirrorState === 'sent') return c.json({ status: 'sent' });
+  // aiur reads a request body of at most 8,000,000 bytes (Phoenix's default) and the files travel inline as base64, so
+  // a message too big to deliver is refused before it is stored.
+  const inline = (message.attachments ?? []).reduce(
+    (total, id) => total + Math.ceil((getAttachment(deps.sqlite, id)?.bytes ?? 0) / 3) * 4,
+    message.text.length,
+  );
+  if (!existing && inline > AIUR_BODY_BUDGET) throw new HttpError(413, 'attachments_too_large');
   // A retry keeps the files its first attempt claimed; a new message claims its uploads in the insert's transaction.
   const files = existing
     ? messageAttachments(deps.sqlite, message.id)
