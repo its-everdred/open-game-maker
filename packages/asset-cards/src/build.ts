@@ -107,7 +107,16 @@ async function buildFromFiles(root: string, files: readonly string[]): Promise<C
       .map((card) => card.vocab)
       .sort()
       .at(-1) ?? '';
-  return { version: CARD_INDEX_VERSION, built: new Date().toISOString(), vocab, cards, collections, soundSets, errors };
+  return {
+    version: CARD_INDEX_VERSION,
+    built: new Date().toISOString(),
+    vocab,
+    cards,
+    collections,
+    soundSets,
+    errors,
+    inputs: files.map((file) => relative(root, file)),
+  };
 }
 
 export async function buildIndex(root: string): Promise<CardIndex> {
@@ -150,7 +159,8 @@ async function freshIndex(root: string): Promise<CardIndex | null> {
       typeof parsed.collections !== 'object' ||
       parsed.collections === null ||
       !Array.isArray(parsed.soundSets) ||
-      !Array.isArray(parsed.errors)
+      !Array.isArray(parsed.errors) ||
+      (parsed.inputs !== undefined && !Array.isArray(parsed.inputs))
     ) {
       return null;
     }
@@ -168,7 +178,16 @@ async function freshIndex(root: string): Promise<CardIndex | null> {
       }
     }
   }
-  for (const file of await cardFiles(root)) {
+  const files = await cardFiles(root);
+  const paths = files.map((file) => relative(root, file));
+  // Older indexes do not record filenames; each input still yields one card, sound set, or error.
+  if (!index.inputs && files.length !== index.cards.length + index.soundSets.length + index.errors.length) return null;
+  if (
+    index.inputs &&
+    (paths.length !== index.inputs.length || paths.some((path, position) => path !== index.inputs![position]))
+  )
+    return null;
+  for (const file of files) {
     if ((await stat(file)).mtimeMs > built) return null;
   }
   return index;

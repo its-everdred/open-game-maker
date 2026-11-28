@@ -1,7 +1,20 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { ATLAS_PACK, familyFor, formatRow, loadIndex, packOf, search, searchAtlas, setFor } from '@ogm/asset-cards';
+import {
+  ATLAS_PACK,
+  CATALOG_KINDS,
+  familyFor,
+  formatRow,
+  loadCatalog,
+  loadIndex,
+  packOf,
+  search,
+  searchAtlas,
+  searchCatalogPage,
+  setFor,
+  type CatalogKind,
+} from '@ogm/asset-cards';
 
 import { FILTER_FLAGS, toQuery } from '../../assets-query.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
@@ -83,6 +96,71 @@ export const command: GmCommand = {
       throw new UsageError(`unknown card id "${q.sameRigAs}"`, 'gm assets search <words> to find an id');
     }
     if (leaves) ctx.emit('assets.family_exception', { family: gameFamily, reason, query: args.join(' ') });
+    // The catalogue and CLI share the same ordering for ordinary searches. Game locks and the
+    // specialist card filters retain their stricter compatibility and rights checks below.
+    const catalogQuery =
+      !lock &&
+      !anyFamily &&
+      !q.family &&
+      !q.set &&
+      !q.pov &&
+      !q.rigId &&
+      !q.sameRigAs &&
+      !q.includeDraft &&
+      !q.generated &&
+      !q.tier &&
+      !q.directions &&
+      !q.collection &&
+      !q.subkind &&
+      !q.moods?.length &&
+      !q.genres?.length &&
+      (!q.kind || CATALOG_KINDS.includes(q.kind as CatalogKind));
+    if (catalogQuery && existsSync(join(assetsRoot, 'catalog.json'))) {
+      const catalogue = await loadCatalog(assetsRoot);
+      if (catalogue.catalogPackCount) {
+        const hits = searchCatalogPage(
+          catalogue,
+          {
+            words: args.join(' '),
+            kind: q.kind as CatalogKind | undefined,
+            use: q.use,
+            ...(q.excludeAiGenerated ? { aiGenerated: false } : {}),
+          },
+          ctx.limit,
+        ).assets;
+        const byId = new Map(index.cards.map((card) => [card.id, card]));
+        for (const hit of hits) {
+          const card = byId.get(hit.id);
+          if (ctx.json) printJson(ctx, card ?? hit);
+          else
+            ctx.out(
+              card
+                ? formatRow(card)
+                : `${hit.id}  ${hit.kind}  ${hit.title}${hit.aiGenerated ? '  [AI-generated]' : ''}`,
+            );
+        }
+        if (!hits.length && !ctx.json) ctx.err('no hits. Try: fewer words, --include-draft, or gm assets facets');
+        ctx.emit('assets.search', { args, flags: { ...flags, help: undefined }, hits: hits.length });
+        return EXIT.ok;
+      }
+    }
+    // Specialist card filters use the card vocabulary; translate catalogue aliases for those searches.
+    const aliases: Record<string, { kind: string; subkind?: string }> = {
+      animation: { kind: 'anim' },
+      map: { kind: 'inspiration', subkind: 'map' },
+      tile: { kind: 'sprite', subkind: 'tile' },
+      sheet: { kind: 'sprite', subkind: 'sheet' },
+      effect: { kind: 'vfx' },
+      music: { kind: 'audio', subkind: 'music' },
+      sfx: { kind: 'audio', subkind: 'sfx' },
+      voice: { kind: 'audio', subkind: 'voice' },
+      'ui-kit': { kind: 'ui' },
+    };
+    const alias = q.kind && aliases[q.kind];
+    if (alias) {
+      q.kind = alias.kind;
+      q.subkind = [alias.subkind, q.subkind].filter(Boolean).join('/') || undefined;
+    }
     const atlas = searchAtlas(assetsRoot, index, { ...q, limit: ctx.limit });
     const atlasSubjectPrefix = `t1:${ATLAS_PACK}/subjects/`;
     const indexed = search(

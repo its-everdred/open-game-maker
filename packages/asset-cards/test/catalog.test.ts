@@ -11,7 +11,9 @@ describe('asset catalogue projection', () => {
       { id: 'kenney-music-loops', title: 'Music Loops', vendor: 'Kenney' },
       { id: 'empty-pack', title: 'Empty' },
     ]);
-    expect(index.packs.map((pack) => pack.id)).toEqual(['empty-pack', 'kenney-mini-dungeon', 'kenney-music-loops']);
+    expect(index.packs.map((pack) => pack.id)).toEqual(
+      expect.arrayContaining(['empty-pack', 'kenney-mini-dungeon', 'kenney-music-loops']),
+    );
     const orc = index.assets.find((asset) => asset.id.includes('character-orc'))!;
     expect(orc.kind).toBe('model');
     expect(orc.rights).toMatchObject(cards.cards.find((card) => card.id === orc.id)!.resolved.rights);
@@ -29,5 +31,16 @@ describe('asset catalogue projection', () => {
     collection.collection_info!.counts = { model: 10, 'model/character': 3 };
     const index = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
     expect(index.packs[0]!.counts.model).toBe(10);
+  });
+
+  it('includes reference-only map collections alongside packs', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const catalogue = buildCatalog(cards, []);
+    const maps = searchCatalog(catalogue, { kind: 'map' });
+    expect(maps.map((asset) => asset.id)).toContain(
+      't1:profantasy-cartographers-annual/example-dungeon-01@illustrative',
+    );
+    expect(maps[0]!.rights.uses).toContain('derive-layout');
+    expect(searchCatalog(catalogue, { kind: 'map', use: 'in-game' })).toEqual([]);
   });
 });

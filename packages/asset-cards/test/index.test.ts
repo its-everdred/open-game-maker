@@ -8,6 +8,7 @@ import {
   readFileSync,
   readdirSync,
   symlinkSync,
+  unlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -276,6 +277,15 @@ describe('loadIndex', () => {
     const rebuilt = await loadIndex(root);
     expect(rebuilt.version).toBe(CARD_INDEX_VERSION);
     expect(rebuilt.vocab).not.toBe('old-cache');
+  });
+
+  it('rebuilds when a previously indexed card is deleted', async () => {
+    const root = libraryCopy();
+    const first = await loadIndex(root);
+    expect(first.cards.some((card) => card.id === ORC)).toBe(true);
+    unlinkSync(join(root, 'packs/kenney-mini-dungeon/cards/character-orc.card.json'));
+    expect(await isStale(root)).toBe(true);
+    expect((await loadIndex(root)).cards.some((card) => card.id === ORC)).toBe(false);
   });
 
   it('serves the rebuilt index when the stale index directory is read-only', async () => {

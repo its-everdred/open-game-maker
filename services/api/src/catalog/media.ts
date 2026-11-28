@@ -1,8 +1,18 @@
 import { lstat, readdir, realpath, stat } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative } from 'node:path';
 
-import { loadCatalog, loadIndex, packOf, type CatalogMediaRole, type ResolvedCard } from '@ogm/asset-cards';
+import {
+  atlasExtractedRoot,
+  cardById,
+  isAtlasSpriteId,
+  packOf,
+  readAtlasRgba,
+  type CatalogIndex,
+  type CatalogMediaRole,
+  type ResolvedCard,
+} from '@ogm/asset-cards';
 import { Hono } from 'hono';
+import sharp from 'sharp';
 
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
@@ -12,13 +22,18 @@ const MIME: Record<string, string> = {
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.gif': 'image/gif',
   '.mp4': 'video/mp4',
   '.ogg': 'audio/ogg',
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
+  '.flac': 'audio/flac',
+  '.m4a': 'audio/mp4',
   '.glb': 'model/gltf-binary',
   '.gltf': 'model/gltf+json',
+  '.fbx': 'application/octet-stream',
+  '.obj': 'text/plain',
 };
 const PREVIEWS = new Set(['thumb', 'sheet', 'waveform', 'clip', 'specimen', 'diorama', 'loop']);
 
@@ -49,8 +64,7 @@ export async function catalogMediaFile(root: string, card: ResolvedCard, role: s
 
 /** Some older cards omit one vendor wrapper directory. Accept only a unique suffix match. */
 async function safeSourceFile(root: string, path: string | undefined): Promise<MediaFile | undefined> {
-  const direct = await safeMediaFile(root, path);
-  if (direct || !path) return direct;
+  if (!path) return;
   const match = /^(packs\/[a-z0-9][a-z0-9-]*\/[^/]+\/extracted)\/(.+)$/.exec(path);
   if (!match || match[1]!.split('/').includes('..') || match[2]!.split('/').includes('..')) return;
   try {
@@ -59,10 +73,17 @@ async function safeSourceFile(root: string, path: string | undefined): Promise<M
     const [info, resolved] = await Promise.all([lstat(extracted), realpath(extracted)]);
     const within = relative(base, resolved);
     if (!info.isDirectory() || info.isSymbolicLink() || within.startsWith('..') || isAbsolute(within)) return;
+    const contained = (file: MediaFile | undefined) => {
+      if (!file) return undefined;
+      const local = relative(resolved, file.path);
+      return local.startsWith('..') || isAbsolute(local) ? undefined : file;
+    };
+    const direct = contained(await safeMediaFile(root, path));
+    if (direct) return direct;
     const entries = await readdir(resolved, { recursive: true });
     const matches = entries.filter((entry) => entry === match[2] || entry.endsWith(`/${match[2]}`));
     if (matches.length !== 1) return;
-    return safeMediaFile(root, join(match[1]!, matches[0]!));
+    return contained(await safeMediaFile(root, join(match[1]!, matches[0]!)));
   } catch {
     return;
   }
@@ -84,50 +105,70 @@ async function safeMediaFile(root: string, path: string | undefined): Promise<Me
   }
 }
 
-export function catalogMediaRoutes(assetsRoot: string | undefined): Hono<ApiBindings> {
-  let cached: { at: number; value: ReturnType<typeof loadIndex> } | undefined;
-  let recoveredCache: { at: number; value: ReturnType<typeof loadCatalog> } | undefined;
-  const index = () => {
-    if (!cached || Date.now() - cached.at > 5000) {
-      const next = { at: Date.now(), value: loadIndex(assetsRoot!) };
-      cached = next;
-      void next.value.catch(() => {
-        if (cached === next) cached = undefined;
-      });
+async function atlasThumbnail(
+  root: string,
+  id: string,
+  cards: NonNullable<CatalogIndex['atlas']>['cards'],
+): Promise<Response | undefined> {
+  if (!isAtlasSpriteId(id)) return;
+  const card = cardById(root, cards, id);
+  const collection = card?.collection ? cards.collections[card.collection] : undefined;
+  if (
+    !card ||
+    !card.resolved.rights.uses.length ||
+    card.status === 'quarantined' ||
+    card.status === 'rejected' ||
+    collection?.status === 'quarantined' ||
+    collection?.status === 'rejected'
+  )
+    return;
+  try {
+    const base = await realpath(root);
+    const extracted = atlasExtractedRoot(base);
+    if ((await realpath(extracted)) !== extracted) return;
+    for (const name of ['tokens.npy', 'palette.npy']) {
+      const path = join(extracted, name);
+      const [info, resolved] = await Promise.all([lstat(path), realpath(path)]);
+      if (!info.isFile() || info.isSymbolicLink() || resolved !== path) return;
     }
-    return cached.value;
-  };
-  const recoveredIndex = () => {
-    if (!recoveredCache || Date.now() - recoveredCache.at > 5000) {
-      const next = { at: Date.now(), value: loadCatalog(assetsRoot!) };
-      recoveredCache = next;
-      void next.value.catch(() => {
-        if (recoveredCache === next) recoveredCache = undefined;
-      });
-    }
-    return recoveredCache.value;
-  };
+    const row = Number(id.slice(id.lastIndexOf('/') + 1, id.lastIndexOf('@')));
+    const pixels = readAtlasRgba(extracted, row);
+    const png = await sharp(pixels, { raw: { width: 16, height: 16, channels: 4 } })
+      .png()
+      .toBuffer();
+    return new Response(new Uint8Array(png), {
+      headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=300' },
+    });
+  } catch {
+    return;
+  }
+}
+
+export function catalogMediaRoutes(
+  assetsRoot: string | undefined,
+  index: () => Promise<CatalogIndex | undefined>,
+): Hono<ApiBindings> {
   return new Hono<ApiBindings>().get('/assets/:id/media/:role', async (c) => {
     requirePrincipal(c, ['user']);
     if (!assetsRoot) return c.json({ error: 'not_found' }, 404);
-    const cards = await index();
-    const card = cards.cards.find((item) => item.id === c.req.param('id'));
-    const collection = card?.collection ? cards.collections[card.collection] : undefined;
-    if (collection?.status === 'quarantined' || collection?.status === 'rejected')
-      return c.json({ error: 'not_found' }, 404);
-    let file = card && (await catalogMediaFile(assetsRoot, card, c.req.param('role')));
-    if (!card) {
-      const recovered = (await recoveredIndex().catch(() => undefined))?.recovered.get(c.req.param('id'));
-      const role = c.req.param('role');
-      if (recovered?.rights.uses.length) {
-        const path =
-          role === 'source' && recovered.rights.uses.includes('in-game')
-            ? recovered.sourcePath
-            : PREVIEWS.has(role)
-              ? recovered.previews[role as Exclude<CatalogMediaRole, 'source'>]
-              : undefined;
-        file = role === 'source' ? await safeSourceFile(assetsRoot, path) : await safeMediaFile(assetsRoot, path);
-      }
+    const catalogue = await index().catch(() => undefined);
+    const cards = catalogue?.atlas?.cards;
+    if (!cards) return c.json({ error: 'not_found' }, 404);
+    if (c.req.param('role') === 'thumb') {
+      const thumbnail = await atlasThumbnail(assetsRoot, c.req.param('id'), cards);
+      if (thumbnail) return thumbnail;
+    }
+    const recovered = catalogue.recovered.get(c.req.param('id'));
+    const role = c.req.param('role');
+    let file: MediaFile | undefined;
+    if (recovered?.rights.uses.length) {
+      const path =
+        role === 'source' && recovered.rights.uses.includes('in-game')
+          ? recovered.sourcePath
+          : PREVIEWS.has(role)
+            ? recovered.previews[role as Exclude<CatalogMediaRole, 'source'>]
+            : undefined;
+      file = role === 'source' ? await safeSourceFile(assetsRoot, path) : await safeMediaFile(assetsRoot, path);
     }
     if (!file) return c.json({ error: 'not_found' }, 404);
     return streamMedia(file, c.req.header('range'));

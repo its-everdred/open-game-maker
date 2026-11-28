@@ -3,7 +3,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildIndex, catalogMedia, writeIndex } from '@ogm/asset-cards';
+import {
+  ATLAS_COLLECTION_ID,
+  ATLAS_GENERATION,
+  atlasDatabasePath,
+  atlasExtractedRoot,
+  buildAtlasDatabase,
+  buildIndex,
+  catalogMedia,
+  writeIndex,
+} from '@ogm/asset-cards';
 import { afterEach, expect, it } from 'vitest';
 
 import { createApp } from '../src/app/app.js';
@@ -13,6 +22,17 @@ import { asUser, installUsers, makeDeps } from './helpers.js';
 
 const fixture = fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url));
 const roots: string[] = [];
+
+function npy(descr: string, shape: number[], bytes: Buffer): Buffer {
+  const dictionary = `{'descr': '${descr}', 'fortran_order': False, 'shape': (${shape.join(', ')},), }`;
+  const padding = (16 - ((10 + dictionary.length + 1) % 16)) % 16;
+  const header = Buffer.from(`${dictionary}${' '.repeat(padding)}\n`, 'latin1');
+  const prefix = Buffer.alloc(10);
+  prefix.write('\x93NUMPY', 'latin1');
+  prefix[6] = 1;
+  prefix.writeUInt16LE(header.length, 8);
+  return Buffer.concat([prefix, header, bytes]);
+}
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
@@ -109,4 +129,54 @@ it('serves a recovered card only when its original rights are valid', async () =
   mkdirSync(dirname(duplicate), { recursive: true });
   writeFileSync(duplicate, Buffer.from([9]));
   expect((await app.request(url, { headers: asUser('u_media') })).status).toBe(404);
+});
+
+it('serves a private thumbnail for an atlas result without materializing files', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-atlas-'));
+  roots.push(root);
+  cpSync(fixture, root, { recursive: true });
+  const extracted = atlasExtractedRoot(root);
+  mkdirSync(extracted, { recursive: true });
+  const tokens = Buffer.alloc(256 * 2);
+  for (let i = 0; i < 256; i++) tokens.writeUInt16LE(1, i * 2);
+  writeFileSync(join(extracted, 'tokens.npy'), npy('<u2', [1, 256], tokens));
+  writeFileSync(join(extracted, 'palette.npy'), npy('|u1', [2, 3], Buffer.from([0, 0, 0, 255, 0, 0])));
+  const index = await buildIndex(root);
+  const template = index.collections['t1:kenney-mini-dungeon@2.0']!;
+  const collection = {
+    ...template,
+    id: ATLAS_COLLECTION_ID,
+    generation: ATLAS_GENERATION,
+    collection_info: { ...template.collection_info!, counts: { 'sprite/item': 1 } },
+  };
+  index.collections[collection.id] = collection;
+  index.cards.push(collection);
+  await writeIndex(root, index);
+  buildAtlasDatabase(atlasDatabasePath(root), {
+    captions: ['red potion'],
+    subjects: ['potion'],
+    storageFiles: [{ path: 'tokens.npy', sha256: `sha256:${'a'.repeat(64)}`, bytes: tokens.length, format: 'npy' }],
+  });
+  writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'angais-pixel-art-atlas' }] }));
+  const deps = makeDeps();
+  installUsers(deps, [
+    {
+      kind: 'user',
+      userId: 'u_media',
+      email: 'media@example.test',
+      displayName: 'Media',
+      familyId: null,
+      platformRole: 'none',
+      capability: 'creator',
+    },
+  ]);
+  const app = createApp(deps);
+  app.route(prefix, catalogRoutes({ assetsRoot: root }));
+  const id = 't1:angais-pixel-art-atlas/sprites/0@1.4m';
+  const url = `/api/catalog/assets/${encodeURIComponent(id)}/media/thumb`;
+  expect((await app.request(url)).status).toBe(401);
+  const response = await app.request(url, { headers: asUser('u_media') });
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-type')).toBe('image/png');
+  expect([...new Uint8Array(await response.arrayBuffer()).slice(0, 4)]).toEqual([137, 80, 78, 71]);
 });

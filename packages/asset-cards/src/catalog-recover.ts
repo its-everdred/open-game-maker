@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { catalogKind } from './catalog-kind.js';
 import { catalogMediaRefs, type CatalogMediaRole } from './catalog-media.js';
-import type { CatalogAsset, CatalogIndex } from './catalog.js';
+import { addCatalogCounts, type CatalogAsset, type CatalogIndex } from './catalog.js';
 import { intersectRights } from './resolve.js';
 import type { CardIndex, Rights } from './types.js';
 
@@ -54,10 +54,11 @@ const collectionSchema = z.object({
   rights: z.unknown(),
   license: z.string().optional(),
   generation: z.object({ method: z.literal('ai') }).optional(),
+  collection_info: z.object({ counts: z.record(z.string(), z.number().int().nonnegative()).optional() }).optional(),
 });
 
 export type RecoveredMedia = {
-  rights: Rights;
+  rights: Omit<Rights, 'uses'> & { uses: string[] };
   previews: Partial<Record<Exclude<CatalogMediaRole, 'source'>, string>>;
   sourcePath?: string;
 };
@@ -90,6 +91,32 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
   const packs = new Map(catalogue.packs.map((pack) => [pack.id, pack]));
   const known = new Set(catalogue.assets.map((asset) => asset.id));
   for (const error of cards.errors) {
+    const collectionMatch = /^packs\/([a-z0-9][a-z0-9-]*)\/collection\.card\.json$/.exec(error.path);
+    if (collectionMatch) {
+      const pack = packs.get(collectionMatch[1]!);
+      if (pack) {
+        try {
+          const parsed = collectionSchema.safeParse(JSON.parse(await readInside(root, error.path)));
+          if (
+            parsed.success &&
+            parsed.data.id.startsWith(`t1:${pack.id}@`) &&
+            !['quarantined', 'rejected'].includes(parsed.data.status) &&
+            rightsOf(parsed.data.rights)
+          ) {
+            const effective = rightsOf(parsed.data.rights)!;
+            const declared = validateCardRights(parsed.data.rights);
+            if (!declared.ok) continue;
+            pack.rights = { ...effective, attribution: declared.rights.attribution ?? null };
+            pack.license = parsed.data.license ?? pack.license;
+            pack.aiGenerated = parsed.data.generation?.method === 'ai';
+            addCatalogCounts(pack, parsed.data.collection_info?.counts ?? {});
+          }
+        } catch {
+          /* A malformed collection contributes no unverified counts. */
+        }
+      }
+      continue;
+    }
     const match = /^packs\/([a-z0-9][a-z0-9-]*)\/cards\/(.+\.card\.json)$/.exec(error.path);
     if (!match || match[2]!.split('/').includes('..')) continue;
     const pack = packs.get(match[1]!);

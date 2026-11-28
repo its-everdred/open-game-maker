@@ -13,6 +13,7 @@ describe('catalogue kind mapping', () => {
     ['vfx', '', 'effect'],
     ['audio/music/loop', '', 'music'],
     ['audio', 'sfx/foley', 'sfx'],
+    ['audio/ambience', '', 'sfx'],
     ['audio', 'voice', 'voice'],
     ['ui', '', 'ui-kit'],
   ])('maps %s / %s to %s', (kind, subkind, expected) => {

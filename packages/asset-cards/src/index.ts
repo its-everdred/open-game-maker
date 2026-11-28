@@ -5,6 +5,7 @@ export { loadCatalog } from './catalog-load.js';
 export {
   buildCatalog,
   searchCatalog,
+  searchCatalogPage,
   type CatalogAsset,
   type CatalogIndex,
   type CatalogPack,
@@ -71,6 +72,7 @@ export {
   materializeAtlasSprite,
   readAtlasRgba,
   searchAtlas,
+  searchAtlasPage,
   type AtlasDatabaseInput,
   type AtlasMaterialized,
   type AtlasRow,

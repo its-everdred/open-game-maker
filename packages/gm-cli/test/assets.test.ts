@@ -103,6 +103,8 @@ describe('gm assets facets, info, sheet, list', () => {
     expect(byMood.out).toEqual([
       't1:kenney-music-loops/loops/infinite-descent@1.1  audio/music/loop  tagged  any  Infinite Descent',
     ]);
+    const catalogueKind = await gm(['assets', 'search', '--kind', 'music', '--mood', 'tense'], { env });
+    expect(catalogueKind.out).toEqual(byMood.out);
     const both = await gm(['assets', 'search', '--kind', 'audio', '--mood', 'tense', '--mood', 'cheerful'], { env });
     expect(both.out).toEqual([]);
     const byGenre = await gm(['assets', 'search', '--genre', 'chiptune'], { env });

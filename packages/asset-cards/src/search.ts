@@ -134,7 +134,13 @@ export function passes(index: CardIndex, card: ResolvedCard, q: SearchQuery): bo
   const candidates = q.kind ? kinds.filter((kind) => kind === q.kind) : kinds.length > 0 ? kinds : [undefined];
   if (candidates.length === 0) return false;
   if (!candidates.some((kind) => statusAllowed(kind, card.status, q.includeDraft))) return false;
-  if (q.subkind && card.card_type === 'asset' && card.subkind !== q.subkind) return false;
+  if (
+    q.subkind &&
+    card.card_type === 'asset' &&
+    card.subkind !== q.subkind &&
+    !card.subkind?.startsWith(`${q.subkind}/`)
+  )
+    return false;
 
   if (q.family && card.resolved.style_family !== q.family) return false;
   if (q.moods?.length) {

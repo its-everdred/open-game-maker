@@ -46,6 +46,7 @@ export function catalogKind(kind: string, subkind = ''): CatalogKind | undefined
     case 'audio':
       if (detail === 'music' || detail.startsWith('music/')) return 'music';
       if (detail === 'sfx' || detail.startsWith('sfx/')) return 'sfx';
+      if (detail === 'ambience' || detail.startsWith('ambience/')) return 'sfx';
       if (detail === 'voice' || detail.startsWith('voice/')) return 'voice';
       return undefined;
     case 'music':

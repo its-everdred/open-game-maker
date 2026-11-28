@@ -12,10 +12,12 @@ import {
   atlasDatabasePath,
   atlasExtractedRoot,
   buildAtlasDatabase,
+  buildCatalog,
   buildIndex,
   materializeAtlasSprite,
   readAtlasRgba,
   searchAtlas,
+  searchCatalogPage,
   type CardIndex,
   type ResolvedCard,
 } from '../src/index.js';
@@ -78,6 +80,20 @@ async function atlasFixture(): Promise<{ root: string; index: CardIndex }> {
 }
 
 describe('Pixel Art Atlas', () => {
+  it('pages the complete atlas in stable order with matching facet counts', async () => {
+    const { root, index } = await atlasFixture();
+    const catalogue = buildCatalog(index, [{ id: 'angais-pixel-art-atlas' }]);
+    catalogue.atlas = { root, cards: index };
+    const first = searchCatalogPage(catalogue, { kind: 'sprite' }, 1);
+    expect(first.assets.map((asset) => asset.id)).toEqual(['t1:angais-pixel-art-atlas/sprites/0@1.4m']);
+    expect(first.facets.kind.sprite).toBe(2);
+    expect(first.nextCursor).toBe(first.assets[0]!.id);
+    const second = searchCatalogPage(catalogue, { kind: 'sprite' }, 1, first.nextCursor!);
+    expect(second.assets.map((asset) => asset.id)).toEqual(['t1:angais-pixel-art-atlas/sprites/1@1.4m']);
+    expect(second.nextCursor).toBeNull();
+    expect(searchCatalogPage(catalogue, { kind: 'sprite', aiGenerated: false }, 1).assets).toEqual([]);
+    expect(searchCatalogPage(catalogue, { words: 'sword' }, 1).assets[0]?.id).toContain('/sprites/1@');
+  });
   it('finds a caption and subject from disk, includes the typed marker, and honors the AI filter', async () => {
     const { root, index } = await atlasFixture();
     const hits = searchAtlas(root, index, { words: ['red', 'potion'], limit: 10 });

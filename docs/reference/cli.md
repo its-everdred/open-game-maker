@@ -641,6 +641,12 @@ gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>]
                  [--directions <count>] [--exclude-ai-generated]
 ```
 
+Catalogue searches accept `--kind sprite`, `sheet`, `model`, `animation`, `map`, `tile`, `effect`, `music`, `sfx`,
+`voice`, or `ui-kit`. Ordinary searches outside a game use the same result order as the signed-in catalogue API; the
+default use remains `in-game`. A file-only entry comes from a pack without an asset card and exposes its declared
+rights and preview in JSON. File-only entries need an asset card before `gm assets info`, `why`, or `use` can resolve
+them. Game-lock and specialist card filters retain their existing restrictions.
+
 `--set` restricts results to one exact curated compatibility set, such as `smallscaleint`. Inside a game repository,
 the lockfile's family and compatible sets still apply unless the existing `--any-family --reason` escape is used.
 `--directions <count>` keeps only directional sprites whose card records exactly that many facings, so "orc that can
