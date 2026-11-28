@@ -1,6 +1,6 @@
 // Icons: Phosphor duotone (MIT, phosphoricons.com), inlined from prototypes/studio-v0/icons.js plus close, paperclip, carets
 // and send. The line icons (menu circles: volume, bug, energy, build, decisions, credits, sign out, admin, game actions)
-// and the duotone tag icons for pixel art, turn-based and story are drawn here.
+// and the duotone tag icons for pixel art, turn-based and story, and the Tabletop genre die, are drawn here.
 // They draw in currentColor; the soft fill is the duotone layer.
 const svg = (body: string) => `<svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">${body}</svg>`;
 const line = (body: string) =>
@@ -81,6 +81,9 @@ export const ICONS: Record<string, string> = {
   ),
   tcg: svg(
     '<path d="M192,88V200a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V88a8,8,0,0,1,8-8H184A8,8,0,0,1,192,88Z" opacity="0.2"/><path d="M184,72H40A16,16,0,0,0,24,88V200a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16V88A16,16,0,0,0,184,72Zm0,128H40V88H184V200ZM232,56V176a8,8,0,0,1-16,0V56H64a8,8,0,0,1,0-16H216A16,16,0,0,1,232,56Z"/>',
+  ),
+  tabletop: svg(
+    '<rect x="40" y="40" width="176" height="176" rx="24" opacity="0.2"/><rect x="40" y="40" width="176" height="176" rx="24" fill="none" stroke="currentColor" stroke-width="16"/><circle cx="92" cy="92" r="12"/><circle cx="164" cy="92" r="12"/><circle cx="128" cy="128" r="12"/><circle cx="92" cy="164" r="12"/><circle cx="164" cy="164" r="12"/>',
   ),
   retro: svg(
     '<path d="M216,160v48a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V160a8,8,0,0,1,8-8H208A8,8,0,0,1,216,160ZM128,88A32,32,0,1,0,96,56,32,32,0,0,0,128,88Z" opacity="0.2"/><path d="M208,144H136V95.19a40,40,0,1,0-16,0V144H48a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V160A16,16,0,0,0,208,144ZM104,56a24,24,0,1,1,24,24A24,24,0,0,1,104,56ZM208,208H48V160H208v48Zm-40-96h32a8,8,0,0,1,0,16H168a8,8,0,0,1,0-16Z"/>',

@@ -17,6 +17,7 @@ export function StyleStep({
   other,
   full,
   allowAiGenerated,
+  suggestedTags = [],
   onAllowAiGeneratedChange,
   onFull,
   onOtherChange,
@@ -27,6 +28,8 @@ export function StyleStep({
   other: string | undefined;
   full: boolean;
   allowAiGenerated: boolean;
+  /** Use tags the picked genres suggest; their packs and styles come first (#1540). */
+  suggestedTags?: readonly string[];
   onAllowAiGeneratedChange(value: boolean): void;
   onFull(): void;
   onOtherChange(value: string | undefined): void;
@@ -35,11 +38,14 @@ export function StyleStep({
   const [view, setView] = useState<View>({ kind: 'families' });
   const root = useRef<HTMLDivElement>(null);
   const focusTarget = useRef<FocusTarget | undefined>(undefined);
-  const familyOptions = useMemo(() => pickerFamilies(families, allowAiGenerated), [allowAiGenerated, families]);
+  const familyOptions = useMemo(
+    () => pickerFamilies(families, allowAiGenerated, suggestedTags),
+    [allowAiGenerated, families, suggestedTags],
+  );
   const familyId = view.kind === 'families' ? undefined : view.familyId;
   const visibleSets = useMemo(
-    () => (familyId ? setsForFamily(families, familyId, allowAiGenerated) : []),
-    [allowAiGenerated, families, familyId],
+    () => (familyId ? setsForFamily(families, familyId, allowAiGenerated, suggestedTags) : []),
+    [allowAiGenerated, families, familyId, suggestedTags],
   );
 
   useEffect(() => {
@@ -77,7 +83,7 @@ export function StyleStep({
   }, [cycle, view.kind]);
 
   const openFamily = (familyId: string) => {
-    const choices = setsForFamily(families, familyId, allowAiGenerated);
+    const choices = setsForFamily(families, familyId, allowAiGenerated, suggestedTags);
     if (choices.length === 1) {
       setView({ kind: 'detail', familyId, setId: choices[0]!.id });
       return;

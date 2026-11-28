@@ -45,6 +45,7 @@ export const STATIC_STEPS = {
       option('craft', 'Craft'),
       option('tcg', 'TCG'),
       option('rhythm', 'Rhythm'),
+      option('tabletop', 'Tabletop'),
     ],
   },
   vibe: {

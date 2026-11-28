@@ -7,6 +7,8 @@ export type CatalogPack = {
   thumbnailUrl: string | null;
   aiGenerated: boolean;
   compatibleWith?: string[];
+  /** Cross-style use tags, e.g. `use:tabletop` (#1540). */
+  tags?: string[];
 };
 
 export type CatalogSet = {
@@ -90,26 +92,58 @@ export function styleChoices(families: CatalogFamily[], allowAiGenerated = true)
   });
 }
 
-export function pickerFamilies(families: CatalogFamily[], allowAiGenerated = true): PickerFamily[] {
+export function pickerFamilies(
+  families: CatalogFamily[],
+  allowAiGenerated = true,
+  suggestedTags: readonly string[] = [],
+): PickerFamily[] {
+  const suggested = (id: string) =>
+    setsForFamily(families, id, allowAiGenerated, suggestedTags).some(isSuggested(suggestedTags));
   return families
     .filter((family) => family.creationChoice && setsForFamily(families, family.id, allowAiGenerated).length > 0)
+    .sort((a, b) => Number(suggested(b.id)) - Number(suggested(a.id)))
     .map((family) => ({
       id: family.id,
       label: family.id === 'isometric-2d' ? 'Isometric' : family.label,
     }));
 }
 
-export function setsForFamily(families: CatalogFamily[], familyId: string, allowAiGenerated = true): StyleChoice[] {
+export function setsForFamily(
+  families: CatalogFamily[],
+  familyId: string,
+  allowAiGenerated = true,
+  suggestedTags: readonly string[] = [],
+): StyleChoice[] {
   const family = families.find((candidate) => candidate.id === familyId && candidate.creationChoice);
   if (!family) return [];
   const direct = family.sets.length > 0 ? family.sets.map((set) => choiceFor(family, set)) : [choiceForFamily(family)];
   const aliased = families.flatMap((owner) =>
     owner.sets.filter((set) => set.pickerFamilies.includes(familyId)).map((set) => choiceFor(owner, set)),
   );
-  return [...new Map([...direct, ...aliased].map((choice) => [choice.id, choice])).values()].flatMap((choice) => {
-    const allowed = allowedChoice(choice, allowAiGenerated);
-    return allowed ? [allowed] : [];
-  });
+  const choices = [...new Map([...direct, ...aliased].map((choice) => [choice.id, choice])).values()].flatMap(
+    (choice) => {
+      const allowed = allowedChoice(choice, allowAiGenerated);
+      return allowed ? [allowed] : [];
+    },
+  );
+  return suggestFirst(choices, suggestedTags);
+}
+
+const packSuggested = (tags: readonly string[]) => (pack: CatalogPack) =>
+  pack.tags?.some((tag) => tags.includes(tag)) ?? false;
+
+const isSuggested = (tags: readonly string[]) => (choice: StyleChoice) => choice.packs.some(packSuggested(tags));
+
+/** The picked genre's suggested packs first (#1540): tagged packs lead each style, and styles holding them lead. */
+function suggestFirst(choices: StyleChoice[], tags: readonly string[]): StyleChoice[] {
+  if (tags.length === 0) return choices;
+  const rank =
+    <T>(test: (item: T) => boolean) =>
+    (a: T, b: T) =>
+      Number(test(b)) - Number(test(a));
+  return choices
+    .map((choice) => ({ ...choice, packs: [...choice.packs].sort(rank(packSuggested(tags))) }))
+    .sort(rank(isSuggested(tags)));
 }
 
 function allowedChoice(choice: StyleChoice, allowAiGenerated: boolean): StyleChoice | undefined {

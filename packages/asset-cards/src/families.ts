@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
 
-import type { StyleShowcase } from '@ogm/contracts';
+import type { PackUseTag, StyleShowcase } from '@ogm/contracts';
 
 import type { CardIndex, ResolvedCard } from './types.js';
 
@@ -79,7 +79,7 @@ export type StyleFamilyApi = {
   views: PovId[];
   creationChoice: boolean;
   coverage: Coverage;
-  packs: { id: string; name: string; thumbnailUrl: string | null; aiGenerated: boolean }[];
+  packs: { id: string; name: string; thumbnailUrl: string | null; aiGenerated: boolean; tags: PackUseTag[] }[];
   sets: {
     id: string;
     label: string;
@@ -87,7 +87,14 @@ export type StyleFamilyApi = {
     vendors: string[];
     traits: StyleSetTraits;
     requiresPrivateRepository: boolean;
-    packs: { id: string; name: string; thumbnailUrl: string | null; aiGenerated: boolean; compatibleWith: string[] }[];
+    packs: {
+      id: string;
+      name: string;
+      thumbnailUrl: string | null;
+      aiGenerated: boolean;
+      tags: PackUseTag[];
+      compatibleWith: string[];
+    }[];
     showcase?: StyleShowcase;
   }[];
 };

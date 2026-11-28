@@ -69,3 +69,57 @@ describe('styleChoices', () => {
     expect(setsForFamily([family], 'isometric-2d', true)[0]?.showcase).toBeUndefined();
   });
 });
+
+describe('genre suggestions (#1540)', () => {
+  const dice = { id: 'dice', name: 'Dice', thumbnailUrl: '/dice.png', aiGenerated: false, tags: ['use:tabletop'] };
+  const trees = { id: 'trees', name: 'Trees', thumbnailUrl: '/trees.png', aiGenerated: false, tags: [] };
+  const cards = { id: 'cards', name: 'Cards', thumbnailUrl: '/cards.png', aiGenerated: false, tags: ['use:tabletop'] };
+  const pixel: CatalogFamily = {
+    id: 'pixel-art',
+    label: 'Pixel art',
+    views: ['side'],
+    creationChoice: true,
+    packs: [trees],
+    sets: [],
+  };
+  const lowPoly: CatalogFamily = {
+    id: 'chunky-low-poly',
+    label: 'Chunky low poly',
+    views: ['iso'],
+    creationChoice: true,
+    packs: [],
+    sets: [
+      { id: 'forest', label: 'Forest', pickerFamilies: [], vendors: ['a'], traits: {}, packs: [trees] },
+      { id: 'tabletop', label: 'Tabletop', pickerFamilies: [], vendors: ['b'], traits: {}, packs: [trees, dice] },
+    ],
+  };
+  const flat: CatalogFamily = {
+    id: 'flat-cartoon',
+    label: 'Flat cartoon',
+    views: ['side'],
+    creationChoice: true,
+    packs: [trees, cards],
+    sets: [],
+  };
+  const all = [pixel, lowPoly, flat];
+
+  it('leads with every style that holds tabletop packs, whatever its look', () => {
+    expect(pickerFamilies(all, true, ['use:tabletop']).map(({ id }) => id)).toEqual([
+      'chunky-low-poly',
+      'flat-cartoon',
+      'pixel-art',
+    ]);
+  });
+
+  it('puts tabletop sets and their tabletop packs first, so the preview shows them', () => {
+    const sets = setsForFamily(all, 'chunky-low-poly', true, ['use:tabletop']);
+    expect(sets.map(({ id }) => id)).toEqual(['tabletop', 'forest']);
+    expect(sets[0]?.packs.map(({ id }) => id)).toEqual(['dice', 'trees']);
+    expect(setsForFamily(all, 'flat-cartoon', true, ['use:tabletop'])[0]?.packs[0]?.id).toBe('cards');
+  });
+
+  it('keeps the curated order when the genre suggests nothing', () => {
+    expect(pickerFamilies(all).map(({ id }) => id)).toEqual(['pixel-art', 'chunky-low-poly', 'flat-cartoon']);
+    expect(setsForFamily(all, 'chunky-low-poly').map(({ id }) => id)).toEqual(['forest', 'tabletop']);
+  });
+});
