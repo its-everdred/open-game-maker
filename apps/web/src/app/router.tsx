@@ -86,19 +86,24 @@ function AppChrome({ children }: { children: ReactNode }) {
   const { data: session } = useSession();
   useNotificationFeed(session?.user.id);
   const location = useLocation();
+  let path = location.pathname;
+  try {
+    path = decodeURI(path);
+  } catch {
+    // An invalid URL cannot name a valid route.
+  }
   const creatorPage =
-    location.pathname === '/new' ||
-    (matchPath('/g/:gameId', location.pathname) !== null &&
-      new URLSearchParams(location.search).get('mode') === 'edit') ||
+    matchPath('/new', path) !== null ||
+    (matchPath('/g/:gameId', path) !== null && new URLSearchParams(location.search).get('mode') === 'edit') ||
     Boolean(
-      matchPath('/game/:gameId/review/:commandId', location.pathname) ||
-      matchPath('/g/showcase/:id', location.pathname) ||
-      matchPath('/:slug/review/*', location.pathname) ||
-      matchPath('/:slug/review', location.pathname) ||
-      matchPath('/:slug/edit', location.pathname) ||
-      matchPath('/g/:gameId/versions', location.pathname) ||
-      matchPath('/g/:gameId/releases', location.pathname) ||
-      matchPath('/g/:gameId/merge/*', location.pathname),
+      matchPath('/game/:gameId/review/:commandId', path) ||
+      matchPath('/g/showcase/:id', path) ||
+      matchPath('/:slug/review/*', path) ||
+      matchPath('/:slug/review', path) ||
+      matchPath('/:slug/edit', path) ||
+      matchPath('/g/:gameId/versions', path) ||
+      matchPath('/g/:gameId/releases', path) ||
+      matchPath('/g/:gameId/merge/*', path),
     );
   if (creatorPage && (capability.isPending || capability.isFetching)) return null;
   if (creatorPage && !canCreate) return <Navigate replace to="/all" />;
