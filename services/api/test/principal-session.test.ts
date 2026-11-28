@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createFamily } from '../src/accounts/families.js';
 import { verifyWsToken } from '../src/app/app.js';
 import type { Auth } from '../src/auth/auth.js';
 import { sessionResolver } from '../src/auth/principal.js';
@@ -45,12 +46,14 @@ describe('session principal resolver', () => {
     }
   });
 
-  it('allows a promoted familyless account to create and edit, then denies edits after demotion', async () => {
-    const { app, deps, outbox } = await setup();
+  it('allows a promoted family member to start a game and edit it, then denies edits after demotion', async () => {
+    // Launch testers join Kevin's family (#1475); the admin switch alone must move them between player and maker.
+    const { app, deps, outbox, userId } = await setup();
     deps.registry.repoProvisioner = new NullRepoProvisioner();
     const startDraft = vi.fn().mockResolvedValue({ repo: 'instance/games', ticket: '42' });
     deps.registry.draftScopeAssistant = { create: startDraft, close: vi.fn(), transcript: vi.fn() };
     const { session } = await signIn(app, outbox, 'kim@example.com');
+    createFamily(deps.db, { userId: userId('kim@example.com'), name: 'Kim' });
     deps.sqlite.prepare('UPDATE allowed_users SET role = ? WHERE email = ?').run('admin', 'sam@example.com');
     const { session: adminSession } = await signIn(app, outbox, 'sam@example.com');
     const setRole = (role: string) =>
