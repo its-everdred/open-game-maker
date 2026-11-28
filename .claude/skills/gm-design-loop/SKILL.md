@@ -14,7 +14,8 @@ or the documented stall procedure applies. Include the score JSON and side-by-si
 ## The loop
 
 1. **Restate** the ask in one line, plus the constraints already known: the creator's taste and past decisions
-   (memory, the scene list), the game's style, what must not change. Ask only if the choice is genuinely theirs.
+   (memory, the scene list), the game's style, what must not change. Ask only if the choice is genuinely theirs. Never hide, remove, or move
+   functional menu, pause, or back controls as a visual fix without the creator's explicit request or a decision card.
 2. **Assets first** (`gm-assets`). Search the packs, render a lineup of candidates, and pick from it (show the creator
    when the choice is visible). Missing? Fetch a free pack (tier 2) or clone a variant (`gm-asset-variants`).
    Building a model procedurally is the last resort, and you say so.
