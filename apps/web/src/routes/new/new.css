@@ -798,7 +798,7 @@
   }
 }
 
-/* The picked genre's badge on the styles and sets its use tags promote (#1540); top-left, clear of the AI badge. */
+/* The picked genre's badge on the styles and sets its use tags promote; top-left, clear of the AI badge. */
 .new-suggested-badge {
   position: absolute;
   top: 8px;
