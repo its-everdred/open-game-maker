@@ -33,6 +33,8 @@ let brokenSha: string;
 let unlistedSha: string;
 let slowSha: string;
 let failingTestSha: string;
+let failingInstallSha: string;
+let captureSymlinkSha: string;
 let smokeTestSha: string;
 let wrongServeSha: string;
 let mutatingSmokeSha: string;
@@ -114,6 +116,18 @@ beforeAll(async () => {
   writeFileSync(join(origin, 'games', 'blobs', 'build.sh'), 'sleep 2\n');
   git(origin, 'commit', '-qam', 'slow build fixture');
   slowSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'failing-install', 'main');
+  writeFileSync(join(origin, '.fail-install'), 'yes');
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-qm', 'failing install fixture');
+  failingInstallSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'capture-symlink', 'main');
+  writeFileSync(
+    join(origin, 'games', 'blobs', 'build.sh'),
+    'rm "$TMPDIR/stderr"\nln -s "$HOME/.config/ogm/env/api.env" "$TMPDIR/stderr"\nexit 9\n',
+  );
+  git(origin, 'commit', '-qam', 'capture symlink fixture');
+  captureSymlinkSha = git(origin, 'rev-parse', 'HEAD');
   git(origin, 'switch', '-qc', 'failing-test', 'main');
   writeFileSync(
     join(origin, 'games', 'blobs', 'package.json'),
@@ -171,7 +185,9 @@ beforeAll(async () => {
     [
       '#!/usr/bin/env bash',
       'set -eu',
+      'if [[ "$*" == "store path" ]]; then printf "%s\\n" "$HOME/.local/share/pnpm/store/v10"; exit 0; fi',
       'printf "%s\\n" "$*" >> "$PNPM_LOG"',
+      'if [[ ${1:-} == install ]] && [[ -f .fail-install ]]; then echo "ERR_PNPM_EROFS cannot link the project" >&2; exit 9; fi',
       '[[ ${1:-} == install ]] && exit 0',
       'if [[ ${1:-} == exec ]]; then touch dist/.test-mode; exit 0; fi',
       '[[ ${1:-} == run ]] && shift',
@@ -184,7 +200,11 @@ beforeAll(async () => {
     ].join('\n'),
   );
   chmodSync(join(bin, 'pnpm'), 0o755);
-  writeFileSync(join(bin, 'codex'), '#!/usr/bin/env bash\nwhile [[ "$1" != -- ]]; do shift; done\nshift\nexec "$@"\n');
+  // Like the real sandbox, the stand-in delivers nothing the command writes to its stdout or stderr pipes.
+  writeFileSync(
+    join(bin, 'codex'),
+    '#!/usr/bin/env bash\nwhile [[ "$1" != -- ]]; do shift; done\nshift\nexec "$@" >/dev/null 2>&1\n',
+  );
   chmodSync(join(bin, 'codex'), 0o755);
   writeFileSync(
     join(bin, 'gh'),
@@ -558,6 +578,36 @@ describe('gm publish', () => {
     expect(git(checkout, 'worktree', 'list').split('\n')).toHaveLength(1);
   });
 
+  // #1548: inside the sandbox node's pipe output arrives empty, and an install failure read "failed in the worktree:"
+  // followed by nothing. The message must still say how the command ended and what it printed.
+  it('names the exit status and output of a failed sandboxed install whose pipes deliver nothing', async () => {
+    const run = await publish(['blobs', '--sha', failingInstallSha, '--api', api]);
+
+    expect(run.code).toBe(1);
+    const message = run.err.join('\n');
+    expect(message).toContain('pnpm install failed in the worktree');
+    expect(message).toContain('ERR_PNPM_EROFS cannot link the project');
+    expect(message).toContain('exit status 9, signal none');
+    expect(readdirSync(join(run.home, '.local', 'state', 'ogm', 'publish'))).toEqual([]);
+  });
+
+  it('does not follow a sandboxed command replacing its output with a host credential symlink', async () => {
+    const run = await publish(['blobs', '--sha', captureSymlinkSha, '--api', api]);
+
+    expect(run.code).toBe(1);
+    expect(run.err.join('\n')).toContain('exit status 9, signal none');
+    expect(run.err.join('\n')).not.toContain(TOKEN);
+  });
+
+  // #1548: pnpm links each install into its store's project registry; a read-only registry failed every publish.
+  it("creates the host store's project registry so the sandbox can make it writable", async () => {
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_publish","buildId":"build_publish"}' };
+    const run = await publish(['blobs', '--api', api]);
+
+    expect(run.code, run.err.join('\n')).toBe(0);
+    expect(existsSync(join(run.home, '.local', 'share', 'pnpm', 'store', 'v10', 'projects'))).toBe(true);
+  });
+
   it('does not upload when the game tests fail', async () => {
     const run = await publish(['blobs', '--sha', failingTestSha, '--api', api]);
 
@@ -661,7 +711,8 @@ describe('gm publish', () => {
     });
 
     expect(run.code).toBe(1);
-    expect(run.err).toEqual(["the game's build timed out after 1 s"]);
+    // #1548: the timeout message also says how the sandboxed build ended.
+    expect(run.err.join('\n')).toMatch(/^the game's build timed out after 1 s:\n[\s\S]*signal SIGTERM$/);
     expect(run.err.join('\n')).not.toContain('no dist/index.html');
     expect(requests.map((r) => r.method)).toEqual(['GET']);
     expect(readdirSync(join(run.home, '.local', 'state', 'ogm', 'publish'))).toEqual([]);
