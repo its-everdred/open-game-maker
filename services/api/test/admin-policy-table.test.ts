@@ -70,6 +70,7 @@ const ROUTES: Row[] = [
         unit: 'ogm-aiur@open-games.service',
         envFile: '/srv/config/ogm-aiur@open-games.env',
       },
+      repoVisibility: 'public',
     },
     expect: ok(201, 201),
   },
