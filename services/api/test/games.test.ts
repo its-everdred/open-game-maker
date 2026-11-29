@@ -752,7 +752,11 @@ describe('games routes', () => {
     expect(await updated.json()).toMatchObject({ demo: true });
     const list = await app.request('/api/v1/games', { headers: asUser(creator.userId) });
     expect(await list.json()).toMatchObject({ games: [{ id: game.id, demo: true }] });
-    expect((await patch(creator.userId, false)).status).toBe(200);
+    const disabled = await patch(creator.userId, false);
+    expect(disabled.status).toBe(200);
+    expect(await disabled.json()).toMatchObject({ demo: false });
+    const refreshed = await app.request('/api/v1/games', { headers: asUser(creator.userId) });
+    expect(await refreshed.json()).toMatchObject({ games: [{ id: game.id, demo: false }] });
   });
 
   it('stores and patches the per-game AI-generated asset setting', async () => {
