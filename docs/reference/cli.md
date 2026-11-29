@@ -305,7 +305,8 @@ tiers reach 7, and the verdict passes only when all reach 8.
 
 `gm look profile <reference> <render> --shape circle|capsule --ref-box x,y,w,h --cand-box x,y,w,h` compares
 control boxes in pixels. Its JSON contains 24 rim samples, centre row and column luminance, the largest axis gaps,
-and mean windowed edge-band SSIM. It exits 1 when rim correlation is below 0.8 or the modulation gap exceeds 0.25.
+and mean windowed edge-band SSIM. It exits 1 when the reference has no measurable angular rim variation, rim correlation
+is below 0.8, or the modulation gap exceeds 0.25.
 Boxes need enough surrounding pixels for the edge samples. The metric supplements visual inspection.
 
 To include control profiles in `gm look check`, add `design/look-profiles.json` as an array of entries, for example:
@@ -313,6 +314,11 @@ To include control profiles in `gm look check`, add `design/look-profiles.json` 
 Paths are relative to the game folder. The reference must be the screen's approved target and both images must match
 the current `gm look sheet` sidecar or verified recorded scope evidence. `--changed` selects profiles for affected
 screens and reports other failures as inherited. A missing profile manifest is reported as unchecked.
+When changing profiles for a screen with recorded scope, refresh and commit that scope with `gm look scope add` so
+clean checkouts can replay the current images.
+The screen and reference box identify each control. To retire one, replace its entry for one change with
+`{"screen":"play","refBox":[20,20,100,100],"retired":true,"reason":"control removed"}`; the check reports the
+reason. Removing a declaration without a retirement entry fails the changed-scope check.
 
 `gm look check --changed` gates the PR on changed stills and targets against `origin/main` (or the supplied base), plus repeatable `--screen` IDs. Other failures are reported as inherited and do not fail the gate. Git-ignored renders cannot be attributed by a diff: the scope selects this ticket's renders, and other renders are reported as inherited. Visual path and game entry-point changes require a current `design/look-scope.json`: after committing visual changes, capturing fresh stills with `gm run --verify-source`, and committing any tracked stills, use `gm look scope add <screen> --still <png>` for each screen and its looked-at stills, then commit the manifest. CI can replay its recorded images, answers and look references. The manifest is reviewable evidence, not a cryptographically authenticated broker signature. `--all` audits everything. `gm look check` gates on the vision look requests (`gm-image-mock`, `request-mock.py --kind look`), which log
 each answer or broker error to `.gm-mock/looks.jsonl` with the git blob id of every image they judged. It judges each

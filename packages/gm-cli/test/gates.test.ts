@@ -125,6 +125,24 @@ beforeEach(() => {
 });
 
 describe('gm check', () => {
+  it('reports an unchecked control profile for an approved target', async () => {
+    state.l0 = { gate: 'L0', ok: true, durationMs: 1, checks: [] };
+    const root = tempDir();
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: root });
+    git('init', '-q');
+    writeFileSync(join(root, 'gm.manifest.json'), '{}');
+    mkdirSync(join(root, 'review'));
+    writeFileSync(
+      join(root, 'review/decisions.json'),
+      JSON.stringify({ screens: { play: { target: 'design/target.png' } } }),
+    );
+    git('add', '-A');
+    git('commit', '-qm', 'base');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    const result = await gm(['check'], { cwd: root });
+    expect(result.err).toContain('unchecked: no control profiles declared in design/look-profiles.json');
+  }, 60_000);
   it('fails when the preference registry has conflicts', async () => {
     state.l0 = { gate: 'L0', ok: true, durationMs: 1, checks: [] };
     const spy = vi

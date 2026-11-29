@@ -5,7 +5,7 @@ import { profile, type Box, type Shape } from './profile.js';
 import { sha256, type Scope } from './scope.js';
 import { reviewScreens, SCREEN, sheetPath } from './screens.js';
 
-type Result = { screen: string; path: string; status: 'pass' | 'fail'; detail: string };
+type Result = { screen: string; path: string; status: 'pass' | 'fail' | 'warning'; detail: string };
 const MANIFEST = 'design/look-profiles.json';
 
 /** Profile declarations are optional for games without controls to measure. Invalid declarations fail closed. */
@@ -13,7 +13,7 @@ export async function profileChecks(
   game: string,
   root: string,
   scope?: Scope,
-  lookResults: { path: string; status: string; detail: string }[] = [],
+  replayedScreens: ReadonlySet<string> = new Set(),
 ): Promise<Result[]> {
   const file = resolve(game, MANIFEST);
   if (!existsSync(file)) return [];
@@ -30,6 +30,23 @@ export async function profileChecks(
         try {
           if (!entry || typeof entry !== 'object') throw new Error('invalid profile');
           const e = entry as Record<string, unknown>;
+          if (e.retired === true) {
+            if (
+              !SCREEN.test(screen) ||
+              !Array.isArray(e.refBox) ||
+              e.refBox.length !== 4 ||
+              e.refBox.some((n) => typeof n !== 'number' || !Number.isFinite(n)) ||
+              typeof e.reason !== 'string' ||
+              !e.reason.trim()
+            )
+              throw new Error('retired profile needs its screen, reference box and reason');
+            return {
+              screen,
+              path,
+              status: 'warning' as const,
+              detail: `${screen}: retired control profile: ${e.reason}`,
+            };
+          }
           if (typeof e.screen !== 'string' || !SCREEN.test(e.screen) || (e.shape !== 'circle' && e.shape !== 'capsule'))
             throw new Error('invalid screen or shape');
           const image = (value: unknown) => {
@@ -67,17 +84,12 @@ export async function profileChecks(
               throw new Error('profile images do not match the current screen sheet');
           } else {
             const entry = scope?.screens[e.screen];
-            const sheetRelative = relative(root, sheet).replaceAll('\\', '/');
-            const verified = lookResults.some(
-              (item) =>
-                item.path === sheetRelative && item.status === 'pass' && item.detail === 'recorded scope evidence',
-            );
             const renderPath = relative(root, render).replaceAll('\\', '/');
             const still = entry?.stills.find(
               (item) => item.path === renderPath && sha256(Buffer.from(item.image, 'base64')) === entry.sheetStill,
             );
             if (
-              !verified ||
+              !replayedScreens.has(e.screen) ||
               !entry ||
               !still ||
               entry.target !== e.reference ||
@@ -92,7 +104,9 @@ export async function profileChecks(
             screen: e.screen,
             path,
             status: result.ok ? ('pass' as const) : ('fail' as const),
-            detail: `${e.screen}: rim correlation ${result.rimCorrelation.toFixed(3)}, modulation gap ${result.modulationGap.toFixed(3)}`,
+            detail: result.measurable
+              ? `${e.screen}: rim correlation ${result.rimCorrelation.toFixed(3)}, modulation gap ${result.modulationGap.toFixed(3)}`
+              : `${e.screen}: reference rim is unmeasurable (no angular variation)`,
           };
         } catch (error) {
           return {

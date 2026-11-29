@@ -27,15 +27,25 @@ function boundary(box: Box, shape: Shape, angle: number): [number, number, numbe
   const cx = box.x + box.w / 2,
     cy = box.y + box.h / 2;
   if (shape === 'circle') return [cx + radius * dx, cy + radius * dy, dx, dy];
-  // A capsule is the union of a rectangle and two semicircles.
+  // Intersect a ray from the centre with the straight edge or rounded cap.
   const horizontal = box.w >= box.h;
   const halfStraight = Math.abs(box.w - box.h) / 2;
-  return [
-    cx + (horizontal ? Math.sign(dx) * halfStraight : 0) + radius * dx,
-    cy + (horizontal ? 0 : Math.sign(dy) * halfStraight) + radius * dy,
-    dx,
-    dy,
-  ];
+  const across = horizontal ? dx : dy;
+  const perpendicular = horizontal ? dy : dx;
+  const straightDistance = perpendicular === 0 ? Infinity : radius / Math.abs(perpendicular);
+  if (Math.abs(straightDistance * across) <= halfStraight)
+    return [
+      cx + straightDistance * dx,
+      cy + straightDistance * dy,
+      horizontal ? 0 : Math.sign(dx),
+      horizontal ? Math.sign(dy) : 0,
+    ];
+  const cap = Math.sign(across) * halfStraight;
+  const projection = across * cap;
+  const distance = projection + Math.sqrt(projection * projection - cap * cap + radius * radius);
+  const x = distance * dx,
+    y = distance * dy;
+  return [cx + x, cy + y, (x - (horizontal ? cap : 0)) / radius, (y - (horizontal ? 0 : cap)) / radius];
 }
 
 function rim(im: Pixels, box: Box, shape: Shape) {
@@ -69,7 +79,13 @@ export function compareRims(
 ) {
   const rimCorrelation = correlation(reference.values, render.values);
   const modulationGap = Math.abs(reference.modulation - render.modulation);
-  return { rimCorrelation, modulationGap, ok: rimCorrelation >= 0.8 && modulationGap <= 0.25 };
+  const measurable = Math.max(...reference.values) > 0 && Math.max(...reference.values) > Math.min(...reference.values);
+  return {
+    rimCorrelation,
+    modulationGap,
+    measurable,
+    ok: measurable && rimCorrelation >= 0.8 && modulationGap <= 0.25,
+  };
 }
 
 export async function profile(

@@ -336,7 +336,10 @@ export const command: GmCommand = {
         const report = lookReport as {
           stills: { status: string; path: string; detail: string }[];
           inherited: { status: string; path: string; detail: string }[];
+          profile?: string;
         };
+        if (report.profile === 'unchecked')
+          ctx.err('unchecked: no control profiles declared in design/look-profiles.json');
         for (const item of report.stills.filter((item) => item.status === 'warning'))
           ctx.err(`warning ${item.path}: ${item.detail}`);
         for (const item of report.stills.filter((item) => item.status !== 'pass'))

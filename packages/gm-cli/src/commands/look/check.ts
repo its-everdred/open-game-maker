@@ -7,6 +7,7 @@ import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
 import { reviewScreens, SCREEN, sheetPath } from '../../look/screens.js';
 import { profileChecks } from '../../look/profile-check.js';
+import { removedProfileKeys } from '../../look/profile-history.js';
 import { SCOPE, sha256, trackedTargetMatches, visualInputs, type Scope } from '../../look/scope.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { STILL } from '../shot/index.js';
@@ -248,7 +249,11 @@ export const command: GmCommand = {
     let selected = results;
     let inherited: StillResult[] = [];
     let scope: Scope | undefined;
+    const replayedScreens = new Set<string>();
     let selectAllProfiles = !flags.changed;
+    let removedProfileManifest = false;
+    let removedProfiles: string[] = [];
+    let profileHistoryError = '';
     if (flags.changed) {
       const base = args[0] ?? 'origin/main';
       let changed: string[];
@@ -275,6 +280,45 @@ export const command: GmCommand = {
       selectAllProfiles = changed.includes(
         relative(root, join(game, 'design/look-profiles.json')).split(sep).join('/'),
       );
+      const profilePath = relative(root, join(game, 'design/look-profiles.json')).split(sep).join('/');
+      if (selectAllProfiles && existsSync(join(game, 'design/look-profiles.json'))) {
+        try {
+          const entries: unknown = JSON.parse(readFileSync(join(game, 'design/look-profiles.json'), 'utf8'));
+          if (Array.isArray(entries))
+            for (const entry of entries) {
+              if (
+                entry &&
+                typeof entry === 'object' &&
+                typeof entry.screen === 'string' &&
+                SCREEN.test(entry.screen) &&
+                entry.retired !== true
+              )
+                screenNames.add(entry.screen);
+            }
+        } catch {
+          // profileChecks reports malformed declarations.
+        }
+      }
+      const trackedAt = (ref: string) =>
+        execFileSync('git', ['ls-tree', '-z', '--name-only', ref, '--', profilePath], {
+          cwd: root,
+          encoding: 'utf8',
+        }) !== '';
+      removedProfileManifest = trackedAt(ancestor) && !trackedAt('HEAD');
+      if (selectAllProfiles && !changed.includes(scopePath) && existsSync(join(game, SCOPE)))
+        results.push({
+          path: scopePath,
+          status: 'fail',
+          detail:
+            'profile changes need refreshed evidence: run gm look scope add for each affected screen, then commit design/look-scope.json',
+        });
+      if (selectAllProfiles && trackedAt(ancestor) && trackedAt('HEAD')) {
+        try {
+          removedProfiles = removedProfileKeys(root, profilePath, ancestor);
+        } catch (error) {
+          profileHistoryError = error instanceof Error ? error.message : String(error);
+        }
+      }
       if (changed.includes(scopePath)) {
         try {
           scope = JSON.parse(
@@ -467,9 +511,10 @@ export const command: GmCommand = {
                 newestLook({ path: sheet, blob: entry.sheetBlob }, looks)!.time < entry.proof.time) &&
               (!existsSync(join(game, sheetPath(name))) ||
                 blobId(readFileSync(join(game, sheetPath(name)))) === entry.sheetBlob)
-            )
+            ) {
               Object.assign(result, { status: 'pass', detail: 'recorded scope evidence' });
-            else if (!valid && result)
+              replayedScreens.add(name);
+            } else if (!valid && result)
               Object.assign(result, { status: 'fail', detail: `invalid scope evidence for "${name}"` });
             else if (!valid)
               results.push({ path: sheet, status: 'fail', detail: `invalid scope evidence for "${name}"` });
@@ -537,8 +582,25 @@ export const command: GmCommand = {
       inherited = results.filter((result) => !selected.includes(result) && result.status !== 'pass');
     }
     const hasLookEvidence = selected.length > 0;
-    const profiles = await profileChecks(game, root, scope, selected);
-    const profileUnchecked = !existsSync(join(game, 'design/look-profiles.json'));
+    const profiles = await profileChecks(game, root, scope, replayedScreens);
+    if (removedProfileManifest)
+      profiles.push({
+        screen: '',
+        path: relative(root, join(game, 'design/look-profiles.json')).split(sep).join('/'),
+        status: 'fail',
+        detail: 'control profile manifest was removed; retain the declared checks',
+      });
+    if (removedProfiles.length || profileHistoryError)
+      profiles.push({
+        screen: '',
+        path: relative(root, join(game, 'design/look-profiles.json')).split(sep).join('/'),
+        status: 'fail',
+        detail: profileHistoryError
+          ? `invalid profile history: ${profileHistoryError}`
+          : `removed control profiles: ${removedProfiles.join(', ')}; retain or retire each declaration with a reason`,
+      });
+    const profileUnchecked =
+      decisions.some((screen) => screen.target) && !existsSync(join(game, 'design/look-profiles.json'));
     for (const item of profiles) {
       const sheet = relative(root, join(game, sheetPath(item.screen)))
         .split(sep)
@@ -560,7 +622,6 @@ export const command: GmCommand = {
         ...(flags.changed ? { inherited } : {}),
       });
     else {
-      if (profileUnchecked) ctx.err('unchecked: no control profiles declared in design/look-profiles.json');
       for (const result of selected.filter((r) => r.status !== 'pass'))
         ctx.err(`${result.status} ${result.path}: ${result.detail}`);
       if (inherited.length > 0) {
@@ -570,6 +631,7 @@ export const command: GmCommand = {
       if (!flags.changed && !hasLookEvidence) ctx.err('no tN.png stills to judge: run gm run, then look at its stills');
       if (blocked) ctx.err('look gate blocked: the look broker failed; report the PR as blocked, never as a pass');
       else if (ok) {
+        if (profileUnchecked) ctx.err('unchecked: no control profiles declared in design/look-profiles.json');
         const warnings = selected.filter((result) => result.status === 'warning').length;
         ctx.out(
           `look ok: ${selected.length} ${committed.length > 0 ? 'committed' : 'rendered'} stills pass${warnings ? ` (${warnings} provisional warning${warnings === 1 ? '' : 's'})` : ''}`,

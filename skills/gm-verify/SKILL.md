@@ -19,8 +19,9 @@ values alongside the observations. The image wins over the ticket text; record a
 
 Build and render at the reference scale, then inspect the same crops and mark every inventory item pass or fail.
 Fix each failure and repeat. Post the measured inventory and item-by-item results with the review round. Never ship a
-noticed gap as a limitation without a card asking Kevin. Run `gm look profile` on measured control boxes as well as the
-score and judge steps in `verification-gates.md`; numeric checks supplement looking, not replace it.
+noticed gap as a limitation without a card asking Kevin. Run `gm look profile` on measured circle and capsule control
+boxes as well as the score and judge steps in `verification-gates.md`; report other shapes unchecked by the profile.
+Numeric checks supplement looking, not replace it.
 For circle or capsule controls being matched, declare each control in `design/look-profiles.json` so `gm look check`
 gates the current sheet. A missing declaration is unchecked, never a profile pass.
 
