@@ -429,6 +429,7 @@ describe('GamesScreen', () => {
   }, 10_000);
 
   it('opens the URL-selected spotlight and falls back to main when branches are unavailable', async () => {
+    gamesResponse = games.map((game) => ({ ...game, canEdit: true }));
     const { container } = renderGames('/all?spotlight=g_1');
 
     expect(await screen.findByRole('heading', { name: 'Midnight Crumbs' }, AUTO_SELECT)).toBeVisible();
