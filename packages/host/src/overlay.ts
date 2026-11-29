@@ -91,8 +91,11 @@ export class TouchOverlay {
     if (layout === this.layout) return;
     this.deactivate(true);
     this.layout = layout;
-    this.applyLayout();
-    this.refreshVisibility();
+    if (this.inputs.touchGroups) this.render();
+    else {
+      this.applyLayout();
+      this.refreshVisibility();
+    }
   }
 
   /** Hidden while the game has not drawn its first frame. */
@@ -125,6 +128,19 @@ export class TouchOverlay {
     this.outsideMenu = [];
     const entries = Object.entries(this.inputs.actions);
     if (this.touch === 'tap') return this.refreshVisibility();
+    const groups = this.inputs.touchGroups;
+    if (groups && this.layout === 'gameplay') {
+      for (const side of ['left', 'right'] as const) {
+        groups[side].forEach((action, index) => {
+          if (this.inputs.actions[action] !== 'button') return;
+          const button = this.createButton(action, 0, EDGE, 2);
+          button.style.right = side === 'right' ? `${EDGE + (1 - index) * BUTTON_PITCH}px` : 'auto';
+          button.style.left = side === 'left' ? `${EDGE + index * BUTTON_PITCH}px` : 'auto';
+          layer.append(button);
+        });
+      }
+      return this.refreshVisibility();
+    }
     const sticks = entries.filter(([, kind]) => kind === 'stick').slice(0, this.touch === 'two-stick' ? 2 : 1);
     sticks.forEach(([action], index) => {
       const stick = this.createStick(action, index);
@@ -295,7 +311,7 @@ export class TouchOverlay {
   }
 
   private shown(control: HTMLElement): boolean {
-    return !this.options.layer.hidden && control.style.visibility !== 'hidden';
+    return this.options.layer.contains(control) && !this.options.layer.hidden && control.style.visibility !== 'hidden';
   }
 
   private applyLayout(): void {
