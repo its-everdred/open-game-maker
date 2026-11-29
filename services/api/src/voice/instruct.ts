@@ -141,6 +141,7 @@ async function deliverScope(
         events: deps.events,
         defaults: {
           dailyAllowanceMicroUsd: deps.config.defaultDailyAllowanceMicroUsd,
+          creatorJobLimit: deps.config.creatorJobLimit,
           defaultAllowanceConfigured: deps.config.defaultDailyAllowanceConfigured,
           resetZone: deps.config.resetZoneDefault,
         },

@@ -57,7 +57,8 @@ describe('AI-generated asset game setting migration', () => {
       '20261127152311_coming_soon.sql',
       '20261128050146_publish_checks.sql',
       '20261128094519_game_access.sql',
-      '20261129085001_review_rereview.sql',
+      '20261129083105_ticket_lifecycle.sql',
+      '20261129092020_review_rereview.sql',
     ]);
     expect(sqlite.prepare('SELECT id, allow_ai_generated_assets FROM games').get()).toEqual({
       id: 'g_1',
