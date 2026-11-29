@@ -111,7 +111,7 @@ export function GameDetail({
   job?: JobView;
   sharedCover?: boolean;
   onPlay(): void;
-  onEdit(): void;
+  onEdit?(): void;
   onAccess?(): void;
   onPublish?(): void;
   onVersions?(): void;

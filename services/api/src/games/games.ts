@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 import type { Db } from '@ogm/db';
 import { schema } from '@ogm/db';
@@ -10,6 +11,7 @@ import { gameFolder } from '@ogm/contracts';
 import { assignSlug } from './slug.js';
 import { GitHubRateLimitError, ProvisioningOutcomeUnknownError } from './repo-provisioner.js';
 import { readQaState } from '../qa/state.js';
+import { installStarterBuild } from './starter-build.js';
 import type { Actor } from '@ogm/policy';
 
 export type GameRow = typeof schema.games.$inferSelect;
@@ -243,11 +245,20 @@ export async function provisionGame(deps: AppDeps, game: GameRow): Promise<GameR
         .set({ githubOwner: repo.owner, githubRepo: repo.repo, githubPath: repo.path, repoUrl: repo.url })
         .where(eq(schema.games.id, game.id))
         .run();
-      return findGame(deps.db, game.id);
     } catch (error) {
       deps.log({ event: 'repo-provision-record-failed', gameId: game.id, error: (error as Error).name });
       throw new GameProvisioningOutcomeUnknown(game.id);
     }
+    // The starter only makes the game playable sooner; the first agent build replaces it, so a failure never fails create.
+    try {
+      const template = /^game-(2d|3d|multiplayer)@1$/.exec(deps.config.gameTemplateRef);
+      if (!template) throw new Error('starter_template_unknown');
+      const source = fileURLToPath(new URL(`../../../../templates/game-${template[1]}/starter/dist/`, import.meta.url));
+      await installStarterBuild(deps, game.id, repo.sha, source);
+    } catch (error) {
+      deps.log({ event: 'starter-build-failed', gameId: game.id, error: (error as Error).message });
+    }
+    return findGame(deps.db, game.id);
   } catch (error) {
     if (error instanceof HttpError) throw error;
     if (error instanceof GitHubRateLimitError) {

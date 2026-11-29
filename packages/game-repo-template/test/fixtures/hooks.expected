@@ -447,7 +447,7 @@ before_remove: |
         stage="$(mktemp -d)"
         if cp -PR dist/. "$stage/"; then
           snapshot_result=passed
-          for file in manifest.json design/design.json achievements.json; do
+          for file in manifest.json design/design.json achievements.json assets.lock.json; do
             if [ -f "$file" ] && [ "$(realpath "$file")" = "$root/$file" ]; then
               mkdir -p "$stage/$(dirname "$file")" && cp -P "$file" "$stage/$file" || snapshot_result=failed
             fi

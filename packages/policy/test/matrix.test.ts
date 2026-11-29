@@ -67,7 +67,7 @@ const ownAllowed = {
   maintainer: ACTIONS,
   admin,
   creator: own,
-  player: ['game.play', 'game.fork', 'game.delist', 'report.file'],
+  player: ['game.play', 'report.file'],
 } as const satisfies Record<ActorName, readonly Action[]>;
 
 function resource(actor: Actor, action: Action, scope: Scope): Resource {

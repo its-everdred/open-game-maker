@@ -68,6 +68,7 @@ export function authorize(actor: Actor, action: Action, resource: Resource = {})
   }
 
   if (ownerActions.has(action)) {
+    if (actor.capability !== 'creator') return denied('creator_required');
     return resource.ownerId === actor.userId ? allowed() : denied('not_owner');
   }
 
@@ -76,11 +77,15 @@ export function authorize(actor: Actor, action: Action, resource: Resource = {})
     return resource.ownerId === actor.userId ? allowed() : denied('not_owner');
   }
 
-  if (action === 'job.cancel') return resource.ownerId === actor.userId ? allowed() : denied('not_owner');
+  if (action === 'job.cancel') {
+    if (actor.capability !== 'creator') return denied('creator_required');
+    return resource.ownerId === actor.userId ? allowed() : denied('not_owner');
+  }
 
   if (adminActions.has(action)) return actor.platformRole === 'admin' ? allowed() : denied('admin_required');
 
   if (action === 'game.delist') {
+    if (actor.platformRole !== 'admin' && actor.capability !== 'creator') return denied('creator_required');
     return actor.platformRole === 'admin' || resource.ownerId === actor.userId ? allowed() : denied('not_owner');
   }
 
@@ -106,6 +111,7 @@ export function authorize(actor: Actor, action: Action, resource: Resource = {})
   }
 
   if (action === 'game.fork') {
+    if (actor.capability !== 'creator') return denied('creator_required');
     if (resource.ownerId === actor.userId) return allowed();
     if (resource.releaseState === 'coming_soon') return denied('coming_soon');
     return actor.capability === 'creator' && resource.visibility === 'listed' ? allowed() : denied('not_allowed');

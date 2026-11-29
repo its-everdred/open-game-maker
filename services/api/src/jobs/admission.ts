@@ -174,12 +174,17 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
           )
           .all();
         if (existing.length >= child.limit) throw new HttpError(409, 'planner_ticket_limit');
+        // The creator's playable notification waits on this child, so it must take a slot before any other.
+        if (existing.length === 0 && !(request.plan as { _firstPlayable?: boolean })._firstPlayable)
+          throw new HttpError(409, 'planner_first_playable_required');
         const requested = request.plan.tickets.flatMap((ticket) =>
           ticket.skills.filter((skill) => skill.startsWith('decision:')),
         );
         if (new Set(requested).size !== requested.length) throw new HttpError(409, 'planner_decision_conflict');
         for (const previous of existing) {
-          const plan = JSON.parse(previous.plan) as { tickets?: { skills?: string[] }[] };
+          const plan = JSON.parse(previous.plan) as { _firstPlayable?: boolean; tickets?: { skills?: string[] }[] };
+          if (plan._firstPlayable && (request.plan as { _firstPlayable?: boolean })._firstPlayable)
+            throw new HttpError(409, 'planner_first_playable_conflict');
           if (plan.tickets?.some((ticket) => ticket.skills?.some((skill) => requested.includes(skill))))
             throw new HttpError(409, 'planner_decision_conflict');
         }

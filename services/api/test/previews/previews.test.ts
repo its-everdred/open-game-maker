@@ -883,6 +883,7 @@ describe('preview builds', () => {
               role: 'role:gameplay',
               decisions: [],
               complexity: 1,
+              firstPlayable: true,
               plan: {
                 title: 'Starter',
                 summary: 'Build the starter',

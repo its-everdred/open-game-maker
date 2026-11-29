@@ -3,6 +3,8 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useMutation } from '@tanstack/react-query';
 
 import { registerTestApi } from '../../app/testHook';
+import { useAdminMe } from '../admin/api';
+import { useSession } from '../../lib/api/session';
 import { set as setMusic } from '../../lib/sound';
 import { api } from '../../lib/api/client';
 import { GameCell } from './GameCell';
@@ -44,6 +46,10 @@ export function GamesScreen() {
   const spotlightDismissed = isSpotlightDismissed(location.state);
 
   const gamesQuery = useGames();
+  const { data: session } = useSession();
+  const me = useAdminMe(Boolean(session));
+  const canCreate =
+    Boolean(session?.user?.id) && me.data?.user?.id === session?.user?.id && me.data?.capability === 'creator';
   const release = useMutation({
     mutationFn: ({ gameId, releaseState }: { gameId: string; releaseState: 'released' | 'coming_soon' }) =>
       api(`/games/${encodeURIComponent(gameId)}`, { method: 'PATCH', json: { releaseState } }),
@@ -279,7 +285,7 @@ export function GamesScreen() {
                           sharedCover
                           job={activeJobs.get(selected.id)}
                           onPlay={() => open(selectedIndex ?? -1, 'play')}
-                          onEdit={() => open(selectedIndex ?? -1, 'edit')}
+                          onEdit={selected.canEdit ? () => open(selectedIndex ?? -1, 'edit') : undefined}
                           onAccess={() => setAccessGame(selected)}
                           onPublish={() => navigate(`/g/${encodeURIComponent(selected.id)}/releases`)}
                           onVersions={() => navigate(`/g/${encodeURIComponent(selected.id)}/versions`)}
@@ -305,7 +311,7 @@ export function GamesScreen() {
       {accessGame && (
         <GameAccess gameId={accessGame.id} ownerId={accessGame.ownerId} onClose={() => setAccessGame(null)} />
       )}
-      {!selected && (
+      {!selected && canCreate && (
         <button type="button" className="tap-primary games-new" aria-label="New game" onClick={() => navigate('/new')}>
           <span className="plus" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="14" height="14">
