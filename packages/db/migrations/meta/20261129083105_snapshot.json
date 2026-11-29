@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f97c43b0-ed07-4489-be2e-e19896d14c8b",
+  "id": "63a98f0a-7db1-43a4-9917-18bc8a8f8f65",
   "prevId": "fe8e3616-c995-4432-8512-2b99df58d576",
   "tables": {
     "app_meta": {
@@ -572,14 +572,6 @@
           "autoincrement": false,
           "default": true
         },
-        "demo": {
-          "name": "demo",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "text",
@@ -1007,6 +999,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "epoch": {
+          "name": "epoch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
         "seq": {
           "name": "seq",
           "type": "integer",
@@ -1059,9 +1059,9 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
-        "aiur_events_daemon_slug_seq_pk": {
-          "columns": ["daemon_slug", "seq"],
-          "name": "aiur_events_daemon_slug_seq_pk"
+        "aiur_events_daemon_slug_epoch_seq_pk": {
+          "columns": ["daemon_slug", "epoch", "seq"],
+          "name": "aiur_events_daemon_slug_epoch_seq_pk"
         }
       },
       "uniqueConstraints": {},
@@ -3486,6 +3486,27 @@
         "filed_at": {
           "name": "filed_at",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cancel_requested_at": {
+          "name": "cancel_requested_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "terminal_state": {
+          "name": "terminal_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "lifecycle_seq": {
+          "name": "lifecycle_seq",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
