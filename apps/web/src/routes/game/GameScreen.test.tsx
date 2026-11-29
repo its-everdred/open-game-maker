@@ -86,6 +86,13 @@ const host = vi.hoisted(() => {
 });
 
 vi.mock('../../features/editor/api', () => editorApi);
+/* The signed-in game maker who owns the default game; tests switch it to a player or another user. */
+const session = vi.hoisted(() => ({ userId: 'owner', capability: 'creator' as 'creator' | 'player' }));
+vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: session.userId } } }) }));
+vi.mock('../admin/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../admin/api')>()),
+  useAdminMe: () => ({ data: { user: { id: session.userId }, capability: session.capability, platformRole: 'none' } }),
+}));
 const branchList = vi.hoisted(() => ({ value: undefined as Array<{ id: string; name: string }> | undefined }));
 vi.mock('../games/useBranches', () => ({ useBranches: () => ({ data: branchList.value }) }));
 vi.mock('../../features/editor/frame', async (importOriginal) => ({
@@ -173,7 +180,9 @@ beforeEach(() => {
   branchList.value = undefined;
   preview.mountSceneryPreview.mockReturnValue(host.controller);
   useDock.getState().reset();
-  editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar' });
+  session.userId = 'owner';
+  session.capability = 'creator';
+  editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner' });
   editorApi.requestDraftGrant.mockResolvedValue({ grant: 'test-grant' });
   editorApi.getFallbackPalette.mockResolvedValue({ mode: 'request', palette: { categories: [], items: [] } });
   editorApi.getEditorPreviews.mockResolvedValue({ previews: [] });
@@ -278,6 +287,22 @@ describe('GameScreen', () => {
     expect(container.querySelector('.game-stage .game-frame')).not.toBeNull();
   });
 
+  it.each([
+    ['a player-only owner', 'player', 'owner'],
+    ["a game maker on another maker's game", 'creator', 'another-maker'],
+  ] as const)('keeps %s out of the editor, even from an edit link', async (_who, capability, ownerId) => {
+    session.capability = capability;
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId });
+    const { container } = renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(container.querySelector('.game-screen.is-playing')).toBeInTheDocument());
+    await readyPlayFrame();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.getByRole('button', { name: 'Games' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ask for a change' })).toBeNull();
+    expect(container.querySelector('.edit-workspace-chat')).toBeNull();
+  });
+
   it('leaves the play view unshaped by the edit preview', () => {
     const { container } = renderGame('/g/game');
     expect(container.querySelector('.game-stage-area')?.hasAttribute('data-edit-frame')).toBe(false);
@@ -288,6 +313,7 @@ describe('GameScreen', () => {
     editorApi.getGame.mockImplementation(async () => ({
       id: 'game',
       title: 'Goblin Cellar',
+      ownerId: 'owner',
       allowAiGeneratedAssets: allowed,
     }));
     const fetchSpy = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
@@ -314,8 +340,13 @@ describe('GameScreen', () => {
   });
 
   it('keeps the preference action disabled while its updated value reloads', async () => {
-    let finishReload!: (value: { id: string; title: string; allowAiGeneratedAssets: boolean }) => void;
-    editorApi.getGame.mockResolvedValueOnce({ id: 'game', title: 'Goblin Cellar', allowAiGeneratedAssets: true });
+    let finishReload!: (value: { id: string; title: string; ownerId: string; allowAiGeneratedAssets: boolean }) => void;
+    editorApi.getGame.mockResolvedValueOnce({
+      id: 'game',
+      title: 'Goblin Cellar',
+      ownerId: 'owner',
+      allowAiGeneratedAssets: true,
+    });
     editorApi.getGame.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -333,7 +364,9 @@ describe('GameScreen', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Disable AI-generated assets' }));
       await waitFor(() => expect(editorApi.getGame).toHaveBeenCalledTimes(2));
       expect(screen.getByRole('button', { name: 'Disable AI-generated assets' })).toBeDisabled();
-      await act(async () => finishReload({ id: 'game', title: 'Goblin Cellar', allowAiGeneratedAssets: false }));
+      await act(async () =>
+        finishReload({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', allowAiGeneratedAssets: false }),
+      );
       await waitFor(() => expect(screen.getByRole('button', { name: 'Enable AI-generated assets' })).toBeEnabled());
     } finally {
       vi.unstubAllGlobals();

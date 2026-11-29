@@ -593,7 +593,7 @@ describe('GamesScreen', () => {
       return json({ error: 'not_found' }, 404);
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(['games', undefined], games);
+    client.setQueryData(['games', session.userId], games);
 
     const { container } = renderGames('/all', client);
 

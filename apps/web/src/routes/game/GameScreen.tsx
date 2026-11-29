@@ -121,7 +121,7 @@ export function GameScreen() {
   const isGameRoute = useMatch('/g/:gameId') !== null;
   const gamesOrigin = import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000';
   const game = useQuery({ queryKey: ['game', gameId], queryFn: () => getGame(gameId), enabled: gameId !== '' });
-  const { data: session } = useSession();
+  const { data: session, isPending: sessionPending } = useSession();
   const me = useAdminMe(Boolean(session));
   /* Only a game maker edits, and only their own game; a player-only account or another user just plays it. */
   const canEdit =
@@ -129,7 +129,9 @@ export function GameScreen() {
     me.data?.user?.id === session?.user?.id &&
     me.data?.capability === 'creator' &&
     game.data?.ownerId === session?.user?.id;
-  const mode: 'play' | 'edit' = searchParams.get('mode') === 'edit' && canEdit ? 'edit' : 'play';
+  /* An edit link keeps its mode while access loads, so a maker's reload never drops to play and back. */
+  const accessPending = Boolean(sessionPending) || (Boolean(session?.user?.id) && (me.isPending || game.isPending));
+  const mode: 'play' | 'edit' = searchParams.get('mode') === 'edit' && (canEdit || accessPending) ? 'edit' : 'play';
   const loadedGameId = game.data?.id;
   /* The games list already holds this game's art, so the loading screen never waits on the game request. */
   const listedGame = useMemo(
