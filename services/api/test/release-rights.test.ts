@@ -35,7 +35,7 @@ describe('publish rights check', () => {
     await expect(checkPublishRights('/artifacts/build', 'public', run)).resolves.toEqual([]);
     expect(run).toHaveBeenCalledWith({
       cwd: '/artifacts/build',
-      args: ['check', 'assets', '--publish', '--repo-visibility', 'public', '--json'],
+      args: ['check', 'assets', '--publish', '--artifact', '--repo-visibility', 'public', '--json'],
     });
   });
 

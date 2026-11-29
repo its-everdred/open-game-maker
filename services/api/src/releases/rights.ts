@@ -21,6 +21,9 @@ export type RightsRunner = (input: {
   args: string[];
 }) => Promise<{ code: number; stdout: string; stderr: string }>;
 
+// A large game's check loads the whole asset card index: Blobs took 63 s on the NUC under load (2026-11-29).
+const RIGHTS_TIMEOUT_MS = 300_000;
+
 export const gmBin = fileURLToPath(new URL('../../../../packages/gm-cli/dist/index.js', import.meta.url));
 
 export const createGmRunner =
@@ -35,7 +38,7 @@ export const createGmRunner =
       execFile(
         process.execPath,
         [bin, ...args],
-        { cwd, timeout: 30_000, maxBuffer: 1_048_576 },
+        { cwd, timeout: RIGHTS_TIMEOUT_MS, maxBuffer: 8_388_608 },
         (error, stdout, stderr) => {
           if (!error) resolve({ code: 0, stdout, stderr });
           else if (typeof error.code === 'number') resolve({ code: error.code, stdout, stderr });
@@ -54,7 +57,7 @@ export async function checkPublishRights(
 ): Promise<RightsReason[]> {
   const result = await run({
     cwd: artifactPath,
-    args: ['check', 'assets', '--publish', '--repo-visibility', visibility, '--json'],
+    args: ['check', 'assets', '--publish', '--artifact', '--repo-visibility', visibility, '--json'],
   });
   if (result.code === 0) return [];
   if (result.code === 1) {
