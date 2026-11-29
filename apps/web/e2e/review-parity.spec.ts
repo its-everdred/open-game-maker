@@ -248,6 +248,7 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
       dislikes: [{ option_id: 'serif', reason: 'Serif blurs at 12 px' }],
       liked_notes: [{ option_id: 'mono', reason: 'Mono, one size bigger' }],
       notes: 'Keep the HUD quiet',
+      reReview: false,
     },
   });
 
@@ -260,7 +261,7 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
   expect(api.answers.find(({ path }) => path.endsWith('/commands/d_torch/answer'))!.body).toEqual({
     option_id: 'iron',
     version: 1,
-    review: { likes: [], dislikes: [], notes: 'Neither; try a lantern' },
+    review: { likes: [], dislikes: [], notes: 'Neither; try a lantern', reReview: false },
   });
 
   // Item 9: the PC core daemon's Command answers through the PC daemon, None of these.
@@ -270,7 +271,11 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
   await expect(walk.getByRole('status')).toContainText('Ticket state: in-review');
   const pc = api.answers.find(({ path }) => path.includes('/core/commands/d_walk/answer'))!;
   expect(pc.path).toBe('/api/v1/core/commands/d_walk/answer?daemon=pc');
-  expect(pc.body.review).toEqual({ likes: [], dislikes: [{ option_id: 'walk-a' }, { option_id: 'step' }] });
+  expect(pc.body.review).toEqual({
+    likes: [],
+    dislikes: [{ option_id: 'walk-a' }, { option_id: 'step' }],
+    reReview: false,
+  });
   await capture(page, testInfo, 'parity-sources-answered');
 });
 
@@ -323,6 +328,7 @@ test('matrix cards: original first, pipeline in order, vote and note in place or
   expect(answer.body.review).toEqual({
     likes: ['tower-tall'],
     dislikes: [{ option_id: 'tower-short', reason: 'Too squat for the skyline' }],
+    reReview: false,
   });
 });
 

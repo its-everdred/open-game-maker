@@ -25,12 +25,14 @@ export function ReviewChoice({ gameId, command }: { gameId: string; command: Gam
         await answerCommand(gameId, command, optionId, review);
         return;
       }
-      await answerCommand(gameId, command, optionId, {
-        likes: [optionId],
-        dislikes: [],
-        ...(note.trim() ? { notes: note.trim() } : {}),
-        reReview,
-      });
+      await answerCommand(
+        gameId,
+        command,
+        optionId,
+        note.trim() || reReview
+          ? { likes: [optionId], dislikes: [], ...(note.trim() ? { notes: note.trim() } : {}), reReview }
+          : undefined,
+      );
     },
     onSuccess: () => markSent(command),
   });
