@@ -46,3 +46,9 @@ These are interesting tools only. Nothing here is approved for use, purchase or 
 - **Link:** https://github.com/mxgmn/WaveFunctionCollapse (MIT; C# reference implementation, widely ported)
 - **What it is:** generates bitmaps and tilemaps that are locally similar to an example, from a small sample or a tileset with adjacency rules (the "overlapping" and "simple tiled" models).
 - **For OGM:** Kevin, 2026-11-29: "we'd consider something like this if we wanted procedural generation in a game." The candidate for procedural levels, dungeons or terrain from a pack's own tiles (SmallScaleInt or KayKit tiles plus adjacency rules), alongside the CC3+ map-inspiration search. Not adopted: no game has asked for procedural generation yet.
+
+## glsl-studies (2026-11-29)
+
+- **Link:** https://github.com/gokayfem/glsl-studies (MIT; 307 GLSL ES 3.00 / WebGL2 studies, each with shader source and a rendered preview)
+- **What it is:** procedural graphics recipes: woven cloth, animal fur, glacial terrain, atmospheric optics and more.
+- **For OGM:** a reference library for in-game effects and materials (sky, water, terrain, weather, the HD-2D lighting passes) in our WebGL games, and a source when an agent needs a procedural look instead of a texture. MIT, so shaders can be adapted with attribution. Not adopted: no game has asked for it yet.
