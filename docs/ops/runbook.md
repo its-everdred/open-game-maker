@@ -644,10 +644,14 @@ own the checked games; family must be a different member of the game's family. F
 `ops/bin/ogm-host-setup.sh`. The deploy and game-publish hook also runs the matrix. Failures append P0 lines to the
 configured Executor attention file and retain a still, console and network log in a unique run directory under
 `assets-local/review/app/game-health/`. Missing sessions fail rather than silently reducing coverage.
+Set `OGM_QA_ATTENTION` in `qa-hook.env` to the writable Executor attention file, or configure the remembered
+`attention-path` under the QA state directory. Without a writable destination, requests stay pending and cannot
+alert the Executor.
 `OGM_QA_HEALTH_TIMEOUT_SEC` in `qa-hook.env` limits the deploy hook's matrix in seconds (default 0, no overall limit;
 each individual check remains bounded).
-The release-health timer consumes committed publish, rollback and coming-soon activation events, retaining its cursor when a check cannot start.
-The installer records a boundary before enabling the timer; its first sweep checks all releases after that boundary.
+The release-health timer consumes committed publish, rollback, activation and relisting events, retaining its cursor in
+the database when a check cannot start. A separate retry timer drains retained hourly requests after the worker exits.
+The first sweep checks release events committed since the monitoring migration was applied.
 It skips ineligible rows and reports a P0 if a release was superseded before it could be checked.
 On mobile, the check uses a visible game
 button or a game-owned tap; a game offering only a host stick fails as unsupported because WebKit cannot drive a touch

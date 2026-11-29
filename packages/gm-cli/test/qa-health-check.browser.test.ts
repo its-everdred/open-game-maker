@@ -49,7 +49,6 @@ beforeAll(async () => {
         document.body.insertAdjacentHTML('beforeend', '<div class="games-spotlight"><button class="games-play">Play game</button></div>');
         document.querySelector('.games-play').onclick = () => {
           history.pushState({}, '', '/g/g1');
-          ${triggerSave ? "fetch('/api/v1/games/g1/saves/auto',{method:'PUT'}).catch(()=>{}); fetch('/api/v1/saves/g1/lease',{method:'POST'}).catch(()=>{});" : ''}
           ${
             broken
               ? "document.body.insertAdjacentHTML('beforeend', '<button>Try again</button>');"
@@ -57,7 +56,7 @@ beforeAll(async () => {
           window.__ogmHost = { game: { bridgeState: 'ready' } };
           window.__playTrace.push({ms: 1, dir: 'in', t: 'load.frame', n: 1});
           document.body.insertAdjacentHTML('beforeend', '<div class="game-frame"><iframe sandbox="allow-scripts" src="/g/g1/b1/index.html"></iframe></div><button id="menu" aria-label="Menu">Menu</button>');
-          document.querySelector('#menu').onclick = () => document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-label="Paused">Paused</div>');`
+          document.querySelector('#menu').onclick = () => { ${triggerSave ? "fetch('/api/v1/games/g1/saves/auto',{method:'PUT'}).catch(()=>{}); fetch('/api/v1/saves/g1/lease',{method:'POST'}).catch(()=>{});" : ''} document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-label="Paused">Paused</div>'); };`
           }
         };
       };
@@ -157,7 +156,7 @@ describe('real tile-to-pause check', () => {
     triggerSave = true;
     saveWrites = 0;
     try {
-      await check('android', 'save-safety');
+      expect(await check('android', 'save-safety')).toBe(0);
       const report = JSON.parse(readFileSync(join(root, 'save-safety', 'health-check.json'), 'utf8'));
       expect(report.network.join('\n')).toContain('/api/v1/games/g1/saves/auto');
       expect(report.network.join('\n')).toContain('/api/v1/saves/g1/lease');

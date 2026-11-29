@@ -15,8 +15,7 @@ if ! "${OGM_SYSTEMCTL:-systemctl}" --user start --no-block ogm-qa-game-health.se
   if [[ -n $attention ]]; then
     printf '%s P0 game health worker could not start; request retained\n' "$(date -u +%FT%TZ)" >> "$attention" || exit 1
   else
-    # The worker's configuration-failure path reports through the loopback Executor API.
-    OGM_QA_ATTENTION= OGM_QA_ROOT="$root/nonexistent" "$repo/ops/bin/ogm-qa-game-health" --repo "$repo" || :
+    printf 'P0 game health: Executor attention unavailable; request retained\n' >&2
   fi
   exit 1
 fi

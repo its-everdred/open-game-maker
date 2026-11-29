@@ -14,6 +14,7 @@ c.execute('create table builds (id text, game_id text, status text, created_at t
 c.execute('create table branches (game_id text, name text, latest_build_id text)')
 c.execute("insert into games values ('g1', 'blobs', null, 'released')")
 c.execute("insert into games values ('g2', null, null, 'released')")
+c.execute("insert into games values ('g3', 'soon', null, 'coming_soon')")
 c.execute("insert into builds values ('b1', 'g1', 'tested', '2026-01-01')")
 c.execute("insert into builds values ('b2', 'g2', 'tested', '2026-01-01')")
 c.execute("insert into builds values ('draft', 'g1', 'tested', '2026-02-01')")
@@ -44,6 +45,10 @@ assert_grep 'qa health-check g1 b1' "$scratch/calls"
 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --build b1 --attention "$scratch/attention" > "$scratch/out"
 assert_eq 6 "$(wc -l < "$scratch/calls")" 'a publish checks only the selected game'
 assert_eq 2 "$(grep -c -- '--expect-build' "$scratch/calls")" 'both Player devices must open the published build'
+: > "$scratch/calls"
+"$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game soon --build b1 --attention "$scratch/attention" > "$scratch/out"
+assert_grep 'coming-soon game: health check deferred until activation' "$scratch/out"
+[[ ! -s "$scratch/calls" ]] || fail 'coming-soon publish must not launch a player check'
 set +e
 FAIL=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --attention "$scratch/attention" > "$scratch/out"
 rc=$?
@@ -64,5 +69,4 @@ rc=$?
 set -e
 assert_eq 2 "$rc" 'missing Executor notification configuration fails closed'
 assert_grep 'Executor attention destination is not configured' "$scratch/out"
-assert_grep 'Executor notification unavailable' "$scratch/out"
 printf 'qa-game-health: ok\n'

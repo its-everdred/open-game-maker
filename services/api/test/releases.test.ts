@@ -100,6 +100,7 @@ describe('release routes', () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ error: 'artifact_missing' });
     expect(deps.db.select().from(schema.releases).all()).toEqual([]);
+    expect(deps.db.select().from(schema.gameHealthReleaseEvents).all()).toEqual([]);
     expect(operations).toEqual([]);
   });
   it('registers builds for the builder and advances main when testing completes', async () => {
@@ -163,6 +164,15 @@ describe('release routes', () => {
     expect(unauthenticated.status).toBe(401);
   });
 
+  it('does not enqueue a player health check when a coming-soon game publishes', async () => {
+    const { deps, source } = setup();
+    deps.db.update(schema.games).set({ releaseState: 'coming_soon' }).where(eq(schema.games.id, ids.game)).run();
+    insertBuild(deps, source);
+    const { app } = await makeApp(deps);
+    expect((await publish(app)).status).toBe(201);
+    expect(deps.db.select().from(schema.gameHealthReleaseEvents).all()).toEqual([]);
+  });
+
   it('publishes a tested main build without folding an unchanged design', async () => {
     const { deps, source, operations } = setup();
     insertBuild(deps, source);
@@ -177,6 +187,9 @@ describe('release routes', () => {
     expect(release).toMatchObject({ gitTag: 'castle-game/v1.0.0' });
     expect(deps.db.select().from(schema.games).get()?.publishedReleaseId).toBe((release as { id: string }).id);
     expect(deps.db.select().from(schema.releases).all()).toHaveLength(1);
+    expect(deps.db.select().from(schema.gameHealthReleaseEvents).all()).toMatchObject([
+      { gameId: ids.game, releaseId: (release as { id: string }).id },
+    ]);
     const snapshot = deps.db.select().from(schema.overrideSnapshots).get()!;
     expect(JSON.parse(snapshot.entriesJson)).toEqual([]);
     expect(JSON.parse(snapshot.entityOpsJson)).toEqual([]);

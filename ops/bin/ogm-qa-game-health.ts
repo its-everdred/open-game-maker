@@ -43,37 +43,12 @@ function argsOf(argv: string[]): Record<string, string> {
   return args;
 }
 
-async function notifyConfigurationFailure(message: string): Promise<void> {
-  try {
-    const envDir = process.env.OGM_ENV_DIR || join(homedir(), '.config/ogm/env');
-    const api = envFile(join(envDir, 'api.env'));
-    if (!api.AIUR_API_URL || !api.AIUR_API_TOKEN) throw new Error('notification unavailable');
-    const base = new URL(api.AIUR_API_URL);
-    if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) throw new Error('notification is not local');
-    const response = await fetch(new URL('/api/v1/operator/notify', base), {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(30_000),
-      headers: {
-        authorization: `Bearer ${api.AIUR_API_TOKEN}`,
-        'content-type': 'application/json',
-        origin: base.origin,
-        'x-aiur-request': '1',
-      },
-      body: JSON.stringify({ kind: 'info', text: `P0 game health: ${message}` }),
-    });
-    if (!response.ok) throw new Error('notification rejected');
-  } catch {
-    process.stderr.write('P0 game health: Executor notification unavailable\n');
-  }
-}
 type Row = { id: string; slug: string | null; build: string | null };
 async function main(): Promise<number> {
   const args = argsOf(process.argv.slice(2));
   const attention = args['--attention'] || attentionPath();
   if (!attention) {
     process.stderr.write('P0 game health: Executor attention destination is not configured\n');
-    await notifyConfigurationFailure('Executor attention destination is not configured');
     return 2;
   }
   // Check the destination before running a matrix; a failure cannot be treated as a delivered alert.
@@ -81,7 +56,6 @@ async function main(): Promise<number> {
     appendFileSync(attention, '', { mode: 0o600 });
   } catch {
     process.stderr.write('P0 game health: Executor attention destination is not writable\n');
-    await notifyConfigurationFailure('Executor attention destination is not writable');
     return 2;
   }
   const repo = args['--repo']!;
@@ -108,7 +82,18 @@ async function main(): Promise<number> {
         .all() as Row[];
       if (args['--game']) {
         rows = rows.filter((row) => row.slug === args['--game'] || row.id === args['--game']);
-        if (!rows.length) throw new Error('published game not found');
+        if (!rows.length) {
+          const comingSoon = db
+            .prepare(
+              "select 1 from games where (id = ? or slug = ?) and release_state = 'coming_soon' and delisted_at is null",
+            )
+            .get(args['--game'], args['--game']);
+          if (comingSoon) {
+            process.stdout.write('coming-soon game: health check deferred until activation\n');
+            return 0;
+          }
+          throw new Error('published game not found');
+        }
         if (args['--build']) {
           const exists = db
             .prepare('select 1 from builds where id = ? and game_id = ?')
@@ -175,9 +160,7 @@ async function main(): Promise<number> {
   } catch (error) {
     try {
       alert(attention, `check failed to run: ${error instanceof Error ? error.name : 'Error'}`);
-    } catch {
-      await notifyConfigurationFailure('Executor attention destination became unavailable');
-    }
+    } catch {}
     return 2;
   }
 }
@@ -187,6 +170,5 @@ main()
   })
   .catch(async () => {
     process.stderr.write('P0 game health: invalid arguments or notification failure\n');
-    await notifyConfigurationFailure('the health check could not report its result');
     process.exitCode = 2;
   });

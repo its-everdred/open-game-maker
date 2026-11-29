@@ -179,19 +179,17 @@ export const command: GmCommand = {
         );
         await bounded(context.addInitScript(installPlayTrace, 0), 30_000, 'trace setup');
         // Real reads and launch authorization reach production; never overwrite a person's save or play lease.
-        await context.route(
-          (url) => {
-            if (url.origin !== new URL(app).origin) return false;
-            return [`/api/v1/games/${gameId}/saves`, `/api/v1/saves/${gameId}`].some(
-              (prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`),
-            );
-          },
-          async (route) => {
-            const method = route.request().method();
-            if (method === 'GET' || method === 'HEAD') return route.fallback();
-            return route.abort('blockedbyclient');
-          },
-        );
+        const isSaveUrl = (url: URL) => {
+          if (url.origin !== new URL(app).origin) return false;
+          return [`/api/v1/games/${gameId}/saves`, `/api/v1/saves/${gameId}`].some(
+            (prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`),
+          );
+        };
+        await context.route(isSaveUrl, async (route) => {
+          const method = route.request().method();
+          if (method === 'GET' || method === 'HEAD') return route.fallback();
+          return route.abort('blockedbyclient');
+        });
         const page = await bounded(context.newPage(), 30_000, 'browser page');
         const deadline = setTimeout(
           () => {
@@ -211,6 +209,15 @@ export const command: GmCommand = {
         });
         page.on('console', (message) => {
           if (message.type() === 'error') {
+            try {
+              if (
+                /^Failed to load resource: net::ERR_BLOCKED_BY_CLIENT/u.test(message.text()) &&
+                isSaveUrl(new URL(message.location().url))
+              )
+                return;
+            } catch {
+              // A console message without a valid source URL is still an error.
+            }
             const line = `console error: ${clean(message.text())}`;
             if (consoleLog.length < 100) consoleLog.push(line);
             if (failures.length < 100) failures.push(line);

@@ -24,7 +24,7 @@ systemctl=${OGM_SYSTEMCTL:-systemctl}
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
 unit_dir=$config_home/systemd/user
 ogm_config_dir=$HOME/.config/ogm
-units=(ogm-api ogm-review-watchdog ogm-rooms ogm-games ogm-commit ogm-voice-host ogm-intake ogm-drive-sync ogm-backup.timer ogm-core-bump.timer ogm-qa-new-game.timer ogm-qa-publish-review.timer ogm-qa-game-health.timer ogm-qa-release-health.timer ogm-telemetry-listen)
+units=(ogm-api ogm-review-watchdog ogm-rooms ogm-games ogm-commit ogm-voice-host ogm-intake ogm-drive-sync ogm-backup.timer ogm-core-bump.timer ogm-qa-new-game.timer ogm-qa-publish-review.timer ogm-qa-game-health.timer ogm-qa-game-health-retry.timer ogm-qa-release-health.timer ogm-telemetry-listen)
 
 if [[ $mode == stop ]]; then
   "$systemctl" --user disable --now "${units[@]}"
@@ -47,14 +47,6 @@ install -d -m 0700 \
   "$HOME/.local/share/ogm/repos" \
   "$HOME/.local/state/ogm"
 install -d -m 0755 "$unit_dir"
-
-# Record the monitoring boundary before enabling the timer. Never move it on later installs.
-health_root=${OGM_QA_ROOT:-$HOME/.local/state/ogm/qa}
-install -d -m 0700 "$health_root"
-if [[ ! -e $health_root/game-health-installed-at ]]; then
-  (set -C; date -u +%Y-%m-%dT%H:%M:%S.%3NZ > "$health_root/game-health-installed-at") 2>/dev/null || :
-fi
-[[ -s $health_root/game-health-installed-at ]] || { printf 'cannot record game-health install boundary\n' >&2; exit 1; }
 
 escaped_repo=${repo//\\/\\\\}
 escaped_repo=${escaped_repo//&/\\&}
