@@ -26,6 +26,14 @@ for (const viewport of [
     });
     await installAuthRoutes(page, { signedIn: true });
     await installGameApi(page);
+    let releaseDesign!: () => void;
+    const designHeld = new Promise<void>((resolve) => {
+      releaseDesign = resolve;
+    });
+    await page.route('**/api/v1/games/game/branches/main/design', async (route) => {
+      await designHeld;
+      await route.fallback();
+    });
     await page.route('**/api/v1/games/game', (route) =>
       route.fulfill({
         json: {
@@ -64,5 +72,6 @@ for (const viewport of [
     await expect(layer).not.toHaveClass(/is-neutral/);
     await expect(layer.locator('.game-loading-art img')).toHaveJSProperty('naturalWidth', 100);
     await page.screenshot({ path: testInfo.outputPath('art-loaded.png') });
+    releaseDesign();
   });
 }
