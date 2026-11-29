@@ -60,6 +60,7 @@ describe('saving review drafts', () => {
     expect(pending).toHaveLength(2);
     expect(pending[1]!.body).toEqual({
       deck: {
+        reReview: false,
         cards: [
           { option_id: 'v1', verdict: 'like' },
           { option_id: 'v2', verdict: 'dislike' },

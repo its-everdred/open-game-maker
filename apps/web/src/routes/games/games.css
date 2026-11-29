@@ -853,6 +853,14 @@
     animation: none;
   }
 }
+
+.game-demo-pill {
+  position: absolute;
+  z-index: 4;
+  right: 12px;
+  bottom: 12px;
+}
+
 .games-owner-primary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

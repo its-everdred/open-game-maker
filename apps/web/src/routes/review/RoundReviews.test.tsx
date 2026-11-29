@@ -44,6 +44,22 @@ it('lets the creator play and answer a live gameplay round', async () => {
   );
 });
 
+it('sends a checked re-review with approval even without a note', async () => {
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RoundReviews gameId="game" rounds={[{ id: 'round', ticket: '42', question: null, media: [] }]} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
+  fireEvent.click(screen.getByText('Looks right'));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith(
+      '/games/game/review-rounds/round/answer',
+      expect.objectContaining({ json: { verdict: 'approved', reReview: true } }),
+    ),
+  );
+});
+
 it('offers playback for an audio mock', () => {
   render(
     <QueryClientProvider client={queryClient}>
@@ -120,7 +136,7 @@ it('shows the capture and sends the creator notes without trimming', async () =>
   await waitFor(() =>
     expect(send).toHaveBeenCalledWith('/games/game/review-rounds/round/answer', {
       method: 'POST',
-      json: { verdict: 'needs_work', note: '  Keep\nthis.  ' },
+      json: { verdict: 'needs_work', note: '  Keep\nthis.  ', reReview: false },
     }),
   );
 });

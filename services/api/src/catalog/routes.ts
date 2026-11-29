@@ -10,6 +10,7 @@ import {
   licenseFor,
   packOf,
   packsOfFamily,
+  tagsOfPack,
   type ResolvedCard,
   type StyleFamilyApi,
 } from '@ogm/asset-cards';
@@ -288,6 +289,7 @@ async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStor
       name: card?.title ?? id,
       thumbnailUrl: await thumbnailUrl(blobStore, card),
       aiGenerated: card?.generation?.method === 'ai',
+      tags: tagsOfPack(id),
     };
   };
   return Promise.all(

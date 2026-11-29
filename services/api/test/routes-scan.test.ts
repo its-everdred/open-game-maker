@@ -148,6 +148,7 @@ export default new Hono().get('/seen', (c) => c.text(seen));
       '/api/v1/telemetry',
       '/api/v1/admin/users',
       '/',
+      '/api/v1/web-shell',
       '/api/v1',
     ]);
   });

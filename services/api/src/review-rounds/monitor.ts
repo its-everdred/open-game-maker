@@ -1,8 +1,9 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { AiurClient } from '@ogm/aiur-client';
 import { schema, type Db } from '@ogm/db';
 import { reviewDaemonForGame } from './daemon.js';
 import { phaseOwner } from './owners.js';
+import { missingOpenRounds } from './stalls.js';
 import { listTracks } from './tracks.js';
 
 const keyFor = (gameId: string, track: string, phase: string) => `review:missing:${gameId}:${track}:${phase}`;
@@ -39,8 +40,8 @@ export async function inspectReviewOwners(deps: {
             typeof idle === 'object' &&
             'state' in idle &&
             idle.state === 'human-review';
-          const open = deps.db
-            .select({ id: schema.reviewRounds.id })
+          const rounds = deps.db
+            .select()
             .from(schema.reviewRounds)
             .where(
               and(
@@ -48,12 +49,12 @@ export async function inspectReviewOwners(deps: {
                 eq(schema.reviewRounds.track, owner.track),
                 eq(schema.reviewRounds.phase, owner.phase),
                 eq(schema.reviewRounds.ticket, owner.ticket),
-                isNull(schema.reviewRounds.verdict),
               ),
             )
-            .get();
+            .all();
+          const missing = missingOpenRounds(rounds, [{ ...owner, status: inReview ? 'human-review' : '' }]).length > 0;
           const key = keyFor(game.id, owner.track, owner.phase);
-          if (inReview && !open) {
+          if (missing) {
             const existing = deps.db.select().from(schema.appMeta).where(eq(schema.appMeta.key, key)).get();
             if (!existing) {
               const value = JSON.stringify({

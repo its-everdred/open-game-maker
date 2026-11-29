@@ -6,6 +6,7 @@ import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import { authorizedChatJob } from '../build-chat/authorization.js';
 import { findCommand, parseCommand } from '../build-chat/store.js';
+import { requirePrincipal } from '../app/principal.js';
 import { HttpError } from '../app/errors.js';
 import { answerCommand, type AnswerOutcome } from './answer.js';
 import { commandBudget } from './budget.js';
@@ -72,11 +73,20 @@ export default new Hono<ApiBindings>()
     const deps = c.get('deps');
     if (!allowAnswer(commandRuntime(deps), job.jobId)) throw new HttpError(429, 'rate_limited');
     const { option_id, review } = await parseBody(c, AnswerBody);
+    const creatorId = review ? requirePrincipal(c, ['user']).userId : undefined;
     const row = findCommand(deps.sqlite, job.jobId, c.req.param('commandId'));
     if (!row) throw new HttpError(404, 'command_not_found');
     return answerResponse(
       c,
-      await answerCommand({ deps, job, row, optionId: option_id, source: 'player', ...(review ? { review } : {}) }),
+      await answerCommand({
+        deps,
+        job,
+        row,
+        optionId: option_id,
+        source: 'player',
+        creatorId,
+        ...(review ? { review } : {}),
+      }),
     );
   })
   // Skipping a question takes the recommendation, which is an answer like any other: dependent tickets unblock and the

@@ -78,6 +78,8 @@ describe('migrate', () => {
         '20261128050146_publish_checks.sql',
         '20261128094519_game_access.sql',
         '20261129083105_ticket_lifecycle.sql',
+        '20261129091600_game_demo.sql',
+        '20261129110626_review_rereview.sql',
       ],
     });
     expect(migrate({ sqlite })).toEqual({ applied: [] });
@@ -142,6 +144,8 @@ describe('migrate', () => {
       'migration:20261128050146_publish_checks.sql',
       'migration:20261128094519_game_access.sql',
       'migration:20261129083105_ticket_lifecycle.sql',
+      'migration:20261129091600_game_demo.sql',
+      'migration:20261129110626_review_rereview.sql',
     ]);
     sqlite.close();
   });

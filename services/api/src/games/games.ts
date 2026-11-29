@@ -13,6 +13,7 @@ import { GitHubRateLimitError, ProvisioningOutcomeUnknownError } from './repo-pr
 import { readQaState } from '../qa/state.js';
 import { installStarterBuild } from './starter-build.js';
 import type { Actor } from '@ogm/policy';
+import { playerCatalogue } from './player-catalogue.js';
 
 export type GameRow = typeof schema.games.$inferSelect;
 
@@ -39,6 +40,7 @@ export function gameResponse(game: GameRow) {
     createdAt: game.createdAt,
     delistedAt: game.delistedAt,
     allowAiGeneratedAssets: game.allowAiGeneratedAssets,
+    demo: game.demo,
     creationStatus: isGameProvisioning(game.id) ? 'creating' : game.repoUrl === null ? 'failed' : 'ready',
   };
 }
@@ -86,8 +88,8 @@ export function findGameForPlay(db: Db, id: string, actor: Actor): GameRow {
   if (game.familyId === actor.familyId) return game;
   if (game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
   if (
-    hasGameGrant(db, id, actor.userId) ||
-    ['play', 'edit'].includes(getGameAccess(db, id, actor.userId) ?? '') ||
+    hasGameAccess(db, id, actor.userId, actor.capability) ||
+    (actor.capability === 'creator' && ['play', 'edit'].includes(getGameAccess(db, id, actor.userId) ?? '')) ||
     (game.releaseState === 'coming_soon' && (actor.platformRole === 'admin' || actor.platformRole === 'maintainer'))
   )
     return game;
@@ -157,6 +159,21 @@ export function hasGameGrant(db: Db, gameId: string, userId: string): boolean {
   );
 }
 
+export function hasGameAccess(db: Db, gameId: string, userId: string, capability: Actor['capability']): boolean {
+  return capability === 'player' ? playerCatalogue(db).includes(gameId) : hasGameGrant(db, gameId, userId);
+}
+
+export function listPlayerGames(db: Db, userId: string): GameRow[] {
+  const ids = playerCatalogue(db);
+  if (ids.length === 0) return [];
+  return db
+    .select()
+    .from(schema.games)
+    .where(and(inArray(schema.games.id, ids), isNull(schema.games.delistedAt)))
+    .all()
+    .filter((game) => game.ownerId === userId || getGameAccess(db, game.id, userId) !== 'hide');
+}
+
 export function getGameAccess(db: Db, gameId: string, userId: string): 'hide' | 'play' | 'edit' | undefined {
   return db
     .select({ access: schema.gameAccess.access })
@@ -201,7 +218,7 @@ export function createGameRow(
     // including when this game was created after the invitation.
     tx.run(sql`INSERT OR IGNORE INTO game_access (game_id, email, access, updated_by, updated_at)
       SELECT ${id}, a.email, 'hide', 'system', ${row.createdAt} FROM allowed_users a
-      WHERE NOT EXISTS (SELECT 1 FROM user u WHERE lower(u.email) = a.email)`);
+      WHERE a.role != 'player' AND NOT EXISTS (SELECT 1 FROM user u WHERE lower(u.email) = a.email)`);
   });
   return findGame(db, row.id);
 }

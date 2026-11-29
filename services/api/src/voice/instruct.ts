@@ -252,6 +252,9 @@ async function attempt(deps: AppDeps, request: InstructRequest): Promise<Instruc
 }
 
 export async function deliverInstruction(deps: AppDeps, request: InstructRequest): Promise<InstructResponse> {
+  if (!voiceActor(deps.db, request.target)) {
+    return { delivery_id: receiptFor(request.target, request.idempotency_key), status: 'failed' };
+  }
   let cache = deliveries.get(deps);
   if (!cache) {
     cache = new Map();

@@ -1,3 +1,4 @@
+import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -96,6 +97,7 @@ describe('registering a game whose repository already exists', () => {
     });
     expect(registered.status).toBe(201);
 
+    setPlayerCatalogue(deps.db, [gameRow(deps, 'blobs')!.id]);
     const picker = await app.request('/api/v1/games', { headers: asUser(X.player.userId) });
     expect(picker.status).toBe(200);
     const { games } = (await picker.json()) as { games: { slug: string; title: string }[] };

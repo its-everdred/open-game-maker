@@ -69,3 +69,36 @@ it('identifies a human-review owner who has not posted an open round', () => {
   });
   expect(missingOpenRounds(deps.db.select().from(schema.reviewRounds).all(), [owner])).toEqual([]);
 });
+
+it('does not request a new round for an applied unchecked verdict', () => {
+  const owner = { gameId: GAME, track: 'art', phase: 'concept', ticket: '42', status: 'human-review' };
+  const deps = makeDeps();
+  seedDesignGame(deps);
+  postRound(deps.db, {
+    id: 'round',
+    gameId: GAME,
+    track: 'art',
+    phase: 'concept',
+    category: 'art',
+    round: 1,
+    ticket: '42',
+    sha: 'a'.repeat(40),
+    media: '[]',
+    postedAt: '2026-01-01',
+  });
+  answerRound(deps.db, GAME, 'round', {
+    verdict: 'needs_work',
+    reReview: false,
+    notes: 'blue',
+    source: 'command',
+    at: '2026-01-02',
+  });
+  consumeRound(deps.db, GAME, 'round', 'run', '2026-01-03');
+  deps.db
+    .update(schema.reviewRounds)
+    .set({ changedPerNotesSha: 'b'.repeat(40) })
+    .run();
+  const rounds = deps.db.select().from(schema.reviewRounds).all();
+  expect(missingOpenRounds(rounds, [owner])).toEqual([]);
+  expect(missingOpenRounds([{ ...rounds[0]!, reReview: true }], [owner])).toEqual([owner]);
+});

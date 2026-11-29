@@ -26,6 +26,7 @@ import { CommandError, EXIT, UsageError, type GmCommand, type GmContext } from '
 import { printJson } from '../../context.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { scanReferences, unlisted } from '../../references.js';
+import { saveMain, scanMain } from '../../used-in.js';
 import { mergePrototypeReviews, parsePrototypeReview } from '../../prototype-review.js';
 import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js';
 import { publishBuildHash } from '../../publish-build-hash.js';
@@ -414,6 +415,14 @@ export const command: GmCommand = {
       if (!existsSync(join(game, 'package.json'))) {
         throw new CommandError(`${facts.repoPath} has no package.json in ${checkout} at ${commit}`);
       }
+      // Main's games, scanned before the build runs their code; saved as the catalogue's used-in index once built.
+      // The repository names the games' source in the index; credentials in its URL never do.
+      const repoSource =
+        git(['remote', 'get-url', 'origin'])
+          .out.trim()
+          .replace(/\/\/[^/@]*@/, '//') || realpathSync(checkout);
+      const usedIn =
+        assetsRoot && typeof flags.sha !== 'string' ? await scanMain(work, commit, repoSource, ctx.err) : null;
       if (!existsSync(join(work, 'docs', facts.slug, 'decisions.json')))
         say(`review gate: no docs/${facts.slug}/decisions.json; prototype review is not configured`);
       // The game's own build script is its production build; a script that already names a base or a mode keeps it.
@@ -704,6 +713,8 @@ export const command: GmCommand = {
       }
 
       if (upload.status === 201) {
+        // Main built and the API holds it, released or not: the index follows main's code.
+        if (usedIn && assetsRoot) await saveMain(assetsRoot, usedIn, revParse('refs/remotes/origin/main'), ctx.err);
         const buildId = String(answer.buildId ?? '');
         const play = `${env.OGM_APP_ORIGIN?.replace(/\/+$/, '') ?? ''}/g/${encodeURIComponent(facts.gameId)}?build=${encodeURIComponent(buildId)}`;
         if (answer.publishResult !== 'published') {
@@ -732,6 +743,7 @@ export const command: GmCommand = {
         const missingReviewPrs: string[] = [];
         let sourceTickets: string[] = [];
         let mergedPrCount = 0;
+        let changedPrCount = 0;
         if (base && facts.repo.owner && facts.repo.name) {
           const commits = git(['log', '--first-parent', '--reverse', '--format=%H%x09%s', `${base}..${commit}`]);
           if (commits.ok) {
@@ -743,17 +755,7 @@ export const command: GmCommand = {
               mergedPrCount += 1;
               const pr = exec(
                 'gh',
-                [
-                  'pr',
-                  'view',
-                  number,
-                  '--repo',
-                  `${facts.repo.owner}/${facts.repo.name}`,
-                  '--json',
-                  'body',
-                  '--jq',
-                  '.body',
-                ],
+                ['pr', 'view', number, '--repo', `${facts.repo.owner}/${facts.repo.name}`, '--json', 'body,headRefOid'],
                 checkout,
               );
               if (!pr.ok) {
@@ -761,9 +763,48 @@ export const command: GmCommand = {
                 reviewBodies.push('');
                 continue;
               }
-              reviewBodies.push(pr.out);
-              if (parsePrototypeReview(pr.out).disposition === 'missing') missingReviewPrs.push(`#${number}`);
-              for (const match of pr.out.matchAll(/\b(?:closes?|fixes?|resolves?|refs?)\s+#([1-9]\d*)/giu))
+              let body = '';
+              let head = '';
+              try {
+                const metadata = JSON.parse(pr.out) as { body?: unknown; headRefOid?: unknown };
+                body = typeof metadata.body === 'string' ? metadata.body : '';
+                head = typeof metadata.headRefOid === 'string' ? metadata.headRefOid : '';
+              } catch {
+                missingReviewPrs.push(`#${number} (invalid PR metadata)`);
+                reviewBodies.push('');
+                continue;
+              }
+              if (/^[a-f0-9]{40}$/u.test(head)) {
+                const disposition = await request(
+                  `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/review-change/${number}?sha=${head}`,
+                  { headers: { 'x-ogm-internal': token }, signal: AbortSignal.timeout(20_000) },
+                ).catch(() => ({ status: 0, body: '' }));
+                try {
+                  const record = JSON.parse(disposition.body) as {
+                    changedPerNotes?: unknown;
+                    ticket?: unknown;
+                    roundId?: unknown;
+                  };
+                  const refs = [...body.matchAll(/\b(?:closes?|fixes?|resolves?|refs?)\s+#([1-9]\d*)/giu)].map(
+                    (match) => match[1],
+                  );
+                  const changedOnly =
+                    typeof record.ticket === 'string' &&
+                    typeof record.roundId === 'string' &&
+                    refs.length > 0 &&
+                    refs.every((ref) => ref === record.ticket) &&
+                    body.split(/\r?\n/u).some((line) => line.trim() === `Changed per notes: ${record.roundId}`);
+                  if (disposition.status === 200 && record.changedPerNotes === true && changedOnly) {
+                    changedPrCount += 1;
+                    continue;
+                  }
+                } catch {
+                  /* fall back to a review */
+                }
+              }
+              reviewBodies.push(body);
+              if (parsePrototypeReview(body).disposition === 'missing') missingReviewPrs.push(`#${number}`);
+              for (const match of body.matchAll(/\b(?:closes?|fixes?|resolves?|refs?)\s+#([1-9]\d*)/giu))
                 sourceTickets.push(match[1]!);
               void sha;
             }
@@ -780,7 +821,7 @@ export const command: GmCommand = {
             'The publish review references more than 20 source tickets; only the first 20 are attached.';
         }
         const review = mergePrototypeReviews(reviewBodies);
-        if (review.disposition === 'none' || (mergedPrCount === 0 && !publishAttention)) {
+        if (review.disposition === 'none' || (mergedPrCount === changedPrCount && !publishAttention)) {
           const checked = await request(
             `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/builds/${encodeURIComponent(buildId)}/prototype-review-check`,
             { method: 'POST', headers: { 'x-ogm-internal': token }, signal: AbortSignal.timeout(20_000) },

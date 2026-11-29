@@ -6,11 +6,14 @@ import { eq } from 'drizzle-orm';
 import { ALLOW_LIST_SEEDED_KEY, listAllowedUsers, seedAllowList, setAllowedRole } from '../src/auth/allow-list.js';
 import { authContextFor } from '../src/auth/routes.js';
 import { NullRepoProvisioner } from '../src/games/repo-provisioner.js';
+import { createGameRow } from '../src/games/games.js';
+import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { signIn } from './auth-helpers.js';
 import { INTERNAL_TOKEN, makeApp } from './helpers.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 type Made = Awaited<ReturnType<typeof makeApp>>;
@@ -88,6 +91,54 @@ describe('the seed of the allow list', () => {
 });
 
 describe('/api/v1/admin/users', () => {
+  it('gives a newly invited player the catalogue without granting other games', async () => {
+    const made = await makeApp();
+    const admin = await adminSession(made);
+    const owner = made.deps.db.select().from(schema.user).where(eq(schema.user.email, 'kevin@example.com')).get()!;
+    const create = (title: string) =>
+      createGameRow(made.deps.db, {
+        familyId: 'family-admin',
+        ownerId: owner.id,
+        title,
+        repoVisibility: 'private',
+      });
+    const first = create('First');
+    const other = create('Other');
+    const added = await made.app.request('/api/v1/admin/users', {
+      ...body({ email: 'player@example.com', role: 'player' }),
+      headers: { cookie: admin },
+    });
+    expect(added.status).toBe(201);
+    const second = create('Second');
+    setPlayerCatalogue(made.deps.db, [first.id, second.id]);
+    const access = await made.app.request(`/api/v1/games/${first.id}/access`, { headers: { cookie: admin } });
+    expect(((await access.json()) as { users: { email: string; access: string }[] }).users).toContainEqual(
+      expect.objectContaining({ email: 'player@example.com', access: 'play' }),
+    );
+    const setAccess = (gameId: string, access: 'hide' | 'play') =>
+      made.app.request(`/api/v1/games/${gameId}/access/player%40example.com`, {
+        ...body({ access }, { method: 'PUT' }),
+        headers: { cookie: admin },
+      });
+    expect((await setAccess(second.id, 'hide')).status).toBe(200);
+    const player = await signIn(made.app, outbox(made.deps), 'player@example.com');
+    const headers = { cookie: player.session };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>app</html>')));
+    expect((await made.app.request(`/api/v1/games/${second.id}`, { headers })).status).toBe(403);
+    expect((await setAccess(second.id, 'play')).status).toBe(200);
+    const list = await made.app.request('/api/v1/games', { headers });
+    expect(((await list.json()) as { games: { id: string }[] }).games.map((game) => game.id).sort()).toEqual(
+      [first.id, second.id].sort(),
+    );
+    for (const game of [first, second])
+      expect((await made.app.request(`/api/v1/games/${game.id}`, { headers })).status).toBe(200);
+    for (const game of [first, second])
+      expect((await made.app.request(`/api/v1/web-shell/g/${game.id}`, { headers })).status).toBe(200);
+    expect((await made.app.request(`/api/v1/games/${other.id}`, { headers })).status).toBe(404);
+    expect((await setAccess(first.id, 'hide')).status).toBe(200);
+    expect((await made.app.request(`/api/v1/games/${first.id}`, { headers })).status).toBe(403);
+    expect((await made.app.request(`/api/v1/web-shell/g/${first.id}`, { headers })).status).toBe(403);
+  });
   it('keeps a player out of user management', async () => {
     const made = await makeApp();
     const player = await signIn(made.app, outbox(made.deps), 'kim@example.com');

@@ -9,6 +9,8 @@ Read and follow `verification-gates.md` in this directory before verification: i
 capture commands, matching loop, binary checklist, and failure handling. Read `close-the-gap.md` when matching a target.
 Never report a visual result you have not looked at. Logs and numeric scores do not prove a frame looks right.
 A comparison sheet or computed-style assertion alone is not a visual check.
+For UI work, follow `gm-design-source` to record the exported source and review status; verify the implementation
+against that design as well as the applicable gates.
 
 ## Shipping gates
 

@@ -69,6 +69,8 @@ In a configured worker workspace, the submission uses that ticket's scoped relay
 For a live gameplay round, run `gm live-build` first and use a build media item with `"ref": "live"` and its
 `"scenario"`. The round links to the workspace's current completed generation without uploading a preview.
 
+After applying clear notes from an unchecked Re-review verdict, run `gm review changed <ticket> <round-id-or-preview-id> <commit-sha> <pr-number>` from the ticket workspace. Keep the PR limited to those notes, include `Changed per notes: <round-id>` in its body, and reference only that ticket. The PR head must match the commit; the review settles after the PR merges. If the notes are ambiguous or Re-review was checked, post another round instead.
+
 Host merge tools can call `gm review close-check <game> <ticket> <sha>` before closing a ticket. It exits successfully
 only when the API confirms that the ticket's review phases permit closure; missing configuration and API errors refuse it.
 
@@ -709,6 +711,7 @@ applies the same filter automatically, and `gm assets use` refuses a flagged ass
 ```text
 gm assets use <id...> [--vendor]
 gm assets unused [--json]
+gm assets used-in [<id>] [--games-dir <dir>] [--write] [--json]
 gm assets vendor <id...>
 gm assets register <path> --made-by-agent [--from <id>...] --game <id>
 ```
@@ -728,6 +731,20 @@ literal but the list lacks, naming the id and the file; `gm publish` checks this
 files (`*.test.*`, `*.spec.*`) are not read. `gm assets unused` lists entries whose id or path nothing there names
 any more; an id built at runtime in a template literal (`` `t3:${game}/voice/${line}` ``) counts as naming every entry
 it can match, but it never fails a build.
+
+`gm assets used-in` reads the same code and prints where each listed asset is used: `<id>  <game>  <file>:<line>`, or
+one `{ id, usedIn: [{ game, file, line }] }` object per asset with `--json`. Inside a game it reads that game; in an
+Open-Games checkout it reads every game under `games/` (or under `--games-dir`). An entry `gm assets unused` reports
+has no places. `--write` saves the scan as the library's used-in index (`index/used-in.json` under the asset library),
+replacing the scanned games' entries and keeping the others; the catalogue API serves it as each asset's `usedIn`.
+`gm publish` rebuilds that index from the published main's games after every successful publish (not for `--sha`), so
+it follows each Open-Games merge.
+
+Host media copied from the blob store during a game build (such as logos, cards, and loading art) belongs in
+`host-media/assets.lock.json`, with an `assets` array of normal lock entries. It stays outside the game's texture
+budget. For compatibility, `loading-assets.json` remains readable in the same format. Publishing stages both
+inventories alongside `assets.lock.json` and applies the same authorization and rights checks; conflicting entries
+with the same id are rejected.
 
 Use `gm assets vendor` to materialise an already-locked asset under `assets/`; the command verifies every pinned hash
 and updates the lock source to `vendored`. Only assets whose effective rights allow free redistribution can be

@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { ORC, preparedLibrary } from './assets-fixture.js';
 import { gm, tempDir } from './helpers.js';
 import { ReviewSubmission } from '@ogm/contracts';
 
@@ -17,6 +18,7 @@ type Logged = { method: string; url: string; token: string; sha: string; body: B
 let server: Server;
 let api: string;
 let requests: Logged[] = [];
+let changedPrs = new Set<string>();
 let checkRecords: unknown[] = [];
 let uploadAnswer: { status: number; body: string } = { status: 201, body: '' };
 // Uploads still to drop by closing the connection without an answer, as a reset keep-alive socket does.
@@ -83,6 +85,15 @@ beforeAll(async () => {
   mkdirSync(origin);
   git(origin, 'init', '-q', '-b', 'main');
   writeGame(origin, 'old');
+  // Another game in the same repository, whose code names the asset it lists on its second line.
+  const dusk = join(origin, 'games', 'dusk-helm');
+  mkdirSync(join(dusk, 'src'), { recursive: true });
+  const used = await gm(['assets', 'use', ORC, '--family', 'chunky-low-poly', '--pov', 'iso'], {
+    cwd: dusk,
+    env: { OGM_ASSETS_ROOT: preparedLibrary() },
+  });
+  expect(used.code).toBe(0);
+  writeFileSync(join(dusk, 'src', 'main.ts'), `export {};\nspawn('${ORC}');\n`);
   mkdirSync(join(origin, 'docs', 'blobs'), { recursive: true });
   writeFileSync(
     join(origin, 'docs', 'blobs', 'decisions.json'),
@@ -208,7 +219,10 @@ beforeAll(async () => {
   chmodSync(join(bin, 'codex'), 0o755);
   writeFileSync(
     join(bin, 'gh'),
-    '#!/usr/bin/env bash\nif [[ ${GH_FAIL_PR:-} == "${3:-}" ]]; then exit 1; fi\nif [[ ${GH_NONE_PR:-} == "${3:-}" ]]; then printf "%s\\n" "Prototype review: none"; exit 0; fi\nprintf "%s\\n" "Closes #42" "## Prototype review" "**Works now:** walk around" "**Known limitations:** no attack yet" "**Weigh in on:** enemies-first, loot-drop, town-shop"\nif [[ -n ${GH_PLAY:-} ]]; then printf "Play: %s\\n" "$GH_PLAY"; fi\n',
+    `#!/usr/bin/env bash
+if [[ \${GH_FAIL_PR:-} == "\${3:-}" ]]; then exit 1; fi
+node -e 'const body = process.env.GH_NONE_PR === process.argv[1] ? "Prototype review: none" : "Closes #42\\nChanged per notes: fake-round\\n## Prototype review\\n**Works now:** walk around\\n**Known limitations:** no attack yet\\n**Weigh in on:** enemies-first, loot-drop, town-shop" + (process.env.GH_PLAY ? "\\nPlay: " + process.env.GH_PLAY : "") + (process.env.GH_EXTRA_TICKET ? "\\nRefs #99" : ""); process.stdout.write(JSON.stringify({body,headRefOid:"a".repeat(40)}));' "$3"
+`,
   );
   chmodSync(join(bin, 'gh'), 0o755);
 
@@ -234,6 +248,15 @@ beforeAll(async () => {
         response.end(body);
       };
       if (request.headers['x-ogm-internal'] !== TOKEN) return json(401, '{"error":{"code":"unauthenticated"}}');
+      if (request.method === 'GET' && request.url?.startsWith('/internal/operator/games/blobs/review-change/'))
+        return json(
+          200,
+          JSON.stringify({
+            changedPerNotes: changedPrs.has(request.url!.split('/').at(-1)!.split('?')[0]!),
+            ticket: '42',
+            roundId: 'fake-round',
+          }),
+        );
       if (request.method === 'GET' && request.url === '/internal/operator/games/blobs') {
         return json(
           200,
@@ -287,7 +310,7 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   api = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-});
+}, 120_000);
 
 afterAll(async () => {
   server?.closeAllConnections();
@@ -392,6 +415,45 @@ describe('gm publish', () => {
     expect(git(checkout, 'worktree', 'list').split('\n')).toHaveLength(1);
   });
 
+  it("rebuilds the library's used-in index from main's games when it publishes main, and not for a --sha", async () => {
+    const index = join(root, 'assets-local', 'index', 'used-in.json');
+    const saved = () =>
+      JSON.parse(readFileSync(index, 'utf8')) as { games: Record<string, { sha: string; assets: object }> };
+    const originUrl = git(checkout, 'remote', 'get-url', 'origin');
+    const record = (source: string) => ({ sha: staleSha, source, builtAt: 'then', assets: { [ORC]: [] } });
+    mkdirSync(join(root, 'assets-local', 'index'), { recursive: true });
+
+    // A half-written index is replaced, not a reason to keep stale usage.
+    writeFileSync(index, '{"version": 1, "games": {');
+    // The API built main but skipped the automatic release: main's code is still what the index must follow.
+    uploadAnswer = {
+      status: 201,
+      body: '{"state":"done","jobId":"j_used","buildId":"build_used","publishResult":"skipped"}',
+    };
+    expect((await publish(['blobs', '--api', api])).code).toBe(0);
+    expect(saved().games['dusk-helm']).toMatchObject({
+      sha: remoteSha,
+      assets: { [ORC]: [{ file: 'src/main.ts', line: 2 }] },
+    });
+
+    // A game this repository no longer holds is dropped; a game from another repository stays.
+    writeFileSync(
+      index,
+      JSON.stringify({
+        version: 1,
+        games: { 'old-game': record(originUrl), 'shell-game': record('https://example.test/other.git') },
+      }),
+    );
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_used","buildId":"build_used"}' };
+    expect((await publish(['blobs', '--api', api])).code).toBe(0);
+    expect(Object.keys(saved().games).sort()).toEqual(['dusk-helm', 'shell-game']);
+
+    // A side commit is not main: its references must not replace what main uses.
+    rmSync(index);
+    expect((await publish(['blobs', '--sha', staleSha, '--api', api])).code).toBe(0);
+    expect(existsSync(index)).toBe(false);
+  });
+
   it('does not expose old asset cache files to the publish build', async () => {
     const cache = join(checkout, 'games', 'blobs', '.gm', 'cache', 'assets');
     mkdirSync(cache, { recursive: true });
@@ -408,6 +470,56 @@ describe('gm publish', () => {
   });
 
   /* #1281: the published review card plays the slice the merged PR reviewed, so its scenario rides on the build. */
+  it('does not create a prototype review when all merged work is changed per notes', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(origin, 'commit', '--allow-empty', '-qm', 'apply clear notes (#803)');
+    remoteSha = git(origin, 'rev-parse', 'HEAD');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_clear","buildId":"build_clear"}' };
+    changedPrs = new Set(['803']);
+    try {
+      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN } });
+      expect(run.code).toBe(0);
+      expect(requests.some((entry) => entry.url.includes('/review-change/803?'))).toBe(true);
+      expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
+      expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
+    } finally {
+      changedPrs = new Set();
+    }
+  });
+
+  it('keeps a review when a changed-notes PR also references other work', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(origin, 'commit', '--allow-empty', '-qm', 'notes and other work (#804)');
+    remoteSha = git(origin, 'rev-parse', 'HEAD');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_extra","buildId":"build_extra"}' };
+    changedPrs = new Set(['804']);
+    try {
+      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN, GH_EXTRA_TICKET: '1' } });
+      expect(run.code).toBe(0);
+      expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(true);
+    } finally {
+      changedPrs = new Set();
+    }
+  });
+
+  it('skips clear changes while retaining a review for unrelated merged PRs', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(origin, 'commit', '--allow-empty', '-qm', 'apply notes (#801)');
+    git(origin, 'commit', '--allow-empty', '-qm', 'new work (#802)');
+    remoteSha = git(origin, 'rev-parse', 'HEAD');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_mixed","buildId":"build_mixed"}' };
+    changedPrs = new Set(['801']);
+    try {
+      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN } });
+      expect(run.code).toBe(0);
+      expect(requests.some((entry) => entry.url.includes('/review-change/801?'))).toBe(true);
+      expect(requests.some((entry) => entry.url.includes('/review-change/802?'))).toBe(true);
+      expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(true);
+    } finally {
+      changedPrs = new Set();
+    }
+  });
+
   it('carries the merged review Play link scenario onto the published build', async () => {
     git(origin, 'switch', '-q', 'main');
     git(origin, 'commit', '--allow-empty', '-qm', 'wave three slice (#44)');

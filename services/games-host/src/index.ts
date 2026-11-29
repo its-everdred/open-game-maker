@@ -28,6 +28,8 @@ export function main(environment: NodeJS.ProcessEnv = env): ServerType {
     version: readGitVersion(),
     workerScript: config.workerScript,
     releaseGate: config.releaseGate,
+    requireGameGrants: config.requireGameGrants,
+    ...(config.gamesOrigin ? { gamesOrigin: config.gamesOrigin } : {}),
     authorize: async (request) => {
       return (await check(request)).allowed === true;
     },

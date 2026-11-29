@@ -3,6 +3,15 @@ export { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js'
 export { catalogMedia, type CatalogMedia, type CatalogMediaRole } from './catalog-media.js';
 export { loadCatalog } from './catalog-load.js';
 export {
+  USED_IN_PATH,
+  readUsedIn,
+  usedInByAsset,
+  writeUsedIn,
+  type UsedInEntry,
+  type UsedInGame,
+  type UsedInIndex,
+} from './used-in.js';
+export {
   buildCatalog,
   searchCatalog,
   searchCatalogPage,
@@ -58,6 +67,7 @@ export {
 } from './families.js';
 export { coverageTable, recompute } from './families-coverage.js';
 export { LICENSES, licenseFor, type LicenseRow } from './licenses.js';
+export { PACK_TAGS_PATH, PackTagsSchema, loadPackTags, tagsOfPack, type PackTags } from './pack-tags.js';
 export {
   ATLAS_COLLECTION_ID,
   ATLAS_GENERATION,

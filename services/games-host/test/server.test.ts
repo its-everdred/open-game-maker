@@ -47,6 +47,25 @@ describe('games-host server', () => {
     });
   }
 
+  // WebKit matches 'self' against nothing in a sandboxed (opaque-origin) frame, so on an iPhone a draft frame could not
+  // fetch its own asset manifest and every owner saw "Try again" (2026-11-29). Its policy must name this host itself.
+  it('names the games origin beside self in a sandboxed frame policy', async () => {
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      gamesOrigin: 'https://games.example.test:10000',
+      version: 'test',
+      workerScript,
+      authorize: async () => true,
+    });
+    const policy = (await host.request(`/d/demo/b1/${'a'.repeat(43)}/`)).headers.get('content-security-policy') ?? '';
+    expect(policy).toContain('sandbox allow-scripts allow-pointer-lock');
+    for (const directive of ['connect-src', 'script-src', 'img-src', 'worker-src']) {
+      expect(policy).toMatch(new RegExp(`${directive} 'self' https://games\\.example\\.test:10000`, 'u'));
+    }
+    expect(policy).not.toMatch(/'self'(?! https:\/\/games\.example\.test:10000)/u);
+  });
+
   it('fails closed and rechecks draft grants on every request', async () => {
     let allowed = true;
     const host = createApp({
@@ -73,6 +92,25 @@ describe('games-host server', () => {
       releaseGate: true,
     });
     expect((await unavailable.request('/g/demo/b1/')).status).toBe(404);
+  });
+
+  it('requires scoped grants for all builds when private launch mode is enabled', async () => {
+    let allowed = true;
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      requireGameGrants: true,
+      authorize: async ({ grant }) => Boolean(grant && allowed),
+    });
+    const token = 'a'.repeat(43);
+    expect((await host.request('/g/demo/b1')).status).toBe(404);
+    expect((await host.request('/g/demo/b1/')).status).toBe(404);
+    expect((await host.request(`/a/${blobSha}.webp`)).status).toBe(404);
+    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(200);
+    allowed = false;
+    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(404);
   });
 
   // No game has a release until #1505 backfills them, so the gate stays off and private family games keep loading.
@@ -539,6 +577,7 @@ describe('games-host server', () => {
         OGM_GAMES_PORT: '3400',
         OGM_GAMES_ROOT: root,
         OGM_APP_ORIGIN: 'https://makeopen.games',
+        OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300',
       }),
     ).toThrow('OGM_GAMES_BIND must be 127.0.0.1');
   });
@@ -559,6 +598,7 @@ describe('games-host server', () => {
         OGM_GAMES_PORT: String(address.port),
         OGM_GAMES_ROOT: root,
         OGM_APP_ORIGIN: 'https://makeopen.games',
+        OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300',
       });
 
       await once(server, 'error');

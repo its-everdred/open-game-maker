@@ -22,6 +22,15 @@ describe('Netlify static configuration', () => {
       '/auth/*  https://api.example:8443/auth/:splat  200',
       '/proto  /proto/  301',
       '/proto/*  /proto/:splat  200',
+      '/new  https://api.example:8443/api/v1/web-shell/new  200!',
+      '/new/  https://api.example:8443/api/v1/web-shell/new/  200!',
+      '/g/*  https://api.example:8443/api/v1/web-shell/g/:splat  200!',
+      '/game/*  https://api.example:8443/api/v1/web-shell/game/:splat  200!',
+      '/:slug/review/*  https://api.example:8443/api/v1/web-shell/:slug/review/:splat  200!',
+      '/:slug/review  https://api.example:8443/api/v1/web-shell/:slug/review  200!',
+      '/:slug/edit  https://api.example:8443/api/v1/web-shell/:slug/edit  200!',
+      '/:slug/*  https://api.example:8443/api/v1/web-shell/:slug/:splat  200',
+      '/:slug  https://api.example:8443/api/v1/web-shell/:slug  200',
       '/*  /index.html  200',
     ]);
   });

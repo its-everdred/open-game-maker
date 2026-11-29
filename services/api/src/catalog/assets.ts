@@ -62,7 +62,10 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
         const card = cardById(source.atlas.root, source.atlas.cards, c.req.param('id'));
         const pack = source.packs.find((item) => item.id === 'angais-pixel-art-atlas');
         if (card && pack)
-          asset = toCatalogAsset(card, 'sprite', pack, source.atlas.cards.collections[card.collection ?? '']);
+          asset = {
+            ...toCatalogAsset(card, 'sprite', pack, source.atlas.cards.collections[card.collection ?? '']),
+            usedIn: source.usedIn?.get(card.id) ?? [],
+          };
       }
       return asset ? c.json(asset) : c.json({ error: 'not_found' }, 404);
     })

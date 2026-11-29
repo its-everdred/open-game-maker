@@ -171,6 +171,19 @@
   .new-option > span:last-child {
     font-size: 14px;
   }
+
+  .new-suggested-badge {
+    top: 6px;
+    left: 6px;
+    width: 22px;
+    height: 22px;
+  }
+
+  .new-suggested-badge .icon,
+  .new-suggested-badge svg {
+    width: 14px;
+    height: 14px;
+  }
 }
 
 @media (max-height: 600px) and (min-width: 601px) {

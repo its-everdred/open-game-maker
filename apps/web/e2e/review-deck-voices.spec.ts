@@ -114,6 +114,7 @@ test('plays each Blob’s voice and answers once all eight have a vote', async (
       review: {
         likes: ['pip', 'bun', 'dot', 'gus', 'fig'],
         dislikes: [{ option_id: 'mo' }, { option_id: 'lu' }, { option_id: 'zee' }],
+        reReview: false,
       },
     },
   ]);
