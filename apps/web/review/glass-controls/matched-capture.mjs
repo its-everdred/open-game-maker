@@ -84,9 +84,27 @@ for (const [name, theme, controls] of cases) {
           el.children[0].querySelector('svg').innerHTML =
             '<circle cx="12" cy="12" r="9"/><path d="M9 18l3-12 3 12M10 14h4"/>';
         }
-        if (type === 'segments') el.append(el.firstElementChild.cloneNode(true));
+        if (type === 'segments') {
+          el.append(el.firstElementChild.cloneNode(true));
+          el.children[1].setAttribute('aria-pressed', 'false');
+          el.children[2].setAttribute('aria-pressed', 'true');
+          el.children[0].querySelector('svg').innerHTML =
+            '<path d="M4 16a8 8 0 0 1 14-10 6 6 0 0 0-7 10H4zM14 11a5 5 0 1 1 0 10 5 5 0 0 1 0-10z" fill="currentColor" stroke="none"/>';
+          el.children[1].querySelector('svg').innerHTML =
+            '<path d="M7 5h10M5 8h14M5 11h14l-1 8H6z" fill="currentColor"/>';
+          el.children[2].querySelector('svg').innerHTML =
+            '<rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor"/><path d="m10 9-3 3 3 3m4-6 3 3-3 3" stroke="#444"/>';
+          el.children[3].querySelector('svg').innerHTML =
+            '<rect x="5" y="7" width="11" height="14" rx="2" fill="currentColor" stroke="none"/><path d="M12 3h6a2 2 0 0 1 2 2v11h-2" fill="currentColor"/>';
+          for (const index of [0, 1, 3]) el.children[index].style.color = '#999';
+        }
+        if (type === 'pair' && name === 'dark-toolbar-stack.jpg') {
+          el.children[0].querySelector('svg').innerHTML =
+            '<circle cx="7" cy="5" r="2.5"/><circle cx="7" cy="19" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M7 7.5v9M18 16.5v-7a4 4 0 0 0-4-4H12m2-3-3 3 3 3"/>';
+          el.children[1].querySelector('svg').innerHTML = '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/>';
+        }
         const scale = (type === 'address' ? h : w) / 50;
-        el.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w / scale}px;height:${h / scale}px;min-width:0;min-height:0;transform:scale(${scale});transform-origin:top left;`;
+        el.style.cssText = `position:absolute;left:${x / scale}px;top:${y / scale}px;width:${w / scale}px;height:${h / scale}px;min-width:0;min-height:0;zoom:${scale};`;
         if (type === 'pair' || type === 'segments') {
           el.style.flexDirection = 'column';
           el.style.justifyContent = 'space-around';
