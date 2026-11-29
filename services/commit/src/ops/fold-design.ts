@@ -1,5 +1,6 @@
 import { StrictDesignDocSchema } from '@ogm/contracts';
 import { distributeDesign } from './distribute-design.js';
+import { readGameFolder } from './game-folder.js';
 import { GitHubRequestError } from '../github-request.js';
 import { mainHead } from '../boundary/inputs.js';
 import { normalizeCommitPath } from '../paths.js';
@@ -79,7 +80,19 @@ export async function foldDesign(op: ExtractCommitOp<'fold_design'>, context: Op
     } catch (error) {
       if (!isNonFastForward(error)) throw error;
       if (attempt === 2) return refused('denylist', 'main moved during design fold');
-      base = await mainHead(github.request, repository);
+      const next = await mainHead(github.request, repository);
+      if (effective?.success) {
+        const [built, current] = await Promise.all(
+          [op.base, next].map((sha) => readGameFolder({ request: github.request, repository, sha, gamePath: folder })),
+        );
+        const signature = (entries: typeof built.entries) =>
+          JSON.stringify(
+            entries.map(({ path, mode, sha }) => [path, mode, sha]).sort((a, b) => a[0]!.localeCompare(b[0]!)),
+          );
+        if (built.truncated || current.truncated || signature(built.entries) !== signature(current.entries))
+          return refused('denylist', 'game changed since the build');
+      }
+      base = next;
     }
   }
   return refused('denylist', 'main moved during design fold');

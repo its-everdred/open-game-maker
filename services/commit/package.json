@@ -14,6 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@gm/sdk": "workspace:*",
     "@hono/node-server": "2.1.5",
     "@octokit/auth-app": "8.3.1",
     "@octokit/request": "10.0.16",
