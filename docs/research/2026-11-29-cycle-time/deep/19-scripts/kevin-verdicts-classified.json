@@ -1,0 +1,2262 @@
+[
+{
+"line": 74,
+"at": 1795042128208,
+"repo": "open-games",
+"ticket": 645,
+"key": "dec_37515ad634f83b27",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "no need for caption pop overs.",
+"label": "Needs changes"
+},
+{
+"line": 75,
+"at": 1795042220437,
+"repo": "open-games",
+"ticket": 674,
+"key": "674-both-fusion",
+"cls": "SPEC wrong target / wrong deliverable / unasked (ticket text)",
+"note": "look up how Puyo Puyo Tetris does this mode, i don\u2019t think blocks just destroy blobs.",
+"label": "Needs changes"
+},
+{
+"line": 76,
+"at": 1795042381043,
+"repo": "open-games",
+"ticket": 585,
+"key": "dec_89d5b19194724e2d",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "next should. look the same as the others",
+"label": "Needs changes"
+},
+{
+"line": 77,
+"at": 1795042440932,
+"repo": "open-games",
+"ticket": 634,
+"key": "dec_76f715a217b19e2f",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "use renderings closer to the in game look of blobs and blocks",
+"label": "Needs changes"
+},
+{
+"line": 78,
+"at": 1795045622261,
+"repo": "open-games",
+"ticket": 512,
+"key": "dec_9ebcf684741deaaa",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "none",
+"label": "E"
+},
+{
+"line": 79,
+"at": 1795045641975,
+"repo": "open-games",
+"ticket": 688,
+"key": "dec_b9a9c3f9435c7f79",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "there was a mock up of all characters in the background standing in the scenery with one in the center, recreate that one",
+"label": "Title: E; Mode select: A; Character select: A"
+},
+{
+"line": 80,
+"at": 1795065426509,
+"repo": "core",
+"ticket": 930,
+"key": "dec_7708e8dcc968ad39",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "none, + mic, send should start on be same as input line the  like my screenshots move below. hide two way chat for when they click mic first",
+"label": "C"
+},
+{
+"line": 81,
+"at": 1795121693079,
+"repo": "open-games",
+"ticket": 12,
+"key": "dec_22f6132b5e46852a",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "this is not at all lack style. retain the low res actual asset pixel art, they may already be a wizard style",
+"label": "Needs changes"
+},
+{
+"line": 82,
+"at": 1795121869071,
+"repo": "open-games",
+"ticket": 11,
+"key": "dec_e67576381179c7f7",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "must match the actual resolution of the pack. for now just use existing pixel art for warrior",
+"label": "Needs changes"
+},
+{
+"line": 83,
+"at": 1795134174067,
+"repo": "open-games",
+"ticket": 11,
+"key": "dec_7acc76d94824ce56",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "we can use paladin as an upgrade variant ",
+"label": "2D Knight: Dislike; 2D Paladin: Dislike; HD Knight: Like; HD Paladin: Like"
+},
+{
+"line": 84,
+"at": 1795141753266,
+"repo": "core",
+"ticket": 1010,
+"key": "dec_99b941d50d9c3850",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "very close, smaller rocks lack color and more shades",
+"label": "Needs changes"
+},
+{
+"line": 85,
+"at": 1795141888716,
+"repo": "open-games",
+"ticket": 40,
+"key": "dec_90af94f619e30741",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "closest,  we need a lot of density to avoid empty fields. but we need way more variation of trees, foliage, rocks, plants, shrubs, bushes, dirt, mud, grass, tall grass, etc",
+"label": "Dense grove"
+},
+{
+"line": 86,
+"at": 1795151246542,
+"repo": "core",
+"ticket": 1010,
+"key": "dec_7070284df41a8830",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "don\u2019t remove the main rock, and the small rocks look mostly missing and show random pixels",
+"label": "Needs changes"
+},
+{
+"line": 87,
+"at": 1795151408873,
+"repo": "core",
+"ticket": 1011,
+"key": "dec_3a620946df66965c",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "close, the original has more fabric drooping detail, and colored wares show more detail, as if fruits and foods in containers.  the wood arms don\u2019t match it either",
+"label": "Needs changes"
+},
+{
+"line": 88,
+"at": 1795151684001,
+"repo": "open-games",
+"ticket": 40,
+"key": "dec_c5b38f10da442883",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "closer. a bit more detailed ground and we need to render variations of each style tree, plants, brush, foliage. let me review comparisons to originals, the key is not perfect replication though, we wa",
+"label": "Needs changes"
+},
+{
+"line": 89,
+"at": 1795155300097,
+"repo": "core",
+"ticket": 1011,
+"key": "dec_d62539c1b7993b57",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "we may need fabric blender tooling, it should drape naturally. in the originally you can sss more natural dips along the top between supports, it should drape over the wood poles, and the front is rip",
+"label": "Needs changes"
+},
+{
+"line": 90,
+"at": 1795155482086,
+"repo": "open-games",
+"ticket": 40,
+"key": "dec_af9972a4f751af1a",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "too close to the originals.  rerenders of all plants and foiliage to produce much more dynamic variations of branches, grass. only copy style, then vary positions, looks much more ",
+"label": "Revise variants"
+},
+{
+"line": 91,
+"at": 1795157009320,
+"repo": "core",
+"ticket": 1010,
+"key": "dec_f05fe7037ec1e2b0",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "top of original rock has one or two more light shades",
+"label": "Needs changes"
+},
+{
+"line": 92,
+"at": 1795157029399,
+"repo": "core",
+"ticket": 1011,
+"key": "dec_cab69cc43171aa77",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "looks the same from my last review ",
+"label": "Needs changes"
+},
+{
+"line": 93,
+"at": 1795157117308,
+"repo": "open-games",
+"ticket": 40,
+"key": "dec_6b9f5bf2022d47a4",
+"cls": "SPEC wrong target / wrong deliverable / unasked (ticket text)",
+"note": "are you just generating images? i want to see both flat image mocks and also 3D -> 2D model pipeline options for each original",
+"label": "Needs revision"
+},
+{
+"line": 94,
+"at": 1795161308365,
+"repo": "open-games",
+"ticket": 5,
+"key": "dec_6d01774571f1b5f6",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "none. it\u2019s just screenshots of a person teleporting forward, never even near the stationary box",
+"label": "Heavy"
+},
+{
+"line": 95,
+"at": 1795161428312,
+"repo": "open-games",
+"ticket": 10,
+"key": "dec_6117d7d00eb75bfe",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "none, 100x too sparse, ground tiles are too repetitive. a cave would have stone ground with waaaay more variety of tile sets.",
+"label": "Watchtower"
+},
+{
+"line": 96,
+"at": 1795176985493,
+"repo": "core",
+"ticket": 1013,
+"key": "dec_d8ea7373e3c9e353",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "image look absolutely nothing like assets and most have no images at all. once again it appears agents aren\u2019t uploading assets.  as for 3D, ours is far too low poly. we should be using relevant 3D des",
+"label": "Both need changes"
+},
+{
+"line": 97,
+"at": 1795177110206,
+"repo": "core",
+"ticket": 1011,
+"key": "dec_35f63a37f5584f9c",
+"cls": "OK approve / pick with a small add-on",
+"note": "this round looks good. use this pipeline now to produce 3 variations of stand with different goods, perhaps armor, weapons, and potions stands. ",
+"label": "3D matches"
+},
+{
+"line": 98,
+"at": 1795204104747,
+"repo": "core",
+"ticket": 1028,
+"key": "dec_3c7370b01912680a",
+"cls": "SPEC wrong target / wrong deliverable / unasked (ticket text)",
+"note": "are these still mock images? they don\u2019t match the original. i asked for 3D -> 2D render pipeline.",
+"label": "Note only"
+},
+{
+"line": 99,
+"at": 1795204184604,
+"repo": "open-games",
+"ticket": 33,
+"key": "dec_f6227b535c960aba",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "i should be able to pick multiple, i like all 3",
+"label": "Top-tier gear"
+},
+{
+"line": 100,
+"at": 1795204239138,
+"repo": "open-games",
+"ticket": 27,
+"key": "dec_104432e08496e5bb",
+"cls": "SPEC wrong phase or order (engine/animation before mock or prerequisites)",
+"note": "none, these are very boring. render as a mock first",
+"label": "Note only"
+},
+{
+"line": 101,
+"at": 1795204316210,
+"repo": "open-games",
+"ticket": 25,
+"key": "dec_f37f940b0ad50b3a",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "player doesn\u2019t touch box. moves it way too fast, doesn\u2019t animate pushing",
+"label": "Revise puzzle"
+},
+{
+"line": 102,
+"at": 1795204557386,
+"repo": "core",
+"ticket": 1013,
+"key": "dec_1d31dd33a9a1bccf",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "image gen closer. 3D is too low poly. also always loop gifs in these reviews so i don\u2019t have to keep pressing start",
+"label": "Neither"
+},
+{
+"line": 103,
+"at": 1795204607398,
+"repo": "open-games",
+"ticket": 41,
+"key": "dec_30648fe713899319",
+"cls": "SPEC wrong phase or order (engine/animation before mock or prerequisites)",
+"note": "hold off until we have tree and fauna variations. these all look bad",
+"label": "None of these"
+},
+{
+"line": 104,
+"at": 1795204647985,
+"repo": "open-games",
+"ticket": 5,
+"key": "dec_db277a8f3553960d",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "see comments in other pushing video",
+"label": "Needs changes"
+},
+{
+"line": 105,
+"at": 1795204813150,
+"repo": "core",
+"ticket": 1011,
+"key": "dec_2f9fc7ccb183f8f4",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "the table is totally bare. include ingredients, bottles, jars, spice piles, plants hung drying, bowls, etc and more obvious potion bottles. change the stall itself as well",
+"label": "Needs changes"
+},
+{
+"line": 106,
+"at": 1795204881959,
+"repo": "open-games",
+"ticket": 4,
+"key": "proto-dusk-helm-01",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "i need walking animations and use high res chosen class sprites",
+"label": "Needs changes"
+},
+{
+"line": 107,
+"at": 1795205108673,
+"repo": "open-games",
+"ticket": 33,
+"key": "inv-dusk-helm-loot-chest-look",
+"cls": "OK approve / pick with a small add-on",
+"note": "all good, should be able to select many",
+"label": "Iron-banded"
+},
+{
+"line": 108,
+"at": 1795205464437,
+"repo": "open-games",
+"ticket": 42,
+"key": "inv-dusk-helm-bosses-miniboss-sprite",
+"cls": "OK approve / pick with a small add-on",
+"note": "let\u2019ssavd orcs for a different encampment option",
+"label": "Goblin 14"
+},
+{
+"line": 109,
+"at": 1795205548030,
+"repo": "open-games",
+"ticket": 24,
+"key": "inv-dusk-helm-enemies-graveyard-undead",
+"cls": "OK approve / pick with a small add-on",
+"note": "save variations for different difficulty mobs",
+"label": "Bone brute: Like; Death lord: Like; Dark knight: Like; Berserker: Like; Archer: Like; Warrior: Like; Dark archer: Like; Necromancer: Like; Bone wizard: Like"
+},
+{
+"line": 110,
+"at": 1795205668984,
+"repo": "open-games",
+"ticket": 23,
+"key": "inv-dusk-helm-enemies-forest-orcs",
+"cls": "OK approve / pick with a small add-on",
+"note": "variations for different difficulty mobs",
+"label": "Orc 1: Like; Orc 2: Like; Orc 3: Like; Orc 4: Like; Orc 5: Like; Orc 6: Like; Orc 7: Like; Orc 8: Like; Orc 9: Like; Orc 10: Like; Orc 11: Like; Orc 12: Like"
+},
+{
+"line": 111,
+"at": 1795212980425,
+"repo": "core",
+"ticket": 1028,
+"key": "dec_17d6e492d04b8b77",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "3D models are still too low poly and simple,  trees look very bad. ",
+"label": "Likes: Tree A1 / Mock. Dislikes: Tree A1 / V1; Tree A1 / V2; Tree A1 / V3; Tree A1 / V4; Tree A1 / V5"
+},
+{
+"line": 112,
+"at": 1795213112157,
+"repo": "open-games",
+"ticket": 830,
+"key": "dec_21546cb20cec3a18",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "either stone is too large of character is too small",
+"label": "Needs changes"
+},
+{
+"line": 113,
+"at": 1795217525287,
+"repo": "open-games",
+"ticket": 30,
+"key": "dec_d33b8e8d532e885b",
+"cls": "SPEC wrong phase or order (engine/animation before mock or prerequisites)",
+"note": "let\u2019s do a rendered image, closer to the thumbnail. also the play button looks bad",
+"label": "Town square: Dislike; Fields path: Dislike; Forest trail: Dislike; Crypt: Dislike"
+},
+{
+"line": 114,
+"at": 1795217530960,
+"repo": "open-games",
+"ticket": 14,
+"key": "dec_b309862d3a5bc3f3",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "no image attached",
+"label": "Needs changes"
+},
+{
+"line": 115,
+"at": 1795217565174,
+"repo": "open-games",
+"ticket": 16,
+"key": "dec_ddae69ea86e32f64",
+"cls": "SPEC wrong phase or order (engine/animation before mock or prerequisites)",
+"note": "again please start with rendered mock images, this looks bad",
+"label": "Stone tablet: Dislike; Hero and summary: Dislike; Stacked cards: Dislike; Dark overlay: Dislike; Narrow tablet: Dislike"
+},
+{
+"line": 116,
+"at": 1795217606645,
+"repo": "open-games",
+"ticket": 828,
+"key": "dec_80899492f6668870",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "do not mix renders in",
+"label": "Bowman: Like; Crossbow concept: Dislike"
+},
+{
+"line": 117,
+"at": 1795217672489,
+"repo": "open-games",
+"ticket": 41,
+"key": "dec_ec0c643cca245c26",
+"cls": "SPEC wrong phase or order (engine/animation before mock or prerequisites)",
+"note": "need tree varieties first please ",
+"label": "Needs changes"
+},
+{
+"line": 118,
+"at": 1795220858384,
+"repo": "open-games",
+"ticket": 8,
+"key": "dec_09e20942f7303640",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "i chose one for the layout, but, once again the agent did not upload any pack assets so the images don\u2019t look anything like the actual in game assets. this should be enforced by process ",
+"label": "C \u00b7 Forest: Like"
+},
+{
+"line": 119,
+"at": 1795220922108,
+"repo": "core",
+"ticket": 1011,
+"key": "dec_cc0f346bf939413c",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "closer. more than just swords, more detail, and remove the pole that clipped through in front of the front draped fabric",
+"label": "Needs changes"
+},
+{
+"line": 120,
+"at": 1795221001345,
+"repo": "open-games",
+"ticket": 40,
+"key": "dec_c3907c2dba89f028",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "i see no images",
+"label": "Rainy uplands: Dislike"
+},
+{
+"line": 121,
+"at": 1795221055426,
+"repo": "open-games",
+"ticket": 27,
+"key": "dec_380a357f8c4115d1",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "this, but remove the words and render it in the same pixel art graphics style as engine and add wall that the door is against and floor in front",
+"label": "Woodland path: Like"
+},
+{
+"line": 122,
+"at": 1795221209884,
+"repo": "open-games",
+"ticket": 30,
+"key": "dec_512110f6c9233d2b",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "i like this, but i want to logo door to look like it fits into the actual scene. so the wall will have this door in it and the rocks should match the logo rocks",
+"label": "Ruined gateway: Like"
+},
+{
+"line": 123,
+"at": 1795221238209,
+"repo": "open-games",
+"ticket": 752,
+"key": "dec_94d326e3d336376a",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "none match style and graphics",
+"label": "Note only"
+},
+{
+"line": 124,
+"at": 1795222210175,
+"repo": "open-games",
+"ticket": 41,
+"key": "dec_819d6bb67f3fc790",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "mocks should match the graphics style and isometric angle so they can be useful  for copying in prototype phase with real engine assets. the goal is to make the next phase easier with real assets",
+"label": "Creek: Dislike; Moonlit: Dislike; Glade: Dislike"
+},
+{
+"line": 125,
+"at": 1795222296506,
+"repo": "open-games",
+"ticket": 27,
+"key": "dec_79ecd027bb0b379e",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "door way is first person while background is isometric. make background first person ",
+"label": "Request changes"
+},
+{
+"line": 126,
+"at": 1795222407201,
+"repo": "open-games",
+"ticket": 25,
+"key": "dec_7f23ccc8f6a3540c",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "let real asset pack options guide the style here",
+"label": "Note only"
+},
+{
+"line": 127,
+"at": 1795222516093,
+"repo": "open-games",
+"ticket": 744,
+"key": "dec_17caed444724df13",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "i don\u2019t understand what i\u2019m seeing. why would a stack of 10 blobs fall at once?",
+"label": "Note only"
+},
+{
+"line": 128,
+"at": 1795222546396,
+"repo": "open-games",
+"ticket": 16,
+"key": "dec_89157837a9e6cc39",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "i told the other agent it it should look like the logo door scene",
+"label": "Homecoming: Dislike; Road at dawn: Dislike; Moonlit sanctuary: Dislike"
+},
+{
+"line": 129,
+"at": 1795222614363,
+"repo": "open-games",
+"ticket": 3,
+"key": "dec_d1c70c4008b2f773",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "i\u2019d rather these match the asset pack style and isometric angle more closely. give image agent the real town related assets and tell it to use them directly. ",
+"label": "Moonlit market: Dislike; Rainy riverside: Dislike; Autumn bonfire: Like; Forest sanctuary: Like"
+},
+{
+"line": 130,
+"at": 1795222638846,
+"repo": "open-games",
+"ticket": 831,
+"key": "dec_c3e806b854901ce8",
+"cls": "SPEC wrong phase or order (engine/animation before mock or prerequisites)",
+"note": "this is an empty field.lets finish mock design before reviewing in engine ",
+"label": "Needs changes"
+},
+{
+"line": 131,
+"at": 1795222694903,
+"repo": "open-games",
+"ticket": 9,
+"key": "inv-dusk-helm-enemies-fields-camps",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "enemies should be beasts like goblins, orcs, skeletons etc. not people",
+"label": "Bruiser: Like"
+},
+{
+"line": 132,
+"at": 1795222734336,
+"repo": "open-games",
+"ticket": 9,
+"key": "inv-dusk-helm-enemies-fields-wildlife",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "no all enemies, player should find friendly animals too. ",
+"label": "Boar: Like; Grey wolf: Like; Red-eyed wolf: Like; Black bear: Like; Grizzly: Like; Stag: Like; Ram: Like; Bull: Dislike; Bison: Dislike"
+},
+{
+"line": 133,
+"at": 1795222764648,
+"repo": "open-games",
+"ticket": 4,
+"key": "dec_b8028d7bf4e2d0dc",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "no more small characters, use the high res characters",
+"label": "Medium: Like; Short: Dislike; Long: Dislike"
+},
+{
+"line": 134,
+"at": 1795224079084,
+"repo": "open-games",
+"ticket": 30,
+"key": "dec_6d62349ddb902cc2",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "closer but i mean it needs to make sense. right now the background has a stair case that goes to a blank wall. i\u2019m suggesting having it lead to the logo doorway. remove the play button for now.",
+"label": "Needs changes"
+},
+{
+"line": 135,
+"at": 1795224131657,
+"repo": "open-games",
+"ticket": 836,
+"key": "dec_c02f21aeca129c18",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "none of these match the dark dungeon style",
+"label": "Forest cliff: Dislike; Moonlit falls: Dislike; Sunset canyon: Dislike"
+},
+{
+"line": 136,
+"at": 1795224797342,
+"repo": "open-games",
+"ticket": 744,
+"key": "dec_35e3dce6b77ebf0f",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "9 blobs would never fall at once",
+"label": "Still confusing"
+},
+{
+"line": 137,
+"at": 1795224843330,
+"repo": "open-games",
+"ticket": 836,
+"key": "dec_f1a6eecb4aca180f",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "closer but render in the same style as game graphics pixel art ",
+"label": "Winding path: Like; Mountain lake: Dislike; Sunrise valley: Like"
+},
+{
+"line": 138,
+"at": 1795244985551,
+"repo": "open-games",
+"ticket": 7,
+"key": "dec_150bd6d6e96ae3ab",
+"cls": "SPEC wrong target / wrong deliverable / unasked (ticket text)",
+"note": "the world should not be these single tiles with loading. it should load all tiles dynamically in and out when the player occupies or is near them so they don\u2019t see any blank area. unload distant tiles",
+"label": "Needs changes"
+},
+{
+"line": 139,
+"at": 1795245047626,
+"repo": "open-games",
+"ticket": 18,
+"key": "dec_64d9f645ddb9d0c3",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "i don\u2019t know what i\u2019m looking at, is this a map?",
+"label": "Note only"
+},
+{
+"line": 140,
+"at": 1795245381861,
+"repo": "open-games",
+"ticket": 5,
+"key": "dec_e8d8fa9520c94de7",
+"cls": "OK approve / pick with a small add-on",
+"note": "good enough for now, but next we need to render pushing sprites for the 3 characters warrior ranger mage. wait until we have an end to end 3D -> 2D pipeline approved finalized and then render the 3 ch",
+"label": "Needs changes"
+},
+{
+"line": 141,
+"at": 1795245572818,
+"repo": "core",
+"ticket": 1011,
+"key": "dec_b16fa4711af92419",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "the front fabric has 5 white rectangles that are out of place. also improve lighting like the original sprite and remove clipping poles through fabric ",
+"label": "Needs changes"
+},
+{
+"line": 142,
+"at": 1795245653438,
+"repo": "open-games",
+"ticket": 17,
+"key": "dec_853455e44978be0c",
+"cls": "SPEC wrong phase or order (engine/animation before mock or prerequisites)",
+"note": "no wait for mockups and then recreate",
+"label": "Request changes"
+},
+{
+"line": 143,
+"at": 1795245770676,
+"repo": "open-games",
+"ticket": 752,
+"key": "dec_8c36fc579874755c",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "reuse the game select thumbnail + logo for loading screens always by default",
+"label": "Note only"
+},
+{
+"line": 144,
+"at": 1795249916198,
+"repo": "open-games",
+"ticket": 3,
+"key": "dec_1111ea4ad60bd7da",
+"cls": "OK approve / pick with a small add-on",
+"note": "town should be considerably larger, it will. it fit in a single screen. but i like the general aesthetic. i think we can move forward and begin rendering portions of the town in engine. i want to see ",
+"label": "Caravan yard: Like"
+},
+{
+"line": 145,
+"at": 1795249975132,
+"repo": "open-games",
+"ticket": 17,
+"key": "dec_002138bba39453a0",
+"cls": "OK approve / pick with a small add-on",
+"note": "good enough, move on to in engine prototyping for these menus.  i prefer dark great background on UIs, but give an aesthetic border and buttons",
+"label": "Chapel panel: Like"
+},
+{
+"line": 146,
+"at": 1795251362969,
+"repo": "open-games",
+"ticket": 836,
+"key": "dec_486fbd4b25b75f6c",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "i\u2019m like the sunrise. instead of black background, stone cave interior. blend like the loading screen where the door sits at the cave wall. include any run stats like time, grade (A, B, C etc)",
+"label": "Golden path: Like"
+},
+{
+"line": 147,
+"at": 1795252639969,
+"repo": "core",
+"ticket": 1118,
+"key": "sprite-stacking-tree-e3",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "both look bad",
+"label": "None of these"
+},
+{
+"line": 148,
+"at": 1795257580503,
+"repo": "core",
+"ticket": 1094,
+"key": "fal-e-orc",
+"cls": "OK approve / pick with a small add-on",
+"note": "stick to trellis, $0.02 is clearly good enough, higher isn\u2019t worth the close.the model looks good, but too much detail is being expressed in the final sprite to match the original sprite style. the or",
+"label": "TRELLIS multi-view \u00b7 $0.02 \u00b7 3D\u21922D"
+},
+{
+"line": 149,
+"at": 1795257707049,
+"repo": "core",
+"ticket": 1094,
+"key": "fal-e-goblin",
+"cls": "OK approve / pick with a small add-on",
+"note": "stick to trellis, $0.02 is clearly good enough, higher isn\u2019t worth the close.the model looks good, but too much detail is being expressed in the final sprite to match the original sprite style. the or",
+"label": "TRELLIS multi-view (multidiffusion) \u00b7 $0.02 \u00b7 3D\u21922D"
+},
+{
+"line": 150,
+"at": 1795257784118,
+"repo": "open-games",
+"ticket": 876,
+"key": "trailer-restorebound-01",
+"cls": "OK approve / pick with a small add-on",
+"note": "great trailer, let\u2019s use this as is",
+"label": "Good start"
+},
+{
+"line": 151,
+"at": 1795257829974,
+"repo": "open-games",
+"ticket": 752,
+"key": "dec_c07ad35121d512ff",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "logo should be larger and positioned so the bottom of the door sits perfectly at the bottom of the wall (same as thumbnail)",
+"label": "Needs changes"
+},
+{
+"line": 152,
+"at": 1795257975441,
+"repo": "open-games",
+"ticket": 17,
+"key": "dec_f9e6d852a4a3a1f0",
+"cls": "SPEC wrong target / wrong deliverable / unasked (ticket text)",
+"note": "16 is already working on this, we don\u2019t need both.",
+"label": "Note only"
+},
+{
+"line": 153,
+"at": 1795258033368,
+"repo": "open-games",
+"ticket": 16,
+"key": "dec_737a94d6ee4e42c2",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "UI is too plain, use web design skills to make this pop more and in aesthetic style of the game. more diablo 2 style. produce 3 in engine variations. update prototype skill to ask agent to produce mul",
+"label": "Needs changes"
+},
+{
+"line": 154,
+"at": 1795258166330,
+"repo": "core",
+"ticket": 1120,
+"key": "bake-1120-goblin",
+"cls": "SPEC wrong phase or order (engine/animation before mock or prerequisites)",
+"note": "this step should have waited behind the pixel art sprites to be finalized. we\u2019re not ready for animation yet, update process as well to gate animation behind approved core static sprites",
+"label": "Dislikes: Goblin 01 / A procedural; Goblin 01 / B CC0 model; Goblin 01 / C image-to-3D; Goblin 01 / D direct 2D"
+},
+{
+"line": 155,
+"at": 1795258244505,
+"repo": "core",
+"ticket": 1120,
+"key": "bake-1120-flora",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "",
+"label": "Likes: Flora B1 / B CC0 model. Notes: Flora B1 / B CC0 model: close but color is way off"
+},
+{
+"line": 156,
+"at": 1795260634379,
+"repo": "open-games",
+"ticket": 8,
+"key": "dec_c202dbc7a4decfed",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "this looks like random items placed on an empty field. let\u2019s start by aiming for the rogue encampment from D2 vibe. far more detail, more cohesion, more story to the placement. start with a single ten",
+"label": "Needs changes"
+},
+{
+"line": 157,
+"at": 1795260731694,
+"repo": "open-games",
+"ticket": 14,
+"key": "dec_0af17264b358e12a",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "place all three characters in engine on the ground around a fireplace. make a full camp site scene with a horse in the back, a tent etc. zoom in to the three characters standing next to each other aro",
+"label": "Needs changes"
+},
+{
+"line": 158,
+"at": 1795260767606,
+"repo": "open-games",
+"ticket": 836,
+"key": "dec_94d96b5fa5cff84a",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "i\u2019ll generate the image myself",
+"label": "Needs changes"
+},
+{
+"line": 159,
+"at": 1795262745586,
+"repo": "core",
+"ticket": 1094,
+"key": "fal-e-tree-e3",
+"cls": "OK approve / pick with a small add-on",
+"note": "rodin is good too and cheaper, use it for others. \n",
+"label": "TRELLIS 2 \u00b7 $0.25 \u00b7 3D\u21922D"
+},
+{
+"line": 160,
+"at": 1795262910888,
+"repo": "open-games",
+"ticket": 25,
+"key": "dec_4967d38abfc4a132",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "we haven\u2019t yet built the skills necessary to recreate a scene properly in engine assets. It still seems like assets are just placed randomly in an empty floor. ",
+"label": "Revise"
+},
+{
+"line": 161,
+"at": 1795262982365,
+"repo": "open-games",
+"ticket": 15,
+"key": "dec_c787cc7427279d11",
+"cls": "SKILL style rules / pack assets / design skills not loaded",
+"note": "let\u2019s focus on various UI directions to give the menus some character, they\u2019re all way too plain",
+"label": "Needs changes"
+},
+{
+"line": 162,
+"at": 1795262988674,
+"repo": "core",
+"ticket": 1126,
+"key": "dec_168765003d940a25",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "why is this here",
+"label": "Note only"
+},
+{
+"line": 163,
+"at": 1795294576548,
+"repo": "core",
+"ticket": 1154,
+"key": "dec_dc1c1ca33f14ad56",
+"cls": "SPEC wrong phase or order (engine/animation before mock or prerequisites)",
+"note": "this but i also don\u2019t like the original scene mock anyways. give me several mocks to choose from to determine scenes first",
+"label": "C: Like"
+},
+{
+"line": 164,
+"at": 1795294830711,
+"repo": "core",
+"ticket": 1149,
+"key": "hd2d-particles",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "i want both lighting and particles, but i don\u2019t see both in the demo, only lighting",
+"label": "Particle look: Both: pixel leaves, soft motes (recommended)"
+},
+{
+"line": 165,
+"at": 1795295139202,
+"repo": "core",
+"ticket": 1120,
+"key": "fal-e-orc-r2",
+"cls": "OK approve / pick with a small add-on",
+"note": "ok no more of this orc, trellis sprites looks fine.",
+"label": "TRELLIS multi-view \u00b7 $0.02 \u00b7 3D\u21922D"
+},
+{
+"line": 166,
+"at": 1795295292586,
+"repo": "open-games",
+"ticket": 30,
+"key": "dec_534cf186c17f595d",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "i already sent the image i want for this myself",
+"label": "Needs changes"
+},
+{
+"line": 167,
+"at": 1795295456107,
+"repo": "open-games",
+"ticket": 14,
+"key": "dec_b23dfd316e88ec56",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "make sure sprite pixel sizes map to the same size. ex tent seems small. switch position of tent and horse. labels look bad. let\u2019s do more of a diablo ui aesthetic ",
+"label": "Needs changes"
+},
+{
+"line": 168,
+"at": 1795295512324,
+"repo": "open-games",
+"ticket": 833,
+"key": "dec_d03eff2c18ba896b",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "i don\u2019t understand what i\u2019m looking at. its three frame where and enemy appears and nothing happens. what am i reviewing?",
+"label": "Needs changes"
+},
+{
+"line": 169,
+"at": 1795295660200,
+"repo": "open-games",
+"ticket": 16,
+"key": "dec_90901f8e3ab90333",
+"cls": "SPEC wrong target / wrong deliverable / unasked (ticket text)",
+"note": "let\u2019s consolidate all the UI work into one ticket starting with mock choices again. it should mock a swatch of all possible UI elements. then recreate in prototypes, then tickets like this will get th",
+"label": "Stone portrait: Dislike; Copper arch: Like; Slate frame: Dislike"
+},
+{
+"line": 170,
+"at": 1795295743326,
+"repo": "open-games",
+"ticket": 42,
+"key": "dec_869bbda04eec671c",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "moving in the right direction but still missing many elements. i didn\u2019t mean to click approve but there\u2019s no way to unclick ",
+"label": "Needs changes \u00b7 Approve \u2192 Build"
+},
+{
+"line": 171,
+"at": 1795295800952,
+"repo": "open-games",
+"ticket": 3,
+"key": "dec_a4f0ec7a9ca05423",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "still not there. i\u2019d like us to discuss a map builder so i can create maps",
+"label": "House: Dislike"
+},
+{
+"line": 172,
+"at": 1795295871479,
+"repo": "open-games",
+"ticket": 18,
+"key": "dec_e3cc6d344cd21716",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "no this looks bad. let\u2019s use unrelated asset pack 2D sprites for this. give me screenshots of asset pack options that might work here",
+"label": "Request changes"
+},
+{
+"line": 173,
+"at": 1795295972674,
+"repo": "open-games",
+"ticket": 24,
+"key": "dec_032256e4c90f5e3c",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "close, the fences aren\u2019t connected at all. i want these prototypes to be accessible to me to update in the new map maker so i can make final changes",
+"label": "Revise"
+},
+{
+"line": 174,
+"at": 1795296070573,
+"repo": "open-games",
+"ticket": 8,
+"key": "dec_7b366779db657aff",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "still looks like random sprites",
+"label": "Needs changes"
+},
+{
+"line": 175,
+"at": 1795296103292,
+"repo": "open-games",
+"ticket": 40,
+"key": "dec_b8dc6c78d87211d4",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "looks terrible",
+"label": "Riverbank: Dislike; Hillside: Dislike"
+},
+{
+"line": 176,
+"at": 1795296230842,
+"repo": "core",
+"ticket": 1120,
+"key": "fal-e-tree-e3-r2",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "trippy loOks best but too expensive. i a already reviewed this. no more",
+"label": "Tripo H3.1 multiview \u00b7 $0.30 \u00b7 3D\u21922D"
+},
+{
+"line": 177,
+"at": 1795296293697,
+"repo": "open-games",
+"ticket": 836,
+"key": "dec_4e92dc4317338252",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "no dusk helm words. re render the door way so it actually fits into the scene. UI looks bad",
+"label": "Needs changes"
+},
+{
+"line": 178,
+"at": 1795306441826,
+"repo": "core",
+"ticket": 1120,
+"key": "hero-s1-ranger",
+"cls": "OK approve / pick with a small add-on",
+"note": "stance changes can happen in rigging step, which should be encoded in process. this looks good for modeling step",
+"label": "Ranger: Matches the pack"
+},
+{
+"line": 179,
+"at": 1795306529807,
+"repo": "core",
+"ticket": 1120,
+"key": "hero-s1-warrior",
+"cls": "OK approve / pick with a small add-on",
+"note": "let\u2019s render weapons separately so player can cart many different",
+"label": "Warrior: Close, fix details"
+},
+{
+"line": 180,
+"at": 1795308832443,
+"repo": "open-games",
+"ticket": 8,
+"key": "dec_e0568ac14dd4c7a4",
+"cls": "STOP hold or stop work",
+"note": "hold off on scene iterations until lighting, floor tilesets, focus blur, particles, improves asset variety and fire flickering lighting etc is finished",
+"label": "Note only"
+},
+{
+"line": 181,
+"at": 1795309166211,
+"repo": "open-games",
+"ticket": 16,
+"key": "dec_8556f966b10b778a",
+"cls": "OK approve / pick with a small add-on",
+"note": "build leather journal UI, use rendered images, regenerate and slice them as needed for dynamic shapes and resolutions.  don\u2019t try to recreate in css, generate image skins that work at all resolutions.",
+"label": "Copper arch: Dislike; Iron-bound timber: Dislike; Gem-set crypt stone: Dislike; Leather journal: Like \u00b7 Approve \u2192 Prototype"
+},
+{
+"line": 182,
+"at": 1795309232343,
+"repo": "core",
+"ticket": 1200,
+"key": "dec_7c16bfebcdf4478b",
+"cls": "OK approve / pick with a small add-on",
+"note": "A looks good. what is shader blend?",
+"label": "A: Dual-grid 16 (recommended): Like"
+},
+{
+"line": 183,
+"at": 1795323113842,
+"repo": "open-games",
+"ticket": 833,
+"key": "proto-dusk-helm-833-combat",
+"cls": "SPEC wrong phase or order (engine/animation before mock or prerequisites)",
+"note": "they\u2019re not even facing each other. it feels to soon for animations. please create a prototype i can control in engine to test next",
+"label": "Needs changes"
+},
+{
+"line": 184,
+"at": 1795331885540,
+"repo": "open-games",
+"ticket": 16,
+"key": "dec_0348e28a62a7e297",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "i like everything except there is an extra grey corner under the gold corners. remove that and ship ",
+"label": "Phone: Like; Phone sideways: Like; Tablet: Like; Skin pieces: Like \u00b7 Approve \u2192 Build"
+},
+{
+"line": 185,
+"at": 1795332123376,
+"repo": "open-games",
+"ticket": 18,
+"key": "dec_9bae3b080d5df260",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "let\u2019s go with a different asset pack, this doesn\u2019t match the visual style. now that i think about it",
+"label": "Keep this map: Dislike; Change it: Dislike"
+},
+{
+"line": 186,
+"at": 1795342464809,
+"repo": "open-games",
+"ticket": 30,
+"key": "dec_9d57a157d4e8075c",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "vertical should be the vertical image i already gave claude. why does it say shield, two handed? remove those. it should just be a play button",
+"label": "Needs changes"
+},
+{
+"line": 187,
+"at": 1795342601192,
+"repo": "open-games",
+"ticket": 889,
+"key": "dec_eb0135cb8ac7a746",
+"cls": "OK approve / pick with a small add-on",
+"note": "i like the stumble flinch animation but reduce the backward foreward movement or eliminate it. ",
+"label": "B: stumble: Like \u00b7 Approve \u2192 Build"
+},
+{
+"line": 188,
+"at": 1795351584325,
+"repo": "open-games",
+"ticket": 42,
+"key": "dec_fcecf3d4377f1188",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "no image to see",
+"label": "Needs changes"
+},
+{
+"line": 189,
+"at": 1795351780632,
+"repo": "core",
+"ticket": 1236,
+"key": "hd2d-forest-r3",
+"cls": "OK approve / pick with a small add-on",
+"note": "looks great, make his rays something that happens randomly in certain biomes given certain weather conditions. shafts to not need to touch the ground, distance, brightness, location is all rando",
+"label": "Hero normal maps: Generated from the sprite (shipped)"
+},
+{
+"line": 190,
+"at": 1795351847604,
+"repo": "open-games",
+"ticket": 27,
+"key": "dec_c1767460eb0de097",
+"cls": "OK approve / pick with a small add-on",
+"note": "done",
+"label": "Looks good: Like; Needs changes: Like"
+},
+{
+"line": 191,
+"at": 1795351939086,
+"repo": "open-games",
+"ticket": 18,
+"key": "dec_79609fd254acfb86",
+"cls": "OK approve / pick with a small add-on",
+"note": "none, send me 2D sprite sheets from other packs, not the same as dusk helm",
+"label": "Note only"
+},
+{
+"line": 192,
+"at": 1795353020851,
+"repo": "open-games",
+"ticket": 42,
+"key": "dec_6318d2cbdc4109a4",
+"cls": "STOP hold or stop work",
+"note": "no more work in this, i\u2019ll prototype it and update once its accessible via edit mode",
+"label": "Approve: Like \u00b7 Approve \u2192 Ship"
+},
+{
+"line": 193,
+"at": 1795384340641,
+"repo": "open-games",
+"ticket": 26,
+"key": "dec_be3c230899601f49",
+"cls": "STOP hold or stop work",
+"note": "no more work on this, we have a lot of prerequisites to finish",
+"label": "Note only"
+},
+{
+"line": 194,
+"at": 1795384570610,
+"repo": "core",
+"ticket": 1191,
+"key": "dec_5d1676ee3294f4f5",
+"cls": "OK approve / pick with a small add-on",
+"note": "have chat take up the very bottom 1/3 in vertical or right 1/3 in horizontal. provide an expand collapse to hide chat",
+"label": "B: Hidden: Like \u00b7 Approve \u2192 Ship"
+},
+{
+"line": 195,
+"at": 1795384764033,
+"repo": "core",
+"ticket": 1202,
+"key": "hero-base-warrior",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "shirtless male instead. large muscular",
+"label": "Warrior base: Female OK, fix male"
+},
+{
+"line": 196,
+"at": 1795384806236,
+"repo": "core",
+"ticket": 1202,
+"key": "hero-base-wizard",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "shirtless male instead, skinny scrawny ",
+"label": "Wizard base: Female OK, fix male"
+},
+{
+"line": 197,
+"at": 1795384843460,
+"repo": "core",
+"ticket": 1202,
+"key": "hero-base-ranger",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "shirtless male instead, lean somewhat muscular but skinny",
+"label": "Ranger base: Female OK, fix male"
+},
+{
+"line": 198,
+"at": 1795384993534,
+"repo": "core",
+"ticket": 1236,
+"key": "hd2d-forest-r4",
+"cls": "STOP hold or stop work",
+"note": "no more work on this, i\u2019ll edit myself in editor",
+"label": "How often should shafts show?: Rarer"
+},
+{
+"line": 199,
+"at": 1795387993310,
+"repo": "core",
+"ticket": 1202,
+"key": "hero-base2-warrior",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "male and female have grey pixel artifacts and sections of underwear missing at some angles",
+"label": "Warrior male: Fix male"
+},
+{
+"line": 200,
+"at": 1795388095001,
+"repo": "open-games",
+"ticket": 886,
+"key": "dec_5efa3103afb260c3",
+"cls": "OK approve / pick with a small add-on",
+"note": "i love the cloud shadows moving",
+"label": "Noon: Dislike; Golden: Like; Breezy: Like \u00b7 Approve \u2192 Build"
+},
+{
+"line": 201,
+"at": 1795388206507,
+"repo": "open-games",
+"ticket": 14,
+"key": "dec_47c7959342b0fb80",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "doesn\u2019t use the new UI or particle effects, embers, lighting we built ",
+"label": "Needs changes: Dislike"
+},
+{
+"line": 202,
+"at": 1795409733916,
+"repo": "core",
+"ticket": 1202,
+"key": "dec_fd47feac4f33eedb",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "every one of these look terrible. we need to find dedicated rigging and animation tools and skills. full research spike. it\u2019s clear none of these approaches had any concept of the animation it was att",
+"label": "Note only"
+},
+{
+"line": 203,
+"at": 1795409815079,
+"repo": "open-games",
+"ticket": 30,
+"key": "dec_99bf7db631996089",
+"cls": "OK approve / pick with a small add-on",
+"note": "pressing action button should press play. this is not specific to this menu, anything there is an in game menu, plays should be able to use the menu buttons on screen or the controller at bottom (or a",
+"label": "Approve: Like \u00b7 Approve \u2192 Build"
+},
+{
+"line": 204,
+"at": 1795420360251,
+"repo": "open-games",
+"ticket": 7,
+"key": "dec_ef56e8c96f67ecbe",
+"cls": "SPEC wrong phase or order (engine/animation before mock or prerequisites)",
+"note": "wait until animations are done, stop this work ",
+"label": "Needs changes: Dislike"
+},
+{
+"line": 205,
+"at": 1795438047509,
+"repo": "core",
+"ticket": 1282,
+"key": "dec_824fd7afabb25387",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "free is fine for walk, though axe angle is too high. nothing looks good for the swing attack, all glitch back and forth instead of being a large swing with follow through ",
+"label": "C Free copy (Recommended): Like; A Meshy: Dislike; B Hyper3D: Dislike; None: Dislike"
+},
+{
+"line": 206,
+"at": 1795439879088,
+"repo": "open-games",
+"ticket": 31,
+"key": "dec_d70d0bc1d1f197a1",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "we created a UI skin, but agents don\u2019t know to use it. it should be baked into OGM process that agents building UIs use the established UI for that game. also i think we have a pixel art pack of many ",
+"label": "Dark timber: Dislike; Parchment slots: Dislike; Slim and compact: Dislike"
+},
+{
+"line": 207,
+"at": 1795474586386,
+"repo": "open-games",
+"ticket": 31,
+"key": "dec_fa3c96db77a56176",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "i can\u2019t see any pics . ",
+"label": "Note only"
+},
+{
+"line": 208,
+"at": 1795474606271,
+"repo": "core",
+"ticket": 1282,
+"key": "dec_780dc2dd347a7652",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "we need to look into motion capture libraries and resources. even the walk looks too relaxed, the original is slightly hunched, more on guard, the axe held more carefully ready to swing. instead of ge",
+"label": "Both good: Dislike; Walk good, attack not yet: Dislike; Neither yet: Dislike"
+},
+{
+"line": 209,
+"at": 1795474717889,
+"repo": "open-games",
+"ticket": 16,
+"key": "dec_34683e965da6ff20",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "health should be a sphere of liquid. whatever happened to that work i asked for?",
+"label": "Note only"
+},
+{
+"line": 210,
+"at": 1795474940861,
+"repo": "open-games",
+"ticket": 41,
+"key": "dec_8b3e45b1f5384421",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "i notice a lot of agents don\u2019t have the context of all the other related work we\u2019ve done that would benefit their ticket. ex: in 40 we had already produce lush, detail filled forests, and also floor s",
+"label": "Approve: Dislike; Needs changes: Dislike"
+},
+{
+"line": 211,
+"at": 1795475057046,
+"repo": "open-games",
+"ticket": 887,
+"key": "inv-dusk-helm-look-dungeon-light",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "i like 2 though it\u2019s a little washed out. it looks like we layer on translucent orange instead of rendering real light. remove some of the orange tint that\u2019s hard to see through. i\u2019ve seen this ticket",
+"label": "Amber hall: Like \u00b7 Approve \u2192 Ship"
+},
+{
+"line": 212,
+"at": 1795475109423,
+"repo": "open-games",
+"ticket": 887,
+"key": "inv-dusk-helm-look-dungeon-blur",
+"cls": "OK approve / pick with a small add-on",
+"note": "i like the blur but it\u2019s a bit aggressive, turn it down ",
+"label": "Depth blur: Like \u00b7 Approve \u2192 Ship"
+},
+{
+"line": 213,
+"at": 1795475154963,
+"repo": "open-games",
+"ticket": 4,
+"key": "dec_3a4dac3493e3e8a9",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "i can\u2019t access this in game",
+"label": "Note only"
+},
+{
+"line": 214,
+"at": 1795484524744,
+"repo": "open-games",
+"ticket": 41,
+"key": "dec_2429bc328cf32a0a",
+"cls": "OK approve / pick with a small add-on",
+"note": "great except the grid lines",
+"label": "Approve: Like \u00b7 Approve \u2192 Ship"
+},
+{
+"line": 215,
+"at": 1795484567666,
+"repo": "core",
+"ticket": 0,
+"key": "dec_0a65aec7be648f05",
+"cls": "OK approve / pick with a small add-on",
+"note": "close, already discussed free motion options with claude",
+"label": "Use it for gear layers only: Dislike"
+},
+{
+"line": 216,
+"at": 1795484645524,
+"repo": "open-games",
+"ticket": 8,
+"key": "dec_5d1b58235c7b5505",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "i can\u2019t access any of these in game",
+"label": "Note only"
+},
+{
+"line": 217,
+"at": 1795484678728,
+"repo": "open-games",
+"ticket": 40,
+"key": "dec_5abf60e09139e34a",
+"cls": "OK approve / pick with a small add-on",
+"note": "add the new ground transition tile sets",
+"label": "Riverbank: Like; Hillside: Like \u00b7 Approve \u2192 Ship"
+},
+{
+"line": 218,
+"at": 1795486158253,
+"repo": "open-games",
+"ticket": 16,
+"key": "inv-dusk-helm-hud-layout",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "none we already landed on liquid spheres. another case of agents not having existing work context. but i like the translucent controller buttons.",
+"label": "Stone bar: Like; Corner medallion: Dislike; Separate plaques: Like \u00b7 Approve \u2192 Ship"
+},
+{
+"line": 219,
+"at": 1795486249502,
+"repo": "open-games",
+"ticket": 16,
+"key": "dec_f9f7cbe297c2319d",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "health ad mana at button. move controls to very bottom and spheres above. i don\u2019t like the borders, send me 5 new border options ",
+"label": "Ship these orbs: Dislike; Needs changes: Dislike"
+},
+{
+"line": 220,
+"at": 1795487895170,
+"repo": "open-games",
+"ticket": 885,
+"key": "dec_10f3aab4a7468600",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "only god rays during day. fire lighting still looks bad. it should flicker and be more vibrant, small spark particles floating up",
+"label": "Approve: Like"
+},
+{
+"line": 221,
+"at": 1795489868848,
+"repo": "core",
+"ticket": 1282,
+"key": "dec_58ef35115bab36c5",
+"cls": "OK approve / pick with a small add-on",
+"note": "axe model and angle is bad but movement is good ",
+"label": "Big chop: Like; Quick chop: Like; Hammer slam: Like"
+},
+{
+"line": 222,
+"at": 1795492067738,
+"repo": "open-games",
+"ticket": 41,
+"key": "dec_7af250bb25990aab",
+"cls": "OK approve / pick with a small add-on",
+"note": "grid is gone, but there has always been clear tile lines in this asset pack due to bad randomization of texture detail. our next task is to update, augment, and/or improve ground texture tiles to elim",
+"label": "Approve: Like; Needs changes: Like \u00b7 Approve \u2192 Ship"
+},
+{
+"line": 223,
+"at": 1795493717597,
+"repo": "core",
+"ticket": 0,
+"key": "pack-weapons-weapons-kenney-medieval-weapons-shields",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "i need to see pixel art shader in engine  sized correctly next to characters both original and our models to review ",
+"label": "Dislike"
+},
+{
+"line": 224,
+"at": 1795500074237,
+"repo": "core",
+"ticket": 1282,
+"key": "dec_e8f37c9744de7b8d",
+"cls": "OK approve / pick with a small add-on",
+"note": "all look good, hammer slam shows a lot of random stray pixels though ",
+"label": "Big chop: Like; Quick chop: Like; Hammer slam: Like"
+},
+{
+"line": 225,
+"at": 1795500152802,
+"repo": "open-games",
+"ticket": 8,
+"key": "dec_f2aec970993683e5",
+"cls": "OK approve / pick with a small add-on",
+"note": "even though we\u2019re building the full 3D char model, let\u2019s wire up walking and attack animations with existing pack sprites i can rest, then we may include sprite originals as an NPC later",
+"label": "Note only"
+},
+{
+"line": 226,
+"at": 1795500173142,
+"repo": "open-games",
+"ticket": 40,
+"key": "dec_d444a93e6c2b0854",
+"cls": "OK approve / pick with a small add-on",
+"note": "even though we\u2019re building the full 3D char model, let\u2019s wire up walking and attack animations with existing pack sprites i can rest, then we may include sprite originals as an NPC later",
+"label": "Looks good: Like \u00b7 Approve \u2192 Ship"
+},
+{
+"line": 227,
+"at": 1795501697234,
+"repo": "open-games",
+"ticket": 4,
+"key": "dec_953e528dfdd45e77",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "link me to the arena, all prototype slivers should be linkable directly",
+"label": "Note only"
+},
+{
+"line": 228,
+"at": 1795511619838,
+"repo": "core",
+"ticket": 0,
+"key": "pack-pixel-preview-pixel-kaykit-dungeon-pack-weapons-bows",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "i don\u2019t see any bows",
+"label": "Dislike"
+},
+{
+"line": 229,
+"at": 1795511690897,
+"repo": "core",
+"ticket": 0,
+"key": "pack-pixel-preview-pixel-kaykit-dungeon-pack-environment",
+"cls": "OK approve / pick with a small add-on",
+"note": "these are good but isometric would have them angled 45 degrees ish",
+"label": "Like"
+},
+{
+"line": 230,
+"at": 1795511752238,
+"repo": "core",
+"ticket": 0,
+"key": "pack-pixel-preview-pixel-kaykit-mm-s6-cleric-weapons",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "i don\u2019t see any weapons",
+"label": "Note only"
+},
+{
+"line": 231,
+"at": 1795511771452,
+"repo": "core",
+"ticket": 0,
+"key": "pack-pixel-preview-pixel-kaykit-mm-s6-cleric-props",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "i don\u2019t know what i\u2019m looking at ",
+"label": "Note only"
+},
+{
+"line": 232,
+"at": 1795511799912,
+"repo": "core",
+"ticket": 0,
+"key": "pack-pixel-preview-pixel-kaykit-mm-s5-black-knight-weapons",
+"cls": "LOOK not matching reference yet (iteration on fidelity)",
+"note": "shields are fine, swords are too thick",
+"label": "Note only"
+},
+{
+"line": 233,
+"at": 1795516393472,
+"repo": "core",
+"ticket": 0,
+"key": "pack-tool-trials-tool-jiggle-physics",
+"cls": "OK approve / pick with a small add-on",
+"note": "try with blobs game instead ",
+"label": "Dislike"
+},
+{
+"line": 234,
+"at": 1795516431233,
+"repo": "core",
+"ticket": 0,
+"key": "pack-tool-trials-tool-blender-agent-mcp",
+"cls": "OK approve / pick with a small add-on",
+"note": "ok skip",
+"label": "Note only"
+},
+{
+"line": 235,
+"at": 1795516449018,
+"repo": "core",
+"ticket": 0,
+"key": "pack-tool-trials-tool-effekseer",
+"cls": "OK approve / pick with a small add-on",
+"note": "i like it",
+"label": "Like"
+},
+{
+"line": 236,
+"at": 1795516476406,
+"repo": "open-games",
+"ticket": 22,
+"key": "dec_490166acfe6f2763",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "always include a play link in these prototype review requests",
+"label": "Note only"
+},
+{
+"line": 237,
+"at": 1795520038468,
+"repo": "open-games",
+"ticket": 22,
+"key": "dec_4b16268eda8bce5f",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "can\u2019t talk to anyone or leave the camp, also a lot of invisible walls",
+"label": "Needs changes: Dislike"
+},
+{
+"line": 238,
+"at": 1795718413126,
+"repo": "core",
+"ticket": 1340,
+"key": "trailer-leartes-medieval-tavern",
+"cls": "OK approve / pick with a small add-on",
+"note": "we only need one static camera and one moving per pack",
+"label": "Use in trailer"
+},
+{
+"line": 239,
+"at": 1795718568379,
+"repo": "core",
+"ticket": 1355,
+"key": "rd-core-1355",
+"cls": "OK approve / pick with a small add-on",
+"note": "remove wood planks from behind OGM logo, make logo larger and tilted",
+"label": "Looks good \u00b7 Approve \u2192 Prototype"
+},
+{
+"line": 240,
+"at": 1795718607317,
+"repo": "open-games",
+"ticket": 980,
+"key": "rd-open-games-980",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "i already approved these twice",
+"label": "Approve \u2192 Build"
+},
+{
+"line": 241,
+"at": 1795718638138,
+"repo": "core",
+"ticket": 1282,
+"key": "rd-core-1282",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "i already approved this several times",
+"label": "Looks good"
+},
+{
+"line": 242,
+"at": 1795735202471,
+"repo": "open-games",
+"ticket": 1044,
+"key": "rd-open-games-1044",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "animations should always be gifs, i can\u2019t see these ",
+"label": "Needs changes"
+},
+{
+"line": 243,
+"at": 1795735432697,
+"repo": "open-games",
+"ticket": 909,
+"key": "rd-open-games-909",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "it doesn\u2019t actually load from there, it starts from scratch. OGM limitation, games should be loadable from any second via cloud save",
+"label": "Needs changes"
+},
+{
+"line": 244,
+"at": 1795735449961,
+"repo": "open-games",
+"ticket": 1056,
+"key": "rd-open-games-1056",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "this didn\u2019t require review ",
+"label": "Looks good"
+},
+{
+"line": 245,
+"at": 1795735586747,
+"repo": "open-games",
+"ticket": 1052,
+"key": "rd-open-games-1052",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "it doesn\u2019t let me start from this moment ",
+"label": "Needs changes"
+},
+{
+"line": 246,
+"at": 1795735704761,
+"repo": "open-games",
+"ticket": 1006,
+"key": "rd-open-games-1006",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "doesn\u2019t let me play from here",
+"label": "Note only"
+},
+{
+"line": 247,
+"at": 1795735780328,
+"repo": "open-games",
+"ticket": 1027,
+"key": "rd-open-games-1027",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "stop using these low poly sprites, use the original all sprite high res warrior we use in game",
+"label": "Needs changes"
+},
+{
+"line": 248,
+"at": 1795735800170,
+"repo": "core",
+"ticket": 1355,
+"key": "dec_10443e5e2d1d9408",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "these are exactly the same ",
+"label": "Note only"
+},
+{
+"line": 249,
+"at": 1795735827464,
+"repo": "open-games",
+"ticket": 657,
+"key": "rd-open-games-657",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "if this was a bug fix it didn\u2019t need my review ",
+"label": "Looks good"
+},
+{
+"line": 250,
+"at": 1795752989740,
+"repo": "core",
+"ticket": 1394,
+"key": "rd-core-1394",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "up can insta drop, so delete the down arrow in right side",
+"label": "Note only"
+},
+{
+"line": 251,
+"at": 1795757134570,
+"repo": "core",
+"ticket": 1428,
+"key": "pack-design-ogm-glass-future",
+"cls": "OK approve / pick with a small add-on",
+"note": "amazing!",
+"label": "Looks good"
+},
+{
+"line": 252,
+"at": 1795757232299,
+"repo": "open-games",
+"ticket": 994,
+"key": "dec_57b2070843a39de6",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "no, and give a reject option ",
+"label": "Note only"
+},
+{
+"line": 253,
+"at": 1795757264361,
+"repo": "core",
+"ticket": 1428,
+"key": "pack-design-ogm-glass-system",
+"cls": "OK approve / pick with a small add-on",
+"note": "looks amazing, please also replace the logo with the new colors",
+"label": "Note only"
+},
+{
+"line": 254,
+"at": 1795783928732,
+"repo": "core",
+"ticket": 0,
+"key": "pack-humble-humble-epic-game-sfx-music-bundle-software",
+"cls": "OK approve / pick with a small add-on",
+"note": "interested though it doesn\u2019t include audio examples. do we already have enemy and combat voices?  review what we have and give my audio clips so i can hear some ",
+"label": "Note only"
+},
+{
+"line": 255,
+"at": 1795784115462,
+"repo": "core",
+"ticket": 1405,
+"key": "dec_ddd400497ebf8e9a",
+"cls": "OK approve / pick with a small add-on",
+"note": "fix ",
+"label": "Opaque frame before launch: Like"
+},
+{
+"line": 256,
+"at": 1795788552597,
+"repo": "core",
+"ticket": 1472,
+"key": "pack-design-ogm-glass-dev-picks",
+"cls": "OK approve / pick with a small add-on",
+"note": "A is food just make sure all Huds can be minimized",
+"label": "A"
+},
+{
+"line": 257,
+"at": 1795788727358,
+"repo": "core",
+"ticket": 0,
+"key": "pack-audio-combat-voices-we-have-2026-11-27",
+"cls": "OK approve / pick with a small add-on",
+"note": "find both humble pack samples. so i can compare ",
+"label": "Want the Epic SFX bundle too"
+},
+{
+"line": 258,
+"at": 1795793177845,
+"repo": "core",
+"ticket": 0,
+"key": "pack-renders-gothic-cathedral",
+"cls": "OK approve / pick with a small add-on",
+"note": "i\u2019m not ready to pull these new packs into dusk helm assets yet, let\u2019s record them and organize into asset packs for visual options in new game form",
+"label": "Like"
+},
+{
+"line": 259,
+"at": 1795793404939,
+"repo": "core",
+"ticket": 0,
+"key": "pack-audio-humble-bundles-compare-2026-11-27",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "you didn\u2019t separate by pack so i don\u2019t know which ones i like ",
+"label": "Both"
+},
+{
+"line": 260,
+"at": 1795796860349,
+"repo": "core",
+"ticket": 0,
+"key": "pack-audio-humble-gdm-rpg-audio-2026-11-27",
+"cls": "OK approve / pick with a small add-on",
+"note": "i want to hear comparisons with what we have and your take of whether it\u2019s worth it",
+"label": "Note only"
+},
+{
+"line": 261,
+"at": 1795797538879,
+"repo": "open-games",
+"ticket": 994,
+"key": "rd-open-games-994",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "there\u2019s no way that\u2019s all the swords in all packs",
+"label": "Needs changes"
+},
+{
+"line": 262,
+"at": 1795800491145,
+"repo": "core",
+"ticket": 0,
+"key": "pack-audio-humble-gdm-vs-ours-2026-11-27",
+"cls": "OK approve / pick with a small add-on",
+"note": "okay remind me to buy",
+"label": "Buy"
+},
+{
+"line": 263,
+"at": 1795808912416,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-core-1480",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "1. always keep those mic + send buttons on the right, dont move left on dictating.  \n2. make two way icon more like what i sent to claude ",
+"label": "Note only"
+},
+{
+"line": 264,
+"at": 1795809181207,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-core-1483",
+"cls": "SPEC wrong phase or order (engine/animation before mock or prerequisites)",
+"note": "now that we have a new UI claude design already, one of two options should have been presented to this agent to decide: 1. skip mock if existing components make this easier to review view prototype. 2",
+"label": "None of these"
+},
+{
+"line": 265,
+"at": 1795821538543,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-og-1061",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "i see the knockback animation switches to the vanilla sprite and doesn\u2019t use our new model, you need to render a knockback either via purchased animation rigging or fal animation. free options first i",
+"label": "Needs changes"
+},
+{
+"line": 266,
+"at": 1795821578531,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-og-1095",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "board and opponent characters are still too small",
+"label": "Needs changes"
+},
+{
+"line": 267,
+"at": 1795822172656,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-og-1005",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "should be a play link not github",
+"label": "Needs changes"
+},
+{
+"line": 268,
+"at": 1795831467227,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-og-1082",
+"cls": "OK approve / pick with a small add-on",
+"note": "hide the word go before players can play",
+"label": "Looks good"
+},
+{
+"line": 269,
+"at": 1795831614178,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-og-704",
+"cls": "SPEC wrong target / wrong deliverable / unasked (ticket text)",
+"note": "this removes it from all screens and i want it on all screens even menus because that\u2019s how the player can end the game at any moment, file bugs etc. i never asked for this change so find the root rea",
+"label": "Needs changes"
+},
+{
+"line": 270,
+"at": 1795831670529,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-og-1080",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "no we should have a standardize OGM back button location top left, in line and style of OGM menu button",
+"label": "Needs changes"
+},
+{
+"line": 271,
+"at": 1795831762760,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-og-1005-r2",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "play buttons still take me to the starting screen so i can\u2019t play this. i was told we fixed this, please actuallly QA to confirm things like this work before saying so",
+"label": "Needs changes"
+},
+{
+"line": 272,
+"at": 1795831959925,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-og-1093",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "horizontal second player screens should be the same and take more space, move  score level hold next components left side bar on horizontal screens.",
+"label": "Needs changes"
+},
+{
+"line": 273,
+"at": 1795838799851,
+"repo": "core",
+"ticket": 0,
+"key": "pack-renders-athens",
+"cls": "OK approve / pick with a small add-on",
+"note": "frame rate extremely low and jittery",
+"label": "Dislike"
+},
+{
+"line": 274,
+"at": 1795839137168,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-design-game-access",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "i\u2019d rather it just be adding users generally and then setting or changing their access per game. access options are: hide, play, edit.\n\nthen when inviting a user to OGM the user has a type: player, ed",
+"label": "Needs changes"
+},
+{
+"line": 275,
+"at": 1795839164919,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-og-1005-r3",
+"cls": "MEDIA round not reviewable (no image, not playable, wrong format, unclear what to judge)",
+"note": "resend when i can play",
+"label": "Note only"
+},
+{
+"line": 276,
+"at": 1795846436375,
+"repo": "core",
+"ticket": 0,
+"key": "pack-renders-hivemind-glimvale",
+"cls": "OK approve / pick with a small add-on",
+"note": "too jittery",
+"label": "Dislike"
+},
+{
+"line": 277,
+"at": 1795846443529,
+"repo": "core",
+"ticket": 0,
+"key": "pack-renders-sourwood-trees",
+"cls": "OK approve / pick with a small add-on",
+"note": "not useful",
+"label": "Dislike"
+},
+{
+"line": 278,
+"at": 1795866283558,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-design-catalogue",
+"cls": "OK approve / pick with a small add-on",
+"note": "looks amazing. copy full prototype into repo, split and create tickets to implement, then have coding agents replicate exactly as is by copying one component at a time. have all new elements added to ",
+"label": "Looks good"
+},
+{
+"line": 279,
+"at": 1795866484718,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-bf-stores",
+"cls": "OK approve / pick with a small add-on",
+"note": "let\u2019s pull all in, let me know how to unblock. let\u2019s also pull in rating meta data for these and all existing packs and surface in all. make sure you\u2019re saving all license data with the assets too",
+"label": "Approve all claims"
+},
+{
+"line": 280,
+"at": 1795872659518,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-set-realistic-3d",
+"cls": "OK approve / pick with a small add-on",
+"note": "scene names should be human readable multi words just use the names without authors. do this and ship it",
+"label": "Like"
+},
+{
+"line": 281,
+"at": 1795876769650,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-design-new-game",
+"cls": "OK approve / pick with a small add-on",
+"note": "1. during new game creation each page dot, pills, border etc element in that page gets a new primary color, ROYGBIV red first with genre. always keep progress next buttons as primary green tho to avoi",
+"label": "Looks good"
+},
+{
+"line": 282,
+"at": 1795878987846,
+"repo": "open-games",
+"ticket": 1134,
+"key": "dec_3546c8580396ec30",
+"cls": "TASTE new direction or preference from Kevin",
+"note": "too detailed i\u2019ll send inspiration ",
+"label": "Rounded: Dislike; Simple: Dislike; Sparkle: Dislike; Comic: Dislike"
+},
+{
+"line": 283,
+"at": 1795887179845,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-og-1126",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "looks good but transition the light and dark borders on those buttons more smoothly in the library for all buttons and components with raised glass look. give player the ability to just use controller",
+"label": "Needs changes"
+},
+{
+"line": 284,
+"at": 1795887316278,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-design-new-game-fonts",
+"cls": "OK approve / pick with a small add-on",
+"note": "when pre-processing fonts, find more descriptive filter options like your examples pixel handwritten, etc. if font includes bold, italics etc includ buttons for that.",
+"label": "Looks good"
+},
+{
+"line": 285,
+"at": 1795887578047,
+"repo": "open-games",
+"ticket": 1134,
+"key": "dec_c3e3d7df04245444",
+"cls": "OK approve / pick with a small add-on",
+"note": "take D's green and use it with the other A options. use C options as additional expressions during things like connecting blob animations, clearing blobs, squishing with blobs on top, and faces if the",
+"label": "Hand-drawn: Like; Flat bold: Dislike; Pastel kawaii: Like; Puddle expressive: Dislike \u00b7 Approve \u2192 Prototype"
+},
+{
+"line": 286,
+"at": 1795913985402,
+"repo": "open-games",
+"ticket": 994,
+"key": "dec_caed4f9d60acc63e",
+"cls": "OK approve / pick with a small add-on",
+"note": "yes, under low poly style, tagged with whatever artist too",
+"label": "Approve these"
+},
+{
+"line": 287,
+"at": 1795914040532,
+"repo": "open-games",
+"ticket": 994,
+"key": "dec_4ee67807e00ce7b1",
+"cls": "OK approve / pick with a small add-on",
+"note": "yes just make sure they\u2019re tagged with whatever style and pack they belong in",
+"label": "Approve these"
+},
+{
+"line": 288,
+"at": 1795914113423,
+"repo": "open-games",
+"ticket": 994,
+"key": "dec_6bedb52f4709f135",
+"cls": "OK approve / pick with a small add-on",
+"note": "all good but we definitely lack 3D models of fantasy armor",
+"label": "Approve category"
+},
+{
+"line": 289,
+"at": 1795914399183,
+"repo": "core",
+"ticket": 1361,
+"key": "dec_f6e265a4a0ddba7e",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "duplicate question",
+"label": "A: Cards (recommended): Like \u00b7 Approve \u2192 Build"
+},
+{
+"line": 290,
+"at": 1795917384980,
+"repo": "open-games",
+"ticket": 1008,
+"key": "ovr-og-1008-camp",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "this is duplicate i already chose this roadside camp before and it changed my choice and shipped. find what happened via logs",
+"label": "Roadside camp"
+},
+{
+"line": 291,
+"at": 1795917551389,
+"repo": "open-games",
+"ticket": 753,
+"key": "ovr-og-753-music",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "i already chose title before so don\u2019t ask again. B is good for plains",
+"label": "Plains: B"
+},
+{
+"line": 292,
+"at": 1795917724839,
+"repo": "open-games",
+"ticket": 1044,
+"key": "dec_7f8fed4a1213e1c7",
+"cls": "DUP review not needed or repeated (already approved, duplicate card, no visible change, bug fix)",
+"note": "see answer about fire effect",
+"label": "A: Dislike; B: Dislike"
+},
+{
+"line": 293,
+"at": 1795917733837,
+"repo": "open-games",
+"ticket": 1044,
+"key": "dec_9c1556e5f99708fc",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "it\u2019s clear this agent didn\u2019t actually look at or understand what it was doing. none of these have the person making an attack animation and none of the effect fit at all. also none of the pixel effect",
+"label": "B: Dislike; A: Dislike"
+},
+{
+"line": 294,
+"at": 1795922909199,
+"repo": "open-games",
+"ticket": 1008,
+"key": "dec_f9fb97e18bf700b8",
+"cls": "CONTEXT Kevin's own reference, earlier answer or sibling approved work not carried",
+"note": "update whatever pathing, ground, map design skill to always use the tile set we made with smooth transitions between ground, grass, etc.  also update it to include the level of detail we added to the ",
+"label": "A Road wardens' post: Dislike; B Caravan layover: Like; C Ruin waystation: Dislike"
+},
+{
+"line": 295,
+"at": 1795934643693,
+"repo": "core",
+"ticket": 0,
+"key": "pr-look-core-1578",
+"cls": "EXEC built wrong vs a clear ask (no self-check)",
+"note": "no, this was is surprisingly simple task, i pointed the agent to use known apple glass specs, and it still used a solid single border with no light gradients like the reference and iOS glass buttons f",
+"label": "Needs changes"
+},
+{
+"line": 296,
+"at": 1795968117111,
+"repo": "core",
+"ticket": 0,
+"key": "pack-humble-humble-ultimate-unreal-unity-assets-galore-more-encore-software",
+"cls": "OK approve / pick with a small add-on",
+"note": "look through the licenses of these sub packs and see how AI friendly. in essentially wondering if we can use them as starting points and add on or adjust, make them low poly etc ",
+"label": "Like"
+},
+{
+"line": 297,
+"at": 1795976339464,
+"repo": "open-games",
+"ticket": 1183,
+"key": "dec_b85aefa17f73f5b9",
+"cls": "OK approve / pick with a small add-on",
+"note": "looks good, let\u2019s remove the hud icons for floor #, goblin count, coins. add another ticket that adds a score component per run, fastest run is highest score, goblins drop coins, some coins placed aro",
+"label": "Looks good"
+},
+{
+"line": 298,
+"at": 1795977676044,
+"repo": "open-games",
+"ticket": 1183,
+"key": "dec_8204327d9486f198",
+"cls": "SPEC wrong target / wrong deliverable / unasked (ticket text)",
+"note": "no i meant delete the numbers from the hud entirely. move potions next to hearts same row",
+"label": "Note only"
+},
+{
+"line": 299,
+"at": 1795977802902,
+"repo": "open-games",
+"ticket": 1182,
+"key": "dec_2e5509c250a35962",
+"cls": "SPEC wrong target / wrong deliverable / unasked (ticket text)",
+"note": "1. no i said only the OGM title and when asked for clarification i said title only, not game title\n2. it\u2019s clear the \u201calways use Claude design + UI design skills for UI/UX request\u201d didn\u2019t work, this l",
+"label": "Needs changes"
+}
+]

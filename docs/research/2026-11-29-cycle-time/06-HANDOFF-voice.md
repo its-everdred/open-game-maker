@@ -1,113 +1,137 @@
-# Handoff: cutting the time from ask to shipped
+# Handoff: "five hours feels slow" and how we cut the full timeline
 
-For Kevin and a voice agent. About fifteen minutes. It covers the last two weeks, 15 to 29 November, on both the core repo and the games repo. The detail is in documents 01 to 05 in this folder.
+For Kevin and a voice agent. The spoken part is the answer, the five levers, your five questions and the first six decisions: about ten minutes. The other decisions are written for your review page, one tap each. It covers 15 to 29 November on the core repo and the games repo. The detail is in documents 07 and 08 in this folder, with 05 for the aiur design. Every saving here is an estimate. Nothing was built or tested yet.
 
-## What we found
+## The answer first
 
-The typical ticket is fast. Half of all tickets go from filed to merged in about five hours, and reach prod about an hour later. The slow tickets are the problem. One in ten takes more than two days to merge, and nothing watches how long a ticket has sat in its current step.
+Today, half of all tickets go from filed to merged in about five hours, and are live about an hour after that. Inside that typical five to six hours, the agent is thinking or editing for about thirty-four minutes. Ten percent. Half the time is queues, a quarter is machines running builds and tests, a tenth is redoing work after a red test run, and people are about one percent. That split comes from twenty-two core tickets, mostly from days when the fleet was capped, so read it as a guide.
 
-Agents spend only about fifteen percent of a ticket's life actually working. The rest is waiting, and most of that waiting isn't for slots and isn't for you. The fleet used less than a third of its core slots and about half of its games slots, and slot limits explain under one percent of the time ready tickets waited. Once a review card reaches you, you answer in eleven minutes at the median. Neither the fleet size nor you is the bottleneck.
+For a small change it is worse in proportion. On the goblin head icon, the fix was committed thirteen minutes after you spoke, and two hours later it still was not live. We traced four small asks from the last two days. None was live and checked inside two hours.
 
-The time goes to tickets sitting in the wrong state. Five sinks stand out.
+The target. A small change to one game: about twenty minutes from your words to live and checked. A small change to the app: about thirty minutes, when the hourly deploy slot is free, and not at night. A normal feature: ninety minutes to two hours. That last one is a goal, not a measurement. This week, with no aiur changes, we can reach roughly forty-five minutes for a small game change, seventy-five for a small app change, and two and a half to three hours for a normal core feature.
 
-One. Finished tickets kept active. After a ticket's last pull request merged, games tickets spent about five thousand more ticket-hours looking busy, and core about seven hundred. That includes more than eleven hundred agent turns on work that was already done, nearly a third of all games agent time. The earlier ops study guessed about three hundred hours for this, so it is ten times bigger than we thought.
+The five biggest levers.
 
-Two. Holds with no expiry. About five thousand ticket-hours sat parked or paused, mostly on core, with nobody asking whether the hold was still true.
+One. Stop wasting the workers' time. aiur ends a worker's turn whenever one of its code-review helpers finishes, and the commands the worker has running die within a second. Whether aiur or Codex does the kill is not settled. More than seven hundred commands died that way in four days. We could trace about half of the kill moments, and seven in ten of those followed a helper finishing. So the proven saving is about thirty-eight hours of worker time a week, and up to fifty-four. Separately, the lint check we tell every core worker to run never passed in fifty-seven tries. It cannot pass. Most of those tries were also killed runs, so the two overlap. And core wakes each waiting worker every five minutes to look at a test run that takes twenty-nine. Fixing these gives back worker time. It does not shorten the wait for a worker.
 
-Three. Ready but not started. About forty-six hundred ticket-hours sat ready to go but undispatched. The cause wasn't capacity. It was dependency holds, a missing-reference check, and twenty-two "I'm blocked" claims from agents that nobody ever confirmed or dismissed. Core spent about seventy hours with zero workers running while ready work waited.
+Two. Deploy when something merges. Today a merged core change waits about half an hour before anything notices, because one script does everything in a row and then sleeps. A core fix that a game needs takes almost two hours to reach the games repo. This saves about thirty minutes on a change to the services. Four in ten core changes touch the app itself, and those still wait for the hourly deploy slot.
 
-Four. The review loop. From your verdict to the next round on your page takes five and a half hours at the median, against your fifteen-minute goal. About two thirds of that is the worker redoing the work, so the real lever is fewer rounds, not faster rounds. About thirty percent of sent-back rounds were spec errors: the ticket asked for the wrong thing or didn't attach your reference image. Half of all human-review time came after the code had already merged.
+Three. Core's test run. A full green run takes twenty-nine minutes, up from sixteen two weeks ago, and it runs every package for every change. aiur already reruns a known flaky test once, but the tests themselves have no retries. Split into parallel parts with a fast first check, a run should take ten to twelve minutes.
 
-Five. Untriaged asks. Tickets filed with no agent label sat untouched for days. Your slowest asks of the fortnight were exactly these: the tiny Blobs back and settings buttons, the "GO" text overflowing the board, and the floating versus board, each about ten days to prod, most of it before anyone picked them up. A hundred and eighteen open tickets have never been queued.
+Four. The games merge path. One lock covers testing, merging and publishing. The automatic core update takes that lock about nine times a day, always ahead of waiting work, and republishes all four games. And any visual change waits for a look from one of my background sessions. Since batching began on the twenty-third, a typical games change waits about an hour between ready and its tests starting. Over the whole two weeks it was about half an hour.
 
-Smaller sinks: the games merge path, about thirteen hundred pull-request hours, where the visual gate has no timeout and the core bump holds the merge lock. Hangs and orphaned claims, about a thousand hours. Engineering questions sent to you as blocking, about two hundred eighty hours. Daemon crashes and restarts, about forty-six fleet-hours. CI is not a problem: about twenty-five minutes per run, with forty-seven hours of flakes.
+Five. A fast lane, and a "live" we can trust. A two-line fix goes through the same ceremony as a feature. And when a check goes red, nothing happens. Breakage that players could see added up to between a hundred and sixty and a hundred and ninety hours in two weeks. That is a sum across eight incidents, not hours on the clock. You found five of the twelve breakages before any check did.
 
-One thing is broken right now. RestoreBound has not reached prod since yesterday morning. Thirty-four publishes have failed on the release gate: an email address in a sprite file and a rights check on the card image. Its fix ticket closed, but the next publish failed the same way.
+## Your five questions
 
-Finally, aiur can't see any of this today. Its analytics cover a single daemon run, and its logs only go back three days. Every number here was rebuilt by hand from GitHub labels and host logs.
+Can games test only their own changes? They already do, since the twentieth. What still ties the games together is the core update, which tests and republishes all four games every time, the single merge lock, and batches that mix games. About three in ten core updates provably change nothing any game runs. Core is the repo that tests everything for every change, and that is lever three.
 
-## What we propose
+Can we break games less, and never block a fix behind another breakage? Four things. Check the path you actually use: Safari on an iPhone, as owner, on the draft link. Make a red check act: the broken build does not replace the working one, and a ticket opens by itself. Rehearse platform changes by publishing a small test game before they reach prod. That would have kept game fixes shipping through the publish outage, which lasted eighteen to twenty-eight hours depending on the game, with no game built at all for about nineteen. And let a fix merge alone, ahead of bulk work.
 
-One new aiur feature area called Flow. It sits beside the Fleet Autopilot the PC session proposed, and it is generic, so any project on the factory gets it. It has four parts.
+Can we increase stability? Part of this is already in place: since the twenty-ninth, a new aiur build is swapped in only after it has run on the PC first, and the NUC rebuilds aiur at most every six hours. What is still missing: the new build should have to dispatch one real ticket before the swap, and roll back by itself if dispatch stops. On the twenty-eighth one build refused every dispatch for over an hour, and another crashed thirteen times. The daemons should run as supervised services with a watchdog that does not depend on my session. And restarts should keep their workers: a rework that falls across a restart waits forty minutes to six hours instead of under a minute. Up to four fifths of rework waiting sat across a restart; that is an estimate.
 
-First, a stage ledger. aiur records a timestamp for every step of every ticket: asked, filed, triaged, held, dispatched, each agent turn and its outcome, pull request opened, CI, merged, deployed, verified on prod, and each review round shown, answered and delivered. Steps aiur can't see, like a game publish or a review card appearing, are reported to it with a single command. Every moment of a ticket's life is then either work or a named wait, so "what is this waiting for" always has an answer.
+Can we improve testing? Yes: parallel core tests with retries and a quarantine list, a quick check workers can actually pass before they push, Safari's engine in the test runs, the boot check that has been switched on in name and has never once run, and screenshots that give up after ninety seconds instead of ten minutes. Why the screenshots hang, we do not know yet.
 
-Second, a Flow page and a time budget for each step. It shows time to merge and to prod, the slowest item in each step, and how many tickets are approved on the first round. Example budgets: one hour to triage, thirty minutes from ready to started, fifteen minutes for a round to reach you, ninety minutes from your verdict to the next round, and one day from filed to merged for nine tickets in ten.
+Can we improve the ticket lifecycle and the build queue? The slow tickets all sat in a state with no exit: an error nobody answered, a draft waiting for me, a ticket nobody labelled. One errored ticket held eleven others for twenty-seven hours. aiur already raises alarms for most of this, and about seventeen thousand of them sit unread. So the fix is not more alarms. Each stuck state should end in one decision put to me, ranked by how many tickets it holds. On the build queue itself: core's build queue has been switched off since the twenty-eighth, because it hangs the daemon at start-up. It goes back on when that aiur fix is running. Its stored lists are stale, nineteen lists with about eighty items, one of them stuck at zero of twenty-eight since early November, and I will clear them first. So far the queue being off has cost nothing we can measure, because every waiting core ticket is held by a dependency, not by its place in line.
 
-Third, detectors. Each one fires when an item goes over its step's budget. They also catch:
-- work on finished tickets;
-- merged tickets left open;
-- tickets nobody labelled;
-- holds past their expiry;
-- agents claiming they're blocked when the facts say otherwise;
-- engineering questions being sent to you;
-- a red main branch;
-- a game or app that has fallen behind main on prod.
+## What changed from the first audit
 
-They start in report-only mode for a week, then fix things themselves one rule at a time.
+Four corrections. First, slots do matter for the typical ticket on a busy day: a ready ticket waited about ninety minutes for a worker in our sample. But the cause was Codex quota and the host's CPU load gate, not the size of the machine, and not wasted turns. Second, aiur is closing game tickets right after a review round merges, before you approve, because it cannot read the pull request text. Your hold labels were the only thing stopping more. That must be fixed before any "close finished tickets" rule is switched on. Third, about half of your complaints this week were about the card, not the work: a duplicate, or something you could not play. Half of the duplicates were approvals with a complaint attached, so they cost you a look, not a round. Fourth, "finished tickets kept active", the first audit's top cause, is far smaller than it said. That number counted everything after a ticket's first merge, and most of that was real new rounds. Truly empty turns after a merge were about three percent.
 
-Fourth, a continuous optimizer. Once a day it names the single biggest delay, applies or proposes one fix, writes down what it expects to happen, and checks the result the next day using the experiments feature aiur already has. Once a week it sends one short report: lead time this week against last, the current bottleneck, what changed, and whether it worked.
+Some ideas did not survive checking. Priority inheritance would not have helped. The PC did not strand those two old tickets. Merging the four green draft pull requests would be wrong, because none of them is finished: two need a games-repo half, one needs an export run on the host, one misses its acceptance list. A queue that pulls old backlog in by itself has no proven saving. And I looked at rewriting aiur in Rust or TypeScript: all four cases, including the two arguing for a rewrite, concluded it does not pay back.
 
-## Already in the Fleet Autopilot, and what's new
+## The plan
 
-Already in the Autopilot plan, and reused rather than rebuilt:
-- the ticket reconciler, which catches merged tickets and orphaned claims;
-- the watchdog and age alerts;
-- the single Executor inbox;
-- reserved lanes;
-- the merge pipeline;
-- the release keeper;
-- host jobs.
+Now, before launch: one config line to stop the five-minute wake-ups. One stale line in my own skill about priority zero. The RestoreBound content fix, so it has a release again. Three aiur defects reported as top priority: the killed commands, the wrong ticket closes, and a blocker alert that never fires. And my decisions on the stuck component-library ticket and the four drafts.
 
-Flow plugs into each of them. The Autopilot's four age alerts become rows in the per-step budget, alerts go to its inbox, and the merge pipeline and host jobs report their step times.
+This week after launch, with no aiur changes. On the host: deploy on merge, publish outside the merge lock, an automatic blank-screen test so visual changes stop waiting for my look, a CPU cap on my own sessions, and a weekly pacing budget so launch work never meets the Codex wall. On core: parallel tests, a lint check that can pass, dependencies installed before the worker starts. On the games repo: a local mirror and a per-game checkout, which cuts three to five minutes from every new game workspace, and review screenshots kept out of the repository from now on. In parallel, the aiur defects go through aiur's own merge queue.
 
-New:
-- the stage ledger;
-- the Flow page and per-step budgets;
-- the untriaged, hold-expiry and done-work detectors (the done-work one stops wasted turns);
-- sorting your blocking questions into product versus engineering and reversible versus not;
-- checking "I'm blocked" claims against facts;
-- tagging the cause of each send-back;
-- the daily optimizer loop.
+Weeks two and three: the Fleet Autopilot's first phase, with stuck states that end in a decision, the release test that needs a real dispatch, the iPhone-path check, and broken builds that do not go live.
 
-## Phasing
+Weeks three to five: the fast lane, merge lanes per game inside aiur, and what I call Flow: a record on every ticket of when each stage started and ended, including when it was live and when it was checked.
 
-Now, with no new aiur code: the Executor fixes RestoreBound, closes merged tickets that are still open, decides the twenty-two pending blocker claims, and triages the hundred and eighteen never-queued tickets. The ledger script from this study runs daily, so the hourly pass reports real cycle-time numbers.
+After that, a daily job that names the single biggest delay and tries one change against it.
 
-Launch week, alongside Autopilot phase one: the stage ledger, and the done-work, merged-not-closed and untriaged rules in report mode.
+## Already in the Fleet Autopilot plan, and what is new
 
-Week two: the Flow page, the per-step budgets and the age detectors. The done-work rule starts acting.
+Already there, and reused: the job that compares every ticket's labels with the facts, the watchdog and age alerts, the single Executor inbox, slots reserved per label, an automatic judge for screenshots, the local merge queue, the rule that a new aiur build runs on the PC first, daemons that restart themselves, and jobs the NUC runs on a worker's behalf.
 
-Weeks three and four: question sorting, the blocked-claim check, a cap on rounds waiting for you, and send-back cause tags.
+Also already filed as core tickets, so I will not file them twice: workers taking their own screenshots, the core update as a service, the review relay as a service, the publish record, and the check that what is running matches main. The review relay itself already moved to a supervised service on the twenty-ninth.
 
-From week four: the optimizer loop.
+Four corrections to the Autopilot plan. The "merged means closed" rule must wait for the fix I mentioned. Alerts must end in actions. The PC-first rule must also require a real dispatch. And the merge queue needs a lane per game.
 
-Targets after four weeks: nine in ten tickets merged within a day, down from two days; wasted turns on finished work near zero; verdict to next round in about ninety minutes, down from five and a half hours; no ticket untriaged for over an hour.
+New, and in no plan yet: the killed-commands fix; a "waiting on" state so workers stop taking empty turns; the fast lane with its own short prompt; most of core's test work; holding back a build whose check is red; the rehearsal publish; a check before a card reaches you; one page for every blocking question; showing you the target before a ticket starts; a pacing budget for provider quota; and the Flow record with live and checked times.
 
-## Decisions and questions for you
+## Decisions for you: six to speak now
 
-1. Should Flow be a feature area in aiur next to the Fleet Autopilot, built on the PC in the ops lane? I recommend yes, phased with the Autopilot so the two share the reconciler and the inbox.
+These gate this week. One at a time.
 
-2. What counts as done: merged, on prod, or verified working on prod? I recommend verified working on prod, with merged and on-prod shown along the way.
+1. You said on the twenty-ninth that fleet management belongs in aiur, not in my scripts. The quickest wins this week are edits to scripts I already run. May I make those as stopgaps, each with its aiur replacement named? I recommend yes, for the host list in document 08 only.
 
-3. Can aiur stop an agent and close a ticket whose final pull request merged, once a week of report mode looks clean? I recommend yes, unless the ticket is explicitly marked as having a next rung.
+2. Should the aiur defects, killed commands, wrong closes and the silent blocker, go ahead of all new aiur features? I recommend yes.
 
-4. For the mock-to-build ladder, should one ticket keep climbing rungs, or should each rung get its own child ticket? I recommend a child ticket per rung, so "done" is never ambiguous. The alternative is a next-rung marker on the same ticket.
+3. Should we add a fast lane for small changes and urgent fixes: a short prompt, merge alone, ship on the worker's own evidence, with your verdict after? I recommend yes, limited to two at a time, with size rules checked by code. A worker reserved for that lane is not proven to help, so I would leave it out at first.
 
-5. Should every hold get an owner and an expiry, say three days, after which it pings the owner to renew or release? I recommend yes. Holds never release on their own, only on the owner's say.
+4. In the fast lane, may the worker skip the plan step, the eight-reviewer pass, host screenshots and my look? The game's own tests, the release gate, the real-path check and a picture on your card are never skipped. I recommend yes.
 
-6. Should only irreversible questions block, meaning spending, accounts, licences and deletions, with everything else shipping the agent's default for you to overturn later, and engineering questions going to the Executor and never to you? I recommend yes, made an aiur rule rather than an OGM habit.
+5. Visual changes today wait for my look. Should an automatic blank-screen and right-scene test replace it, with my look only when that test fails? Nothing merges without that test passing. I recommend yes. My look did once catch a blank phone menu, so the automatic test has to catch that first.
 
-7. What target do you want for the review loop? I recommend ninety minutes from your verdict to the next round as the first target, with your fifteen minutes as the stretch goal. The real gain is fewer rounds per ticket.
+6. The games repo holds over a gigabyte of old review screenshots. May I remove them from the main branch once they are copied to the asset folder? I recommend yes. It needs your OK because it deletes files. It stops the pile growing and stops them blocking a release. It does not by itself make new workspaces faster; the mirror does that.
 
-8. Should there be a cap on rounds waiting for you, roughly one sitting's worth, with workers building on the default while their round waits? I recommend yes, about ten.
+And one question you asked me to bring back, ahead of any aiur refactor: you want each lane of work to run as a defined workflow you can see in the app. Claude Code has native workflows; we have none saved yet. You said you have thoughts first. What are they?
 
-9. What may the optimizer change by itself? I recommend reversible settings within set bounds, like timeouts, detector modes, batch sizes and caps within a range. Code changes and anything outside those bounds come to the Executor as a proposal or a ticket.
+## More decisions, for your review page
 
-10. Should the voice and chat agents record the time you ask for something, so the clock starts at your ask and not when a ticket happens to be filed? I recommend yes. Today only sixteen tickets carry a time for your ask.
+7. Codex quota was the main cause of the longest wait in a typical ticket. Falling back to Claude already happens, and it failed because both were at their limit. Three ways to add room: a weekly pacing budget per lane, more work on the PC's workers, or another provider login. I recommend the pacing budget now, the PC for non-launch core work as it runs today, and another login only if a week of numbers shows the wall again, since that is spending.
 
-11. Batch merging on the games repo looks slower than single merges were: about three hours from ready to prod instead of thirty minutes. The publish outage skews that. I recommend re-measuring next week and merging singly whenever only one or two pull requests are waiting.
+8. Should Flow, the per-ticket stage record, be a feature area in aiur beside the Fleet Autopilot? I recommend yes, sharing its ticket checker and inbox.
 
-12. Should the Executor do the "now" fixes today: RestoreBound, closing merged tickets, deciding the blocker claims, and triaging the never-queued tickets? I recommend yes, RestoreBound first.
+9. What counts as done: merged, live, or checked working on the real path? I recommend checked working, on Safari as owner.
 
-13. Is it fine for the weekly constraint report to replace most of the narrative in the hourly meta logs, with the hourly pass reduced to the numbers plus anything new? I recommend yes. It saves Claude tokens and gives you one page a week.
+10. The NUC is told to fill itself until tasks are waiting for the processor eighty percent of the time. Your standing words are "maximize agent count". Lowering it makes each turn faster and makes tickets wait longer for a turn. I recommend leaving it for now, taking the free wins first, and deciding after a week of numbers.
+
+11. You said to always run aiur at latest main. Restarts cost us this week. Should upgrades happen in at most two windows a day, and only after the new build passes a real-dispatch test? I recommend yes.
+
+12. Should a red check stop a build going live and open its own ticket, and should a bad platform deploy roll back by itself? I recommend yes, after the iPhone-path check is trustworthy.
+
+13. Should a ticket be stopped and closed once its final pull request has merged? I recommend yes, but only after aiur can tell a final merge from a review round, and never for a ticket still in your review.
+
+14. For the mock-to-build ladder, one ticket per step, or one ticket that climbs? On the sixteenth you chose one ticket that climbs. I recommend reversing that: one per step. The Blobs faces mock ticket stayed open and held the build tickets behind it for about two days. That is one case.
+
+15. Should every hold have an owner and an expiry, about three days, that asks the owner to renew or release? I recommend yes.
+
+16. Should only irreversible questions block, meaning spending, accounts, licences and deletions, with engineering questions never coming to you, and every blocking question on the one page you use? I recommend yes. The pause menu question sat unseen for a day, then two more days on a separate page you never opened.
+
+17. When your words could mean more than one screen, should you get one tap-choice on your review page before work starts? I recommend yes. "Tap for sound" lost an hour and a half to my guess.
+
+18. Should a review card reach you only for creator-facing work, only when its link plays the scene, and never as a repeat? I recommend yes.
+
+19. Should tickets you have on hold send you no cards? I recommend yes.
+
+20. Should there be a limit on cards waiting for you at once? I have no data for the right number. I suggest starting at ten and adjusting.
+
+21. Workers suggest follow-up tickets and my script files and starts them. A third of games tickets came that way, and you rejected one as never asked for. Should they wait for your yes on a daily list? I recommend yes.
+
+22. The app deploys at most once an hour, and not at night. Should an urgent fix take the hourly slot ahead of routine changes? I recommend yes. Without this, the thirty-minute app target does not hold.
+
+23. Later, should we serve a preview copy of the app from the NUC, so checks do not wait for Netlify? I recommend a small test.
+
+24. Should aiur's own builds leave the NUC and run on the PC? I recommend yes.
+
+25. Should the games tests leave the NUC too? Hosted Actions are off for good on the games repo. I recommend keeping them off and on the NUC, and looking again after the per-game work.
+
+26. Watching for a red main branch on core is an aiur feature that is switched off here. Turning it on needs a new GitHub token that can rerun Actions. That is an account matter. I recommend yes.
+
+27. Your rule since the first of November is that the deep code review runs before the pull request opens. Should the pull request open as soon as the focused tests pass, with the review running beside the tests, in the standard lane too? It saves ten to fifteen minutes a ticket. I recommend yes.
+
+28. Rewrite aiur in Rust or TypeScript? I recommend no. Keep Elixir, fix the release path, move ticket state into one small database record, and cap code growth. A one-week test on the PC daemon will show whether the freezes go away without a new language.
+
+29. What may the daily delay-finding job change by itself? I recommend reversible settings inside set bounds. Everything else comes to me as a proposal or a ticket.
+
+30. Should the voice and chat agents record the time and exact words of each ask, so the clock starts when you speak? I recommend yes.
+
+31. Review loop target: ninety minutes from your verdict to the next round, fifteen as the stretch? I recommend yes. The bigger gain is fewer rounds.
+
+32. Should one weekly report on the biggest delay replace most of the hourly narrative? I recommend yes.
+
+33. The untriaged games tickets from your audit on the twenty-sixth still wait on the question you were asked then: queue them, fold them into one ticket, or close them? I recommend one ticket per game, behind launch. I do not recommend a queue that pulls old backlog in by itself.

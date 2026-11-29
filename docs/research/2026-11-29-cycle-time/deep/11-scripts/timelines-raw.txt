@@ -1,0 +1,445 @@
+
+#834 Investigate Blobs test timeouts in local CI
+  11-20 10:15          label: +agent:parked
+  11-20 10:23     +8m  label: +agent:queued
+  11-20 10:24     +0m  label: +agent:todo
+  11-20 10:24     +0m  hs: host-steps: queued follow-up #834 (Investigate Blobs test timeouts in local CI); close it if unwanted
+  11-20 15:59   +335m  comment: Executor: this is now blocking every merge. The last four host og-merge runs (PRs #840, #797, #793, #821) went
+  11-20 16:05     +6m  label: +agent:in-progress
+  11-20 16:09     +3m  label: +agent:rework
+  11-20 16:15     +6m  pr-open: PR 843 draft_now=False files=2
+  11-20 16:29    +14m  pr-ReadyForReviewEvent: PR 843
+  11-20 16:30     +2m  label: +agent:human-review
+  11-20 16:32     +2m  label: +agent:ci-wait
+  11-20 16:37     +5m  label: +agent:in-progress
+  11-20 16:41     +3m  label: +agent:ci-wait
+  11-20 16:47     +6m  label: +agent:in-progress
+  11-20 16:48     +1m  label: +agent:ci-wait
+  11-20 16:54     +6m  label: +agent:in-progress
+  11-20 16:57     +2m  label: +agent:ci-wait
+  11-20 17:06     +9m  label: +agent:in-progress
+  11-20 17:24    +18m  label: +agent:human-review
+  11-20 17:24     +0m  comment: Released orphaned in-progress claim to human-review: no live worker or workspace lease owned this ticket throu
+  11-20 17:25     +1m  label: +agent:ci-wait
+  11-20 18:23    +58m  pr-MergedEvent: PR 843
+  11-20 18:23     +1m  label: +agent:human-review
+  11-20 18:26     +2m  comment: Executor: PR #843 merged at 18:23Z (testTimeout 30 s for both games), which ends the og-merge reds; the timeou
+  11-20 18:26     +0m  closed: 
+  11-20 18:27     +2m  label: +agent:done
+  11-20 18:39    +11m  first_publish_ok: PR 843 2/2
+
+#848 Dusk Helm: move maps to 128x64 cells so the core bump can la
+  11-20 19:37          label: +agent:queued
+  11-20 19:37     +0m  label: +agent:todo
+  11-20 19:42     +4m  label: +agent:in-progress
+  11-20 20:05    +23m  pr-open: PR 850 draft_now=False files=20
+  11-20 20:17    +13m  label: +agent:human-review
+  11-20 20:27    +10m  label: +agent:rework
+  11-20 20:28     +0m  label: +agent:in-progress
+  11-20 21:03    +35m  pr-ReadyForReviewEvent: PR 850
+  11-20 21:04     +2m  label: +agent:human-review
+  11-20 21:06     +1m  label: +agent:ci-wait
+  11-20 21:12     +6m  label: +agent:in-progress
+  11-20 21:16     +4m  label: +agent:ci-wait
+  11-20 21:23     +6m  label: +agent:in-progress
+  11-20 21:32    +10m  label: +agent:ci-wait
+  11-20 21:40     +8m  label: +agent:in-progress
+  11-20 21:42     +2m  label: +agent:ci-wait
+  11-20 21:48     +6m  label: +agent:in-progress
+  11-20 21:51     +3m  label: +agent:ci-wait
+  11-20 21:57     +6m  label: +agent:in-progress
+  11-20 21:57     +0m  label: +agent:ci-wait
+  11-20 22:06     +8m  label: +agent:in-progress
+  11-20 22:43    +37m  label: +agent:ci-wait
+  11-20 22:48     +6m  label: +agent:in-progress
+  11-20 22:57     +9m  label: +agent:ci-wait
+  11-20 23:03     +7m  label: +agent:in-progress
+  11-20 23:07     +4m  label: +agent:ci-wait
+  11-20 23:13     +6m  label: +agent:in-progress
+  11-20 23:13     +0m  label: +agent:ci-wait
+  11-20 23:19     +6m  label: +agent:in-progress
+  11-20 23:24     +4m  label: +agent:ci-wait
+  11-20 23:29     +6m  label: +agent:in-progress
+  11-20 23:34     +4m  label: +agent:ci-wait
+  11-20 23:41     +8m  label: +agent:in-progress
+  11-20 23:59    +17m  label: +agent:ci-wait
+  11-21 00:05     +6m  label: +agent:in-progress
+  11-21 00:09     +5m  label: +agent:ci-wait
+  11-21 00:15     +6m  label: +agent:in-progress
+  11-21 00:28    +13m  label: +agent:human-review
+  11-21 00:28     +0m  comment: Released orphaned in-progress claim to human-review: no live worker or workspace lease owned this ticket throu
+  11-21 00:41    +13m  label: +agent:ci-wait
+  11-21 01:47    +67m  hs: og-merge 850@aab9e3f3d
+  11-21 02:18    +30m  pr-MergedEvent: PR 850
+  11-21 02:18     +0m  closed: 
+  11-21 02:18     +0m  label: +agent:done
+  11-21 03:59   +101m  first_publish_ok: PR 850 3/3
+  11-21 14:06   +608m  qa_done: PR 850 no-check
+
+#924 Dusk Helm: menus work with the on-screen controller, keyboar
+  11-23 07:32          label: +agent:parked
+  11-23 09:38   +126m  label: +agent:queued
+  11-23 09:38     +0m  label: +agent:todo
+  11-23 09:39     +0m  hs: host-steps: queued follow-up #924 (Dusk Helm: menus work with the on-screen controller, keyboard and gamepads)
+  11-23 09:44     +6m  label: +agent:in-progress
+  11-23 10:27    +43m  command: dec_5e068e49b6a7d940  blocking=False Which is best?
+  11-23 11:11    +43m  pr-open: PR 935 draft_now=False files=4
+  11-23 11:20     +9m  label: +agent:human-review
+  11-23 11:35    +15m  hs: stills #924 094bdfee
+  11-23 11:45    +10m  label: +agent:rework
+  11-23 11:46     +0m  label: +agent:in-progress
+  11-23 12:02    +16m  label: +agent:human-review
+  11-23 12:03     +2m  pr-ReadyForReviewEvent: PR 935
+  11-23 12:06     +3m  label: +agent:ci-wait
+  11-23 12:46    +40m  comment: Kevin's review-page verdict, his words: B: Like. [48c]
+  11-23 12:46     +0m  label: +agent:rework
+  11-23 12:56     +9m  hs: resumed parked rework #924
+  11-23 12:58     +2m  label: +agent:human-review
+  11-23 13:05     +7m  label: +agent:in-progress
+  11-23 13:06     +1m  label: +agent:rework
+  11-23 13:53    +46m  label: +agent:in-progress
+  11-23 13:54     +2m  label: +agent:rework
+  11-23 14:28    +34m  command: dec_3f99ea2bb0e1e12d legacy_attention blocking=False Handoff of #924 refused for 30+ min by Aiur's local share
+  11-23 14:28     +0m  hs: og-batch 20261123T142840Z: 942 941 935
+  11-23 14:29     +1m  batch: CI set 0 [935 941 942] (parallel 2, load 46.92)
+  11-23 14:40    +11m  pr-MergedEvent: PR 935
+  11-23 14:50    +10m  closed: 
+  11-23 14:51     +1m  label: +agent:done
+  11-23 15:13    +22m  first_publish_ok: PR 935 1/1
+  11-23 15:20     +7m  qa_done: PR 935 pass
+
+#926 Goblin Cellar: move the inline cache-worker script out of in
+  11-23 08:21          label: +agent:parked
+  11-23 09:38    +77m  label: +agent:queued
+  11-23 09:38     +0m  label: +agent:todo
+  11-23 09:38     +0m  hs: host-steps: queued follow-up #926 (Goblin Cellar: move the inline cache-worker script out of index.html); clos
+  11-23 09:56    +18m  label: +agent:in-progress
+  11-23 10:23    +27m  pr-open: PR 933 draft_now=False files=3
+  11-23 10:23     +0m  pr-ReadyForReviewEvent: PR 933
+  11-23 10:25     +1m  label: +agent:human-review
+  11-23 10:26     +1m  label: +agent:ci-wait
+  11-23 12:26   +120m  label: +agent:in-progress
+  11-23 12:26     +0m  label: +agent:ci-wait
+  11-23 13:30    +64m  hs: og-batch 20261123T133059Z: 939 937 936 934 933 931 925 923 921 914 912 911 907 894
+  11-23 13:31     +1m  batch: CI set 0 [894 907 923 925 931 933 934 936 937] (parallel 2, load 33.88)
+  11-23 13:45    +13m  pr-MergedEvent: PR 933
+  11-23 13:45     +0m  closed: 
+  11-23 13:47     +2m  label: +agent:done
+  11-23 14:10    +23m  first_publish_ok: PR 933 1/1
+  11-23 14:12     +2m  qa_done: PR 933 pass
+
+#927 Dusk Helm: declare playable-slice scenarios
+  11-23 08:43          label: +agent:parked
+  11-23 09:37    +54m  label: +agent:queued
+  11-23 09:38     +0m  label: +agent:todo
+  11-23 09:38     +0m  hs: host-steps: queued follow-up #927 (Dusk Helm: declare playable-slice scenarios); close it if unwanted
+  11-23 10:37    +59m  label: +agent:in-progress
+  11-23 11:54    +78m  pr-open: PR 937 draft_now=False files=17
+  11-23 12:01     +7m  pr-ReadyForReviewEvent: PR 937
+  11-23 12:03     +1m  label: +agent:human-review
+  11-23 12:03     +0m  label: +agent:ci-wait
+  11-23 13:30    +87m  hs: og-batch 20261123T133059Z: 939 937 936 934 933 931 925 923 921 914 912 911 907 894
+  11-23 13:31     +1m  batch: CI set 0 [894 907 923 925 931 933 934 936 937] (parallel 2, load 33.88)
+  11-23 13:46    +14m  pr-MergedEvent: PR 937
+  11-23 13:46     +0m  closed: 
+  11-23 13:47     +1m  label: +agent:done
+  11-23 13:53     +6m  first_publish_ok: PR 937 4/4
+  11-24 13:51  +1438m  qa_done: PR 937 pass
+
+#928 Blobs: declare playable-slice scenarios
+  11-23 08:44          label: +agent:parked
+  11-23 09:37    +53m  label: +agent:queued
+  11-23 09:37     +1m  label: +agent:todo
+  11-23 09:37     +0m  hs: host-steps: queued follow-up #928 (Blobs: declare playable-slice scenarios); close it if unwanted
+  11-23 10:39    +61m  label: +agent:in-progress
+  11-23 11:17    +39m  pr-open: PR 936 draft_now=False files=20
+  11-23 11:59    +42m  pr-ReadyForReviewEvent: PR 936
+  11-23 12:00     +1m  label: +agent:human-review
+  11-23 12:02     +2m  label: +agent:ci-wait
+  11-23 13:30    +88m  hs: og-batch 20261123T133059Z: 939 937 936 934 933 931 925 923 921 914 912 911 907 894
+  11-23 13:31     +1m  batch: CI set 0 [894 907 923 925 931 933 934 936 937] (parallel 2, load 33.88)
+  11-23 13:45    +14m  pr-MergedEvent: PR 936
+  11-23 13:45     +0m  closed: 
+  11-23 13:46     +1m  label: +agent:done
+  11-23 13:53     +6m  first_publish_ok: PR 936 4/4
+  11-24 13:51  +1438m  qa_done: PR 936 pass
+
+#932 Dusk Helm: shorten first load in the app shell
+  11-23 09:54          label: +agent:parked
+  11-23 09:55     +1m  label: +agent:queued
+  11-23 09:55     +1m  label: +agent:todo
+  11-23 09:55     +0m  hs: host-steps: queued follow-up #932 (Dusk Helm: shorten first load in the app shell); close it if unwanted
+  11-23 12:26   +150m  label: +agent:in-progress
+  11-23 13:47    +81m  pr-open: PR 941 draft_now=False files=5
+  11-23 13:47     +0m  pr-ReadyForReviewEvent: PR 941
+  11-23 13:51     +4m  label: +agent:rework
+  11-23 14:28    +37m  hs: og-batch 20261123T142840Z: 942 941 935
+  11-23 14:29     +1m  batch: CI set 0 [935 941 942] (parallel 2, load 46.92)
+  11-23 14:40    +11m  pr-MergedEvent: PR 941
+  11-23 14:40     +0m  closed: 
+  11-23 14:42     +2m  label: +agent:done
+  11-23 15:13    +30m  first_publish_ok: PR 941 1/1
+  11-23 15:20     +7m  qa_done: PR 941 pass
+
+#940 Blobs: drop its own menu button look (playMenuButton)
+  11-23 13:22          label: +agent:parked
+  11-23 13:26     +4m  label: +agent:queued
+  11-23 13:26     +1m  label: +agent:todo
+  11-23 13:26     +0m  hs: host-steps: queued follow-up #940 (Blobs: drop its own menu button look (playMenuButton)); close it if unwante
+  11-23 15:54   +147m  label: +agent:in-progress
+  11-23 16:36    +43m  pr-open: PR 948 draft_now=False files=1
+  11-23 16:39     +3m  label: +agent:human-review
+  11-23 16:51    +12m  label: +agent:ci-wait
+  11-23 16:54     +2m  hs: stills #940 7fc7c3f5
+  11-23 17:09    +16m  label: +agent:rework
+  11-23 17:29    +20m  hs: og-batch 20261123T172926Z: 948 912
+  11-23 17:29     +0m  label: +agent:in-progress
+  11-23 17:30     +1m  batch: CI set 0 [912 948] (parallel 2, load 41.99)
+  11-23 17:31     +1m  label: +agent:human-review
+  11-23 17:41    +10m  hs: stills #940 7fc7c3f5
+  11-23 17:44     +3m  pr-MergedEvent: PR 948
+  11-23 17:44     +0m  label: +agent:rework
+  11-23 17:44     +0m  closed: 
+  11-23 17:45     +1m  label: +agent:done
+  11-23 22:25   +280m  first_publish_ok: PR 948 1/1
+  11-23 22:32     +8m  qa_done: PR 948 fail
+
+#950 Blobs: I8 determinism and cast-clearance tests time out unde
+  11-23 17:32          label: +agent:queued
+  11-23 17:33     +0m  label: +agent:todo
+  11-23 22:40   +307m  label: +agent:in-progress
+  11-23 23:07    +27m  pr-open: PR 957 draft_now=False files=2
+  11-23 23:08     +1m  label: +agent:human-review
+  11-23 23:09     +1m  label: +agent:ci-wait
+  11-24 01:10   +120m  label: +agent:in-progress
+  11-24 01:10     +0m  label: +agent:ci-wait
+  11-24 01:22    +12m  hs: og-batch 20261124T012233Z: 965 964 963 961 958 957
+  11-24 01:24     +2m  batch: CI set 0 [957 958 961 963 965] (parallel 2, load 53.96)
+  11-24 01:52    +29m  pr-MergedEvent: PR 957
+  11-24 01:52     +0m  closed: 
+  11-24 01:53     +0m  label: +agent:done
+  11-24 02:05    +12m  first_publish_ok: PR 957 1/1
+  11-24 02:21    +16m  qa_done: PR 957 fail
+
+#952 Dusk Helm select: class label touches the appearance header 
+  11-23 18:53          label: +agent:parked
+  11-23 18:55     +2m  label: +agent:queued
+  11-23 18:55     +0m  label: +agent:todo
+  11-23 18:55     +0m  hs: host-steps: queued follow-up #952 (Dusk Helm select: class label touches the appearance header on landscape ph
+  11-24 01:02   +367m  label: +agent:in-progress
+  11-24 01:12    +10m  label: +agent:retrying
+  11-24 01:20     +9m  pr-open: PR 965 draft_now=False files=6
+  11-24 01:22     +2m  hs: og-batch 20261124T012233Z: 965 964 963 961 958 957
+  11-24 01:23     +1m  label: +agent:ci-wait
+  11-24 01:24     +1m  batch: CI set 0 [957 958 961 963 965] (parallel 2, load 53.96)
+  11-24 01:54    +30m  pr-MergedEvent: PR 965
+  11-24 01:54     +0m  closed: 
+  11-24 01:54     +0m  label: +agent:done
+  11-24 02:29    +34m  first_publish_ok: PR 965 1/1
+  11-24 02:38     +9m  qa_done: PR 965 fail
+
+#976 Dusk Helm: in-engine asset gallery scenario (pixel shader, t
+  11-24 04:16          label: +agent:queued
+  11-24 04:16     +0m  label: +agent:todo
+  11-24 04:24     +7m  comment: Executor, from Kevin (2026-11-24 ~04:30Z): 'review cards should show in engine next to player char standing on
+  11-24 05:44    +80m  label: +agent:in-progress
+  11-24 05:48     +3m  label: +agent:rework
+  11-24 06:00    +13m  label: +agent:in-progress
+  11-24 06:29    +29m  pr-open: PR 981 draft_now=False files=12
+  11-24 06:30     +0m  pr-ReadyForReviewEvent: PR 981
+  11-24 06:30     +0m  label: +agent:ci-wait
+  11-24 08:49   +140m  hs: og-batch 20261124T084947Z: 991 986 984 981 964
+  11-24 08:51     +2m  batch: CI set 0 [964 981 984 986] (parallel 2, load 47.38)
+  11-24 09:08    +17m  pr-MergedEvent: PR 981
+  11-24 09:08     +0m  closed: 
+  11-24 09:09     +0m  label: +agent:done
+  11-24 09:25    +17m  comment: Executor, from Kevin (2026-11-24 ~09:30Z): 'kaykit weapons and items overall great, characters from it don't m
+  11-24 09:27     +2m  first_publish_ok: PR 981 1/1
+  11-24 09:48    +21m  qa_done: PR 981 fail
+
+#983 Dusk Helm: lit dark scenes (goblin cave, lantern dusk) freez
+  11-24 06:32          label: +agent:queued
+  11-24 06:32     +0m  label: +agent:todo
+  11-24 07:31    +59m  label: +agent:in-progress
+  11-24 10:17   +165m  pr-open: PR 995 draft_now=False files=12
+  11-24 10:25     +8m  pr-ReadyForReviewEvent: PR 995
+  11-24 10:27     +2m  label: +agent:human-review
+  11-24 10:28     +1m  label: +agent:ci-wait
+  11-24 12:28   +120m  label: +agent:in-progress
+  11-24 12:49    +20m  hs: host-steps: #1000 blocked by in-progress #983
+  11-24 12:54     +6m  hs: og-batch 20261124T125442Z: 999 998 995 991
+  11-24 12:56     +2m  batch: CI set 0 [995 998 999] (parallel 2, load 53.13)
+  11-24 13:09    +13m  label: +agent:human-review
+  11-24 13:10     +1m  label: +agent:ci-wait
+  11-24 13:20    +10m  pr-MergedEvent: PR 995
+  11-24 13:20     +0m  closed: 
+  11-24 13:21     +1m  label: +agent:done
+  11-24 13:30     +9m  first_publish_ok: PR 995 1/1
+  11-24 13:40    +10m  qa_done: PR 995 fail
+
+#985 Dusk Helm: retry the campsite scene import when its fetch fa
+  11-24 07:11          label: +agent:parked
+  11-24 07:15     +4m  label: +agent:queued
+  11-24 07:15     +0m  label: +agent:todo
+  11-24 07:15     +0m  hs: host-steps: queued follow-up #985 (Dusk Helm: retry the campsite scene import when its fetch fails); close it 
+  11-24 08:35    +80m  label: +agent:in-progress
+  11-24 08:52    +17m  pr-open: PR 993 draft_now=False files=2
+  11-24 08:54     +2m  label: +agent:human-review
+  11-24 08:56     +2m  label: +agent:ci-wait
+  11-24 10:01    +65m  hs: og-batch 20261124T100122Z: 993
+  11-24 10:02     +2m  batch: CI set 0 [993] (parallel 2, load 52.64)
+  11-24 10:29    +27m  pr-MergedEvent: PR 993
+  11-24 10:29     +0m  closed: 
+  11-24 10:30     +1m  label: +agent:done
+  11-24 10:55    +25m  first_publish_ok: PR 993 1/1
+
+#988 Dusk Helm: declare an icon for each touch button
+  11-24 07:51          label: +agent:parked
+  11-24 08:24    +32m  label: +agent:queued
+  11-24 08:24     +0m  label: +agent:todo
+  11-24 08:24     +0m  hs: host-steps: queued follow-up #988 (Dusk Helm: declare an icon for each touch button); close it if unwanted
+  11-24 11:18   +174m  label: +agent:in-progress
+  11-24 11:34    +16m  pr-open: PR 998 draft_now=False files=3
+  11-24 11:34     +0m  pr-ReadyForReviewEvent: PR 998
+  11-24 11:34     +0m  label: +agent:human-review
+  11-24 11:36     +1m  label: +agent:ci-wait
+  11-24 12:54    +78m  hs: og-batch 20261124T125442Z: 999 998 995 991
+  11-24 12:56     +2m  batch: CI set 0 [995 998 999] (parallel 2, load 53.13)
+  11-24 13:21    +25m  pr-MergedEvent: PR 998
+  11-24 13:21     +0m  closed: 
+  11-24 13:21     +0m  label: +agent:done
+  11-24 13:30     +8m  first_publish_ok: PR 998 1/1
+  11-24 13:40    +10m  qa_done: PR 998 fail
+
+#989 RestoreBound: check and X icons on the touch buttons, not A 
+  11-24 07:51          label: +agent:parked
+  11-24 08:23    +32m  label: +agent:queued
+  11-24 08:23     +0m  label: +agent:todo
+  11-24 08:24     +0m  hs: host-steps: queued follow-up #989 (RestoreBound: check and X icons on the touch buttons, not A and B); close i
+  11-24 11:36   +193m  label: +agent:in-progress
+  11-24 12:04    +28m  pr-open: PR 999 draft_now=False files=1
+  11-24 12:05     +1m  label: +agent:human-review
+  11-24 12:07     +1m  label: +agent:ci-wait
+  11-24 12:54    +48m  hs: og-batch 20261124T125442Z: 999 998 995 991
+  11-24 12:56     +2m  batch: CI set 0 [995 998 999] (parallel 2, load 53.13)
+  11-24 13:22    +26m  pr-MergedEvent: PR 999
+  11-24 13:22     +0m  closed: 
+  11-24 13:23     +1m  label: +agent:done
+  11-24 13:42    +20m  first_publish_ok: PR 999 1/1
+  11-24 13:51     +8m  qa_done: PR 999 pass
+
+#994 Dusk Helm: item library from Kevin's approved KayKit/Kenney 
+  11-24 09:29          label: +agent:queued
+  11-24 09:30     +0m  label: +agent:todo
+  11-24 10:29    +59m  label: +agent:in-progress
+  11-24 12:45   +137m  command: dec_4df00c6a9890db83 prototype-review blocking=False The weapons you liked, by tier: does each tier read, and 
+  11-24 12:49     +3m  hs: host-steps: #1000 blocked by in-progress #994
+  11-24 13:00    +11m  pr-open: PR 1003 draft_now=False files=20
+  11-24 13:00     +0m  pr-ReadyForReviewEvent: PR 1003
+  11-24 13:02     +3m  label: +agent:human-review
+  11-24 13:03     +1m  label: +agent:ci-wait
+  11-24 15:04   +120m  label: +agent:in-progress
+  11-24 16:47   +103m  hs: og-batch 20261124T164733Z: 1003 1002
+  11-24 16:48     +1m  batch: CI set 0 [1002 1003] (parallel 2, load 30.32)
+  11-24 16:56     +9m  pr-MergedEvent: PR 1003
+  11-24 16:58     +1m  label: +agent:human-review
+  11-24 17:02     +5m  first_publish_ok: PR 1003 1/1
+  11-24 17:08     +5m  qa_done: PR 1003 pass
+
+#1025 Blobs online versus: verify a real two-phone match on prod, 
+  11-25 20:55          label: +agent:queued
+  11-25 20:56     +0m  label: +agent:todo
+  11-25 22:48   +113m  label: +agent:in-progress
+  11-25 23:05    +17m  pr-open: PR 1032 draft_now=False files=1
+  11-25 23:21    +15m  pr-ReadyForReviewEvent: PR 1032
+  11-25 23:23     +2m  label: +agent:human-review
+  11-25 23:24     +2m  label: +agent:ci-wait
+  11-25 23:41    +16m  hs: og-batch 20261125T234104Z: 1032
+  11-25 23:42     +1m  batch: CI set 0 [1032] (parallel 1, load 67.88)
+  11-25 23:52    +10m  pr-MergedEvent: PR 1032
+  11-25 23:52     +0m  label: +agent:human-review
+  11-25 23:58     +6m  first_publish_ok: PR 1032 1/1
+  11-26 00:09    +11m  label: +agent:rework
+  11-26 00:09     +0m  label: +agent:in-progress
+  11-26 00:11     +2m  qa_done: PR 1032 pass
+
+#1039 Dusk Helm: verify settled portrait title and capture timeout
+  11-26 03:38          label: +agent:parked
+  11-26 03:43     +5m  label: +agent:queued
+  11-26 03:43     +0m  label: +agent:todo
+  11-26 03:43     +0m  hs: host-steps: queued follow-up #1039 (Dusk Helm: verify settled portrait title and capture timeout); close it if
+  11-26 03:47     +4m  label: +agent:in-progress
+  11-26 04:41    +54m  pr-open: PR 1040 draft_now=False files=4
+  11-26 04:41     +1m  label: +agent:human-review
+  11-26 04:51    +10m  hs: stills #1039 5d075567
+  11-26 04:56     +5m  label: +agent:rework
+  11-26 04:56     +0m  label: +agent:in-progress
+  11-26 04:59     +2m  label: +agent:human-review
+  11-26 05:05     +7m  label: +agent:in-progress
+  11-26 05:08     +2m  label: +agent:human-review
+  11-26 05:19    +11m  hs: stills #1039 13a3e62e
+  11-26 05:24     +5m  label: +agent:rework
+  11-26 05:24     +0m  label: +agent:in-progress
+  11-26 05:26     +2m  label: +agent:human-review
+  11-26 05:28     +1m  pr-ReadyForReviewEvent: PR 1040
+  11-26 05:29     +1m  label: +agent:ci-wait
+  11-26 05:29     +0m  label: +agent:human-review
+  11-26 05:31     +1m  label: +agent:ci-wait
+  11-26 08:58   +207m  comment: Executor decision (Kevin may overturn on the review page): Executor look on PR #1040 at 13a3e62ed: the 390x844
+  11-26 08:58     +0m  label: +agent:rework
+  11-26 08:58     +0m  comment: Executor look on PR #1040 at 13a3e62ed: the 390x844 (phone portrait) menu still is BLANK grey, while the other
+  11-26 10:04    +66m  label: +agent:in-progress
+  11-26 10:05     +0m  label: +agent:rework
+  11-26 10:05     +1m  label: +agent:in-progress
+  11-26 10:14     +9m  label: +agent:human-review
+  11-26 10:15     +1m  label: +agent:ci-wait
+  11-26 10:58    +42m  hs: og-batch 20261126T105809Z: 1040
+  11-26 10:59     +1m  batch: CI set 0 [1040] (parallel 1, load 91.74)
+  11-26 11:09    +10m  pr-MergedEvent: PR 1040
+  11-26 11:09     +0m  label: +agent:human-review
+  11-26 11:13     +4m  hs: stills #1039 87b07413
+  11-26 11:14     +1m  first_publish_ok: PR 1040 1/1
+  11-26 11:18     +4m  label: +agent:rework
+  11-26 11:26     +8m  qa_done: PR 1040 fail
+
+#1137 Blobs garbage: reproduce Kevin's CPU combo case, research Pu
+  11-28 13:33          label: +agent:queued
+  11-28 13:34     +2m  label: +agent:todo
+  11-28 13:40     +6m  label: +agent:in-progress
+  11-28 15:52   +133m  pr-open: PR 1143 draft_now=False files=20
+  11-28 16:18    +25m  label: +agent:human-review
+  11-28 16:31    +13m  hs: stills #1137 ed128de7
+  11-28 16:37     +6m  label: +agent:rework
+  11-28 16:37     +0m  comment: Executor (host-steps): Host app-shell stills of your dist (head ed128de7, TAP='', exit 0, 12 PNGs): assets-loc
+  11-28 16:38     +2m  label: +agent:in-progress
+  11-28 16:42     +4m  label: +agent:human-review
+  11-28 18:27   +105m  label: +agent:rework
+  11-28 20:43   +136m  label: +agent:in-progress
+  11-28 20:53    +10m  pr-ReadyForReviewEvent: PR 1143
+  11-28 20:54     +1m  label: +agent:human-review
+  11-28 20:55     +1m  label: +agent:ci-wait
+  11-28 21:04     +9m  hs: og-batch 20261128T210403Z: 1143
+  11-28 21:04     +1m  batch: CI set 0 [1143] (parallel 2, load 29.58)
+  11-28 21:25    +21m  pr-MergedEvent: PR 1143
+  11-28 21:27     +2m  label: +agent:human-review
+  11-28 21:29     +2m  label: +agent:done
+  11-28 21:29     +0m  closed: 
+  11-28 21:41    +13m  comment: Executor decision (Kevin may overturn on the review page): Executor: PR #1143 merged and published. Post the r
+  11-29 09:48   +726m  first_publish_ok: PR 1143 1/1
+
+#1148 Dusk Helm publish: 8 lock entries give one sprite two differ
+  11-28 19:31          label: +agent:queued
+  11-28 19:32     +0m  label: +agent:todo
+  11-28 23:03   +211m  label: +agent:in-progress
+  11-28 23:11     +8m  label: +agent:retrying
+  11-28 23:28    +17m  label: +agent:rework
+  11-28 23:30     +2m  label: +agent:in-progress
+  11-28 23:44    +14m  pr-open: PR 1153 draft_now=False files=3
+  11-28 23:49     +5m  label: +agent:human-review
+  11-28 23:53     +4m  label: +agent:ci-wait
+  11-29 00:03    +10m  hs: og-batch 20261129T000332Z: 1153 1108
+  11-29 00:04     +1m  batch: CI set 0 [1108 1153] (parallel 2, load 54.97)
+  11-29 00:16    +12m  pr-MergedEvent: PR 1153
+  11-29 00:16     +0m  closed: 
+  11-29 00:17     +1m  label: +agent:done
+  11-29 12:01   +704m  first_publish_ok: PR 1153 1/1

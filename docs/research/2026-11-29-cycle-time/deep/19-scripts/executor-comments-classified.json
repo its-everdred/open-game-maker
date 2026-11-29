@@ -1,0 +1,2506 @@
+[
+{
+"repo": "games",
+"n": 1025,
+"at": "2026-11-26T00:12:36Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1032 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1036,
+"at": "2026-11-26T01:46:57Z",
+"k": "executor-note",
+"body": "Executor: closed; review and remaining rounds continue on the parent ticket, which waits in human-review until Kevin approves (Kevin, 2026-11-16).",
+"cls": "J close"
+},
+{
+"repo": "games",
+"n": 889,
+"at": "2026-11-26T02:25:56Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #899 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his ",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1027,
+"at": "2026-11-26T06:50:50Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: this ticket sits in human-review but nothing reached Kevin, because the hero stills were never captured. Step 1 is the deliverable: phone portrait (1080x1920) and landscape (1920x1080) stills of the Dusk Helm lush field with the original SSI warrior, god rays, depth blur, cloud shadows and leaves. Capture them in-engine (executor",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1025,
+"at": "2026-11-26T06:51:41Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: the round reached human-review without the hosted two-phone test. Run it: two browser clients against prod or the hosted rooms service via gm qa multi-device. If public hosting of rooms is the blocker, write exactly what's needed (port, TLS, URL) in the workpad as an Executor host step and stop there. Don't hand off with no evide",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 979,
+"at": "2026-11-26T07:33:01Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1016 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 4,
+"at": "2026-11-26T08:40:13Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor look on PR #1005 at 668e94e71: the first landscape in-game still (ingame-*, 4-auto/668e94e7) renders BLACK (only the UI shows: 'Choose your class', Continue), while the portrait stills render the scene. Fix the landscape render path, or the timing of the capture, and push. PR #987 at 1966ec9ef was judged and ships.",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-26T08:52:01Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor answer to dec_db15: the armory review already reached Kevin and he answered it (weapons by tier, Works: Like; note \"remove color outline once equipped\"). Don't post a duplicate round. Ship the outline change: drop the rarity outline while a weapon is equipped; keep it in inventory and on the ground.",
+"cls": "M answer to a worker question"
+},
+{
+"repo": "games",
+"n": 16,
+"at": "2026-11-26T08:57:38Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor look on PR #763 at 4ab5faba1: the in-game stills still show LETTER buttons (R, U, C, B) on the touch controls. Kevin's standing rule: controller and touch buttons show action icons, never letters (core #1320). Also his playtest note asked for just attack/talk, block and run. Replace the letters with icons and cut the buttons to hi",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 1039,
+"at": "2026-11-26T08:58:07Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor look on PR #1040 at 13a3e62ed: the 390x844 (phone portrait) menu still is BLANK grey (only a faint blur and a line), while the other sizes show the Paused menu. Fix the portrait render or the capture timing at 390x844 and push.",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 16,
+"at": "2026-11-26T08:58:24Z",
+"k": "executor-note",
+"body": "Executor look on PR #763 at 4ab5faba1: the in-game stills still show LETTER buttons (R, U, C, B) on the touch controls. Kevin's standing rule: controller and touch buttons show action icons, never letters (core #1320). His playtest note also asked for just attack/talk, block and run. Replace the letters with icons, cut the buttons to his set, then push.",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 1039,
+"at": "2026-11-26T08:58:25Z",
+"k": "executor-note",
+"body": "Executor look on PR #1040 at 13a3e62ed: the 390x844 (phone portrait) menu still is BLANK grey, while the other sizes show the Paused menu. Fix the portrait render or the capture timing at 390x844, then push.",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 16,
+"at": "2026-11-26T09:06:08Z",
+"k": "executor-note",
+"body": "Executor correction (2026-11-26): the button-icon rule is owned by ONE ticket, core #1320 (\"On-screen controller buttons always show icons, never letters\"), merged as PR #1331 on 11-24 in the host touch overlay. Don't add game-owned letter buttons. Rebase on current main (vendored core includes #1331) and use the host overlay's icon buttons; only map Dusk Helm's actions (attack/talk, block, run) o",
+"cls": "C Executor corrects its own instruction/ticket"
+},
+{
+"repo": "games",
+"n": 962,
+"at": "2026-11-26T09:06:12Z",
+"k": "executor-note",
+"body": "Executor correction (2026-11-26): the button-icon rule is owned by ONE ticket, core #1320 (\"On-screen controller buttons always show icons, never letters\"), merged as PR #1331 on 11-24 in the host touch overlay. Don't add game-owned letter buttons. Rebase on current main (vendored core includes #1331) and use the host overlay's icon buttons; only map Dusk Helm's actions (attack/talk, block, run) o",
+"cls": "C Executor corrects its own instruction/ticket"
+},
+{
+"repo": "games",
+"n": 962,
+"at": "2026-11-26T09:45:21Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #970 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his ",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-26T09:45:27Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1022 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 22,
+"at": "2026-11-26T09:45:33Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1023 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1021,
+"at": "2026-11-26T09:50:07Z",
+"k": "executor-note",
+"body": "Executor: PR #1029 (Play-button fix, judged OK at 10bab576c) now CONFLICTS with main: PRs #1023, #1033, #1022 and others merged ahead of it in batch 20261126T085908Z. Rebase on main, resolve the conflicts and push; it merges on green. P1: prod's play check keeps failing until this lands.",
+"cls": "H merge conflict / red CI: rebase and push"
+},
+{
+"repo": "games",
+"n": 909,
+"at": "2026-11-26T10:06:54Z",
+"k": "executor-note",
+"body": "Executor (Kevin, 2026-11-26: \"queue game half\"): queued. This is the game half of the map-maker round trip. The core epic #1191 closed when its half merged, and this ticket sat untriaged since 11-22. Dusk Helm loads and plays maps made in the map maker, and edits round-trip back. Show it working with a play link through the standard review flow.",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 31,
+"at": "2026-11-26T10:39:32Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Your PR #1034 conflicts with main at 894b1ef5f. Merge origin/main into the branch, resolve the conflicts, rerun your game's typecheck, test and build, push, and mark the PR ready; it merges and publishes on green.",
+"cls": "H merge conflict / red CI: rebase and push"
+},
+{
+"repo": "games",
+"n": 1021,
+"at": "2026-11-26T10:42:44Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Your stills ask is for head 601cd323, already captured in assets-local/review/dusk-helm/1021-auto/601cd323/. Decide now: if this build is better than prod, mark the PR ready (it merges and publishes automatically) and file the remaining gaps as a follow-up ticket; otherwise change something, rebuild, and take the stills yourself with gm look shell. Never ask twice for the sa",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 5,
+"at": "2026-11-26T10:55:21Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin on the review page: 'Looks good - ship \u00b7 Approve \u2192 Build' for the crate physics round. Advance to the build rung.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 7,
+"at": "2026-11-26T10:56:54Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin on the review page: 'Looks good - ship' for the town to fields walk round. Ship it.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 31,
+"at": "2026-11-26T11:23:34Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin on the review page: merchant stall layout pick 'A cards' (3 across, icon + name + price). Ship layout A; drop B and C.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 889,
+"at": "2026-11-26T11:24:18Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin on the review page: 'Looks good - ship \u00b7 Approve \u2192 Ship' for the attack effects stills. Ship them.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 1039,
+"at": "2026-11-26T11:26:49Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1040 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1052,
+"at": "2026-11-26T11:26:51Z",
+"k": "executor-note",
+"body": "Executor: Kevin approved the attack effects stills on #889 at 11:24Z today ('Looks good - ship \u00b7 Approve \u2192 Ship'). Build those effects in the arena slice (stills in games/dusk-helm/review/889/ and assets-local/review/dusk-helm/889/; picks in docs/dusk-helm/decisions.json `combat-fx-*`). Don't re-mock them; #1044 only decides whether they are drawn with Effekseer or code-drawn pixels.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 969,
+"at": "2026-11-26T11:40:44Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin on the review page: 'Looks good - ship \u00b7 Approve \u2192 Build' for the dusk journey slice. Advance to the build rung.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 980,
+"at": "2026-11-26T11:41:34Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin on the review page: cliff variant 'D \u00b7 Approve \u2192 Build'. His note: \"you didn't number images, but i don't like the hard angles, i like the examples of natural curves\". Build with natural curved cliff edges, not hard angles.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-26T11:43:14Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin on the review page: Needs changes. His words: \"a lot of duplication. organize into groups of like-weapons: swords, shields, hammers, axes, wands, bows, staffs, etc. then send me images of each group subset by visual design. this will likely be set by artist / packs. then let me review each subset directly. include item numbers so i c",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 31,
+"at": "2026-11-26T12:04:56Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1034 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 512,
+"at": "2026-11-26T12:26:18Z",
+"k": "executor-note",
+"body": "Executor: PR #727 (style-A bold faces) CONFLICTS with main, and this ticket sat in ci-wait, so it never took a turn. #992 (face check and sizing) is stacked on it and looped no-op until agent:error. Rebase #727 on main, resolve the conflicts and push; it merges on green.",
+"cls": "H merge conflict / red CI: rebase and push"
+},
+{
+"repo": "games",
+"n": 992,
+"at": "2026-11-26T12:26:33Z",
+"k": "executor-note",
+"body": "Executor: blocked on #512 / PR #727 (conflicting with main, now sent to rework). Parked until #727 merges; then resume, rebase onto main and continue.",
+"cls": "H merge conflict / red CI: rebase and push"
+},
+{
+"repo": "games",
+"n": 1056,
+"at": "2026-11-26T15:13:06Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Head cbfa459b is already merged into main and published. There is nothing more to capture. End this turn in human-review; Kevin's verdict, or the next note, continues on this ticket.",
+"cls": "E \"already judged / already merged\" (no-op wake)"
+},
+{
+"repo": "games",
+"n": 1062,
+"at": "2026-11-26T15:13:29Z",
+"k": "executor-note",
+"body": "Executor (host-steps): You stopped in human-review at 6c5bd061 with a draft and no stills ask. Continue: if you need host stills write 'Executor: shell stills <dist> TAP=Play>Endless>Blobs>Play'; if a capture stalled twice, ship on a green suite and build with the clip as a post-publish check; then mark the PR ready. Ask the Executor only for host-only steps.",
+"cls": "F worker stopped in review with a draft and no ask"
+},
+{
+"repo": "games",
+"n": 909,
+"at": "2026-11-26T15:25:34Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1053 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1039,
+"at": "2026-11-26T15:25:59Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1055 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-26T15:26:18Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1058 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1056,
+"at": "2026-11-26T15:26:42Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1060 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1052,
+"at": "2026-11-26T15:35:32Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head b5f9c448, TAP='', exit 0, 8 PNGs): assets-local/review/dusk-helm/1052-auto/b5f9c448/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matches, mark the PR ready (this overrides the rework wrapper's 'do not change its dr",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 1063,
+"at": "2026-11-26T15:35:56Z",
+"k": "executor-note",
+"body": "Executor (host-steps): You stopped in human-review at 0e7a3c8c with a draft and no stills ask. Continue: if you need host stills write 'Executor: shell stills <dist> TAP=Play>Endless>Blobs>Play'; if a capture stalled twice, ship on a green suite and build with the clip as a post-publish check; then mark the PR ready. Ask the Executor only for host-only steps.",
+"cls": "F worker stopped in review with a draft and no ask"
+},
+{
+"repo": "games",
+"n": 1008,
+"at": "2026-11-26T15:51:55Z",
+"k": "executor-note",
+"body": "Executor: the map index is rebuilt on the host. The fix (core #1364) merged 10:26Z, but the host index was still from 11-24. `gm maps search --maps camp` now returns layouts (1,666 maps). Rerun your searches and continue.",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1009,
+"at": "2026-11-26T15:52:02Z",
+"k": "executor-note",
+"body": "Executor: the map index is rebuilt on the host. The fix (core #1364) merged 10:26Z, but the host index was still from 11-24. `gm maps search --maps camp` now returns layouts (1,666 maps). Rerun your searches and continue.",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 31,
+"at": "2026-11-26T16:10:36Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor look on PR #1057 @9332e329: the host stills show the title and Pause menu, not the merchant, so the approved Cards layout (Kevin's pick A) is unverified. Before merge: (1) make the merchant/camp scenario boot straight into the open stall, so shell stills capture it at 390x844, 844x390, 820x1180 and 1180x820; (2) landscape must sho",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 1062,
+"at": "2026-11-26T16:18:33Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1066 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1063,
+"at": "2026-11-26T16:18:49Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1067 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1065,
+"at": "2026-11-26T16:55:17Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1068 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1008,
+"at": "2026-11-26T17:14:39Z",
+"k": "executor-note",
+"body": "Executor: `gm maps search` hangs from worker workspaces (being fixed in core), so here is the host's result for `gm maps search --maps camp` (index rebuilt 15:50Z). Inspect these with `gm maps info <id>` or the preview paths, shortlist 3 and continue (layouts for Kevin's review). Don't stop on the search tool:\n```\nt1:profantasy-cc3/annual/issue-184-tactical-maps/ca184-camp-fortnite@v1  town  town ",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1009,
+"at": "2026-11-26T17:14:45Z",
+"k": "executor-note",
+"body": "Executor: `gm maps search` hangs from worker workspaces (being fixed in core), so here is the host's result for `gm maps search --maps cave` (index rebuilt 15:50Z). Inspect these with `gm maps info <id>` or the preview paths, shortlist 3 and continue (layouts for Kevin's review). Don't stop on the search tool:\n```\nt1:profantasy-cc3/tutorials/cave-profile-view/sideview13@v1  cave  cave \nt1:profanta",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1008,
+"at": "2026-11-26T17:44:05Z",
+"k": "executor-decision",
+"body": "Executor decision (engineering/policy; Kevin may overturn):\n1. **Showing source map previews to Kevin is allowed.** They're his own licensed ProFantasy maps, for personal use, and they go only on his private review page or an aiur Command. Don't publish them anywhere public, and no cloud processing beyond that.\n2. **A validated layout graph is NOT required for this round.** No map in the index has",
+"cls": "M answer to a worker question"
+},
+{
+"repo": "games",
+"n": 1009,
+"at": "2026-11-26T17:44:09Z",
+"k": "executor-decision",
+"body": "Executor decision (engineering/policy; Kevin may overturn):\n1. **Showing source map previews to Kevin is allowed.** They're his own licensed ProFantasy maps, for personal use, and they go only on his private review page or an aiur Command. Don't publish them anywhere public, and no cloud processing beyond that.\n2. **A validated layout graph is NOT required for this round.** No map in the index has",
+"cls": "M answer to a worker question"
+},
+{
+"repo": "games",
+"n": 1052,
+"at": "2026-11-26T18:16:15Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/dusk-helm/1052/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 1044,
+"at": "2026-11-26T18:21:56Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/dusk-helm/1044/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 1027,
+"at": "2026-11-26T18:25:01Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/dusk-helm/1027/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 31,
+"at": "2026-11-26T18:27:13Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1057 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1009,
+"at": "2026-11-26T18:27:31Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1072 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1006,
+"at": "2026-11-26T18:27:48Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/dusk-helm/1006/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 945,
+"at": "2026-11-26T18:28:33Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/dusk-helm/945/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 909,
+"at": "2026-11-26T18:29:01Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/dusk-helm/909/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 1056,
+"at": "2026-11-26T18:29:44Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/dusk-helm/1056/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 29,
+"at": "2026-11-26T18:30:19Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/dusk-helm/29/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 1063,
+"at": "2026-11-26T18:31:08Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/blobs/1063/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 1062,
+"at": "2026-11-26T18:32:04Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/blobs/1062/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 1025,
+"at": "2026-11-26T18:32:45Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/blobs/1025/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 1018,
+"at": "2026-11-26T18:33:18Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/blobs/1018/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 980,
+"at": "2026-11-26T18:47:29Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin already approved the rocky cliffs and ledges twice (review page 2026-11-26 18:44Z: 'Approve \u2192 Build', his words: 'i already approved these twice'). Ship it now; don't re-ask. Raise a new round only for NEW decisions.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 40,
+"at": "2026-11-26T18:55:38Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin already approved the lush fields build ('Looks good: Like \u00b7 Approve \u2192 Ship', review page 2026-11-24 06:02Z). Ship it (merge and publish); don't re-ask. A new round only for NEW decisions.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 7,
+"at": "2026-11-26T18:55:59Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin already approved the town to fields walk ('Looks good - ship', review page 2026-11-26 10:56Z). Ship it (merge and publish); don't re-ask. A new round only for NEW decisions.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 1027,
+"at": "2026-11-26T19:05:20Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 496b94b9, TAP='', exit 0, 8 PNGs): assets-local/review/dusk-helm/1027-auto/496b94b9/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matches, mark the PR ready (this overrides the rework wrapper's 'do not change its dr",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 40,
+"at": "2026-11-26T19:12:21Z",
+"k": "executor-note",
+"body": "Executor: closing. Kevin approved this round on the review page (2026-11-26), and its PR is merged and published (outcome gate: Executor close with a recorded reason).",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 7,
+"at": "2026-11-26T19:12:24Z",
+"k": "executor-note",
+"body": "Executor: closing. Kevin approved this round on the review page (2026-11-26), and its PR is merged and published (outcome gate: Executor close with a recorded reason).",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 980,
+"at": "2026-11-26T20:17:42Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1019 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1076,
+"at": "2026-11-26T21:03:35Z",
+"k": "executor-note",
+"body": "Executor: closed; review and remaining rounds continue on the parent ticket, which waits in human-review until Kevin approves (Kevin, 2026-11-16).",
+"cls": "J close"
+},
+{
+"repo": "games",
+"n": 881,
+"at": "2026-11-26T21:57:37Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/blobs/881/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 819,
+"at": "2026-11-26T21:57:52Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/blobs/819/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 657,
+"at": "2026-11-26T21:58:12Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/blobs/657/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 663,
+"at": "2026-11-26T22:54:27Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/blobs/663/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 1027,
+"at": "2026-11-26T23:12:45Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor look on PR #1031 @6f4ae0d4 (phone-portrait-shell.png), objective defects:\n(1) The knight is a dark, low-res blocky silhouette, not the original SmallScaleInt warrior sprite at its native crisp resolution (Kevin asked for the original warrior sprite). Fix the sprite source, scaling and palette so it matches the SSI warrior exactly.",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 711,
+"at": "2026-11-26T23:21:06Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/blobs/711/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 909,
+"at": "2026-11-27T00:45:19Z",
+"k": "executor-note",
+"body": "Executor look on PR #1084 @9941fe74: approved for merge. The goblin cave loads from its scene document and renders on phone (cave-phone-4s.png). Follow-up for the next round: a flat red parallelogram covers part of the floor. If it's a debug trigger or aggro zone, hide it in normal play; if it's an attack telegraph, make it read as one (pulse or fade, matching the effects style), not a static red ",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 1027,
+"at": "2026-11-27T01:48:43Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1031 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 909,
+"at": "2026-11-27T01:49:04Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1084 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 657,
+"at": "2026-11-27T02:13:30Z",
+"k": "executor-note",
+"body": "Executor: parked. Worker sessions on this ticket end within about 14 s with no progress (no-op limit hit 3 times, 01:52\u201302:04Z), so something in its setup or brief stops it before it starts. Root-causing in the morning; Blobs launch items #711/#710/#663/#698 continue meanwhile.",
+"cls": "K park/pause"
+},
+{
+"repo": "games",
+"n": 909,
+"at": "2026-11-27T02:22:09Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1086 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-27T03:21:43Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin 2026-11-26: re-present the item library as numbered collection images grouped by pack and weapon type (swords, shields, hammers, axes, bows, wands, staffs, ...), each item numbered; he approves per collection with numbered exceptions (Approve collection / Approve with exceptions plus notes for the numbers). Carry forward existing fee",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-27T04:24:01Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1073 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1065,
+"at": "2026-11-27T04:44:52Z",
+"k": "executor-note",
+"body": "Executor: closing. PR #1068 (screenshot timeout and settled captures) is merged and published, and the worker confirms there's nothing left. Engineering-only work, so an Executor close with a recorded reason (outcome gate).",
+"cls": "J close"
+},
+{
+"repo": "games",
+"n": 1063,
+"at": "2026-11-27T05:10:27Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1091 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1027,
+"at": "2026-11-27T05:13:53Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor look on PR #1089 @52b05189: the host stills only show the loading screen, so the reworked field scene can't be judged. Add a scenario that boots straight into the warrior-in-the-lush-field shot. Post phone portrait and landscape stills plus the loop clip under assets-local/review/dusk-helm/1027/<sha>/, showing: the original crisp ",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 1027,
+"at": "2026-11-27T05:46:36Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1089 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1009,
+"at": "2026-11-27T06:28:57Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1075 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 827,
+"at": "2026-11-27T07:14:05Z",
+"k": "executor-note",
+"body": "Executor: parked. It rides on stale PR #704 (11-18), whose required/boundary checks fail; not launch-critical. Revisit after Monday: rebase or close #704 first.",
+"cls": "K park/pause"
+},
+{
+"repo": "games",
+"n": 892,
+"at": "2026-11-27T07:39:49Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1096 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1056,
+"at": "2026-11-27T12:39:00Z",
+"k": "executor-note",
+"body": "Executor close (outcome gate): Kevin approved on the review page ('Looks good. this didn't require review'); PR #1060 merged and published. Done.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 784,
+"at": "2026-11-27T12:39:04Z",
+"k": "executor-note",
+"body": "Executor close (outcome gate): Engineering-only test timeout; the worker verified the fix is already on the integration branch and the test passes. Nothing remains. (PR #103 in this repo is an unrelated look study.)",
+"cls": "J close"
+},
+{
+"repo": "games",
+"n": 1062,
+"at": "2026-11-27T12:39:09Z",
+"k": "executor-note",
+"body": "Executor close (outcome gate): Engineering-only QA coverage; PR #1066 merged and published, no Kevin-facing change. Done.",
+"cls": "J close"
+},
+{
+"repo": "games",
+"n": 1063,
+"at": "2026-11-27T12:39:14Z",
+"k": "executor-note",
+"body": "Executor close (outcome gate): Engineering-only QA coverage; PR #1091 merged and published, no Kevin-facing change. Done.",
+"cls": "J close"
+},
+{
+"repo": "games",
+"n": 1006,
+"at": "2026-11-27T12:39:19Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): PR #1005 conflicts with main: merge main into the branch, resolve, push, mark ready. Kevin's note: he can't play from the review card; the round must boot the scenario so he can play it.",
+"cls": "H merge conflict / red CI: rebase and push"
+},
+{
+"repo": "games",
+"n": 1001,
+"at": "2026-11-27T12:39:53Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin approved ('Looks good'). PR #1042 is mergeable now: mark it ready for review so the batch merges it; no new round.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 711,
+"at": "2026-11-27T12:40:22Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin approved ('Looks good'). PR #1082 is mergeable now: mark it ready for review so the batch merges it; no new round.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 1044,
+"at": "2026-11-27T12:40:57Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin: 'animations should always be gifs, i can't see these'. Render the slash and fire comparisons as GIFs on the review card, push, mark PR #1054 ready.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 1052,
+"at": "2026-11-27T12:42:09Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin: 'it doesn't let me start from this moment'. Add a scenario that boots straight into the arena slice playable, push, mark PR #1061 ready.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-27T12:42:34Z",
+"k": "executor-note",
+"body": "Executor: Kevin's latest verdict (2026-11-27 05:29Z, 'Note only. no, and give a reject option') on the merged item-library round is unaddressed: add a Reject option to the item cards and re-post the round.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 909,
+"at": "2026-11-27T13:35:03Z",
+"k": "executor-note",
+"body": "Executor: closing. The PR merged and published, and the work is live; this unblocks its dependants. Any change Kevin asks for on the review page comes back as a new round. Root cause of the stall: aiur keeps merged tickets in human-review (assigned to the PC aiur agent).",
+"cls": "J close"
+},
+{
+"repo": "games",
+"n": 1009,
+"at": "2026-11-27T13:35:06Z",
+"k": "executor-note",
+"body": "Executor: closing. The PR merged and published, and the work is live; this unblocks its dependants. Any change Kevin asks for on the review page comes back as a new round. Root cause of the stall: aiur keeps merged tickets in human-review (assigned to the PC aiur agent).",
+"cls": "J close"
+},
+{
+"repo": "games",
+"n": 23,
+"at": "2026-11-27T15:09:00Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Unblocked, and the ticket's direction is unchanged: keep going on the forest mocks. Do not run or fix `gm decisions render` and do not touch docs/dusk-helm/decisions.json. The shared inventory fails the bundled contract on historical entries; that is a core defect and the Executor owns it, so it is no blocker for this round. Record the rou",
+"cls": "L unblock / blocker note"
+},
+{
+"repo": "games",
+"n": 1001,
+"at": "2026-11-27T15:28:55Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1042 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-27T15:29:12Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1101 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 23,
+"at": "2026-11-27T15:34:06Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin (2026-11-27): \"we're past the mock phase for things like the river encounter, instead i should be reviewing real in game scenes via prototype links that take me there directly\". No more image mocks for this ticket. Build the scene in the real game (Dusk Helm engine, real pack assets, playable), add a review scenario that boots straig",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 9,
+"at": "2026-11-27T15:34:45Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin (2026-11-27): \"we're past the mock phase for things like the river encounter, instead i should be reviewing real in game scenes via prototype links that take me there directly\". No more image mocks for this ticket. Build the scene in the real game (Dusk Helm engine, real pack assets, playable), add a review scenario that boots straig",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 12,
+"at": "2026-11-27T15:35:20Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin (2026-11-27): \"we're past the mock phase for things like the river encounter, instead i should be reviewing real in game scenes via prototype links that take me there directly\". No more image mocks for this ticket. Build the scene in the real game (Dusk Helm engine, real pack assets, playable), add a review scenario that boots straig",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 23,
+"at": "2026-11-27T15:36:33Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Correction: Kevin picked the WOODLAND CAMP (\"Like\" + \"Approve \u2192 Prototype\", 2026-11-27 15:31Z). Build the woodland camp in game as the forest landmark (not the stream crossing), and review it through a prototype link that boots straight into that scenario.",
+"cls": "C Executor corrects its own instruction/ticket"
+},
+{
+"repo": "games",
+"n": 1001,
+"at": "2026-11-27T15:42:43Z",
+"k": "executor-note",
+"body": "Executor: paused per Kevin's 2026-11-27 direction on the Gothic Cathedral card: \"i'm not ready to pull these new packs into dusk helm assets yet, let's record them and organize into asset packs for visual options in new game form\". New Hivemind/Leartes packs stay out of Dusk Helm; they become New Game visual options (PC render lane, core #1351). Push any in-progress work as a draft and stop.",
+"cls": "K park/pause"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-27T16:40:44Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin, on the item library review (Needs changes, 2026-11-27 16:38Z): \"there\u2019s no way that\u2019s all the swords in all packs\". The library must list EVERY sword (and every weapon or item type) from ALL our packs. Search the full catalog (gm assets search and the pack cards across SmallScaleInt, KayKit, Kenney, Leartes and Hivemind, with each p",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 1005,
+"at": "2026-11-27T16:58:27Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor LOOK at aca536688: rejected. The shell stills show the class-select camp screen, not the Footsoldier fight, so nothing in this round shows the ticket working. Kevin reviews Dusk Helm scenes through a play link that boots STRAIGHT into the scene (11-27). Add a review scenario that starts in the fields fight with the Footsoldier (ar",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 23,
+"at": "2026-11-27T17:18:59Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1105 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 4,
+"at": "2026-11-27T17:51:05Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor LOOK on PR #1005 at aca536688 (Footsoldier fight): rejected. The shell stills show the class-select camp screen, not the fight, so nothing in this round shows the work. Kevin reviews Dusk Helm scenes through a play link that boots STRAIGHT into the scene (11-27). Add a review scenario that starts in the fields fight with the Foots",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 26,
+"at": "2026-11-27T19:52:31Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: this ticket hit the no-op limit 3 times today on the old mock-rung plan (boss appearance cards). Kevin 2026-11-27: Dusk Helm is PAST the mock phase; scenes are built in the real game and reviewed through a play link that boots straight into them. New direction: build the final boss in the game's test arena using the installed Sma",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 945,
+"at": "2026-11-27T20:15:52Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: this ticket is in human-review with a DRAFT PR (#953) and no media, so Kevin's page has shown it as \"waiting for media\" for a day. Finish the PR (mark it ready), and post phone stills of the title and loading screens with no touch controls showing, portrait and landscape.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "games",
+"n": 4,
+"at": "2026-11-27T21:13:11Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor LOOK on PR #1005 at bb549be7e: not judged yet, through no fault of your code. The host stills again open the class-select camp, because host captures could not start a scenario. Fixed on the host today: a stills ask now takes SCENARIO=<declared scenario>. A host test of your head with SCENARIO=fields/warrior-barbarian shows the fi",
+"cls": "E \"already judged / already merged\" (no-op wake)"
+},
+{
+"repo": "games",
+"n": 1027,
+"at": "2026-11-27T21:14:18Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Your stills loop (TAP=none asks, each answered with the class-select camp) is fixed on the host: a stills ask now takes SCENARIO=<declared scenario>, and the build boots straight into it. Your own gm look shell timing out under host load is the host's load, not your code. Write one line: 'Executor: shell stills games/dusk-helm/dist TAP=non",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 980,
+"at": "2026-11-27T21:15:36Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Your stills loop (TAP=none asks, each answered with the class-select camp) is fixed on the host: a stills ask now takes SCENARIO=<declared scenario>, and the build boots straight into it. Your own gm look shell timing out under host load is the host's load, not your code. Write one line: 'Executor: shell stills games/dusk-helm/dist TAP=non",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 969,
+"at": "2026-11-27T21:17:22Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Your stills loop (TAP=none asks, each answered with the class-select camp) is fixed on the host: a stills ask now takes SCENARIO=<declared scenario>, and the build boots straight into it. Your own gm look shell timing out under host load is the host's load, not your code. Write one line: 'Executor: shell stills games/dusk-helm/dist TAP=non",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1052,
+"at": "2026-11-27T22:36:11Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor LOOK on PR #1061 at cc440dc5b (combat arena prototype): rejected for one objective defect. Host shell stills with SCENARIO=combat/arena (assets-local/review/dusk-helm/1052-auto/cc440dc5-arena/ingame-*) reach the arena and show the fighters, health bar and weapon stands, but the touch action buttons read R / U / C / B. Kevin requir",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 1052,
+"at": "2026-11-27T23:25:09Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin, on the combat arena card (Needs changes, 2026-11-27): \"i see the knockback animation switches to the vanilla sprite and doesn't use our new model, you need to render a knockback either via purchased animation rigging or fal animation. free options first if we have them. we need many variations of knock back, maybe 3 different length",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 1094,
+"at": "2026-11-27T23:25:19Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin, on the bigger CPU opponent (phone portrait) card (Needs changes): \"board and opponent characters are still too small\". Make the board and the opponent characters noticeably larger in phone portrait, as large as possible without covering each other (Kevin's board-max-size rule), and post before/after stills at 390x844.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 657,
+"at": "2026-11-28T00:24:06Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your head 0b19cb66 are in assets-local/review/blobs/657-auto/0b19cb66/ (play-*, ingame-*, menu-* at four sizes, plus blocks/ and both/ for the other modes; run.log has console errors). This note was lost when aiur dropped its rework command; it is re-sent as a comment. Open each PNG, compare with the approved target; if it matches, mark the PR ready ",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 663,
+"at": "2026-11-28T00:26:35Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your head ce6d52c4 are in assets-local/review/blobs/663-auto/ce6d52c4/ (play-*, ingame-*, menu-* at four sizes, plus blocks/ and both/ for the other modes; run.log has console errors). This note was lost when aiur dropped its rework command; it is re-sent as a comment. Open each PNG, compare with the approved target; if it matches, mark the PR ready ",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 1107,
+"at": "2026-11-28T00:28:54Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your head 9d6b5dd7 are in assets-local/review/blobs/1107-auto/9d6b5dd7/ (play-*, ingame-*, menu-* at four sizes, plus blocks/ and both/ for the other modes; run.log has console errors). This note was lost when aiur dropped its rework command; it is re-sent as a comment. Open each PNG, compare with the approved target; if it matches, mark the PR ready",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 698,
+"at": "2026-11-28T00:37:02Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head e08d0f31, TAP='Play>Endless>Blobs>Play', exit 1, 36 PNGs): assets-local/review/blobs/698-auto/e08d0f31/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matc",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 710,
+"at": "2026-11-28T00:58:10Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 10b83d6f, TAP='Play>Versus CPU>Blobs>Play', exit 0, 36 PNGs): assets-local/review/blobs/710-auto/10b83d6f/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it m",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 657,
+"at": "2026-11-28T01:14:19Z",
+"k": "executor-note",
+"body": "Executor: host stills of main at 0b19cb66 (assets-local/review/blobs/657-auto/0b19cb66/) show the selected character beside the solo board at every size, Kevin approved (\"Looks good\"), and no code change was needed. Closing as fixed on main. The worker looped because aiur's human-review handoff needs an open PR for a no-change outcome.",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 711,
+"at": "2026-11-28T01:17:12Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 365a5833, TAP='Play>Versus CPU>Blobs>Play', exit 0, 36 PNGs): assets-local/review/blobs/711-auto/365a5833/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it m",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 819,
+"at": "2026-11-28T01:41:12Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 3cdca98c, TAP='Play>Endless>Blobs>Play', exit 0, 36 PNGs): assets-local/review/blobs/819-auto/3cdca98c/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matc",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 711,
+"at": "2026-11-28T02:06:57Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin, on the round-start countdown card (Looks good, 2026-11-28): \"hide the word go before players can play\". Do not show \"GO\" until the moment input is live: the countdown ends and play begins on the same frame. Small follow-up; keep everything else.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 881,
+"at": "2026-11-28T02:12:36Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Stills of 80f204a9 (assets-local/review/blobs/881-auto/80f204a9/) fail the brief in three objective ways. (1) At 820x1180 the plaques are wide again: each rounded sign spans about a quarter of the row, so the compact proportions from #821 are lost. Build on #821's compact plaques (base on aiur/819, or merge main after #821 lands), not on m",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 881,
+"at": "2026-11-28T02:21:13Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 80f204a9, TAP='Play>Endless>Blobs>Play', exit 1, 36 PNGs): assets-local/review/blobs/881-auto/80f204a9/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matc",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 962,
+"at": "2026-11-28T02:21:39Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Head cd6898a0 is already judged by the Executor; no more stills are needed. Mark the PR ready if it is still a draft (it merges and publishes on green); push a new commit only for a real change.",
+"cls": "E \"already judged / already merged\" (no-op wake)"
+},
+{
+"repo": "games",
+"n": 969,
+"at": "2026-11-28T02:29:08Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 6eaa4772, TAP='', exit 0, 12 PNGs): assets-local/review/dusk-helm/969-auto/6eaa4772/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matches, mark the PR ready (this overrides the rework wrapper's 'do not change its dr",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 980,
+"at": "2026-11-28T02:29:52Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Head 4ff9e6a5 is already judged by the Executor; no more stills are needed. Mark the PR ready if it is still a draft (it merges and publishes on green); push a new commit only for a real change.",
+"cls": "E \"already judged / already merged\" (no-op wake)"
+},
+{
+"repo": "games",
+"n": 1090,
+"at": "2026-11-28T02:29:53Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin, on the CPU opponent card (Needs changes, 2026-11-28): \"horizontal second player screens should be the same and take more space, move score level hold next components left side bar on horizontal screens.\" In landscape, both players' boards are the same size and take more space; score, level, hold and next move into a left side bar. N",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 996,
+"at": "2026-11-28T03:09:37Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head ee908d0b, TAP='Play>Endless>Blobs>Play', exit 1, 36 PNGs): assets-local/review/blobs/996-auto/ee908d0b/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matc",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 1087,
+"at": "2026-11-28T03:54:02Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor look at 4da3996b: the host stills (36, all three modes, four sizes) show the game running normally; PR #1092 changes attack rules, config, scenarios and tests only, with no renderer or layout files, so it has no visual gate to pass. The forest-goo and versus targets are out of scope here (Blobs is getting a separate fresh UI desig",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 1094,
+"at": "2026-11-28T04:01:49Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 0f242398, TAP='Play>Versus CPU>Blobs>Play', exit 1, 20 PNGs): assets-local/review/blobs/1094-auto/0f242398/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it ",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 663,
+"at": "2026-11-28T04:03:21Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Your stills ask is for head ce6d52c4, already captured in assets-local/review/blobs/663-auto/ce6d52c4/. Decide now: if this build is better than prod, mark the PR ready (it merges and publishes automatically) and file the remaining gaps as a follow-up ticket; otherwise change something, rebuild, and take the stills yourself with gm look shell. Never ask twice for the same bu",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 711,
+"at": "2026-11-28T04:58:40Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head e6f5ce9c, TAP='Play>Versus CPU>Blobs>Play', exit 1, 12 PNGs): assets-local/review/blobs/711-auto/e6f5ce9c/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it m",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 817,
+"at": "2026-11-28T04:59:01Z",
+"k": "executor-note",
+"body": "Executor (host-steps): your commands were killed (exit 137) by an interrupted turn, not by your code. Rerun the build, suite and captures, then mark ready.",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 830,
+"at": "2026-11-28T05:16:56Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 96795608, TAP='Play', exit 1, 4 PNGs): assets-local/review/dusk-helm/830-auto/96795608/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matches, mark the PR ready (this overrides the rework wrapper's 'do not change its",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 881,
+"at": "2026-11-28T06:10:56Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 3701081a, TAP='Play>Endless>Blobs>Play', exit 1, 12 PNGs): assets-local/review/blobs/881-auto/3701081a/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matc",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 972,
+"at": "2026-11-28T06:29:35Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 5aa516af, TAP='Play>Continue>Start', exit 1, 4 PNGs): assets-local/review/dusk-helm/972-auto/5aa516af/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matches, mark the PR ready (this overrides the rework wrapper's 'do",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 979,
+"at": "2026-11-28T06:39:25Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 83af664f, TAP='') never got past the shell: all 4 play-* stills show its bridge-error, so there is nothing to judge (assets-local/review/dusk-helm/979-auto/83af664f/, run.log). The shell leaves its loading layer only after the SDK sends load.frame (runtime.hooks.ready set and a painted frame, or a gm-frame-ready event) after load.done",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 996,
+"at": "2026-11-28T06:39:48Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Head ee908d0b is already judged by the Executor; no more stills are needed. Mark the PR ready if it is still a draft (it merges and publishes on green); push a new commit only for a real change.",
+"cls": "E \"already judged / already merged\" (no-op wake)"
+},
+{
+"repo": "games",
+"n": 1090,
+"at": "2026-11-28T07:33:29Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head d196ed5a, TAP='Play>Endless>Blobs>Play', exit 1, 12 PNGs): assets-local/review/blobs/1090-auto/d196ed5a/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it mat",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 1094,
+"at": "2026-11-28T08:20:03Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 70e8106f, TAP='Play>Versus CPU>Blobs>Play', exit 1, 12 PNGs): assets-local/review/blobs/1094-auto/70e8106f/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it ",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 711,
+"at": "2026-11-28T09:45:30Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head e6f5ce9c, TAP='Play>Versus CPU>Blobs>Play', exit 1, 12 PNGs): assets-local/review/blobs/711-auto/e6f5ce9c/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it m",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 830,
+"at": "2026-11-28T09:50:36Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 96795608, TAP='Play') never got past the shell: all 4 ingame-* stills show its bridge-error, so there is nothing to judge (assets-local/review/dusk-helm/830-auto/96795608/, run.log). The shell leaves its loading layer only after the SDK sends load.frame (runtime.hooks.ready set and a painted frame, or a gm-frame-ready event) after loa",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 881,
+"at": "2026-11-28T10:31:36Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 3701081a, TAP='Play>Endless>Blobs>Play', exit 1, 12 PNGs): assets-local/review/blobs/881-auto/3701081a/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matc",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 972,
+"at": "2026-11-28T10:45:17Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 5aa516af, TAP='Play>Continue>Start', exit 1, 4 PNGs): assets-local/review/dusk-helm/972-auto/5aa516af/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matches, mark the PR ready (this overrides the rework wrapper's 'do",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 4,
+"at": "2026-11-28T11:17:47Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1005 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 996,
+"at": "2026-11-28T11:17:57Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1048 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 710,
+"at": "2026-11-28T11:18:07Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1081 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1087,
+"at": "2026-11-28T11:18:16Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1092 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1090,
+"at": "2026-11-28T11:30:49Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head d196ed5a, TAP='Play>Endless>Blobs>Play', exit 1, 12 PNGs): assets-local/review/blobs/1090-auto/d196ed5a/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it mat",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 1107,
+"at": "2026-11-28T11:31:07Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Your stills ask is for head 9d6b5dd7, already captured in assets-local/review/blobs/1107-auto/9d6b5dd7/. Decide now: if this build is better than prod, mark the PR ready (it merges and publishes automatically) and file the remaining gaps as a follow-up ticket; otherwise change something, rebuild, and take the stills yourself with gm look shell. Never ask twice for the same b",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 1117,
+"at": "2026-11-28T11:31:16Z",
+"k": "executor-note",
+"body": "Executor (host-steps): You stopped in human-review at 546dc102 with a draft and no stills ask. Continue: if you need host stills write 'Executor: shell stills <dist> TAP=Play>Endless>Blobs>Play'; if a capture stalled twice, ship on a green suite and build with the clip as a post-publish check; then mark the PR ready. Ask the Executor only for host-only steps.",
+"cls": "F worker stopped in review with a draft and no ask"
+},
+{
+"repo": "games",
+"n": 1118,
+"at": "2026-11-28T11:31:27Z",
+"k": "executor-note",
+"body": "Executor (host-steps): You stopped in human-review at 02ff370f with a draft and no stills ask. Continue: if you need host stills write 'Executor: shell stills <dist> TAP=Play>Endless>Blobs>Play'; if a capture stalled twice, ship on a green suite and build with the clip as a post-publish check; then mark the PR ready. Ask the Executor only for host-only steps.",
+"cls": "F worker stopped in review with a draft and no ask"
+},
+{
+"repo": "games",
+"n": 1125,
+"at": "2026-11-28T12:12:26Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 52d704f7, TAP='Play>Endless>Blobs>Play', exit 1, 12 PNGs): assets-local/review/blobs/1125-auto/52d704f7/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it mat",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 663,
+"at": "2026-11-28T12:36:44Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Your stills ask is for head 59b54f1c, already captured in assets-local/review/blobs/663-auto/59b54f1c/. Decide now: if this build is better than prod, mark the PR ready (it merges and publishes automatically) and file the remaining gaps as a follow-up ticket; otherwise change something, rebuild, and take the stills yourself with gm look shell. Never ask twice for the same bu",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 663,
+"at": "2026-11-28T12:43:51Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Your stills ask is for head 59b54f1c, already captured in assets-local/review/blobs/663-auto/59b54f1c/. Decide now: if this build is better than prod, mark the PR ready (it merges and publishes automatically) and file the remaining gaps as a follow-up ticket; otherwise change something, rebuild, and take the stills yourself with gm look shell. Never ask twice for the same bu",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 817,
+"at": "2026-11-28T12:44:37Z",
+"k": "executor-note",
+"body": "Executor (host-steps): You stopped in human-review at 13be7f71 with a draft and no stills ask. Continue: if you need host stills write 'Executor: shell stills <dist> TAP=Play>Endless>Blobs>Play'; if a capture stalled twice, ship on a green suite and build with the clip as a post-publish check; then mark the PR ready. Ask the Executor only for host-only steps.",
+"cls": "F worker stopped in review with a draft and no ask"
+},
+{
+"repo": "games",
+"n": 512,
+"at": "2026-11-28T13:07:38Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #727 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his ",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 711,
+"at": "2026-11-28T13:27:51Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 9173e724, TAP='Play>Versus CPU>Blobs>Play', exit 0, 36 PNGs): assets-local/review/blobs/711-auto/9173e724/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it m",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 1052,
+"at": "2026-11-28T13:49:03Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 3e5b9d0d, TAP='Play', exit 1, 4 PNGs): assets-local/review/dusk-helm/1052-auto/3e5b9d0d/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matches, mark the PR ready (this overrides the rework wrapper's 'do not change it",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 711,
+"at": "2026-11-28T13:50:54Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Your stills ask is for head 9173e724, already captured in assets-local/review/blobs/711-auto/9173e724/. Decide now: if this build is better than prod, mark the PR ready (it merges and publishes automatically) and file the remaining gaps as a follow-up ticket; otherwise change something, rebuild, and take the stills yourself with gm look shell. Never ask twice for the same bu",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 23,
+"at": "2026-11-28T13:54:25Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Your PR #1106 conflicts with main at 760e38a50. Merge origin/main into the branch, resolve the conflicts, rerun your game's typecheck, test and build, push, and mark the PR ready; it merges and publishes on green.",
+"cls": "H merge conflict / red CI: rebase and push"
+},
+{
+"repo": "games",
+"n": 979,
+"at": "2026-11-28T14:49:57Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Ignore the 06:39Z host-steps rework about bridge-error stills of 83af664f: that was a host capture fault, not your work (the app's new draft frame since core 11f64d89 cannot boot a build whose SDK predates it, and your workspace still holds the pre-merge head). PR #1016 is merged, so no further stills of that head are needed. The Executor ",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 830,
+"at": "2026-11-28T14:51:17Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Ignore the 09:50Z host-steps rework about bridge-error stills of 96795608: that was a host capture fault, not your work (the app's new draft frame since core 11f64d89 cannot boot a build whose SDK predates it; your workspace holds the 11-21 head). PR #851 merged on 11-21, so no further stills of that head are needed. If nothing else remain",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 881,
+"at": "2026-11-28T14:52:55Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Host stills of 3701081a hang on the app's bridge-error, and this time it is the branch: it vendors Game Maker core bc6119c28, whose SDK predates the app's draft frame (core 11f64d89). In that null-origin frame the old SDK calls navigator.locks, gets 'SecurityError: Access to the Locks API is denied', and the game never boots, so nothing ca",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1090,
+"at": "2026-11-28T14:53:56Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Host stills of d196ed5a hang on the app's bridge-error, and this time it is the branch: it vendors Game Maker core ed58582f2, whose SDK predates the app's draft frame (core 11f64d89). In that null-origin frame the old SDK calls navigator.locks, gets 'SecurityError: Access to the Locks API is denied', and the game never boots, so nothing ca",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1107,
+"at": "2026-11-28T14:54:51Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Host stills of 9d6b5dd7 hang on the app's bridge-error, and this time it is the branch: it vendors Game Maker core ba1d80842, whose SDK predates the app's draft frame (core 11f64d89). In that null-origin frame the old SDK calls navigator.locks, gets 'SecurityError: Access to the Locks API is denied', and the game never boots, so nothing ca",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1117,
+"at": "2026-11-28T15:04:06Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head c20fb2ef, TAP='Play>Endless>Blobs>Play', exit 1, 36 PNGs): assets-local/review/blobs/1117-auto/c20fb2ef/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it mat",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 1125,
+"at": "2026-11-28T15:23:38Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 05c8e5ff, TAP='Play>Endless>Blobs>Play', exit 0, 36 PNGs): assets-local/review/blobs/1125-auto/05c8e5ff/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it mat",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 1052,
+"at": "2026-11-28T15:31:54Z",
+"k": "executor-note",
+"body": "Executor (host-steps): FYI from a host capture of your current dist (built ~15:00Z) with SCENARIO=combat/arena in the app shell: every still hangs on bridge-error because the game throws 'TypeError: Cannot read properties of undefined (reading setFrame)' (15x) after a 'TypeError: Failed to fetch' from assets/index-0wEuD6fj.js:63:156275. Run log: assets-local/review/dusk-helm/1052-auto/3e5b9d0d-fre",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1117,
+"at": "2026-11-28T16:06:03Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Host stills of PR #1121 at c20fb2ef: the pieces screen is clean at every size, but on the character screen ('Choose your blobs') at phone portrait 390x844 the new host Back button covers the title sign: the 'C' of CHOOSE is hidden (assets-local/review/blobs/1117-auto/c20fb2ef-Play-Endless-Blobs/defect-title-overlap-390x844.png and ingame-3",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 663,
+"at": "2026-11-28T16:22:24Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Back controls on Blobs screens: neither game ticket draws its own Back. Both use OGM's standard host Back button (core #1498/#1495, merged); the game only declares it through runtime.host.back. PR #1126 already does exactly that for the pieces screen and was judged clean at 59b54f1c7 (pieces title 'Choose your pieces' is clear of the host ",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1117,
+"at": "2026-11-28T16:24:13Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Back controls on Blobs screens: neither game ticket draws its own Back. Both use OGM's standard host Back button (core #1498/#1495, merged); the game only declares it through runtime.host.back. To avoid two bindings: PR #1126 (#663, pieces screen, judged) lands first. After it merges, rebase PR #1121 onto main and fold games/blobs/src/ui/p",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1131,
+"at": "2026-11-28T16:31:21Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 5ece7349, TAP='', exit 0, 8 PNGs): assets-local/review/goblin-cellar/1131-auto/5ece7349/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matches, mark the PR ready (this overrides the rework wrapper's 'do not change it",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 1137,
+"at": "2026-11-28T16:37:10Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head ed128de7, TAP='', exit 0, 12 PNGs): assets-local/review/blobs/1137-auto/ed128de7/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matches, mark the PR ready",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 979,
+"at": "2026-11-28T16:47:13Z",
+"k": "executor-note",
+"body": "Executor: verified and closed. PR #1016 merged on 11-26. A host app-shell capture of the published Dusk Helm main build with SCENARIO=river/bank boots straight into the river bank at all four sizes (390x844, 844x390, 820x1180, 1180x820) with no stuck still and no game error: assets-local/review/dusk-helm/979-auto/main-published-river-bank/. The earlier bridge-error captures were host capture fault",
+"cls": "J close"
+},
+{
+"repo": "games",
+"n": 830,
+"at": "2026-11-28T16:59:33Z",
+"k": "executor-note",
+"body": "Executor: verified and closed. PR #851 merged on 11-21. A host app-shell capture of the published Dusk Helm main build with SCENARIO=death-recovery boots at all four sizes with no stuck still and no game error. The first still shows the recovery marker beside the hero, and the following stills show the hero back on the town plaza: assets-local/review/dusk-helm/830-auto/main-published-death-recover",
+"cls": "J close"
+},
+{
+"repo": "games",
+"n": 1125,
+"at": "2026-11-28T18:26:46Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head a5d0d43b, TAP='Play>Endless>Blobs>Play>Play', exit 1, 36 PNGs): assets-local/review/blobs/1125-auto/a5d0d43b/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If i",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 817,
+"at": "2026-11-28T18:31:48Z",
+"k": "executor-note",
+"body": "Executor: closed. PR #818 (longer timeouts for the two long simulations) merged. Since then, Open-Games main sets vitest testTimeout to 30,000 ms for every Blobs test (main 941f8a0b), which covers the reported timeout flakes. The worker's loaded run at load ~128 failed only on timeouts outside #818's two tests, from an old checkout without that setting. The 20-run natural-load streak is not worth ",
+"cls": "J close"
+},
+{
+"repo": "games",
+"n": 1039,
+"at": "2026-11-28T19:30:04Z",
+"k": "executor-note",
+"body": "Executor review: verified, PR #1040 and PR #1055 merged and published (title startup controls restored); the capture follow-up #1065 is closed.",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 31,
+"at": "2026-11-28T19:33:55Z",
+"k": "executor-note",
+"body": "Executor review: verified, merchant work merged and live (PRs #925, #931, #951, #961, #1057; in published build build_01M8CH2Z88QBPKSNQT6XH4S3DG). Held open per the researched-ticket rule: review round 85 has no merchant still. Host-steps stills of the merchant scenario are pending (the auto-capture only takes TAP menus and ignores SCENARIO=). No further worker turn is needed until then.",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "games",
+"n": 1094,
+"at": "2026-11-28T19:42:19Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: Use the host stills already captured for your head at assets-local/review/blobs/1094-auto/70e8106f/ (play, ingame, menu at four sizes) as the visual comparison, and mark PR #1095 ready. The blob-store build/artifact tests run in og-merge on the host.",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1044,
+"at": "2026-11-28T19:42:48Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: The operator review route takes only PNG stills and MP4 clips (services/api/src/operator/routes.ts), not GIF: convert the two comparisons to MP4 (H.264, yuv420p) plus PNG stills, post the card, and mark PR #1054 ready. On the look (Effekseer vs code-drawn) ship your recommendation; Kevin can overturn later.",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1008,
+"at": "2026-11-28T19:43:54Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: Ship your recommendation: the road-centered settlement layout, adapted to camp scale. Proceed to the mock from the scene's pack assets; Kevin can overturn later.",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1006,
+"at": "2026-11-28T19:44:46Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: Ask for the preview in the host-steps format so it is answered automatically: put the line `Executor: shell stills games/dusk-helm/dist TAP=none SCENARIO=fields/warrior-barbarian` in your workpad. Merge main if the PR conflicts again, then mark PR #1024 ready.",
+"cls": "H merge conflict / red CI: rebase and push"
+},
+{
+"repo": "games",
+"n": 969,
+"at": "2026-11-28T19:44:50Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1015 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1090,
+"at": "2026-11-28T19:45:04Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1093 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1118,
+"at": "2026-11-28T19:45:22Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1122 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-28T19:45:35Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: Exclude Leartes SM_Sword (its normal texture T_Weapon_Set1_Normal.png is missing from the pack; do not substitute) and list it as excluded. Finish classifying the rest, generate the complete category sheets, inspect them, and post the review.",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1134,
+"at": "2026-11-28T19:45:37Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1139 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1138,
+"at": "2026-11-28T19:45:55Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1140 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 753,
+"at": "2026-11-28T19:46:29Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: \"B: Like\" is ambiguous, so ship your recommendation for both open picks (title dec_5a3e0a1fbe2c035e and plains dec_323c483ba120b438), finish PR #759's follow-ups, and hand off. Kevin can overturn later.",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 22,
+"at": "2026-11-28T19:47:14Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: Build build_01M8A7CZ6G43A7NK2ZSJH2A87M is an old build superseded by the published one (build_01M8FS7AT8N7YV2QXNXSGJ3RXE, which has review de7bd5d8): ignore its missing review. Continue the open loop scope (mini-dungeon, mini-boss, banking and recovery) on the current main.",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1137,
+"at": "2026-11-28T21:41:43Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1143 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 881,
+"at": "2026-11-28T23:05:48Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head 1d50ff44, TAP='Play>Endless>Blobs>Play', exit 1, 36 PNGs): assets-local/review/blobs/881-auto/1d50ff44/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it matc",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 1094,
+"at": "2026-11-28T23:58:10Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Host app-shell stills of your dist (head f32d0545, TAP='Play>Endless>Blobs>Play', exit 1, 12 PNGs): assets-local/review/blobs/1094-auto/f32d0545/ (play-*, ingame-*, menu-* at 390x844, 844x390, 820x1180, 1180x820, plus blocks/ and both/ for the other modes: check every mode; run.log has console errors). Open each PNG yourself and compare it with the approved target. If it mat",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 1117,
+"at": "2026-11-28T23:58:50Z",
+"k": "executor-note",
+"body": "Executor (host-steps): Your stills ask is for head 1b67a0a3, already captured in assets-local/review/blobs/1117-auto/1b67a0a3/. Decide now: if this build is better than prod, mark the PR ready (it merges and publishes automatically) and file the remaining gaps as a follow-up ticket; otherwise change something, rebuild, and take the stills yourself with gm look shell. Never ask twice for the same b",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-29T00:29:32Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1108 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-29T01:05:52Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin 2026-11-29: 'all the asset approvals just meant i like them in general, doesn't mean i want them all in dusk helm. only low poly models that match the style for that.' Rebuild the item library candidate list from ONLY low-poly models that match Dusk Helm's style (the pixel-masked low-poly look of its current gear). Drop everything el",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-29T01:07:08Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin 2026-11-29: 'all the asset approvals just meant i like them in general, doesn't mean i want them all in dusk helm. only low poly models that match the style for that.' Rebuild the item library candidates from ONLY low-poly models matching Dusk Helm's style; drop realistic/high-poly packs (Leartes, Hivemind, photoreal family). A gener",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 994,
+"at": "2026-11-29T01:23:09Z",
+"k": "executor-note",
+"body": "Executor: the 19 \"Approve\" picks relayed from Kevin's review page at 00:59\u201301:04Z (consumables, treasure, tools, ammunition, armor, shields, ranged, wand, staff, polearm, blunt, hammer, dagger, bow, axe, sword) mean he likes those packs in general, not that they go into Dusk Helm (Kevin 2026-11-29: \"all the asset approvals just meant i like them in general, doesn't mean i want them all in dusk hel",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1008,
+"at": "2026-11-29T01:55:49Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin's review-page pick, ovr-og-1008-camp: Roadside camp.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 1008,
+"at": "2026-11-29T01:56:07Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin's review-page pick, ovr-og-1008-camp: Roadside camp.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 1008,
+"at": "2026-11-29T01:57:28Z",
+"k": "executor-note",
+"body": "Executor: Kevin overturned the shipped layout. Use the Roadside camp source (option roadside of dec_9787d94261219360: a compact fire and sleeping area branching off a through road) in place of the road-centred settlement, and rebuild the camp mock from it. No new review round is needed unless something is ambiguous.",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1158,
+"at": "2026-11-29T01:59:15Z",
+"k": "executor-note",
+"body": "Executor note received: Kevin's Roadside camp pick is what this PR builds. All three camps (A/B/C) derive from the roadside source: a through road, a short spur to a compact fire, and sleeping places round it. None uses the road-centred settlement. No change needed. A (Road wardens' post) is the default; the A/B/C story pick is `dec_f9fb97e18bf700b8`.\n\n\n<!-- aiur:agent-authored -->\n",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1008,
+"at": "2026-11-29T01:59:43Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin's review-page pick, ovr-og-1008-camp: Roadside camp. this is duplicate i already chose this roadside camp before and it changed my choice and shipped. find what happened via logs This overturns what shipped: build from the option(s) named here instead; options marked (shipped) stay.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 753,
+"at": "2026-11-29T02:03:23Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin's review-page pick, ovr-og-753-music: Plains: B. i already chose title before so don\u2019t ask again. B is good for plains This overturns what shipped: build from the option(s) named here instead; options marked (shipped) stay.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 753,
+"at": "2026-11-29T02:03:54Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin's review-page pick, ovr-og-753-music: Plains: B. i already chose title before so don\u2019t ask again. B is good for plains This overturns what shipped: build from the option(s) named here instead; options marked (shipped) stay.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "games",
+"n": 753,
+"at": "2026-11-29T02:04:24Z",
+"k": "executor-note",
+"body": "Executor: Kevin's picks for Dusk Helm music, made explicit:\n- **Title: B** (option title753b of dec_5a3e0a1fbe2c035e, title-b.mp3). Kevin chose it on 2026-11-20 23:35Z (\"B: Like\" on the title question). The relay comment didn't name the question, so it was read as ambiguous and A shipped on 2026-11-28. That was wrong: switch the title track to B.\n- **Plains: B** (option b of dec_323c483ba120b438, ",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1163,
+"at": "2026-11-29T05:10:12Z",
+"k": "executor-note",
+"body": "Executor: closed; review and remaining rounds continue on the parent ticket, which waits in human-review until Kevin approves (Kevin, 2026-11-16).",
+"cls": "J close"
+},
+{
+"repo": "games",
+"n": 881,
+"at": "2026-11-29T07:39:23Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1078 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1094,
+"at": "2026-11-29T07:39:36Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1095 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1117,
+"at": "2026-11-29T07:39:44Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1121 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1094,
+"at": "2026-11-29T07:42:08Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1095 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1125,
+"at": "2026-11-29T08:16:03Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1127 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1131,
+"at": "2026-11-29T08:16:59Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor (Monday launch P0): this ticket is idle in human-review with an open draft PR #1142 and an unfinished plan. Finish the plan: three floors, plank-door stairs, enemy counts, editor floors. Look at your own host stills in assets-local/review/goblin-cellar/1131-auto/5ece7349/ and fix the run.log console errors. Fix the PR body so the ",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1131,
+"at": "2026-11-29T08:35:24Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1142 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1132,
+"at": "2026-11-29T08:41:41Z",
+"k": "executor-note",
+"body": "Executor: the design pass is done.\n\n- **Canvas:** https://claude.ai/artifact/CDEf5Ltm79aeVJfczfeszo (10 artboards: play, victory and defeat at phone portrait, phone landscape and tablet, plus a HUD and button states sheet)\n- **Export:** `games/goblin-cellar/design/ui/` on main (PR #1169). The README names each screen and splits what the game draws (`.gc-*`, `cellar-ui.css`) from what the OGM host ",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1133,
+"at": "2026-11-29T08:56:59Z",
+"k": "executor-note",
+"body": "Executor: the export's missing images are now on the host: /home/orangekid/games/open-game-maker-2000/assets-local/review/goblin-cellar/1132-design/export/project/assets/ (character-orc, chest, coin, potion-fire, potion-health, stairs PNGs; scene-*.jpg are design backgrounds only, not shipped), fetched unchanged from the canvas. Copy them into games/goblin-cellar/design/ui/assets/ in your PR so th",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1133,
+"at": "2026-11-29T09:44:36Z",
+"k": "executor-note",
+"body": "Executor: shell stills of 8a7c00c0, SCENARIO=ui/victory, no TAP (TAP=none would be tapped as the text 'none'; leave it empty): /home/orangekid/games/open-game-maker-2000/assets-local/review/goblin-cellar/1133-auto/8a7c00c0-victory/ (play-, menu-, ingame-* at 390x844, 844x390, 820x1180, 1180x820; 4/4 passed, boots first load). Victory card renders at every size over the dimmed live scene. Objective",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1133,
+"at": "2026-11-29T10:20:48Z",
+"k": "executor-note",
+"body": "Executor: judged ship at edd6be067. Shell stills of your dist (no TAP): assets-local/review/goblin-cellar/1133-auto/edd6be06-play/ and 8a7c00c0-victory/: boots first load at 4 sizes, HUD chips (hearts, potion counts, floor 1/3, goblins left, coins) match the export, victory card renders. Host controls (generic flask/check/hand buttons shown at 0 potions) are core #1394: list them as a known limita",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1133,
+"at": "2026-11-29T10:45:50Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1170 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1182,
+"at": "2026-11-29T18:17:59Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor (host-steps): your stills at 9a526d1d are in assets-local/review/blobs/1182-auto/9a526d1d/ (play-*.png = title at 390x844, 844x390, 820x1180, 1180x820; menu-*.png = pause menu). Judged ship: 'Tap for sound' is centred at all four sizes, text only, title font. Finish now, no more stills needed: (1) record the pulse clip from your b",
+"cls": "D host stills delivered (\"open each PNG yourself\")"
+},
+{
+"repo": "games",
+"n": 1183,
+"at": "2026-11-29T18:19:47Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor (host-steps): judged ship at 163a2a7c from your four play stills (games/goblin-cellar/review/1183/shell/): the goblin render replaces the emoji on the door sign and the HUD counter, readable at 390x844 and 844x390; your card (dec_b85aefa17f73f5b9) is on Kevin's review page, his verdict may still rework it. The gm check look-scope ",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1185,
+"at": "2026-11-29T18:48:36Z",
+"k": "executor-note",
+"body": "Executor: mis-scoped. Kevin wanted 'Tap for sound' on the OGM app title screen, not the Blobs title. Moved to a core ticket.",
+"cls": "Z other"
+},
+{
+"repo": "games",
+"n": 1182,
+"at": "2026-11-29T18:48:38Z",
+"k": "executor-note",
+"body": "Executor: closed as mis-scoped (my error). Kevin: 'no i said only the OGM title and when asked for clarification i said title only, not game title'. The work moves to a core ticket for the OGM app title screen, with role:ui so Claude Design and the UI design skills load.",
+"cls": "C Executor corrects its own instruction/ticket"
+},
+{
+"repo": "games",
+"n": 1183,
+"at": "2026-11-29T18:59:13Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1186 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "games",
+"n": 1184,
+"at": "2026-11-29T18:59:21Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1187 merged and published. Post the review round for Kevin now from the live build: phone clip or stills, one line on what changed, known limitations, 3-6 decisions (only an Approve / Needs changes confirmation if Kevin supplied the asset himself). If a round for this head is already on his page, do nothing. Stay open for his",
+"cls": "A post-merge \"post the review round\" nudge"
+},
+{
+"repo": "core",
+"n": 1087,
+"at": "2026-11-26T01:51:43Z",
+"k": "executor-note",
+"body": "Executor: unblocked. aiur PRs #8049 (embeddable chat composer) and #8117 (operator.notify) merged on aiur main (2026-11-26 ~01:30Z). Pick up the merged aiur, re-pin, and make it work on Kevin's phone on prod (slot:voice-review). Done means verified there.",
+"cls": "L unblock / blocker note"
+},
+{
+"repo": "core",
+"n": 1349,
+"at": "2026-11-26T01:51:48Z",
+"k": "executor-note",
+"body": "Executor: unblocked. aiur PRs #8049 (embeddable chat composer) and #8117 (operator.notify) merged on aiur main (2026-11-26 ~01:30Z). Pick up the merged aiur, re-pin, and make it work on Kevin's phone on prod (slot:voice-review). Done means verified there.",
+"cls": "L unblock / blocker note"
+},
+{
+"repo": "core",
+"n": 1361,
+"at": "2026-11-26T06:51:12Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: the docs mocks were refused by the image broker. Docs and site pages aren't image-generation mocks. Build them as real HTML in the mock-B yellow style (start from ~/.cache/ogm-site-mocks/b2/ for components), render phone and desktop screenshots with Playwright, and post those for review. No request-mock.py.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1355,
+"at": "2026-11-26T07:13:45Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin picked a (Looks good, Approve -> Prototype) on the makeopen.games site decision dec_06e8; advance to prototype.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "core",
+"n": 1338,
+"at": "2026-11-26T07:14:20Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin liked the pixel-finish C trials card (Like); keep finish C.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "core",
+"n": 1355,
+"at": "2026-11-26T07:16:10Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin picked a (Looks good, Approve -> Prototype) on the makeopen.games site decision dec_06e8; advance to prototype.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "core",
+"n": 1338,
+"at": "2026-11-26T07:16:18Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin liked the pixel-finish C trials card (Like); keep finish C.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "core",
+"n": 1335,
+"at": "2026-11-26T08:52:08Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor answer to dec_a7fd: yes. /home/web_user is Emscripten's virtual HOME inside the vendored Effekseer runtime, not a host path. Add a narrow allowlist entry to the scanner for exactly that string in the vendored Effekseer file(s), with a comment explaining why, and keep the vendor checksum intact. Don't broaden the scanner rule other",
+"cls": "M answer to a worker question"
+},
+{
+"repo": "core",
+"n": 1352,
+"at": "2026-11-26T08:53:14Z",
+"k": "executor-note",
+"body": "Executor: PR #1364 is a draft and CONFLICTS with main (CI passes). Rebase on main, resolve the conflicts, mark it ready, and post the map-search proof: `gm maps search --maps camp` and `--maps cave` returning relevant maps, plus `gm maps info` graphs. Camp/cave (OG #1008/#1009) wait on this.",
+"cls": "H merge conflict / red CI: rebase and push"
+},
+{
+"repo": "core",
+"n": 1210,
+"at": "2026-11-26T10:43:31Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin on the review page: 'Looks good - ship' for the map maker asset browser round. Ship it.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "core",
+"n": 1282,
+"at": "2026-11-26T10:49:31Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin on the review page: 'Looks good - ship' for the warrior hammer slam 8 directions round. Ship it; keep going with the walk card and other bodies.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "core",
+"n": 1361,
+"at": "2026-11-26T18:34:29Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/core-1361/1361/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "core",
+"n": 1215,
+"at": "2026-11-26T18:36:30Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/core-1215/1215/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "core",
+"n": 1110,
+"at": "2026-11-26T18:36:59Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/core-1110/1110/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "core",
+"n": 1013,
+"at": "2026-11-26T18:37:30Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/core-1013/1013/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "core",
+"n": 1282,
+"at": "2026-11-26T18:46:18Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin already approved this hero animation bake-off several times (review page 2026-11-26 18:44Z: 'Looks good', his words: 'i already approved this several times'). Ship it now; don't re-ask. Raise a new round only for NEW decisions.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "core",
+"n": 1394,
+"at": "2026-11-26T21:39:37Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2\u20134 phone stills plus a short clip of exactly what changed (scenario boot straight into it) in the workpad under assets-local/review/core-1394/, then hand back.",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "core",
+"n": 1404,
+"at": "2026-11-27T03:40:35Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor (Kevin's 2026-11-26 decisions): before merge, rename Energy to Minerals and Gas everywhere in this PR. Minerals = actual coding-agent usage and Gas = actual paid-API spend, from aiur's usage data where available, with estimates labelled. Use aiur's existing SVG icons (blue diamond, green rocky). Add the admin-role email at 95% use",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1402,
+"at": "2026-11-27T05:13:22Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor, NEW SCOPE (Kevin 2026-11-26; supersedes your workpad plan): NO separate QA repo, NO OGM_QA_INSTANCE_REPO, NO daily ogm-qa-new-game timer, NO host step. Drop that plan entirely.\nBuild a HEADLESS SYSTEM TEST that runs in CI and locally:\n(1) Start the API/web stack against a temporary local data dir and a local bare git repo in a te",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1448,
+"at": "2026-11-27T05:26:36Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): **Design verdict: Title, sign in, invite, account**\n\n- Chosen: **Looks good**\n- All options: Looks good / Needs changes\n- Kevin's note: none\n- Artboard: Title (https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Title)\n- Card: ogm-glass-entry, from the redesign review on #1428 (design #1411)",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "core",
+"n": 1348,
+"at": "2026-11-27T15:42:49Z",
+"k": "executor-note",
+"body": "Executor: paused to free a slot for the Monday launch tickets (14 of them had not started). Resumes after launch.",
+"cls": "K park/pause"
+},
+{
+"repo": "core",
+"n": 1402,
+"at": "2026-11-27T16:12:19Z",
+"k": "executor-note",
+"body": "Executor: PR #1465 merged on green CI (headless New Game system test). Unblocks the auto-planner and launch go/no-go.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1349,
+"at": "2026-11-27T16:12:23Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1434 is red (ci / required and workspace failed on run 45867927139). Rebase on main, fix the failing checks, push. This ticket blocks the Monday launch review-retirement work, so it's priority 1.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1402,
+"at": "2026-11-27T16:13:39Z",
+"k": "executor-note",
+"body": "Executor correction: PR #1465 was NOT merged. It's still a draft, and my earlier comment was wrong. The current head is green (required, workspace, python, voice host). If the work is complete, mark the PR ready and post the evidence; the Executor merges on green.",
+"cls": "C Executor corrects its own instruction/ticket"
+},
+{
+"repo": "core",
+"n": 1110,
+"at": "2026-11-27T17:19:18Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor, Friday audit (docs/plans/2026-11-30-qa-launch/friday-chat-audit.md \u00a74): the ticket thread is always empty, because it shows only GitHub comments with a tag no worker writes, and there is no send box. Kevin needs ticket chat working TODAY. Do now, without waiting for aiur #8082: (1) send box \u2192 aiur's existing message API (the same",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1110,
+"at": "2026-11-27T18:51:09Z",
+"k": "executor-note",
+"body": "Executor: removed this ticket's blocked_by edge so it can start now. Kevin's priority is in-app chat and voice wired to real agents by end of Friday, ahead of the redesign. Build on what exists today (aiur's message API and the current components) and migrate to the new thread API and design kit when they land.",
+"cls": "L unblock / blocker note"
+},
+{
+"repo": "core",
+"n": 1450,
+"at": "2026-11-27T18:51:11Z",
+"k": "executor-note",
+"body": "Executor: removed this ticket's blocked_by edge so it can start now. Kevin's priority is in-app chat and voice wired to real agents by end of Friday, ahead of the redesign. Build on what exists today (aiur's message API and the current components) and migrate to the new thread API and design kit when they land.",
+"cls": "L unblock / blocker note"
+},
+{
+"repo": "core",
+"n": 1412,
+"at": "2026-11-27T18:51:12Z",
+"k": "executor-note",
+"body": "Executor: removed this ticket's blocked_by edge so it can start now. Kevin's priority is in-app chat and voice wired to real agents by end of Friday, ahead of the redesign. Build on what exists today (aiur's message API and the current components) and migrate to the new thread API and design kit when they land.",
+"cls": "L unblock / blocker note"
+},
+{
+"repo": "core",
+"n": 1486,
+"at": "2026-11-27T20:04:46Z",
+"k": "executor-note",
+"body": "Executor review: two things before the look card.\n1. **LOOK still needed.** The play-menu bug composer changes visually (it previews the captured stills at now, -5 s and -10 s; new CSS). Add stills of the composer with the three previews, and a phone-width one, under `docs/visual-evidence/1334/`, and link them in the PR body.\n2. **Out-of-scope files.** `docs/design/ogm-glass/` (README, components,",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "core",
+"n": 1013,
+"at": "2026-11-27T20:14:35Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: your round has sat on Kevin's review page as \"waiting for media\" since this morning, because it has no stills or clip. PR #1065 is merged. Post the round now: the original Goblin 01 walk and shadow sheet next to your rebuild, as stills and a looping GIF at 1x and 4x, with kind, model, cost and skill on each image, in assets-local",
+"cls": "B round had no media (bounce)"
+},
+{
+"repo": "core",
+"n": 1487,
+"at": "2026-11-27T20:44:07Z",
+"k": "executor-note",
+"body": "Executor: a LOOK still is still missing. Render the churchyard in the editor map with REAL SmallScaleInt pack art (not schematic fixture sprites), showing fences clear of the graves and a solid chapel roof. Commit it under docs/visual-evidence/1215/ and link it in the PR body, then hand back. CI is green; merge waits for Kevin's look (hold-for-look).",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "core",
+"n": 1087,
+"at": "2026-11-27T22:53:10Z",
+"k": "executor-note",
+"body": "Executor: PR #1480 was merged early (at 19:46Z, by the NUC's old auto-merge sweep, before Kevin's review), so the old composer is on main. Kevin's 4 changes are NOT done: (1) mic and send fixed on the right; (2) two-bubble two-way icon (reference /home/everdred/.aiur/w-shared/kevin-two-way-icon-reference.png); (3) mic stays as mute during dictation, two-way button slides out to its left; (4) two-w",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1492,
+"at": "2026-11-27T23:14:48Z",
+"k": "executor-note",
+"body": "Executor look check against Kevin's 4 points (stills at c22c48009a). Not carding yet:\n\n1. \u2705 Mic and send stay fixed on the right in all three states.\n2. \u26a0\ufe0f Two-bubble icon: the shape is right, but the filled back bubble is dark-on-dark and almost invisible. Make it clearly visible, like the reference: a solid bubble behind and to the left, an outlined bubble in front and to the right, both readabl",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "core",
+"n": 1450,
+"at": "2026-11-27T23:33:58Z",
+"k": "executor-note",
+"body": "Executor: aiur#8164 (on-demand agent conversations) MERGED at 23:29Z, which was this ticket's upstream dependency. The NUC daemon picks it up on the next aiur upgrade (building now). Kevin's top priority is in-app chat with real agents TODAY: take the draft PR #1484 to ready now, prove a real editor-chat round trip on the NUC stack (send, then an agent reply shows), and post the evidence.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1405,
+"at": "2026-11-27T23:58:33Z",
+"k": "executor-note",
+"body": "Executor finding (2026-11-27), a requirement for this ticket: per-game grants currently can't reach across families. The play check (services/api/src/releases/routes.ts, games/authorize.ts) only finds games in the signer's own family, and packages/policy/src/authorize.ts refuses cross-family access before it reads grants. The only grant writer is invite acceptance, which Kevin's family refuses (fr",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1449,
+"at": "2026-11-28T00:50:08Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin (2026-11-27): \"why is there always so much deviation from the claude design to the final version? can't they just use the code?\" Root cause: there is no shared kit on main, so every UI worker re-implements the look by hand with raw hex values (the composer PR hard-codes #74c8ed instead of the design's --blue token). This ticket is th",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "core",
+"n": 1110,
+"at": "2026-11-28T01:14:27Z",
+"k": "executor-note",
+"body": "Executor: aiur#8201 (per-ticket worker thread send and read, #8082) is up and merges on green. API: GET /api/v1/:ticket/thread, /thread/messages, a message receipt, and send with steer/sync plus attachments; the ticket.*.agent.thread.changed topic; and a thread controller in @aiur/conversation. Next step for this ticket: switch the ticket chat from the message-API stopgap to this thread API once i",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1110,
+"at": "2026-11-28T02:48:24Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor, live proof (docs/plans/2026-11-30-qa-launch/ticket-chat-proof.md): a send reaches the real worker and it replies (02:25Z), but the app can't show it. Fix today, in order. (1) The conversation route (services/api/src/worker-progress/routes.ts) reads only the last 50 transcript events and every streamed word is its own event: merge",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1497,
+"at": "2026-11-28T03:41:36Z",
+"k": "executor-note",
+"body": "Executor: the Game access design is ready. Build the UI from this code exactly (glass.css classes, kit #1449), not from screenshots. PR #1499 adds it to `prototypes/ogm-glass/`; until it merges, read the files from branch `design/game-access`. Canvas page \"Game access\": https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#page-access\n\n| Artboard | Path | Screen |\n| --- | --- | --- |\n| Game sheet: Edi",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1502,
+"at": "2026-11-28T06:05:23Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: the library 2 Source zip is usable. Its md5 matches Drive, so the upload is complete; the zip itself is slightly damaged. `7z x` extracts 16 of 17 files (246 MB); only Setup_UnrealEngine.png (a readme image) fails a CRC. Treat the drop as integrity-ok-with-note: extract with 7z (continue past that one file), record the damaged fi",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1512,
+"at": "2026-11-28T10:24:31Z",
+"k": "executor-note",
+"body": "Executor: this PR carries another ticket's work. Besides #1413's voice QA changes (packages/gm-cli/src/qa-voice-e2e.ts, services/api/src/qa/voice.ts and their tests), it contains #1334's bug-report capture changes: BugComposer, file-bug, game-menu.css, GameScreen and PlatformHud, contracts/bridge.ts, host/bridge.ts and frame.ts, the sdk boot and thumbnail changes, the editor previews, build-chat a",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1527,
+"at": "2026-11-28T12:00:39Z",
+"k": "executor-note",
+"body": "Executor runs this Claude Design pass in the canvas (workers can't edit the canvas). Build slices follow under #1504.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1521,
+"at": "2026-11-28T12:02:29Z",
+"k": "executor-note",
+"body": "Executor: paused on purpose. This dispatched before its blocked-by links (#1520 data API, #1449 component library) were added. Resume it (`aiur-main resume 1521`) once both merge.",
+"cls": "K park/pause"
+},
+{
+"repo": "core",
+"n": 1504,
+"at": "2026-11-28T13:42:13Z",
+"k": "executor-decision",
+"body": "Executor decision (low-impact, Kevin can overturn): the corner number pill always means **how many games use this asset** (Kevin 11-28: 'number pill to indicate how many games an asset is used in if > 0'), hidden at 0, everywhere, including the game-allowlist artboard. The per-game 'places used in this game' count moves into the asset's detail view, not a corner pill. Build slices follow this; the",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1527,
+"at": "2026-11-28T19:24:41Z",
+"k": "executor-note",
+"body": "Executor review: verified, PR #1529 and PR #1541 merged (New Game catalogue design and Fonts step on main under prototypes/ogm-glass). The build continues in #1544, now linked under epic #1504.",
+"cls": "G Executor look: objective defect or missing evidence"
+},
+{
+"repo": "core",
+"n": 1505,
+"at": "2026-11-28T19:31:48Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: The P0 symptom is cleared by #1511: prod media answers 200 again (Blobs logo, 19:25Z). PR #1510 is green and CLEAN at e8ff35ab: mark it ready as the private-release grant fix, change \"Closes #1505\" to \"Refs #1505\", and write the secure publisher + release backfill as a follow-up section in the PR body so the Executor files it. Th",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1448,
+"at": "2026-11-28T19:32:46Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: Your blocker #1466 is closed (done). Merge main into aiur/1448, finish against the merged release boundary, and open the PR with the Done-when tests. Do not wait for the #1449 parity gate (it is in agent:error): attach phone portrait and landscape stills beside each artboard instead. Monday 09:00 PT deadline stands.",
+"cls": "J close"
+},
+{
+"repo": "core",
+"n": 1445,
+"at": "2026-11-28T19:34:50Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1500 head 82b0a897 is green (required, workspace, browser). Mark it ready with the gap table as it stands; record the hosted online peer-seat failure (peer SDK reports local seat 1 while the lobby marks the other seat local) as a known gap with its repro in the PR body. Do not hold the PR for the external New Game and hosted ",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1402,
+"at": "2026-11-28T19:37:10Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: Your dependency #1412 (auto-planner) is closed (done). PR #1465 is green: mark it ready now at admission scope (both orientations), and add the planner-ticket and first-playable assertions in the same PR only if they fit in this turn; otherwise state them as a follow-up in the PR body.",
+"cls": "J close"
+},
+{
+"repo": "core",
+"n": 1395,
+"at": "2026-11-28T19:37:55Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: Ship the registry and gm check without dynamic versioning: mark PR #1438 ready at f576362e (green), and list the two P1 versioning findings as a follow-up section in the PR body for the Executor to file. Do not ship the dynamic-prompt experiment patch.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1361,
+"at": "2026-11-28T19:38:15Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: PR #1436 (docs prototype) is merged and Kevin approved the mock. Check `aiur commands` for your two Human/Agent review questions; raise them once if absent, then continue on your recommendation to the next rung. Kevin can overturn later.",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "core",
+"n": 1343,
+"at": "2026-11-28T19:38:41Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: Commit and push the uncommitted preprocess_3d changes, use the `photoreal` family (not realistic-pbr), and open the PR with the targeted tests. Texture binding can follow in a second PR.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1339,
+"at": "2026-11-28T19:38:59Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: Finish the narrowed real-card smoke, then commit, push and open the PR. Rerun the timed-out assets-use/register test with a longer timeout and record it.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1282,
+"at": "2026-11-28T19:40:17Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: Your blocker #1338 is closed: PR #1342 (pixel finish C) is merged. Render the C2 eight-direction attacks and walk comparisons from the prepared round6-c2 recipes with it, inspect them, and post round 6 beside the originals. Do not re-raise the open walk decision.",
+"cls": "J close"
+},
+{
+"repo": "core",
+"n": 1013,
+"at": "2026-11-28T19:40:59Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: The review service does not take GIF. The operator review route takes only PNG and MP4. Convert the 1x/4x loops to MP4 (H.264, yuv420p, like walk.mp4) and post the round with the PNG stills beside the original Goblin 01 sheet. No GIFs.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1394,
+"at": "2026-11-28T20:07:36Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Kevin changed his mind on Blobs controls (review page 2026-11-28, his words): \"there was a moment where i asked claude to make a D pad and delete the down button on the right side, but i changed my mind. find ticket and remove. i want to keep left + right on left hand. down + rotate on right hand, but on the menus those right buttons shoul",
+"cls": "I Kevin verdict or direction relayed by hand"
+},
+{
+"repo": "core",
+"n": 1548,
+"at": "2026-11-28T22:35:31Z",
+"k": "executor-note",
+"body": "Executor: aiur hasn't dispatched this P0 since the 20:28Z core restart (always declined as fleet_capacity while freed slots go to other tickets; reported to the aiur session). I'm finishing it from the previous worker's diff on branch executor/1548-publish-sandbox. Dequeued here to avoid duplicate work.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1539,
+"at": "2026-11-28T22:36:56Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin, status report 2026-11-28 20:55Z, Q2 = yes): New Game may offer the fonts he dropped in Drive to creators. Proceed with the font pack intake. Tiny Swords Warfare zip: Kevin will re-upload (Q3 = yes).",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1406,
+"at": "2026-11-28T22:37:00Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin, status report 2026-11-28 20:55Z, Q5 = yes): if 3-player online isn't proven by Sun 2026-11-29 12:00 PT, Online ships Monday as 'Coming Soon'.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1548,
+"at": "2026-11-29T00:10:48Z",
+"k": "executor-note",
+"body": "Executor: I finished this from the previous worker's uncommitted diff (copied from the aiur workspace into a fresh worktree of main; the workspace itself was not touched) and merged it as #1561 (merge commit 90651436).\n\n- The sandbox can write `<pnpm store>/v10/projects` only. The rest of the store, credentials, other workspaces and the network stay denied.\n- Sandboxed output is captured through f",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1570,
+"at": "2026-11-29T01:00:49Z",
+"k": "executor-note",
+"body": "Executor: finishing this by hand (same agent as #1561), since aiur dispatch ranks it behind other work. Dequeued to avoid duplicate work.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1570,
+"at": "2026-11-29T02:09:48Z",
+"k": "executor-note",
+"body": "Executor: fixed and merged in #1573 (e8cbde71), with `ci / required` green.\n\n- **Cause:** pnpm adds each vendored `file:` tarball to the store's `index/` and `files/`, and also to a `<store>/file+<tarball path>/` folder. That folder is named after the tarball path and doesn't exist until pnpm creates it, so it can't be mounted ahead of time.\n- **Fix:** the sandbox config now has two permission set",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1582,
+"at": "2026-11-29T04:01:06Z",
+"k": "executor-note",
+"body": "Executor: finishing this by hand now (Monday P0: no game can publish). Dequeued to avoid duplicate work.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1578,
+"at": "2026-11-29T04:17:43Z",
+"k": "executor-decision",
+"body": "Executor decision (Kevin may overturn on the review page): Executor: don't use the image mock broker for this. It refuses Kevin's screenshots because they aren't pack refs, which is expected. Glass buttons are CSS in the shared UI library: build them in code, render the components in dark and light at phone size, and post the stills side by side with the references in assets-local/review/glass-ref",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1578,
+"at": "2026-11-29T06:17:25Z",
+"k": "executor-note",
+"body": "Executor: reopened. PR #1586 merged the coded mock (mock rung), but Kevin hasn't seen it, and his rule is that review lands before shipping. The comparison stills in assets-local/review/glass-1578-coded-mock/ are going on his review page now. The build rung (library-wide adoption) waits for his verdict.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1396,
+"at": "2026-11-29T06:17:44Z",
+"k": "executor-note",
+"body": "Executor: another case for this gate, 2026-11-29. Core #1578 (glass buttons, a mock rung for Kevin's references) was closed by PR #1586 ('Closes #1578') with no card on Kevin's review page. Review rounds must use 'Refs #N'; a ticket in a review phase closes only after Kevin's verdict, or the Executor's default once a card exists. I reopened #1578 and carded it.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1578,
+"at": "2026-11-29T06:50:07Z",
+"k": "executor-note",
+"body": "Executor, on Kevin's Needs changes (root cause, part 1): the first round ran on Codex at low effort because I filed it with model:low. That was my mistake for a pixel-detail visual match. It now runs on Claude at high effort.\n\nRequired process for this round, done in order and shown in the workpad:\n1. Open each reference image and write a feature list per control before touching CSS: rim (top high",
+"cls": "C Executor corrects its own instruction/ticket"
+},
+{
+"repo": "core",
+"n": 1578,
+"at": "2026-11-29T07:02:41Z",
+"k": "executor-note",
+"body": "Executor correction (measured, see docs/research/2026-11-29-visual-parsing.md): my ticket text and my 06:50 instructions were wrong about the rim. There is NO darker inner edge at the bottom. Measured on the references: the bottom highlight is as bright as the top (92 vs 93 on a fill of about 30), the sides have no highlight (the rim fades out around the sides), and a thin dark hairline sits just ",
+"cls": "C Executor corrects its own instruction/ticket"
+},
+{
+"repo": "core",
+"n": 1528,
+"at": "2026-11-29T08:16:16Z",
+"k": "executor-note",
+"body": "Executor: removed the blocked-by on #1449 (the shared component library is in agent:error and not needed for Monday). The Demo flag is a Monday hard requirement: build the toggle and pill with the app's existing components now, and move them onto the shared library when #1449 lands.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1533,
+"at": "2026-11-29T11:16:06Z",
+"k": "executor-note",
+"body": "Executor (Monday launch P0): removed the blocked-by on #1530 (bug-report permission tiers aren't a Monday requirement). Fix the red CI on PR #1546 (workspace + browser tests), then finish the audit with a real Player account on prod and delete the obsolete placeholder games (never Dusk Helm or RestoreBound). Ready by Sun 18:00 PT.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 1616,
+"at": "2026-11-29T16:35:34Z",
+"k": "executor-note",
+"body": "Executor: merging over one failing check. The only failure is e2e/build-chat.spec.ts:470 (build composer voice controls through dictation), which is already red on main at c7ae7957a and unrelated to this change. The other 259 browser tests and the workspace job pass. This is a Monday launch fix: invited Players otherwise see an empty library.",
+"cls": "Z other"
+},
+{
+"repo": "core",
+"n": 688,
+"at": "2026-11-29T17:22:51Z",
+"k": "executor-note",
+"body": "Executor: this regressed on prod (2026-11-29). Kevin's iPhone shows a full-width 'Paused' top section again. The fix is tracked in #1618 (P0 for the Monday launch).",
+"cls": "Z other"
+}
+]

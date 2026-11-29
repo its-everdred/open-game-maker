@@ -1,0 +1,1595 @@
+
+===== #834 Investigate Blobs test timeouts in local CI | filed→merged 8.12h prs=843
+11-20 10:15:38          label        +agent:parked
+11-20 10:15:53  +   0.2 xref         #777
+11-20 10:23:53  +   8.0 label        +agent:queued
+11-20 10:23:53  +   0.0 label        -agent:parked
+11-20 10:24:02  +   0.1 label        +agent:todo
+11-20 10:24:04  +   0.0 hs           host-steps: queued follow-up #834 (Investigate Blobs test timeouts in local CI); close it if unwanted
+11-20 15:59:24  + 335.3 comment      Executor: this is now blocking every merge. The last four host og-merge runs (PRs #840, #797, #793, #821) went red only on Vitest's default  [698c]
+11-20 16:05:51  +   6.5 label        +agent:in-progress
+11-20 16:05:54  +   0.1 label        -agent:todo
+11-20 16:09:02  +   3.1 label        +agent:rework
+11-20 16:09:17  +   0.2 label        -agent:in-progress
+11-20 16:12:57  +   3.7 comment      ## Agent Workpad |  | ### Plan | - [x] Set both game test timeouts to 30 seconds without assertion changes. | - [x] Run both full suites and clean-c [1651c]
+11-20 16:13:35  +   0.6 commit       PR 843 dc75ca757
+11-20 16:15:32  +   1.9 pr-open      PR 843 draft_now=False files=2
+11-20 16:15:34  +   0.0 xref         #843
+11-20 16:29:13  +  13.7 pr-ReadyForReviewEvent PR 843
+11-20 16:30:44  +   1.5 label        +agent:human-review
+11-20 16:30:46  +   0.0 label        -agent:rework
+11-20 16:32:52  +   2.1 label        +agent:ci-wait
+11-20 16:32:54  +   0.0 label        -agent:human-review
+11-20 16:37:56  +   5.0 label        +agent:in-progress
+11-20 16:37:58  +   0.0 label        -agent:ci-wait
+11-20 16:41:21  +   3.4 label        +agent:ci-wait
+11-20 16:41:23  +   0.0 label        -agent:in-progress
+11-20 16:47:05  +   5.7 label        +agent:in-progress
+11-20 16:47:07  +   0.0 label        -agent:ci-wait
+11-20 16:48:31  +   1.4 label        +agent:ci-wait
+11-20 16:48:33  +   0.0 label        -agent:in-progress
+11-20 16:54:47  +   6.2 label        +agent:in-progress
+11-20 16:55:14  +   0.5 label        -agent:ci-wait
+11-20 16:57:08  +   1.9 label        +agent:ci-wait
+11-20 16:57:23  +   0.2 label        -agent:in-progress
+11-20 17:06:21  +   9.0 label        +agent:in-progress
+11-20 17:06:33  +   0.2 label        -agent:ci-wait
+11-20 17:24:11  +  17.6 label        +agent:human-review
+11-20 17:24:16  +   0.1 label        -agent:in-progress
+11-20 17:24:18  +   0.0 comment      Released orphaned in-progress claim to human-review: no live worker or workspace lease owned this ticket throughout the recovery grace perio [172c]
+11-20 17:25:26  +   1.1 label        +agent:ci-wait
+11-20 17:25:28  +   0.0 label        -agent:human-review
+11-20 18:23:02  +  57.6 pr-MergedEvent PR 843
+11-20 18:23:52  +   0.8 label        +agent:human-review
+11-20 18:23:57  +   0.1 label        -agent:ci-wait
+11-20 18:26:16  +   2.3 comment      Executor: PR #843 merged at 18:23Z (testTimeout 30 s for both games), which ends the og-merge reds; the timeouts track host load, and the sl [188c]
+11-20 18:26:17  +   0.0 closed       
+11-20 18:27:52  +   1.6 label        +agent:done
+11-20 18:27:53  +   0.0 label        -agent:human-review
+11-20 18:39:21  +  11.5 first_publish_ok PR 843 2/2
+11-20 18:47:14  +   7.9 all_published PR 843 2/2
+
+===== #848 Dusk Helm: move maps to 128x64 cells so the core bump can land (PR #787 red) | filed→merged 6.68h prs=850
+11-20 19:37:27          label        +agent:queued
+11-20 19:37:50  +   0.4 label        +agent:todo
+11-20 19:42:00  +   4.2 label        +agent:in-progress
+11-20 19:42:08  +   0.1 label        -agent:todo
+11-20 19:49:40  +   7.5 comment      ## Agent Workpad |  | ### Plan | - [x] Integrate the core bump and migrate map cell dimensions. | - [x] Compare fields and cave at both requested to [1501c]
+11-20 20:05:14  +  15.6 pr-open      PR 850 draft_now=False files=20
+11-20 20:05:16  +   0.0 xref         #850
+11-20 20:17:49  +  12.6 label        +agent:human-review
+11-20 20:18:12  +   0.4 label        -agent:in-progress
+11-20 20:27:57  +   9.8 label        +agent:rework
+11-20 20:28:05  +   0.1 label        -agent:human-review
+11-20 20:28:13  +   0.1 label        +agent:in-progress
+11-20 20:28:19  +   0.1 label        -agent:rework
+11-20 21:01:04  +  32.8 label        +agent:body-fix
+11-20 21:03:04  +   2.0 pr-ReadyForReviewEvent PR 850
+11-20 21:04:50  +   1.8 label        +agent:human-review
+11-20 21:04:53  +   0.1 label        -agent:in-progress
+11-20 21:06:06  +   1.2 label        +agent:ci-wait
+11-20 21:06:11  +   0.1 label        -agent:human-review
+11-20 21:12:07  +   5.9 label        +agent:in-progress
+11-20 21:12:09  +   0.0 label        -agent:ci-wait
+11-20 21:14:52  +   2.7 commit       PR 850 aab9e3f3d
+11-20 21:16:30  +   1.6 label        +agent:ci-wait
+11-20 21:16:41  +   0.2 label        -agent:in-progress
+11-20 21:23:00  +   6.3 label        +agent:in-progress
+11-20 21:23:13  +   0.2 label        -agent:ci-wait
+11-20 21:32:38  +   9.4 label        +agent:ci-wait
+11-20 21:32:40  +   0.0 label        -agent:in-progress
+11-20 21:40:13  +   7.5 label        +agent:in-progress
+11-20 21:41:19  +   1.1 label        -agent:ci-wait
+11-20 21:42:38  +   1.3 label        +agent:ci-wait
+11-20 21:42:40  +   0.0 label        -agent:in-progress
+11-20 21:48:48  +   6.1 label        +agent:in-progress
+11-20 21:48:50  +   0.0 label        -agent:ci-wait
+11-20 21:51:27  +   2.6 label        +agent:ci-wait
+11-20 21:51:36  +   0.1 label        -agent:in-progress
+11-20 21:57:38  +   6.0 label        +agent:in-progress
+11-20 21:57:41  +   0.1 label        -agent:ci-wait
+11-20 21:57:50  +   0.1 label        +agent:ci-wait
+11-20 21:57:54  +   0.1 label        -agent:in-progress
+11-20 22:06:16  +   8.4 label        +agent:in-progress
+11-20 22:06:18  +   0.0 label        -agent:ci-wait
+11-20 22:43:05  +  36.8 label        +agent:ci-wait
+11-20 22:43:07  +   0.0 label        -agent:in-progress
+11-20 22:48:40  +   5.5 label        +agent:in-progress
+11-20 22:48:43  +   0.1 label        -agent:ci-wait
+11-20 22:57:17  +   8.6 label        +agent:ci-wait
+11-20 22:57:19  +   0.0 label        -agent:in-progress
+11-20 22:59:28  +   2.1 xref         #30
+11-20 23:03:49  +   4.3 label        +agent:in-progress
+11-20 23:03:51  +   0.0 label        -agent:ci-wait
+11-20 23:07:28  +   3.6 label        +agent:ci-wait
+11-20 23:07:32  +   0.1 label        -agent:in-progress
+11-20 23:13:05  +   5.5 label        +agent:in-progress
+11-20 23:13:10  +   0.1 label        -agent:ci-wait
+11-20 23:13:24  +   0.2 label        +agent:ci-wait
+11-20 23:13:26  +   0.0 label        -agent:in-progress
+11-20 23:19:51  +   6.4 label        +agent:in-progress
+11-20 23:19:53  +   0.0 label        -agent:ci-wait
+11-20 23:24:17  +   4.4 label        +agent:ci-wait
+11-20 23:24:28  +   0.2 label        -agent:in-progress
+11-20 23:29:56  +   5.5 label        +agent:in-progress
+11-20 23:29:58  +   0.0 label        -agent:ci-wait
+11-20 23:34:03  +   4.1 label        +agent:ci-wait
+11-20 23:34:12  +   0.1 label        -agent:in-progress
+11-20 23:41:55  +   7.7 label        +agent:in-progress
+11-20 23:41:59  +   0.1 label        -agent:ci-wait
+11-20 23:59:06  +  17.1 label        +agent:ci-wait
+11-20 23:59:08  +   0.0 label        -agent:in-progress
+11-21 00:05:01  +   5.9 label        +agent:in-progress
+11-21 00:05:05  +   0.1 label        -agent:ci-wait
+11-21 00:09:50  +   4.8 label        +agent:ci-wait
+11-21 00:09:51  +   0.0 label        -agent:in-progress
+11-21 00:15:20  +   5.5 label        +agent:in-progress
+11-21 00:15:22  +   0.0 label        -agent:ci-wait
+11-21 00:28:21  +  13.0 label        +agent:human-review
+11-21 00:28:23  +   0.0 label        -agent:in-progress
+11-21 00:28:25  +   0.0 comment      Released orphaned in-progress claim to human-review: no live worker or workspace lease owned this ticket throughout the recovery grace perio [172c]
+11-21 00:41:27  +  13.0 label        +agent:ci-wait
+11-21 00:41:54  +   0.5 label        -agent:human-review
+11-21 01:47:59  +  66.1 hs           og-merge 850@aab9e3f3d
+11-21 01:47:59  +   0.0 hs~          exit=0 host-steps merge 850
+11-21 02:18:10  +  30.2 pr-MergedEvent PR 850
+11-21 02:18:12  +   0.0 closed       
+11-21 02:18:22  +   0.2 label        +agent:done
+11-21 02:18:24  +   0.0 label        -agent:ci-wait
+11-21 03:59:13  + 100.8 first_publish_ok PR 850 3/3
+11-21 13:56:27  + 597.2 all_published PR 850 3/3
+11-21 14:06:58  +  10.5 qa_done      PR 850 no-check
+
+===== #924 Dusk Helm: menus work with the on-screen controller, keyboard and gamepads | filed→merged 7.13h prs=935
+11-23 07:32:55          label        +agent:parked
+11-23 07:33:39  +   0.7 xref         #1288
+11-23 07:38:19  +   4.7 xref         #1280
+11-23 09:38:41  + 120.4 label        +agent:queued
+11-23 09:38:41  +   0.0 label        -agent:parked
+11-23 09:38:57  +   0.3 label        +agent:todo
+11-23 09:39:01  +   0.1 hs           host-steps: queued follow-up #924 (Dusk Helm: menus work with the on-screen controller, keyboard and gamepads); close it if unwanted
+11-23 09:44:59  +   6.0 label        +agent:in-progress
+11-23 09:45:01  +   0.0 label        -agent:todo
+11-23 09:55:29  +  10.5 comment      ## Agent Workpad |  | **Status:** PR #935 merged 2026-11-23 14:40Z at ad68cfca (ember glow, Kevin's pick B, approved "B: Like"). No agent work l [1786c]
+11-23 10:27:49  +  32.3 command      dec_5e068e49b6a7d940  blocking=False Which is best?
+11-23 11:11:13  +  43.4 pr-open      PR 935 draft_now=False files=4
+11-23 11:11:14  +   0.0 xref         #935
+11-23 11:20:07  +   8.9 label        +agent:human-review
+11-23 11:20:09  +   0.0 label        -agent:in-progress
+11-23 11:35:35  +  15.4 hs           stills #924 094bdfee
+11-23 11:35:35  +   0.0 hs~          aiur: resumed worker for 924
+11-23 11:35:35  +   0.0 hs~          exit=0 host-steps stills 924
+11-23 11:45:57  +  10.4 label        +agent:rework
+11-23 11:46:00  +   0.1 label        -agent:human-review
+11-23 11:46:04  +   0.1 label        +agent:in-progress
+11-23 11:46:06  +   0.0 label        -agent:rework
+11-23 12:02:26  +  16.3 label        +agent:human-review
+11-23 12:02:27  +   0.0 label        -agent:in-progress
+11-23 12:03:56  +   1.5 pr-ReadyForReviewEvent PR 935
+11-23 12:06:34  +   2.6 label        +agent:ci-wait
+11-23 12:06:36  +   0.0 label        -agent:human-review
+11-23 12:46:45  +  40.1 comment      Kevin's review-page verdict, his words: B: Like. [48c]
+11-23 12:46:57  +   0.2 label        +agent:rework
+11-23 12:46:59  +   0.0 label        -agent:ci-wait
+11-23 12:47:07  +   0.1 command-end  dec_5e068e49b6a7d940 decision_mooted resolved_elsewhere
+11-23 12:56:11  +   9.1 hs           resumed parked rework #924
+11-23 12:58:14  +   2.0 label        +agent:human-review
+11-23 12:58:16  +   0.0 label        -agent:rework
+11-23 13:05:23  +   7.1 label        +agent:in-progress
+11-23 13:05:25  +   0.0 label        -agent:human-review
+11-23 13:06:44  +   1.3 label        +agent:rework
+11-23 13:06:47  +   0.1 label        -agent:in-progress
+11-23 13:26:59  +  20.2 hs~          aiur: worker for 924 is running; it reads the reason at its next checkpoint
+11-23 13:53:03  +  26.1 label        +agent:in-progress
+11-23 13:53:04  +   0.0 label        -agent:rework
+11-23 13:53:36  +   0.5 commit       PR 935 ad68cfca2
+11-23 13:54:46  +   1.2 label        +agent:rework
+11-23 13:54:48  +   0.0 label        -agent:in-progress
+11-23 14:28:33  +  33.8 command      dec_3f99ea2bb0e1e12d legacy_attention blocking=False Handoff of #924 refused for 30+ min by Aiur's local shared_budget hold on GitHub
+11-23 14:28:40  +   0.1 hs           og-batch 20261123T142840Z: 942 941 935
+11-23 14:28:41  +   0.0 batch        og-batch 20261123T142840Z: [935 941 942]
+11-23 14:29:20  +   0.7 batch        CI set 0 [935 941 942] (parallel 2, load 46.92)
+11-23 14:40:34  +  11.2 pr-MergedEvent PR 935
+11-23 14:50:28  +   9.9 comment      Done: PR #935 merged at ad68cfca. Kevin's pick for the menu focus look, Ember glow ("B: Like"), is built. The title and class select work wi [234c]
+11-23 14:50:29  +   0.0 closed       
+11-23 14:51:13  +   0.7 label        +agent:done
+11-23 14:51:15  +   0.0 label        -agent:rework
+11-23 14:52:56  +   1.7 command-end  dec_3f99ea2bb0e1e12d decision_mooted ticket_closed
+11-23 15:13:12  +  20.3 all_published PR 935 1/1
+11-23 15:13:12  +   0.0 first_publish_ok PR 935 1/1
+11-23 15:19:13  +   6.0 hs~          exit=0 host-steps merge 935
+11-23 15:20:23  +   1.2 qa_done      PR 935 pass
+11-23 15:20:40  +   0.3 comment      Executor decision (Kevin may overturn on the review page): Executor: PR #935 merged and published. Post the review round for Kevin now from  [408c]
+11-23 15:21:12  +   0.5 batch-end    20261123T142840Z #935: merged / #935: PR #935 only refs #924; ticket stays open / exit=0 og-publish blobs / exit=0 og-publish dusk-helm / #935: exit=0
+11-23 17:50:08  + 148.9 xref         #915
+11-23 17:50:14  +   0.1 xref         #14
+
+===== #926 Goblin Cellar: move the inline cache-worker script out of index.html | filed→merged 5.39h prs=933
+11-23 08:21:45          label        +agent:parked
+11-23 08:30:42  +   8.9 xref         #1283
+11-23 09:27:36  +  56.9 xref         #1292
+11-23 09:38:20  +  10.7 label        +agent:queued
+11-23 09:38:20  +   0.0 label        -agent:parked
+11-23 09:38:34  +   0.2 label        +agent:todo
+11-23 09:38:37  +   0.1 hs           host-steps: queued follow-up #926 (Goblin Cellar: move the inline cache-worker script out of index.html); close it if unwanted
+11-23 09:56:34  +  17.9 label        +agent:in-progress
+11-23 09:56:35  +   0.0 label        -agent:todo
+11-23 10:23:25  +  26.8 commit       PR 933 5b64b2a15
+11-23 10:23:44  +   0.3 pr-open      PR 933 draft_now=False files=3
+11-23 10:23:45  +   0.0 xref         #933
+11-23 10:23:49  +   0.1 pr-ReadyForReviewEvent PR 933
+11-23 10:25:04  +   1.2 label        +agent:human-review
+11-23 10:25:06  +   0.0 label        -agent:in-progress
+11-23 10:26:27  +   1.4 label        +agent:ci-wait
+11-23 10:26:28  +   0.0 label        -agent:human-review
+11-23 12:26:34  + 120.1 label        +agent:in-progress
+11-23 12:26:36  +   0.0 label        -agent:ci-wait
+11-23 12:26:41  +   0.1 label        +agent:ci-wait
+11-23 12:26:43  +   0.0 label        -agent:in-progress
+11-23 13:30:59  +  64.3 batch        og-batch 20261123T133059Z: [894 907 911 912 914 921 923 925 931 933 934 936 937 939]
+11-23 13:30:59  +   0.0 hs           og-batch 20261123T133059Z: 939 937 936 934 933 931 925 923 921 914 912 911 907 894
+11-23 13:30:59  +   0.0 hs~          exit=0 host-steps merge 933
+11-23 13:31:51  +   0.9 batch        CI set 0 [894 907 923 925 931 933 934 936 937] (parallel 2, load 33.88)
+11-23 13:45:14  +  13.4 pr-MergedEvent PR 933
+11-23 13:45:17  +   0.1 closed       
+11-23 13:47:29  +   2.2 label        +agent:done
+11-23 13:47:30  +   0.0 label        -agent:ci-wait
+11-23 14:10:39  +  23.1 all_published PR 933 1/1
+11-23 14:10:39  +   0.0 first_publish_ok PR 933 1/1
+11-23 14:12:50  +   2.2 qa_done      PR 933 pass
+11-23 14:14:24  +   1.6 batch-end    20261123T133059Z #933: merged / exit=0 og-publish blobs / exit=0 og-publish dusk-helm / exit=0 og-publish goblin-cellar / #933: exit=0
+
+===== #927 Dusk Helm: declare playable-slice scenarios | filed→merged 5.04h prs=937
+11-23 08:43:57          label        +agent:parked
+11-23 09:26:38  +  42.7 xref         #1290
+11-23 09:37:53  +  11.2 label        +agent:queued
+11-23 09:37:53  +   0.0 label        -agent:parked
+11-23 09:38:10  +   0.3 label        +agent:todo
+11-23 09:38:14  +   0.1 hs           host-steps: queued follow-up #927 (Dusk Helm: declare playable-slice scenarios); close it if unwanted
+11-23 10:37:03  +  58.8 label        +agent:in-progress
+11-23 10:37:05  +   0.0 label        -agent:todo
+11-23 10:59:01  +  21.9 comment      ## Agent Workpad |  | **Ticket:** #927 Dusk Helm: declare playable-slice scenarios · branch `aiur/927` · PR #937 (ready) |  | ### Done | - [x] Core bu [1813c]
+11-23 11:33:32  +  34.5 commit       PR 937 0e67d5b0b
+11-23 11:54:48  +  21.3 pr-open      PR 937 draft_now=False files=17
+11-23 11:54:50  +   0.0 xref         #937
+11-23 12:01:49  +   7.0 pr-ReadyForReviewEvent PR 937
+11-23 12:03:07  +   1.3 label        +agent:human-review
+11-23 12:03:08  +   0.0 label        -agent:in-progress
+11-23 12:03:37  +   0.5 label        +agent:ci-wait
+11-23 12:03:38  +   0.0 label        -agent:human-review
+11-23 13:30:59  +  87.3 batch        og-batch 20261123T133059Z: [894 907 911 912 914 921 923 925 931 933 934 936 937 939]
+11-23 13:30:59  +   0.0 hs           og-batch 20261123T133059Z: 939 937 936 934 933 931 925 923 921 914 912 911 907 894
+11-23 13:30:59  +   0.0 hs~          exit=0 host-steps merge 937
+11-23 13:31:51  +   0.9 batch        CI set 0 [894 907 923 925 931 933 934 936 937] (parallel 2, load 33.88)
+11-23 13:46:12  +  14.3 pr-MergedEvent PR 937
+11-23 13:46:16  +   0.1 closed       
+11-23 13:47:33  +   1.3 label        +agent:done
+11-23 13:47:34  +   0.0 label        -agent:ci-wait
+11-23 13:53:18  +   5.7 first_publish_ok PR 937 4/4
+11-23 14:14:24  +  21.1 batch-end    20261123T133059Z #937: merged / exit=0 og-publish blobs / exit=0 og-publish dusk-helm / exit=0 og-publish goblin-cellar / #937: exit=0
+11-24 13:42:47  +1408.4 all_published PR 937 4/4
+11-24 13:51:10  +   8.4 qa_done      PR 937 pass
+
+===== #928 Blobs: declare playable-slice scenarios | filed→merged 5.03h prs=936
+11-23 08:44:00          label        +agent:parked
+11-23 09:37:06  +  53.1 label        +agent:queued
+11-23 09:37:06  +   0.0 label        -agent:parked
+11-23 09:37:44  +   0.6 label        +agent:todo
+11-23 09:37:48  +   0.1 hs           host-steps: queued follow-up #928 (Blobs: declare playable-slice scenarios); close it if unwanted
+11-23 10:39:01  +  61.2 label        +agent:in-progress
+11-23 10:39:03  +   0.0 label        -agent:todo
+11-23 11:17:50  +  38.8 pr-open      PR 936 draft_now=False files=20
+11-23 11:17:51  +   0.0 xref         #936
+11-23 11:58:49  +  41.0 xref         #938
+11-23 11:58:54  +   0.1 commit       PR 936 81c9950a6
+11-23 11:59:20  +   0.4 label        +agent:body-fix
+11-23 11:59:43  +   0.4 comment      ## Agent Workpad |  | PR: #936 (`aiur/928`) |  | <!-- gm-activity: gameplay_code start --> | - [x] Core bump to 7da56ef25 (the pinned core and open bu [1547c]
+11-23 11:59:54  +   0.2 pr-ReadyForReviewEvent PR 936
+11-23 12:00:58  +   1.1 label        +agent:human-review
+11-23 12:01:01  +   0.1 label        -agent:in-progress
+11-23 12:02:34  +   1.6 label        +agent:ci-wait
+11-23 12:02:35  +   0.0 label        -agent:human-review
+11-23 13:30:59  +  88.4 batch        og-batch 20261123T133059Z: [894 907 911 912 914 921 923 925 931 933 934 936 937 939]
+11-23 13:30:59  +   0.0 hs           og-batch 20261123T133059Z: 939 937 936 934 933 931 925 923 921 914 912 911 907 894
+11-23 13:30:59  +   0.0 hs~          exit=0 host-steps merge 936
+11-23 13:31:51  +   0.9 batch        CI set 0 [894 907 923 925 931 933 934 936 937] (parallel 2, load 33.88)
+11-23 13:45:54  +  14.1 pr-MergedEvent PR 936
+11-23 13:45:57  +   0.1 closed       
+11-23 13:46:56  +   1.0 label        +agent:done
+11-23 13:46:57  +   0.0 label        -agent:ci-wait
+11-23 13:53:18  +   6.3 first_publish_ok PR 936 4/4
+11-23 14:14:24  +  21.1 batch-end    20261123T133059Z #936: merged / exit=0 og-publish blobs / exit=0 og-publish dusk-helm / exit=0 og-publish goblin-cellar / #936: exit=0
+11-24 13:42:47  +1408.4 all_published PR 936 4/4
+11-24 13:51:10  +   8.4 qa_done      PR 936 pass
+
+===== #932 Dusk Helm: shorten first load in the app shell | filed→merged 4.78h prs=941
+11-23 09:54:00          label        +agent:parked
+11-23 09:54:17  +   0.3 xref         #16
+11-23 09:55:10  +   0.9 label        +agent:queued
+11-23 09:55:10  +   0.0 label        -agent:parked
+11-23 09:55:32  +   0.4 xref         #763
+11-23 09:55:49  +   0.3 label        +agent:todo
+11-23 09:55:54  +   0.1 hs           host-steps: queued follow-up #932 (Dusk Helm: shorten first load in the app shell); close it if unwanted
+11-23 12:26:06  + 150.2 label        +agent:in-progress
+11-23 12:26:08  +   0.0 label        -agent:todo
+11-23 13:21:12  +  55.1 comment      ## Agent Workpad |  | **Ticket:** #932, Dusk Helm: shorten first load in the app shell. Branch `aiur/932`. |  | ### Findings | - The `ready` (boot) ph [2666c]
+11-23 13:30:59  +   9.8 hs~          aiur: worker for 932 is running; it reads the reason at its next checkpoint
+11-23 13:47:17  +  16.3 pr-open      PR 941 draft_now=False files=5
+11-23 13:47:18  +   0.0 xref         #941
+11-23 13:47:30  +   0.2 pr-ReadyForReviewEvent PR 941
+11-23 13:48:24  +   0.9 commit       PR 941 68589f81c
+11-23 13:51:26  +   3.0 label        +agent:rework
+11-23 13:51:27  +   0.0 label        -agent:in-progress
+11-23 14:28:40  +  37.2 hs           og-batch 20261123T142840Z: 942 941 935
+11-23 14:28:41  +   0.0 batch        og-batch 20261123T142840Z: [935 941 942]
+11-23 14:29:20  +   0.7 batch        CI set 0 [935 941 942] (parallel 2, load 46.92)
+11-23 14:40:39  +  11.3 pr-MergedEvent PR 941
+11-23 14:40:42  +   0.1 closed       
+11-23 14:42:43  +   2.0 label        +agent:done
+11-23 14:42:44  +   0.0 label        -agent:rework
+11-23 15:13:12  +  30.5 all_published PR 941 1/1
+11-23 15:13:12  +   0.0 first_publish_ok PR 941 1/1
+11-23 15:19:13  +   6.0 hs~          exit=0 host-steps merge 941
+11-23 15:20:23  +   1.2 qa_done      PR 941 pass
+11-23 15:21:12  +   0.8 batch-end    20261123T142840Z #941: merged / exit=0 og-publish blobs / exit=0 og-publish dusk-helm / #941: exit=0
+11-24 00:26:10  + 545.0 xref         #962
+
+===== #940 Blobs: drop its own menu button look (playMenuButton) | filed→merged 4.37h prs=948
+11-23 13:22:37          label        +agent:parked
+11-23 13:26:13  +   3.6 label        +agent:queued
+11-23 13:26:13  +   0.0 label        -agent:parked
+11-23 13:26:54  +   0.7 label        +agent:todo
+11-23 13:26:59  +   0.1 hs           host-steps: queued follow-up #940 (Blobs: drop its own menu button look (playMenuButton)); close it if unwanted
+11-23 14:08:46  +  41.8 xref         #1294
+11-23 15:30:09  +  81.4 xref         #1301
+11-23 15:54:07  +  24.0 label        +agent:in-progress
+11-23 15:54:09  +   0.0 label        -agent:todo
+11-23 16:36:15  +  42.1 commit       PR 948 7fc7c3f5b
+11-23 16:36:40  +   0.4 pr-open      PR 948 draft_now=False files=1
+11-23 16:36:41  +   0.0 xref         #948
+11-23 16:36:47  +   0.1 label        +agent:body-fix
+11-23 16:36:55  +   0.1 comment      ## Agent Workpad |  | - Removed the `playMenuButton` block from `games/blobs/gm.manifest.json`, the only reference in this repo. PR #948. | - Buil [802c]
+11-23 16:39:57  +   3.0 label        +agent:human-review
+11-23 16:39:59  +   0.0 label        -agent:in-progress
+11-23 16:51:34  +  11.6 label        +agent:ci-wait
+11-23 16:51:36  +   0.0 label        -agent:human-review
+11-23 16:54:00  +   2.4 hs           stills #940 7fc7c3f5
+11-23 16:54:00  +   0.0 hs~          aiur: no free agent slot for 940; its turn starts when one frees and reads the reason first
+11-23 16:54:00  +   0.0 hs~          exit=1 host-steps stills 940 (stuck: bridge-error)
+11-23 17:09:52  +  15.9 label        +agent:rework
+11-23 17:09:54  +   0.0 label        -agent:ci-wait
+11-23 17:29:26  +  19.5 batch        og-batch 20261123T172926Z: [912 948]
+11-23 17:29:26  +   0.0 hs           og-batch 20261123T172926Z: 948 912
+11-23 17:29:34  +   0.1 label        +agent:in-progress
+11-23 17:29:36  +   0.0 label        -agent:rework
+11-23 17:30:22  +   0.8 batch        CI set 0 [912 948] (parallel 2, load 41.99)
+11-23 17:31:44  +   1.4 label        +agent:human-review
+11-23 17:31:46  +   0.0 label        -agent:in-progress
+11-23 17:41:32  +   9.8 hs           stills #940 7fc7c3f5
+11-23 17:41:32  +   0.0 hs~          aiur: worker for 940 is running; it reads the reason at its next checkpoint
+11-23 17:41:32  +   0.0 hs~          exit=0 host-steps merge 948
+11-23 17:41:32  +   0.0 hs~          exit=0 host-steps stills 940
+11-23 17:44:53  +   3.4 pr-MergedEvent PR 948
+11-23 17:44:55  +   0.0 label        +agent:rework
+11-23 17:44:56  +   0.0 closed       
+11-23 17:44:56  +   0.0 label        -agent:human-review
+11-23 17:45:39  +   0.7 label        +agent:done
+11-23 17:45:40  +   0.0 label        -agent:rework
+11-23 17:52:42  +   7.0 batch-end    20261123T172926Z #948: merged / exit=0 og-publish dusk-helm / #948: exit=0
+11-23 22:25:12  + 272.5 all_published PR 948 1/1
+11-23 22:25:12  +   0.0 first_publish_ok PR 948 1/1
+11-23 22:32:47  +   7.6 qa_done      PR 948 fail
+
+===== #950 Blobs: I8 determinism and cast-clearance tests time out under host load | filed→merged 8.33h prs=957
+11-23 17:32:55          label        +agent:queued
+11-23 17:32:56  +   0.0 label        +model:medium
+11-23 17:33:02  +   0.1 label        +agent:todo
+11-23 22:40:06  + 307.1 label        +agent:in-progress
+11-23 22:40:08  +   0.0 label        -agent:todo
+11-23 23:03:48  +  23.7 commit       PR 957 132b0ed14
+11-23 23:07:33  +   3.8 pr-open      PR 957 draft_now=False files=2
+11-23 23:07:34  +   0.0 xref         #957
+11-23 23:07:52  +   0.3 comment      ## Agent Workpad |  | - [x] Profiled both tests. I8's cost was the normal line seat's hold search; cast-clearance's was rebuilding the presenter [882c]
+11-23 23:08:39  +   0.8 label        +agent:human-review
+11-23 23:08:41  +   0.0 label        -agent:in-progress
+11-23 23:09:56  +   1.2 label        +agent:ci-wait
+11-23 23:09:58  +   0.0 label        -agent:human-review
+11-24 01:10:02  + 120.1 label        +agent:in-progress
+11-24 01:10:04  +   0.0 label        -agent:ci-wait
+11-24 01:10:08  +   0.1 label        +agent:ci-wait
+11-24 01:10:09  +   0.0 label        -agent:in-progress
+11-24 01:22:33  +  12.4 batch        og-batch 20261124T012233Z: [957 958 961 963 964 965]
+11-24 01:22:33  +   0.0 hs           og-batch 20261124T012233Z: 965 964 963 961 958 957
+11-24 01:24:04  +   1.5 batch        CI set 0 [957 958 961 963 965] (parallel 2, load 53.96)
+11-24 01:52:45  +  28.7 pr-MergedEvent PR 957
+11-24 01:52:47  +   0.0 closed       
+11-24 01:53:02  +   0.2 label        +agent:done
+11-24 01:53:03  +   0.0 label        -agent:ci-wait
+11-24 02:05:01  +  12.0 all_published PR 957 1/1
+11-24 02:05:01  +   0.0 first_publish_ok PR 957 1/1
+11-24 02:21:20  +  16.3 qa_done      PR 957 fail
+11-24 02:29:23  +   8.1 hs~          exit=0 host-steps merge 957
+11-24 02:40:23  +  11.0 batch-end    20261124T012233Z #957: merged / exit=0 og-publish blobs / exit=0 og-publish dusk-helm / #957: exit=0
+
+===== #952 Dusk Helm select: class label touches the appearance header on landscape phones | filed→merged 7.02h prs=965
+11-23 18:53:00          label        +agent:parked
+11-23 18:53:10  +   0.2 xref         #14
+11-23 18:53:18  +   0.1 xref         #915
+11-23 18:55:21  +   2.0 label        +agent:queued
+11-23 18:55:21  +   0.0 label        -agent:parked
+11-23 18:55:33  +   0.2 label        +agent:todo
+11-23 18:55:37  +   0.1 hs           host-steps: queued follow-up #952 (Dusk Helm select: class label touches the appearance header on landscape phones); close it if unwanted
+11-24 01:02:19  + 366.7 label        +agent:in-progress
+11-24 01:02:20  +   0.0 label        -agent:todo
+11-24 01:12:22  +  10.0 label        +agent:retrying
+11-24 01:12:32  +   0.2 label        -agent:retrying
+11-24 01:20:39  +   8.1 commit       PR 965 0fef96833
+11-24 01:20:58  +   0.3 pr-open      PR 965 draft_now=False files=6
+11-24 01:20:59  +   0.0 xref         #965
+11-24 01:21:17  +   0.3 label        +agent:body-fix
+11-24 01:22:33  +   1.3 batch        og-batch 20261124T012233Z: [957 958 961 963 964 965]
+11-24 01:22:33  +   0.0 hs           og-batch 20261124T012233Z: 965 964 963 961 958 957
+11-24 01:23:13  +   0.7 label        +agent:ci-wait
+11-24 01:23:15  +   0.0 label        -agent:in-progress
+11-24 01:24:04  +   0.8 batch        CI set 0 [957 958 961 963 965] (parallel 2, load 53.96)
+11-24 01:54:08  +  30.1 pr-MergedEvent PR 965
+11-24 01:54:11  +   0.1 closed       
+11-24 01:54:34  +   0.4 label        +agent:done
+11-24 01:54:37  +   0.1 label        -agent:ci-wait
+11-24 02:29:01  +  34.4 all_published PR 965 1/1
+11-24 02:29:01  +   0.0 first_publish_ok PR 965 1/1
+11-24 02:29:23  +   0.4 hs~          exit=0 host-steps merge 965
+11-24 02:38:27  +   9.1 qa_done      PR 965 fail
+11-24 02:40:23  +   1.9 batch-end    20261124T012233Z #965: merged / exit=0 og-publish blobs / exit=0 og-publish dusk-helm / #965: exit=0
+
+===== #976 Dusk Helm: in-engine asset gallery scenario (pixel shader, true scale, beside pack and our | filed→merged 4.87h prs=981
+11-24 04:16:47          label        +agent:queued
+11-24 04:16:48  +   0.0 label        +model:medium
+11-24 04:16:58  +   0.2 label        +agent:todo
+11-24 04:24:27  +   7.5 comment      Executor, from Kevin (2026-11-24 ~04:30Z): 'review cards should show in engine next to player char standing on the ground'. Top priority. Ad [804c]
+11-24 05:44:55  +  80.5 label        +agent:in-progress
+11-24 05:44:56  +   0.0 label        -agent:todo
+11-24 05:48:00  +   3.1 label        +agent:rework
+11-24 05:48:01  +   0.0 label        -agent:in-progress
+11-24 06:00:33  +  12.5 label        +agent:in-progress
+11-24 06:00:34  +   0.0 label        -agent:rework
+11-24 06:00:45  +   0.2 comment      ## Agent Workpad |  | **Phase:** ci-wait. PR #981 (head `c440cb23`). |  | ### Done | - `scenario=asset-gallery[&item=<pack>/<id|group>][&raw=1]` (test [1471c]
+11-24 06:29:26  +  28.7 commit       PR 981 c440cb23f
+11-24 06:29:46  +   0.3 pr-open      PR 981 draft_now=False files=12
+11-24 06:29:47  +   0.0 xref         #981
+11-24 06:30:02  +   0.2 pr-ReadyForReviewEvent PR 981
+11-24 06:30:05  +   0.1 label        +agent:body-fix
+11-24 06:30:11  +   0.1 label        +agent:ci-wait
+11-24 06:30:13  +   0.0 label        -agent:in-progress
+11-24 08:49:47  + 139.6 hs           og-batch 20261124T084947Z: 991 986 984 981 964
+11-24 08:49:48  +   0.0 batch        og-batch 20261124T084947Z: [964 981 984 986 991]
+11-24 08:51:26  +   1.6 batch        CI set 0 [964 981 984 986] (parallel 2, load 47.38)
+11-24 09:08:51  +  17.4 pr-MergedEvent PR 981
+11-24 09:08:54  +   0.1 closed       
+11-24 09:09:16  +   0.4 label        +agent:done
+11-24 09:09:18  +   0.0 label        -agent:ci-wait
+11-24 09:25:47  +  16.5 comment      Executor, from Kevin (2026-11-24 ~09:30Z): 'kaykit weapons and items overall great, characters from it don't match'. In the gallery and game [299c]
+11-24 09:27:40  +   1.9 all_published PR 981 1/1
+11-24 09:27:40  +   0.0 first_publish_ok PR 981 1/1
+11-24 09:29:58  +   2.3 xref         #994
+11-24 09:31:05  +   1.1 hs~          exit=0 host-steps merge 981
+11-24 09:48:47  +  17.7 qa_done      PR 981 fail
+11-24 09:51:23  +   2.6 batch-end    20261124T084947Z #981: merged / exit=0 og-publish dusk-helm / #981: exit=0
+11-24 13:00:11  + 188.8 xref         #1003
+11-26 02:36:51  +2256.7 xref         #1001
+
+===== #983 Dusk Helm: lit dark scenes (goblin cave, lantern dusk) freeze WebKit — make lighting WebKi | filed→merged 6.8h prs=995
+11-24 06:32:06          label        +agent:queued
+11-24 06:32:08  +   0.0 label        +model:high
+11-24 06:32:24  +   0.3 label        +agent:todo
+11-24 07:31:41  +  59.3 label        +agent:in-progress
+11-24 07:31:43  +   0.0 label        -agent:todo
+11-24 09:23:19  + 111.6 comment      ## Agent Workpad |  | **Phase:** done → human-review. PR #995 (ready), head 77c2156e |  | ### Root cause (profiled in headless WebKit + Chromium, GL [3200c]
+11-24 10:16:49  +  53.5 commit       PR 995 77c2156ee
+11-24 10:17:04  +   0.2 pr-open      PR 995 draft_now=False files=12
+11-24 10:17:05  +   0.0 xref         #995
+11-24 10:17:14  +   0.1 label        +agent:body-fix
+11-24 10:25:16  +   8.0 pr-ReadyForReviewEvent PR 995
+11-24 10:27:15  +   2.0 label        +agent:human-review
+11-24 10:27:17  +   0.0 label        -agent:in-progress
+11-24 10:28:40  +   1.4 label        +agent:ci-wait
+11-24 10:28:41  +   0.0 label        -agent:human-review
+11-24 12:17:53  + 109.2 xref         #1000
+11-24 12:28:49  +  10.9 label        +agent:in-progress
+11-24 12:28:51  +   0.0 label        -agent:ci-wait
+11-24 12:49:10  +  20.3 hs           host-steps: #1000 blocked by in-progress #983
+11-24 12:54:42  +   5.5 batch        og-batch 20261124T125442Z: [991 995 998 999]
+11-24 12:54:42  +   0.0 hs           og-batch 20261124T125442Z: 999 998 995 991
+11-24 12:56:27  +   1.8 batch        CI set 0 [995 998 999] (parallel 2, load 53.13)
+11-24 13:09:22  +  12.9 label        +agent:human-review
+11-24 13:09:24  +   0.0 label        -agent:in-progress
+11-24 13:10:49  +   1.4 label        +agent:ci-wait
+11-24 13:10:50  +   0.0 label        -agent:human-review
+11-24 13:20:21  +   9.5 pr-MergedEvent PR 995
+11-24 13:20:25  +   0.1 closed       
+11-24 13:21:36  +   1.2 label        +agent:done
+11-24 13:21:37  +   0.0 label        -agent:ci-wait
+11-24 13:30:24  +   8.8 all_published PR 995 1/1
+11-24 13:30:24  +   0.0 first_publish_ok PR 995 1/1
+11-24 13:40:11  +   9.8 qa_done      PR 995 fail
+11-24 13:43:04  +   2.9 hs~          exit=0 host-steps merge 995
+11-24 13:51:14  +   8.2 batch-end    20261124T125442Z #995: merged / exit=0 og-publish dusk-helm / exit=0 og-publish restorebound / #995: exit=0
+
+===== #985 Dusk Helm: retry the campsite scene import when its fetch fails | filed→merged 3.31h prs=993
+11-24 07:11:00          label        +agent:parked
+11-24 07:11:12  +   0.2 xref         #763
+11-24 07:11:19  +   0.1 xref         #16
+11-24 07:15:10  +   3.9 label        +agent:queued
+11-24 07:15:10  +   0.0 label        -agent:parked
+11-24 07:15:32  +   0.4 label        +agent:todo
+11-24 07:15:38  +   0.1 hs           host-steps: queued follow-up #985 (Dusk Helm: retry the campsite scene import when its fetch fails); close it if unwanted
+11-24 08:35:10  +  79.5 label        +agent:in-progress
+11-24 08:35:11  +   0.0 label        -agent:todo
+11-24 08:45:12  +  10.0 commit       PR 993 24089ba11
+11-24 08:52:37  +   7.4 pr-open      PR 993 draft_now=False files=2
+11-24 08:52:38  +   0.0 xref         #993
+11-24 08:54:14  +   1.6 label        +agent:human-review
+11-24 08:54:16  +   0.0 label        -agent:in-progress
+11-24 08:56:11  +   1.9 label        +agent:ci-wait
+11-24 08:56:12  +   0.0 label        -agent:human-review
+11-24 10:01:22  +  65.2 batch        og-batch 20261124T100122Z: [993]
+11-24 10:01:22  +   0.0 hs           og-batch 20261124T100122Z: 993
+11-24 10:02:58  +   1.6 batch        CI set 0 [993] (parallel 2, load 52.64)
+11-24 10:29:30  +  26.5 pr-MergedEvent PR 993
+11-24 10:29:34  +   0.1 closed       
+11-24 10:30:36  +   1.0 label        +agent:done
+11-24 10:30:37  +   0.0 label        -agent:ci-wait
+11-24 10:43:40  +  13.1 hs~          exit=0 host-steps merge 993
+11-24 10:55:49  +  12.2 all_published PR 993 1/1
+11-24 10:55:49  +   0.0 first_publish_ok PR 993 1/1
+11-24 10:56:44  +   0.9 batch-end    20261124T100122Z #993: merged / exit=0 og-publish dusk-helm / #993: exit=0
+
+===== #988 Dusk Helm: declare an icon for each touch button | filed→merged 5.5h prs=998
+11-24 07:51:43          label        +agent:parked
+11-24 07:51:44  +   0.0 label        +model:low
+11-24 08:16:53  +  25.1 xref         #1331
+11-24 08:24:08  +   7.2 label        +agent:queued
+11-24 08:24:08  +   0.0 label        -agent:parked
+11-24 08:24:29  +   0.3 label        +agent:todo
+11-24 08:24:34  +   0.1 hs           host-steps: queued follow-up #988 (Dusk Helm: declare an icon for each touch button); close it if unwanted
+11-24 11:18:14  + 173.7 label        +agent:in-progress
+11-24 11:18:15  +   0.0 label        -agent:todo
+11-24 11:28:04  +   9.8 commit       PR 998 c8dd8b0f3
+11-24 11:34:12  +   6.1 pr-open      PR 998 draft_now=False files=3
+11-24 11:34:13  +   0.0 xref         #998
+11-24 11:34:38  +   0.4 pr-ReadyForReviewEvent PR 998
+11-24 11:34:56  +   0.3 label        +agent:human-review
+11-24 11:34:58  +   0.0 label        -agent:in-progress
+11-24 11:36:21  +   1.4 label        +agent:ci-wait
+11-24 11:36:25  +   0.1 label        -agent:human-review
+11-24 12:54:42  +  78.3 batch        og-batch 20261124T125442Z: [991 995 998 999]
+11-24 12:54:42  +   0.0 hs           og-batch 20261124T125442Z: 999 998 995 991
+11-24 12:56:27  +   1.8 batch        CI set 0 [995 998 999] (parallel 2, load 53.13)
+11-24 13:21:31  +  25.1 pr-MergedEvent PR 998
+11-24 13:21:35  +   0.1 closed       
+11-24 13:21:55  +   0.3 label        +agent:done
+11-24 13:21:56  +   0.0 label        -agent:ci-wait
+11-24 13:30:24  +   8.5 all_published PR 998 1/1
+11-24 13:30:24  +   0.0 first_publish_ok PR 998 1/1
+11-24 13:40:11  +   9.8 qa_done      PR 998 fail
+11-24 13:43:04  +   2.9 hs~          exit=0 host-steps merge 998
+11-24 13:51:14  +   8.2 batch-end    20261124T125442Z #998: merged / exit=0 og-publish dusk-helm / exit=0 og-publish restorebound / #998: exit=0
+
+===== #989 RestoreBound: check and X icons on the touch buttons, not A and B | filed→merged 5.51h prs=999
+11-24 07:51:55          label        +agent:parked
+11-24 07:51:56  +   0.0 label        +model:low
+11-24 08:16:53  +  24.9 xref         #1331
+11-24 08:23:37  +   6.7 label        +agent:queued
+11-24 08:23:37  +   0.0 label        -agent:parked
+11-24 08:23:57  +   0.3 label        +agent:todo
+11-24 08:24:00  +   0.1 hs           host-steps: queued follow-up #989 (RestoreBound: check and X icons on the touch buttons, not A and B); close it if unwanted
+11-24 11:36:35  + 192.6 label        +agent:in-progress
+11-24 11:36:38  +   0.1 label        -agent:todo
+11-24 12:03:59  +  27.4 commit       PR 999 fa07f4672
+11-24 12:04:31  +   0.5 pr-open      PR 999 draft_now=False files=1
+11-24 12:04:32  +   0.0 xref         #999
+11-24 12:04:38  +   0.1 label        +agent:body-fix
+11-24 12:04:52  +   0.2 comment      ## Agent Workpad | <!-- gm-activity: ui_and_hud start --> | - [x] The round touch buttons in `games/restorebound/index.html` now show an inline  [764c]
+11-24 12:05:47  +   0.9 label        +agent:human-review
+11-24 12:05:49  +   0.0 label        -agent:in-progress
+11-24 12:07:07  +   1.3 label        +agent:ci-wait
+11-24 12:07:09  +   0.0 label        -agent:human-review
+11-24 12:54:42  +  47.5 batch        og-batch 20261124T125442Z: [991 995 998 999]
+11-24 12:54:42  +   0.0 hs           og-batch 20261124T125442Z: 999 998 995 991
+11-24 12:56:27  +   1.8 batch        CI set 0 [995 998 999] (parallel 2, load 53.13)
+11-24 13:22:28  +  26.0 pr-MergedEvent PR 999
+11-24 13:22:31  +   0.1 closed       
+11-24 13:23:02  +   0.5 label        +agent:done
+11-24 13:23:03  +   0.0 label        -agent:ci-wait
+11-24 13:42:47  +  19.7 all_published PR 999 1/1
+11-24 13:42:47  +   0.0 first_publish_ok PR 999 1/1
+11-24 13:43:04  +   0.3 hs~          exit=0 host-steps merge 999
+11-24 13:51:10  +   8.1 qa_done      PR 999 pass
+11-24 13:51:14  +   0.1 batch-end    20261124T125442Z #999: merged / exit=0 og-publish dusk-helm / exit=0 og-publish restorebound / #999: exit=0
+
+===== #994 Dusk Helm: item library from Kevin's approved KayKit/Kenney weapons and props, with rarity | filed→merged 7.45h prs=1003 1022 1058 1073 1101 1108
+11-24 09:29:59          label        +agent:queued
+11-24 09:30:00  +   0.0 label        +model:medium
+11-24 09:30:18  +   0.3 label        +agent:todo
+11-24 10:29:15  +  59.0 label        +agent:in-progress
+11-24 10:29:19  +   0.1 label        -agent:todo
+11-24 10:47:31  +  18.2 comment      ## Agent Workpad |  | <!-- gm-activity: asset_pipeline start --> | **Status:** PR #1003 ready (head `247b4c33`). Prototype review raised: Command  [18415c]
+11-24 12:17:53  +  90.4 xref         #1000
+11-24 12:43:53  +  26.0 commit       PR 1003 247b4c33c
+11-24 12:45:58  +   2.1 command      dec_4df00c6a9890db83 prototype-review blocking=False The weapons you liked, by tier: does each tier read, and do they look right in t
+11-24 12:49:16  +   3.3 hs           host-steps: #1000 blocked by in-progress #994
+11-24 13:00:10  +  10.9 pr-open      PR 1003 draft_now=False files=20
+11-24 13:00:11  +   0.0 xref         #1003
+11-24 13:00:20  +   0.1 pr-ReadyForReviewEvent PR 1003
+11-24 13:02:51  +   2.5 label        +agent:human-review
+11-24 13:02:52  +   0.0 label        -agent:in-progress
+11-24 13:03:45  +   0.9 label        +agent:ci-wait
+11-24 13:03:48  +   0.1 label        -agent:human-review
+11-24 15:04:06  + 120.3 label        +agent:in-progress
+11-24 15:04:07  +   0.0 label        -agent:ci-wait
+11-24 16:47:33  + 103.4 batch        og-batch 20261124T164733Z: [1002 1003]
+11-24 16:47:33  +   0.0 hs           og-batch 20261124T164733Z: 1003 1002
+11-24 16:47:33  +   0.0 hs~          exit=0 host-steps merge 1003
+11-24 16:48:13  +   0.7 batch        CI set 0 [1002 1003] (parallel 2, load 30.32)
+11-24 16:56:52  +   8.7 pr-MergedEvent PR 1003
+11-24 16:58:09  +   1.3 label        +agent:human-review
+11-24 16:58:10  +   0.0 label        -agent:in-progress
+11-24 17:02:56  +   4.8 all_published PR 1003 1/1
+11-24 17:02:56  +   0.0 first_publish_ok PR 1003 1/1
+11-24 17:08:17  +   5.3 qa_done      PR 1003 pass
+11-24 17:08:39  +   0.4 comment      Executor decision (Kevin may overturn on the review page): Executor: PR #1003 merged and published. Post the review round for Kevin now from [409c]
+11-24 17:08:46  +   0.1 label        +agent:rework
+11-24 17:08:47  +   0.0 label        -agent:human-review
+11-24 17:08:50  +   0.1 batch-end    20261124T164733Z #1003: merged / #1003: PR #1003 only refs #994; ticket stays open / exit=0 og-publish dusk-helm / #1003: exit=0
+11-24 23:22:03  + 373.2 xref         #1010
+11-25 16:29:38  +1027.6 label        +agent:in-progress
+11-25 16:29:40  +   0.0 label        -agent:rework
+11-25 16:34:16  +   4.6 label        +agent:rework
+11-25 16:34:18  +   0.0 label        -agent:in-progress
+11-25 16:35:16  +   1.0 command      dec_db15a400742664cd factual_observation blocking=False Is the published Dusk Helm armory review for PR #1003 already on Kevin's review 
+11-25 16:37:04  +   1.8 comment      PR #1003 is merged and the worker's last turn changed nothing, so this ticket moves to human-review instead of being dispatched again. Close [443c]
+11-25 16:37:07  +   0.1 label        +agent:human-review
+11-25 16:37:10  +   0.1 label        -agent:rework
+11-25 20:05:57  + 208.8 comment      Executor decision (Kevin may overturn on the review page): Kevin (review page, weapons by tier in hand, dec_4df0): Works, Like. Note: "remov [285c]
+11-25 20:06:06  +   0.1 label        +agent:rework
+11-25 20:06:08  +   0.0 label        -agent:human-review
+11-25 20:14:28  +   8.3 label        +agent:in-progress
+11-25 20:14:30  +   0.0 label        -agent:rework
+11-25 20:20:40  +   6.2 pr-open      PR 1022 draft_now=False files=4
+11-25 20:20:41  +   0.0 xref         #1022
+11-25 20:28:55  +   8.2 commit       PR 1022 1c43f8f80
+11-25 20:29:37  +   0.7 label        +agent:body-fix
+11-25 20:47:26  +  17.8 label        +agent:human-review
+11-25 20:47:28  +   0.0 label        -agent:in-progress
+11-25 20:49:24  +   1.9 hs           stills #994 1c43f8f8
+11-25 20:49:24  +   0.0 hs~          aiur: no free agent slot for 994; its turn starts when one frees and reads the reason first
+11-25 20:49:24  +   0.0 hs~          exit=0 host-steps stills 994
+11-25 20:54:34  +   5.2 label        +agent:rework
+11-25 20:54:39  +   0.1 label        -agent:human-review
+11-25 21:21:23  +  26.7 hs~          aiur: resumed worker for 994
+11-25 21:28:24  +   7.0 label        +agent:in-progress
+11-25 21:28:26  +   0.0 label        -agent:rework
+11-25 21:30:35  +   2.1 label        +agent:human-review
+11-25 21:30:37  +   0.0 label        -agent:in-progress
+11-25 21:36:51  +   6.2 label        +agent:rework
+11-25 21:36:59  +   0.1 label        -agent:human-review
+11-25 21:37:16  +   0.3 label        +agent:in-progress
+11-25 21:37:19  +   0.1 label        -agent:rework
+11-25 21:42:52  +   5.5 label        +agent:human-review
+11-25 21:42:54  +   0.0 label        -agent:in-progress
+11-25 21:44:00  +   1.1 xref         #1028
+11-25 21:44:11  +   0.2 pr-ReadyForReviewEvent PR 1022
+11-25 21:45:33  +   1.4 label        +agent:ci-wait
+11-25 21:45:41  +   0.1 label        -agent:human-review
+11-25 23:46:14  + 120.5 label        +agent:in-progress
+11-25 23:46:17  +   0.1 label        -agent:ci-wait
+11-25 23:57:35  +  11.3 label        +agent:ci-wait
+11-25 23:57:38  +   0.1 label        -agent:in-progress
+11-26 01:58:12  + 120.6 label        +agent:in-progress
+11-26 01:58:14  +   0.0 label        -agent:ci-wait
+11-26 01:58:51  +   0.6 label        +agent:rework
+11-26 01:58:53  +   0.0 label        -agent:in-progress
+11-26 01:59:37  +   0.7 label        +agent:ci-wait
+11-26 01:59:39  +   0.0 label        -agent:rework
+11-26 06:00:55  + 241.3 label        +agent:in-progress
+11-26 06:01:02  +   0.1 label        -agent:ci-wait
+11-26 06:02:25  +   1.4 label        +agent:ci-wait
+11-26 06:02:27  +   0.0 label        -agent:in-progress
+11-26 08:52:01  + 169.6 comment      Executor decision (Kevin may overturn on the review page): Executor answer to dec_db15: the armory review already reached Kevin and he answe [368c]
+11-26 08:52:15  +   0.2 command-end  dec_db15a400742664cd decision_mooted resolved_elsewhere
+11-26 08:52:23  +   0.1 command-end  dec_4df00c6a9890db83 decision_mooted resolved_elsewhere
+11-26 08:53:17  +   0.9 label        +agent:rework
+11-26 08:59:08  +   5.8 batch        og-batch 20261126T085908Z: [314 821 960 970 974 1022 1023 1029 1033]
+11-26 08:59:08  +   0.0 hs           og-batch 20261126T085908Z: 1033 1029 1023 1022 974 970 960 821 314
+11-26 08:59:40  +   0.5 batch        CI set 0 [314 821 960 970 1022 1023 1033] (parallel 2, load 8.97)
+11-26 09:03:54  +   4.2 batch        CI set 1 [314 821 960] (parallel 2, load 9.74)
+11-26 09:04:20  +   0.4 batch        CI set 2 [970 1022 1023 1033] (parallel 2, load 9.78)
+11-26 09:08:47  +   4.5 batch        CI set 3 [314] (parallel 2, load 12.76)
+11-26 09:09:12  +   0.4 batch        CI set 4 [821 960] (parallel 2, load 13.33)
+11-26 09:14:19  +   5.1 batch        CI set 5 [821] (parallel 2, load 12.06)
+11-26 09:14:41  +   0.4 batch        CI set 6 [960] (parallel 2, load 12.59)
+11-26 09:18:03  +   3.4 pr-MergedEvent PR 1022
+11-26 09:20:37  +   2.6 hs~          exit=0 host-steps merge 1022
+11-26 09:38:40  +  18.1 all_published PR 1022 1/1
+11-26 09:38:40  +   0.0 first_publish_ok PR 1022 1/1
+11-26 09:45:16  +   6.6 qa_done      PR 1022 fail
+11-26 09:45:27  +   0.2 comment      Executor decision (Kevin may overturn on the review page): Executor: PR #1022 merged and published. Post the review round for Kevin now from [409c]
+11-26 09:45:39  +   0.2 batch-end    20261126T085908Z #1022: merged / #1022: PR #1022 only refs #994; ticket stays open / exit=0 og-publish blobs / exit=0 og-publish dusk-helm / #1022: exit=0
+11-26 09:56:25  +  10.8 label        -agent:ci-wait
+11-26 09:58:09  +   1.7 label        +agent:in-progress
+11-26 09:58:10  +   0.0 label        -agent:rework
+11-26 10:01:44  +   3.6 command      dec_d6f70117a526116f factual_observation blocking=False Does published review round 76 show the equipped weapon outline change in the ar
+11-26 10:03:45  +   2.0 comment      PR #1022 is merged and the worker's last turn changed nothing, so this ticket moves to human-review instead of being dispatched again. Close [432c]
+11-26 10:03:47  +   0.0 label        +agent:human-review
+11-26 10:03:48  +   0.0 label        -agent:in-progress
+11-26 10:07:38  +   3.8 label        +agent:rework
+11-26 10:07:39  +   0.0 label        -agent:human-review
+11-26 10:07:43  +   0.1 hs           host-steps: #994 re-asked for merged head 1c43f8f8; told it
+11-26 10:11:50  +   4.1 command-end  dec_d6f70117a526116f decision_expired agent_not_running
+11-26 10:11:50  +   0.0 label        +agent:in-progress
+11-26 10:11:52  +   0.0 label        -agent:rework
+11-26 10:13:42  +   1.8 label        +agent:human-review
+11-26 10:13:44  +   0.0 label        -agent:in-progress
+11-26 11:16:35  +  62.9 xref         #1050
+11-26 11:19:59  +   3.4 xref         #1052
+11-26 11:43:14  +  23.2 comment      Executor decision (Kevin may overturn on the review page): Kevin on the review page: Needs changes. His words: "a lot of duplication. organi [550c]
+11-26 11:44:13  +   1.0 label        +agent:rework
+11-26 11:44:17  +   0.1 label        -agent:human-review
+11-26 12:02:30  +  18.2 label        +agent:in-progress
+11-26 12:02:32  +   0.0 label        -agent:rework
+11-26 12:14:56  +  12.4 command      dec_af5d2ea0d108005a  blocking=False Which axes should stay? Use the item numbers in your note.
+11-26 12:15:18  +   0.4 command      dec_98f57f44846c7273  blocking=False Which axe designs should stay? Use the item numbers in your note.
+11-26 12:15:20  +   0.0 command-end  dec_af5d2ea0d108005a decision_mooted superseded
+11-26 12:15:26  +   0.1 command      dec_803c186ab1c01be5  blocking=False Which bow designs should stay? Use the item numbers in your note.
+11-26 12:15:28  +   0.0 command-end  dec_98f57f44846c7273 decision_mooted superseded
+11-26 12:15:32  +   0.1 command      dec_82c90cc482df4128  blocking=False Which dagger designs should stay? Use the item numbers in your note.
+11-26 12:15:34  +   0.0 command-end  dec_803c186ab1c01be5 decision_mooted superseded
+11-26 12:15:40  +   0.1 command      dec_072ed2be5889d2c2  blocking=False Which hammer designs should stay? Use the item numbers in your note.
+11-26 12:15:43  +   0.1 command-end  dec_82c90cc482df4128 decision_mooted superseded
+11-26 12:15:46  +   0.1 command      dec_c4874707f1964c7f  blocking=False Which polearm designs should stay? Use the item numbers in your note.
+11-26 12:15:48  +   0.0 command-end  dec_072ed2be5889d2c2 decision_mooted superseded
+11-26 12:15:53  +   0.1 command      dec_752f78162a618fd3  blocking=False Which shield designs should stay? Use the item numbers in your note.
+11-26 12:15:56  +   0.1 command-end  dec_c4874707f1964c7f decision_mooted superseded
+11-26 12:16:05  +   0.1 command      dec_281f37234ed0f05a  blocking=False Which shield banner designs should stay? Use the item numbers in your note.
+11-26 12:16:07  +   0.0 command-end  dec_752f78162a618fd3 decision_mooted superseded
+11-26 12:16:12  +   0.1 command      dec_15505c0daac68148  blocking=False Which staff designs should stay? Use the item numbers in your note.
+11-26 12:16:14  +   0.0 command-end  dec_281f37234ed0f05a decision_mooted superseded
+11-26 12:16:18  +   0.1 command      dec_1bd8560adcb81422  blocking=False Which sword designs should stay? Use the item numbers in your note.
+11-26 12:16:20  +   0.0 command-end  dec_15505c0daac68148 decision_mooted superseded
+11-26 12:16:24  +   0.1 command      dec_73364896b924ae3f  blocking=False Which wand designs should stay? Use the item numbers in your note.
+11-26 12:16:26  +   0.0 command-end  dec_1bd8560adcb81422 decision_mooted superseded
+11-26 12:17:41  +   1.2 command      dec_7fff2d4d44eba279  blocking=False Which Skeleton axes should stay? Use the item numbers in your note.
+11-26 12:17:44  +   0.1 command-end  dec_73364896b924ae3f decision_mooted superseded
+11-26 12:18:04  +   0.3 command      dec_d2f2735a76ea99f8  blocking=False Which kenney-medieval-weapons axe designs should stay? Use item numbers in your 
+11-26 12:18:06  +   0.0 command-end  dec_7fff2d4d44eba279 decision_mooted superseded
+11-26 12:18:10  +   0.1 command      dec_58d7d9b597cd791d  blocking=False Which kaykit-fantasy-weapons-bits bow designs should stay? Use item numbers in y
+11-26 12:18:13  +   0.1 command-end  dec_d2f2735a76ea99f8 decision_mooted superseded
+11-26 12:18:31  +   0.3 command      dec_3aeaa2a4abc4fbf0  blocking=False Which kaykit-adventurers crossbow designs should stay? Use item numbers in your 
+11-26 12:18:34  +   0.1 command-end  dec_58d7d9b597cd791d decision_mooted superseded
+11-26 12:18:39  +   0.1 command      dec_a2f615911381b0ac  blocking=False Which kaykit-skeletons crossbow designs should stay? Use item numbers in your no
+11-26 12:18:42  +   0.1 command-end  dec_3aeaa2a4abc4fbf0 decision_mooted superseded
+11-26 12:18:46  +   0.1 command      dec_540bea0d45535d24  blocking=False Which kaykit-adventurers dagger designs should stay? Use item numbers in your no
+11-26 12:18:48  +   0.0 command-end  dec_a2f615911381b0ac decision_mooted superseded
+11-26 12:18:52  +   0.1 command      dec_35e0cedc37969906  blocking=False Which kaykit-skeletons hammer designs should stay? Use item numbers in your note
+11-26 12:18:54  +   0.0 command-end  dec_540bea0d45535d24 decision_mooted superseded
+11-26 12:19:00  +   0.1 command      dec_bf2501ac96758b25  blocking=False Which kenney-mini-dungeon polearm designs should stay? Use item numbers in your 
+11-26 12:19:04  +   0.1 command-end  dec_35e0cedc37969906 decision_mooted superseded
+11-26 12:19:07  +   0.1 command      dec_4b88b4046bfbb12f  blocking=False Which kaykit-fantasy-weapons-bits shield designs should stay? Use item numbers i
+11-26 12:19:10  +   0.1 command-end  dec_bf2501ac96758b25 decision_mooted superseded
+11-26 12:19:14  +   0.1 command      dec_0d7908a4f45487cb  blocking=False Which kaykit-skeletons shield designs should stay? Use item numbers in your note
+11-26 12:19:16  +   0.0 command-end  dec_4b88b4046bfbb12f decision_mooted superseded
+11-26 12:19:20  +   0.1 command      dec_d52fad9294934f2e  blocking=False Which kenney-mini-dungeon shield designs should stay? Use item numbers in your n
+11-26 12:19:22  +   0.0 command-end  dec_0d7908a4f45487cb decision_mooted superseded
+11-26 12:19:26  +   0.1 command      dec_b50870d1160f2fe2  blocking=False Which kaykit-adventurers staff designs should stay? Use item numbers in your not
+11-26 12:19:29  +   0.1 command-end  dec_d52fad9294934f2e decision_mooted superseded
+11-26 12:19:36  +   0.1 command      dec_30984ffc93814154  blocking=False Which kaykit-fantasy-weapons-bits staff designs should stay? Use item numbers in
+11-26 12:19:38  +   0.0 command-end  dec_b50870d1160f2fe2 decision_mooted superseded
+11-26 12:19:43  +   0.1 command      dec_5fdf59ceb1cdd45a  blocking=False Which kaykit-fantasy-weapons-bits sword designs should stay? Use item numbers in
+11-26 12:19:46  +   0.1 command-end  dec_30984ffc93814154 decision_mooted superseded
+11-26 12:19:49  +   0.1 command      dec_6f98ef9e69e57600  blocking=False Which kaykit-fantasy-weapons-bits wand designs should stay? Use item numbers in 
+11-26 12:19:52  +   0.1 command-end  dec_5fdf59ceb1cdd45a decision_mooted superseded
+11-26 12:20:42  +   0.8 command      dec_5f96dd8b5316863d  blocking=False Which kaykit-fantasy-weapons-bits dagger designs should stay? Use item numbers i
+11-26 12:20:44  +   0.0 command-end  dec_6f98ef9e69e57600 decision_mooted superseded
+11-26 12:20:58  +   0.2 command      dec_d19f930e1fa17639  blocking=False Which kaykit-fantasy-weapons-bits fist weapon designs should stay? Use item numb
+11-26 12:21:00  +   0.0 command-end  dec_5f96dd8b5316863d decision_mooted superseded
+11-26 12:21:15  +   0.2 command      dec_176b2637db4dd2ec  blocking=False Which kaykit-fantasy-weapons-bits hammer designs should stay? Use item numbers i
+11-26 12:21:17  +   0.0 command-end  dec_d19f930e1fa17639 decision_mooted superseded
+11-26 12:21:31  +   0.2 command      dec_0434b3aae398a22a  blocking=False Which kaykit-mm-s4-paladin hammer designs should stay? Use item numbers in your 
+11-26 12:21:33  +   0.0 command-end  dec_176b2637db4dd2ec decision_mooted superseded
+11-26 12:21:48  +   0.2 command      dec_5c2cf2fb72c33c13  blocking=False Which kaykit-dungeon-pack pickaxe designs should stay? Use item numbers in your 
+11-26 12:21:49  +   0.0 command-end  dec_0434b3aae398a22a decision_mooted superseded
+11-26 12:22:03  +   0.2 command      dec_c1d1d89c4df0c61a  blocking=False Which kaykit-fantasy-weapons-bits polearm designs should stay? Use item numbers 
+11-26 12:22:05  +   0.0 command-end  dec_5c2cf2fb72c33c13 decision_mooted superseded
+11-26 12:22:19  +   0.2 command      dec_2c89861a0cb20862  blocking=False Which kenney-medieval-weapons polearm designs should stay? Use item numbers in y
+11-26 12:22:21  +   0.0 command-end  dec_c1d1d89c4df0c61a decision_mooted superseded
+11-26 12:22:36  +   0.2 command      dec_eaf32d0c22671599  blocking=False Which kaykit-mm-s4-paladin shield designs should stay? Use item numbers in your 
+11-26 12:22:38  +   0.0 command-end  dec_2c89861a0cb20862 decision_mooted superseded
+11-26 12:22:53  +   0.2 command      dec_73e65b1fec7c2454  blocking=False Which kaykit-mm-s5-black-knight shield designs should stay? Use item numbers in 
+11-26 12:22:55  +   0.0 command-end  dec_eaf32d0c22671599 decision_mooted superseded
+11-26 12:23:09  +   0.2 command      dec_b2242c1f156ea6b3  blocking=False Which kenney-medieval-weapons shield designs should stay? Use item numbers in yo
+11-26 12:23:12  +   0.1 command-end  dec_73e65b1fec7c2454 decision_mooted superseded
+11-26 12:23:28  +   0.3 command      dec_f85818bd76d6a54b  blocking=False Which kaykit-dungeon-pack shield decoration designs should stay? Use item number
+11-26 12:23:31  +   0.1 command-end  dec_b2242c1f156ea6b3 decision_mooted superseded
+11-26 12:23:47  +   0.3 command      dec_98a8fd0685edd1f7  blocking=False Which kaykit-skeletons sword designs should stay? Use item numbers in your note.
+11-26 12:23:50  +   0.1 command-end  dec_f85818bd76d6a54b decision_mooted superseded
+11-26 12:24:06  +   0.3 command      dec_be58f507f919818c  blocking=False Which kenney-medieval-weapons sword designs should stay? Use item numbers in you
+11-26 12:24:08  +   0.0 command-end  dec_98a8fd0685edd1f7 decision_mooted superseded
+11-26 12:24:24  +   0.3 command      dec_5b42c6d63f4f737a  blocking=False Which kenney-mini-dungeon sword designs should stay? Use item numbers in your no
+11-26 12:24:27  +   0.1 command-end  dec_be58f507f919818c decision_mooted superseded
+11-26 12:28:06  +   3.6 commit       PR 1058 c1f0c3512
+11-26 12:28:57  +   0.8 pr-open      PR 1058 draft_now=False files=5
+11-26 12:28:58  +   0.0 xref         #1058
+11-26 12:29:45  +   0.8 pr-ReadyForReviewEvent PR 1058
+11-26 12:32:44  +   3.0 label        +agent:human-review
+11-26 12:32:47  +   0.1 label        -agent:in-progress
+11-26 12:35:04  +   2.3 label        +agent:ci-wait
+11-26 12:35:05  +   0.0 label        -agent:human-review
+11-26 14:35:09  + 120.1 label        +agent:in-progress
+11-26 14:35:11  +   0.0 label        -agent:ci-wait
+11-26 14:53:55  +  18.7 label        +agent:ci-wait
+11-26 14:53:57  +   0.0 label        -agent:in-progress
+11-26 14:58:33  +   4.6 hs           og-batch 20261126T145833Z: 1060 1058 1055 1053
+11-26 14:58:34  +   0.0 batch        og-batch 20261126T145833Z: [1053 1055 1058 1060]
+11-26 14:59:04  +   0.5 batch        CI set 0 [1053 1055 1058 1060] (parallel 2, load 31.50)
+11-26 15:07:28  +   8.4 pr-MergedEvent PR 1058
+11-26 15:09:05  +   1.6 label        +agent:human-review
+11-26 15:09:08  +   0.1 label        -agent:ci-wait
+11-26 15:15:01  +   5.9 all_published PR 1058 1/1
+11-26 15:15:01  +   0.0 first_publish_ok PR 1058 1/1
+11-26 15:21:16  +   6.2 hs           stills #994 c1f0c351
+11-26 15:21:16  +   0.0 hs~          aiur: worker for 994 is running; it reads the reason at its next checkpoint
+11-26 15:21:16  +   0.0 hs~          exit=0 host-steps merge 1058
+11-26 15:21:16  +   0.0 hs~          exit=0 host-steps stills 994
+11-26 15:25:25  +   4.2 qa_done      PR 1058 pass
+11-26 15:26:18  +   0.9 comment      Executor decision (Kevin may overturn on the review page): Executor: PR #1058 merged and published. Post the review round for Kevin now from [409c]
+11-26 15:26:31  +   0.2 label        +agent:rework
+11-26 15:26:33  +   0.0 label        -agent:human-review
+11-26 15:26:37  +   0.1 label        +agent:in-progress
+11-26 15:26:41  +   0.1 label        -agent:rework
+11-26 15:27:00  +   0.3 label        +agent:rework
+11-26 15:27:00  +   0.0 batch-end    20261126T145833Z #1058: merged / #1058: PR #1058 only refs #994; ticket stays open / exit=0 og-publish dusk-helm / #1058: exit=0
+11-26 15:27:03  +   0.0 label        -agent:in-progress
+11-26 15:27:59  +   0.9 label        +agent:human-review
+11-26 15:28:02  +   0.1 label        -agent:rework
+11-26 15:42:29  +  14.4 label        +agent:rework
+11-26 15:42:31  +   0.0 label        -agent:human-review
+11-26 15:42:37  +   0.1 hs           host-steps: #994 re-asked for merged head c1f0c351; told it
+11-26 15:45:40  +   3.0 label        +agent:in-progress
+11-26 15:45:41  +   0.0 label        -agent:rework
+11-26 15:46:48  +   1.1 label        +agent:human-review
+11-26 15:46:50  +   0.0 label        -agent:in-progress
+11-26 18:44:40  + 177.8 comment      Kevin's review-page verdict, his words: Change selection. [57c]
+11-26 18:44:52  +   0.2 command-end  dec_5b42c6d63f4f737a answer_recorded {'id': 'nuc-ogm-executor', 'kind': 'operator_relayed', 'sour
+11-26 18:44:59  +   0.1 comment      ## Answered decision |  | <!-- aiur-decision-answer:act_941ba60df39b9f50c184 --> |  | **Question:** Which kenney-mini-dungeon sword designs should s [396c]
+11-26 18:45:20  +   0.3 comment      Kevin's review-page verdict, his words: Needs changes. [54c]
+11-26 18:45:49  +   0.5 label        +agent:rework
+11-26 18:45:50  +   0.0 label        -agent:human-review
+11-26 19:09:01  +  23.2 label        +agent:in-progress
+11-26 19:09:02  +   0.0 label        -agent:rework
+11-26 19:10:23  +   1.4 label        +agent:rework
+11-26 19:10:25  +   0.0 label        -agent:in-progress
+11-26 19:12:10  +   1.8 command      dec_207fdff1d451ebd6  blocking=False What should change for sword #102?
+11-26 19:13:26  +   1.3 pr-open      PR 1073 draft_now=False files=9
+11-26 19:13:27  +   0.0 xref         #1073
+11-26 19:14:21  +   0.9 pr-ReadyForReviewEvent PR 1073
+11-26 19:14:45  +   0.4 label        +agent:human-review
+11-26 19:14:47  +   0.0 label        -agent:rework
+11-26 19:17:57  +   3.2 label        +agent:ci-wait
+11-26 19:17:59  +   0.0 label        -agent:human-review
+11-26 19:18:07  +   0.1 hs           stills #994 0558b94c
+11-26 19:18:07  +   0.0 hs~          aiur: no worker turn started for 994 (:no_running_agent); the rework label and reason are recorded
+11-26 19:18:07  +   0.0 hs~          exit=0 host-steps stills 994
+11-26 19:23:13  +   5.1 label        +agent:rework
+11-26 19:23:16  +   0.1 label        -agent:ci-wait
+11-26 19:23:21  +   0.1 label        +agent:in-progress
+11-26 19:23:23  +   0.0 label        -agent:rework
+11-26 19:26:24  +   3.0 label        +agent:human-review
+11-26 19:26:26  +   0.0 label        -agent:in-progress
+11-26 19:28:25  +   2.0 hs~          aiur: no worker turn started for 994 (:timeout); the rework label and reason are recorded
+11-26 19:28:32  +   0.1 label        +agent:ci-wait
+11-26 19:28:34  +   0.0 label        -agent:human-review
+11-26 19:33:17  +   4.7 label        +agent:rework
+11-26 19:33:18  +   0.0 label        -agent:ci-wait
+11-26 19:49:47  +  16.5 label        +agent:in-progress
+11-26 19:49:49  +   0.0 label        -agent:rework
+11-26 19:51:55  +   2.1 label        +agent:human-review
+11-26 19:51:56  +   0.0 label        -agent:in-progress
+11-26 19:52:58  +   1.0 label        +agent:ci-wait
+11-26 19:53:00  +   0.0 label        -agent:human-review
+11-26 21:53:03  + 120.0 label        +agent:in-progress
+11-26 21:53:04  +   0.0 label        -agent:ci-wait
+11-26 21:54:58  +   1.9 label        +agent:ci-wait
+11-26 21:55:00  +   0.0 label        -agent:in-progress
+11-26 23:56:22  + 121.4 label        +agent:in-progress
+11-26 23:56:23  +   0.0 label        -agent:ci-wait
+11-26 23:57:37  +   1.2 label        +agent:ci-wait
+11-26 23:57:39  +   0.0 label        -agent:in-progress
+11-27 01:59:10  + 121.5 label        +agent:in-progress
+11-27 01:59:13  +   0.1 label        -agent:ci-wait
+11-27 02:00:24  +   1.2 label        +agent:ci-wait
+11-27 02:00:26  +   0.0 label        -agent:in-progress
+11-27 03:21:43  +  81.3 comment      Executor decision (Kevin may overturn on the review page): Kevin 2026-11-26: re-present the item library as numbered collection images group [406c]
+11-27 03:21:53  +   0.2 label        +agent:rework
+11-27 03:21:54  +   0.0 label        -agent:ci-wait
+11-27 03:22:01  +   0.1 label        +agent:in-progress
+11-27 03:22:03  +   0.0 label        -agent:rework
+11-27 03:26:45  +   4.7 command      dec_47b9688d8154d24e product blocking=False Approve this axe collection?
+11-27 03:26:46  +   0.0 command-end  dec_207fdff1d451ebd6 decision_mooted superseded
+11-27 03:27:19  +   0.6 command      dec_39a0b1fc0a3e7586 product blocking=False Approve this kaykit-fantasy-weapons-bits axe collection?
+11-27 03:27:20  +   0.0 command-end  dec_47b9688d8154d24e decision_mooted superseded
+11-27 03:27:51  +   0.5 command      dec_03ec57a1036fceb8 product blocking=False Approve this kaykit-skeletons axe collection?
+11-27 03:27:54  +   0.1 command-end  dec_39a0b1fc0a3e7586 decision_mooted superseded
+11-27 03:28:08  +   0.2 command      dec_2bcff9a70e65866c product blocking=False Approve this kenney-medieval-weapons axe collection?
+11-27 03:28:10  +   0.0 command-end  dec_03ec57a1036fceb8 decision_mooted superseded
+11-27 03:28:21  +   0.2 comment      Kevin's review-page verdict, his words: Remove #102. [52c]
+11-27 03:28:23  +   0.0 command      dec_1f775a428670976a product blocking=False Approve this kaykit-adventurers bow collection?
+11-27 03:28:25  +   0.0 command-end  dec_2bcff9a70e65866c decision_mooted superseded
+11-27 03:28:40  +   0.2 command      dec_adef2c1c997fb1d4 product blocking=False Approve this kaykit-fantasy-weapons-bits bow collection?
+11-27 03:28:42  +   0.0 command-end  dec_1f775a428670976a decision_mooted superseded
+11-27 03:28:56  +   0.2 command      dec_7e5063d30e8fd076 product blocking=False Approve this kaykit-adventurers crossbow collection?
+11-27 03:28:58  +   0.0 command-end  dec_adef2c1c997fb1d4 decision_mooted superseded
+11-27 03:29:05  +   0.1 label        +agent:rework
+11-27 03:29:12  +   0.1 command      dec_f83cecbfa848fe23 product blocking=False Approve this kaykit-skeletons crossbow collection?
+11-27 03:29:14  +   0.0 command-end  dec_7e5063d30e8fd076 decision_mooted superseded
+11-27 03:29:23  +   0.1 label        -agent:in-progress
+11-27 03:35:41  +   6.3 command      dec_7450a973302fe384 product blocking=False Approve this kaykit-adventurers dagger collection?
+11-27 03:35:43  +   0.0 command-end  dec_f83cecbfa848fe23 decision_mooted superseded
+11-27 03:35:57  +   0.2 command      dec_61c6c306ec79d229 product blocking=False Approve this kaykit-fantasy-weapons-bits dagger collection?
+11-27 03:35:58  +   0.0 command-end  dec_7450a973302fe384 decision_mooted superseded
+11-27 03:36:12  +   0.2 command      dec_3e6f43b0e00285f0 product blocking=False Approve this kaykit-skeletons dagger collection?
+11-27 03:36:13  +   0.0 command-end  dec_61c6c306ec79d229 decision_mooted superseded
+11-27 03:36:28  +   0.2 command      dec_5d3154406c47d1bb product blocking=False Approve this kaykit-fantasy-weapons-bits fist-weapon collection?
+11-27 03:36:29  +   0.0 command-end  dec_3e6f43b0e00285f0 decision_mooted superseded
+11-27 03:36:43  +   0.2 command      dec_af2928195a23004f product blocking=False Approve this kaykit-fantasy-weapons-bits hammer collection?
+11-27 03:36:45  +   0.0 command-end  dec_5d3154406c47d1bb decision_mooted superseded
+11-27 03:36:59  +   0.2 command      dec_7393bae6e247eb17 product blocking=False Approve this kaykit-mm-s4-paladin hammer collection?
+11-27 03:37:00  +   0.0 command-end  dec_af2928195a23004f decision_mooted superseded
+11-27 03:37:15  +   0.2 command      dec_32bee956110aaa5e product blocking=False Approve this kaykit-skeletons hammer collection?
+11-27 03:37:18  +   0.1 command-end  dec_7393bae6e247eb17 decision_mooted superseded
+11-27 03:37:35  +   0.3 command      dec_1c56a88386046802 product blocking=False Approve this kenney-medieval-weapons hammer collection?
+11-27 03:37:36  +   0.0 command-end  dec_32bee956110aaa5e decision_mooted superseded
+11-27 03:37:52  +   0.3 command      dec_b0bf5a284425c4d8 product blocking=False Approve this kaykit-dungeon-pack pickaxe collection?
+11-27 03:37:54  +   0.0 command-end  dec_1c56a88386046802 decision_mooted superseded
+11-27 03:38:09  +   0.2 command      dec_0276e33c0ce38ea2 product blocking=False Approve this kaykit-fantasy-weapons-bits polearm collection?
+11-27 03:38:11  +   0.0 command-end  dec_b0bf5a284425c4d8 decision_mooted superseded
+11-27 03:38:27  +   0.3 command      dec_35db775068844d7f product blocking=False Approve this kaykit-skeletons polearm collection?
+11-27 03:38:28  +   0.0 command-end  dec_0276e33c0ce38ea2 decision_mooted superseded
+11-27 03:38:43  +   0.2 command      dec_afe7925cc809df87 product blocking=False Approve this kenney-medieval-weapons polearm collection?
+11-27 03:38:45  +   0.0 command-end  dec_35db775068844d7f decision_mooted superseded
+11-27 03:39:01  +   0.3 command      dec_20d959dc0cd2f289 product blocking=False Approve this kenney-mini-dungeon polearm collection?
+11-27 03:39:03  +   0.0 command-end  dec_afe7925cc809df87 decision_mooted superseded
+11-27 03:39:19  +   0.3 command      dec_9bf3a62e7a2fd4a4 product blocking=False Approve this kaykit-adventurers shield collection?
+11-27 03:39:21  +   0.0 command-end  dec_20d959dc0cd2f289 decision_mooted superseded
+11-27 03:39:37  +   0.3 command      dec_4f7da073f170b99f product blocking=False Approve this kaykit-fantasy-weapons-bits shield collection?
+11-27 03:39:39  +   0.0 command-end  dec_9bf3a62e7a2fd4a4 decision_mooted superseded
+11-27 03:39:56  +   0.3 command      dec_9507a502152fa4f0 product blocking=False Approve this kaykit-mm-s4-paladin shield collection?
+11-27 03:39:59  +   0.1 command-end  dec_4f7da073f170b99f decision_mooted superseded
+11-27 03:40:15  +   0.3 command      dec_0fc7c44d40cb4745 product blocking=False Approve this kaykit-mm-s5-black-knight shield collection?
+11-27 03:40:17  +   0.0 command-end  dec_9507a502152fa4f0 decision_mooted superseded
+11-27 03:40:33  +   0.3 command      dec_47ece7798380165f product blocking=False Approve this kaykit-skeletons shield collection?
+11-27 03:40:34  +   0.0 command-end  dec_0fc7c44d40cb4745 decision_mooted superseded
+11-27 03:40:49  +   0.2 command      dec_879f7eee44e86dc9 product blocking=False Approve this kenney-medieval-weapons shield collection?
+11-27 03:40:51  +   0.0 command-end  dec_47ece7798380165f decision_mooted superseded
+11-27 03:41:06  +   0.2 command      dec_ce2819655ba85498 product blocking=False Approve this kenney-mini-dungeon shield collection?
+11-27 03:41:08  +   0.0 command-end  dec_879f7eee44e86dc9 decision_mooted superseded
+11-27 03:41:23  +   0.2 command      dec_3c0d48c2452b54f6 product blocking=False Approve this kaykit-dungeon-pack shield-banner collection?
+11-27 03:41:25  +   0.0 command-end  dec_ce2819655ba85498 decision_mooted superseded
+11-27 03:41:39  +   0.2 command      dec_50668edb03fa0880 product blocking=False Approve this kaykit-dungeon-pack shield-decoration collection?
+11-27 03:41:41  +   0.0 command-end  dec_3c0d48c2452b54f6 decision_mooted superseded
+11-27 03:41:55  +   0.2 command      dec_763358e8d92e4d4e product blocking=False Approve this kaykit-adventurers staff collection?
+11-27 03:41:56  +   0.0 command-end  dec_50668edb03fa0880 decision_mooted superseded
+11-27 03:42:10  +   0.2 command      dec_c69804d67f3c368d product blocking=False Approve this kaykit-fantasy-weapons-bits staff collection?
+11-27 03:42:11  +   0.0 command-end  dec_763358e8d92e4d4e decision_mooted superseded
+11-27 03:42:25  +   0.2 command      dec_9effb58dbac4b3fa product blocking=False Approve this kaykit-skeletons staff collection?
+11-27 03:42:27  +   0.0 command-end  dec_c69804d67f3c368d decision_mooted superseded
+11-27 03:42:41  +   0.2 command      dec_397ecaca8eeede6e product blocking=False Approve this kaykit-adventurers sword collection?
+11-27 03:42:42  +   0.0 command-end  dec_9effb58dbac4b3fa decision_mooted superseded
+11-27 03:42:56  +   0.2 command      dec_7d5ea0b80f1a00ea product blocking=False Approve this kaykit-fantasy-weapons-bits sword collection?
+11-27 03:42:57  +   0.0 command-end  dec_397ecaca8eeede6e decision_mooted superseded
+11-27 03:43:10  +   0.2 command      dec_254a756305266bee product blocking=False Approve this kaykit-skeletons sword collection?
+11-27 03:43:11  +   0.0 command-end  dec_7d5ea0b80f1a00ea decision_mooted superseded
+11-27 03:43:25  +   0.2 command      dec_efe62cd04bb3f5ee product blocking=False Approve this kenney-medieval-weapons sword collection?
+11-27 03:43:27  +   0.0 command-end  dec_254a756305266bee decision_mooted superseded
+11-27 03:43:41  +   0.2 command      dec_3f28d69cf218321b product blocking=False Approve this kaykit-adventurers wand collection?
+11-27 03:43:43  +   0.0 command-end  dec_efe62cd04bb3f5ee decision_mooted superseded
+11-27 03:43:58  +   0.2 command      dec_57b2070843a39de6 product blocking=False Approve this kaykit-fantasy-weapons-bits wand collection?
+11-27 03:43:59  +   0.0 command-end  dec_3f28d69cf218321b decision_mooted superseded
+11-27 03:46:18  +   2.3 commit       PR 1073 32011afd7
+11-27 03:48:43  +   2.4 batch        og-batch 20261127T034843Z: [1073]
+11-27 03:48:43  +   0.0 hs           og-batch 20261127T034843Z: 1073
+11-27 03:49:45  +   1.0 batch        CI set 0 [1073] (parallel 1, load 70.33)
+11-27 03:52:36  +   2.9 label        +agent:ci-wait
+11-27 03:52:37  +   0.0 label        -agent:rework
+11-27 03:53:15  +   0.6 command      dec_d88d6a02ab22c28a operational blocking=False Which six collection cards were accepted before the posting loop was interrupted
+11-27 03:58:07  +   4.9 pr-MergedEvent PR 1073
+11-27 03:58:24  +   0.3 label        +agent:human-review
+11-27 03:58:26  +   0.0 label        -agent:ci-wait
+11-27 04:03:28  +   5.0 hs~          exit=0 host-steps merge 1073
+11-27 04:09:08  +   5.7 all_published PR 1073 1/1
+11-27 04:09:08  +   0.0 first_publish_ok PR 1073 1/1
+11-27 04:23:49  +  14.7 qa_done      PR 1073 pass
+11-27 04:24:01  +   0.2 comment      Executor decision (Kevin may overturn on the review page): Executor: PR #1073 merged and published. Post the review round for Kevin now from [409c]
+11-27 04:24:26  +   0.4 label        +agent:rework
+11-27 04:24:28  +   0.0 label        -agent:human-review
+11-27 04:24:32  +   0.1 label        +agent:in-progress
+11-27 04:24:44  +   0.2 label        -agent:rework
+11-27 04:24:44  +   0.0 batch-end    20261127T034843Z #1073: merged / #1073: PR #1073 only refs #994; ticket stays open / exit=0 og-publish dusk-helm / #1073: exit=0
+11-27 04:24:45  +   0.0 label        +agent:retrying
+11-27 04:25:01  +   0.3 command-end  dec_d88d6a02ab22c28a decision_expired agent_not_running
+11-27 04:25:37  +   0.6 label        +agent:rework
+11-27 04:25:39  +   0.0 label        -agent:in-progress
+11-27 04:27:08  +   1.5 command      dec_5d94fcdaa62bd262 operational blocking=False Does the review page already have a round for published head 32011afd?
+11-27 04:27:29  +   0.3 label        +agent:human-review
+11-27 04:27:31  +   0.0 label        -agent:rework
+11-27 04:28:43  +   1.2 label        -agent:retrying
+11-27 05:29:21  +  60.6 comment      Kevin's review-page verdict, his words: Note only. no, and give a reject option [79c]
+11-27 05:29:27  +   0.1 label        +agent:rework
+11-27 05:29:28  +   0.0 label        -agent:human-review
+11-27 05:29:32  +   0.1 label        +agent:in-progress
+11-27 05:29:33  +   0.0 label        -agent:rework
+11-27 05:29:35  +   0.0 command-end  dec_57b2070843a39de6 decision_mooted resolved_elsewhere
+11-27 05:30:54  +   1.3 command      dec_65d47875a9cb90ab operational blocking=False Which collection did the review note saying no and requesting a reject option re
+11-27 05:38:22  +   7.5 comment      Agent reached the no-op turn limit without making progress. |  | <!-- aiur:agent-authored --> [89c]
+11-27 05:45:42  +   7.3 comment      Agent reached the no-op turn limit without making progress. |  | <!-- aiur:agent-authored --> [89c]
+11-27 05:50:40  +   5.0 comment      Agent reached the no-op turn limit without making progress. |  | <!-- aiur:agent-authored --> [89c]
+11-27 05:51:58  +   1.3 label        +agent:error
+11-27 05:52:02  +   0.1 label        -agent:in-progress
+11-27 06:13:26  +  21.4 label        +agent:todo
+11-27 06:13:26  +   0.0 label        -agent:error
+11-27 06:14:22  +   0.9 label        +agent:in-progress
+11-27 06:14:27  +   0.1 label        -agent:todo
+11-27 06:18:15  +   3.8 comment      Agent reached the no-op turn limit without making progress. |  | <!-- aiur:agent-authored --> [89c]
+11-27 06:19:26  +   1.2 label        +agent:rework
+11-27 06:19:28  +   0.0 label        -agent:in-progress
+11-27 06:19:48  +   0.3 label        +agent:error
+11-27 06:19:49  +   0.0 label        -agent:rework
+11-27 06:47:23  +  27.6 label        +agent:todo
+11-27 06:47:23  +   0.0 label        -agent:error
+11-27 06:47:54  +   0.5 label        +agent:in-progress
+11-27 06:48:00  +   0.1 label        -agent:todo
+11-27 06:49:56  +   1.9 label        +agent:human-review
+11-27 06:49:59  +   0.1 label        -agent:in-progress
+11-27 12:42:34  + 352.6 comment      Executor: Kevin's latest verdict (2026-11-27 05:29Z, 'Note only. no, and give a reject option') on the merged item-library round is unaddres [205c]
+11-27 12:42:56  +   0.4 label        +agent:todo
+11-27 12:43:41  +   0.8 label        -agent:human-review
+11-27 12:45:21  +   1.7 label        +agent:in-progress
+11-27 12:45:23  +   0.0 label        -agent:todo
+11-27 12:46:49  +   1.4 label        +agent:rework
+11-27 12:46:53  +   0.1 label        -agent:in-progress
+11-27 12:49:00  +   2.1 command      dec_ae08ee61424a4d6e product blocking=False Approve this kaykit-adventurers axe collection?
+11-27 12:49:18  +   0.3 command      dec_e1259bc28bb08ec0 product blocking=False Approve this kaykit-fantasy-weapons-bits axe collection?
+11-27 12:49:21  +   0.1 command-end  dec_ae08ee61424a4d6e decision_mooted superseded
+11-27 12:49:39  +   0.3 command      dec_439afaac65c69d01 product blocking=False Approve this kaykit-skeletons axe collection?
+11-27 12:49:41  +   0.0 command-end  dec_e1259bc28bb08ec0 decision_mooted superseded
+11-27 12:49:57  +   0.3 command      dec_0e38829f943ab11e product blocking=False Approve this kenney-medieval-weapons axe collection?
+11-27 12:50:00  +   0.1 command-end  dec_439afaac65c69d01 decision_mooted superseded
+11-27 12:50:16  +   0.3 command      dec_8b228a6eebfa77e3 product blocking=False Approve this kaykit-adventurers bow collection?
+11-27 12:50:19  +   0.1 command-end  dec_0e38829f943ab11e decision_mooted superseded
+11-27 12:50:36  +   0.3 command      dec_792df36e26e4d065 product blocking=False Approve this kaykit-fantasy-weapons-bits bow collection?
+11-27 12:50:38  +   0.0 command-end  dec_8b228a6eebfa77e3 decision_mooted superseded
+11-27 12:50:55  +   0.3 command      dec_8f9aef86cd05963b product blocking=False Approve this kaykit-adventurers crossbow collection?
+11-27 12:50:57  +   0.0 command-end  dec_792df36e26e4d065 decision_mooted superseded
+11-27 12:51:14  +   0.3 command      dec_961077b2eb9ac4f1 product blocking=False Approve this kaykit-skeletons crossbow collection?
+11-27 12:51:17  +   0.1 command-end  dec_8f9aef86cd05963b decision_mooted superseded
+11-27 12:51:34  +   0.3 command      dec_cc28382bcefcf32e product blocking=False Approve this kaykit-adventurers dagger collection?
+11-27 12:51:36  +   0.0 command-end  dec_961077b2eb9ac4f1 decision_mooted superseded
+11-27 12:51:53  +   0.3 command      dec_cfa0dacfa6b76141 product blocking=False Approve this kaykit-fantasy-weapons-bits dagger collection?
+11-27 12:51:56  +   0.1 command-end  dec_cc28382bcefcf32e decision_mooted superseded
+11-27 12:52:13  +   0.3 command      dec_b8ce0baff54cd0a9 product blocking=False Approve this kaykit-skeletons dagger collection?
+11-27 12:52:16  +   0.1 command-end  dec_cfa0dacfa6b76141 decision_mooted superseded
+11-27 12:52:34  +   0.3 command      dec_b9e595eeac2f13af product blocking=False Approve this kaykit-fantasy-weapons-bits fist-weapon collection?
+11-27 12:52:36  +   0.0 command-end  dec_b8ce0baff54cd0a9 decision_mooted superseded
+11-27 12:52:54  +   0.3 command      dec_17e098f04096a77b product blocking=False Approve this kaykit-fantasy-weapons-bits hammer collection?
+11-27 12:52:56  +   0.0 command-end  dec_b9e595eeac2f13af decision_mooted superseded
+11-27 12:53:14  +   0.3 command      dec_db0fe0db7330c682 product blocking=False Approve this kaykit-mm-s4-paladin hammer collection?
+11-27 12:53:16  +   0.0 command-end  dec_17e098f04096a77b decision_mooted superseded
+11-27 12:53:33  +   0.3 command      dec_1938339a6c632e41 product blocking=False Approve this kaykit-skeletons hammer collection?
+11-27 12:53:35  +   0.0 command-end  dec_db0fe0db7330c682 decision_mooted superseded
+11-27 12:53:51  +   0.3 command      dec_6b0257d82413fee5 product blocking=False Approve this kenney-medieval-weapons hammer collection?
+11-27 12:53:53  +   0.0 command-end  dec_1938339a6c632e41 decision_mooted superseded
+11-27 12:54:10  +   0.3 command      dec_f1c2ba47bb91a3be product blocking=False Approve this kaykit-dungeon-pack pickaxe collection?
+11-27 12:54:11  +   0.0 command-end  dec_6b0257d82413fee5 decision_mooted superseded
+11-27 12:54:27  +   0.3 command      dec_76433597749926c5 product blocking=False Approve this kaykit-fantasy-weapons-bits polearm collection?
+11-27 12:54:29  +   0.0 command-end  dec_f1c2ba47bb91a3be decision_mooted superseded
+11-27 12:54:45  +   0.3 label        +agent:in-progress
+11-27 12:54:49  +   0.1 label        -agent:rework
+11-27 12:54:51  +   0.0 command      dec_558ef4eea9cc5547 product blocking=False Approve this kaykit-skeletons polearm collection?
+11-27 12:54:53  +   0.0 command-end  dec_76433597749926c5 decision_mooted superseded
+11-27 12:55:11  +   0.3 command      dec_9a9a836f1fb85271 product blocking=False Approve this kenney-medieval-weapons polearm collection?
+11-27 12:55:13  +   0.0 command-end  dec_558ef4eea9cc5547 decision_mooted superseded
+11-27 12:55:30  +   0.3 command      dec_e0a514b6caec1781 product blocking=False Approve this kenney-mini-dungeon polearm collection?
+11-27 12:55:32  +   0.0 command-end  dec_9a9a836f1fb85271 decision_mooted superseded
+11-27 12:55:49  +   0.3 command      dec_bc7a9d1caebb8ec5 product blocking=False Approve this kaykit-adventurers shield collection?
+11-27 12:55:50  +   0.0 command-end  dec_e0a514b6caec1781 decision_mooted superseded
+11-27 12:56:07  +   0.3 command      dec_cf6954d1cf7bc98d product blocking=False Approve this kaykit-fantasy-weapons-bits shield collection?
+11-27 12:56:10  +   0.1 command-end  dec_bc7a9d1caebb8ec5 decision_mooted superseded
+11-27 12:56:26  +   0.3 command      dec_59cf326bbb5ea6b1 product blocking=False Approve this kaykit-mm-s4-paladin shield collection?
+11-27 12:56:29  +   0.1 command-end  dec_cf6954d1cf7bc98d decision_mooted superseded
+11-27 12:56:46  +   0.3 command      dec_4dfa986e1090bfc3 product blocking=False Approve this kaykit-mm-s5-black-knight shield collection?
+11-27 12:56:48  +   0.0 command-end  dec_59cf326bbb5ea6b1 decision_mooted superseded
+11-27 12:57:05  +   0.3 command      dec_24fa88f85e8bc543 product blocking=False Approve this kaykit-skeletons shield collection?
+11-27 12:57:06  +   0.0 command-end  dec_4dfa986e1090bfc3 decision_mooted superseded
+11-27 12:57:22  +   0.3 command      dec_429f0e8c3479a36f product blocking=False Approve this kenney-medieval-weapons shield collection?
+11-27 12:57:23  +   0.0 command-end  dec_24fa88f85e8bc543 decision_mooted superseded
+11-27 12:57:39  +   0.3 command      dec_3081adf3bc247fd1 product blocking=False Approve this kenney-mini-dungeon shield collection?
+11-27 12:57:41  +   0.0 command-end  dec_429f0e8c3479a36f decision_mooted superseded
+11-27 12:57:56  +   0.2 command      dec_05c682a013416903 product blocking=False Approve this kaykit-dungeon-pack shield-banner collection?
+11-27 12:57:58  +   0.0 command-end  dec_3081adf3bc247fd1 decision_mooted superseded
+11-27 12:58:14  +   0.3 command      dec_86054a1449484913 product blocking=False Approve this kaykit-dungeon-pack shield-decoration collection?
+11-27 12:58:17  +   0.1 command-end  dec_05c682a013416903 decision_mooted superseded
+11-27 12:58:34  +   0.3 command      dec_d04ceb391588e2d1 product blocking=False Approve this kaykit-adventurers staff collection?
+11-27 12:58:36  +   0.0 command-end  dec_86054a1449484913 decision_mooted superseded
+11-27 12:58:52  +   0.3 command      dec_aab4221f8c9fdbe8 product blocking=False Approve this kaykit-fantasy-weapons-bits staff collection?
+11-27 12:58:54  +   0.0 command-end  dec_d04ceb391588e2d1 decision_mooted superseded
+11-27 12:59:11  +   0.3 command      dec_291c04d369fc6961 product blocking=False Approve this kaykit-skeletons staff collection?
+11-27 12:59:13  +   0.0 command-end  dec_aab4221f8c9fdbe8 decision_mooted superseded
+11-27 12:59:30  +   0.3 command      dec_f43dae46fcc74315 product blocking=False Approve this kaykit-adventurers sword collection?
+11-27 12:59:31  +   0.0 command-end  dec_291c04d369fc6961 decision_mooted superseded
+11-27 12:59:47  +   0.3 command      dec_1f5075878cd7680d product blocking=False Approve this kaykit-fantasy-weapons-bits sword collection?
+11-27 12:59:49  +   0.0 command-end  dec_f43dae46fcc74315 decision_mooted superseded
+11-27 13:00:06  +   0.3 command      dec_92e247f9787ecc98 product blocking=False Approve this kaykit-skeletons sword collection?
+11-27 13:00:08  +   0.0 command-end  dec_1f5075878cd7680d decision_mooted superseded
+11-27 13:00:24  +   0.3 command      dec_f0e97e3901994f28 product blocking=False Approve this kenney-medieval-weapons sword collection?
+11-27 13:00:27  +   0.1 command-end  dec_92e247f9787ecc98 decision_mooted superseded
+11-27 13:00:43  +   0.3 command      dec_3262ea2f50f58daf product blocking=False Approve this kaykit-adventurers wand collection?
+11-27 13:00:46  +   0.1 command-end  dec_f0e97e3901994f28 decision_mooted superseded
+11-27 13:01:03  +   0.3 command      dec_ac6f314f1496bfad product blocking=False Approve this kaykit-fantasy-weapons-bits wand collection?
+11-27 13:01:05  +   0.0 command-end  dec_3262ea2f50f58daf decision_mooted superseded
+11-27 13:04:41  +   3.6 pr-open      PR 1101 draft_now=False files=7
+11-27 13:04:43  +   0.0 xref         #1101
+11-27 13:08:00  +   3.3 label        +agent:ci-wait
+11-27 13:08:03  +   0.1 label        -agent:in-progress
+11-27 14:12:23  +  64.3 comment      Kevin's review-page verdict, his words: Reject collection. [58c]
+11-27 14:12:30  +   0.1 command-end  dec_ac6f314f1496bfad answer_recorded {'id': 'nuc-ogm-executor', 'kind': 'operator_relayed', 'sour
+11-27 14:12:34  +   0.1 comment      ## Answered decision |  | <!-- aiur-decision-answer:act_7ff2a386036ae77b5277 --> |  | **Question:** Approve this kaykit-fantasy-weapons-bits wand co [373c]
+11-27 14:12:38  +   0.1 label        +agent:rework
+11-27 14:12:40  +   0.0 label        -agent:ci-wait
+11-27 14:23:06  +  10.4 commit       PR 1101 dc2336fd7
+11-27 14:25:09  +   2.0 label        +agent:ci-wait
+11-27 14:25:11  +   0.0 label        -agent:rework
+11-27 14:48:14  +  23.1 hs           og-batch 20261127T144814Z: 1101 1042
+11-27 14:48:15  +   0.0 batch        og-batch 20261127T144814Z: [1042 1101]
+11-27 14:48:50  +   0.6 batch        CI set 0 [1042 1101] (parallel 2, load 43.77)
+11-27 14:56:43  +   7.9 pr-MergedEvent PR 1101
+11-27 14:57:05  +   0.4 label        +agent:human-review
+11-27 14:57:07  +   0.0 label        -agent:ci-wait
+11-27 15:21:06  +  24.0 all_published PR 1101 1/1
+11-27 15:21:06  +   0.0 first_publish_ok PR 1101 1/1
+11-27 15:23:10  +   2.1 hs~          exit=0 host-steps merge 1101
+11-27 15:28:48  +   5.6 qa_done      PR 1101 pass
+11-27 15:29:12  +   0.4 comment      Executor decision (Kevin may overturn on the review page): Executor: PR #1101 merged and published. Post the review round for Kevin now from [409c]
+11-27 15:29:24  +   0.2 label        +agent:rework
+11-27 15:29:34  +   0.2 label        -agent:human-review
+11-27 15:29:46  +   0.2 label        +agent:in-progress
+11-27 15:29:46  +   0.0 batch-end    20261127T144814Z #1101: merged / #1101: PR #1101 only refs #994; ticket stays open / exit=0 og-publish dusk-helm / #1101: exit=0
+11-27 15:29:48  +   0.0 label        -agent:rework
+11-27 15:31:54  +   2.1 command      dec_261a07db533dea1c operational blocking=False Does the review page have a round for published head dc2336fd?
+11-27 15:32:51  +   0.9 comment      PR #1101 is merged and the worker's last turn changed nothing, so this ticket moves to human-review instead of being dispatched again. Close [345c]
+11-27 15:32:58  +   0.1 label        +agent:human-review
+11-27 15:33:00  +   0.0 label        -agent:in-progress
+11-27 16:40:44  +  67.7 comment      Executor decision (Kevin may overturn on the review page): Kevin, on the item library review (Needs changes, 2026-11-27 16:38Z): "there’s no [516c]
+11-27 16:41:54  +   1.2 label        +agent:rework
+11-27 16:41:56  +   0.0 label        -agent:human-review
+11-27 16:42:52  +   0.9 label        +agent:in-progress
+11-27 16:42:54  +   0.0 label        -agent:rework
+11-27 16:43:23  +   0.5 label        +agent:rework
+11-27 16:43:35  +   0.2 label        -agent:in-progress
+11-27 17:23:10  +  39.6 pr-open      PR 1108 draft_now=False files=20
+11-27 17:23:11  +   0.0 xref         #1108
+11-27 17:23:57  +   0.8 label        +agent:human-review
+11-27 17:23:59  +   0.0 label        -agent:rework
+11-27 17:42:41  +  18.7 label        +agent:ci-wait
+11-27 17:42:42  +   0.0 label        -agent:human-review
+11-27 19:42:44  + 120.0 label        +agent:in-progress
+11-27 19:42:46  +   0.0 label        -agent:ci-wait
+11-27 19:44:11  +   1.4 label        +agent:human-review
+11-27 19:44:13  +   0.0 label        -agent:in-progress
+11-27 19:54:48  +  10.6 command-end  dec_261a07db533dea1c decision_expired agent_not_running
+11-27 19:54:48  +   0.0 command-end  dec_5d94fcdaa62bd262 decision_expired agent_not_running
+11-27 19:54:48  +   0.0 command-end  dec_65d47875a9cb90ab decision_expired agent_not_running
+11-27 20:34:29  +  39.7 label        +agent:ci-wait
+11-27 20:34:30  +   0.0 label        -agent:human-review
+11-28 00:06:55  + 212.4 label        +agent:human-review
+11-28 00:07:04  +   0.1 label        -agent:ci-wait
+11-28 00:16:47  +   9.7 label        +agent:ci-wait
+11-28 00:16:48  +   0.0 label        -agent:human-review
+11-28 01:34:15  +  77.5 label        +agent:human-review
+11-28 01:34:16  +   0.0 label        -agent:ci-wait
+11-28 01:47:16  +  13.0 label        +agent:ci-wait
+11-28 01:47:22  +   0.1 label        -agent:human-review
+11-28 08:39:59  + 412.6 label        +agent:human-review
+11-28 08:40:02  +   0.1 label        -agent:ci-wait
+11-28 14:02:46  + 322.7 label        +agent:ci-wait
+11-28 14:02:48  +   0.0 label        -agent:human-review
+11-28 14:32:53  +  30.1 label        +agent:human-review
+11-28 14:32:58  +   0.1 label        -agent:ci-wait
+11-28 19:45:35  + 312.6 comment      Executor decision (Kevin may overturn on the review page): Executor: Exclude Leartes SM_Sword (its normal texture T_Weapon_Set1_Normal.png i [311c]
+11-28 19:46:08  +   0.6 label        +agent:rework
+11-28 19:46:13  +   0.1 label        -agent:human-review
+11-28 21:04:45  +  78.5 label        +agent:in-progress
+11-28 21:04:46  +   0.0 label        -agent:rework
+11-28 21:04:50  +   0.1 comment      **Overlap review** |  | Before dispatch for #994: Build. |  | <!-- aiur:agent-authored --> [82c]
+11-28 21:05:14  +   0.4 label        +agent:retrying
+11-28 21:05:27  +   0.2 label        -agent:retrying
+11-28 21:10:57  +   5.5 label        +agent:rework
+11-28 21:11:03  +   0.1 label        -agent:in-progress
+11-28 21:11:07  +   0.1 comment      Released orphaned in-progress claim to rework: no live worker or workspace lease owned this ticket throughout the recovery grace period. |  | <! [166c]
+11-28 21:24:40  +  13.6 label        +agent:in-progress
+11-28 21:24:41  +   0.0 label        -agent:rework
+11-28 21:26:12  +   1.5 label        +agent:rework
+11-28 21:26:15  +   0.1 label        -agent:in-progress
+11-28 22:58:03  +  91.8 label        +agent:retrying
+11-28 22:58:13  +   0.2 label        -agent:retrying
+11-28 22:58:25  +   0.2 label        +agent:in-progress
+11-28 22:58:27  +   0.0 label        -agent:rework
+11-28 23:24:26  +  26.0 command      dec_188c5bf41518901f  blocking=False Keep these 121 sword items from 27 packs?
+11-28 23:24:47  +   0.3 command      dec_207b0d7f5e168757  blocking=False Keep these 69 axe items from 19 packs?
+11-28 23:24:53  +   0.1 command      dec_595e406f8579eaf1  blocking=False Keep these 41 bow items from 11 packs?
+11-28 23:25:01  +   0.1 command      dec_2e3c0478f15d727f  blocking=False Keep these 18 crossbow items from 3 packs?
+11-28 23:25:09  +   0.1 command      dec_eaeb88b87ab61739  blocking=False Keep these 72 dagger items from 15 packs?
+11-28 23:25:19  +   0.2 command      dec_f7fbc185479f076d  blocking=False Keep these 11 fist-weapon items from 2 packs?
+11-28 23:25:39  +   0.3 command      dec_c81ce368366d99a1  blocking=False Keep these 62 hammer items from 15 packs?
+11-28 23:25:50  +   0.2 command      dec_b26ba3eca78a97cd  blocking=False Keep these 35 blunt items from 11 packs?
+11-28 23:26:01  +   0.2 command      dec_c1cf6062da5941b8  blocking=False Keep these 48 polearm items from 14 packs?
+11-28 23:26:10  +   0.1 command      dec_cbd571755bc328d7  blocking=False Keep these 31 staff items from 7 packs?
+11-28 23:26:19  +   0.1 command      dec_d4d20bdd7290b3e5  blocking=False Keep these 16 wand items from 3 packs?
+11-28 23:26:32  +   0.2 command      dec_43193be288443c63  blocking=False Keep these 118 ranged items from 14 packs?
+11-28 23:27:02  +   0.5 command      dec_6c1030c8739cb04f  blocking=False Keep these 177 shield items from 25 packs?
+11-28 23:27:10  +   0.1 command      dec_6bedb52f4709f135  blocking=False Keep these 169 armor items from 9 packs?
+11-28 23:27:20  +   0.2 command      dec_fdef283dca6ee031  blocking=False Keep these 96 ammunition items from 20 packs?
+11-28 23:27:27  +   0.1 command      dec_3d140a0070fdaac1  blocking=False Keep these 54 tools items from 15 packs?
+11-28 23:28:37  +   1.2 command      dec_f9a0a530ed9063e4  blocking=False Keep treasure items #2042-#2233 (180 of 347, part 1 of 2)?
+11-28 23:28:46  +   0.1 command      dec_464dc86f3dee1d58  blocking=False Keep treasure items #2234-#2479 (167 of 347, part 2 of 2)?
+11-28 23:28:57  +   0.2 command      dec_30b3f518c3d4b8d1  blocking=False Keep consumable items #575-#758 (180 of 687, part 1 of 4)?
+11-28 23:29:04  +   0.1 command      dec_4ee67807e00ce7b1  blocking=False Keep consumable items #759-#981 (180 of 687, part 2 of 4)?
+11-28 23:29:17  +   0.2 command      dec_5c27b5190921b1a5  blocking=False Keep consumable items #982-#1174 (180 of 687, part 3 of 4)?
+11-28 23:29:23  +   0.1 command      dec_caed4f9d60acc63e  blocking=False Keep consumable items #1175-#1324 (147 of 687, part 4 of 4)?
+11-28 23:30:02  +   0.7 commit       PR 1108 f6add2787
+11-28 23:33:10  +   3.1 pr-ReadyForReviewEvent PR 1108
+11-28 23:33:52  +   0.7 label        +agent:human-review
+11-28 23:33:55  +   0.1 label        -agent:in-progress
+11-28 23:36:55  +   3.0 comment      **Overlap review** |  | At review for #994: Build. |  | <!-- aiur:agent-authored --> [76c]
+11-28 23:44:32  +   7.6 label        +agent:ci-wait
+11-28 23:44:35  +   0.1 label        -agent:human-review
+11-29 00:03:32  +  18.9 batch        og-batch 20261129T000332Z: [1108 1153]
+11-29 00:03:32  +   0.0 hs           og-batch 20261129T000332Z: 1153 1108
+11-29 00:04:27  +   0.9 batch        CI set 0 [1108 1153] (parallel 2, load 54.97)
+11-29 00:05:44  +   1.3 hs~          exit=0 host-steps merge 1108
+11-29 00:16:17  +  10.6 pr-MergedEvent PR 1108
+11-29 00:17:27  +   1.2 label        +agent:human-review
+11-29 00:17:31  +   0.1 label        -agent:ci-wait
+11-29 00:18:42  +   1.2 label        +agent:done
+11-29 00:18:44  +   0.0 label        -agent:human-review
+11-29 00:18:46  +   0.0 closed       
+11-29 00:29:32  +  10.8 comment      Executor decision (Kevin may overturn on the review page): Executor: PR #1108 merged and published. Post the review round for Kevin now from [409c]
+11-29 00:29:38  +   0.1 batch-end    20261129T000332Z #1108: merged / #1108: PR #1108 only refs #994; ticket stays open / exit=1 og-publish dusk-helm / exit=1 og-publish dusk-helm / exit=1 og-publish dusk-helm / #1108: exit=0
+11-29 01:05:52  +  36.2 comment      Executor decision (Kevin may overturn on the review page): Kevin 2026-11-29: 'all the asset approvals just meant i like them in general, doe [641c]
+11-29 01:07:08  +   1.3 comment      Executor decision (Kevin may overturn on the review page): Kevin 2026-11-29: 'all the asset approvals just meant i like them in general, doe [500c]
+11-29 01:08:37  +   1.5 command-end  dec_caed4f9d60acc63e decision_mooted resolved_elsewhere
+11-29 01:08:55  +   0.3 xref         #1156
+11-29 01:09:08  +   0.2 command-end  dec_5c27b5190921b1a5 decision_mooted resolved_elsewhere
+11-29 01:10:02  +   0.9 command-end  dec_4ee67807e00ce7b1 decision_mooted resolved_elsewhere
+11-29 01:10:46  +   0.7 command-end  dec_30b3f518c3d4b8d1 decision_mooted resolved_elsewhere
+11-29 01:11:20  +   0.6 command-end  dec_464dc86f3dee1d58 decision_mooted resolved_elsewhere
+11-29 01:11:46  +   0.4 command-end  dec_f9a0a530ed9063e4 decision_mooted resolved_elsewhere
+11-29 01:12:03  +   0.3 command-end  dec_3d140a0070fdaac1 decision_mooted resolved_elsewhere
+11-29 01:12:16  +   0.2 command-end  dec_fdef283dca6ee031 decision_mooted resolved_elsewhere
+11-29 01:12:36  +   0.3 command-end  dec_6bedb52f4709f135 decision_mooted resolved_elsewhere
+11-29 01:12:52  +   0.3 command-end  dec_6c1030c8739cb04f decision_mooted resolved_elsewhere
+11-29 01:13:08  +   0.3 command-end  dec_43193be288443c63 decision_mooted resolved_elsewhere
+11-29 01:13:30  +   0.4 command-end  dec_d4d20bdd7290b3e5 decision_mooted resolved_elsewhere
+11-29 01:13:51  +   0.3 command-end  dec_cbd571755bc328d7 decision_mooted resolved_elsewhere
+11-29 01:14:05  +   0.2 command-end  dec_c1cf6062da5941b8 decision_mooted resolved_elsewhere
+11-29 01:14:20  +   0.2 command-end  dec_b26ba3eca78a97cd decision_mooted resolved_elsewhere
+11-29 01:14:36  +   0.3 command-end  dec_c81ce368366d99a1 decision_mooted resolved_elsewhere
+11-29 01:14:55  +   0.3 command-end  dec_f7fbc185479f076d decision_mooted resolved_elsewhere
+11-29 01:15:09  +   0.2 command-end  dec_eaeb88b87ab61739 decision_mooted resolved_elsewhere
+11-29 01:15:22  +   0.2 command-end  dec_2e3c0478f15d727f decision_mooted resolved_elsewhere
+11-29 01:15:35  +   0.2 command-end  dec_595e406f8579eaf1 decision_mooted resolved_elsewhere
+11-29 01:15:48  +   0.2 command-end  dec_207b0d7f5e168757 decision_mooted resolved_elsewhere
+11-29 01:16:00  +   0.2 command-end  dec_188c5bf41518901f decision_mooted resolved_elsewhere
+11-29 01:22:03  +   6.0 reopened     
+11-29 01:22:05  +   0.0 comment      Kevin's review-page verdict, his words: Approve these. [54c]
+11-29 01:22:05  +   0.0 label        -agent:done
+11-29 01:22:07  +   0.0 comment      Kevin's review-page verdict, his words: Approve category. [57c]
+11-29 01:22:08  +   0.0 comment      Kevin's review-page verdict, his words: Approve category. [57c]
+11-29 01:22:09  +   0.0 comment      Kevin's review-page verdict, his words: Approve category. [57c]
+11-29 01:22:15  +   0.1 comment      Kevin's review-page verdict, his words: Approve these. [54c]
+11-29 01:22:20  +   0.1 comment      Kevin's review-page verdict, his words: Approve these. yes just make sure they’re tagged with whatever style and pack they belong in [132c]
+11-29 01:22:26  +   0.1 comment      Kevin's review-page verdict, his words: Approve category. [57c]
+11-29 01:22:28  +   0.0 label        +agent:rework
+11-29 01:22:32  +   0.1 comment      Kevin's review-page verdict, his words: Approve these. [54c]
+11-29 01:22:39  +   0.1 comment      Kevin's review-page verdict, his words: Approve category. all good but we definitely lack 3D models of fantasy armor [116c]
+11-29 01:22:47  +   0.1 comment      Kevin's review-page verdict, his words: Approve category. [57c]
+11-29 01:22:54  +   0.1 comment      Kevin's review-page verdict, his words: Approve category. [57c]
+11-29 01:23:08  +   0.2 comment      Kevin's review-page verdict, his words: Approve category. [57c]
+11-29 01:23:09  +   0.0 comment      Executor: the 19 "Approve" picks relayed from Kevin's review page at 00:59–01:04Z (consumables, treasure, tools, ammunition, armor, shields, [677c]
+11-29 01:23:17  +   0.1 comment      Kevin's review-page verdict, his words: Approve category. [57c]
+11-29 01:23:22  +   0.1 comment      Kevin's review-page verdict, his words: Approve these. yes, under low poly style, tagged with whatever artist too [113c]
+11-29 01:23:27  +   0.1 comment      Kevin's review-page verdict, his words: Approve category. [57c]
+11-29 01:23:34  +   0.1 comment      Kevin's review-page verdict, his words: Approve category. [57c]
+11-29 01:23:39  +   0.1 comment      Kevin's review-page verdict, his words: Approve category. [57c]
+11-29 01:23:50  +   0.2 comment      Kevin's review-page verdict, his words: Approve these. [54c]
+11-29 01:23:55  +   0.1 comment      Kevin's review-page verdict, his words: Approve category. [57c]
+11-29 01:53:39  +  29.7 label        +agent:in-progress
+11-29 01:53:41  +   0.0 label        -agent:rework
+11-29 01:53:58  +   0.3 label        +agent:retrying
+11-29 01:54:08  +   0.2 label        -agent:retrying
+11-29 02:13:00  +  18.9 label        +agent:paused
+11-29 12:01:34  + 588.6 all_published PR 1108 1/1
+11-29 12:01:34  +   0.0 first_publish_ok PR 1108 1/1
+
+===== #1025 Blobs online versus: verify a real two-phone match on prod, fix bugs, record a combo→trash | filed→merged 2.94h prs=1032
+11-25 20:55:54          label        +agent:queued
+11-25 20:55:55  +   0.0 label        +model:medium
+11-25 20:56:13  +   0.3 label        +agent:todo
+11-25 22:48:44  + 112.5 label        +agent:in-progress
+11-25 22:48:46  +   0.0 label        -agent:todo
+11-25 22:58:24  +   9.6 comment      ## Agent Workpad |  | ### Plan | - [x] Inspect the existing room integration and QA journey. | - [x] Correct stale journey steps using the current U [2862c]
+11-25 23:03:44  +   5.3 commit       PR 1032 729b01635
+11-25 23:05:56  +   2.2 pr-open      PR 1032 draft_now=False files=1
+11-25 23:05:57  +   0.0 xref         #1032
+11-25 23:21:09  +  15.2 pr-ReadyForReviewEvent PR 1032
+11-25 23:23:03  +   1.9 label        +agent:human-review
+11-25 23:23:05  +   0.0 label        -agent:in-progress
+11-25 23:24:58  +   1.9 label        +agent:ci-wait
+11-25 23:25:01  +   0.1 label        -agent:human-review
+11-25 23:41:04  +  16.1 batch        og-batch 20261125T234104Z: [1032]
+11-25 23:41:04  +   0.0 hs           og-batch 20261125T234104Z: 1032
+11-25 23:42:07  +   1.1 batch        CI set 0 [1032] (parallel 1, load 67.88)
+11-25 23:52:05  +  10.0 pr-MergedEvent PR 1032
+11-25 23:52:24  +   0.3 label        +agent:human-review
+11-25 23:52:28  +   0.1 label        -agent:ci-wait
+11-25 23:54:28  +   2.0 hs~          aiur: resumed worker for 1025
+11-25 23:58:53  +   4.4 all_published PR 1032 1/1
+11-25 23:58:53  +   0.0 first_publish_ok PR 1032 1/1
+11-26 00:09:35  +  10.7 label        +agent:rework
+11-26 00:09:36  +   0.0 label        -agent:human-review
+11-26 00:09:42  +   0.1 label        +agent:in-progress
+11-26 00:09:44  +   0.0 label        -agent:rework
+11-26 00:09:47  +   0.1 hs~          exit=0 host-steps merge 1032
+11-26 00:11:56  +   2.1 qa_done      PR 1032 pass
+11-26 00:12:36  +   0.7 comment      Executor decision (Kevin may overturn on the review page): Executor: PR #1032 merged and published. Post the review round for Kevin now from [409c]
+11-26 00:12:43  +   0.1 label        +agent:rework
+11-26 00:12:45  +   0.0 label        -agent:in-progress
+11-26 00:12:47  +   0.0 batch-end    20261125T234104Z #1032: merged / #1032: PR #1032 only refs #1025; ticket stays open / exit=0 og-publish blobs / #1032: exit=0
+11-26 00:16:02  +   3.2 comment      PR #1032 is merged and the worker's last turn changed nothing, so this ticket moves to human-review instead of being dispatched again. Close [356c]
+11-26 00:16:05  +   0.1 label        +agent:human-review
+11-26 00:16:06  +   0.0 label        -agent:rework
+11-26 06:51:41  + 395.6 comment      Executor decision (Kevin may overturn on the review page): Executor: the round reached human-review without the hosted two-phone test. Run i [404c]
+11-26 06:51:50  +   0.1 label        +agent:rework
+11-26 06:51:52  +   0.0 label        -agent:human-review
+11-26 06:51:55  +   0.1 label        +agent:in-progress
+11-26 06:51:59  +   0.1 label        -agent:rework
+11-26 06:52:21  +   0.4 label        +agent:rework
+11-26 06:52:23  +   0.0 label        -agent:in-progress
+11-26 10:16:39  + 204.3 label        +agent:in-progress
+11-26 10:16:44  +   0.1 label        -agent:rework
+11-26 10:19:43  +   3.0 comment      PR #1032 is merged and the worker's last turn changed nothing, so this ticket moves to human-review instead of being dispatched again. Close [412c]
+11-26 10:19:50  +   0.1 label        +agent:human-review
+11-26 10:19:53  +   0.1 label        -agent:in-progress
+11-26 14:29:43  + 249.8 xref         #1064
+11-26 18:32:45  + 243.0 comment      Executor decision (Kevin may overturn on the review page): Executor: your round reached Kevin's review without media. Post 2–4 phone stills  [284c]
+11-26 18:33:07  +   0.4 label        +agent:rework
+11-26 18:33:08  +   0.0 label        -agent:human-review
+11-27 03:33:20  + 540.2 xref         #1087
+11-27 06:47:21  + 194.0 label        +agent:todo
+11-27 06:47:49  +   0.5 label        -agent:rework
+11-28 13:34:48  +1847.0 xref         #1138
+
+===== #1039 Dusk Helm: verify settled portrait title and capture timeout | filed→merged 7.51h prs=1040 1055
+11-26 03:38:59          label        +agent:parked
+11-26 03:39:21  +   0.4 xref         #1029
+11-26 03:39:40  +   0.3 xref         #1021
+11-26 03:43:32  +   3.9 label        +agent:queued
+11-26 03:43:32  +   0.0 label        -agent:parked
+11-26 03:43:43  +   0.2 label        +agent:todo
+11-26 03:43:45  +   0.0 hs           host-steps: queued follow-up #1039 (Dusk Helm: verify settled portrait title and capture timeout); close it if unwanted
+11-26 03:47:24  +   3.6 label        +agent:in-progress
+11-26 03:47:28  +   0.1 label        -agent:todo
+11-26 03:55:46  +   8.3 comment      ## Agent Workpad |  | ### Validation | - Inspected all eight host stills at `assets-local/review/dusk-helm/1039-auto/514dea15/`: all play stills s [1576c]
+11-26 04:41:02  +  45.3 pr-open      PR 1040 draft_now=False files=4
+11-26 04:41:03  +   0.0 xref         #1040
+11-26 04:41:43  +   0.7 label        +agent:human-review
+11-26 04:41:45  +   0.0 label        -agent:in-progress
+11-26 04:51:50  +  10.1 hs           stills #1039 5d075567
+11-26 04:51:50  +   0.0 hs~          aiur: resumed worker for 1039
+11-26 04:51:50  +   0.0 hs~          exit=0 host-steps stills 1039
+11-26 04:56:44  +   4.9 label        +agent:rework
+11-26 04:56:46  +   0.0 label        -agent:human-review
+11-26 04:56:48  +   0.0 label        +agent:in-progress
+11-26 04:56:50  +   0.0 label        -agent:rework
+11-26 04:58:29  +   1.6 label        +agent:body-fix
+11-26 04:59:15  +   0.8 label        +agent:human-review
+11-26 04:59:17  +   0.0 label        -agent:in-progress
+11-26 05:05:55  +   6.6 label        +agent:in-progress
+11-26 05:05:57  +   0.0 label        -agent:human-review
+11-26 05:08:08  +   2.2 label        +agent:human-review
+11-26 05:08:10  +   0.0 label        -agent:in-progress
+11-26 05:19:02  +  10.9 hs           stills #1039 13a3e62e
+11-26 05:19:02  +   0.0 hs~          aiur: no worker turn started for 1039 (:timeout); the rework label and reason are recorded
+11-26 05:19:02  +   0.0 hs~          exit=0 host-steps stills 1039
+11-26 05:24:20  +   5.3 label        +agent:rework
+11-26 05:24:21  +   0.0 label        -agent:human-review
+11-26 05:24:30  +   0.1 label        +agent:in-progress
+11-26 05:24:32  +   0.0 label        -agent:rework
+11-26 05:26:43  +   2.2 label        +agent:human-review
+11-26 05:26:45  +   0.0 label        -agent:in-progress
+11-26 05:28:07  +   1.4 pr-ReadyForReviewEvent PR 1040
+11-26 05:29:10  +   1.1 label        +agent:ci-wait
+11-26 05:29:12  +   0.0 label        -agent:human-review
+11-26 05:29:31  +   0.3 label        +agent:human-review
+11-26 05:29:42  +   0.2 label        -agent:ci-wait
+11-26 05:31:00  +   1.3 label        +agent:ci-wait
+11-26 05:31:02  +   0.0 label        -agent:human-review
+11-26 08:58:07  + 207.1 comment      Executor decision (Kevin may overturn on the review page): Executor look on PR #1040 at 13a3e62ed: the 390x844 (phone portrait) menu still i [295c]
+11-26 08:58:17  +   0.2 label        +agent:rework
+11-26 08:58:17  +   0.0 label        -agent:ci-wait
+11-26 08:58:25  +   0.1 comment      Executor look on PR #1040 at 13a3e62ed: the 390x844 (phone portrait) menu still is BLANK grey, while the other sizes show the Paused menu. F [207c]
+11-26 10:04:38  +  66.2 label        +agent:in-progress
+11-26 10:04:39  +   0.0 label        -agent:rework
+11-26 10:05:04  +   0.4 label        +agent:rework
+11-26 10:05:06  +   0.0 label        -agent:in-progress
+11-26 10:05:54  +   0.8 label        +agent:in-progress
+11-26 10:05:55  +   0.0 label        -agent:rework
+11-26 10:11:03  +   5.1 commit       PR 1040 87b074135
+11-26 10:14:39  +   3.6 label        +agent:human-review
+11-26 10:14:40  +   0.0 label        -agent:in-progress
+11-26 10:15:53  +   1.2 label        +agent:ci-wait
+11-26 10:15:58  +   0.1 label        -agent:human-review
+11-26 10:58:09  +  42.2 batch        og-batch 20261126T105809Z: [1040]
+11-26 10:58:09  +   0.0 hs           og-batch 20261126T105809Z: 1040
+11-26 10:59:26  +   1.3 batch        CI set 0 [1040] (parallel 1, load 91.74)
+11-26 11:09:35  +  10.2 pr-MergedEvent PR 1040
+11-26 11:09:56  +   0.3 label        +agent:human-review
+11-26 11:09:58  +   0.0 label        -agent:ci-wait
+11-26 11:13:33  +   3.6 hs           stills #1039 87b07413
+11-26 11:13:33  +   0.0 hs~          aiur: no free agent slot for 1039; its turn starts when one frees and reads the reason first
+11-26 11:13:33  +   0.0 hs~          exit=0 host-steps merge 1040
+11-26 11:13:33  +   0.0 hs~          exit=0 host-steps stills 1039
+11-26 11:14:44  +   1.2 all_published PR 1040 1/1
+11-26 11:14:44  +   0.0 first_publish_ok PR 1040 1/1
+11-26 11:18:55  +   4.2 label        +agent:rework
+11-26 11:18:57  +   0.0 label        -agent:human-review
+11-26 11:26:42  +   7.8 qa_done      PR 1040 fail
+11-26 11:26:49  +   0.1 comment      Executor decision (Kevin may overturn on the review page): Executor: PR #1040 merged and published. Post the review round for Kevin now from [409c]
+11-26 11:27:14  +   0.4 batch-end    20261126T105809Z #1040: merged / #1040: PR #1040 only refs #1039; ticket stays open / exit=0 og-publish dusk-helm / #1040: exit=0
+11-26 11:43:06  +  15.9 label        +agent:in-progress
+11-26 11:43:08  +   0.0 label        -agent:rework
+11-26 12:00:05  +  16.9 pr-open      PR 1055 draft_now=False files=1
+11-26 12:00:06  +   0.0 xref         #1055
+11-26 12:01:07  +   1.0 label        +agent:human-review
+11-26 12:01:09  +   0.0 label        -agent:in-progress
+11-26 12:14:09  +  13.0 hs           stills #1039 514dea15
+11-26 12:14:09  +   0.0 hs~          aiur: no free agent slot for 1039; its turn starts when one frees and reads the reason first
+11-26 12:14:09  +   0.0 hs~          exit=0 host-steps stills 1039
+11-26 12:19:10  +   5.0 label        +agent:rework
+11-26 12:19:19  +   0.1 label        -agent:human-review
+11-26 12:26:36  +   7.3 label        +agent:in-progress
+11-26 12:26:40  +   0.1 label        -agent:rework
+11-26 12:30:04  +   3.4 pr-ReadyForReviewEvent PR 1055
+11-26 12:31:06  +   1.0 label        +agent:human-review
+11-26 12:31:08  +   0.0 label        -agent:in-progress
+11-26 12:32:23  +   1.2 label        +agent:ci-wait
+11-26 12:32:27  +   0.1 label        -agent:human-review
+11-26 14:32:31  + 120.1 label        +agent:in-progress
+11-26 14:32:33  +   0.0 label        -agent:ci-wait
+11-26 14:34:38  +   2.1 xref         #1065
+11-26 14:36:32  +   1.9 label        +agent:human-review
+11-26 14:36:34  +   0.0 label        -agent:in-progress
+11-26 14:38:16  +   1.7 label        +agent:rework
+11-26 14:38:18  +   0.0 label        -agent:human-review
+11-26 14:39:28  +   1.2 label        +agent:in-progress
+11-26 14:39:29  +   0.0 label        -agent:rework
+11-26 14:39:45  +   0.3 commit       PR 1055 c7547bf9e
+11-26 14:42:39  +   2.9 label        +agent:human-review
+11-26 14:42:41  +   0.0 label        -agent:in-progress
+11-26 14:43:31  +   0.8 label        +agent:ci-wait
+11-26 14:43:32  +   0.0 label        -agent:human-review
+11-26 14:58:33  +  15.0 hs           og-batch 20261126T145833Z: 1060 1058 1055 1053
+11-26 14:58:34  +   0.0 batch        og-batch 20261126T145833Z: [1053 1055 1058 1060]
+11-26 14:59:04  +   0.5 batch        CI set 0 [1053 1055 1058 1060] (parallel 2, load 31.50)
+11-26 15:07:21  +   8.3 pr-MergedEvent PR 1055
+11-26 15:07:37  +   0.3 label        +agent:human-review
+11-26 15:07:40  +   0.1 label        -agent:ci-wait
+11-26 15:15:01  +   7.3 all_published PR 1055 1/1
+11-26 15:15:01  +   0.0 first_publish_ok PR 1055 1/1
+11-26 15:21:16  +   6.2 hs~          exit=0 host-steps merge 1055
+11-26 15:25:25  +   4.2 qa_done      PR 1055 pass
+11-26 15:25:59  +   0.6 comment      Executor decision (Kevin may overturn on the review page): Executor: PR #1055 merged and published. Post the review round for Kevin now from [409c]
+11-26 15:26:06  +   0.1 label        +agent:rework
+11-26 15:26:08  +   0.0 label        -agent:human-review
+11-26 15:27:00  +   0.9 batch-end    20261126T145833Z #1055: merged / #1055: PR #1055 only refs #1039; ticket stays open / exit=0 og-publish dusk-helm / #1055: exit=0
+11-26 15:50:52  +  23.9 label        +agent:in-progress
+11-26 15:50:53  +   0.0 label        -agent:rework
+11-26 15:54:48  +   3.9 label        +agent:human-review
+11-26 15:54:49  +   0.0 label        -agent:in-progress
+11-28 19:30:04  +3095.2 comment      Executor review: verified, PR #1040 and PR #1055 merged and published (title startup controls restored); the capture follow-up #1065 is clos [143c]
+11-28 19:30:09  +   0.1 label        -agent:human-review
+11-28 19:30:09  +   0.0 label        -agent:queued
+11-28 19:30:14  +   0.1 closed       
+
+===== #1137 Blobs garbage: reproduce Kevin's CPU combo case, research Puyo Puyo Tetris rules (chains,  | filed→merged 7.88h prs=1143
+11-28 13:33:00          label        +agent:queued
+11-28 13:33:01  +   0.0 label        +model:high
+11-28 13:34:34  +   1.6 label        +agent:todo
+11-28 13:40:04  +   5.5 label        +agent:in-progress
+11-28 13:40:09  +   0.1 comment      **Overlap review** |  | Before dispatch for #1137: Build. |  | <!-- aiur:agent-authored --> [83c]
+11-28 13:40:10  +   0.0 label        -agent:todo
+11-28 13:40:19  +   0.1 xref         #1025
+11-28 13:48:15  +   7.9 comment      ## Agent Workpad |  | ### Plan | - [x] Exercise CPU chain delivery in deterministic game simulation. | - [x] Implement mixed versus attack gauge tim [5502c]
+11-28 15:23:54  +  95.7 commit       PR 1143 ed128de7c
+11-28 15:52:56  +  29.0 pr-open      PR 1143 draft_now=False files=20
+11-28 15:52:57  +   0.0 xref         #1143
+11-28 16:18:24  +  25.4 label        +agent:human-review
+11-28 16:18:27  +   0.1 label        -agent:in-progress
+11-28 16:31:31  +  13.1 hs           stills #1137 ed128de7
+11-28 16:31:31  +   0.0 hs~          aiur: no worker turn started for 1137 ({:stale_tracker_state, :max_concurrent_agents_reached, %{changed_fields: [:state, :authorized], tracker_state: "rework", 
+11-28 16:31:31  +   0.0 hs~          exit=0 host-steps stills 1137
+11-28 16:37:04  +   5.5 label        +agent:rework
+11-28 16:37:06  +   0.0 label        -agent:human-review
+11-28 16:37:10  +   0.1 comment      Executor (host-steps): Host app-shell stills of your dist (head ed128de7, TAP='', exit 0, 12 PNGs): assets-local/review/blobs/1137-auto/ed12 [642c]
+11-28 16:38:53  +   1.7 label        +agent:in-progress
+11-28 16:38:55  +   0.0 label        -agent:rework
+11-28 16:42:34  +   3.6 label        +agent:human-review
+11-28 16:42:36  +   0.0 label        -agent:in-progress
+11-28 17:58:29  +  75.9 hs~          aiur: no free agent slot for 1137; its turn starts when one frees and reads the reason first
+11-28 18:27:39  +  29.2 label        +agent:rework
+11-28 18:27:40  +   0.0 label        -agent:human-review
+11-28 20:43:27  + 135.8 label        +agent:in-progress
+11-28 20:43:38  +   0.2 label        -agent:rework
+11-28 20:53:04  +   9.4 pr-ReadyForReviewEvent PR 1143
+11-28 20:54:06  +   1.0 label        +agent:human-review
+11-28 20:54:08  +   0.0 label        -agent:in-progress
+11-28 20:55:13  +   1.1 xref         #1152
+11-28 20:55:25  +   0.2 label        +agent:ci-wait
+11-28 20:55:27  +   0.0 comment      **Overlap review** |  | At review for #1137: Build. |  | <!-- aiur:agent-authored --> [77c]
+11-28 20:55:27  +   0.0 label        -agent:human-review
+11-28 21:04:03  +   8.6 batch        og-batch 20261128T210403Z: [1143]
+11-28 21:04:03  +   0.0 hs           og-batch 20261128T210403Z: 1143
+11-28 21:04:40  +   0.6 batch        CI set 0 [1143] (parallel 2, load 29.58)
+11-28 21:05:49  +   1.1 hs~          exit=0 host-steps merge 1143
+11-28 21:25:36  +  19.8 pr-MergedEvent PR 1143
+11-28 21:27:24  +   1.8 label        +agent:human-review
+11-28 21:27:29  +   0.1 label        -agent:ci-wait
+11-28 21:29:02  +   1.6 label        +agent:done
+11-28 21:29:04  +   0.0 label        -agent:human-review
+11-28 21:29:07  +   0.1 closed       
+11-28 21:29:56  +   0.8 label        -agent:queued
+11-28 21:41:43  +  11.8 comment      Executor decision (Kevin may overturn on the review page): Executor: PR #1143 merged and published. Post the review round for Kevin now from [409c]
+11-28 21:42:00  +   0.3 batch-end    20261128T210403Z #1143: merged / #1143: PR #1143 only refs #1137; ticket stays open / exit=1 og-publish blobs / exit=1 og-publish blobs / exit=1 og-publish blobs / #1143: exit=0
+11-29 09:48:03  + 726.0 all_published PR 1143 1/1
+11-29 09:48:03  +   0.0 first_publish_ok PR 1143 1/1
+
+===== #1148 Dusk Helm publish: 8 lock entries give one sprite two different attributions | filed→merged 4.75h prs=1153
+11-28 19:31:41          label        +agent:queued
+11-28 19:31:42  +   0.0 label        +model:medium
+11-28 19:32:09  +   0.5 label        +agent:todo
+11-28 23:03:20  + 211.2 label        +agent:in-progress
+11-28 23:03:23  +   0.1 label        -agent:todo
+11-28 23:03:24  +   0.0 comment      **Overlap review** |  | Before dispatch for #1148: Build. |  | <!-- aiur:agent-authored --> [83c]
+11-28 23:11:39  +   8.2 label        +agent:retrying
+11-28 23:28:22  +  16.7 label        +agent:rework
+11-28 23:28:27  +   0.1 label        -agent:in-progress
+11-28 23:30:44  +   2.3 label        +agent:in-progress
+11-28 23:30:47  +   0.1 label        -agent:rework
+11-28 23:43:46  +  13.0 commit       PR 1153 8a59c7bba
+11-28 23:44:20  +   0.6 pr-open      PR 1153 draft_now=False files=3
+11-28 23:44:21  +   0.0 xref         #1153
+11-28 23:44:32  +   0.2 comment      ## Agent Workpad | - [x] Root cause: SmallScaleInt `collection.card.json` rights have `attribution: null`, while `pack.json` usage_rights say  [635c]
+11-28 23:49:37  +   5.1 label        +agent:human-review
+11-28 23:49:39  +   0.0 label        -agent:in-progress
+11-28 23:50:31  +   0.9 label        -agent:retrying
+11-28 23:53:12  +   2.7 label        +agent:ci-wait
+11-28 23:53:14  +   0.0 label        -agent:human-review
+11-29 00:03:32  +  10.3 batch        og-batch 20261129T000332Z: [1108 1153]
+11-29 00:03:32  +   0.0 hs           og-batch 20261129T000332Z: 1153 1108
+11-29 00:04:27  +   0.9 batch        CI set 0 [1108 1153] (parallel 2, load 54.97)
+11-29 00:05:44  +   1.3 hs~          exit=0 host-steps merge 1153
+11-29 00:16:23  +  10.7 pr-MergedEvent PR 1153
+11-29 00:16:26  +   0.1 closed       
+11-29 00:17:27  +   1.0 label        +agent:done
+11-29 00:17:30  +   0.1 label        -agent:ci-wait
+11-29 00:29:38  +  12.1 batch-end    20261129T000332Z #1153: merged / exit=1 og-publish dusk-helm / exit=1 og-publish dusk-helm / exit=1 og-publish dusk-helm / #1153: exit=0
+11-29 12:01:34  + 691.9 all_published PR 1153 1/1
+11-29 12:01:34  +   0.0 first_publish_ok PR 1153 1/1
