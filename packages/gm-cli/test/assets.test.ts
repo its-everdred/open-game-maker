@@ -103,6 +103,8 @@ describe('gm assets facets, info, sheet, list', () => {
     expect(byMood.out).toEqual([
       't1:kenney-music-loops/loops/infinite-descent@1.1  audio/music/loop  tagged  any  Infinite Descent',
     ]);
+    const catalogueKind = await gm(['assets', 'search', '--kind', 'music', '--mood', 'tense'], { env });
+    expect(catalogueKind.out).toEqual(byMood.out);
     const both = await gm(['assets', 'search', '--kind', 'audio', '--mood', 'tense', '--mood', 'cheerful'], { env });
     expect(both.out).toEqual([]);
     const byGenre = await gm(['assets', 'search', '--genre', 'chiptune'], { env });
@@ -110,6 +112,32 @@ describe('gm assets facets, info, sheet, list', () => {
     const counts = await gm(['assets', 'facets', '--kind', 'audio', '--include-draft'], { env });
     expect(counts.out).toContain('genre  chiptune  1');
     expect(counts.out).toContain('game_fit  menu  1');
+    const catalogueKindFacets = await gm(['assets', 'facets', '--kind', 'music', '--mood', 'tense'], { env });
+    expect(catalogueKindFacets.out).toContain('genre  chiptune  1');
+  });
+
+  it('uses catalogue kinds and counts for ordinary facets', async () => {
+    const root = library();
+    writeFileSync(
+      join(root, 'catalog.json'),
+      JSON.stringify({
+        packs: [
+          { id: 'kenney-mini-dungeon', vendor: 'Kenney', title: 'Mini Dungeon' },
+          { id: 'kenney-music-loops', vendor: 'Kenney', title: 'Music Loops' },
+        ],
+      }),
+    );
+    const result = await gm(['assets', 'facets', '--kind', 'music', '--json'], { env: { OGM_ASSETS_ROOT: root } });
+    const rows = result.out.map((line) => JSON.parse(line) as { facet: string; counts: Record<string, number> });
+    expect(rows.find((row) => row.facet === 'kind')?.counts.music).toBeGreaterThan(0);
+  });
+
+  it('includes reference-only catalogue assets for --use all', async () => {
+    const root = library();
+    writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [] }));
+    const all = await gm(['assets', 'facets', '--use', 'all', '--json'], { env: { OGM_ASSETS_ROOT: root } });
+    const rows = all.out.map((line) => JSON.parse(line) as { facet: string; counts: Record<string, number> });
+    expect(rows.find((row) => row.facet === 'kind')?.counts.map).toBeGreaterThan(0);
   });
 
   it('refuses a mood or genre the card schema cannot hold', async () => {
