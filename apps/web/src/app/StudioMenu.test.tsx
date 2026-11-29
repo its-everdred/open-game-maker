@@ -87,7 +87,7 @@ function GameMenuScreen({ hideButton }: { hideButton: boolean }) {
 }
 
 const state = vi.hoisted(() => ({
-  admin: { data: undefined, attested: undefined } as {
+  admin: { data: { platformRole: 'none', capability: 'creator' }, attested: true } as {
     data?: { platformRole: 'maintainer' | 'admin' | 'none'; capability?: 'creator' | 'player' };
     attested?: boolean;
   },
@@ -255,7 +255,7 @@ const runningJob = (overrides: Partial<TestJob> = {}): TestJob => ({
 
 afterEach(() => {
   cleanup();
-  state.admin = { data: undefined, attested: undefined };
+  state.admin = { data: { platformRole: 'none', capability: 'creator' }, attested: true };
   state.adminReviewGames = null;
   state.jobs = { jobs: [], active: [], games: [] };
   state.jobsLoading = false;

@@ -284,7 +284,7 @@ describe('GamesScreen', () => {
   it.each([
     { label: 'one game', count: 1 },
     { label: 'exactly one thumbnail row', count: 3 },
-  ])('keeps the showcase unselected with $label', async ({ count }) => {
+  ])('opens the first game when the library fits in $label', async ({ count }) => {
     gamesResponse = games.slice(0, count);
     setGridColumns(3);
     const { container } = renderGames('/all?test');
@@ -292,9 +292,9 @@ describe('GamesScreen', () => {
     // The selection and the spotlight mount either side of a paint; allow for a
     // slow first render under the fully parallel suite.
     await screen.findByRole('button', { name: /^Midnight Crumbs/ });
-    expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('spotlight=g_1'));
     expect(container.querySelectorAll('.game-tile')).toHaveLength(count);
-    expect(container.querySelectorAll('[data-game-id].is-selected')).toHaveLength(0);
+    expect(container.querySelectorAll('[data-game-id].is-selected')).toHaveLength(1);
   });
 
   it('keeps the zoomed-out grid when the games overflow one thumbnail row', async () => {
@@ -410,7 +410,7 @@ describe('GamesScreen', () => {
       if (url.includes('/branches')) return json({ error: 'not_found' }, 404);
       return json({ error: 'unexpected' }, 500);
     });
-    setGridColumns(3);
+    setGridColumns(2);
     const { container } = renderGames('/all?test');
 
     await screen.findByRole('button', { name: /^Midnight Crumbs/ });
