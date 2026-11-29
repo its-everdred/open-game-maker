@@ -103,6 +103,8 @@ describe('LoadingLayer', () => {
   it('shows the game logo while loading', () => {
     const view = render(<LoadingLayer game={{ ...game, logoUrl: '/logo.png' }} />);
     expect(view.container.querySelector('.game-loading-logo')).toHaveAttribute('src', '/logo.png');
+    expect(view.container.querySelectorAll('.game-loading-logo')).toHaveLength(1);
+    expect(view.container.querySelector('.game-loading-logo')?.parentElement).toHaveClass('game-loading-logo-area');
   });
 
   it('keeps the layer over the live game for its fade, then removes it', () => {
