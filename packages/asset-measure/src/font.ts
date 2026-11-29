@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { extname } from 'node:path';
+import { basename, extname } from 'node:path';
 
 import opentype from 'opentype.js';
 import type { Font } from '@ogm/contracts';
@@ -263,7 +263,8 @@ export async function measureFont(file: string): Promise<Font> {
     ?.axes;
   const wght = axes?.find((axis) => axis.tag === 'wght');
   return {
-    family: englishName(font, 'preferredFamily') || englishName(font, 'fontFamily') || 'Unknown',
+    // A nameless font is its own family: a shared placeholder would merge unrelated faces into one family's toggles.
+    family: englishName(font, 'preferredFamily') || englishName(font, 'fontFamily') || basename(file, extname(file)),
     style: englishName(font, 'preferredSubfamily') || englishName(font, 'fontSubfamily') || 'Regular',
     ...(font.tables.os2?.usWeightClass ? { weight: font.tables.os2.usWeightClass } : {}),
     ...(wght ? { weight_range: [Math.round(wght.minValue), Math.round(wght.maxValue)] } : {}),

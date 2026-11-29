@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { gm, tempDir } from './helpers.js';
 
-function fontBytes(family: string, style: string, weight = 400): Buffer {
+function fontBytes(family: string, style: string, weight = 400, variable = false): Buffer {
   const path = new opentype.Path();
   path.moveTo(100, 0);
   path.quadraticCurveTo(300, 350, 100, 700);
@@ -23,6 +23,12 @@ function fontBytes(family: string, style: string, weight = 400): Buffer {
       new opentype.Glyph({ name: 'o', unicode: 111, advanceWidth: 600, path }),
     ],
   });
+  if (variable) {
+    font.tables.fvar = {
+      axes: [{ tag: 'wght', minValue: 100, defaultValue: 400, maxValue: 900, name: { en: 'Weight' } }],
+      instances: [],
+    };
+  }
   return Buffer.from(font.toArrayBuffer());
 }
 
@@ -43,6 +49,22 @@ describe('gm assets fonts', () => {
 
     expect(result.code).toBe(0);
     expect(result.out).toEqual(['Book  -  Bold,Italic,Regular  bold,italic', 'Plain  -  Regular  -']);
+  });
+
+  // A pack's static copy of a face must not hide the variable build of it scanned later: its axis is the Bold toggle.
+  it('keeps the variable copy of a duplicate face whatever the scan order', async () => {
+    const root = tempDir();
+    mkdirSync(join(root, 'a-static'), { recursive: true });
+    mkdirSync(join(root, 'b-variable'), { recursive: true });
+    writeFileSync(join(root, 'a-static', 'Flex-Regular.ttf'), fontBytes('Flex', 'Regular'));
+    writeFileSync(join(root, 'b-variable', 'Flex.ttf'), fontBytes('Flex', 'Regular', 400, true));
+
+    const result = await gm(['assets', 'fonts', '.', '--json'], { cwd: root });
+
+    expect(JSON.parse(result.out[0]!)).toMatchObject({ family: 'Flex', bold: true });
+    expect(JSON.parse(result.out[0]!).faces).toEqual([
+      expect.objectContaining({ ref: join('b-variable', 'Flex.ttf') }),
+    ]);
   });
 
   it('prints one JSON object per family with --json', async () => {

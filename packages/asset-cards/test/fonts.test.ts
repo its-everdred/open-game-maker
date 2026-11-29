@@ -27,6 +27,14 @@ describe('fontFamilies', () => {
     expect(family!.faces.map((entry) => entry.ref)).toEqual(['b', 'r', 'i']);
   });
 
+  it('offers bold italic only when an italic face reaches bold weight', () => {
+    const faces = [face('r', { weight: 400 }), face('b', { style: 'Bold', weight: 700 })];
+    const lightItalic = face('i', { style: 'Italic', weight: 400, italic: true });
+    const boldItalic = face('bi', { style: 'Bold Italic', weight: 700, italic: true });
+    expect(fontFamilies([...faces, lightItalic, boldItalic])[0]).toMatchObject({ bold_italic: true });
+    expect(fontFamilies([...faces, lightItalic])[0]).toMatchObject({ bold_italic: false });
+  });
+
   it('offers bold from a variable font whose weight axis reaches 600', () => {
     const [family] = fontFamilies([face('v', { weight: 400, weight_range: [400, 900] })]);
     expect(family).toMatchObject({ bold: true, italic: false });

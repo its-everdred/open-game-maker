@@ -197,4 +197,53 @@ describe('measureFont categories', () => {
     expect(italic.italic).toBe(true);
     expect(bold).toMatchObject({ italic: false, weight: 700 });
   });
+
+  // A variable font is one file that reaches Bold, so the step offers the Bold toggle from its weight axis alone.
+  it('records the weight axis range of a variable font', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'asset-measure-font-'));
+    temporary.push(dir);
+    const file = join(dir, 'Variable.ttf');
+    const font = new opentype.Font({
+      familyName: 'Fixture Flex',
+      styleName: 'Regular',
+      unitsPerEm: 1000,
+      ascender: 800,
+      descender: -200,
+      glyphs: [new opentype.Glyph({ name: '.notdef', advanceWidth: 500, path: new opentype.Path() })],
+    });
+    font.tables.fvar = {
+      axes: [{ tag: 'wght', minValue: 100, defaultValue: 400, maxValue: 900, name: { en: 'Weight' } }],
+      instances: [],
+    };
+    await writeFile(file, Buffer.from(font.toArrayBuffer()));
+
+    expect((await measureFont(file)).weight_range).toEqual([100, 900]);
+  });
+
+  // Faces are grouped into families by name; two nameless fonts sharing a placeholder would offer one font's Bold
+  // as the other's.
+  it('names a font without a family name after its file', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'asset-measure-font-'));
+    temporary.push(dir);
+    const families: string[] = [];
+    for (const name of ['First', 'Second']) {
+      const font = new opentype.Font({
+        familyName: ' ',
+        styleName: 'Regular',
+        unitsPerEm: 1000,
+        ascender: 800,
+        descender: -200,
+        glyphs: [new opentype.Glyph({ name: '.notdef', advanceWidth: 500, path: new opentype.Path() })],
+      });
+      for (const table of Object.values(font.names) as Array<Record<string, unknown>>) {
+        delete table.fontFamily;
+        delete table.preferredFamily;
+        delete table.fullName;
+      }
+      const file = join(dir, `${name}.ttf`);
+      await writeFile(file, Buffer.from(font.toArrayBuffer()));
+      families.push((await measureFont(file)).family);
+    }
+    expect(families).toEqual(['First', 'Second']);
+  });
 });

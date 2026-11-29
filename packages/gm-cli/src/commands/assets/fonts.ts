@@ -27,22 +27,23 @@ export const command: GmCommand = {
   async run(ctx, args) {
     const root = args.length === 0 ? requireAssetsRoot(ctx) : ctx.cwd;
     const paths = args.length === 0 ? [join(root, 'packs')] : args.map((arg) => resolve(ctx.cwd, arg));
-    const faces: FontFace[] = [];
-    const seen = new Set<string>();
+    const byFace = new Map<string, FontFace>();
     let unreadable = 0;
     for (const file of (await Promise.all(paths.map(fontFiles))).flat()) {
       try {
         const font = await measureFont(file);
-        // Packs often bundle the same face (a UI kit's copy of Kenney Future); keep the first.
+        // Packs often bundle the same face (a UI kit's copy of Kenney Future); keep the first, unless a later copy is
+        // the variable build, whose weight axis is what offers Bold.
         const key = `${font.family}\u0000${font.style}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        faces.push({ ref: relative(root, file), font });
+        const kept = byFace.get(key);
+        if (kept && (kept.font.weight_range || !font.weight_range)) continue;
+        byFace.set(key, { ref: relative(root, file), font });
       } catch {
         unreadable += 1;
         ctx.err(`unreadable font ${relative(root, file)}`);
       }
     }
+    const faces = [...byFace.values()];
     for (const family of fontFamilies(faces)) {
       if (ctx.json) {
         printJson(ctx, family);
