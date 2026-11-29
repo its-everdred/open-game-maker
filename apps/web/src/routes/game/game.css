@@ -404,7 +404,7 @@
   z-index: 20;
 }
 
-/* Play has no top bar (#688): a failed game fills the screen, and the pause menu stays a modal over it (#1618). */
+/* Play has no top bar (issue 688): a failed game fills the screen, and the pause menu stays a modal over it (issue 1618). */
 .game-screen.is-playing > .screen-error {
   inset: 0;
 }
