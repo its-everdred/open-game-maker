@@ -1,0 +1,68 @@
+import {
+  CATALOG_KINDS,
+  cardById,
+  decodeCatalogCursor,
+  searchCatalogPage,
+  toCatalogAsset,
+  type CatalogIndex,
+  type CatalogKind,
+  type CatalogQuery,
+} from '@ogm/asset-cards';
+import { Hono } from 'hono';
+
+import { requirePrincipal } from '../app/principal.js';
+import type { ApiBindings } from '../app/types.js';
+
+export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined>): Hono<ApiBindings> {
+  return new Hono<ApiBindings>()
+    .get('/assets', async (c) => {
+      requirePrincipal(c, ['user']);
+      const kind = c.req.query('kind');
+      if (kind && !CATALOG_KINDS.includes(kind as CatalogKind)) return c.json({ error: 'invalid_kind' }, 400);
+      const limitText = c.req.query('limit') ?? '10';
+      const limit = Number(limitText);
+      if (!/^\d+$/.test(limitText) || !Number.isInteger(limit) || limit < 1 || limit > 100)
+        return c.json({ error: 'invalid_limit' }, 400);
+      const source = await index();
+      if (!source) return c.json({ error: 'catalog_unavailable' }, 503);
+      const query: CatalogQuery = {
+        words: c.req.query('q'),
+        kind: kind as CatalogKind | undefined,
+        pack: c.req.query('pack'),
+        style: c.req.query('style'),
+        license: c.req.query('license'),
+        use: c.req.query('use') === 'all' ? undefined : (c.req.query('use') ?? 'in-game'),
+      };
+      const ai = c.req.query('aiGenerated');
+      if (ai !== undefined && ai !== 'true' && ai !== 'false') return c.json({ error: 'invalid_ai_generated' }, 400);
+      if (ai !== undefined) query.aiGenerated = ai === 'true';
+      const cursor = c.req.query('cursor');
+      if (cursor && !decodeCatalogCursor(cursor)) return c.json({ error: 'invalid_cursor' }, 400);
+      return c.json(searchCatalogPage(source, query, limit, cursor));
+    })
+    .get('/assets/:id', async (c) => {
+      requirePrincipal(c, ['user']);
+      const source = await index();
+      if (!source) return c.json({ error: 'catalog_unavailable' }, 503);
+      let asset = source.assets.find((item) => item.id === c.req.param('id'));
+      if (!asset && source.atlas) {
+        const card = cardById(source.atlas.root, source.atlas.cards, c.req.param('id'));
+        const pack = source.packs.find((item) => item.id === 'angais-pixel-art-atlas');
+        if (card && pack)
+          asset = toCatalogAsset(card, 'sprite', pack, source.atlas.cards.collections[card.collection ?? '']);
+      }
+      return asset ? c.json(asset) : c.json({ error: 'not_found' }, 404);
+    })
+    .get('/packs', async (c) => {
+      requirePrincipal(c, ['user']);
+      const source = await index();
+      return source ? c.json({ packs: source.packs }) : c.json({ error: 'catalog_unavailable' }, 503);
+    })
+    .get('/packs/:id', async (c) => {
+      requirePrincipal(c, ['user']);
+      const source = await index();
+      if (!source) return c.json({ error: 'catalog_unavailable' }, 503);
+      const pack = source.packs.find((item) => item.id === c.req.param('id'));
+      return pack ? c.json(pack) : c.json({ error: 'not_found' }, 404);
+    });
+}

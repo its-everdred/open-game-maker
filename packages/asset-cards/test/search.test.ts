@@ -26,6 +26,10 @@ beforeAll(async () => {
 });
 
 describe('search', () => {
+  it('matches a parent subkind and its nested variants', () => {
+    expect(ids({ kind: 'audio', subkind: 'music' })).toContain(LOOP);
+    expect(ids({ kind: 'audio', subkind: 'music' })).not.toContain(DRAFT_LOOP);
+  });
   it('filters and labels assets made by Game Maker', () => {
     const base = index.cards.find((card) => card.id === ORC)!;
     const made = {
