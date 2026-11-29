@@ -5,6 +5,8 @@ description: Use before showing a creator any visual game change. Run determinis
 
 # Verify a game
 
+For UI work, follow `gm-design-source` to record the exported source and review status; verify the implementation against that design as well as the applicable gates below.
+
 For a playable review round, run `gm live-build` after each change and attach `https://<app-host>/live/<slug>/<ticket>?scenario=<name>` as the round's `preview_url`. The creator can review that live build immediately; the gates below run in the background and remain required before shipping.
 
 Never report a visual result you have not looked at. Code, logs, and a passing command are not visual evidence. For a custom rigged machine, see `vendor/anymachine/SKILL.md` for overlap sweeps and GLB re-import checks.
