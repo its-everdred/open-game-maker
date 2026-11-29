@@ -203,7 +203,7 @@ beforeAll(async () => {
   // Like the real sandbox, the stand-in delivers nothing the command writes to its stdout or stderr pipes.
   writeFileSync(
     join(bin, 'codex'),
-    '#!/usr/bin/env bash\nexport SANDBOX_PROFILE=$3\nwhile [[ "$1" != -- ]]; do shift; done\nshift\nexec "$@" >/dev/null 2>&1\n',
+    '#!/usr/bin/env bash\nexport SANDBOX_PROFILE=$3\nwhile [[ "$1" != -- ]]; do shift; done\nshift\n[[ "$1" == unshare ]] && shift 2\nexec "$@" >/dev/null 2>&1\n',
   );
   chmodSync(join(bin, 'codex'), 0o755);
   writeFileSync(
@@ -357,7 +357,8 @@ describe('gm publish', () => {
     // The production build: relative base, published mode, the asset library, and never the operator's token.
     // #1570: only the install may write the pnpm store; the game's own build and tests run in the narrower profile.
     expect(run.pnpm).toContain('gameinstall install --frozen-lockfile');
-    expect(run.pnpm).toContain('gamebuilder run test');
+    // The game's tests may serve on loopback (Blobs' voice renderer), so they get their own loopback-only profile.
+    expect(run.pnpm).toContain('gametest run test');
     expect(run.pnpm).not.toMatch(/gameinstall (run|exec)/);
     expect(checkRecords).toContainEqual({
       gitSha: remoteSha,

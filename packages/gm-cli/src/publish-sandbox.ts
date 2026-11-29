@@ -6,6 +6,9 @@ import { isAbsolute, join, relative, sep } from 'node:path';
  * `gamebuilder` (builds and tests) may write only the pnpm store's `projects` registry, where pnpm links each project.
  * `gameinstall` (the dependency install alone) may write the whole store: adding a local `file:` tarball, as every game
  * vendors core, writes `index/`, `files/` and a `file+<path>` folder named after the tarball (#1570).
+ * `gametest` (the game's own tests) is `gamebuilder` with the sandbox's socket filter lifted, because a test may serve
+ * a fake route on 127.0.0.1 (Blobs' voice renderer). It stays offline because publish runs it in a fresh network
+ * namespace that holds only loopback (`unshare -rn`), so no host or outside address is reachable.
  */
 export function writePublishSandbox(
   profileDir: string,
@@ -44,7 +47,7 @@ export function writePublishSandbox(
     denied.push(profileDir);
   denied.push(workRoot);
   const rules = [...new Set(denied)].map((path) => `${JSON.stringify(path)} = "deny"`).join('\n');
-  const profile = (name: string, storeWrite: string | undefined) => [
+  const profile = (name: string, storeWrite: string | undefined, network = false) => [
     `[permissions.${name}]`,
     'extends = ":workspace"',
     `[permissions.${name}.filesystem]`,
@@ -55,6 +58,7 @@ export function writePublishSandbox(
     // The staged copies sit under the denied work root, and codex mounts only "write" carve-outs there: a "read"
     // carve-out left them missing, so every game build failed to find its blobs (#1548).
     ...stagedRoots.map((path) => `${JSON.stringify(path)} = "write"`),
+    ...(network ? [`[permissions.${name}.network]`, 'enabled = true'] : []),
   ];
   writeFileSync(
     join(profileDir, 'config.toml'),
@@ -64,6 +68,7 @@ export function writePublishSandbox(
       'inherit = "all"',
       ...profile('gamebuilder', pnpmStore ? join(pnpmStore, 'projects') : undefined),
       ...profile('gameinstall', pnpmStore),
+      ...profile('gametest', pnpmStore ? join(pnpmStore, 'projects') : undefined, true),
       '',
     ].join('\n'),
     { mode: 0o600 },
