@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { UsedInGame } from '@ogm/asset-cards';
+import { writeUsedIn, type UsedInGame } from '@ogm/asset-cards';
 
 import { gameIdOf, scanGames, type Game } from './assets-export/plan.js';
 import { readLock } from './lock.js';
@@ -36,4 +36,37 @@ export async function scanUsedIn(games: Game[], sha?: string | null): Promise<Re
     result[game.id] = { sha: sha === undefined ? headOf(game.dir) : sha, builtAt: new Date().toISOString(), assets };
   }
   return result;
+}
+
+/** What a publish of main read: every game in the published worktree, at that commit, from that repository. */
+export type MainScan = { games: Record<string, UsedInGame>; sha: string; source: string };
+
+/** Scan main's games before the build runs their code; a failure is reported and leaves the index alone. */
+export async function scanMain(work: string, sha: string, source: string, warn: (line: string) => void) {
+  try {
+    return { games: await scanUsedIn(await usedInGames(work), sha), sha, source } satisfies MainScan;
+  } catch (error) {
+    warn(`used-in index not rebuilt: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
+}
+
+/**
+ * Save a main scan as the library's used-in index, unless main has moved on since: a later publish then owns the
+ * index, and an older scan finishing last must not restore stale usage.
+ */
+export async function saveMain(
+  root: string,
+  scan: MainScan,
+  currentMain: string | null,
+  warn: (line: string) => void,
+): Promise<void> {
+  if (Object.keys(scan.games).length === 0) return;
+  if (currentMain !== scan.sha) {
+    warn(`used-in index not saved: main moved from ${scan.sha} to ${currentMain ?? 'unknown'}`);
+    return;
+  }
+  await writeUsedIn(root, scan.games, scan.source).catch((error: unknown) =>
+    warn(`used-in index not saved: ${error instanceof Error ? error.message : String(error)}`),
+  );
 }

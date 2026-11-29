@@ -33,9 +33,8 @@ export const command: GmCommand = {
         : await usedInGames(ctx.cwd);
     if (games.length === 0) throw new UsageError('no assets.lock.json here and no games/ beside it', USAGE);
     const scanned = await scanUsedIn(games);
-    const byAsset = usedInByAsset(
-      flags.write === true ? await writeUsedIn(requireAssetsRoot(ctx), scanned) : { version: 1, games: scanned },
-    );
+    if (flags.write === true) await writeUsedIn(requireAssetsRoot(ctx), scanned);
+    const byAsset = usedInByAsset({ version: 1, games: scanned });
     const ids = args[0] !== undefined ? [args[0]] : [...byAsset.keys()].sort();
     let places = 0;
     for (const id of ids) {

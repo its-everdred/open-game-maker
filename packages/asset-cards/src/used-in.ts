@@ -14,6 +14,8 @@ const siteSchema = z.object({ file: z.string(), line: z.number().int().positive(
 const gameSchema = z.object({
   /** The commit the game was scanned at, when the scan came from a git checkout. */
   sha: z.string().nullable(),
+  /** The repository a full scan read the game from, so a later scan of it can drop the games it no longer holds. */
+  source: z.string().optional(),
   builtAt: z.string(),
   assets: z.record(z.string(), z.array(siteSchema)),
 });
@@ -36,11 +38,23 @@ export async function readUsedIn(root: string): Promise<UsedInIndex> {
 
 /**
  * Replace the scanned games' entries and keep every other game's, so a publish from one repository does not erase
- * the games another repository holds.
+ * the games another repository holds. With `source`, the scan read every game in that repository: its games missing
+ * from the scan were deleted or renamed and are dropped. A corrupt saved index is replaced, never merged.
  */
-export async function writeUsedIn(root: string, games: Record<string, UsedInGame>): Promise<UsedInIndex> {
-  const current = await readUsedIn(root);
-  const next: UsedInIndex = { version: 1, games: { ...current.games, ...games } };
+export async function writeUsedIn(
+  root: string,
+  games: Record<string, UsedInGame>,
+  source?: string,
+): Promise<UsedInIndex> {
+  const current = await readUsedIn(root).catch((error: unknown) => {
+    if (error instanceof SyntaxError || error instanceof z.ZodError) return { version: 1 as const, games: {} };
+    throw error;
+  });
+  const kept = Object.entries(current.games).filter(
+    ([game, record]) => source === undefined || record.source !== source || game in games,
+  );
+  const scanned = Object.entries(games).map(([game, record]) => [game, source ? { ...record, source } : record]);
+  const next: UsedInIndex = { version: 1, games: Object.fromEntries([...kept, ...scanned]) };
   const directory = join(root, 'index');
   const temporary = join(directory, `.used-in.${process.pid}.${randomUUID()}.tmp`);
   await mkdir(directory, { recursive: true });

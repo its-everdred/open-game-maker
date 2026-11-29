@@ -109,9 +109,12 @@ describe('gm assets used-in', () => {
     expect(Object.keys(saved().games).sort()).toEqual(['blobs', 'dusk-helm']);
 
     // Blobs stops using the orc: rescanning Blobs alone drops its entry and keeps Dusk Helm's.
-    writeSource(join(repo, 'games', 'blobs'), 'src/main.ts', 'export {};\n');
-    expect((await gm(['assets', 'used-in', '--write'], { cwd: join(repo, 'games', 'blobs'), env })).code).toBe(0);
-    expect(saved().games.blobs!.assets).toEqual({});
+    writeSource(join(repo, 'games', 'blobs'), 'src/main.ts', `load('${WALL}');\n`);
+    const rescan = await gm(['assets', 'used-in', '--write'], { cwd: join(repo, 'games', 'blobs'), env });
+    expect(rescan.code).toBe(0);
+    // Saving does not widen the answer: run inside Blobs, it still reports only Blobs.
+    expect(rescan.out).toEqual([`${WALL}  blobs  src/main.ts:1`]);
+    expect(saved().games.blobs!.assets).toEqual({ [WALL]: [{ file: 'src/main.ts', line: 1 }] });
     expect(saved().games['dusk-helm']!.assets[ORC]).toHaveLength(2);
   });
 });

@@ -400,16 +400,37 @@ describe('gm publish', () => {
   });
 
   it("rebuilds the library's used-in index from main's games when it publishes main, and not for a --sha", async () => {
-    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_used","buildId":"build_used"}' };
     const index = join(root, 'assets-local', 'index', 'used-in.json');
-    rmSync(index, { force: true });
+    const saved = () =>
+      JSON.parse(readFileSync(index, 'utf8')) as { games: Record<string, { sha: string; assets: object }> };
+    const originUrl = git(checkout, 'remote', 'get-url', 'origin');
+    const record = (source: string) => ({ sha: staleSha, source, builtAt: 'then', assets: { [ORC]: [] } });
+    mkdirSync(join(root, 'assets-local', 'index'), { recursive: true });
 
-    // Publishing Blobs after a merge refreshes every game the merged main holds, Dusk Helm included.
-    const run = await publish(['blobs', '--api', api]);
-    expect(run.code).toBe(0);
-    expect(JSON.parse(readFileSync(index, 'utf8'))).toMatchObject({
-      games: { 'dusk-helm': { sha: remoteSha, assets: { [ORC]: [{ file: 'src/main.ts', line: 2 }] } } },
+    // A half-written index is replaced, not a reason to keep stale usage.
+    writeFileSync(index, '{"version": 1, "games": {');
+    // The API built main but skipped the automatic release: main's code is still what the index must follow.
+    uploadAnswer = {
+      status: 201,
+      body: '{"state":"done","jobId":"j_used","buildId":"build_used","publishResult":"skipped"}',
+    };
+    expect((await publish(['blobs', '--api', api])).code).toBe(0);
+    expect(saved().games['dusk-helm']).toMatchObject({
+      sha: remoteSha,
+      assets: { [ORC]: [{ file: 'src/main.ts', line: 2 }] },
     });
+
+    // A game this repository no longer holds is dropped; a game from another repository stays.
+    writeFileSync(
+      index,
+      JSON.stringify({
+        version: 1,
+        games: { 'old-game': record(originUrl), 'shell-game': record('https://example.test/other.git') },
+      }),
+    );
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_used","buildId":"build_used"}' };
+    expect((await publish(['blobs', '--api', api])).code).toBe(0);
+    expect(Object.keys(saved().games).sort()).toEqual(['dusk-helm', 'shell-game']);
 
     // A side commit is not main: its references must not replace what main uses.
     rmSync(index);

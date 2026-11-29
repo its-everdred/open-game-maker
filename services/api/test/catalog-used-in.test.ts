@@ -119,3 +119,15 @@ it('picks up a rebuilt index without a restart', async () => {
     rmSync(root, { recursive: true, force: true });
   }
 }, 180_000);
+
+it('keeps serving the catalogue, with no usage, when the used-in index is damaged', async () => {
+  const { root } = await fixture();
+  try {
+    mkdirSync(join(root, 'index'), { recursive: true });
+    writeFileSync(join(root, 'index', 'used-in.json'), '{"version": 1, "games": {');
+    const catalogue = await catalogCache(root)();
+    expect(catalogue?.assets.find((asset) => asset.id === ORC)?.usedIn).toEqual([]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 180_000);
