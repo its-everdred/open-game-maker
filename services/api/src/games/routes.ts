@@ -27,6 +27,7 @@ import {
   provisionGame,
 } from './games.js';
 import { gameMedia } from './media.js';
+import { authorizedGameById } from './authorize.js';
 import { gameStats } from './stats.js';
 import { assignSlug, findGameBySlugOrId } from './slug.js';
 import { CommitServiceRepoProvisioner } from './repo-provisioner.js';
@@ -129,6 +130,7 @@ const patchBody = z
     visibility: z.enum(['listed', 'private']).optional(),
     releaseState: z.enum(['released', 'coming_soon']).optional(),
     allowAiGeneratedAssets: z.boolean().optional(),
+    demo: z.boolean().optional(),
   })
   .strict()
   .refine(
@@ -136,7 +138,8 @@ const patchBody = z
       body.title !== undefined ||
       body.visibility !== undefined ||
       body.releaseState !== undefined ||
-      body.allowAiGeneratedAssets !== undefined,
+      body.allowAiGeneratedAssets !== undefined ||
+      body.demo !== undefined,
     { message: 'no changes' },
   );
 
@@ -408,13 +411,16 @@ const routes = new Hono<ApiBindings>()
       body.title === undefined &&
       body.visibility === undefined &&
       body.allowAiGeneratedAssets === undefined &&
+      body.demo === undefined &&
       body.preserveSlug === undefined;
+    const demoOnly = body.demo !== undefined && Object.keys(body).length === 1;
     const globalAdmin = principal.platformRole === 'admin' || principal.platformRole === 'maintainer';
-    const game =
-      stateOnly && globalAdmin
+    const game = demoOnly
+      ? authorizedGameById(c, 'game.edit', c.req.param('id'))
+      : stateOnly && globalAdmin
         ? findGame(c.get('deps').db, c.req.param('id'))
         : findGameForFamily(c.get('deps').db, c.req.param('id'), principal.familyId);
-    if (!(stateOnly && globalAdmin))
+    if (!demoOnly && !(stateOnly && globalAdmin))
       requireAuthorization(
         authorize(actorFromPrincipal(principal), stateOnly ? 'game.delist' : 'game.edit', {
           familyId: game.familyId,

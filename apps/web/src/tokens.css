@@ -330,10 +330,25 @@ button.editor-play-button,
 
 /* Shared material for circular and capsule controls. The mode changes only tokens. */
 .glass-controls {
-  --control-fill: rgb(28 28 30 / 0.8);
-  --control-rim: rgb(255 255 255 / 0.14);
-  --control-highlight: rgb(255 255 255 / 0.17);
-  --control-bottom: rgb(0 0 0 / 0.15);
+  --control-fill: rgb(32 32 34 / 0.8);
+  --control-fill-layer: linear-gradient(var(--control-fill), var(--control-fill));
+  --control-outline: rgb(0 0 0 / 0.7);
+  --control-rim: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.35),
+    rgb(0 0 0 / 0.65) 34%,
+    rgb(0 0 0 / 0.72) 66%,
+    rgb(255 255 255 / 0.35)
+  );
+  --control-sheen: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.06),
+    transparent 10%,
+    transparent 90%,
+    rgb(255 255 255 / 0.06)
+  );
+  --control-highlight: transparent;
+  --control-bottom: transparent;
   --control-shadow: 0 0 0 transparent;
   --control-selected: rgb(255 255 255 / 0.16);
   --control-ink: #f7f7f8;
@@ -344,7 +359,15 @@ button.editor-play-button,
 
 .glass-controls[data-theme='light'] {
   --control-fill: rgb(255 255 255 / 0.72);
-  --control-rim: rgb(0 0 0 / 0.17);
+  --control-outline: rgb(0 0 0 / 0.04);
+  --control-rim: linear-gradient(
+    180deg,
+    rgb(0 0 0 / 0.03),
+    rgb(0 0 0 / 0.32) 38%,
+    rgb(0 0 0 / 0.32) 62%,
+    rgb(0 0 0 / 0.03)
+  );
+  --control-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.55), rgb(225 225 225 / 0.1) 42%, rgb(255 255 255 / 0.3));
   --control-highlight: rgb(255 255 255 / 0.8);
   --control-bottom: rgb(0 0 0 / 0.03);
   --control-shadow: 0 7px 20px rgb(0 0 0 / 0.08);

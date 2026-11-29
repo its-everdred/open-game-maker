@@ -72,6 +72,22 @@ const put = (app: Awaited<ReturnType<typeof makeApp>>['app'], actor: string, ema
   });
 
 describe('game access', () => {
+  it('allows a granted editor to update Demo and rejects them after revocation', async () => {
+    const { app } = await setup();
+    expect((await put(app, owner.userId, outsider.email, 'edit')).status).toBe(200);
+    const patch = () =>
+      app.request('/api/v1/games/game', {
+        method: 'PATCH',
+        headers: { ...asUser(outsider.userId), 'content-type': 'application/json' },
+        body: JSON.stringify({ demo: true }),
+      });
+    const updated = await patch();
+    expect(updated.status).toBe(200);
+    expect(await updated.json()).toMatchObject({ demo: true });
+    expect((await put(app, owner.userId, outsider.email, 'hide')).status).toBe(200);
+    expect((await patch()).status).not.toBe(200);
+  });
+
   it('updates an existing player membership when promoted to editor', async () => {
     const { deps } = await setup();
     deps.db

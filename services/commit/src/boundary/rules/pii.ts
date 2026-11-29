@@ -1,6 +1,6 @@
 import type { BoundaryReason, BoundaryRule } from '../types.js';
 
-const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/iu;
+const EMAIL = /(?<![A-Z0-9._%+@-])[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}\b/iu;
 const PHONE = /(?:\+\d{1,3}[\s.-])?(?:\(\d{2,4}\)|\d{2,4})[\s.-]\d{3,4}[\s.-]\d{4}\b/u;
 const ID_TOKEN = /[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)+/gu;
 const DOTTED_HEX_TOKEN = /\b(?=[a-z0-9_]*[a-z_])[a-z0-9_]+(?:[.-][a-z0-9_]+)+\b/giu;

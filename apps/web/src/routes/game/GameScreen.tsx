@@ -780,10 +780,27 @@ export function GameScreen() {
       ]),
     onError: () => pushToast('Could not update AI asset setting'),
   });
+  const demoPreference = useMutation({
+    mutationFn: (demo: boolean) => api(`/games/${encodeURIComponent(gameId)}`, { method: 'PATCH', json: { demo } }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['game', gameId] }),
+        queryClient.invalidateQueries({ queryKey: ['games'] }),
+      ]),
+    onError: () => pushToast('Could not update Demo setting'),
+  });
   const preferenceAction = useMemo(
     () =>
       mode === 'edit' && canEdit && game.data
         ? [
+            {
+              id: 'demo',
+              label: 'Demo',
+              icon: 'settings',
+              checked: game.data.demo ?? false,
+              disabled: demoPreference.isPending,
+              onSelect: () => demoPreference.mutate(!game.data!.demo),
+            },
             {
               id: 'ai-assets',
               label: game.data.allowAiGeneratedAssets ? 'Disable AI-generated assets' : 'Enable AI-generated assets',
@@ -793,7 +810,15 @@ export function GameScreen() {
             },
           ]
         : [],
-    [mode, canEdit, game.data, preference.isPending, preference.mutate],
+    [
+      mode,
+      canEdit,
+      game.data,
+      preference.isPending,
+      preference.mutate,
+      demoPreference.isPending,
+      demoPreference.mutate,
+    ],
   );
   const playMenuControls = useMemo(
     () =>

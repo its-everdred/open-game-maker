@@ -37,7 +37,8 @@ it('preserves historical aggregate play counts when upgrading', () => {
       '20261128050146_publish_checks.sql',
       '20261128094519_game_access.sql',
       '20261129083105_ticket_lifecycle.sql',
-      '20261129092020_review_rereview.sql',
+      '20261129091600_game_demo.sql',
+      '20261129110626_review_rereview.sql',
     ]);
     expect(sqlite.prepare('SELECT game_id, plays FROM game_play_totals').all()).toEqual([{ game_id: 'g', plays: 7 }]);
     expect(migrate({ sqlite }).applied).toEqual([]);
