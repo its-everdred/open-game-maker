@@ -303,6 +303,17 @@ tiers` sends the sheet and its unchanged sources through the existing look broke
 restrictions. Its JSON reports the four tier scores and concrete differences. Later tiers are uncounted until preceding
 tiers reach 7, and the verdict passes only when all reach 8.
 
+`gm look profile <reference> <render> --shape circle|capsule --ref-box x,y,w,h --cand-box x,y,w,h` compares
+control boxes in pixels. Its JSON contains 24 rim samples, centre row and column luminance, the largest axis gaps,
+and mean windowed edge-band SSIM. It exits 1 when rim correlation is below 0.8 or the modulation gap exceeds 0.25.
+Boxes need enough surrounding pixels for the edge samples. The metric supplements visual inspection.
+
+To include control profiles in `gm look check`, add `design/look-profiles.json` as an array of entries, for example:
+`[{"screen":"play","reference":"design/target.png","render":"shots/t2.png","shape":"circle","refBox":[20,20,100,100],"candBox":[20,20,100,100]}]`.
+Paths are relative to the game folder. The reference must be the screen's approved target and both images must match
+the current `gm look sheet` sidecar. Every declared profile is checked, including in `--changed` mode; malformed
+declarations and missing images fail. Games without this file retain their existing look checks.
+
 `gm look check --changed` gates the PR on changed stills and targets against `origin/main` (or the supplied base), plus repeatable `--screen` IDs. Other failures are reported as inherited and do not fail the gate. Git-ignored renders cannot be attributed by a diff: the scope selects this ticket's renders, and other renders are reported as inherited. Visual path and game entry-point changes require a current `design/look-scope.json`: after committing visual changes, capturing fresh stills with `gm run --verify-source`, and committing any tracked stills, use `gm look scope add <screen> --still <png>` for each screen and its looked-at stills, then commit the manifest. CI can replay its recorded images, answers and look references. The manifest is reviewable evidence, not a cryptographically authenticated broker signature. `--all` audits everything. `gm look check` gates on the vision look requests (`gm-image-mock`, `request-mock.py --kind look`), which log
 each answer or broker error to `.gm-mock/looks.jsonl` with the git blob id of every image they judged. It judges each
 `tN.png` still committed at HEAD in the game folder (outside `review/`, which holds PR evidence), or, when none is committed (an instance repository ignores

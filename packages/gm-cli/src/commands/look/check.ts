@@ -6,6 +6,7 @@ import { basename, join, relative, resolve, sep } from 'node:path';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
 import { reviewScreens, SCREEN, sheetPath } from '../../look/screens.js';
+import { profileChecks } from '../../look/profile-check.js';
 import { SCOPE, sha256, trackedTargetMatches, visualInputs, type Scope } from '../../look/scope.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { STILL } from '../shot/index.js';
@@ -531,10 +532,13 @@ export const command: GmCommand = {
       selected = results.filter((result) => selectedPaths.has(result.path) || result.path === decisionsPath);
       inherited = results.filter((result) => !selected.includes(result) && result.status !== 'pass');
     }
+    const hasLookEvidence = selected.length > 0;
+    // Declared control profiles remain gates even when auditing a changed scope.
+    selected.push(...(await profileChecks(game, root)));
     const blocked = selected.some((result) => result.status === 'blocked');
     // A full audit must judge something; a changed scope can legitimately be empty.
     const ok =
-      (flags.changed || selected.length > 0) &&
+      (flags.changed || hasLookEvidence) &&
       selected.every((result) => result.status === 'pass' || result.status === 'warning');
     if (ctx.json) printJson(ctx, { ok, blocked, stills: selected, ...(flags.changed ? { inherited } : {}) });
     else {
@@ -544,8 +548,7 @@ export const command: GmCommand = {
         ctx.err('inherited:');
         for (const result of inherited) ctx.err(`${result.status} ${result.path}: ${result.detail}`);
       }
-      if (!flags.changed && results.length === 0)
-        ctx.err('no tN.png stills to judge: run gm run, then look at its stills');
+      if (!flags.changed && !hasLookEvidence) ctx.err('no tN.png stills to judge: run gm run, then look at its stills');
       if (blocked) ctx.err('look gate blocked: the look broker failed; report the PR as blocked, never as a pass');
       else if (ok) {
         const warnings = selected.filter((result) => result.status === 'warning').length;

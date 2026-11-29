@@ -10,6 +10,7 @@ The creator talks; the agent designs. Designing is the product's core loop, so d
 When copying concept art, follow the matching-concept loop in `gm-verify` on every iteration: measure positions and
 sizes as fractions of a cell, score and judge the settled capture, fix the top differences, and repeat until it passes
 or the documented stall procedure applies. Include the score JSON and side-by-side in ready posts.
+Before building from any reference, follow `gm-verify`'s measured feature inventory and item-by-item comparison.
 
 ## The loop
 

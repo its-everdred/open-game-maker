@@ -42,6 +42,7 @@ For a playable prototype round, run `gm live-build` in the game folder after eac
    ticket), one non-blocking Command each, and record answers back: `../gm-core/references/decision-inventory.md`.
 2. **Start from the last approved output.** That is the approved round's sha and media, not your own last trial
    and not a model-made mock. Score against the creator's real target (his concept crop or the approved media).
+   Before building from a reference, follow `gm-verify`'s measured feature inventory and item-by-item comparison.
    For a scene mock, use `gm-scene-clone` to identify assets, preserve structure intent and compare the real render.
 3. **Fold in every note.** An approval that carries a note ("looks good, but add X") is a change request first:
    do X as the next round on this rung. Carry earlier notes forward. Never close one while it's still unmet.
