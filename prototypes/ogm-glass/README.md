@@ -37,6 +37,20 @@ Design runtime. Unlike the archived prototypes beside it, this one is the live U
   These were edited in the exports here, not on the canvas: carry them to the canvas before the next refresh, or a
   refresh drops them.
 
+- **Games list, one game per row (core #1639, 2026-11-29, awaiting review):** `GamesList.html`, a second list style
+  beside Home's two-per-row grid for a small catalogue. One responsive page, not a fixed artboard; review states come
+  from the query (`?n=2|3|6` games, `?sel=` the opened game's index, `?guest=1` for a player without owner actions).
+  Portrait: one full-width cover per row, close to today's list; the opened game's cover and details (title, version and
+  plays, two-line description, one scrolling tag row, Play / Edit, Publish / Versions / Activity / Access) share one
+  ringed glass unit in the game's accent colour. Landscape: a cover rail on the left and the opened game's details in a
+  panel joined to its rail tile. The menu's GM mark, sound and build controls sit in their own top strip, so they
+  never cover a game's art. Sizing rule: the opened unit is capped at the viewport minus the top bar and a 72px peek
+  (portrait), and rail tiles at 1/2.4 of the rail height (landscape), so the next cover or row is always partly on
+  screen. The owner's "Coming Soon" release toggle (`GameDetail` `onComingSoon`, shown greyed under Play today) leaves
+  the opened game and moves into the Publish sheet beside Release. The logo slot keeps #1633's rule (uniform scale,
+  centred, 8-10% margins). Written here, not on the canvas (no canvas edit tool in the worker): carry it to the canvas
+  before the next refresh, or a refresh drops it. Game covers and logos load from `assets-local/` (`list-*` files).
+
 ## Use it
 
 Serve from the repository root so pack art in `assets-local/` resolves:

@@ -1883,6 +1883,69 @@
    "source": "Hivemind Medieval Kingdom castle render, PC Unity HDRP (store pack, NoAI)",
    "width": 1280,
    "height": 720
+  },
+  {
+   "artboard": "GamesList.html",
+   "path": "assets-local/review/design-ogm-glass/img/list-goblin-thumb.png",
+   "source": "Goblin Cellar thumbnail, logo baked in (open-games games/goblin-cellar .gm/public/media/thumbnail.png)",
+   "width": 1672,
+   "height": 941
+  },
+  {
+   "artboard": "GamesList.html",
+   "path": "assets-local/review/design-ogm-glass/img/list-blobs-logo.png",
+   "source": "Blobs VS Blocks logo (open-games games/blobs/src/assets/logo.png)",
+   "width": 1200,
+   "height": 600
+  },
+  {
+   "artboard": "GamesList.html",
+   "path": "assets-local/review/design-ogm-glass/img/list-dusk-logo.png",
+   "source": "Dusk Helm title logo (open-games games/dusk-helm/src/media/title-logo-landscape.png)",
+   "width": 679,
+   "height": 788
+  },
+  {
+   "artboard": "GamesList.html",
+   "path": "assets-local/review/design-ogm-glass/img/list-restore-thumb.png",
+   "source": "Restorebound card (open-games games/restorebound/assets/restorebound/card.png)",
+   "width": 1280,
+   "height": 720
+  },
+  {
+   "artboard": "GamesList.html",
+   "path": "assets-local/review/design-ogm-glass/img/list-restore-logo.png",
+   "source": "Restorebound logo (open-games games/restorebound/assets/restorebound/logo.png)",
+   "width": 1191,
+   "height": 145
+  },
+  {
+   "artboard": "GamesList.html",
+   "path": "assets-local/review/design-ogm-glass/img/blobs.jpg",
+   "source": "Blobs VS Blocks cover (game art; provenance unconfirmed, treated as pack art)",
+   "width": 800,
+   "height": 450
+  },
+  {
+   "artboard": "GamesList.html",
+   "path": "assets-local/review/design-ogm-glass/img/dusk.jpg",
+   "source": "Dusk Helm cover (SmallScaleInt)",
+   "width": 800,
+   "height": 600
+  },
+  {
+   "artboard": "GamesList.html",
+   "path": "assets-local/review/design-ogm-glass/img/land-bg.jpg",
+   "source": "stand-in cover for a sixth-row review game",
+   "width": 1280,
+   "height": 720
+  },
+  {
+   "artboard": "GamesList.html",
+   "path": "assets-local/review/design-ogm-glass/img/font-bg-kingdom.jpg",
+   "source": "Hivemind Medieval Kingdom render, stand-in cover for a review game",
+   "width": 1280,
+   "height": 720
   }
  ]
 }

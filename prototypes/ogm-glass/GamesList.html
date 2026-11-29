@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Games list: one per row</title>
+<link rel="stylesheet" href="./glass.css">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+/* Games list, one game per row (core #1639). A second style beside Home's two-per-row grid, for a small catalogue.
+   Portrait: one full-width cover per row; the opened game's details attach under its cover as one ringed unit.
+   Landscape: a cover rail on the left, the opened game's details in a panel joined to its rail tile.
+   Sizing rule: the opened unit never takes more than the viewport minus the top bar and --peek, so the next
+   cover (portrait) or next rail row (landscape) is always partly on screen. */
+html,body{margin:0;height:100%;background:#0f0e16}
+.g.gl{position:fixed;inset:0;--bar:64px;--peek:72px;--gap:14px;--pad:14px}
+
+/* Top bar: the current menu's controls, in their own strip so nothing sits on a game's art. */
+.gl .bar{position:absolute;left:0;right:0;top:0;height:var(--bar);padding:10px var(--pad) 0;display:flex;align-items:center;gap:10px;z-index:5;
+  background:linear-gradient(to bottom,rgba(15,14,22,.92) 60%,rgba(15,14,22,0));}
+.gl .bar .logo{height:40px;width:auto;filter:drop-shadow(0 4px 12px rgba(0,0,0,.35))}
+.gl .bar .sp{flex:1}
+.gl .bar .orb{width:44px;height:44px}
+
+/* Portrait list */
+.gl .list{position:absolute;inset:0;overflow-y:auto;padding:var(--bar) var(--pad) 24px;display:flex;flex-direction:column;gap:var(--gap);scrollbar-width:none;scroll-padding-top:var(--bar)}
+.gl .list::-webkit-scrollbar{display:none}
+.gl .unit{position:relative;flex:none;border-radius:var(--r-lg);transition:box-shadow .3s var(--ease)}
+.gl .art{position:relative;display:block;width:100%;aspect-ratio:16/9;border-radius:var(--r-lg);overflow:hidden;background:#000;padding:0;border:0;
+  box-shadow:0 14px 34px rgba(0,0,0,.4),inset 0 0 0 1px rgba(242,234,214,.08)}
+.gl .art>img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* Logo slot (shared with #1633): uniform scale, centred, never closer than 8% to an edge. */
+.gl .art>img.lg{position:absolute;left:10%;right:10%;top:9%;bottom:9%;width:80%;height:82%;object-fit:contain;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5))}
+.gl .art>.tx{position:absolute;inset:0;display:grid;place-items:center;font:700 30px/1 var(--display);text-shadow:0 3px 14px rgba(0,0,0,.8);color:var(--ink)}
+.gl .art>.pill{position:absolute;top:10px;left:10px}
+
+.gl .unit.sel{background:color-mix(in srgb,var(--k) 12%,var(--glass-fill-strong));box-shadow:0 0 0 2px var(--k),0 22px 50px -12px color-mix(in srgb,var(--k) 55%,transparent)}
+.gl .unit.sel .art{border-radius:var(--r-lg) var(--r-lg) 0 0;box-shadow:none;
+  max-height:calc(100svh - var(--bar) - var(--gap) - var(--details) - var(--peek));aspect-ratio:auto;height:calc((100vw - 2 * var(--pad)) * 9 / 16)}
+.gl .unit.sel{--details:300px}
+.gl .unit.sel.guest{--details:186px}
+
+.gl .info{padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.gl .hd{display:flex;align-items:flex-start;gap:10px}
+.gl .hd .tt{flex:1;min-width:0}
+.gl .hd h2{font:700 24px/1.1 var(--display);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gl .hd .meta{font:700 13px/1.2 var(--body);color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums}
+.gl .hd .orb{width:36px;height:36px}
+.gl .desc{margin:0;font:600 14px/1.4 var(--body);color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gl .tags{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px;list-style:none;
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 14px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,transparent,#000 14px,#000 calc(100% - 28px),transparent)}
+.gl .tags::-webkit-scrollbar{display:none}
+.gl .tags li{flex:none}
+.gl .tags li{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px 0 7px;border-radius:14px;font:700 12px/1 var(--body);white-space:nowrap;
+  color:var(--ink-2);background:color-mix(in srgb,var(--t) 16%,rgba(57,54,67,.45));border:1px solid color-mix(in srgb,var(--t) 45%,transparent)}
+.gl .tags li svg{color:var(--t)}
+.gl .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.gl .acts .btn{min-height:50px;font-size:20px}
+.gl .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.gl .tiles a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:58px;border-radius:var(--r-md);
+  background:rgba(57,54,67,.5);border:1px solid rgba(242,234,214,.1);color:var(--ink);font:700 13px/1 var(--body)}
+
+/* Landscape: rail + joined panel */
+.gl .stage{display:none}
+@media (orientation:landscape){
+  .g.gl{--bar:56px;--pad:14px;--rail:clamp(220px,31vw,380px);--rowpeek:.4}
+  .gl .bar{height:var(--bar);padding-top:8px}
+  .gl .bar .logo{height:34px}
+  .gl .list{display:none}
+  .gl .stage{display:grid;position:absolute;left:var(--pad);right:var(--pad);top:var(--bar);bottom:var(--pad);grid-template-columns:var(--rail) minmax(0,1fr)}
+  .gl .rail{overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:10px;padding:6px 0 6px 2px;
+    /* two full rows and 40% of the third fit, so the next row always shows */
+    --tile:calc((100svh - var(--bar) - var(--pad) - 12px - 2 * 10px) / (2 + var(--rowpeek)))}
+  .gl .rail::-webkit-scrollbar{display:none}
+  .gl .rail .art{flex:none;height:auto;aspect-ratio:16/9;max-height:var(--tile);width:calc(100% - 12px);margin-right:12px}
+  .gl .rail .tab{flex:none;padding:6px 0 6px 6px;margin:-6px 0 -6px -2px;border-radius:calc(var(--r-lg) + 6px) 0 0 calc(var(--r-lg) + 6px);
+    background:color-mix(in srgb,var(--k) 12%,var(--glass-fill-strong));box-shadow:-2px 0 0 0 var(--k),0 -2px 0 0 var(--k),0 2px 0 0 var(--k)}
+  .gl .rail .tab .art{width:calc(100% - 6px);margin-right:6px;box-shadow:none}
+  .gl .panel{position:relative;border-radius:0 var(--r-lg) var(--r-lg) var(--r-lg);overflow:hidden;
+    background:color-mix(in srgb,var(--k) 12%,var(--glass-fill-strong));box-shadow:0 0 0 2px var(--k),0 22px 50px -12px color-mix(in srgb,var(--k) 55%,transparent)}
+  .gl .panel.first{border-top-left-radius:0}
+  .gl .panel>.amb{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.18;filter:blur(18px) saturate(1.3);transform:scale(1.15)}
+  .gl .panel .info{position:relative;height:100%;padding:16px 18px;justify-content:center;gap:12px;overflow:hidden}
+  .gl .panel .acts .btn{min-height:48px}
+  .gl .panel .tiles a{min-height:52px}
+}
+@media (orientation:landscape) and (min-height:600px){
+  .gl .panel>.amb{opacity:.3}
+  .gl .panel .info{padding:32px 40px;gap:18px}
+  .gl .panel .hd h2{font-size:36px}
+  .gl .panel .desc{font-size:18px}
+  .gl .panel .tags li{height:34px;font-size:14px;padding:0 14px 0 10px}
+  .gl .panel .acts .btn{min-height:60px;font-size:22px}
+  .gl .panel .tiles a{min-height:72px;font-size:15px}
+}
+@media (prefers-reduced-motion:reduce){.gl .unit{transition:none}}
+</style>
+</head>
+<body>
+<div class="g gl" id="root">
+<div class="glows" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="bar">
+<a href="Title.html" aria-label="Home"><img class="logo" src="img/gm.webp" alt="Open Game Maker 2000"></a>
+<div class="sp"></div>
+<a class="orb" href="#" aria-label="Sound on"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10z"></path><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5M19 7a7 7 0 0 1 0 10"></path></svg></a>
+<a class="orb" href="BuildOrder.html" aria-label="Build, 64 jobs"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4l6 6-3 3-6-6zM12.5 8.5 4 17l3 3 8.5-8.5"></path></svg><span class="dot">64</span></a>
+</div>
+<div class="list" id="list"></div>
+<div class="stage" id="stage"><div class="rail" id="rail"></div><div class="panel" id="panel"></div></div>
+</div>
+<script>
+/* Review states: ?n=2|3|6 games, ?sel=<index of the opened game>, ?guest=1 for a player without owner actions. */
+const IMG = '../../assets-local/review/design-ogm-glass/img/';
+const ICON = {
+  solo:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
+  rpg:'<path d="M14.5 4H20v5.5L10 19.5 4.5 14z"/><path d="M7 17l-3 3"/>',
+  battle:'<path d="M7 11V6.5a1.5 1.5 0 0 1 3 0V10m0-1V5.5a1.5 1.5 0 0 1 3 0V10m0-1V6.5a1.5 1.5 0 0 1 3 0V13a7 7 0 0 1-7 7 5 5 0 0 1-5-5v-2.5a1.5 1.5 0 0 1 3 0"/>',
+  cozy:'<path d="M5 10h12v4a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM17 11h1.5a2.5 2.5 0 0 1 0 5H17M9 3v3M13 3v3"/>',
+  epic:'<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/>',
+  puzzle:'<path d="M9 4h6v4h4v6h-4v6H9v-6H5V8h4z"/>',
+  versus:'<path d="M5 19 19 5M5 5l14 14"/>',
+  online:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
+  story:'<path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2zM8 7h6"/>',
+  explore:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+};
+const T = {solo:['Solo','#ec8c8c'],rpg:['RPG','#d9c06a'],battle:['Battle','#6fd6b4'],cozy:['Cozy','#7fc3c9'],epic:['Epic','#8aa8ef'],
+  puzzle:['Puzzle','#7fe39a'],versus:['Versus','#b6e36b'],online:['Online','#74c8ed'],story:['Story','#d795e4'],explore:['Explore','#ffbf32']};
+const GAMES = [
+  {title:'Goblin Cellar',bg:'list-goblin-thumb.png',k:'#94d742',desc:'Build a dungeon, fill it with goblins, then fight your way out.',tags:['solo','rpg','battle','cozy','epic'],ver:'16.0.0',plays:19},
+  {title:'Blobs VS Blocks',bg:'blobs.jpg',logo:'list-blobs-logo.png',k:'#6fd6b4',desc:'Squish, stack and bounce your blobs past the blocks before they box you in.',tags:['puzzle','versus','online'],ver:'14.2.0',plays:42},
+  {title:'Dusk Helm',bg:'dusk.jpg',logo:'list-dusk-logo.png',k:'#d795e4',desc:'Hold the keep through the night, one torch at a time.',tags:['solo','rpg','epic'],ver:'3.1.0',plays:7,soon:true},
+  {title:'Restorebound',bg:'list-restore-thumb.png',logo:'list-restore-logo.png',k:'#ffbf32',desc:'Mend a broken valley with friends and the odd talking pig.',tags:['story','cozy','explore'],ver:'1.4.0',plays:12},
+  {title:'Forest Road',bg:'land-bg.jpg',k:'#94d742',desc:'Guard the caravan down the old road.',tags:['solo','battle'],ver:'0.6.0',plays:3},
+  {title:'Kingdom',bg:'font-bg-kingdom.jpg',k:'#74c8ed',desc:'Raise a castle town by the river.',tags:['cozy','explore'],ver:'0.2.0',plays:1},
+];
+const q = new URLSearchParams(location.search);
+const n = Math.max(2, Math.min(6, +(q.get('n') || 3)));
+const sel = Math.max(0, Math.min(n - 1, +(q.get('sel') || 0)));
+const guest = q.get('guest') === '1';
+const games = GAMES.slice(0, n);
+const svg = (k, s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
+const art = (g, i, tag = 'button') => `<${tag} class="art" type="button" aria-label="${g.title}"${i === sel ? ' aria-expanded="true"' : ''}>
+  <img class="bg" src="${IMG + g.bg}" alt="">${g.logo ? `<img class="lg" src="${IMG + g.logo}" alt="">` : g.bg.startsWith('list-goblin') ? '' : `<span class="tx">${g.title}</span>`}
+  ${g.soon ? '<span class="pill soon">Coming soon</span>' : ''}</${tag}>`;
+const T4 = [['Publish','M12 15V4M7 9l5-5 5 5M5 20h14','currentColor'],['Versions','M12 3l9 5-9 5-9-5zM3 13l9 5 9-5','currentColor'],
+  ['Activity','M3 12h4l3-7 4 14 3-7h4','#d795e4'],['Access','M9 4.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c1.8.8 3 2.9 3 5.7','currentColor']];
+const info = (g) => `<div class="info">
+  <div class="hd"><div class="tt"><h2>${g.title}</h2><div class="meta">v${g.ver} · ${g.plays} plays</div></div>
+    <button class="orb" type="button" aria-label="Close ${g.title}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"></path></svg></button></div>
+  <p class="desc">${g.desc}</p>
+  <ul class="tags" aria-label="Tags">${g.tags.map(t => `<li style="--t:${T[t][1]}">${svg(t, 15)}${T[t][0]}</li>`).join('')}</ul>
+  <div class="acts"><a class="btn go" href="PlayView.html" aria-label="Play ${g.title}">Play</a>${guest ? '' : `<a class="btn new" href="Editor.html" aria-label="Edit ${g.title}">Edit</a>`}</div>
+  ${guest ? '' : `<div class="tiles">${T4.map(([l, p, c]) => `<a href="${l}.html"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${p}"></path></svg>${l}</a>`).join('')}</div>`}
+</div>`;
+document.getElementById('list').innerHTML = games.map((g, i) => i === sel
+  ? `<section class="unit sel${guest ? ' guest' : ''}" style="--k:${g.k}" aria-label="${g.title}">${art(g, i)}${info(g)}</section>`
+  : `<div class="unit">${art(g, i)}</div>`).join('');
+document.getElementById('rail').innerHTML = games.map((g, i) => i === sel
+  ? `<div class="tab" style="--k:${g.k}">${art(g, i)}</div>` : art(g, i)).join('');
+const panel = document.getElementById('panel');
+panel.style.setProperty('--k', games[sel].k);
+panel.classList.toggle('first', sel === 0);
+panel.innerHTML = `<img class="amb" src="${IMG + games[sel].bg}" alt="" aria-hidden="true">${info(games[sel])}`;
+/* With #1638 the opened game scrolls to the top (the last game: its bottom to the bottom). Show that resting state. */
+addEventListener('load', () => {
+  for (const [box, el] of [[document.getElementById('list'), document.querySelector('.list .sel')], [document.getElementById('rail'), document.querySelector('.rail .tab')]]) {
+    if (!el || !box.clientHeight) continue;
+    const top = el.offsetTop - box.offsetTop - (box === document.getElementById('list') ? parseFloat(getComputedStyle(box).paddingTop) : 0);
+    box.scrollTop = sel === n - 1 ? box.scrollHeight : top;
+  }
+});
+</script>
+<script src="fallback.js"></script>
+</body>
+</html>
