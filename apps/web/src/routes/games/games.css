@@ -853,3 +853,10 @@
     animation: none;
   }
 }
+
+.game-demo-pill {
+  position: absolute;
+  z-index: 4;
+  right: 12px;
+  bottom: 12px;
+}
