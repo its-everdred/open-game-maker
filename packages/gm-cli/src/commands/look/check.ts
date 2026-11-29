@@ -247,6 +247,8 @@ export const command: GmCommand = {
     results.push(...warnings);
     let selected = results;
     let inherited: StillResult[] = [];
+    let scope: Scope | undefined;
+    let selectAllProfiles = !flags.changed;
     if (flags.changed) {
       const base = args[0] ?? 'origin/main';
       let changed: string[];
@@ -270,7 +272,9 @@ export const command: GmCommand = {
       }
       const screenNames = new Set(named);
       const scopePath = relative(root, join(game, SCOPE)).split(sep).join('/');
-      let scope: Scope | undefined;
+      selectAllProfiles = changed.includes(
+        relative(root, join(game, 'design/look-profiles.json')).split(sep).join('/'),
+      );
       if (changed.includes(scopePath)) {
         try {
           scope = JSON.parse(
@@ -533,15 +537,30 @@ export const command: GmCommand = {
       inherited = results.filter((result) => !selected.includes(result) && result.status !== 'pass');
     }
     const hasLookEvidence = selected.length > 0;
-    // Declared control profiles remain gates even when auditing a changed scope.
-    selected.push(...(await profileChecks(game, root)));
+    const profiles = await profileChecks(game, root, scope, selected);
+    const profileUnchecked = !existsSync(join(game, 'design/look-profiles.json'));
+    for (const item of profiles) {
+      const sheet = relative(root, join(game, sheetPath(item.screen)))
+        .split(sep)
+        .join('/');
+      if (selectAllProfiles || !item.screen || selected.some((result) => result.path === sheet)) selected.push(item);
+      else if (item.status !== 'pass') inherited.push(item);
+    }
     const blocked = selected.some((result) => result.status === 'blocked');
     // A full audit must judge something; a changed scope can legitimately be empty.
     const ok =
       (flags.changed || hasLookEvidence) &&
       selected.every((result) => result.status === 'pass' || result.status === 'warning');
-    if (ctx.json) printJson(ctx, { ok, blocked, stills: selected, ...(flags.changed ? { inherited } : {}) });
+    if (ctx.json)
+      printJson(ctx, {
+        ok,
+        blocked,
+        stills: selected,
+        ...(profileUnchecked ? { profile: 'unchecked' } : {}),
+        ...(flags.changed ? { inherited } : {}),
+      });
     else {
+      if (profileUnchecked) ctx.err('unchecked: no control profiles declared in design/look-profiles.json');
       for (const result of selected.filter((r) => r.status !== 'pass'))
         ctx.err(`${result.status} ${result.path}: ${result.detail}`);
       if (inherited.length > 0) {

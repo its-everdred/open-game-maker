@@ -21,6 +21,8 @@ Build and render at the reference scale, then inspect the same crops and mark ev
 Fix each failure and repeat. Post the measured inventory and item-by-item results with the review round. Never ship a
 noticed gap as a limitation without a card asking Kevin. Run `gm look profile` on measured control boxes as well as the
 score and judge steps in `verification-gates.md`; numeric checks supplement looking, not replace it.
+For circle or capsule controls being matched, declare each control in `design/look-profiles.json` so `gm look check`
+gates the current sheet. A missing declaration is unchecked, never a profile pass.
 
 For a playable review round, run `gm live-build` after each change and attach
 `https://<app-host>/live/<slug>/<ticket>?scenario=<name>` as the round's `preview_url`. The creator can review the

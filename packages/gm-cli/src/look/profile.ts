@@ -4,7 +4,7 @@ export type Box = { x: number; y: number; w: number; h: number };
 export type Shape = 'circle' | 'capsule';
 type Pixels = { data: Buffer; width: number; height: number };
 
-async function load(path: string): Promise<Pixels> {
+async function load(path: string | Buffer): Promise<Pixels> {
   const { data, info } = await sharp(path)
     .flatten({ background: '#000' })
     .greyscale()
@@ -72,7 +72,13 @@ export function compareRims(
   return { rimCorrelation, modulationGap, ok: rimCorrelation >= 0.8 && modulationGap <= 0.25 };
 }
 
-export async function profile(ref: string, candidate: string, shape: Shape, refBox: Box, candBox: Box) {
+export async function profile(
+  ref: string | Buffer,
+  candidate: string | Buffer,
+  shape: Shape,
+  refBox: Box,
+  candBox: Box,
+) {
   const [a, b] = await Promise.all([load(ref), load(candidate)]);
   for (const [im, box] of [
     [a, refBox],
@@ -104,24 +110,34 @@ export async function profile(ref: string, candidate: string, shape: Shape, refB
     const index = gaps.reduce((best, value, i) => (Math.abs(value) > Math.abs(gaps[best]!) ? i : best), 0);
     return { reference: refValues, render: renderValues, largestGap: gaps[index], position: index / 100 };
   };
-  const windows = Array.from({ length: 24 }, (_, k) => {
-    const angle = (2 * Math.PI * k) / 24;
-    const [ax, ay] = boundary(refBox, shape, angle),
-      [bx, by] = boundary(candBox, shape, angle);
-    const av: number[] = [],
-      bv: number[] = [];
-    for (let y = -3; y <= 3; y++)
-      for (let x = -3; x <= 3; x++) {
-        av.push(sample(a, ax + (x * refBox.w) / 100, ay + (y * refBox.h) / 100));
-        bv.push(sample(b, bx + (x * candBox.w) / 100, by + (y * candBox.h) / 100));
-      }
-    const ma = av.reduce((s, v) => s + v, 0) / av.length,
-      mb = bv.reduce((s, v) => s + v, 0) / bv.length;
-    const va = av.reduce((s, v) => s + (v - ma) ** 2, 0) / av.length;
-    const vb = bv.reduce((s, v) => s + (v - mb) ** 2, 0) / bv.length;
-    const cov = av.reduce((s, v, i) => s + (v - ma) * (bv[i]! - mb), 0) / av.length;
-    return ((2 * ma * mb + 6.5025) * (2 * cov + 58.5225)) / ((ma * ma + mb * mb + 6.5025) * (va + vb + 58.5225));
-  });
+  // Slide 7×7 windows across a normalized control; include every centre in the rim band.
+  const windows: number[] = [];
+  const radius = Math.min(refBox.w, refBox.h) / 2;
+  for (let iy = 0; iy <= 100; iy++)
+    for (let ix = 0; ix <= 100; ix++) {
+      const x = (ix / 100 - 0.5) * refBox.w,
+        y = (iy / 100 - 0.5) * refBox.h;
+      const straight = shape === 'capsule' ? Math.abs(refBox.w - refBox.h) / 2 : 0;
+      const dx = refBox.w >= refBox.h ? Math.max(Math.abs(x) - straight, 0) : Math.abs(x);
+      const dy = refBox.h > refBox.w ? Math.max(Math.abs(y) - straight, 0) : Math.abs(y);
+      const distance = (Math.hypot(dx, dy) - radius) / radius;
+      if (distance < -0.1 || distance > 0.02) continue;
+      const av: number[] = [],
+        bv: number[] = [];
+      for (let wy = -3; wy <= 3; wy++)
+        for (let wx = -3; wx <= 3; wx++) {
+          av.push(sample(a, refBox.x + (refBox.w * (ix + wx)) / 100, refBox.y + (refBox.h * (iy + wy)) / 100));
+          bv.push(sample(b, candBox.x + (candBox.w * (ix + wx)) / 100, candBox.y + (candBox.h * (iy + wy)) / 100));
+        }
+      const ma = av.reduce((s, v) => s + v, 0) / av.length,
+        mb = bv.reduce((s, v) => s + v, 0) / bv.length;
+      const va = av.reduce((s, v) => s + (v - ma) ** 2, 0) / av.length;
+      const vb = bv.reduce((s, v) => s + (v - mb) ** 2, 0) / bv.length;
+      const cov = av.reduce((s, v, i) => s + (v - ma) * (bv[i]! - mb), 0) / av.length;
+      windows.push(
+        ((2 * ma * mb + 6.5025) * (2 * cov + 58.5225)) / ((ma * ma + mb * mb + 6.5025) * (va + vb + 58.5225)),
+      );
+    }
   return {
     reference,
     render,

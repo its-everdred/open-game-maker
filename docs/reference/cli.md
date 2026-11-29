@@ -311,8 +311,8 @@ Boxes need enough surrounding pixels for the edge samples. The metric supplement
 To include control profiles in `gm look check`, add `design/look-profiles.json` as an array of entries, for example:
 `[{"screen":"play","reference":"design/target.png","render":"shots/t2.png","shape":"circle","refBox":[20,20,100,100],"candBox":[20,20,100,100]}]`.
 Paths are relative to the game folder. The reference must be the screen's approved target and both images must match
-the current `gm look sheet` sidecar. Every declared profile is checked, including in `--changed` mode; malformed
-declarations and missing images fail. Games without this file retain their existing look checks.
+the current `gm look sheet` sidecar or verified recorded scope evidence. `--changed` selects profiles for affected
+screens and reports other failures as inherited. A missing profile manifest is reported as unchecked.
 
 `gm look check --changed` gates the PR on changed stills and targets against `origin/main` (or the supplied base), plus repeatable `--screen` IDs. Other failures are reported as inherited and do not fail the gate. Git-ignored renders cannot be attributed by a diff: the scope selects this ticket's renders, and other renders are reported as inherited. Visual path and game entry-point changes require a current `design/look-scope.json`: after committing visual changes, capturing fresh stills with `gm run --verify-source`, and committing any tracked stills, use `gm look scope add <screen> --still <png>` for each screen and its looked-at stills, then commit the manifest. CI can replay its recorded images, answers and look references. The manifest is reviewable evidence, not a cryptographically authenticated broker signature. `--all` audits everything. `gm look check` gates on the vision look requests (`gm-image-mock`, `request-mock.py --kind look`), which log
 each answer or broker error to `.gm-mock/looks.jsonl` with the git blob id of every image they judged. It judges each

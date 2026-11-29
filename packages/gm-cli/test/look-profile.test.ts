@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { compareRims } from '../src/look/profile.js';
+import { compareRims, profile } from '../src/look/profile.js';
+import { profileChecks } from '../src/look/profile-check.js';
+import type { Scope } from '../src/look/scope.js';
 import { gm, tempDir } from './helpers.js';
 
 async function control(file: string, uniform: boolean) {
@@ -52,6 +54,26 @@ describe('look profile', () => {
     const flat = await gm(['look', 'profile', 'ref.png', 'flat.png', ...args], { cwd: root });
     expect(flat.code).toBe(1);
     expect(JSON.parse(flat.out[0]!).modulationGap).toBeGreaterThan(0.25);
+  });
+
+  it('detects edge-band changes between the angular rim samples', async () => {
+    const root = tempDir();
+    const ref = join(root, 'ref.png'),
+      render = join(root, 'render.png');
+    await control(ref, false);
+    await sharp(ref)
+      .composite([
+        {
+          input: Buffer.from('<svg width="2" height="3"><rect width="2" height="3" fill="white"/></svg>'),
+          left: 76,
+          top: 22,
+        },
+      ])
+      .png()
+      .toFile(render);
+    const box = { x: 22, y: 22, w: 96, h: 96 };
+    const result = await profile(ref, render, 'circle', box, box);
+    expect(result.edgeBandSsim).toBeLessThan(0.999);
   });
 
   it('runs declared profiles inside look check and fails malformed declarations', async () => {
@@ -109,6 +131,36 @@ describe('look profile', () => {
     const result = await gm(['look', 'check', '--json'], { cwd: root });
     expect(result.code).toBe(1);
     expect(JSON.stringify(result.out)).toContain('modulation gap');
+    const base = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    writeFileSync(join(root, 'notes.txt'), 'unrelated change');
+    execFileSync('git', ['-C', root, 'add', 'notes.txt']);
+    execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'notes']);
+    const inherited = await gm(['look', 'check', '--changed', base, '--json'], { cwd: root });
+    expect(inherited.code).toBe(0);
+    expect(JSON.parse(inherited.out[0]!).inherited).toEqual(
+      expect.arrayContaining([expect.objectContaining({ detail: expect.stringContaining('modulation gap') })]),
+    );
+    const referenceBytes = readFileSync(join(root, 'design/ref.png'));
+    const renderBytes = readFileSync(join(root, 'design/flat.png'));
+    const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+    const scope = {
+      screens: {
+        play: {
+          target: 'design/ref.png',
+          targetImage: referenceBytes.toString('base64'),
+          targetHash: digest(referenceBytes),
+          sheetStill: digest(renderBytes),
+          stills: [{ path: 'design/flat.png', image: renderBytes.toString('base64') }],
+        },
+      },
+    } as unknown as Scope;
+    rmSync(join(root, 'design/ref.png'));
+    rmSync(join(root, 'design/flat.png'));
+    const replay = await profileChecks(root, root, scope, [
+      { path: 'look/play.sheet.png', status: 'pass', detail: 'recorded scope evidence' },
+    ]);
+    expect(replay[0]).toMatchObject({ status: 'fail', detail: expect.stringContaining('modulation gap') });
+    writeFileSync(join(root, 'design/ref.png'), referenceBytes);
     await control(join(root, 'design/flat.png'), false);
     const stale = await gm(['look', 'check', '--json'], { cwd: root });
     expect(stale.code).toBe(1);
