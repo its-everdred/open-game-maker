@@ -272,6 +272,7 @@ button.editor-play-button,
 /* Shared material for circular and capsule controls. The mode changes only tokens. */
 .glass-controls {
   --control-fill: rgb(32 32 34 / 0.8);
+  --control-fill-layer: linear-gradient(var(--control-fill), var(--control-fill));
   --control-outline: rgb(0 0 0 / 0.7);
   --control-rim: linear-gradient(
     180deg,
