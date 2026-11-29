@@ -1,10 +1,17 @@
 import { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js';
 import { ATLAS_COLLECTION_ID, ATLAS_PACK, ATLAS_VERSION, isAtlasSpriteId, searchAtlasPage } from './atlas.js';
 import { catalogMedia, type CatalogMedia } from './catalog-media.js';
-import { decodeCatalogCursor, encodeCatalogCursor } from './catalog-cursor.js';
+import { randomUUID } from 'node:crypto';
+
+import {
+  CatalogCursorExpired,
+  catalogCursorScope,
+  decodeCatalogCursor,
+  encodeCatalogCursor,
+} from './catalog-cursor.js';
 import { catalogRank, compareCatalogRank, type CatalogRank } from './catalog-ranking.js';
 import type { RecoveredMedia } from './catalog-recover.js';
-import { packOf } from './families.js';
+import { packOf, setFor } from './families.js';
 import { kindsOf, prepareSearchRank, statusAllowed, type PreparedSearchRank } from './search.js';
 import type { CardIndex, ResolvedCard, Rights } from './types.js';
 
@@ -53,6 +60,8 @@ export type CatalogIndex = {
   collectionStyles: Map<string, string>;
   uncardedRoots: string[];
   atlas?: { root: string; cards: CardIndex };
+  /** Changes on every rebuild, so a cursor from an older projection asks the caller to restart. */
+  generation: string;
 };
 
 /** Keep public store pages while dropping credentials, tracking parameters and fragments. */
@@ -185,6 +194,7 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
     collectionStyles,
     catalogPackCount: inputs.length,
     uncardedRoots: [],
+    generation: randomUUID(),
   };
   floorCatalogPackCounts(result);
   return result;
@@ -293,7 +303,18 @@ export type CatalogQuery = {
   license?: string;
   use?: string;
   aiGenerated?: boolean;
+  /** A game lock: its style family (plus `any`) and, when set, its compatibility sets or locked packs. */
+  gameFamily?: string;
+  gameSets?: string[];
+  gamePacks?: string[];
 };
+
+function inGameLock(query: CatalogQuery, packId: string, style: string | null): boolean {
+  if (query.gameFamily && style !== query.gameFamily && style !== 'any') return false;
+  if (!query.gameSets?.length || style === 'any') return true;
+  const set = setFor(packId)?.id;
+  return (!!set && query.gameSets.includes(set)) || !!query.gamePacks?.includes(packId);
+}
 
 const searchableText = new WeakMap<CatalogAsset, string>();
 const rankDocuments = new WeakMap<CatalogAsset, PreparedSearchRank>();
@@ -405,6 +426,7 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     if (query.license && asset.license !== query.license) return false;
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
     if (query.aiGenerated !== undefined && asset.aiGenerated !== query.aiGenerated) return false;
+    if (!inGameLock(query, asset.pack.id, asset.style)) return false;
     return tokensVerified || words.length === 0 || words.every((word) => textOf(asset).includes(` ${word} `));
   };
   if (!candidates) return index.assets.filter((asset) => matches(asset));
@@ -429,6 +451,7 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
   return result;
 }
 
+const NO_RIGS = new Set<string>();
 const ATLAS_PREFIX = `t1:${ATLAS_PACK}/sprites/`;
 function atlasRow(id: string): number | undefined {
   if (!id.startsWith(ATLAS_PREFIX) || !id.endsWith(`@${ATLAS_VERSION}`)) return;
@@ -444,7 +467,7 @@ function compareIds(a: string, b: string): number {
   return left !== undefined && right !== undefined ? left - right : a.localeCompare(b);
 }
 
-/** Merge bounded atlas pages with indexed cards in one stable cursor order. */
+/** Merge bounded, relevance-ordered atlas pages with ranked indexed cards into one stable cursor order. */
 export function searchCatalogPage(
   index: CatalogIndex,
   query: CatalogQuery,
@@ -460,8 +483,11 @@ export function searchCatalogPage(
     ranks.set(asset, catalogRank(asset, rankDocuments.get(asset), words, normalized, searchTokens));
   }
   ordinary.sort((a, b) => compareCatalogRank(ranks.get(a)!, ranks.get(b)!) || compareIds(a.id, b.id));
-  const position = cursor ? decodeCatalogCursor(cursor) : { ordinary: 0, atlas: -1, next: 'ordinary' as const };
+  const scope = catalogCursorScope(query, index.generation);
+  const position = cursor ? decodeCatalogCursor(cursor) : { ordinary: 0, atlas: -1, scope };
   if (!position) throw new RangeError('invalid catalogue cursor');
+  if (position.scope !== scope) throw new CatalogCursorExpired();
+  const ranked = normalized.length > 0;
   const facets: Record<string, Record<string, number>> = {
     kind: Object.fromEntries(CATALOG_KINDS.map((value) => [value, 0])),
     pack: Object.create(null) as Record<string, number>,
@@ -486,7 +512,7 @@ export function searchCatalogPage(
   if (includeFacets) for (const asset of ordinary) count(asset, 1);
   const pack = index.packs.find((item) => item.id === ATLAS_PACK);
   const collection = index.atlas?.cards.collections[ATLAS_COLLECTION_ID];
-  let atlas: CatalogAsset[] = [];
+  const atlas: CatalogAsset[] = [];
   if (
     index.atlas &&
     (!query.words?.trim() || normalized.length > 0) &&
@@ -500,6 +526,7 @@ export function searchCatalogPage(
     if (
       (!query.style || exemplar.style === query.style) &&
       (!query.license || exemplar.license === query.license) &&
+      inGameLock(query, pack.id, exemplar.style) &&
       query.aiGenerated !== false
     ) {
       const result = searchAtlasPage(
@@ -510,30 +537,35 @@ export function searchCatalogPage(
           kind: 'sprite',
           use: query.use as import('@ogm/contracts').Use | undefined,
         },
-        position.atlas,
+        ranked ? Math.max(0, position.atlas) : position.atlas,
         limit + 1,
         !query.use,
         includeFacets,
       );
       if (includeFacets) count(exemplar, result.total);
-      atlas = result.cards.map((card) => toCatalogAsset(card, 'sprite', packInfo, collection));
+      for (const card of result.cards) {
+        const asset = toCatalogAsset(card, 'sprite', packInfo, collection);
+        atlas.push(asset);
+        ranks.set(asset, catalogRank(asset, prepareSearchRank(card, NO_RIGS), words, normalized, searchTokens));
+      }
     }
   }
+  // One list: the head of each source competes on the same rank; ties keep indexed cards first.
   const assets: CatalogAsset[] = [];
+  const next = { ordinary: position.ordinary, atlas: position.atlas };
   let atlasPosition = 0;
-  while (assets.length < limit && (position.ordinary < ordinary.length || atlasPosition < atlas.length)) {
-    const useOrdinary =
-      position.ordinary < ordinary.length && (position.next === 'ordinary' || atlasPosition >= atlas.length);
-    if (useOrdinary) {
-      assets.push(ordinary[position.ordinary++]!);
-      position.next = 'atlas';
+  while (assets.length < limit && (next.ordinary < ordinary.length || atlasPosition < atlas.length)) {
+    const head = ordinary[next.ordinary];
+    const candidate = atlas[atlasPosition];
+    if (candidate && (!head || compareCatalogRank(ranks.get(candidate)!, ranks.get(head)!) < 0)) {
+      assets.push(candidate);
+      atlasPosition++;
+      next.atlas = ranked ? Math.max(0, next.atlas) + 1 : atlasRow(candidate.id)!;
     } else {
-      const asset = atlas[atlasPosition++]!;
-      assets.push(asset);
-      position.atlas = atlasRow(asset.id)!;
-      position.next = 'ordinary';
+      assets.push(head!);
+      next.ordinary++;
     }
   }
-  const hasMore = position.ordinary < ordinary.length || atlasPosition < atlas.length;
-  return { assets, facets, nextCursor: hasMore ? encodeCatalogCursor(position) : null };
+  const hasMore = next.ordinary < ordinary.length || atlasPosition < atlas.length;
+  return { assets, facets, nextCursor: hasMore ? encodeCatalogCursor(next, scope) : null };
 }

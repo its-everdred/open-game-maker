@@ -643,15 +643,14 @@ gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>]
 ```
 
 Catalogue searches accept `--kind sprite`, `sheet`, `model`, `animation`, `map`, `tile`, `effect`, `music`, `sfx`,
-`voice`, or `ui-kit`. Ordinary searches outside a game use the same result order as the signed-in catalogue API; the
-default use remains `in-game`. A file-only entry represents an unclaimed pack file without an asset card and exposes its
+`voice`, or `ui-kit`. Searches use the same index and result order as the signed-in catalogue API; inside a game repo the lock's family and
+sets filter those results. The default use remains `in-game`. A file-only entry represents an unclaimed pack file without an asset card and exposes its
 verified rights and preview in JSON. File-only entries need an asset card before `gm assets info`, `why`, or `use` can resolve
-them. Game-lock and specialist card filters retain their existing restrictions.
+them. Specialist card filters retain their existing restrictions.
 Matching collection cards remain searchable; the catalogue API marks them with `cardType: "collection"`.
 `--kind sprite` includes sprite, tile, and sheet cards; `tile` and `sheet` select those kinds specifically.
-Outside a game, `--use all` includes reference-only material; specialist filters keep their usual rights rules.
-Outside a game repository, `--pack`, `--style`, `--license`, and `--ai-generated` filter the shared catalogue index and
-use the same ordering as the signed-in catalogue API. These catalogue-only filters are not accepted inside a game repo.
+`--use all` includes reference-only material (a game lock still applies); specialist filters keep their usual rights rules.
+`--pack`, `--style`, `--license`, and `--ai-generated` filter the shared catalogue index, inside or outside a game repo.
 
 `--set` restricts results to one exact curated compatibility set, such as `smallscaleint`. Inside a game repository,
 the lockfile's family and compatible sets still apply unless the existing `--any-family --reason` escape is used.

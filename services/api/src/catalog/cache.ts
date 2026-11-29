@@ -48,7 +48,7 @@ async function fingerprint(root: string, current: CatalogIndex): Promise<string>
   return hash.digest('hex');
 }
 
-/** Share one projection across catalogue and media requests; failed refreshes never become permanent. */
+/** Share one projection across catalogue and media requests; a failed refresh keeps the last good index. */
 export function catalogCache(
   root: string | undefined,
   now: () => number = Date.now,
@@ -77,7 +77,8 @@ export function catalogCache(
           return result;
         })
         .catch((error: unknown) => {
-          current = undefined;
+          // A refresh can read catalog.json mid-write: keep serving the last good index and retry after the window.
+          if (current) refreshed = now();
           throw error;
         })
         .finally(() => {

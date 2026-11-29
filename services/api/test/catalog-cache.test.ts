@@ -84,3 +84,27 @@ it('refreshes when an uncarded pack gains or loses a file', async () => {
     rmSync(root, { recursive: true, force: true });
   }
 }, 60_000);
+
+it('keeps serving the last good index when a refresh reads a half-written catalog.json', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-keep-'));
+  try {
+    cpSync(fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url)), root, {
+      recursive: true,
+    });
+    writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
+    let now = 0;
+    const load = catalogCache(root, () => now);
+    const good = await load();
+    expect(good).toBeDefined();
+    writeFileSync(join(root, 'catalog.json'), '{"packs": [');
+    const future = new Date(Date.now() + 60_000);
+    utimesSync(join(root, 'catalog.json'), future, future);
+    now = 6000;
+    expect(await load()).toBe(good);
+    // Let the failed refresh settle, then the next request still gets the good index.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(await load()).toBe(good);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30_000);

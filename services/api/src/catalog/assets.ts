@@ -1,5 +1,6 @@
 import {
   CATALOG_KINDS,
+  CatalogCursorExpired,
   cardById,
   decodeCatalogCursor,
   searchCatalogPage,
@@ -8,6 +9,7 @@ import {
   type CatalogKind,
   type CatalogQuery,
 } from '@ogm/asset-cards';
+import { useSchema } from '@ogm/contracts';
 import { Hono } from 'hono';
 
 import { requirePrincipal } from '../app/principal.js';
@@ -23,22 +25,33 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
       const limit = Number(limitText);
       if (!/^\d+$/.test(limitText) || !Number.isInteger(limit) || limit < 1 || limit > 100)
         return c.json({ error: 'invalid_limit' }, 400);
+      const use = c.req.query('use');
+      if (use !== undefined && use !== 'all' && !useSchema.safeParse(use).success)
+        return c.json({ error: 'invalid_use' }, 400);
+      const words = c.req.query('q');
+      if (words !== undefined && words.length > 200) return c.json({ error: 'invalid_query' }, 400);
       const source = await index();
       if (!source) return c.json({ error: 'catalog_unavailable' }, 503);
       const query: CatalogQuery = {
-        words: c.req.query('q'),
+        words,
         kind: kind as CatalogKind | undefined,
         pack: c.req.query('pack'),
         style: c.req.query('style'),
         license: c.req.query('license'),
-        use: c.req.query('use') === 'all' ? undefined : (c.req.query('use') ?? 'in-game'),
+        use: use === 'all' ? undefined : (use ?? 'in-game'),
       };
       const ai = c.req.query('aiGenerated');
       if (ai !== undefined && ai !== 'true' && ai !== 'false') return c.json({ error: 'invalid_ai_generated' }, 400);
       if (ai !== undefined) query.aiGenerated = ai === 'true';
       const cursor = c.req.query('cursor');
       if (cursor && !decodeCatalogCursor(cursor)) return c.json({ error: 'invalid_cursor' }, 400);
-      return c.json(searchCatalogPage(source, query, limit, cursor));
+      try {
+        return c.json(searchCatalogPage(source, query, limit, cursor));
+      } catch (error) {
+        // The catalogue was rebuilt or the cursor belongs to another query: start again from page one.
+        if (error instanceof CatalogCursorExpired) return c.json({ error: 'cursor_expired', restart: true }, 409);
+        throw error;
+      }
     })
     .get('/assets/:id', async (c) => {
       requirePrincipal(c, ['user']);

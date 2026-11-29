@@ -100,11 +100,9 @@ export const command: GmCommand = {
       throw new UsageError(`unknown card id "${q.sameRigAs}"`, 'gm assets search <words> to find an id');
     }
     if (leaves) ctx.emit('assets.family_exception', { family: gameFamily, reason, query: args.join(' ') });
-    // The catalogue and CLI share the same ordering for ordinary searches. Game locks and the
-    // specialist card filters retain their stricter compatibility and rights checks below.
+    // The catalogue and CLI share one index and ordering; a game lock is a filter on those results.
+    // Only the specialist card filters keep the card search below.
     const catalogQuery =
-      !lock &&
-      !anyFamily &&
       !q.family &&
       !q.set &&
       !q.pov &&
@@ -125,10 +123,7 @@ export const command: GmCommand = {
       ...(typeof flags.license === 'string' ? { license: flags.license } : {}),
       ...(flags['ai-generated'] === true ? { aiGenerated: true } : q.excludeAiGenerated ? { aiGenerated: false } : {}),
     };
-    if (lock && Object.keys(catalogueFilters).length > 0)
-      throw new UsageError('catalogue-only filters need an ordinary search outside a game repo', 'gm assets search');
-    const ordinaryCatalogQuery = catalogQuery && !lock;
-    if (ordinaryCatalogQuery && existsSync(join(assetsRoot, 'catalog.json'))) {
+    if (catalogQuery && existsSync(join(assetsRoot, 'catalog.json'))) {
       const catalogue = await loadCatalog(assetsRoot, index);
       if (catalogue.catalogPackCount) {
         const hits = searchCatalogPage(
@@ -138,6 +133,9 @@ export const command: GmCommand = {
             kind: q.kind as CatalogKind | undefined,
             use: allUses ? undefined : q.use,
             ...catalogueFilters,
+            gameFamily: q.gameFamily,
+            gameSets: q.gameSets,
+            gamePacks: q.gamePacks,
           },
           ctx.limit,
           undefined,
@@ -161,7 +159,7 @@ export const command: GmCommand = {
     }
     if (allUses)
       throw new UsageError(
-        '--use all requires an ordinary catalogue search outside a game',
+        '--use all requires an ordinary catalogue search (no specialist card filters)',
         'gm assets search <words> --use all',
       );
     // Specialist card filters use the card vocabulary; translate catalogue aliases for those searches.

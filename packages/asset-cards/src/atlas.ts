@@ -300,7 +300,10 @@ export function searchAtlas(assetsRoot: string, index: CardIndex, query: SearchQ
   }
 }
 
-/** A bounded, row-id ordered atlas page, including the unfiltered browse case. */
+/**
+ * A bounded atlas page. Words queries come in FTS relevance order and `after` counts the ranked rows already
+ * consumed; the unfiltered browse case is row-id ordered and `after` is the last row id.
+ */
 export function searchAtlasPage(
   assetsRoot: string,
   index: CardIndex,
@@ -324,9 +327,9 @@ export function searchAtlasPage(
       match
         ? db
             .prepare(
-              'WITH page AS (SELECT rowid FROM sprites_fts WHERE sprites_fts MATCH ? AND rowid > ? ORDER BY rowid LIMIT ?) SELECT s.row_id AS rowId, s.caption, s.subject FROM page JOIN sprites s ON s.row_id = page.rowid ORDER BY page.rowid',
+              'WITH page AS (SELECT rowid, rank FROM sprites_fts WHERE sprites_fts MATCH ? ORDER BY rank, rowid LIMIT ? OFFSET ?) SELECT s.row_id AS rowId, s.caption, s.subject FROM page JOIN sprites s ON s.row_id = page.rowid ORDER BY page.rank, page.rowid',
             )
-            .all(match, after, limit)
+            .all(match, limit, Math.max(0, after))
         : db
             .prepare('SELECT row_id AS rowId, caption, subject FROM sprites WHERE row_id > ? ORDER BY row_id LIMIT ?')
             .all(after, limit)

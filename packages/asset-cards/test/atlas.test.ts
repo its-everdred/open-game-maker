@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 
 import {
+  CatalogCursorExpired,
   ATLAS_COLLECTION_ID,
   ATLAS_GENERATION,
   atlasCardById,
@@ -125,14 +126,15 @@ describe('Pixel Art Atlas', () => {
     const withoutFacets = searchCatalogPage(catalogue, { kind: 'sprite' }, 1, undefined, false);
     const first = searchCatalogPage(catalogue, { kind: 'sprite' }, 1);
     expect(withoutFacets.assets).toEqual(first.assets);
-    expect(first.assets.map((asset) => asset.id)).toEqual([ATLAS_COLLECTION_ID]);
+    expect(first.assets.map((asset) => asset.id)).toEqual(['t1:angais-pixel-art-atlas/sprites/0@1.4m']);
     expect(first.facets.kind.sprite).toBe(2);
     expect(first.nextCursor).toBeTruthy();
     const second = searchCatalogPage(catalogue, { kind: 'sprite' }, 1, first.nextCursor!);
-    expect(second.assets.map((asset) => asset.id)).toEqual(['t1:angais-pixel-art-atlas/sprites/0@1.4m']);
+    expect(second.assets.map((asset) => asset.id)).toEqual(['t1:angais-pixel-art-atlas/sprites/1@1.4m']);
     expect(second.nextCursor).toBeTruthy();
     const third = searchCatalogPage(catalogue, { kind: 'sprite' }, 1, second.nextCursor!);
-    expect(third.assets[0]?.id).toBe('t1:angais-pixel-art-atlas/sprites/1@1.4m');
+    // Collection summaries rank after individual assets, as in the card search.
+    expect(third.assets[0]?.id).toBe(ATLAS_COLLECTION_ID);
     expect(third.nextCursor).toBeNull();
     expect(searchCatalogPage(catalogue, { kind: 'sprite', aiGenerated: false }, 1).assets).toEqual([]);
     expect(searchCatalogPage(catalogue, { words: '!!!' }, 10).assets).toEqual([]);
@@ -152,7 +154,8 @@ describe('Pixel Art Atlas', () => {
     const catalogue = buildCatalog(index, [{ id: 'angais-pixel-art-atlas' }, { id: 'kenney-mini-dungeon' }]);
     catalogue.atlas = { root, cards: index };
     const first = searchCatalogPage(catalogue, { words: 'sword', use: 'in-game' }, 3);
-    expect(first.assets.some((asset) => asset.id.includes('/sprites/1@'))).toBe(true);
+    // Twelve title matches outrank the atlas caption match, so it never takes the second slot.
+    expect(first.assets.every((asset) => asset.id.includes('kenney-mini-dungeon/sword-'))).toBe(true);
     const ids = first.assets.map((asset) => asset.id);
     let cursor = first.nextCursor;
     while (cursor) {
@@ -163,6 +166,23 @@ describe('Pixel Art Atlas', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.filter((id) => id.includes('/sprites/1@'))).toHaveLength(1);
     expect(ids.filter((id) => id.includes('kenney-mini-dungeon/sword-'))).toHaveLength(12);
+    expect(ids.indexOf('t1:angais-pixel-art-atlas/sprites/1@1.4m')).toBeGreaterThan(
+      ids.indexOf('t1:kenney-mini-dungeon/sword-9@2.0'),
+    );
+  });
+
+  it('asks the caller to restart when the query or the catalogue generation changed', async () => {
+    const { root, index } = await atlasFixture();
+    const catalogue = buildCatalog(index, [{ id: 'angais-pixel-art-atlas' }]);
+    catalogue.atlas = { root, cards: index };
+    const cursor = searchCatalogPage(catalogue, { kind: 'sprite' }, 1).nextCursor!;
+    expect(() => searchCatalogPage(catalogue, { kind: 'sprite', use: 'in-game' }, 1, cursor)).toThrow(
+      CatalogCursorExpired,
+    );
+    const rebuilt = buildCatalog(index, [{ id: 'angais-pixel-art-atlas' }]);
+    rebuilt.atlas = { root, cards: index };
+    expect(() => searchCatalogPage(rebuilt, { kind: 'sprite' }, 1, cursor)).toThrow(CatalogCursorExpired);
+    expect(searchCatalogPage(catalogue, { kind: 'sprite' }, 1, cursor).assets).toHaveLength(1);
   });
   it('finds a caption and subject from disk, includes the typed marker, and honors the AI filter', async () => {
     const { root, index } = await atlasFixture();
