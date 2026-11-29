@@ -835,6 +835,7 @@ export function GameScreen() {
                 : []),
             ],
             extras: gameExtraElements('topbar', extraProps),
+            editorGameId: canEdit ? gameId : undefined,
             hideButton: hidesHostPause(mode, frameState),
           }
         : {
@@ -854,11 +855,13 @@ export function GameScreen() {
                 : []),
             ],
             extras: gameExtraElements('topbar', extraProps),
+            editorGameId: canEdit ? gameId : undefined,
           },
     [
       askForChange,
       canEdit,
       extraProps,
+      gameId,
       frameState.bridgeState,
       frameState.hostPauseVisible,
       frameState.back?.enabled,

@@ -280,6 +280,26 @@ afterEach(() => {
 });
 
 describe('StudioMenu', () => {
+  it('opens the editor menu when the game screen verifies ownership but jobs have not loaded', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'none', capability: 'creator' }, attested: true };
+    function VerifiedEditor() {
+      const controls = useMemo(() => ({ actions: [], extras: [], editorGameId: 'game-1' }), []);
+      useGameMenuControls(controls);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={['/g/game-1?mode=edit']}>
+        <GameMenuProvider>
+          <StudioMenu />
+          <VerifiedEditor />
+        </GameMenuProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+  });
+
   it.each([
     ['player', 'user-1', true],
     ['creator', 'another-owner', true],

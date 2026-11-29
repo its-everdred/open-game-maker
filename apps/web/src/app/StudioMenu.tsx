@@ -209,7 +209,7 @@ export function StudioMenu() {
     new URLSearchParams(location.search).get('mode') === 'edit' &&
     admin.attested !== false &&
     admin.data?.capability === 'creator' &&
-    ownedGames.some((game) => game.id === gameId);
+    (controls?.editorGameId === gameId || ownedGames.some((game) => game.id === gameId));
   const editTargets = isEdit ? [...missingReviewTargets(workers, reviews, reviewCommands), ...coreReview.targets] : [];
   const editCards = isEdit ? reviewCards(reviews, reviewCommands, editTargets, workers) : [];
   const editSessions = isEdit ? decisions.sessions.filter((item) => item.game_id === gameId) : [];
