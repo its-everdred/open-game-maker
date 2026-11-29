@@ -154,3 +154,47 @@ it('installs a vendored tarball into a cold store in the install profile, and bu
   expect(run('gamebuilder', `touch "${join(store, 'index', 'poisoned')}"`).status).not.toBe(0);
   expect(existsSync(join(store, 'index', 'poisoned'))).toBe(false);
 }, 300_000); /* three real pnpm installs in a sandbox: well past the 20 s default even on an idle host */
+
+// Blobs' voice renderer test serves a fake route on 127.0.0.1; the network-off profile refused the listen (EPERM).
+it('lets the game tests serve on loopback while nothing outside the sandbox is reachable', ({ skip }) => {
+  const root = tempDir('publish-gametest-integration-');
+  const workRoot = join(root, 'publish');
+  const profile = join(workRoot, 'job', 'sandbox-profile');
+  const checkout = join(workRoot, 'job', 'game');
+  mkdirSync(profile, { recursive: true });
+  mkdirSync(checkout, { recursive: true });
+  writePublishSandbox(profile, root, workRoot, checkout);
+  const probe = `
+    const net = require('node:net');
+    const server = net.createServer((socket) => socket.end('ok')).listen(0, '127.0.0.1', () => {
+      net.connect(server.address().port, '127.0.0.1').on('data', (data) => {
+        const outside = net.connect(443, '1.1.1.1');
+        outside.on('connect', () => { console.log('loopback=' + data + ' outside=open'); process.exit(); });
+        outside.on('error', (error) => { console.log('loopback=' + data + ' outside=' + error.code); process.exit(); });
+      });
+    }).on('error', (error) => { console.log('listen=' + error.code); process.exit(); });`;
+  const run = () =>
+    spawnSync(
+      'codex',
+      [
+        'sandbox',
+        '-P',
+        'gametest',
+        '-C',
+        checkout,
+        '--',
+        'unshare',
+        '-rn',
+        'sh',
+        '-c',
+        'ip link set lo up; exec "$@"',
+        'sh',
+      ].concat([process.execPath, '-e', probe]),
+      { env: publishSandboxEnv({ ...process.env, HOME: root }, profile), encoding: 'utf8', timeout: 30_000 },
+    );
+  const result = run();
+  // A host without codex or unprivileged user namespaces cannot run this profile at all.
+  if (result.status !== 0 || !result.stdout.includes('loopback=')) skip();
+  expect(result.stdout).toContain('loopback=ok');
+  expect(result.stdout).not.toContain('outside=open');
+});

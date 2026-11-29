@@ -559,6 +559,7 @@ async function install(page: Page): Promise<Api> {
         ownerId: 'u1',
         title: 'Moon Vault',
         visibility: 'private',
+        canEdit: true,
       });
     if (path === `/api/v1/games/${gameId}/branches/main/design`)
       return json(route, { rev: 3, buildId: 'b_head', doc: bridgeDesign });

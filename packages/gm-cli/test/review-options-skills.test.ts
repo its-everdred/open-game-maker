@@ -15,6 +15,9 @@ it('redirects the mapped verify skill and keeps the three mapped files below the
   expect(read(mapped[2]!)).toContain('skills/gm-verify/SKILL.md');
   expect(mapped.reduce((bytes, path) => bytes + readFileSync(`${ROOT}/${path}`).length, 0)).toBeLessThanOrEqual(32768);
   expect(read('skills/gm-verify/SKILL.md')).toContain('open every reference separately');
+  expect(read('skills/gm-verify/SKILL.md')).toContain(
+    'Preserve explicitly requested changes and functional requirements',
+  );
 });
 
 /* Kevin, #885: a multi-screen mock round bundled title, mode and character screens into each of A–E; he picks per screen. */

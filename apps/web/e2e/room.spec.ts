@@ -19,6 +19,12 @@ test.use({ serviceWorkers: 'block' });
 test('scripts watcher catch-up, phases, and host-left through the fake session', async ({ page }, testInfo) => {
   await installAuthRoutes(page, { signedIn: true });
   await installGameApi(page);
+  /* The watcher has no edit access of its own; it still follows the host into the read-only edit view. */
+  await page.route('**/api/v1/games/game', (route) =>
+    route.request().method() === 'GET'
+      ? json(route, { id: 'game', familyId: 'family', ownerId: 'owner', title: 'Goblin Cellar', canEdit: false })
+      : route.fallback(),
+  );
   await page.route('**/api/v1/games/game/branches/main', (route) =>
     json(route, { name: 'Main room', version: '0.0.4' }),
   );

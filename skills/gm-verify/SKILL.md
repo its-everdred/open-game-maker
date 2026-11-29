@@ -8,6 +8,7 @@ description: Use before showing a creator any visual game change. Run determinis
 Read and follow `verification-gates.md` in this directory before verification: it holds the shipping gates, look and
 capture commands, matching loop, binary checklist, and failure handling. Read `close-the-gap.md` when matching a target.
 Never report a visual result you have not looked at. Logs and numeric scores do not prove a frame looks right.
+A comparison sheet or computed-style assertion alone is not a visual check.
 
 ## Match a reference
 
@@ -15,7 +16,8 @@ Before building, open every reference separately at native size and inspect a 3â
 a comparison sheet does not replace this. Write a feature inventory in the workpad for each reference: top, shoulders,
 sides and bottom of the rim; fill against the background; gradient stops; inner glow width; outer hairline; shadow;
 blur; selected state; and icon size and weight. Sample pixel colours and luminance for each amplitude and record the
-values alongside the observations. The image wins over the ticket text; record any conflict.
+values alongside the observations. For a misdescribed visual detail, the measured image wins over the ticket text;
+record the conflict. Preserve explicitly requested changes and functional requirements.
 
 Build and render at the reference scale, then inspect the same crops and mark every inventory item pass or fail.
 Fix each failure and repeat. Post the measured inventory and item-by-item results with the review round. Never ship a
