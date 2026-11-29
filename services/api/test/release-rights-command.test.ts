@@ -14,7 +14,7 @@ describe('default publish rights runner', () => {
     expect(mocks.access).toHaveBeenCalledWith(gmBin);
     expect(mocks.execFile).toHaveBeenCalledWith(
       process.execPath,
-      [gmBin, 'check', 'assets', '--publish', '--repo-visibility', 'private', '--json'],
+      [gmBin, 'check', 'assets', '--publish', '--artifact', '--repo-visibility', 'private', '--json'],
       expect.objectContaining({ cwd: '/artifact' }),
       expect.any(Function),
     );
