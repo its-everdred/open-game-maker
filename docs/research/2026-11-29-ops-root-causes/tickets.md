@@ -826,3 +826,43 @@ Waves run in order; inside a wave, items with no dependency between them may run
 - [ ] The Open-Games daemon merges a 3-PR batch with one red PR: the red one is reworked and the other two merge.
 - [ ] `og-batch.sh`, `og-local-ci.sh` and `automerge.sh` are deleted in a core PR.
 - [ ] host-steps keeps only the visual-judgment gate.
+
+---
+
+# Filed (2026-11-28)
+
+Re-scoped before filing (Kevin 2026-11-28: "no writing one off scripts for standard fleet management, that context belongs to aiur"). Only OGM-specific items went to core; generic fleet management went to the PC aiur session as feature requests. Tier 1 tickets are held (`agent:queued`, no `agent:todo`) until T1-1 lands `ops/executor/` on main; Tier 2 tickets carry `hold:after-monday`.
+
+| Draft | Issue | Notes |
+|---|---|---|
+| T1-1 | none | Executor host step, by hand |
+| T1-2 | none | Executor host step, by hand |
+| T1-3 | moved to aiur | wake feed / inbox (aiur item 3) |
+| T1-4 | none | Executor host step, by hand; generic automerge also in aiur item 6 |
+| T1-5 | https://github.com/its-everdred/open-game-maker/issues/1590 | priority:1, held until T1-1 |
+| T1-6 | https://github.com/its-everdred/open-game-maker/issues/1591 | priority:1, held until T1-1; scope cut to OGM stack, core pin and games |
+| T1-7 | moved to aiur | ticket reconciliation (aiur item 1) |
+| T1-8 | moved to aiur | dead-man's switch (aiur item 2) |
+| W1-00 | moved to aiur | per-label slots (aiur item 4) |
+| W1-01 | moved to aiur | operator hooks from release (aiur item 11) |
+| W1-02 | https://github.com/its-everdred/open-game-maker/issues/1592 | |
+| W1-03 | moved to aiur | aiur item 11 |
+| W1-04 | moved to aiur | aiur items 9, 11 |
+| W2-01 | moved to aiur | local merge queue (aiur item 6) |
+| W2-02 | moved to aiur | rework exit codes (aiur item 7) |
+| W2-03 | moved to aiur | release upgrade (aiur item 8) |
+| W2-04 | https://github.com/its-everdred/open-game-maker/issues/1593 | publish ledger only; health merge moved to aiur item 2; blocked by #1591 |
+| W3-01 | moved to aiur | job ledger (aiur item 10) |
+| W3-02 | https://github.com/its-everdred/open-game-maker/issues/1594 | games only, per-slug flock; blocked by #1593 |
+| W3-03 | moved to aiur | aiur item 1 |
+| W3-04 | https://github.com/its-everdred/open-game-maker/issues/1595 | wake router moved to aiur item 3 |
+| W3-05 | moved to aiur | age alerts (aiur item 2) |
+| W4-01 | https://github.com/its-everdred/open-game-maker/issues/1596 | |
+| W4-02 | https://github.com/its-everdred/open-game-maker/issues/1597 | |
+| W4-03 | https://github.com/its-everdred/open-game-maker/issues/1598 | blocked by #1595 |
+| W4-04 | https://github.com/its-everdred/open-game-maker/issues/1599 | |
+| W4-05 | moved to aiur | aiur item 1 |
+| W4-06 | moved to aiur | aiur item 4 |
+| W4-07 | moved to aiur | aiur items 3 (a, b) and 9 (c) |
+| W4-08 | moved to aiur | aiur item 6 |
+| (new) | moved to aiur | effort floor + separate look judge (aiur item 5; `docs/research/2026-11-29-visual-parsing.md`) |
