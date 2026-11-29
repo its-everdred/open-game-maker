@@ -263,6 +263,8 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
           buildId: published.buildId,
           reason: errorName(error),
           ...(error instanceof RightsCheckUnavailable && error.cliPath ? { cliPath: error.cliPath } : {}),
+          /* The name alone hid which release gate refused (restorebound, 2026-11-29). */
+          ...(error instanceof ReleaseError ? { code: error.code, ...(error.payload ?? {}) } : {}),
         });
       }
     }

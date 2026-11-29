@@ -206,6 +206,32 @@ describe('before_remove hook to a playable build', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+  it('logs which release gate refused an auto-publish, with its verdict', async () => {
+    const { deps, app } = hookWorld();
+    deps.sqlite.prepare("UPDATE games SET visibility = 'listed' WHERE id = ?").run(ids.game);
+    const runtime = releaseRuntimeFor(deps);
+    runtime.source = new FsBaseDocSource(deps.config.gamesRoot);
+    runtime.checkRights = async () => [{ code: 'rights', detail: 'not redistributable' }];
+    const log = vi.spyOn(deps, 'log');
+    const api = await serveApi(app);
+    const { dir } = workspace();
+    try {
+      await runHook(dir, api.base);
+      completeRun(deps);
+      expect(await publishStaged(deps, ids.job)).toMatchObject({ state: 'failed', reason: 'auto_publish_failed' });
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'build_auto_publish_failed',
+          reason: 'ReleaseError',
+          code: 'rights',
+          rights: [{ code: 'rights', detail: 'not redistributable' }],
+        }),
+      );
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it('publishes a listed game after its checks and records the candidate SHA', async () => {
     const { deps, app } = hookWorld();
     deps.sqlite.prepare("UPDATE games SET visibility = 'listed' WHERE id = ?").run(ids.game);
