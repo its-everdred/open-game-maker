@@ -110,7 +110,8 @@ describe('registering a game whose repository already exists', () => {
   // refused instead of recording a private repository as public (#1568).
   it('refuses a registration that does not say whether the repository is private', async () => {
     const { call, deps } = await seededApp();
-    const { repoVisibility: _omitted, ...unnamed } = blobs;
+    const unnamed: Partial<typeof blobs> = { ...blobs };
+    delete unnamed.repoVisibility;
     const response = await call(X.admin, 'POST', '/games/import', unnamed);
     expect(response.status).toBe(400);
     expect(gameRow(deps, 'blobs')).toBeUndefined();
