@@ -127,30 +127,36 @@ for (const [name, theme, controls] of cases) {
     ])
     .png()
     .toFile(path.join(out, `${path.parse(name).name}-comparison.png`));
-  const [x, y, w] = controls[0];
-  const crop = {
-    left: Math.max(0, Math.round(x + w * 0.25)),
-    top: Math.max(0, Math.round(y - 3)),
-    width: Math.round(w * 0.5),
-    height: 15,
-  };
-  const a = await sharp(ref)
-    .extract(crop)
-    .resize({ width: crop.width * 3, kernel: 'nearest' })
-    .png()
-    .toBuffer();
-  const b = await sharp(render)
-    .extract(crop)
-    .resize({ width: crop.width * 3, kernel: 'nearest' })
-    .png()
-    .toBuffer();
-  await sharp({ create: { width: crop.width * 6 + 12, height: 45, channels: 3, background: '#ddd' } })
-    .composite([
-      { input: a, left: 0, top: 0 },
-      { input: b, left: crop.width * 3 + 12, top: 0 },
-    ])
-    .png()
-    .toFile(path.join(out, `${path.parse(name).name}-rim-3x.png`));
+  for (const [index, [x, y, w, h, type]] of controls.entries()) {
+    const samples = {
+      top: { left: x + w * 0.4, top: y - 3, width: w * 0.2, height: 15 },
+      bottom: { left: x + w * 0.4, top: y + h - 12, width: w * 0.2, height: 15 },
+      left: { left: x - 3, top: y + h * 0.4, width: 15, height: h * 0.2 },
+      right: { left: x + w - 12, top: y + h * 0.4, width: 15, height: h * 0.2 },
+    };
+    for (const [edge, sample] of Object.entries(samples)) {
+      const crop = Object.fromEntries(Object.entries(sample).map(([key, value]) => [key, Math.round(value)]));
+      crop.left = Math.max(0, crop.left);
+      crop.top = Math.max(0, crop.top);
+      crop.width = Math.min(crop.width, width - crop.left);
+      crop.height = Math.min(crop.height, height - crop.top);
+      const enlarge = async (input) =>
+        sharp(input)
+          .extract(crop)
+          .resize({ width: crop.width * 3, kernel: 'nearest' })
+          .png()
+          .toBuffer();
+      const a = await enlarge(ref);
+      const b = await enlarge(render);
+      await sharp({ create: { width: crop.width * 6 + 12, height: crop.height * 3, channels: 3, background: '#ddd' } })
+        .composite([
+          { input: a, left: 0, top: 0 },
+          { input: b, left: crop.width * 3 + 12, top: 0 },
+        ])
+        .png()
+        .toFile(path.join(out, `${path.parse(name).name}-${index}-${type}-${edge}-3x.png`));
+    }
+  }
   await page.close();
 }
 await browser.close();

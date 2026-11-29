@@ -39,7 +39,7 @@ A report budget whose status is `over` blocks the PR. Name the tier and measured
 
 ## Match a visual reference
 
-Before building, open every reference separately and write an itemised feature inventory in the workpad. Measure the details that carry the look (such as per-edge highlights, fill and background colours, glow width, shadow, icon size and selected-state inset); use pixel samples where subtle contrast is hard to judge. If the brief conflicts with the image, record the conflict and follow the image.
+Before building, open every reference separately and write an itemised feature inventory in the workpad. Measure the details that carry the look (such as per-edge highlights, fill and background colours, glow width, shadow, icon size and selected-state inset); use pixel samples where subtle contrast is hard to judge. If a brief misdescribes a visible detail, record the conflict and use the measured image for that detail. Preserve explicitly requested changes and functional requirements.
 
 Render at the reference's scale and crop. Inspect each feature against the inventory, including enlarged edge crops, and record pass or fail. Fix every failed item and repeat before posting. A comparison sheet or a generic computed-style assertion alone is not a visual check; never ship a known fixable mismatch as a mock limitation. When a feature has a measured profile, report its metric alongside the visual comparison.
 
