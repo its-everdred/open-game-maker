@@ -1,28 +1,5 @@
-/* Shared material for circular and capsule controls. The mode changes only tokens. */
 .glass-controls {
-  --control-fill: rgb(28 28 30 / 0.8);
-  --control-rim: rgb(255 255 255 / 0.14);
-  --control-highlight: rgb(255 255 255 / 0.17);
-  --control-bottom: rgb(0 0 0 / 0.15);
-  --control-shadow: 0 0 0 transparent;
-  --control-selected: rgb(255 255 255 / 0.16);
-  --control-ink: #f7f7f8;
-  --control-track: rgb(255 255 255 / 0.22);
-  --control-blue: #57b3ff;
-  --control-blur: blur(16px) saturate(1.25);
   color: var(--control-ink);
-}
-
-.glass-controls[data-theme='light'] {
-  --control-fill: rgb(255 255 255 / 0.72);
-  --control-rim: rgb(0 0 0 / 0.17);
-  --control-highlight: rgb(255 255 255 / 0.8);
-  --control-bottom: rgb(0 0 0 / 0.03);
-  --control-shadow: 0 7px 20px rgb(0 0 0 / 0.08);
-  --control-selected: rgb(0 0 0 / 0.12);
-  --control-ink: #111;
-  --control-track: rgb(0 0 0 / 0.2);
-  --control-blue: #0878dd;
 }
 
 .glass-control {
