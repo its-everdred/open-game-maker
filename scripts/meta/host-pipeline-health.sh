@@ -29,7 +29,8 @@ for p in $(pgrep -f 'vite.*preview|http.server' 2>/dev/null); do t=$(ps -o etime
 
 # 5. Review-page items waiting on media for over an hour, and attention lines nobody acted on.
 [ -n "$S" ] && [ -f "$S/waiting-media.txt" ] && w=$(grep -c . "$S/waiting-media.txt") && [ "$w" -gt 0 ] && echo "WAITING-MEDIA $w rounds without media (scratchpad/waiting-media.txt)"
-[ -n "$S" ] && [ -f "$S/aiur-replies.md" ] && a=$(grep -c "host-steps" "$S/aiur-replies.md") && [ "$a" -gt 0 ] && echo "HS-ATTENTION $a host-steps attention lines in aiur-replies.md (read them)"
+# Count only host-steps lines not yet in hs-handled.txt (as check 9 does): counting the whole history fired PERSISTING every hour.
+[ -n "$S" ] && [ -f "$S/aiur-replies.md" ] && a=$(grep -E -- '^- [0-9][0-9]:[0-9][0-9]Z host-steps:' "$S/aiur-replies.md" | { [ -f "$S/hs-handled.txt" ] && grep -vxFf "$S/hs-handled.txt" || cat; } | wc -l) && [ "$a" -gt 0 ] && echo "HS-ATTENTION $a unhandled host-steps attention lines in aiur-replies.md (read them)"
 
 # 6. Tickets that errored repeatedly (same symptom recurring = unfixed root cause).
 for r in open-game-maker open-games; do gh issue list -R its-everdred/$r --label agent:error --state open --json number -q '.[].number' 2>/dev/null | while read -r i; do
