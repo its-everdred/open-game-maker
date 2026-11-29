@@ -10,6 +10,16 @@ capture commands, matching loop, binary checklist, and failure handling. Read `c
 Never report a visual result you have not looked at. Logs and numeric scores do not prove a frame looks right.
 A comparison sheet or computed-style assertion alone is not a visual check.
 
+## Shipping gates
+
+Run `gm check` and `gm test` as specified in `verification-gates.md`, then capture and inspect the stills and make
+the sheet with `gm shot --sheet shots/`. Bind local servers to `127.0.0.1`. Report iPhone Safari and sound as
+unchecked unless they were actually checked.
+
+## Verify
+
+Copy and answer every line of the binary visual checklist in `verification-gates.md` from the inspected sheet.
+
 ## Match a reference
 
 Before building, open every reference separately at native size and inspect a 3–4× crop of every control's edge;
