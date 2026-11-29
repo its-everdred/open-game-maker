@@ -274,6 +274,7 @@ export const command: GmCommand = {
       cwd: string,
       extraEnv: Record<string, string> = {},
       timeout = 300_000,
+      profile = 'gamebuilder',
     ) => {
       const sandboxed = cmd === 'pnpm';
       if (sandboxed && !sandbox.profile) throw new CommandError('game check sandbox is not configured');
@@ -287,7 +288,7 @@ export const command: GmCommand = {
           ? [
               'sandbox',
               '-P',
-              'gamebuilder',
+              profile,
               '--sandbox-state-disable-network',
               '-C',
               cwd,
@@ -379,8 +380,9 @@ export const command: GmCommand = {
       .filter((root): root is string => !!root)
       .flatMap((root) => (existsSync(root) ? [root, realpathSync(root)] : [root]));
     const stagedAssets = join(scratch, 'assets');
-    // pnpm links every installed project into its store's registry, so only that directory of the store is writable.
-    // The host's store is resolved outside the worktree, so a game's .npmrc cannot choose what becomes writable.
+    // pnpm links every project into its store's registry and adds each local tarball to the store: the install may write
+    // the store, builds and tests only its registry. The host's store is resolved outside the worktree, so a game's
+    // .npmrc cannot choose what becomes writable.
     const store = spawnSync('pnpm', ['store', 'path'], {
       cwd: workRoot,
       env: { ...childEnv, HOME: home },
@@ -394,9 +396,8 @@ export const command: GmCommand = {
         `cannot find the pnpm store: ${tail(`${store.stdout ?? ''}\n${store.stderr ?? ''}${store.error?.message ?? ''}`, 3) || '(no output)'}\nexit status ${store.status ?? 'none'}, signal ${store.signal ?? 'none'}`,
       );
     }
-    const pnpmProjects = join(storePath, 'projects');
-    mkdirSync(pnpmProjects, { recursive: true });
-    writePublishSandbox(sandbox.profile, home, workRoot, work, protectedRoots, [stagedAssets], pnpmProjects);
+    mkdirSync(join(storePath, 'projects'), { recursive: true });
+    writePublishSandbox(sandbox.profile, home, workRoot, work, protectedRoots, [stagedAssets], storePath);
     childEnv.npm_config_store_dir = storePath;
     const archive = join(workRoot, `${facts.slug}-${commit}.tgz`);
     let stage: string | null = null;
@@ -495,7 +496,14 @@ export const command: GmCommand = {
       buildEnv.OGM_BLOB_ROOT = join(stagedAssets, 'blob-store');
       buildEnv.GM_ASSET_CACHE_DIR = mkdtempSync(join(work, '.gm-assets-cache-'));
 
-      const install = exec('pnpm', ['install', '--frozen-lockfile', '--offline'], work, buildEnv);
+      const install = exec(
+        'pnpm',
+        ['install', '--frozen-lockfile', '--offline'],
+        work,
+        buildEnv,
+        undefined,
+        'gameinstall',
+      );
       if (!install.ok) {
         await failCheck('dependency install');
         throw new CommandError(`pnpm install failed in the worktree:\n${install.failure}`);

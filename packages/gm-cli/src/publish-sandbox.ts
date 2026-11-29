@@ -2,9 +2,10 @@ import { writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
 /**
- * Create a network-off check profile which hides host credentials and other daemon workspaces.
- * `pnpmProjects` is the store's project registry, where every pnpm install links its project; the rest of the store
- * stays read-only.
+ * Create network-off check profiles which hide host credentials and other daemon workspaces.
+ * `gamebuilder` (builds and tests) may write only the pnpm store's `projects` registry, where pnpm links each project.
+ * `gameinstall` (the dependency install alone) may write the whole store: adding a local `file:` tarball, as every game
+ * vendors core, writes `index/`, `files/` and a `file+<path>` folder named after the tarball (#1570).
  */
 export function writePublishSandbox(
   profileDir: string,
@@ -13,7 +14,7 @@ export function writePublishSandbox(
   checkout: string,
   assetRoots: string[] = [],
   stagedRoots: string[] = [],
-  pnpmProjects?: string,
+  pnpmStore?: string,
 ): void {
   const denied = [
     '.config/gh',
@@ -43,22 +44,26 @@ export function writePublishSandbox(
     denied.push(profileDir);
   denied.push(workRoot);
   const rules = [...new Set(denied)].map((path) => `${JSON.stringify(path)} = "deny"`).join('\n');
+  const profile = (name: string, storeWrite: string | undefined) => [
+    `[permissions.${name}]`,
+    'extends = ":workspace"',
+    `[permissions.${name}.filesystem]`,
+    '":slash_tmp" = "deny"',
+    rules,
+    `${JSON.stringify(checkout)} = "write"`,
+    ...(storeWrite ? [`${JSON.stringify(storeWrite)} = "write"`] : []),
+    // The staged copies sit under the denied work root, and codex mounts only "write" carve-outs there: a "read"
+    // carve-out left them missing, so every game build failed to find its blobs (#1548).
+    ...stagedRoots.map((path) => `${JSON.stringify(path)} = "write"`),
+  ];
   writeFileSync(
     join(profileDir, 'config.toml'),
     [
       'default_permissions = "gamebuilder"',
       '[shell_environment_policy]',
       'inherit = "all"',
-      '[permissions.gamebuilder]',
-      'extends = ":workspace"',
-      '[permissions.gamebuilder.filesystem]',
-      '":slash_tmp" = "deny"',
-      rules,
-      `${JSON.stringify(checkout)} = "write"`,
-      ...(pnpmProjects ? [`${JSON.stringify(pnpmProjects)} = "write"`] : []),
-      // The staged copies sit under the denied work root, and codex mounts only "write" carve-outs there: a "read"
-      // carve-out left them missing, so every game build failed to find its blobs (#1548).
-      ...stagedRoots.map((path) => `${JSON.stringify(path)} = "write"`),
+      ...profile('gamebuilder', pnpmStore ? join(pnpmStore, 'projects') : undefined),
+      ...profile('gameinstall', pnpmStore),
       '',
     ].join('\n'),
     { mode: 0o600 },
