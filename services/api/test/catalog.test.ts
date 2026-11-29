@@ -236,6 +236,7 @@ describe('GET /api/catalog/style-families', () => {
       name: 'Mini Dungeon (Kenney)',
       thumbnailUrl: null,
       aiGenerated: false,
+      tags: [],
     });
     expect(packOf(families, 'kenney-castle-kit')?.name).toBe('kenney-castle-kit');
     const tiny = families.find((family) => family.id === 'pixel-art')?.sets.find((set) => set.id === 'kenney-tiny');
@@ -284,6 +285,20 @@ describe('GET /api/catalog/style-families', () => {
     // Valid well past the server cache (5 min) plus the client max-age (300 s).
     expect(Number(new URL(url as string).searchParams.get('exp'))).toBeGreaterThan(Date.now() / 1000 + 86_400);
     expect(packOf(families, 'synty-polygon-goblin-war-camp')?.thumbnailUrl).toBeNull();
+  });
+
+  it('tags tabletop packs across styles so a Tabletop game can find them in any look', async () => {
+    const { app } = appWith(undefined);
+    const families = (await (await get(app)).json()) as StyleFamilyApi[];
+    const tabletop = families.flatMap((family) =>
+      [...family.packs, ...family.sets.flatMap((set) => set.packs)]
+        .filter((pack) => pack.tags.includes('use:tabletop'))
+        .map(() => family.id),
+    );
+
+    expect(packOf(families, 'kaykit-board-game-bits')?.tags).toEqual(['use:tabletop']);
+    expect(packOf(families, 'kenney-playing-cards-pack')?.tags).toEqual(['use:tabletop']);
+    expect(new Set(tabletop)).toEqual(new Set(['chunky-low-poly', 'flat-cartoon']));
   });
 
   it('marks only packs whose resolved catalog card is AI-generated', async () => {

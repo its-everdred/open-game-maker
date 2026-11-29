@@ -57,6 +57,7 @@ export {
 } from './families.js';
 export { coverageTable, recompute } from './families-coverage.js';
 export { LICENSES, licenseFor, type LicenseRow } from './licenses.js';
+export { PACK_TAGS_PATH, PackTagsSchema, loadPackTags, tagsOfPack, type PackTags } from './pack-tags.js';
 export {
   ATLAS_COLLECTION_ID,
   ATLAS_GENERATION,
