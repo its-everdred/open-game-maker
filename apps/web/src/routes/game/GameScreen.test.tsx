@@ -404,6 +404,37 @@ describe('GameScreen', () => {
     expect(container.querySelector('.game-stage-area')?.hasAttribute('data-edit-frame')).toBe(false);
   });
 
+  it('saves the Demo setting for the game editor', async () => {
+    let demo = false;
+    editorApi.getGame.mockImplementation(async () => ({
+      id: 'game',
+      title: 'Goblin Cellar',
+      ownerId: 'owner',
+      canEdit: true,
+      allowAiGeneratedAssets: true,
+      demo,
+    }));
+    const fetchSpy = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') demo = (JSON.parse(String(init.body)) as { demo: boolean }).demo;
+      return new Response('{}', { headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      renderGame('/g/game?mode=edit');
+      await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Demo' }));
+      await waitFor(() => expect(demo).toBe(true));
+      expect(
+        fetchSpy.mock.calls
+          .filter(([, init]) => init?.method === 'PATCH')
+          .map(([, init]) => JSON.parse(String(init?.body))),
+      ).toEqual([{ demo: true }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('changes the AI asset preference from the edit menu', async () => {
     let allowed = true;
     editorApi.getGame.mockImplementation(async () => ({

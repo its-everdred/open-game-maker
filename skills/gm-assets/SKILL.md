@@ -24,7 +24,8 @@ in pixel art. Preserve the game's style and rights; place rocks as irregular clu
 Use anything in the library. The moment the game's code names an asset, record it: `gm assets use <id>` (an asset you
 made: `gm assets register <path> --made-by-agent`). That writes the game's asset list (`assets.lock.json`: id, licence, set) and its
 credits; the build ships only listed assets and fails naming any id the code uses that the list lacks. Before a
-release, run `gm assets unused` (entries the code no longer names) and say in your report why each one stays.
+release, run `gm assets unused` (entries the code no longer names) and say in your report why each one stays. Before
+swapping or dropping an asset, `gm assets used-in <id>` lists every file and line that names it.
 For optional agent-made or derived match assets, add `--phase lazy:<group>` to `gm assets register` so they load only when needed.
 Each match bundle has its own lazy-group budget. Trim an over-budget boot set instead of waiting. Register every kept
 agent-made or derived asset in the blob store as you go with `gm assets register <path> --made-by-agent`, and push the

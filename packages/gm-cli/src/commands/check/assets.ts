@@ -106,7 +106,7 @@ export const command: GmCommand = {
     const artifact = flags.artifact === true;
     const files = artifact ? [] : await assetFiles(ctx.cwd);
     const references: References = artifact
-      ? { ids: new Map(), patterns: [], texts: [] }
+      ? { ids: new Map(), sites: new Map(), patterns: [], sources: [] }
       : await scanReferences(ctx.cwd);
     let lock;
     try {

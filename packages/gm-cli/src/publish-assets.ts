@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { cp, mkdir, open, stat, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, open, stat, writeFile } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import { cardById, loadIndex, type ResolvedCard } from '@ogm/asset-cards';
 import { AssetsLockSchema, lockEntrySchema, type AssetsLock, type LockEntry } from '@ogm/contracts';
@@ -30,33 +31,53 @@ export async function readPublishLock(game: string): Promise<AssetsLock | null> 
   }
 }
 
-const loadingAssetsSchema = z.looseObject({ assets: z.array(lockEntrySchema) });
+const hostAssetsSchema = z.looseObject({ assets: z.array(lockEntrySchema) });
+const inventoryFacts = (entry: LockEntry) => ({
+  source: entry.source,
+  path: entry.path,
+  sha256: entry.sha256,
+  files: entry.files,
+  license: entry.license,
+  rights: entry.rights,
+});
 
 /**
- * The host's loading art (manifest `loading`) is registered in `loading-assets.json`, outside the lock so the game's
- * texture budgets never count it, and the build copies it from the blob store. The publish sandbox sees only staged
- * blobs, so it is staged with the lock's entries under the same rights rules (Blobs failed to build without it).
+ * Host media is kept outside the game lock so texture budgets do not count it. Both legacy inventories are staged
+ * alongside the game lock, with the same rights checks.
  */
 async function readPublishInventory(game: string): Promise<AssetsLock | null> {
   const lock = await readPublishLock(game);
-  const file = await open(join(game, 'loading-assets.json'), constants.O_RDONLY | constants.O_NOFOLLOW).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return null;
-      if (error.code === 'ELOOP') throw new Error('loading-assets.json must be a regular file');
-      throw error;
-    },
-  );
-  if (!file) return lock;
-  let loading: LockEntry[];
-  try {
-    if (!(await file.stat()).isFile()) throw new Error('loading-assets.json must be a regular file');
-    loading = loadingAssetsSchema.parse(JSON.parse(await file.readFile('utf8'))).assets as LockEntry[];
-  } finally {
-    await file.close();
+  const entries = [...(lock?.assets ?? [])];
+  const hostDir = await lstat(join(game, 'host-media')).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (hostDir && !hostDir.isDirectory()) throw new Error('host-media must be a directory');
+  for (const path of ['loading-assets.json', ...(hostDir ? ['host-media/assets.lock.json'] : [])]) {
+    const file = await open(join(game, path), constants.O_RDONLY | constants.O_NOFOLLOW).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return null;
+        if (error.code === 'ELOOP') throw new Error(`${path} must be a regular file`);
+        throw error;
+      },
+    );
+    if (!file) continue;
+    let loading: LockEntry[];
+    try {
+      if (!(await file.stat()).isFile()) throw new Error(`${path} must be a regular file`);
+      loading = hostAssetsSchema.parse(JSON.parse(await file.readFile('utf8'))).assets as LockEntry[];
+    } finally {
+      await file.close();
+    }
+    if (!lock) throw new Error(`${path} needs an assets.lock.json`);
+    for (const entry of loading) {
+      const prior = entries.find((item) => item.id === entry.id);
+      if (prior && !isDeepStrictEqual(inventoryFacts(prior), inventoryFacts(entry)))
+        throw new Error(`conflicting inventory entry ${entry.id}`);
+      if (!prior) entries.push(entry);
+    }
   }
-  if (!lock) throw new Error('loading-assets.json needs an assets.lock.json');
-  const locked = new Set(lock.assets.map((entry) => entry.id));
-  return { ...lock, assets: [...lock.assets, ...loading.filter((entry) => !locked.has(entry.id))] };
+  return lock ? { ...lock, assets: entries } : null;
 }
 
 /** A host-trusted grant, derived independently of the game-controlled lock. */

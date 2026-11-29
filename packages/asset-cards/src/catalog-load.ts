@@ -12,6 +12,7 @@ import { loadCatalogLinks } from './catalog-links.js';
 import { recoverCatalogCards } from './catalog-recover.js';
 import { indexUncardedPacks } from './catalog-uncarded.js';
 import type { CardIndex } from './types.js';
+import { readUsedIn, usedInByAsset } from './used-in.js';
 
 const catalogueSchema = z.object({
   packs: z.array(
@@ -67,5 +68,14 @@ async function readProjection(root: string, existingIndex?: CardIndex): Promise<
   await indexUncardedPacks(root, parsed.packs, result, index);
   await loadCatalogLinks(root, parsed.packs, result);
   floorCatalogPackCounts(result);
+  // A damaged used-in index loses the badges, not the catalogue; the next publish rewrites it.
+  const usedIn = await readUsedIn(root).catch((error: unknown) => {
+    console.error(
+      `used-in index unreadable, serving no usage: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return { version: 1 as const, games: {} };
+  });
+  result.usedIn = usedInByAsset(usedIn);
+  for (const asset of result.assets) asset.usedIn = result.usedIn.get(asset.id) ?? [];
   return result;
 }
