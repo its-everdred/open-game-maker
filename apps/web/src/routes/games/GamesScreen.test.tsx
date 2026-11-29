@@ -350,7 +350,7 @@ describe('GamesScreen', () => {
   });
 
   it('does not open a restricted game with Enter', async () => {
-    gamesResponse = [{ ...games[1]!, releaseState: 'coming_soon', canPlay: false }];
+    gamesResponse = [{ ...games[1]!, releaseState: 'coming_soon', canPlay: false, creationStatus: 'failed' }];
     renderGames('/all?test');
     fireEvent.click(await screen.findByRole('button', { name: 'Goblin Cellar: Coming Soon' }, { timeout: 20_000 }));
     expect(await screen.findByRole('region', { name: 'Goblin Cellar spotlight' })).toBeVisible();
