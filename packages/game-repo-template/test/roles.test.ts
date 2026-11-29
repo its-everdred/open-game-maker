@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -15,6 +15,7 @@ describe('ticket roles', () => {
       'role:visual': ['gm-core', 'gm-verify', 'gm-ui-hud', 'gm-image-mock', 'gm-dream-loop'],
       'role:3d': ['gm-core', 'gm-3d', 'gm-verify', 'gm-dream-loop'],
       'role:gameplay': ['gm-core', 'gm-input', 'gm-verify', 'gm-qa', 'gm-map-inspiration'],
+      'role:setting': ['gm-core', 'gm-map-inspiration', 'gm-assets', 'gm-design-loop', 'gm-verify'],
       'role:audio': ['gm-core', 'gm-audio', 'gm-voiceover'],
       'role:qa': ['gm-core', 'gm-qa', 'gm-verify'],
       'role:multiplayer': ['gm-core', 'gm-multiplayer-ready', 'gm-qa'],
@@ -39,6 +40,17 @@ describe('ticket roles', () => {
         expect(existsSync(join(WORKSPACE_ROOT, 'skills', skill, 'SKILL.md'))).toBe(true);
   });
 
+  it('fits the setting skills and each game set within the preload limit', () => {
+    const setting = readRoles().find((role) => role.label === 'role:setting')!;
+    for (const set of ['gm-set-smallscaleint', 'gm-set-kaykit', 'gm-set-limezu-modern']) {
+      const size = [...new Set([...setting.skills, set])].reduce(
+        (total, skill) => total + readFileSync(join(WORKSPACE_ROOT, 'skills', skill, 'SKILL.md')).byteLength,
+        0,
+      );
+      expect(size).toBeLessThanOrEqual(skillsConfig(readRoles()).preload_max_bytes);
+    }
+  });
+
   it('maps game:<slug> to gm-core and the set skill from gm.lock.json, before the roles', () => {
     const config = skillsConfig(parseRoles('| `role:qa` | play | gm-core, gm-qa |'), [
       { slug: 'castle', set: 'kaykit' },
@@ -55,7 +67,7 @@ describe('ticket roles', () => {
       'lane:creative': ['gm-image-mock', 'gm-prototype'],
       'lane:clone': ['gm-sprite-forge', 'gm-verify'],
     });
-    expect(config.preload_max_bytes).toBe(49152);
+    expect(config.preload_max_bytes).toBe(98304);
   });
 
   it('refuses a table with no roles, a duplicate role or a role with no skills', () => {

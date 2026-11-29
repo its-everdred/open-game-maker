@@ -49,13 +49,11 @@ For planned creator decisions, save the ticket body; run `gm decisions next --ti
 raise each open entry with `gm decisions raise <id>` (validates option media and records the Command). After a
 `gm-decision-answer`, use its exact `option_label`, pass any creator note via `--note` (JSON-stringify structured text),
 and run `gm decisions answer <id> <label> [--note <text>]` before changing the build.
-
 ## Energy
 Run `gm energy` at the start. `save` means a cheaper model, lower effort, and optional work deferred. `best` means the
 strongest model and effort. `balanced` is in between. When Energy is `limited` or `critical`, propose any scope cut as a
 `gm decide` question; never cut scope silently. The preference never lowers a quality gate. When Energy is `unknown` or
 `gm energy` fails, work as `balanced`.
-
 ## Activity markers
 Wrap long work in the Agent Workpad with these exact markers:
 
@@ -83,6 +81,8 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 | Skill | Load when… |
 |---|---|
 | gm-core | Starting or resuming any Game Maker build. Your `role:*` labels inlined the rest (`references/roles.md`); find others with `gm skills search <words>`, `gm skills show <name>`. |
+| gm-assets | Selecting and recording assets for a game or scene. |
+| gm-design-loop | Designing or changing a game scene, screen or effect. |
 | gm-asset-showcase | Building or verifying a pre-rendered asset-set showcase. |
 | gm-map-inspiration | Building the first map, a level, dungeon, world layout, or terrain. |
 | gm-asset-variants | Recolouring a model, attaching a prop to a rig joint, or making any variant of a library asset. |
@@ -128,6 +128,7 @@ Apply all-game entries and entries matching the ticket game, role or lane. Run `
 - [controller-icons](https://github.com/its-everdred/open-game-maker/issues/1320) (2026-11-24, all; owner #1394; review only: Visual review must distinguish action icons from letters in rendered controls.): “controller buttons on screen should always use icons. not letters”
 - [controller-layer](https://github.com/its-everdred/open-game-maker/issues/1394) (2026-11-26, all; owner #1394; review only: The controller conformance rule is owned by ticket 1394 and is not yet registered here.): “games should never draw their own [controls], OGM should be the controller layer with a flexible way for games to dictate the controller buttons and layouts needed for that game.”
 - [image-distortion](https://github.com/its-everdred/open-game-maker/issues/837) (2026-11-17, all; owner #837; gm check: image-distortion): “i've seen agents stretch images a lot, how might we ensure and enforce that agents never stretch images and instead re-generate new ones as needed”
+- [natural-environments](https://github.com/its-everdred/open-game-maker/issues/1580) (2026-11-29, role:setting; owner #1580; review only: Natural transitions, distribution and scene detail require inspection of rendered views.): “update whatever pathing, ground, map design skill to always use the tile set we made with smooth transitions between ground, grass, etc. also update it to include the level of detail we added to the previous scenes, like the path through the forest. lush fauna, bushes, etc. always use dense, random forest for wooded boundaries instead of a perfect straight line of trees. have trees scatter along the edges and become more dense and close together into the woods to create a natural looking barrier. even though players can't walk around past the boundary, fill the rest of the screen outside the boundary with randomly placed dense trees of random variety with similar clusters densely packed trees intermingled with more sparse scatterings. the stones we have look bad and all have square edges instead of natural clustering and scattering. see if we have other tile sets, if not expand search to other packs we have and apply pixel art shader if using 3D model. go meta and ensure the next agent building any kind of environment makes a far more natural, dynamic, believable scene.”
 - [pixel-finish](https://github.com/its-everdred/open-game-maker/issues/1338) (2026-11-24, role:visual; owner #1338; review only: The visual match to the original sprites requires comparing rendered art.): “the outfit screenshots do look fuzzy from our pixel art mask. the original sprites have sharper edges and sharper shade/color transitions. clear lines separating clothing from skin etc”
 - [preference-conflicts](https://github.com/its-everdred/open-game-maker/issues/1395#issuecomment-7189008304) (2026-11-26, all; owner #1395; review only: Whether an ambiguous conflict was presented to the creator requires reviewing the resulting decision.): “make sure if preferences ever conflict agent either takes the newest or surfaces conflict to me”
 - [preserve-functional-controls](https://github.com/its-everdred/open-game-maker/issues/1395#issuecomment-7232263471) (2026-11-28, all; owner #698; review only: The cited issue comment summarizes the preference; review changes to functional controls and the associated request or decision.): “agents never hide, remove or move functional controls (menu, pause, back) as part of a 'visual fix'. That needs Kevin's explicit request or a decision card.”

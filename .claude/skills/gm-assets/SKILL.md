@@ -16,6 +16,12 @@ Order: **installed packs → free online packs → variants of what we have → 
 - Choosing a library or style: show the creator **every** candidate first, not a shortlist. Thumbnails of every pack:
   `scripts/assets/pack_thumbnails.py`; every 2D sprite sheet at true pixel scale: `scripts/assets/sprite_libraries.py`.
 
+## Environment assets
+
+Apply [natural environments](https://github.com/its-everdred/open-game-maker/blob/main/preferences/natural-environments.json): use the made smooth-transition ground
+set and search other tilesets, then other installed packs, for naturally shaped rocks. Use the pixel shader for 3D rocks
+in pixel art. Preserve the game's style and rights; place rocks as irregular clusters and scatter, never square grids.
+
 ## Record what the game uses
 
 Use anything in the library. The moment the game's code names an asset, record it: `gm assets use <id>` (an asset you

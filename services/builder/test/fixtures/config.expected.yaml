@@ -60,7 +60,7 @@ agent:
     5: 20
   build_nice: 10
   skills:
-    preload_max_bytes: 49152
+    preload_max_bytes: 98304
     by_label:
       role:visual:
         - gm-core
@@ -79,6 +79,12 @@ agent:
         - gm-verify
         - gm-qa
         - gm-map-inspiration
+      role:setting:
+        - gm-core
+        - gm-map-inspiration
+        - gm-assets
+        - gm-design-loop
+        - gm-verify
       role:audio:
         - gm-core
         - gm-audio

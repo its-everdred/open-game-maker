@@ -7,6 +7,8 @@ description: Use before showing the creator anything visual: a scene, a screen, 
 
 Never report a visual result you haven't looked at. Reading code or logs is not looking.
 
+For every environment, inspect the rendered setting and apply the [setting visual gate](https://github.com/its-everdred/open-game-maker/blob/main/skills/gm-verify/setting-checklist.md); report pass, fail or unchecked with evidence.
+
 ## Look
 
 - Headless Chromium on the GPU: `--use-angle=gl-egl --enable-gpu --ignore-gpu-blocklist` (SwiftShader is the slow
