@@ -19,6 +19,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { writeUsedIn } from '@ogm/asset-cards';
 import { ConfigError, loadEnv } from '@ogm/config';
 
 import { checkPublishDist } from '../../dist-validation.js';
@@ -26,6 +27,7 @@ import { CommandError, EXIT, UsageError, type GmCommand, type GmContext } from '
 import { printJson } from '../../context.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { scanReferences, unlisted } from '../../references.js';
+import { scanUsedIn, usedInGames } from '../../used-in.js';
 import { mergePrototypeReviews, parsePrototypeReview } from '../../prototype-review.js';
 import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js';
 import { publishBuildHash } from '../../publish-build-hash.js';
@@ -409,6 +411,16 @@ export const command: GmCommand = {
       if (!existsSync(join(game, 'package.json'))) {
         throw new CommandError(`${facts.repoPath} has no package.json in ${checkout} at ${commit}`);
       }
+      // Main's games, scanned before the build runs their code; saved as the catalogue's used-in index on success.
+      const usedIn =
+        assetsRoot && typeof flags.sha !== 'string'
+          ? await usedInGames(work)
+              .then((games) => scanUsedIn(games, commit))
+              .catch((error: unknown) => {
+                ctx.err(`used-in index not rebuilt: ${error instanceof Error ? error.message : String(error)}`);
+                return null;
+              })
+          : null;
       if (!existsSync(join(work, 'docs', facts.slug, 'decisions.json')))
         say(`review gate: no docs/${facts.slug}/decisions.json; prototype review is not configured`);
       // The game's own build script is its production build; a script that already names a base or a mode keeps it.
@@ -959,6 +971,10 @@ export const command: GmCommand = {
             ctx.err(`attention: ${checked.err.trim() || `prototype review hook failed for ${buildId}`}`);
         }
         rmSync(join(workRoot, `${facts.slug}.review-${buildId}`), { recursive: true, force: true });
+        if (usedIn && assetsRoot && Object.keys(usedIn).length > 0)
+          await writeUsedIn(assetsRoot, usedIn).catch((error: unknown) =>
+            ctx.err(`used-in index not saved: ${error instanceof Error ? error.message : String(error)}`),
+          );
         if (ctx.json) {
           printJson(ctx, {
             state: 'done',

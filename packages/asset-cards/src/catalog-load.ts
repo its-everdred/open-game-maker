@@ -12,6 +12,7 @@ import { loadCatalogLinks } from './catalog-links.js';
 import { recoverCatalogCards } from './catalog-recover.js';
 import { indexUncardedPacks } from './catalog-uncarded.js';
 import type { CardIndex } from './types.js';
+import { readUsedIn, usedInByAsset } from './used-in.js';
 
 const catalogueSchema = z.object({
   packs: z.array(
@@ -67,5 +68,7 @@ async function readProjection(root: string, existingIndex?: CardIndex): Promise<
   await indexUncardedPacks(root, parsed.packs, result, index);
   await loadCatalogLinks(root, parsed.packs, result);
   floorCatalogPackCounts(result);
+  result.usedIn = usedInByAsset(await readUsedIn(root));
+  for (const asset of result.assets) asset.usedIn = result.usedIn.get(asset.id) ?? [];
   return result;
 }

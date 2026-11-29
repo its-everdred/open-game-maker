@@ -14,6 +14,7 @@ import type { RecoveredMedia } from './catalog-recover.js';
 import { packOf, setFor } from './families.js';
 import { kindsOf, prepareSearchRank, statusAllowed, type PreparedSearchRank } from './search.js';
 import type { CardIndex, ResolvedCard, Rights } from './types.js';
+import type { UsedInEntry } from './used-in.js';
 
 export type CatalogPackInput = {
   id: string;
@@ -49,7 +50,7 @@ export type CatalogAsset = {
   style: string | null;
   tags: string[];
   previews: CatalogMedia;
-  usedIn: string[];
+  usedIn: UsedInEntry[];
   clips: { name: string; duration_s: number; loop?: boolean }[];
 };
 export type CatalogIndex = {
@@ -60,6 +61,8 @@ export type CatalogIndex = {
   collectionStyles: Map<string, string>;
   uncardedRoots: string[];
   atlas?: { root: string; cards: CardIndex };
+  /** Asset id → the places games use it, from the saved used-in index; atlas rows are filled from it per page. */
+  usedIn?: Map<string, UsedInEntry[]>;
   /** Changes on every rebuild, so a cursor from an older projection asks the caller to restart. */
   generation: string;
 };
@@ -562,6 +565,7 @@ export function searchCatalogPage(
       if (includeFacets) count(exemplar, result.total);
       for (const card of result.cards) {
         const asset = toCatalogAsset(card, 'sprite', packInfo, collection);
+        asset.usedIn = index.usedIn?.get(asset.id) ?? [];
         atlas.push(asset);
         ranks.set(asset, catalogRank(asset, prepareSearchRank(card, NO_RIGS), words, normalized, searchTokens));
       }
