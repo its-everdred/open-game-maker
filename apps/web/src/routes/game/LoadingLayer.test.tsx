@@ -107,6 +107,22 @@ describe('LoadingLayer', () => {
     expect(view.container.querySelector('.game-loading-logo')?.parentElement).toHaveClass('game-loading-logo-area');
   });
 
+  it('keeps an optimized logo inside the centered loading area', () => {
+    const logoImage = {
+      width: 640,
+      height: 360,
+      sources: {
+        avif: [{ width: 640, path: '/logo.avif' }],
+        webp: [{ width: 640, path: '/logo.webp' }],
+        png: [{ width: 640, path: '/logo.png' }],
+      },
+    };
+    const view = render(<LoadingLayer game={{ ...game, logoUrl: '/logo.png', logoImage }} />);
+    const picture = view.container.querySelector('.game-loading-logo-area picture');
+    expect(picture?.querySelector('.game-loading-logo')).toHaveAttribute('src', '/logo.webp');
+    expect(view.container.querySelectorAll('.game-loading-logo')).toHaveLength(1);
+  });
+
   it('keeps the layer over the live game for its fade, then removes it', () => {
     vi.useFakeTimers();
     const view = render(<LoadingLayer game={game} load={{ phase: 'ready', loaded: 50, total: 100, done: false }} />);
