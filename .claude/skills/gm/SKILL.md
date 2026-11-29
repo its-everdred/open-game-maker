@@ -41,6 +41,8 @@ Only aiur main runs on the NUC: fixes reach us by ticket → branch → PR → m
 - **Stale lists** (old phases fully held) get cleared or re-ordered when a new priority set arrives.
 - **Lists start serially by default:** `start on pr_merged` makes each item wait for the previous item's merge, which idled the games fleet at 0/4 on 2026-11-26. Create lists with `--start-on pr_opened`, or fix them with `queue set <name> --start-on pr_opened` (positional name; `--queue` is refused for `set`).
 - **Scripted loops of `aiur-main` must use `</dev/null`,** or the first call eats the rest of a heredoc.
+- **Every UI/UX request gets `role:ui`** (core and games). It maps gm-design-source (Claude Design workflow), impeccable, gm-design-loop and gm-ui-hud in .aiur/config (Kevin 2026-11-29: "always use Claude design + UI design skills for UI/UX request"; OG #1182 shipped plain UI with none loaded).
+- **Re-read the clarification before filing:** OG #1182 was filed on the Blobs title when Kevin meant the OGM app title.
 - **UI component tickets don't get `phase:mock`:** it routes to the image-mock broker, which refuses Kevin's screenshot references (core #1578 looped 3 times, 2026-11-29). The mock rung for UI is a coded render beside his references.
 - **aiur upgrades need the PC soak:** auto-update builds main into `ogm-release-next` but swaps only when `executor/.aiur-safe` holds that sha. Write it when the PC posts "<sha> SAFE" (2026-11-29: auto-update raced a hand swap and restarted both daemons mid-handoff).
 - **Use `priority:1` for urgent work, never `priority:0`,** until aiur #8279 is deployed. Older builds rank P0 behind every P1, so a P0 never gets a slot (2026-11-28, core #1548).
