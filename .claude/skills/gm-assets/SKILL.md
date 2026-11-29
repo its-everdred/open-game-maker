@@ -9,12 +9,9 @@ Order: **installed packs → free online packs → variants of what we have → 
 
 ## Search what we have
 
-- `assets-local/catalog.json` lists every pack (id, title, category, licence, rights). Each pack has a
-  `collection.card.json` with tags and descriptions; packs with per-asset cards are counted in `asset_cards`.
-- Grep the cards for the idea (`grep -l -i 'dragon|monster' assets-local/packs/*/collection.card.json`), then search
-  model filenames (`find assets-local/packs -iname '*dragon*.glb'`). Beware substrings (`ape` matches `shape`).
-- Compare all suitable packs privately; never ask the creator to choose a library or tileset. Thumbnails of every pack:
-  `scripts/assets/pack_thumbnails.py`; every 2D sprite sheet at true pixel scale: `scripts/assets/sprite_libraries.py`.
+Use `gm assets search <words>` and `gm assets info <id>` to search installed cards and inspect provenance and rights.
+Compare suitable packs privately; never ask the creator to choose a library or tileset. Use `gm assets sheet <id> --out
+<file>` to inspect candidates visually before selection. Keep licensed source images on approved private surfaces.
 
 ## Environment assets
 
@@ -35,10 +32,8 @@ updated lock with it. Use `gm assets use` for installed library assets.
 
 ## Show a lineup
 
-Never choose from filenames. Render the candidates side by side, labelled with pack and built-in animations:
-`apps/web/title-town/tools/creatures.html` reads `apps/web/title-town/tools/creatures.json` (list of `{name, pack, path}` under
-`models/candidates/<pack>/`, each pack in its own folder because Kenney packs share `Textures/colormap.png`).
-Variants: `tools/lineup.html?set=...`. Look at the render, then show the creator when the choice is visible.
+Never choose from filenames. Use `gm assets sheet <id> --out <file>` to render candidates and compare them side by
+side, labelled with pack and available animations. Look at the render, then show the creator when the choice is visible.
 Keep the `AI` badge emitted from a card's typed `generation` field visible in every lineup; never crop or relabel it away.
 
 ## Showcase a complete set
