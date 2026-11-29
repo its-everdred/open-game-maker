@@ -52,3 +52,9 @@ These are interesting tools only. Nothing here is approved for use, purchase or 
 - **Link:** https://github.com/gokayfem/glsl-studies (MIT; 307 GLSL ES 3.00 / WebGL2 studies, each with shader source and a rendered preview)
 - **What it is:** procedural graphics recipes: woven cloth, animal fur, glacial terrain, atmospheric optics and more.
 - **For OGM:** a reference library for in-game effects and materials (sky, water, terrain, weather, the HD-2D lighting passes) in our WebGL games, and a source when an agent needs a procedural look instead of a texture. MIT, so shaders can be adapted with attribution. Not adopted: no game has asked for it yet.
+
+## xprite-phase (2026-11-29)
+
+- **Link:** https://github.com/rhinoc/xprite-phase (MIT; npm `@xprite/phase`, TypeScript, browser and Node, optional WebGL2 renderer and Godot 4 shaders). Write-up and demo: https://outtascope.com/writing/pixel-art-phase/
+- **What it is:** procedural weather and weathering for 2D pixel art: snow, rain, autumn leaves, sand, ash, moss, petrification, ember dissolve, all in crisp per-pixel steps with no blurry fades. It also does palette-preserving relighting, 2.5D layered geometry (shelter, contact shadows, shorelines) and particles that collide with surfaces. Its own demo uses Tiny Swords (CC0), the pack behind our new Drawn style.
+- **For OGM:** a strong fit for seasons and weather on existing pixel maps (SmallScaleInt, Tiny Swords) without new art, and for crisp dissolve or VFX that keep the palette, which matches Kevin's "crisp pixel finish" and "same-sized pixels" asks. It's an alternative to the punted SpriteCook snow guide. Not adopted: a young repo (4 stars), and no game has asked for weather yet.
