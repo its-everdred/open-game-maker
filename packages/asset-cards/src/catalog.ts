@@ -5,6 +5,7 @@ import { decodeCatalogCursor, encodeCatalogCursor } from './catalog-cursor.js';
 import { catalogRank, compareCatalogRank, type CatalogRank } from './catalog-ranking.js';
 import type { RecoveredMedia } from './catalog-recover.js';
 import { packOf } from './families.js';
+import { tagsOfPack } from './pack-tags.js';
 import { kindsOf, prepareSearchRank, statusAllowed, type PreparedSearchRank } from './search.js';
 import type { CardIndex, ResolvedCard, Rights } from './types.js';
 
@@ -25,6 +26,7 @@ export type CatalogPack = {
   title: string;
   storeUrl: string | null;
   counts: Partial<Record<CatalogKind, number>>;
+  tags: string[];
   license: string;
   rights: (Omit<Rights, 'uses'> & { uses: string[]; attribution: string | null }) | null;
   aiGenerated: boolean;
@@ -79,6 +81,7 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       title: input.title ?? input.id,
       storeUrl: safeStoreUrl(input.store_url),
       counts: {},
+      tags: tagsOfPack(input.id),
       license: input.license ?? 'NOASSERTION',
       rights: null,
       aiGenerated: false,
@@ -94,6 +97,7 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       title: card.title,
       storeUrl: null,
       counts: {},
+      tags: tagsOfPack(id),
       license: card.resolved.license,
       rights: null,
       aiGenerated: false,
@@ -245,6 +249,7 @@ export function toCatalogAsset(
         ...(card.describe?.objects ?? []),
         ...(card.describe?.keywords ?? []),
         ...(card.describe?.moods ?? []),
+        ...tagsOfPack(pack.id),
       ]),
     ],
     previews,
@@ -292,6 +297,7 @@ export type CatalogQuery = {
   style?: string;
   license?: string;
   use?: string;
+  tag?: string;
   aiGenerated?: boolean;
 };
 
@@ -404,6 +410,7 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     if (query.style && asset.style !== query.style) return false;
     if (query.license && asset.license !== query.license) return false;
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
+    if (query.tag && !asset.tags.includes(query.tag)) return false;
     if (query.aiGenerated !== undefined && asset.aiGenerated !== query.aiGenerated) return false;
     return tokensVerified || words.length === 0 || words.every((word) => textOf(asset).includes(` ${word} `));
   };
@@ -468,6 +475,7 @@ export function searchCatalogPage(
     style: Object.create(null) as Record<string, number>,
     license: Object.create(null) as Record<string, number>,
     use: Object.create(null) as Record<string, number>,
+    tag: Object.create(null) as Record<string, number>,
     aiGenerated: Object.create(null) as Record<string, number>,
   };
   const count = (asset: CatalogAsset, amount: number) => {
@@ -482,6 +490,7 @@ export function searchCatalogPage(
     add('license', asset.license);
     add('aiGenerated', String(asset.aiGenerated));
     for (const use of asset.rights.uses) add('use', use);
+    for (const tag of tagsOfPack(asset.pack.id)) add('tag', tag);
   };
   if (includeFacets) for (const asset of ordinary) count(asset, 1);
   const pack = index.packs.find((item) => item.id === ATLAS_PACK);
@@ -500,6 +509,7 @@ export function searchCatalogPage(
     if (
       (!query.style || exemplar.style === query.style) &&
       (!query.license || exemplar.license === query.license) &&
+      (!query.tag || exemplar.tags.includes(query.tag)) &&
       query.aiGenerated !== false
     ) {
       const result = searchAtlasPage(

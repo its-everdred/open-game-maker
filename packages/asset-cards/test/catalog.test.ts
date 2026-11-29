@@ -25,6 +25,31 @@ describe('asset catalogue projection', () => {
     expect(index.assets.some((asset) => asset.kind === 'music')).toBe(true);
   });
 
+  it('filters and counts curated pack use tags so a tabletop filter spans every style', async () => {
+    // Recast the fixture dungeon pack as a curated tabletop pack (data/pack-tags.json) beside an untagged one.
+    const cards = await buildIndex(FIXTURE);
+    const recast = (id: string) => id.replace('kenney-mini-dungeon', 'kenney-boardgame-pack');
+    for (const card of cards.cards) {
+      card.id = recast(card.id);
+      if (card.collection) card.collection = recast(card.collection);
+    }
+    cards.collections = Object.fromEntries(
+      Object.entries(cards.collections).map(([id, card]) => [recast(id), { ...card, id: recast(card.id) }]),
+    );
+    const index = buildCatalog(cards, [{ id: 'kenney-boardgame-pack' }, { id: 'kenney-music-loops' }]);
+    expect(index.packs.find((pack) => pack.id === 'kenney-boardgame-pack')!.tags).toEqual(['use:tabletop']);
+    expect(index.packs.find((pack) => pack.id === 'kenney-music-loops')!.tags).toEqual([]);
+    const tabletop = searchCatalog(index, { tag: 'use:tabletop' });
+    expect(tabletop.length).toBeGreaterThan(0);
+    expect(tabletop.every((asset) => asset.pack.id === 'kenney-boardgame-pack')).toBe(true);
+    expect(searchCatalog(index, { tag: 'use:tabletop', kind: 'music' })).toEqual([]);
+    const page = searchCatalogPage(index, {}, 10);
+    expect(page.facets.tag).toEqual({
+      'use:tabletop': index.assets.filter((asset) => asset.pack.id === 'kenney-boardgame-pack' && !asset.cardType)
+        .length,
+    });
+  });
+
   it('does not count the same broad and detailed collection totals twice', async () => {
     const cards = await buildIndex(FIXTURE);
     const collection = cards.cards.find((card) => card.id.startsWith('t1:kenney-mini-dungeon@'))!;

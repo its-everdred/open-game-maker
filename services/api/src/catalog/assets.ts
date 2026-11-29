@@ -32,6 +32,7 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
         style: c.req.query('style'),
         license: c.req.query('license'),
         use: c.req.query('use') === 'all' ? undefined : (c.req.query('use') ?? 'in-game'),
+        tag: c.req.query('tag'),
       };
       const ai = c.req.query('aiGenerated');
       if (ai !== undefined && ai !== 'true' && ai !== 'false') return c.json({ error: 'invalid_ai_generated' }, 400);

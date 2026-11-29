@@ -10,6 +10,7 @@ import { catalogMediaRefs } from './catalog-media.js';
 import { isUnclaimedFile, unclaimedDirectories } from './catalog-ownership.js';
 import { registerSearchText, type CatalogAsset, type CatalogIndex, type CatalogPackInput } from './catalog.js';
 import { packOf } from './families.js';
+import { tagsOfPack } from './pack-tags.js';
 import type { CardIndex, ResolvedCard, Rights } from './types.js';
 
 const usageSchema = z.object({
@@ -202,7 +203,7 @@ export async function indexUncardedPacks(
             rights,
             aiGenerated: pack.aiGenerated,
             style: catalogue.collectionStyles.get(`${input.id}\0${input.version}`) ?? null,
-            tags: [],
+            tags: tagsOfPack(pack.id),
             previews: catalogMediaRefs(id, previews, rights.uses.includes('in-game')),
             usedIn: [],
             clips: [],

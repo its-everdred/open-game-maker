@@ -8,6 +8,7 @@ import { catalogKind } from './catalog-kind.js';
 import { catalogMediaRefs, type CatalogMediaRole } from './catalog-media.js';
 import { addCatalogCounts, registerRecoveredSearch, type CatalogAsset, type CatalogIndex } from './catalog.js';
 import { STYLE_FAMILY_IDS } from './families.js';
+import { tagsOfPack } from './pack-tags.js';
 import { intersectRights } from './resolve.js';
 import type { CardIndex, Rights } from './types.js';
 
@@ -168,7 +169,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         rights,
         aiGenerated: (card.generation ?? parent.data.generation)?.method === 'ai',
         style: card.describe?.style_family ?? parent.data.describe?.style_family ?? null,
-        tags: [],
+        tags: tagsOfPack(pack.id),
         previews: catalogMediaRefs(card.id, previews, !!sourcePath && rights.uses.includes('in-game')),
         usedIn: [],
         clips: card.anim?.clips ?? [],
