@@ -234,12 +234,14 @@ describe('games routes', () => {
         })
       ).status,
     ).toBe(403);
+    expect(deps.db.select().from(schema.gameHealthEvents).all()).toHaveLength(0);
     const release = await app.request('/api/v1/games/g-soon', {
       method: 'PATCH',
       headers: { ...asUser(outsideAdmin.userId), 'content-type': 'application/json' },
       body: JSON.stringify({ releaseState: 'released' }),
     });
     expect(release.status).toBe(200);
+    expect(deps.db.select().from(schema.gameHealthEvents).all()).toMatchObject([{ gameId: 'g-soon' }]);
     expect(await release.json()).toMatchObject({ releaseState: 'released', visibility: 'listed' });
     expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) })).status).toBe(403);
     expect((await app.request(grantUrl, { method: 'PUT', headers: asUser(admin.userId) })).status).toBe(204);

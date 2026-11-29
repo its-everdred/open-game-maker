@@ -155,6 +155,14 @@ describe('Netlify static configuration', () => {
     expect(deploy.slice(frames)).toContain("report_attention 'the frame check on the app domains failed");
   });
 
+  it('runs real game health after the upload', () => {
+    const deploy = readFileSync(resolve(process.cwd(), 'tools/deploy.sh'), 'utf8');
+    expect(deploy.indexOf('timed game-health "$ROOT/ops/bin/ogm-qa-game-health"')).toBeGreaterThan(
+      deploy.indexOf('timed upload netlify deploy'),
+    );
+    expect(deploy).toContain("report_attention 'P0 game health check failed after web deploy");
+  });
+
   it('gives the load check a configurable 240-second readiness window', () => {
     const deploy = readFileSync(resolve(process.cwd(), 'tools/deploy.sh'), 'utf8');
 

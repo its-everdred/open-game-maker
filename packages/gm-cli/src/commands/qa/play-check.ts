@@ -9,6 +9,7 @@ import {
   changedShare,
   expectsHostStick,
   firstTapPath,
+  hasTapPath,
   frameStddev,
   gameApiAnswer,
   installPlayTrace,
@@ -116,7 +117,10 @@ export const command: GmCommand = {
         value.replace(/(\/(?:d\/[^/\s"?]+\/[^/\s"?]+|p\/[^/\s"?]+)\/)[^/\s"?]+/gu, '$1<redacted>');
       const safeObservation = JSON.parse(redact(JSON.stringify(observation))) as PlayObservation;
       const safeErrors = errors.map(redact);
-      const verdict = judgePlay(safeObservation);
+      const verdict = judgePlay(
+        safeObservation,
+        safeErrors.filter((error) => error.startsWith('pageerror:')),
+      );
       verdict.failures = verdict.failures.map((line) =>
         line.startsWith('the check stopped:') ? line : `game/shell problem: ${line}`,
       );
@@ -139,6 +143,7 @@ export const command: GmCommand = {
       bootMs: null,
       tryAgain: false,
       tapPath: manifest ? firstTapPath(manifest) : [],
+      tapPathDeclared: manifest ? hasTapPath(manifest) : false,
       frameStddev: null,
       idleChange: null,
       inputChange: null,

@@ -1,0 +1,388 @@
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import { EXIT, UsageError, type GmCommand } from '../../command.js';
+import { printJson } from '../../context.js';
+import {
+  changedShare,
+  expectsHostStick,
+  firstTapPath,
+  hasTapPath,
+  installPlayTrace,
+  sawFirstFrame,
+  type PlayManifest,
+  type PlayTraceEntry,
+} from '../../qa-play-check.js';
+import {
+  HEALTH_DEVICES,
+  HEALTH_ROLES,
+  healthAssetFailure,
+  healthResource,
+  healthRoleMatches,
+  redactHealthText,
+} from '../../qa-health-check.js';
+import { readEnvFile } from '../publish/index.js';
+
+const USER_AGENTS = {
+  iphone:
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+  android:
+    'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+} as const;
+
+type Device = keyof typeof USER_AGENTS;
+
+async function bounded<T>(promise: Promise<T>, milliseconds: number, stage: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${stage} timed out`)), milliseconds);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export const command: GmCommand = {
+  name: 'qa health-check',
+  summary: 'open a published game from its real signed-in tile on a mobile browser',
+  usage: '<game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir> [--expect-build]',
+  flags: {
+    role: { type: 'string', help: 'role session to use' },
+    device: { type: 'string', help: 'iphone WebKit or android Chromium' },
+    out: { type: 'string', help: 'failure still and diagnostic report directory' },
+    'expect-build': { type: 'boolean', help: 'require the selected build to match the supplied build id' },
+  },
+  async run(ctx, args, flags) {
+    const [gameId, buildId] = args;
+    const role = flags.role as string;
+    const device = flags.device as Device;
+    if (
+      args.length !== 2 ||
+      !gameId ||
+      !buildId ||
+      ![gameId, buildId].every((id) => /^[A-Za-z0-9_-]+$/u.test(id)) ||
+      !HEALTH_ROLES.some((item) => item === role) ||
+      !HEALTH_DEVICES.some((item) => item === device) ||
+      typeof flags.out !== 'string'
+    )
+      throw new UsageError('game, build, role, device and output are required', 'gm help qa health-check');
+
+    const out = resolve(ctx.cwd, flags.out);
+    mkdirSync(out, { recursive: true });
+    const failures: string[] = [];
+    const consoleLog: string[] = [];
+    const network: string[] = [];
+    let trace: PlayTraceEntry[] = [];
+    let observedBuild: string | undefined;
+    const envDir = ctx.env?.OGM_ENV_DIR || join(ctx.home ?? homedir(), '.config', 'ogm', 'env');
+    const api = readEnvFile(join(envDir, 'api.env'));
+    const perGame = join(envDir, `qa-health-${role}-${gameId}.env`);
+    const sessionFile = existsSync(perGame) ? perGame : join(envDir, `qa-health-${role}.env`);
+    const session = readEnvFile(sessionFile);
+    const app = api.OGM_APP_ORIGIN?.replace(/\/$/u, '');
+    const games = api.OGM_GAMES_ORIGIN?.replace(/\/$/u, '');
+    const safeText = (value: string) => {
+      const withoutSession = session.OGM_QA_SESSION_COOKIE
+        ? value.replaceAll(session.OGM_QA_SESSION_COOKIE, '<redacted>')
+        : value;
+      return redactHealthText(withoutSession).replace(/https?:\/\/[^\s)]+/gu, (url) => healthResource(url));
+    };
+    const finish = () => {
+      const safeFailures = failures.map(safeText);
+      const safeConsole = consoleLog.map(safeText);
+      const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
+      writeFileSync(
+        join(out, 'health-check.json'),
+        `${JSON.stringify({ gameId, buildId, observedBuild, role, device, failures: safeFailures, console: safeConsole, network, trace: safeTrace }, null, 2)}\n`,
+      );
+      if (ctx.json)
+        printJson(ctx, {
+          verdict: failures.length ? 'fail' : 'pass',
+          out,
+          gameId,
+          buildId,
+          observedBuild,
+          role,
+          device,
+          failures: safeFailures,
+        });
+      else {
+        for (const failure of safeFailures) ctx.out(`fail: ${failure}`);
+        ctx.out(`${failures.length ? 'fail' : 'pass'}: health check ${role}/${device}; evidence in ${out}`);
+      }
+      return failures.length ? EXIT.failed : EXIT.ok;
+    };
+    if (
+      !app ||
+      !games ||
+      !URL.canParse(app) ||
+      !URL.canParse(games) ||
+      !['http:', 'https:'].includes(new URL(app).protocol) ||
+      !['http:', 'https:'].includes(new URL(games).protocol)
+    ) {
+      failures.push('app or games origin is missing');
+      return finish();
+    }
+    try {
+      if ((statSync(sessionFile).mode & 0o077) !== 0) {
+        failures.push(`${role} session file must have mode 0600`);
+        return finish();
+      }
+    } catch {
+      failures.push(`missing ${role} session`);
+      return finish();
+    }
+    if (
+      !session.OGM_QA_SESSION_COOKIE_NAME ||
+      !session.OGM_QA_SESSION_COOKIE ||
+      (session.OGM_QA_SESSION_EXPIRES && !(Date.parse(session.OGM_QA_SESSION_EXPIRES) > Date.now()))
+    ) {
+      failures.push(`missing or expired ${role} session`);
+      return finish();
+    }
+    const checkStarted = Date.now();
+    try {
+      const verify = await import('@ogm/gm-verify');
+      const slot = await verify.acquireSlot({ runtimeDir: ctx.config.runtimeDir, waitMs: 90_000 });
+      let browser: Awaited<ReturnType<typeof verify.launch>> | undefined;
+      try {
+        const launch = device === 'iphone' ? verify.launchWebkit() : verify.launch(ctx.config.verifySoftwareGl);
+        try {
+          browser = await bounded(launch, 30_000, 'browser launch');
+        } catch (error) {
+          void launch.then((late) => late.close()).catch(() => undefined);
+          throw error;
+        }
+        const context = await bounded(
+          browser.newContext({
+            viewport: { width: 390, height: 844 },
+            deviceScaleFactor: device === 'iphone' ? 3 : 2.75,
+            isMobile: true,
+            hasTouch: true,
+            userAgent: USER_AGENTS[device],
+            serviceWorkers: 'block',
+          }),
+          30_000,
+          'browser context',
+        );
+        await bounded(
+          context.addCookies([
+            { name: session.OGM_QA_SESSION_COOKIE_NAME, value: session.OGM_QA_SESSION_COOKIE, url: app },
+          ]),
+          30_000,
+          'session setup',
+        );
+        await bounded(context.addInitScript(installPlayTrace, 0), 30_000, 'trace setup');
+        // Real reads and launch authorization reach production; never overwrite a person's save or play lease.
+        await context.route(
+          (url) => {
+            if (url.origin !== new URL(app).origin) return false;
+            return [`/api/v1/games/${gameId}/saves`, `/api/v1/saves/${gameId}`].some(
+              (prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`),
+            );
+          },
+          async (route) => {
+            const method = route.request().method();
+            if (method === 'GET' || method === 'HEAD') return route.fallback();
+            return route.abort('blockedbyclient');
+          },
+        );
+        const page = await bounded(context.newPage(), 30_000, 'browser page');
+        const deadline = setTimeout(
+          () => {
+            failures.push('health check exceeded its browser deadline');
+            void page
+              .screenshot({ path: join(out, 'end.png'), scale: 'css', timeout: 5_000 })
+              .catch(() => undefined)
+              .finally(() => browser?.close());
+          },
+          Math.max(1, 400_000 - (Date.now() - checkStarted)),
+        );
+        const clean = (value: string) => safeText(value).slice(0, 500);
+        page.on('pageerror', (error) => {
+          const line = `pageerror: ${clean(error.message)}`;
+          if (consoleLog.length < 100) consoleLog.push(line);
+          if (failures.length < 100) failures.push(line);
+        });
+        page.on('console', (message) => {
+          if (message.type() === 'error') {
+            const line = `console error: ${clean(message.text())}`;
+            if (consoleLog.length < 100) consoleLog.push(line);
+            if (failures.length < 100) failures.push(line);
+          }
+        });
+        page.on('response', (response) => {
+          const failure = healthAssetFailure(response.url(), games, response.status());
+          if (failure && failures.length < 100) failures.push(failure);
+          if (network.length < 2000) network.push(`HTTP ${response.status()} ${healthResource(response.url())}`);
+        });
+        page.on('requestfailed', (request) => {
+          if (network.length < 2000) network.push(`request failed ${healthResource(request.url())}`);
+        });
+        try {
+          await page.goto(`${app}/all`, { timeout: 60_000 });
+          const identity = await page.evaluate(async (id) => {
+            const [me, game] = await Promise.all([
+              fetch('/api/v1/me', { credentials: 'same-origin', signal: AbortSignal.timeout(15000) }),
+              fetch(`/api/v1/games/${encodeURIComponent(id)}`, {
+                credentials: 'same-origin',
+                signal: AbortSignal.timeout(15000),
+              }),
+            ]);
+            if (!me.ok || !game.ok) return null;
+            return { me: await me.json(), game: await game.json() };
+          }, gameId);
+          if (!identity || !healthRoleMatches(role, identity.me, identity.game))
+            throw new Error(`session is not the requested ${role} for this game`);
+          const tile = page.locator('[data-game-id]').filter({ has: page.locator(`button`) });
+          const target = tile.and(page.locator(`[data-game-id="${gameId}"]`));
+          await target.locator('button').first().tap({ timeout: 60_000 });
+          await page.locator('.games-spotlight .games-play').tap({ timeout: 30_000 });
+          await page.waitForURL((url) => url.pathname === `/g/${gameId}`, { timeout: 30_000 });
+          const deadline = Date.now() + 150_000;
+          let ready = false;
+          while (Date.now() < deadline) {
+            if (
+              await page
+                .getByRole('button', { name: 'Try again' })
+                .isVisible()
+                .catch(() => false)
+            )
+              throw new Error('the shell shows Try again');
+            const state = await page.evaluate(() => ({
+              bridge: (window as unknown as { __ogmHost?: { game?: { bridgeState?: string } } }).__ogmHost?.game
+                ?.bridgeState,
+              trace: (window as unknown as { __playTrace?: PlayTraceEntry[] }).__playTrace ?? [],
+            }));
+            trace = state.trace.slice(-300).map((entry) => ({ ...entry, t: String(entry.t).slice(0, 120) }));
+            if (state.bridge === 'error') throw new Error('bridge error');
+            if (state.bridge === 'ready' && sawFirstFrame(trace)) {
+              ready = true;
+              break;
+            }
+            await page.waitForTimeout(500);
+          }
+          if (!ready) throw new Error('game did not reach a ready first frame');
+          const iframe = page.locator('.game-frame iframe');
+          await iframe.waitFor({ state: 'visible', timeout: 30_000 });
+          const frame = await (await iframe.elementHandle())?.contentFrame();
+          const frameUrl = frame ? new URL(frame.url()) : undefined;
+          const parts = frameUrl?.pathname.split('/') ?? [];
+          if (
+            !frame ||
+            frameUrl?.origin !== new URL(games).origin ||
+            !['d', 'g'].includes(parts[1] ?? '') ||
+            parts[2] !== gameId ||
+            !parts[3]
+          )
+            throw new Error('game frame did not load a build from the games host');
+          observedBuild = parts[3];
+          if (flags['expect-build'] && observedBuild !== buildId)
+            throw new Error('the tile opened a different build than the one published');
+          const manifest = (await frame.evaluate(async () => {
+            const response = await fetch(new URL('manifest.json', location.href), {
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!response.ok) throw new Error(`manifest HTTP ${response.status}`);
+            return response.json();
+          })) as PlayManifest;
+          if (!hasTapPath(manifest)) throw new Error('manifest names no play tap path');
+          const tapPath = firstTapPath(manifest);
+          for (const text of tapPath) {
+            await page
+              .frameLocator('.game-frame iframe')
+              .getByText(text, { exact: true })
+              .filter({ visible: true })
+              .first()
+              .tap({ timeout: 30_000 });
+            await page.waitForTimeout(1200);
+            if (
+              await page
+                .getByRole('button', { name: 'Try again' })
+                .isVisible()
+                .catch(() => false)
+            )
+              throw new Error('the shell shows Try again');
+          }
+          const stick = page.locator('[data-stick="move"]').first();
+          const stickBox = await stick.boundingBox().catch(() => null);
+          if (expectsHostStick(manifest) && !stickBox) throw new Error('the required mobile move stick is missing');
+          const revision = () =>
+            frame.evaluate(
+              () => (window as unknown as { __ogmHealth?: { inputRevision?: unknown } }).__ogmHealth?.inputRevision,
+            );
+          const beforeRevision = await revision();
+          if (!Number.isSafeInteger(beforeRevision) || (beforeRevision as number) < 0)
+            throw new Error('game does not expose a verifiable input response');
+          const gameBox = await page.locator('.game-frame').boundingBox();
+          if (!gameBox) throw new Error('game frame is not visible for input');
+          const before = await page.screenshot({ clip: gameBox, scale: 'css' });
+          let idle = before;
+          let idleChange = 0;
+          for (let sample = 0; sample < 4; sample += 1) {
+            await page.waitForTimeout(100);
+            idle = await page.screenshot({ clip: gameBox, scale: 'css' });
+            idleChange = Math.max(idleChange, await changedShare(before, idle));
+          }
+          const button = page
+            .locator('[data-action="hardDrop"], [data-action="attack"], [data-action="rotateCW"]')
+            .filter({ visible: true })
+            .first();
+          if (await button.count()) await button.tap();
+          else if (stickBox)
+            throw new Error('touch drag is unsupported by the browser check and no gameplay button is available');
+          else await page.locator('.game-frame').tap();
+          let afterRevision: unknown = beforeRevision;
+          let largestChange = 0;
+          for (let sample = 0; sample < 4; sample += 1) {
+            await page.waitForTimeout(100);
+            afterRevision = await revision();
+            const moved = await page.screenshot({ clip: gameBox, scale: 'css' });
+            largestChange = Math.max(largestChange, await changedShare(idle, moved));
+          }
+          if (!Number.isSafeInteger(afterRevision) || (afterRevision as number) <= (beforeRevision as number))
+            throw new Error('game did not acknowledge an input-driven state change');
+          if (largestChange - idleChange < 0.02) throw new Error('game frame did not respond to input');
+          await page.getByRole('button', { name: 'Menu', exact: true }).tap({ timeout: 30_000 });
+          await page
+            .getByRole('dialog', { name: /^(Paused|Game menu)$/u })
+            .waitFor({ state: 'visible', timeout: 15_000 });
+          const finalBridge = await page.evaluate(
+            () =>
+              (window as unknown as { __ogmHost?: { game?: { bridgeState?: string } } }).__ogmHost?.game?.bridgeState,
+          );
+          if (finalBridge !== 'ready') failures.push(`bridge ${finalBridge ?? 'disconnected'}`);
+          if (
+            await page
+              .getByRole('button', { name: 'Try again' })
+              .isVisible()
+              .catch(() => false)
+          )
+            failures.push('the shell shows Try again');
+        } catch (error) {
+          failures.push(clean(error instanceof Error ? error.message.split('\n')[0]! : String(error)));
+        } finally {
+          clearTimeout(deadline);
+          await page.screenshot({ path: join(out, 'end.png'), scale: 'css', timeout: 5_000 }).catch(() => undefined);
+          await bounded(context.close(), 5_000, 'browser context close').catch(() => {
+            failures.push('browser context did not close');
+          });
+        }
+      } finally {
+        if (browser)
+          await bounded(browser.close(), 5_000, 'browser close').catch(() => {
+            failures.push('browser did not close');
+          });
+        slot.release();
+      }
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message.split('\n')[0]! : 'health check failed');
+    }
+    return finish();
+  },
+};

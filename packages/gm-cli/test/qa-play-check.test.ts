@@ -6,6 +6,7 @@ import {
   changedShare,
   expectsHostStick,
   firstTapPath,
+  hasTapPath,
   frameStddev,
   gameApiAnswer,
   judgePlay,
@@ -150,11 +151,23 @@ describe('qa play-check verdict', () => {
     ).toEqual(['the check stopped: deadline', 'bridge error', 'the shell shows Try again']);
   });
 
-  it('reports a game with no tap path as checked from its first screen', () => {
+  it('fails a game with no tap path instead of treating its first screen as gameplay', () => {
     expect(judgePlay(played({ tapPath: [] }))).toEqual({
-      failures: [],
-      unchecked: ['the manifest names no tap path: checked from the first screen'],
+      failures: ['the manifest names no tap path'],
+      unchecked: [],
     });
+  });
+
+  it('accepts an explicitly declared direct-to-play path', () => {
+    expect(hasTapPath({ playArea: { tap: '' } })).toBe(true);
+    expect(hasTapPath({ playArea: {} })).toBe(false);
+    expect(hasTapPath({ playArea: { tap: '   ' } })).toBe(false);
+    expect(hasTapPath({ playArea: { tap: 'Play>>Start' } })).toBe(false);
+    expect(judgePlay(played({ tapPath: [], tapPathDeclared: true })).failures).toEqual([]);
+  });
+
+  it('fails even a moving game when an uncaught browser error was observed', () => {
+    expect(judgePlay(played(), ['pageerror: broken module']).failures).toContain('pageerror: broken module');
   });
 });
 
