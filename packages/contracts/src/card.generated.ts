@@ -974,7 +974,8 @@ export type AssetCard = SubkindByKind & {
     | "pixel-art"
     | "flat-cartoon"
     | "isometric-2d"
-    | "sketch";
+    | "sketch"
+    | "photoreal";
   cameras?: ("isometric" | "top-down" | "third-person" | "first-person" | "side")[];
   settings?: PackSettings;
   scenes?: PackScene[];
