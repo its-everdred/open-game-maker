@@ -153,6 +153,14 @@
   --glass-edge: rgb(242 234 214 / 0.32);
   --glass-shine: rgb(255 255 255 / 0.14);
   --button-sheen: linear-gradient(to bottom, rgb(255 255 255 / 0.18), transparent 55%);
+  /* Raised-glass rim: light top and bottom, dark sides, blended round the corners. */
+  --glass-rim: linear-gradient(
+    to bottom,
+    color-mix(in srgb, white 46%, transparent),
+    color-mix(in srgb, black 38%, transparent),
+    color-mix(in srgb, white 46%, transparent)
+  );
+  --rim-mask: linear-gradient(#000 0 0);
   /* Scene chips over the game on the edit page. */
   --scene-chip-ink: rgb(245 231 200 / 0.82);
   --scene-chip-fill: rgb(255 255 255 / 0.08);
