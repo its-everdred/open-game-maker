@@ -453,6 +453,9 @@ importers:
       '@types/yauzl':
         specifier: 2.10.3
         version: 2.10.3
+      opentype.js:
+        specifier: 2.0.0
+        version: 2.0.0
 
   packages/gm-verify:
     dependencies:
