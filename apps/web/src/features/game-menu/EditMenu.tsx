@@ -16,7 +16,14 @@ import './game-menu.css';
 
 const STATE_LABEL: Record<WorkState, string> = { wait: 'Waiting on you', work: 'Working', done: 'Done' };
 
-export type EditMenuAction = { id: string; label: string; icon: string; disabled?: boolean; onSelect(): void };
+export type EditMenuAction = {
+  id: string;
+  label: string;
+  icon: string;
+  disabled?: boolean;
+  checked?: boolean;
+  onSelect(): void;
+};
 
 type EditMenuProps = {
   open: boolean;
@@ -238,13 +245,16 @@ export function EditMenu({
                     type="button"
                     className="game-menu-mi"
                     disabled={action.disabled}
+                    role={action.checked === undefined ? undefined : 'switch'}
+                    aria-checked={action.checked}
                     onClick={() => {
-                      onClose();
+                      if (action.checked === undefined) onClose();
                       action.onSelect();
                     }}
                   >
                     <Icon name={action.icon} />
                     {action.label}
+                    {action.checked !== undefined && <span className="game-menu-switch" aria-hidden="true" />}
                   </button>
                 ))}
               {onAsk ? (

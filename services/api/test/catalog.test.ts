@@ -210,10 +210,10 @@ describe('GET /api/catalog/style-families', () => {
     const { app } = await makeApp();
     const response = await app.request('/api/catalog/style-families');
     expect(response.status).toBe(200);
-    expect(((await response.json()) as StyleFamilyApi[]).length).toBe(7);
+    expect(((await response.json()) as StyleFamilyApi[]).length).toBe(8);
   });
 
-  it('returns the seven families with Synty ones not offered, pack names from collection cards, and an ETag', async () => {
+  it('returns the registered families with Synty ones not offered, pack names from collection cards, and an ETag', async () => {
     const { app } = appWith(await library({}, packsOfSet('kenney-tiny')));
     const response = await get(app);
     expect(response.status).toBe(200);
@@ -222,6 +222,7 @@ describe('GET /api/catalog/style-families', () => {
       'chunky-low-poly',
       'detailed-low-poly',
       'simple-low-poly',
+      'photoreal',
       'pixel-art',
       'flat-cartoon',
       'isometric-2d',

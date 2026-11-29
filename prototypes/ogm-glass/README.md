@@ -20,6 +20,22 @@ Design runtime. Unlike the archived prototypes beside it, this one is the live U
   `NgAdjustLandscape` and `NgAdjustDesktop`; `NgSummary` is the allowlist the game starts with. The used-in count pill
   (`.ngames`, games using a set, pack or asset, omitted at 0) is on these tiles and on the Catalogue home and add tiles.
   `CatKit` (System page) collects the catalogue components with the new pill, toggle, drill count, tally and tiles.
+- **Fonts step (core #1527, 2026-11-28, awaiting review):** step 8 of 9, after Start with (`NgSummary`), before the
+  interview. A preview card shows the game title in the title font and a subtitle from the answers (genre, look) in the
+  game-text font, over the chosen visual pack's still behind the cover shade. Below it, Title and Game text selectors,
+  each with search, style chips and font tiles (sample in the font, licence badge, blue ring on the pick). `NgFonts`,
+  `NgFontsSearch` (searching), `NgFontsPicked` (preview after a new title font), `NgFontsLandscape`, `NgFontsDesktop`;
+  the preview card and font tile are in `CatKit`. The fonts are Google Fonts stand-ins (OFL) loaded from Google Fonts;
+  the build uses the purchased font pack's files from Drive intake, which may not be embedded in the canvas (licence),
+  and shows each font's own licence badge. The background is a Hivemind Medieval Kingdom render
+  (`font-bg-kingdom.jpg`, in `assets-local/`).
+- **Fonts step filters and Bold / Italic (core #1552, 2026-11-28, awaiting review):** the style chips are the
+  categories `gm assets fonts` measured from the stand-ins' own files (Serif, Sans, Display, Pixel, Handwritten,
+  Blackletter, Monospace), and each tile's style line is its measured category. A selector shows Bold and Italic
+  toggles beside its label only when the picked family ships those faces (Cinzel: Bold; Alegreya, Spectral: both;
+  UnifrakturMaguntia, Pirata One: none). `NgFontsFilter` shows Serif applied on Game text with Spectral in italic.
+  These were edited in the exports here, not on the canvas: carry them to the canvas before the next refresh, or a
+  refresh drops them.
 
 ## Use it
 

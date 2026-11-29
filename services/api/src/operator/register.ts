@@ -99,7 +99,7 @@ export function registerOperatorGame(deps: AppDeps, body: Input) {
           title: body.title,
           ownerId: member.userId,
           ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
-          ...(body.repoVisibility === undefined ? {} : { repoVisibility: body.repoVisibility }),
+          repoVisibility: body.repoVisibility,
         })
         .where(eq(schema.games.id, existing.id))
         .run();
@@ -119,7 +119,7 @@ export function registerOperatorGame(deps: AppDeps, body: Input) {
       repo: body.repo,
       daemon,
       ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
-      ...(body.repoVisibility === undefined ? {} : { repoVisibility: body.repoVisibility }),
+      repoVisibility: body.repoVisibility,
       shareRepoDaemon: true,
     }),
     created: true,

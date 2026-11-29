@@ -2,16 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 
 import { api } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
-import { useCapability } from '../../lib/api/capability';
 import { readGames, saveGames } from './gamesCache';
 import type { GameSummary } from './types';
 
 type GamesResponse = GameSummary[] | { games: GameSummary[] };
 
-export function useGames() {
+export function useGames(role: 'creator' | 'player' | undefined) {
   const { data: session } = useSession();
   const userId = session?.user.id;
-  const role = useCapability().data?.capability;
   return useQuery({
     queryKey: ['games', userId, role],
     enabled: role !== undefined,

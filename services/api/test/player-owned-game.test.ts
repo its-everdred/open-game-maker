@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { createGameRow } from '../src/games/games.js';
+import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
 
 describe('player access to an owned game', () => {
@@ -28,6 +29,7 @@ describe('player access to an owned game', () => {
       title: 'Owned game',
       repoVisibility: 'private',
     });
+    setPlayerCatalogue(deps.db, [game.id]);
     const { app } = await makeApp(deps);
     for (const body of [{ title: 'Changed' }, { releaseState: 'coming_soon' }]) {
       const response = await app.request(`/api/v1/games/${game.id}`, {
@@ -37,6 +39,10 @@ describe('player access to an owned game', () => {
       });
       expect(response.status).toBe(403);
     }
+    const list = (await (await app.request('/api/v1/games', { headers: asUser(player.userId) })).json()) as {
+      games: { canManageAccess: boolean; canManageRelease: boolean; canEdit: boolean }[];
+    };
+    expect(list.games[0]).toMatchObject({ canManageAccess: false, canManageRelease: false, canEdit: false });
   });
 
   it('shows only catalogue games, including a private cross-family game, and refuses queues', async () => {
@@ -109,6 +115,30 @@ describe('player access to an owned game', () => {
         .map((game) => game!.id)
         .sort(),
     );
+    deps.db
+      .insert(schema.user)
+      .values({
+        id: player.userId,
+        email: player.email,
+        name: 'Player',
+        emailVerified: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .run();
+    deps.db
+      .insert(schema.gameAccess)
+      .values({
+        gameId: games[1]!.id,
+        email: player.email,
+        access: 'hide',
+        updatedBy: 'creator',
+        updatedAt: new Date().toISOString(),
+      })
+      .run();
+    const hiddenList = (await (await app.request('/api/v1/games', { headers })).json()) as { games: { id: string }[] };
+    expect(hiddenList.games.map((game) => game.id)).not.toContain(games[1]!.id);
+    deps.db.delete(schema.gameAccess).where(eq(schema.gameAccess.gameId, games[1]!.id)).run();
     for (const game of games.slice(0, 2))
       expect((await app.request(`/api/v1/games/${game!.id}`, { headers })).status).toBe(200);
     expect((await app.request(`/api/v1/games/${games[2]!.id}`, { headers })).status).toBe(403);

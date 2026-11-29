@@ -11,11 +11,13 @@ import { HttpError } from '../app/errors.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
 import { FsBaseDocSource } from '../design/base-doc.js';
-import { findGameForFamily, findGameForPlay, hasGameAccess } from '../games/games.js';
+import { findGameForPlay, getGameAccess, hasGameAccess } from '../games/games.js';
+import { authorizedGameById } from '../games/authorize.js';
 import { countSavesAboveSchema } from '../saves/store.js';
 import { CommitUnavailable, HttpCommitClient } from './commit-client.js';
 import { checkPublishRights, RightsCheckUnavailable } from './rights.js';
 import { collectBuildArtifact } from './gc.js';
+import { currentPublishedBuild, publishedBuilds } from '../artifacts/published.js';
 import {
   ReleaseError,
   addChangeNote,
@@ -74,7 +76,7 @@ function requireBuilder(c: Parameters<typeof requirePrincipal>[0]): void {
   if (principal.service !== 'builder') throw new HttpError(403, 'forbidden');
 }
 
-function requirePlayer(c: Parameters<typeof requirePrincipal>[0], gameId: string): void {
+function requirePlayer(c: Parameters<typeof requirePrincipal>[0], gameId: string) {
   const principal = requirePrincipal(c, ['user']);
   const game = findGameForPlay(c.get('deps').db, gameId, actorFromPrincipal(principal));
   requireAuthorization(
@@ -84,16 +86,15 @@ function requirePlayer(c: Parameters<typeof requirePrincipal>[0], gameId: string
       visibility: game.visibility,
       releaseState: game.releaseState,
       granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
+      gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
     }),
   );
+  return { principal, game };
 }
 
 function requirePublisher(c: Parameters<typeof requirePrincipal>[0], gameId: string) {
   const principal = requirePrincipal(c, ['user']);
-  const game = findGameForFamily(c.get('deps').db, gameId, principal.familyId);
-  requireAuthorization(
-    authorize(actorFromPrincipal(principal), 'game.publish', { familyId: game.familyId, ownerId: game.ownerId }),
-  );
+  authorizedGameById(c, 'game.publish', gameId);
   return principal;
 }
 
@@ -232,31 +233,42 @@ const routes = new Hono<ApiBindings>()
     return c.json({ releases: listReleases(c.get('deps'), c.req.param('gameId')) });
   })
   .get('/api/v1/games/:gameId/published', async (c) => {
-    requirePlayer(c, c.req.param('gameId'));
-    const principal = requirePrincipal(c, ['user']);
+    const { principal, game } = requirePlayer(c, c.req.param('gameId'));
     try {
       const release = published(c.get('deps'), c.req.param('gameId'));
       const etag = `"${release.id}"`;
-      c.header('ETag', etag);
-      c.header('Cache-Control', c.get('deps').config.requireGameGrants ? 'no-store' : 'no-cache');
-      if (c.req.header('if-none-match') === etag) return c.body(null, 304);
-      const grant = c.get('deps').config.requireGameGrants
-        ? await issueGrant(
-            c.get('deps'),
-            release.gameId,
-            release.buildId,
-            principal.userId,
-            c.req.raw.headers,
-            'player',
+      const scoped =
+        c.get('deps').config.requireGameGrants || game.visibility !== 'listed' || game.releaseState !== 'released';
+      let buildUrl = `${runtime(c).gamesOrigin.replace(/\/$/, '')}/g/${release.gameId}/${release.buildId}/`;
+      if (scoped) {
+        if (
+          currentPublishedBuild(c.get('deps'), game.id) !== release.buildId &&
+          !publishedBuilds(c.get('deps')).some(
+            (build) => build.game_id === game.id && build.build_id === release.buildId,
           )
-        : undefined;
+        ) {
+          throw new HttpError(404, 'published_build_unavailable');
+        }
+        const grant = await issueGrant(
+          c.get('deps'),
+          game.id,
+          release.buildId,
+          principal.userId,
+          c.req.raw.headers,
+          'player',
+        );
+        buildUrl = `${runtime(c).gamesOrigin.replace(/\/$/, '')}/d/${release.gameId}/${release.buildId}/${grant}/`;
+        c.header('Cache-Control', 'private, no-store');
+      } else {
+        c.header('ETag', etag);
+        c.header('Cache-Control', 'no-cache');
+        if (c.req.header('if-none-match') === etag) return c.body(null, 304);
+      }
       return c.json({
         releaseId: release.id,
         version: release.version,
         buildId: release.buildId,
-        buildUrl: grant
-          ? `${runtime(c).gamesOrigin.replace(/\/$/, '')}/d/${release.gameId}/${release.buildId}/${grant}/`
-          : `${runtime(c).gamesOrigin.replace(/\/$/, '')}/g/${release.gameId}/${release.buildId}/`,
+        buildUrl,
         changelog: release.changelog,
       });
     } catch (error) {

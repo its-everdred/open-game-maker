@@ -3,6 +3,7 @@ import type { AppDeps } from '../app/types.js';
 
 // Maintainer is an independent break-glass role and can mask an allow-list administrator role.
 export function isReviewAdmin(deps: AppDeps, principal: Extract<Principal, { kind: 'user' }>): boolean {
+  if (principal.capability !== 'creator') return false;
   if (principal.platformRole === 'admin') return true;
   if (principal.platformRole !== 'maintainer') return false;
   const row = deps.sqlite

@@ -6,7 +6,8 @@ import { listSince } from '../../src/build-chat/store.js';
 import { gameDrafts } from '../../src/new-game/drafts.js';
 import { scopeSessions } from '../../src/scope/store.js';
 import type { VoiceTarget } from '../../src/voice/briefing-push.js';
-import { ids, NOW, worked } from '../budget/fixture.js';
+import { ids } from '../budget/fixture.js';
+import { worked } from './access-fixture.js';
 import { makeApp } from '../helpers.js';
 
 const SECRET = 'voice-internal-secret-for-tests';
@@ -26,14 +27,6 @@ const scope: VoiceTarget = {
 
 async function setup() {
   const deps = worked();
-  deps.registry.userDirectory = {
-    emailForUser: async () => 'creator@example.test',
-    userIdForEmail: async () => ids.creator,
-  };
-  deps.db
-    .insert(schema.allowedUsers)
-    .values({ email: 'creator@example.test', role: 'maker', addedBy: ids.creator, addedAt: NOW.toISOString() })
-    .run();
   deps.config.voiceInternalSecret = SECRET;
   deps.db
     .update(schema.jobs)
@@ -84,7 +77,7 @@ describe('POST /internal/voice/transcript', () => {
     deps.db
       .update(schema.allowedUsers)
       .set({ role: 'player' })
-      .where(eq(schema.allowedUsers.email, 'creator@example.test'))
+      .where(eq(schema.allowedUsers.email, 'c@example.test'))
       .run();
     const response = await request(build, 'creator', 'make a change');
     expect(response.status).not.toBe(200);
@@ -231,7 +224,7 @@ describe('POST /internal/voice/transcript', () => {
     const forgedBuild = { ...build, creator_id: ids.other };
     const forgedScope = { ...scope, session_id: 'missing' };
 
-    expect((await request(forgedBuild, 'creator', 'no', 'user-3')).status).toBe(404);
+    expect((await request(forgedBuild, 'creator', 'no', 'user-3')).status).toBe(403);
     expect((await request(forgedScope, 'agent', 'no', 'agent-3')).status).toBe(404);
     expect(listSince(deps.sqlite, ids.running, 0)).toEqual([]);
   });

@@ -28,6 +28,14 @@ describe('Player design access', () => {
         platformRole: 'none',
         capability: 'player',
       },
+      {
+        kind: 'user',
+        userId: 'player-admin',
+        email: 'admin-player@example.test',
+        familyId: ids.family,
+        platformRole: 'admin',
+        capability: 'player',
+      },
     ]);
     const headers = asUser('player');
     const base = `/api/v1/games/${ids.game}`;
@@ -39,6 +47,14 @@ describe('Player design access', () => {
     expect((await app.request(`${base}/branches/main/transactions?format=json`, { headers })).status).toBe(403);
     expect((await app.request(`${base}/branches/main/reapply/${ids.build2}`, { headers })).status).toBe(403);
     expect((await app.request(`${base}/branches/main/design?rev=0`, { headers })).status).toBe(403);
+    const privileged = asUser('player-admin');
+    expect((await app.request(`${base}/branches/main/transactions?format=json`, { headers: privileged })).status).toBe(
+      403,
+    );
+    expect((await app.request(`${base}/branches/main/reapply/${ids.build2}`, { headers: privileged })).status).toBe(
+      403,
+    );
+    expect((await app.request(`${base}/builds/${ids.build2}/design`, { headers: privileged })).status).toBe(404);
     const creator = await app.request(`${base}/branches/main/design`, { headers: asUser(ids.user) });
     expect(await creator.json()).toMatchObject({ buildId: ids.build2, doc: { globals: { 'world.gravity': 77 } } });
   });
@@ -82,6 +98,11 @@ describe('Player design access', () => {
       buildId: ids.build,
       doc: { globals: { 'world.gravity': 77 } },
     });
+    expect(
+      await (
+        await app.request(`/api/v1/games/${ids.game}/builds/${ids.build}/design`, { headers: asUser('player') })
+      ).json(),
+    ).toMatchObject({ buildId: ids.build, doc: { globals: { 'world.gravity': 77 } } });
     expect(await (await app.request(url, { headers: asUser(ids.user) })).json()).toMatchObject({
       buildId: ids.build,
       doc: { globals: { 'world.gravity': 77 } },

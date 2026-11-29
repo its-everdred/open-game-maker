@@ -9,7 +9,7 @@ import { StudioMenu } from './StudioMenu';
 
 vi.mock('../features/build-chat/jobs', () => ({
   isTerminal: (value: string) => ['done', 'failed', 'cancelled'].includes(value),
-  useMyJobs: () => ({ jobs: [], active: [], games: [] }),
+  useMyJobs: () => ({ jobs: [], active: [], games: [{ id: 'game-1', title: 'Game', ownerId: 'owner' }] }),
   setJobPaused: vi.fn(),
 }));
 vi.mock('../features/worker-builds/useWorkers', () => ({ useWorkers: () => ({ workers: [], feeds: [] }) }));
@@ -29,7 +29,11 @@ vi.mock('../features/commands-inbox/commands', () => ({
 }));
 const account = vi.hoisted(() => ({ creator: false }));
 vi.mock('../lib/api/session', () => ({
-  useSession: () => ({ data: account.creator ? { user: { id: 'creator' } } : null }),
+  useSession: () => ({ data: account.creator ? { user: { id: 'owner' } } : null }),
+}));
+vi.mock('../features/energy/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../features/energy/api')>()),
+  useEnergy: () => ({ data: undefined }),
 }));
 vi.mock('../routes/admin/api', () => ({
   useAdminMe: () =>

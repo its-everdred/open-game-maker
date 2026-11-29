@@ -1,0 +1,92 @@
+import { createHash } from 'node:crypto';
+import { lstat, readdir, realpath, stat } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+
+import { cardFiles, loadCatalog, type CatalogIndex } from '@ogm/asset-cards';
+
+async function fingerprint(root: string, current: CatalogIndex): Promise<string> {
+  const files = [
+    join(root, 'catalog.json'),
+    ...(await cardFiles(root)),
+    ...current.packs.map((pack) => join(root, 'packs', pack.id, 'pack.json')),
+  ];
+  const hash = createHash('sha256');
+  for (let offset = 0; offset < files.length; offset += 32) {
+    const slice = files.slice(offset, offset + 32);
+    const info = await Promise.all(
+      slice.map((file) =>
+        stat(file).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === 'ENOENT') return undefined;
+          throw error;
+        }),
+      ),
+    );
+    for (let at = 0; at < slice.length; at++) {
+      const value = info[at];
+      hash.update(`${relative(root, slice[at]!)}\0${value?.mtimeMs ?? 'missing'}\0${value?.size ?? 0}\n`);
+    }
+  }
+  const base = await realpath(root);
+  for (const directory of current.uncardedRoots) {
+    const path = join(base, directory);
+    const entries = await (async () => {
+      const [info, resolved] = await Promise.all([lstat(path), realpath(path)]);
+      if (!info.isDirectory() || info.isSymbolicLink() || resolved !== path) return [];
+      return readdir(path, { recursive: true, withFileTypes: true });
+    })().catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    const names = entries
+      .map(
+        (entry) =>
+          `${relative(base, join(entry.parentPath, entry.name))}\0${entry.isFile() ? 'f' : entry.isDirectory() ? 'd' : 'other'}`,
+      )
+      .sort();
+    hash.update(`${directory}\0${names.join('\n')}\n`);
+  }
+  return hash.digest('hex');
+}
+
+/** Share one projection across catalogue and media requests; a failed refresh keeps the last good index. */
+export function catalogCache(
+  root: string | undefined,
+  now: () => number = Date.now,
+): () => Promise<CatalogIndex | undefined> {
+  let current: CatalogIndex | undefined;
+  let refreshed = 0;
+  let loading: Promise<CatalogIndex> | undefined;
+  let previousFingerprint: string | undefined;
+  return async () => {
+    if (!root) return undefined;
+    if (!loading && (!current || now() - refreshed > 5000)) {
+      loading = (async () => {
+        let before: string | undefined;
+        if (current) {
+          before = await fingerprint(root, current);
+          if (before === previousFingerprint) return current;
+        }
+        const result = await loadCatalog(root);
+        const after = await fingerprint(root, result);
+        previousFingerprint = before === after ? after : undefined;
+        return result;
+      })()
+        .then((result) => {
+          current = result;
+          refreshed = now();
+          return result;
+        })
+        .catch((error: unknown) => {
+          // A refresh can read catalog.json mid-write: keep serving the last good index and retry after the window.
+          if (current) refreshed = now();
+          throw error;
+        })
+        .finally(() => {
+          loading = undefined;
+        });
+    }
+    if (!current) return loading?.catch(() => undefined);
+    if (loading) void loading.catch(() => undefined);
+    return current;
+  };
+}

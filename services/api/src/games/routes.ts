@@ -21,12 +21,14 @@ import {
   findGameForPlay,
   gameResponse,
   hasGameAccess,
+  getGameAccess,
   isGameProvisioning,
   listGames,
   listPlayerGames,
   provisionGame,
 } from './games.js';
 import { gameMedia } from './media.js';
+import { authorizedGameById } from './authorize.js';
 import { gameStats } from './stats.js';
 import { assignSlug, findGameBySlugOrId } from './slug.js';
 import { CommitServiceRepoProvisioner } from './repo-provisioner.js';
@@ -129,6 +131,7 @@ const patchBody = z
     visibility: z.enum(['listed', 'private']).optional(),
     releaseState: z.enum(['released', 'coming_soon']).optional(),
     allowAiGeneratedAssets: z.boolean().optional(),
+    demo: z.boolean().optional(),
   })
   .strict()
   .refine(
@@ -136,7 +139,8 @@ const patchBody = z
       body.title !== undefined ||
       body.visibility !== undefined ||
       body.releaseState !== undefined ||
-      body.allowAiGeneratedAssets !== undefined,
+      body.allowAiGeneratedAssets !== undefined ||
+      body.demo !== undefined,
     { message: 'no changes' },
   );
 
@@ -214,7 +218,9 @@ const routes = new Hono<ApiBindings>()
     const principal = requirePrincipal(c, ['user']);
     const db = c.get('deps').db;
     const games =
-      principal.capability === 'player' ? listPlayerGames(db) : listGames(db, principal.familyId, principal.userId);
+      principal.capability === 'player'
+        ? listPlayerGames(db, principal.userId)
+        : listGames(db, principal.familyId, principal.userId);
     const plays = db.select().from(schema.gamePlays).where(eq(schema.gamePlays.userId, principal.userId)).all();
     const playedAt = new Map(plays.map((play) => [play.gameId, play.lastPlayedAt]));
     const media = await gameMedia(
@@ -253,17 +259,25 @@ const routes = new Hono<ApiBindings>()
           visibility: game.visibility,
           releaseState: game.releaseState,
           granted: hasGameAccess(db, game.id, principal.userId, principal.capability),
+          gameAccess: getGameAccess(db, game.id, principal.userId),
         }).ok;
         return {
           ...gameResponse(game),
           ...(canPlay ? {} : { repo: null, familyId: '', ownerId: '' }),
+          canManageAccess: principal.capability === 'creator' && game.ownerId === principal.userId,
+          canEdit: authorize(actorFromPrincipal(principal), 'game.edit', {
+            familyId: game.familyId,
+            ownerId: game.ownerId,
+            gameAccess: getGameAccess(db, game.id, principal.userId),
+          }).ok,
           canManageRelease:
-            (game.releaseState === 'coming_soon' &&
+            principal.capability === 'creator' &&
+            ((game.releaseState === 'coming_soon' &&
               (principal.platformRole === 'admin' || principal.platformRole === 'maintainer')) ||
-            authorize(actorFromPrincipal(principal), 'game.delist', {
-              familyId: game.familyId,
-              ownerId: game.ownerId,
-            }).ok,
+              authorize(actorFromPrincipal(principal), 'game.delist', {
+                familyId: game.familyId,
+                ownerId: game.ownerId,
+              }).ok),
           canPlay,
           ...(game.releaseState === 'coming_soon'
             ? publicCardMedia(game.id, cardMedia.get(game.id))
@@ -286,6 +300,7 @@ const routes = new Hono<ApiBindings>()
         visibility: game.visibility,
         releaseState: game.releaseState,
         granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
+        gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
       }),
     );
     const media =
@@ -295,6 +310,11 @@ const routes = new Hono<ApiBindings>()
     const stats = gameStats(c.get('deps').db, [game]);
     return c.json({
       ...gameResponse(game),
+      canEdit: authorize(actorFromPrincipal(principal), 'game.edit', {
+        familyId: game.familyId,
+        ownerId: game.ownerId,
+        gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
+      }).ok,
       ...media,
       stats: stats.get(game.id),
     });
@@ -321,6 +341,7 @@ const routes = new Hono<ApiBindings>()
         visibility: game.visibility,
         releaseState: game.releaseState,
         granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
+        gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
       }),
     );
     return c.json({ game: gameResponse(game) });
@@ -336,6 +357,7 @@ const routes = new Hono<ApiBindings>()
         visibility: game.visibility,
         releaseState: game.releaseState,
         granted: hasGameAccess(db, game.id, principal.userId, principal.capability),
+        gameAccess: getGameAccess(db, game.id, principal.userId),
       }),
     );
     const lastPlayedAt = new Date().toISOString();
@@ -387,13 +409,16 @@ const routes = new Hono<ApiBindings>()
       body.title === undefined &&
       body.visibility === undefined &&
       body.allowAiGeneratedAssets === undefined &&
+      body.demo === undefined &&
       body.preserveSlug === undefined;
+    const demoOnly = body.demo !== undefined && Object.keys(body).length === 1;
     const globalAdmin = principal.platformRole === 'admin' || principal.platformRole === 'maintainer';
-    const game =
-      stateOnly && globalAdmin
+    const game = demoOnly
+      ? authorizedGameById(c, 'game.edit', c.req.param('id'))
+      : stateOnly && globalAdmin
         ? findGame(c.get('deps').db, c.req.param('id'))
         : findGameForFamily(c.get('deps').db, c.req.param('id'), principal.familyId);
-    if (!(stateOnly && globalAdmin))
+    if (!demoOnly && !(stateOnly && globalAdmin))
       requireAuthorization(
         authorize(actorFromPrincipal(principal), stateOnly ? 'game.delist' : 'game.edit', {
           familyId: game.familyId,

@@ -157,10 +157,10 @@ describe('admin members, games and mail', () => {
     };
     expect(picker.games).toEqual([]);
     expect((await app.request(`/api/v1/games/${X.game}`, { headers: asUser(X.creator.userId) })).status).toBe(200);
-    expect(((await (await call(X.admin, 'GET', '/games')).json()) as { games: unknown[] }).games).toEqual([]);
+    expect(((await (await call(X.admin, 'GET', '/games')).json()) as { games: unknown[] }).games).toHaveLength(1);
     expect(
       ((await (await call(X.admin, 'GET', '/games?includeDelisted=1')).json()) as { games: unknown[] }).games,
-    ).toHaveLength(1);
+    ).toHaveLength(2);
     const edit = await app.request(`/api/v1/games/${X.game}`, {
       method: 'PATCH',
       headers: { ...asUser(X.admin.userId), 'content-type': 'application/json' },

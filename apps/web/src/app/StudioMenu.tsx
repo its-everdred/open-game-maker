@@ -92,12 +92,12 @@ export function StudioMenu() {
   const { data: session } = useSession();
   const creatorId = session?.user.id;
   const admin = useAdminMe(Boolean(session));
-  const adminReviewGames = useAdminReviewGames(creatorId, admin.data?.platformRole !== 'none' && !!admin.data);
+  const adminReviewGames = useAdminReviewGames(
+    creatorId,
+    admin.data?.capability === 'creator' && admin.data.platformRole !== 'none',
+  );
   const reviewViewKey = `${creatorId ?? 'signed-out'}:${adminReviewGames.data ? 'all' : 'own'}:${admin.data?.capability ?? 'unknown'}`;
-  const playerOnly =
-    admin.data?.capability === 'player' &&
-    (admin.data.platformRole === 'none' || (admin.data.platformRole === 'maintainer' && !adminReviewGames.data));
-  const reviewPrincipal = playerOnly || admin.attested === false ? undefined : creatorId;
+  const reviewPrincipal = admin.data?.capability === 'creator' && admin.attested !== false ? creatorId : undefined;
   const canCreate = reviewPrincipal !== undefined;
   const builds = useMyJobs();
   const visibleJobs = useMemo(() => (reviewPrincipal ? builds.jobs : []), [reviewPrincipal, builds.jobs]);
@@ -122,6 +122,11 @@ export function StudioMenu() {
   const isGameView = Boolean(game || isShowcase);
   const hasStudioHeader = Boolean(matchPath('/all', location.pathname) || matchPath('/new', location.pathname));
   const gameId = game?.params.gameId;
+  useEffect(() => {
+    if (!gameId || !location.state?.openActivity) return;
+    setSheet('builds');
+    setOpen(true);
+  }, [gameId, location.key, location.state, setOpen]);
   const unreadUpdates = useNotify((state) =>
     reviewPrincipal ? scopedUpdates(state, reviewPrincipal, gameId).unread : 0,
   );
@@ -205,7 +210,12 @@ export function StudioMenu() {
   const menuBadge =
     openDecisions + unreadReplies + pendingReviews - reviewCommands.length + visibleFinished.length + unreadUpdates;
   // In a game's editor the menu is the paused modal (#1326): its badge counts only what is ready for review.
-  const isEdit = canCreate && gameId !== undefined && new URLSearchParams(location.search).get('mode') === 'edit';
+  const isEdit =
+    gameId !== undefined &&
+    new URLSearchParams(location.search).get('mode') === 'edit' &&
+    admin.attested !== false &&
+    admin.data?.capability === 'creator' &&
+    (controls?.editorGameId === gameId || ownedGames.some((game) => game.id === gameId));
   const editTargets = isEdit ? [...missingReviewTargets(workers, reviews, reviewCommands), ...coreReview.targets] : [];
   const editCards = isEdit ? reviewCards(reviews, reviewCommands, editTargets, workers) : [];
   const editSessions = isEdit ? decisions.sessions.filter((item) => item.game_id === gameId) : [];

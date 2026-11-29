@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 import type { Db } from '@ogm/db';
 import { schema } from '@ogm/db';
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import type { AppDeps } from '../app/types.js';
 import { HttpError } from '../app/errors.js';
@@ -10,6 +11,7 @@ import { gameFolder } from '@ogm/contracts';
 import { assignSlug } from './slug.js';
 import { GitHubRateLimitError, ProvisioningOutcomeUnknownError } from './repo-provisioner.js';
 import { readQaState } from '../qa/state.js';
+import { installStarterBuild } from './starter-build.js';
 import type { Actor } from '@ogm/policy';
 import { playerCatalogue } from './player-catalogue.js';
 
@@ -38,6 +40,7 @@ export function gameResponse(game: GameRow) {
     createdAt: game.createdAt,
     delistedAt: game.delistedAt,
     allowAiGeneratedAssets: game.allowAiGeneratedAssets,
+    demo: game.demo,
     creationStatus: isGameProvisioning(game.id) ? 'creating' : game.repoUrl === null ? 'failed' : 'ready',
   };
 }
@@ -73,13 +76,20 @@ export function findGameForFamily(db: Db, id: string, familyId: string): GameRow
   return game;
 }
 
+export function requireGameFamilyVisibility(game: GameRow, familyId: string): void {
+  if (game.familyId !== familyId && game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
+}
+
 export function findGameForPlay(db: Db, id: string, actor: Actor): GameRow {
   const game = findGame(db, id);
+  if (game.ownerId !== actor.userId && getGameAccess(db, id, actor.userId) === 'hide')
+    throw new HttpError(403, 'game_hidden');
   /* A delisted game stays reachable to its own family, as before, and to no one outside it. */
   if (game.familyId === actor.familyId) return game;
   if (game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
   if (
     hasGameAccess(db, id, actor.userId, actor.capability) ||
+    (actor.capability === 'creator' && ['play', 'edit'].includes(getGameAccess(db, id, actor.userId) ?? '')) ||
     (game.releaseState === 'coming_soon' && (actor.platformRole === 'admin' || actor.platformRole === 'maintainer'))
   )
     return game;
@@ -88,6 +98,14 @@ export function findGameForPlay(db: Db, id: string, actor: Actor): GameRow {
 }
 
 export function listGames(db: Db, familyId: string, userId: string): GameRow[] {
+  const explicit = db
+    .select({ gameId: schema.gameAccess.gameId, access: schema.gameAccess.access })
+    .from(schema.gameAccess)
+    .innerJoin(schema.user, sql`lower(${schema.user.email}) = ${schema.gameAccess.email}`)
+    .where(eq(schema.user.id, userId))
+    .all();
+  const access = new Map(explicit.map((row) => [row.gameId, row.access]));
+  const visibleIds = explicit.filter((row) => row.access !== 'hide').map((row) => row.gameId);
   return db
     .select()
     .from(schema.games)
@@ -95,6 +113,7 @@ export function listGames(db: Db, familyId: string, userId: string): GameRow[] {
       and(
         isNull(schema.games.delistedAt),
         or(
+          inArray(schema.games.id, visibleIds),
           eq(schema.games.releaseState, 'coming_soon'),
           inArray(
             schema.games.id,
@@ -117,7 +136,8 @@ export function listGames(db: Db, familyId: string, userId: string): GameRow[] {
         ),
       ),
     )
-    .all();
+    .all()
+    .filter((game) => game.ownerId === userId || access.get(game.id) !== 'hide');
 }
 
 export function hasGameGrant(db: Db, gameId: string, userId: string): boolean {
@@ -143,14 +163,24 @@ export function hasGameAccess(db: Db, gameId: string, userId: string, capability
   return capability === 'player' ? playerCatalogue(db).includes(gameId) : hasGameGrant(db, gameId, userId);
 }
 
-export function listPlayerGames(db: Db): GameRow[] {
+export function listPlayerGames(db: Db, userId: string): GameRow[] {
   const ids = playerCatalogue(db);
   if (ids.length === 0) return [];
   return db
     .select()
     .from(schema.games)
     .where(and(inArray(schema.games.id, ids), isNull(schema.games.delistedAt)))
-    .all();
+    .all()
+    .filter((game) => game.ownerId === userId || getGameAccess(db, game.id, userId) !== 'hide');
+}
+
+export function getGameAccess(db: Db, gameId: string, userId: string): 'hide' | 'play' | 'edit' | undefined {
+  return db
+    .select({ access: schema.gameAccess.access })
+    .from(schema.gameAccess)
+    .innerJoin(schema.user, sql`lower(${schema.user.email}) = ${schema.gameAccess.email}`)
+    .where(and(eq(schema.gameAccess.gameId, gameId), eq(schema.user.id, userId)))
+    .get()?.access;
 }
 
 export function createGameRow(
@@ -182,7 +212,14 @@ export function createGameRow(
     allowAiGeneratedAssets: input.allowAiGeneratedAssets ?? true,
     createdAt: new Date().toISOString(),
   };
-  db.insert(schema.games).values(row).run();
+  db.transaction((tx) => {
+    tx.insert(schema.games).values(row).run();
+    // An invitation shown as hidden must stay hidden when the recipient signs in,
+    // including when this game was created after the invitation.
+    tx.run(sql`INSERT OR IGNORE INTO game_access (game_id, email, access, updated_by, updated_at)
+      SELECT ${id}, a.email, 'hide', 'system', ${row.createdAt} FROM allowed_users a
+      WHERE NOT EXISTS (SELECT 1 FROM user u WHERE lower(u.email) = a.email)`);
+  });
   return findGame(db, row.id);
 }
 
@@ -225,11 +262,20 @@ export async function provisionGame(deps: AppDeps, game: GameRow): Promise<GameR
         .set({ githubOwner: repo.owner, githubRepo: repo.repo, githubPath: repo.path, repoUrl: repo.url })
         .where(eq(schema.games.id, game.id))
         .run();
-      return findGame(deps.db, game.id);
     } catch (error) {
       deps.log({ event: 'repo-provision-record-failed', gameId: game.id, error: (error as Error).name });
       throw new GameProvisioningOutcomeUnknown(game.id);
     }
+    // The starter only makes the game playable sooner; the first agent build replaces it, so a failure never fails create.
+    try {
+      const template = /^game-(2d|3d|multiplayer)@1$/.exec(deps.config.gameTemplateRef);
+      if (!template) throw new Error('starter_template_unknown');
+      const source = fileURLToPath(new URL(`../../../../templates/game-${template[1]}/starter/dist/`, import.meta.url));
+      await installStarterBuild(deps, game.id, repo.sha, source);
+    } catch (error) {
+      deps.log({ event: 'starter-build-failed', gameId: game.id, error: (error as Error).message });
+    }
+    return findGame(deps.db, game.id);
   } catch (error) {
     if (error instanceof HttpError) throw error;
     if (error instanceof GitHubRateLimitError) {

@@ -9,7 +9,7 @@ import { serve } from '@hono/node-server';
 import { renderDaemonFiles } from '@ogm/game-repo-template';
 import { StableIdSchema } from '@ogm/contracts';
 import { schema } from '@ogm/db';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { publishStaged } from '../../src/builds/publish.js';
 import { createApp } from '../../src/app/app.js';
@@ -18,6 +18,7 @@ import { managedTicketAccess } from '../../src/internal/bundle.js';
 import { builtFiles, completeRun, gamesHost, ids, jobState, REPO, SECRET, TICKET, world } from './fixtures.js';
 import { FsBaseDocSource } from '../../src/design/base-doc.js';
 import { releaseRuntimeFor } from '../../src/releases/routes.js';
+import { RightsCheckUnavailable } from '../../src/releases/rights.js';
 
 // aiur daemons run hooks with plain git; drop an agent workspace's git guard from PATH.
 const HOOK_PATH = (env.PATH ?? '')
@@ -177,6 +178,55 @@ describe('before_remove hook to a playable build', () => {
       await publishStaged(deps, ids.job);
       expect(jobState(deps)).toBe('cancelled');
       expect(deps.db.select().from(schema.releases).all()).toEqual([]);
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it('logs the missing rights checker path when auto-publish fails', async () => {
+    const { deps, app } = hookWorld();
+    deps.sqlite.prepare("UPDATE games SET visibility = 'listed' WHERE id = ?").run(ids.game);
+    const runtime = releaseRuntimeFor(deps);
+    runtime.source = new FsBaseDocSource(deps.config.gamesRoot);
+    runtime.checkRights = async () => {
+      throw new RightsCheckUnavailable('missing', '/checkout/gm.js');
+    };
+    const log = vi.spyOn(deps, 'log');
+    const api = await serveApi(app);
+    const { dir } = workspace();
+    try {
+      await runHook(dir, api.base);
+      completeRun(deps);
+      expect(await publishStaged(deps, ids.job)).toMatchObject({ state: 'failed', reason: 'auto_publish_failed' });
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'build_auto_publish_failed', cliPath: '/checkout/gm.js' }),
+      );
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it('logs which release gate refused an auto-publish, with its verdict', async () => {
+    const { deps, app } = hookWorld();
+    deps.sqlite.prepare("UPDATE games SET visibility = 'listed' WHERE id = ?").run(ids.game);
+    const runtime = releaseRuntimeFor(deps);
+    runtime.source = new FsBaseDocSource(deps.config.gamesRoot);
+    runtime.checkRights = async () => [{ code: 'rights', detail: 'not redistributable' }];
+    const log = vi.spyOn(deps, 'log');
+    const api = await serveApi(app);
+    const { dir } = workspace();
+    try {
+      await runHook(dir, api.base);
+      completeRun(deps);
+      expect(await publishStaged(deps, ids.job)).toMatchObject({ state: 'failed', reason: 'auto_publish_failed' });
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'build_auto_publish_failed',
+          reason: 'ReleaseError',
+          code: 'rights',
+          rights: [{ code: 'rights', detail: 'not redistributable' }],
+        }),
+      );
     } finally {
       await api.close();
       rmSync(dir, { recursive: true, force: true });

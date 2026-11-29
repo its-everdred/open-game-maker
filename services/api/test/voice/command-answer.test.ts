@@ -7,7 +7,8 @@ import type { AppDeps } from '../../src/app/types.js';
 import { findCommand, insertChatRow, parseCommand } from '../../src/build-chat/store.js';
 import { answerCommand } from '../../src/job-commands/answer.js';
 import { answerVoiceCommand } from '../../src/voice/command-answer.js';
-import { ids, insertJob, NOW, worked } from '../budget/fixture.js';
+import { ids, insertJob, NOW } from '../budget/fixture.js';
+import { worked } from './access-fixture.js';
 import { makeApp } from '../helpers.js';
 
 const target = {
@@ -26,14 +27,6 @@ const scopeTarget = {
 
 function fixture() {
   const deps = worked();
-  deps.registry.userDirectory = {
-    emailForUser: async () => 'creator@example.test',
-    userIdForEmail: async () => ids.creator,
-  };
-  deps.db
-    .insert(schema.allowedUsers)
-    .values({ email: 'creator@example.test', role: 'maker', addedBy: ids.creator, addedAt: NOW.toISOString() })
-    .run();
   deps.db
     .update(schema.jobs)
     .set({ aiurRepo: 'owner/game', aiurIssueNumber: 7 })
@@ -120,7 +113,7 @@ describe('answerVoiceCommand', () => {
     deps.db
       .update(schema.allowedUsers)
       .set({ role: 'player' })
-      .where(eq(schema.allowedUsers.email, 'creator@example.test'))
+      .where(eq(schema.allowedUsers.email, 'c@example.test'))
       .run();
     await expect(
       answerVoiceCommand(deps, { target, command_id: 'decision-1', choice: 'ship', idempotency_key: 'downgraded' }),

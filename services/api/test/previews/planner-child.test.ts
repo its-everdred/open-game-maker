@@ -8,9 +8,29 @@ import { ids, insertJob, plan, worked } from '../budget/fixture.js';
 
 const parentId = 'j_planner';
 const BASE = { branch: 'aiur/42', sha: 'a'.repeat(40) };
-const child = { key: 'starter', role: 'role:gameplay', decisions: ['D-01'], complexity: 2, plan };
+const child = { key: 'starter', role: 'role:gameplay', decisions: ['D-01'], complexity: 2, firstPlayable: true, plan };
 
 describe('planner child admission', () => {
+  it('requires exactly one first playable child, filed before the others', async () => {
+    const deps = worked();
+    insertJob(deps, {
+      id: parentId,
+      kind: 'new_game',
+      state: 'running',
+      aiurIssueNumber: 42,
+      plan: JSON.stringify({ ...plan, _plannerTicketLimit: 2 }),
+    });
+    // Without a first-playable child the creator would never hear the game is playable.
+    await expect(
+      admitPlannerChild(deps, parentId, { ...child, key: 'later', firstPlayable: false }, BASE),
+    ).rejects.toMatchObject({ code: 'planner_first_playable_required' });
+    await admitPlannerChild(deps, parentId, child, BASE);
+    await expect(
+      admitPlannerChild(deps, parentId, { ...child, key: 'second', decisions: [] }, BASE),
+    ).rejects.toMatchObject({ code: 'planner_first_playable_conflict' });
+    deps.sqlite.close();
+  });
+
   it('reserves a normal budget, enforces the per-game cap and recovers a retry', async () => {
     const deps = worked();
     insertJob(deps, {
@@ -25,6 +45,9 @@ describe('planner child admission', () => {
     insertJob(deps, { id: 'j_edit_2' });
     insertJob(deps, { id: 'j_edit_3' });
     const first = await admitPlannerChild(deps, parentId, child, BASE);
+    expect(
+      JSON.parse(deps.db.select().from(schema.jobs).where(eq(schema.jobs.id, first.jobId)).get()!.plan),
+    ).toMatchObject({ _firstPlayable: true });
     expect(first.reservation.amountMicroUsd).toBeGreaterThan(0);
     // All three edit slots are already held.
     expect(first.state).toBe('queued');
@@ -124,9 +147,10 @@ describe('planner child admission', () => {
     const deps = worked();
     insertJob(deps, { id: parentId, kind: 'new_game', state: 'running', aiurIssueNumber: 42 });
     deps.config.plannerTicketLimit = 3;
+    await admitPlannerChild(deps, parentId, { ...child, key: 'first', decisions: [] }, BASE);
     const results = await Promise.allSettled([
-      admitPlannerChild(deps, parentId, child, BASE),
-      admitPlannerChild(deps, parentId, { ...child, key: 'other' }, BASE),
+      admitPlannerChild(deps, parentId, { ...child, firstPlayable: false }, BASE),
+      admitPlannerChild(deps, parentId, { ...child, key: 'other', firstPlayable: false }, BASE),
     ]);
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     expect(results.find((result) => result.status === 'rejected')).toMatchObject({

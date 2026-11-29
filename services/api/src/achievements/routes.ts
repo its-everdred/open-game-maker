@@ -10,7 +10,7 @@ import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import { createRateLimiter } from '../auth/rate-limit.js';
-import { findGameForFamily, findGameForPlay, hasGameAccess, type GameRow } from '../games/games.js';
+import { findGameForFamily, findGameForPlay, getGameAccess, hasGameAccess, type GameRow } from '../games/games.js';
 import { AchievementError, award, listAchievements, progress, revokeAward } from './store.js';
 
 export const prefix = '/api/v1';
@@ -37,6 +37,7 @@ function playableGame(c: Parameters<typeof requirePrincipal>[0]): { principal: U
       visibility: game.visibility,
       releaseState: game.releaseState,
       granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
+      gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
     }),
   );
   return { principal, game };

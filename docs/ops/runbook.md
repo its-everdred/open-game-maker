@@ -79,6 +79,8 @@ The API file must set `OGM_APP_ORIGIN`, `OGM_COMMIT_INTERNAL_URL`, and `OGM_COMM
 `OGM_GAME_TEMPLATE_REF` defaults to `game-2d@1` when left blank. Job admission defaults each member to
 `OGM_DEFAULT_DAILY_ALLOWANCE_MICROUSD=5000000` and resets that allowance at midnight in
 `OGM_RESET_ZONE_DEFAULT` (the host's IANA time zone when blank). Family budget settings override both defaults.
+`OGM_CREATOR_JOB_LIMIT` sets the maximum concurrent in-flight jobs per creator across games and families. It defaults
+to 1; set it to 0 to disable the limit. Queued jobs start when the creator has room under the limit.
 `OGM_TESTER_NEW_GAMES_PER_DAY` limits each non-admin creator's game creations and New Game requests per day in the family's
 reset zone; it defaults to 1. A provisioning retry uses its existing game record and does not consume another slot.
 Set it to a positive integer in `api.env` and restart the API to change it. Admins and maintainers are exempt.
@@ -101,7 +103,7 @@ fallback when it is blank.
 
 | Unit file        | Fill                                                                                                                                                                                                                                                                                                                                                                     | Optional                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `api.env`        | `OGM_API_PORT`, `OGM_PUBLIC_ORIGIN`, `OGM_APP_ORIGIN`, `OGM_GAMES_ORIGIN`, `OGM_DATA_DIR`, `OGM_BLOB_ROOT`, `OGM_ROOMS_INTERNAL_URL`, `OGM_COMMIT_INTERNAL_URL`, `OGM_INSTANCE_REPO` (`owner/repository` for creator games), `OGM_BUILDER_BOT_LOGIN`, `OGM_INTAKE_BOT_LOGIN`, `OGM_VAPID_SUBJECT`; tokens you obtain: `OGM_BUILDER_BOT_TOKEN`, `OGM_INTAKE_GITHUB_TOKEN` | `OGM_INSTANCE_OWNER_ID`, `OGM_GAMES_ROOT`, `OGM_ASSETS_ROOT`, `OGM_INTAKE_DIR`, `OGM_VOICE_HOST_INTERNAL_URL`, `OGM_VOICE_WS_URL`, `OGM_BUILDER_WORKSPACES_ROOT`, `OGM_VAPID_KEY_FILE`, `OGM_GAME_TEMPLATE_REF`, `OGM_DEFAULT_DAILY_ALLOWANCE_MICROUSD`, `OGM_RESET_ZONE_DEFAULT`, `OGM_ANALYTICS_RETENTION_DAYS`, `OGM_REPORT_BUNDLE_MAX_BYTES`, `OGM_NARRATION_CONCURRENCY`, `OGM_INTAKE_SWEEP_SECONDS`, `OGM_CHAT_POLL_MS`, `OGM_COMMAND_POLL_MS`, `OGM_DESIGN_DEFAULT_MS`, `OGM_VOICE_QUESTIONS_AT`, `OGM_ALLOWED_EMAILS`, `OGM_MAINTAINER_EMAILS`, `OGM_QA_INSTANCE_REPO`, `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, `SMTP_URL`/`SMTP_FROM`, `OGM_QA_EMAILS` |
+| `api.env`        | `OGM_API_PORT`, `OGM_PUBLIC_ORIGIN`, `OGM_APP_ORIGIN`, `OGM_GAMES_ORIGIN`, `OGM_DATA_DIR`, `OGM_BLOB_ROOT`, `OGM_ROOMS_INTERNAL_URL`, `OGM_COMMIT_INTERNAL_URL`, `OGM_INSTANCE_REPO` (`owner/repository` for creator games), `OGM_BUILDER_BOT_LOGIN`, `OGM_INTAKE_BOT_LOGIN`, `OGM_VAPID_SUBJECT`; tokens you obtain: `OGM_BUILDER_BOT_TOKEN`, `OGM_INTAKE_GITHUB_TOKEN` | `OGM_INSTANCE_OWNER_ID`, `OGM_GAMES_ROOT`, `OGM_ASSETS_ROOT`, `OGM_INTAKE_DIR`, `OGM_VOICE_HOST_INTERNAL_URL`, `OGM_VOICE_WS_URL`, `OGM_BUILDER_WORKSPACES_ROOT`, `OGM_VAPID_KEY_FILE`, `OGM_GAME_TEMPLATE_REF`, `OGM_DEFAULT_DAILY_ALLOWANCE_MICROUSD`, `OGM_CREATOR_JOB_LIMIT`, `OGM_RESET_ZONE_DEFAULT`, `OGM_ANALYTICS_RETENTION_DAYS`, `OGM_REPORT_BUNDLE_MAX_BYTES`, `OGM_NARRATION_CONCURRENCY`, `OGM_INTAKE_SWEEP_SECONDS`, `OGM_CHAT_POLL_MS`, `OGM_COMMAND_POLL_MS`, `OGM_DESIGN_DEFAULT_MS`, `OGM_VOICE_QUESTIONS_AT`, `OGM_ALLOWED_EMAILS`, `OGM_MAINTAINER_EMAILS`, `OGM_QA_INSTANCE_REPO`, `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, `SMTP_URL`/`SMTP_FROM`, `OGM_QA_EMAILS` |
 | `rooms.env`      | `OGM_ROOMS_PORT`, `OGM_GAMES_ORIGIN`, `OGM_API_INTERNAL_URL`                                                                                                                                                                                                                                                                                                             |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `games.env`      | `OGM_GAMES_PORT`, `OGM_GAMES_ROOT`, `OGM_APP_ORIGIN`, `OGM_API_INTERNAL_URL`                                                                                                                                                                                                                                                                                                                     | `OGM_GAMES_SW` (defaults to the workspace's built `packages/host/dist/game-cache.js`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `voice-host.env` | `OGM_VOICE_PORT`, `OGM_VOICE_INTERNAL_PORT`, `OGM_API_INTERNAL_URL`, `OGM_VOICE_PROVIDER` (`fake`)                                                                                                                                                                                                                                                                       | Live ElevenLabs only: `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID`, `OGM_VOICE_LLM`, `OGM_VOICE_CLEANUP_ROOT`; tuning: `OGM_VOICE_MAX_SESSIONS`, `OGM_VOICE_RENDER_DIR`, `OGM_VOICE_NARRATION_ENABLED`                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -293,11 +295,13 @@ folder is touched. Registration is an admin API call, never a hand-edited row:
 POST /api/v1/admin/games/import   # signed in as the family's owner or admin
 {"title":"Blobs",
  "repo":{"owner":"<owner>","name":"<repository>","path":"games/blobs"},
- "daemon":{"port":4011,"checkoutPath":"<instance checkout>"}}
+ "daemon":{"port":4011,"checkoutPath":"<instance checkout>"},
+ "repoVisibility":"private"}
 ```
 
 `ownerId` defaults to the admin who calls it and must be a member of that admin's family. `visibility` defaults to
-`private` and `repoVisibility` to `public`. The daemon's `unit` and `envFile` default to the builder's convention for
+`private`. `repoVisibility` is required and must match the repository's GitHub visibility: publish refuses
+private-audience assets in a `public` game. The daemon's `unit` and `envFile` default to the builder's convention for
 the instance repository — `ogm-aiur@<repository>.service` and `<home>/.config/ogm/env/ogm-aiur@<repository>.env` — so
 pass them only when the instance runs under a different name.
 
@@ -315,7 +319,7 @@ else changes — the game appears in the games picker and opens from its play li
 
 ## Register an existing game as an operator
 
-Run `gm games register <slug> --repo <owner>/<repo> --folder games/<slug> --title "<title>"` on the API host. It reads the API token from `api.env` and the daemon port from the checkout's `.aiur/config`; the checkout defaults to `~/games/<repo>` and can be set with `--checkout`. The repository origin must match `--repo`. The owner defaults to `OGM_INSTANCE_OWNER_ID` in the API environment, or the sole family owner when only one exists. Set that value to the instance owner’s app user ID for installations with multiple families, or pass `--owner <user-id>` for a specific registration. Use `--visibility listed` to show the game in the picker (the default is private). Repeating the command updates the title, owner, visibility and daemon details for the same game; conflicting slugs or daemon registrations are refused. Daemon endpoint changes are refused while an open or agreed New Game draft uses that repository; finish or abandon the draft before changing the endpoint.
+Run `gm games register <slug> --repo <owner>/<repo> --folder games/<slug> --title "<title>"` on the API host. It reads the API token from `api.env` and the daemon port from the checkout's `.aiur/config`; the checkout defaults to `~/games/<repo>` and can be set with `--checkout`. The repository origin must match `--repo`. The owner defaults to `OGM_INSTANCE_OWNER_ID` in the API environment, or the sole family owner when only one exists. Set that value to the instance owner’s app user ID for installations with multiple families, or pass `--owner <user-id>` for a specific registration. Use `--visibility listed` to show the game in the picker (the default is private). The repository's visibility is read from GitHub with `gh`; when `gh` cannot read it, the command stops and asks for `--repo-visibility public|private`. Repeating the command updates the title, owner, visibility, repository visibility and daemon details for the same game; conflicting slugs or daemon registrations are refused. Daemon endpoint changes are refused while an open or agreed New Game draft uses that repository; finish or abandon the draft before changing the endpoint.
 
 Operator publish can reuse a repository daemon checkout for multiple registered games. Those registrations do not create additional game daemon rows.
 
@@ -324,6 +328,8 @@ Operator publish can reuse a repository daemon checkout for multiple registered 
 A game the app registered against a repository whose own tickets are not Game Maker jobs never gets a build: the
 daemon's `before_remove` hook uploads a build per ticket, and those tickets never run in this instance's daemon. The
 The game is playable by ordinary players only after its owner publishes a release.
+The API runs the publish rights check with Node and `packages/gm-cli/dist/index.js` from the same checkout as the API.
+Run `pnpm --filter @ogm/gm-cli build` on the API host before starting the API; the API does not need `gm` on PATH.
 
 `gm publish` builds one registered game at a git SHA and registers a tested build through the same publisher the daemon's
 uploads use (`ops/bin/ogm-publish` is a thin wrapper that runs it with the
@@ -374,6 +380,8 @@ after the API. The host denies artifact requests if this authorization service i
 releases alone authorize public build and legacy shared-blob URLs; owner draft URLs expire after 30 minutes without renewal and their session
 and role are rechecked for every request. The updated game cache worker stops using its old build and blob caches.
 Treat `/d/` and `/p/` URLs as credentials: exclude their paths from proxy access logs and never share them.
+The published-release API returns a session-scoped `/d/` URL for private and coming-soon releases; its response is not
+cacheable.
 Purge any reverse proxy or CDN caches for `/g/` and `/a/` during rollout and verify the new worker has activated.
 Previously downloaded or cached bytes cannot be recalled, including copies held by old clients.
 
@@ -416,6 +424,30 @@ room journey in `<game>/qa/journeys/`, `gm qa playtest . --all-modes` (every mod
 checkout. The run lands in `~/.local/state/ogm/qa/<slug>/<buildId>/` (`OGM_QA_ROOT` moves it). Answer
 `look/answers.json` there after opening the stills, then `gm qa look --report --out <run>` again. Exit codes: 0 the
 report passed, 1 a step failed or a look is unanswered, 64 bad usage, 65 no game, build, origin or token.
+
+## Launch go/no-go
+
+`ogm-qa launch` (`ops/bin/ogm-qa-launch`) runs every launch check and writes one pass table. Run it on the API host
+from the deployed checkout (built `gm` CLI, Playwright Chromium, a QA account as below):
+
+```
+ops/bin/ogm-qa launch                     # stdout and ~/.local/state/ogm/qa/launch/<stamp>.<id>/launch.md
+ops/bin/ogm-qa launch --post <issue>      # also comment it on that GitHub issue
+```
+
+It runs two parts and never creates or deletes a game on prod:
+
+- **System (local, temporary folders):** builds the gm CLI, web app and API, then runs
+  `apps/web/e2e/auth-system.spec.ts`, the New Game local-stack journey (`system.playwright.config.ts`) and the play and
+  edit menu specs. The hosted Blobs tests need a built Blobs dist: `--blobs-dist <dir>` or `OGM_BLOBS_DIST`, default
+  `~/games/open-games/games/blobs/dist`.
+- **Prod:** the QA session, `ogm-qa-signin`, `gm qa voice-e2e`, `gm qa review-e2e`, `gm qa ticket-chat`,
+  `qa-energy-budget`, `ogm-qa-paid-apis`, `ogm-qa-game-boot`, `ogm-qa-game-play` and `ogm-qa-coming-soon`.
+
+The table keeps app checks and game checks apart, records the checkout, where each row ran and on which surface, and
+lists every prod write with its reason under Prod writes; a new check that writes to prod needs that line. GO means
+every row passed: a failed or skipped test is NO-GO. Exit codes: 0 GO, 1 NO-GO, 64 bad usage. `--attention <file>`
+(or `OGM_QA_ATTENTION`) appends one line on NO-GO; each check's log is in the run's `logs/`.
 
 ## Sign the QA account in
 
@@ -555,6 +587,25 @@ a deploy that touches a path in `ops/voice-paths` (the list CI's voice host job 
 `~/.local/state/ogm/qa/voice-e2e/<sha>.log`, cuts off a run that takes longer than `OGM_QA_TIMEOUT_SEC` (3600), and
 appends a `qa-voice-e2e failed` line to the attention file when it
 fails. Run `ops/bin/ogm-voice-host build` and `restart` before it when the voice host changed.
+
+## Check the ticket chat round trip
+
+`gm qa ticket-chat` (#1417) chats with a running QA ticket as the QA creator (`qa.env`, from `ops/bin/ogm-qa-session`),
+over the API routes the app's ticket chat uses. It seeds a running ticket and a worker reply on the QA game, then:
+
+1. send: uploads a picture and posts it with words to the ticket's conversation.
+2. thread: the conversation shows the message as delivered, with the picture, which loads.
+3. delivered: the ticket's aiur boundary received the words and one image whose bytes match the one the thread shows.
+4. reply: the worker's reply on that ticket is a Command whose picture loads.
+5. verdict: the creator's answer to that Command reaches the boundary.
+
+It makes no agent run and spends nothing: the QA game's aiur boundary records what a real daemon would receive (a real
+daemon writes the picture into the worker's `.aiur/inbox/`). The real worker leg is checked on a phone. It shares the
+review E2E's lock, because both seed and clear Commands on the QA game, and deletes its fixtures when it ends. It prints
+one line per step and ends with `exit=<n> qa-ticket-chat`. `ogm-qa-review-hook` runs it after a deploy that touches the
+ticket chat (`apps/web/src/features/worker-builds/`, the composer, the API's `worker-progress`, `qa`, `build-chat` or
+`commands` routes, or `packages/aiur-client/`), logs to `~/.local/state/ogm/qa/ticket-chat/<sha>.log`, and appends a
+`qa-ticket-chat failed` line to the attention file when it fails.
 
 ## Check paid APIs stay off during gameplay
 

@@ -7,13 +7,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Liquid } from 'liquidjs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 
 import { renderDaemonFiles, renderRepoTemplate } from '../src/index.js';
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const SECRET = 'hook-secret-for-tests';
+// Hook tests launch real Git and Node processes; the default five seconds can expire under host contention.
+vi.setConfig({ testTimeout: 30_000 });
 // aiur daemons run hooks with plain git; drop an agent workspace's git guard from PATH.
 const HOOK_PATH = (process.env.PATH ?? '')
   .split(':')
@@ -27,6 +29,27 @@ describe('renderDaemonFiles', () => {
     expect(hooks).not.toMatch(/\/(home|Users|root|tmp)\//);
     expect(hooks).not.toMatch(/(aiur_|ghp_|github_pat_|sk-)[A-Za-z0-9]/);
     expect(Object.keys(parse(hooks))).toEqual(['after_create', 'before_run', 'before_remove']);
+  });
+
+  it('keeps creator quotes literal when they contain Liquid control tags', async () => {
+    const { renderPromptPreferenceSection } = await import('../../gm-cli/src/preferences.js');
+    const quote = 'literal {% endraw %}{{ "not executable" }}{% raw %}';
+    const section = renderPromptPreferenceSection([
+      {
+        id: 'literal',
+        date: '2026-01-01',
+        quote,
+        source: 'https://example.com/source',
+        scope: 'all',
+        topic: 'example',
+        value: 'one',
+        owner_ticket: 1,
+        status: 'active',
+        check: { kind: 'review-only', reason: 'requires review' },
+      },
+    ]);
+    const rendered = await new Liquid().parseAndRender(`{% raw %}${section}{% endraw %}`);
+    expect(rendered).toContain(quote);
   });
 
   it('renders a game daemon’s sparse checkout and game-scope prompt', () => {

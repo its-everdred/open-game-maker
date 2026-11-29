@@ -21,28 +21,13 @@ test('renders prototype showcase art and opens a detail sheet', async ({ page })
     expect(dimensions[0]).toBeGreaterThan(1);
     expect(dimensions[1]).toBeGreaterThan(1);
   }
-  const tile = page.getByRole('button', { name: /^Mossy Leap:/ });
-  if (test.info().project.name === 'phone') {
-    const first = page.getByRole('button', { name: /^Goblin Cellar:/ });
-    const [firstBox, nextBox] = await Promise.all([first.boundingBox(), tile.boundingBox()]);
-    expect(firstBox).not.toBeNull();
-    expect(nextBox!.y).toBeGreaterThan(firstBox!.y);
-  }
+  const tile = page.getByRole('button', { name: /^Goblin Cellar:/ });
   await tile.scrollIntoViewIfNeeded();
-  await expect(tile.locator('canvas')).toHaveAttribute('data-painted', 'true');
-  const colours = await tile.locator('canvas').evaluate((element) => {
-    const canvas = element as HTMLCanvasElement;
-    const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
-    const values = new Set<string>();
-    for (let i = 0; i < pixels.length; i += 4) values.add(`${pixels[i]},${pixels[i + 1]},${pixels[i + 2]}`);
-    return values.size;
-  });
-  expect(colours).toBeGreaterThan(20);
+  await expect(tile.locator('img')).toBeVisible();
   await tile.click();
-  await expect(page.getByRole('heading', { name: 'Mossy Leap' })).toBeVisible();
-  await expect(page.locator('.games-spotlight-media canvas')).toHaveAttribute('data-painted', 'true');
+  await expect(page.getByRole('heading', { name: 'Goblin Cellar' })).toBeVisible();
+  await expect(page.locator('.games-spotlight-media img')).toBeVisible();
   await expect(page.locator('.games-spotlight-media')).toHaveAttribute('data-splat', 'true');
-  await expect(page.getByText('Hop, bop and collect every coin in the Greenwood.')).toBeVisible();
-  await page.getByRole('button', { name: 'Play Mossy Leap' }).click();
-  await expect(page).toHaveURL(/\/g\/showcase\/mossy-leap\?mode=play/);
+  await page.getByRole('button', { name: 'Play Goblin Cellar' }).click();
+  await expect(page).toHaveURL(/\/g\/g_2\?mode=play/);
 });

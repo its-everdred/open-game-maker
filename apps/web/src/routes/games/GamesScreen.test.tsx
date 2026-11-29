@@ -10,24 +10,33 @@ import { GamesScreen } from './GamesScreen';
 import { startTrailer } from './trailerVideo';
 import type { GameSummary } from './types';
 
-const session = vi.hoisted(() => ({ userId: undefined as string | undefined }));
-const capability = vi.hoisted(() => ({ creator: true }));
+const session = vi.hoisted(() => ({
+  userId: undefined as string | undefined,
+  capability: 'creator' as 'creator' | 'player',
+  attested: true,
+}));
 vi.mock('../../lib/api/capability', () => ({
-  useCreatorCapability: () => capability.creator,
-  useCapability: () => ({ data: { capability: capability.creator ? 'creator' : 'player' }, isPending: false }),
+  useCreatorCapability: () => session.capability === 'creator',
+  useCapability: () => ({ data: { capability: session.capability }, isPending: false }),
 }));
 vi.mock('../../lib/api/session', () => ({
   useSession: () => ({ data: session.userId ? { user: { id: session.userId } } : undefined }),
 }));
 vi.mock('../admin/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../admin/api')>()),
-  useAdminMe: () => ({ data: session.userId ? { capability: 'creator', platformRole: 'none' } : undefined }),
+  useAdminMe: () => ({
+    attested: session.attested,
+    data: session.userId
+      ? { user: { id: session.userId }, capability: session.capability, platformRole: 'none' }
+      : undefined,
+  }),
 }));
 vi.mock('../../lib/sound', () => ({ set: vi.fn(), getVolume: () => 1, status: () => 'on', onChange: () => () => {} }));
 
 const games = [
   {
     id: 'g_1',
+    canEdit: true,
     title: 'Midnight Crumbs',
     ownerId: 'u_1',
     familyId: 'f_1',
@@ -41,6 +50,7 @@ const games = [
   },
   {
     id: 'g_2',
+    canEdit: true,
     title: 'Goblin Cellar',
     ownerId: 'u_1',
     familyId: 'f_1',
@@ -53,6 +63,7 @@ const games = [
   },
   {
     id: 'g_3',
+    canEdit: true,
     title: 'Sky Delivery',
     ownerId: 'u_1',
     familyId: 'f_1',
@@ -161,8 +172,9 @@ function setGridColumns(columns: number) {
 }
 
 beforeEach(() => {
-  capability.creator = true;
-  session.userId = undefined;
+  session.userId = 'u_1';
+  session.capability = 'creator';
+  session.attested = true;
   localStorage.clear();
   gamesResponse = games;
   jobsResponse = jobs;
@@ -190,8 +202,18 @@ beforeEach(() => {
   );
 });
 
+it('does not show a cached creator library while the account role is being verified', () => {
+  session.attested = false;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['games', 'u_1', 'creator'], games);
+  renderGames('/all', client);
+  expect(screen.queryByRole('button', { name: 'New game' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Goblin Cellar:/ })).toBeNull();
+});
+
 it('hides creation and editing for a player while leaving play available', async () => {
-  capability.creator = false;
+  session.capability = 'player';
+  gamesResponse = games.map((game) => ({ ...game, canEdit: false }));
   renderGames('/all?spotlight=g_2');
   expect(await screen.findByRole('button', { name: 'Play Goblin Cellar' }, { timeout: 20_000 })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Edit Goblin Cellar' })).toBeNull();
@@ -413,6 +435,7 @@ describe('GamesScreen', () => {
   }, 10_000);
 
   it('opens the URL-selected spotlight and falls back to main when branches are unavailable', async () => {
+    gamesResponse = games.map((game) => ({ ...game, canEdit: true }));
     const { container } = renderGames('/all?spotlight=g_1');
 
     expect(await screen.findByRole('heading', { name: 'Midnight Crumbs' }, AUTO_SELECT)).toBeVisible();
@@ -423,6 +446,27 @@ describe('GamesScreen', () => {
     expect(screen.getByRole('button', { name: 'Edit Midnight Crumbs' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Play Midnight Crumbs' }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/g/g_1?mode=play'));
+  });
+
+  it('offers a player-only account no editing or game creation', async () => {
+    session.capability = 'player';
+    renderGames('/all?spotlight=g_1');
+
+    expect(await screen.findByRole('heading', { name: 'Midnight Crumbs' }, AUTO_SELECT)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Play Midnight Crumbs' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Edit Midnight Crumbs' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close game' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Midnight Crumbs' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'New game' })).toBeNull();
+  });
+
+  it('offers no editing on a game another creator owns', async () => {
+    session.userId = 'u_2';
+    gamesResponse = games.map((game) => ({ ...game, canEdit: false }));
+    renderGames('/all?spotlight=g_1');
+
+    expect(await screen.findByRole('heading', { name: 'Midnight Crumbs' }, AUTO_SELECT)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Edit Midnight Crumbs' })).toBeNull();
   });
 
   it('uses the prototype creation affordance without adding helper copy', async () => {
@@ -543,12 +587,21 @@ describe('GamesScreen', () => {
   });
 
   it('does not show a cached creator library while a Player catalogue is loading', () => {
-    capability.creator = false;
+    session.capability = 'player';
     session.userId = 'user-1';
     localStorage.setItem('ogm.games.v1.user-1', JSON.stringify(games));
     vi.mocked(fetch).mockImplementation(async () => new Promise<Response>(() => {}));
     renderGames();
     expect(screen.getByRole('progressbar', { name: 'Loading' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Midnight Crumbs/ })).toBeNull();
+  });
+
+  it('hides a stale Player catalogue while it is being refreshed', () => {
+    session.capability = 'player';
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['games', 'u_1', 'player'], games);
+    vi.mocked(fetch).mockImplementation(async () => new Promise<Response>(() => {}));
+    renderGames('/all', client);
     expect(screen.queryByRole('button', { name: /Midnight Crumbs/ })).toBeNull();
   });
 
@@ -567,7 +620,7 @@ describe('GamesScreen', () => {
       return json({ error: 'not_found' }, 404);
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(['games', undefined, 'creator'], games);
+    client.setQueryData(['games', 'u_1', 'creator'], games);
 
     const { container } = renderGames('/all', client);
 

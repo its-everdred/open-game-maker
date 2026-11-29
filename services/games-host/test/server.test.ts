@@ -116,6 +116,43 @@ describe('games-host server', () => {
     expect(checked).toEqual([{ gameId: 'demo', buildId: 'b1', grant: 'a'.repeat(43) }]);
   });
 
+  // A boot fetches hundreds of files through one grant at once; one API call per file timed out on a loaded host and
+  // 404ed most of Blobs' blobs (2026-11-29). Concurrent identical checks share one call; a settled check is never reused.
+  it('shares one in-flight draft grant check across a burst and checks again afterwards', async () => {
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let allowed = true;
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      authorize: async () => {
+        calls += 1;
+        await gate;
+        return allowed;
+      },
+    });
+    const token = 'a'.repeat(43);
+    const burst = Array.from({ length: 50 }, () => host.request(`/d/demo/b1/${token}/game.js`));
+    await new Promise((resolve) => setTimeout(resolve, 250)); /* every request reaches its grant check */
+    release();
+    expect((await Promise.all(burst)).map((response) => response.status)).toEqual(Array(50).fill(200));
+    expect(calls).toBe(1);
+    allowed = false;
+    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(404);
+    expect(calls).toBe(2);
+  });
+
+  // A sandboxed draft frame has an opaque origin: a shared blob it fetches by a runtime-built /a/ URL needs CORS
+  // (Goblin Cellar's asset manifest failed with "Failed to load asset manifest", 2026-11-29).
+  it('lets an opaque-origin draft frame read shared blobs', async () => {
+    const response = await app().request(`/a/${blobSha}.webp`, { headers: { Origin: 'null' } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
+  });
+
   it('streams a complete build with the game header contract', async () => {
     const response = await app().request('/g/demo/b1/');
 
@@ -521,6 +558,7 @@ describe('games-host server', () => {
         OGM_GAMES_PORT: '3400',
         OGM_GAMES_ROOT: root,
         OGM_APP_ORIGIN: 'https://makeopen.games',
+        OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300',
       }),
     ).toThrow('OGM_GAMES_BIND must be 127.0.0.1');
   });
@@ -541,6 +579,7 @@ describe('games-host server', () => {
         OGM_GAMES_PORT: String(address.port),
         OGM_GAMES_ROOT: root,
         OGM_APP_ORIGIN: 'https://makeopen.games',
+        OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300',
       });
 
       await once(server, 'error');

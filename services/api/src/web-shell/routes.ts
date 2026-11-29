@@ -3,6 +3,7 @@ import { isReservedGameSlug } from '@ogm/contracts';
 
 import type { ApiBindings } from '../app/types.js';
 import { playerCatalogue } from '../games/player-catalogue.js';
+import { getGameAccess } from '../games/games.js';
 import { findGameBySlugOrId } from '../games/slug.js';
 
 // These paths are also guarded by the client router; the server must reject a direct Player navigation first.
@@ -29,6 +30,7 @@ const routes = new Hono<ApiBindings>().get('/*', async (c) => {
   const principal = c.get('principal');
   if (principal.kind === 'user' && principal.capability === 'player') {
     const gamePath = /^\/g\/([^/]+)(?:\/|$)/iu.exec(path);
+    const directGame = gamePath ? findGameBySlugOrId(c.get('deps').db, gamePath[1]!) : null;
     const alias = /^\/(?:play\/([^/]+)|([^/]+)(?:\/play)?)\/?$/iu.exec(path);
     const ref = alias?.[1] ?? alias?.[2];
     const game =
@@ -37,7 +39,13 @@ const routes = new Hono<ApiBindings>().get('/*', async (c) => {
     if (
       creatorPage(path, new URL(c.req.url).searchParams) ||
       (gamePath && !allowed.includes(gamePath[1]!)) ||
-      (game && !allowed.includes(game.id))
+      (game && !allowed.includes(game.id)) ||
+      [game, directGame].some(
+        (candidate) =>
+          candidate &&
+          candidate.ownerId !== principal.userId &&
+          getGameAccess(c.get('deps').db, candidate.id, principal.userId) === 'hide',
+      )
     ) {
       return c.text('Forbidden', 403, { 'Cache-Control': 'no-store', Vary: 'Cookie' });
     }

@@ -8,7 +8,8 @@ import { recordDesignDecision } from '../../src/design-decisions/store.js';
 import { buildBriefing, type VoiceTarget } from '../../src/voice/briefing-push.js';
 import { answerVoiceCommand } from '../../src/voice/command-answer.js';
 import { questionSession } from '../../src/voice/question-session.js';
-import { ids, NOW, worked } from '../budget/fixture.js';
+import { ids } from '../budget/fixture.js';
+import { worked } from './access-fixture.js';
 import { makeApp } from '../helpers.js';
 
 // A quick question session (#612) is loaded with the game's queued product questions and its decision record, and
@@ -41,14 +42,6 @@ const decision = (id: string, markdown: string, createdAt: string): Decision => 
 // The question list reads the build chat, which the app sets up.
 async function fixture() {
   const deps = worked();
-  deps.registry.userDirectory = {
-    emailForUser: async () => 'creator@example.test',
-    userIdForEmail: async () => ids.creator,
-  };
-  deps.db
-    .insert(schema.allowedUsers)
-    .values({ email: 'creator@example.test', role: 'maker', addedBy: ids.creator, addedAt: NOW.toISOString() })
-    .run();
   deps.db
     .update(schema.games)
     .set({ slug: 'cave-run', githubOwner: 'fixture', githubRepo: 'games' })

@@ -21,6 +21,9 @@ import time
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sprite_actions import choose_action  # noqa: E402
+
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT, JOBS = argv[0], json.load(open(argv[1]))
 P = {'dirs': 'S,SE', 'height_px': 43.0, 'ref_height': 0.0, 'samples': 32, 'threads': 2, 'margin': 3,
@@ -111,12 +114,26 @@ def render_to(sc, path):
     if P['passes']:
         fo = sc.node_tree.nodes['passes']
         fo.base_path = os.path.dirname(path) + '/.passes'
+    if JOBS.get('provenance'):
+        paths = [path]
+        if P['passes']:
+            os.makedirs(fo.base_path, exist_ok=True)
+            paths += [os.path.join(fo.base_path, f'{k}{sc.frame_current:04d}.png') for k in ('alb_', 'depth_')]
+        for output in paths:
+            with open(output + '.provenance.json', 'w') as sidecar:
+                json.dump(JOBS['provenance'], sidecar, indent=2)
     bpy.ops.render.render(write_still=True)
     if P['passes']:
         tail = os.path.basename(path)[len('raw_'):]
         for k in ('alb_', 'depth_'):
             src = os.path.join(fo.base_path, f'{k}{sc.frame_current:04d}.png')
-            os.replace(src, os.path.join(os.path.dirname(path), k + tail))
+            target = os.path.join(os.path.dirname(path), k + tail)
+            if JOBS.get('provenance'):
+                with open(target + '.provenance.json', 'w') as sidecar:
+                    json.dump(JOBS['provenance'], sidecar, indent=2)
+            os.replace(src, target)
+            if JOBS.get('provenance'):
+                os.unlink(src + '.provenance.json')
 
 
 def clear(keep):
@@ -183,6 +200,22 @@ def idle(objs, library, own):
     return name
 
 
+def select_action(objs, own, library, requested):
+    """Bind one exact action prefix; never confuse Jump_Idle with Idle."""
+    selected = None
+    for arm in (o for o in objs if o.type == 'ARMATURE'):
+        bones = {b.name for b in arm.data.bones}
+        pick = choose_action(own, library, requested, bones)
+        if pick is None:
+            return None
+        arm.animation_data_create()
+        for track in list(arm.animation_data.nla_tracks):
+            arm.animation_data.nla_tracks.remove(track)
+        arm.animation_data.action = pick
+        selected = pick
+    return selected
+
+
 def visible_meshes(objs):
     return [o for o in objs if o.type == 'MESH' and not o.hide_render and o.visible_get()]
 
@@ -204,12 +237,14 @@ def main():
     keep = set(bpy.data.objects)
     library = []
     if JOBS.get('anim'):
-        new = load(JOBS['anim'])
-        library = [a for a in bpy.data.actions if 'idle' in a.name.lower()]
-        for a in library:
-            a.use_fake_user = True
-        for o in new:
-            bpy.data.objects.remove(o, do_unlink=True)
+        paths = JOBS['anim'] if isinstance(JOBS['anim'], list) else [JOBS['anim']]
+        for path in paths:
+            new = load(path)
+            library = list(bpy.data.actions) if JOBS.get('sheet') else [a for a in bpy.data.actions if 'idle' in a.name.lower()]
+            for a in library:
+                a.use_fake_user = True
+            for o in new:
+                bpy.data.objects.remove(o, do_unlink=True)
     os.makedirs(OUT, exist_ok=True)
     models, heights = [], []
     for job in JOBS['models']:  # pass 1: what each file is, and the characters' height for the run's scale
@@ -240,7 +275,22 @@ def main():
         objs = load(rec['path'])
         matte(objs)
         own = [a for a in bpy.data.actions if a not in acts]
-        rec['idle'] = idle(objs, library, own) if rec['character'] else None
+        rec['idle'] = idle(objs, library, own) if rec['character'] and not JOBS.get('sheet') else None
+        frames = [1 if JOBS.get('sheet') else sc.frame_current]
+        if JOBS.get('sheet') and rec['character']:
+            action = JOBS.get('action')
+            if not action:
+                raise ValueError('a rigged model requires an animation name')
+            selected = select_action(objs, own, library, action)
+            if selected is None:
+                raise ValueError(f'no compatible animation named {action!r}')
+            count = int(JOBS.get('frames', 15))
+            if count < 1:
+                raise ValueError('frames must be positive')
+            start, end = selected.frame_range
+            frames = [round(start + (end - start) * i / max(1, count - 1)) for i in range(count)]
+            rec['action'] = selected.name
+        rec['frames'] = frames
         root = bpy.data.objects.new('root', None)
         sc.collection.objects.link(root)
         for o in objs:
@@ -251,18 +301,26 @@ def main():
         boxes = {}
         for d in DIRS:
             root.rotation_euler = (0, 0, math.radians(YAW[d]))
-            bpy.context.view_layer.update()
-            xy = [(inv @ p) * UNIT_PX for p in world_points(objs)]
+            xy = []
+            for frame in frames:
+                sc.frame_set(frame)
+                bpy.context.view_layer.update()
+                xy.extend((inv @ p) * UNIT_PX for p in world_points(objs))
             boxes[d] = (min(v.x for v in xy), max(v.x for v in xy), min(v.y for v in xy), max(v.y for v in xy))
         span = max(max(b[1] - b[0], b[3] - b[2]) for b in boxes.values())
         cell = max(32, int(math.ceil((span + 2 * P['margin']) / 16) * 16))
+        if JOBS.get('sheet') and (cell > 512 or cell ** 2 * len(DIRS) * len(frames) * int(P['ss']) ** 2 > 8_000_000):
+            raise ValueError('sheet exceeds the 512 pixel frame or 8 million supersampled pixel limit')
         sc.render.resolution_x = sc.render.resolution_y = cell * int(P['ss'])
         cam.data.ortho_scale = cell / UNIT_PX
         for d in DIRS:
             x0, x1, y0, y1 = boxes[d]
             root.rotation_euler = (0, 0, math.radians(YAW[d]))
             cam.data.shift_x, cam.data.shift_y = (x0 + x1) / 2 / cell, (y0 + y1) / 2 / cell
-            render_to(sc, os.path.join(OUT, f"raw_{rec['name']}_{d}.png"))
+            for index, frame in enumerate(frames):
+                sc.frame_set(frame)
+                suffix = f'_{index}' if JOBS.get('sheet') else ''
+                render_to(sc, os.path.join(OUT, f"raw_{rec['name']}_{d}{suffix}.png"))
         cam.data.shift_x = cam.data.shift_y = 0
         rec.update(cell=cell, dirs=DIRS)
         log.write(json.dumps(rec) + '\n')

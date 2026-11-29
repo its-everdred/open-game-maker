@@ -115,7 +115,7 @@ describe('gm packs index', () => {
 
       expect(result.code).toBe(0);
       expect(result.out).toContain('family  characters  environment  props  ui  sfx  music  creation_choice');
-      expect(familyState.written).toHaveLength(7);
+      expect(familyState.written).toHaveLength(8);
       expect(familyState.written.find((family) => family.id === 'chunky-low-poly')?.coverage).toMatchObject({
         characters: true,
         environment: true,
