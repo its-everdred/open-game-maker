@@ -136,3 +136,15 @@ it('keeps a card logo on screen while a refreshed list changes it, and loads fir
   rerender(<Tile game={{ ...game, logoUrl: '/new.png' }} {...props} />);
   expect(container.querySelector('img.game-logo')).toHaveAttribute('loading', 'lazy');
 });
+
+it('shows a Demo pill only for flagged games, including showcase tiles', () => {
+  const game = { id: 'g', familyId: 'f', ownerId: 'o', repo: null, title: 'Game', createdAt: '' };
+  const props = { selected: false, tabIndex: 0, onClick: vi.fn(), onFocus: vi.fn() };
+  const { rerender } = render(<Tile game={game} {...props} />);
+  expect(screen.queryByText('Demo')).toBeNull();
+  rerender(<Tile game={{ ...game, demo: true }} {...props} />);
+  expect(screen.getByText('Demo')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Game, Demo' })).toBeInTheDocument();
+  rerender(<Tile game={{ ...mergeShowcase([])[0]!, demo: true }} {...props} />);
+  expect(screen.getByText('Demo')).toBeVisible();
+});

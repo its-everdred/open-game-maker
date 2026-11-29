@@ -702,3 +702,28 @@
     animation: none;
   }
 }
+
+.game-menu-switch {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  margin-left: auto;
+  border-radius: 999px;
+  background: var(--surface-raised);
+}
+.game-menu-switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink);
+  content: '';
+}
+.game-menu-mi[aria-checked='true'] .game-menu-switch {
+  background: var(--aqua-b);
+}
+.game-menu-mi[aria-checked='true'] .game-menu-switch::after {
+  transform: translateX(18px);
+}
