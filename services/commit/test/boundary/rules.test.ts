@@ -88,6 +88,10 @@ describe('size rule', () => {
       allowed: false,
       reasons: [expect.objectContaining({ code: 'rights', path: 'assets/model.glb' })],
     });
+    // Goblin Cellar's campfire effect: an Effekseer file the SDK loads; refusing it blocked every release (2026-11-29).
+    expect(
+      evaluateTree(input({ files: [file('source-assets/vfx/campfire.efk', { binary: true, content: undefined })] })),
+    ).toEqual({ allowed: true, reasons: [] });
     expect(evaluateDiff(input({ files: [file('bin/game.exe', { binary: true, content: undefined })] }))).toMatchObject({
       allowed: false,
       reasons: [expect.objectContaining({ code: 'size', path: 'bin/game.exe' })],
@@ -120,6 +124,21 @@ describe('secret rule', () => {
     expect(
       evaluateDiff(input({ files: [file('assets.lock.json', { content: `{"sha256":"${'a'.repeat(64)}"}\n` })] })),
     ).toEqual({ allowed: true, reasons: [] });
+  });
+
+  it('ignores Game Maker build ids, which a design README names, but not a token of the same shape', () => {
+    const readme = 'the live build (build_01M8K52F1XZSYPKHFKW1NP4GVJ, published 2026-11-29 06:49Z)\n';
+    expect(evaluateTree(input({ files: [file('design/ui/README.md', { content: readme })] }))).toEqual({
+      allowed: true,
+      reasons: [],
+    });
+    expect(
+      codes(
+        evaluateTree(
+          input({ files: [file('design/ui/README.md', { content: 'key aB3dE5gH7jK9mN2pQ4rS6tV8xY0zQwLu\n' })] }),
+        ),
+      ),
+    ).toContain('secret');
   });
 });
 
