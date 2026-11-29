@@ -36,6 +36,11 @@ Design runtime. Unlike the archived prototypes beside it, this one is the live U
   UnifrakturMaguntia, Pirata One: none). `NgFontsFilter` shows Serif applied on Game text with Spectral in italic.
   These were edited in the exports here, not on the canvas: carry them to the canvas before the next refresh, or a
   refresh drops them.
+- **Tap for sound (core #1626, 2026-11-29, awaiting review):** `TitleSound` and `TitleSoundLandscape` show the title
+  until the first tap starts the audio: a glass pill centred over the town with a glossy blue speaker orb that sends out
+  a ring while the pill breathes (2.4 s; still under reduced motion). In phone landscape the logo is capped so the pill
+  sits between it and Start. Authored in the exports here, not on the canvas (no canvas-editing tool in the worker):
+  carry them to the canvas before the next refresh, or a refresh drops them.
 
 ## Use it
 
