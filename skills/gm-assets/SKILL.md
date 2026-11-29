@@ -13,7 +13,7 @@ Order: **installed packs → free online packs → variants of what we have → 
   `collection.card.json` with tags and descriptions; packs with per-asset cards are counted in `asset_cards`.
 - Grep the cards for the idea (`grep -l -i 'dragon|monster' assets-local/packs/*/collection.card.json`), then search
   model filenames (`find assets-local/packs -iname '*dragon*.glb'`). Beware substrings (`ape` matches `shape`).
-- Choosing a library or style: show the creator **every** candidate first, not a shortlist. Thumbnails of every pack:
+- Compare all suitable packs privately; never ask the creator to choose a library or tileset. Thumbnails of every pack:
   `scripts/assets/pack_thumbnails.py`; every 2D sprite sheet at true pixel scale: `scripts/assets/sprite_libraries.py`.
 
 ## Environment assets
