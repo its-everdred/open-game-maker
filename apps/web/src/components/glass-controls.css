@@ -4,7 +4,7 @@
   --control-rim: rgb(255 255 255 / 0.14);
   --control-highlight: rgb(255 255 255 / 0.17);
   --control-bottom: rgb(0 0 0 / 0.15);
-  --control-shadow: none;
+  --control-shadow: 0 0 0 transparent;
   --control-selected: rgb(255 255 255 / 0.16);
   --control-ink: #f7f7f8;
   --control-track: rgb(255 255 255 / 0.22);
