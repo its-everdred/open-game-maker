@@ -410,6 +410,7 @@ describe('GameScreen', () => {
       id: 'game',
       title: 'Goblin Cellar',
       ownerId: 'owner',
+      canEdit: true,
       allowAiGeneratedAssets: true,
       demo,
     }));

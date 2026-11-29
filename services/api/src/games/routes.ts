@@ -27,6 +27,7 @@ import {
   provisionGame,
 } from './games.js';
 import { gameMedia } from './media.js';
+import { authorizedGameById } from './authorize.js';
 import { gameStats } from './stats.js';
 import { assignSlug, findGameBySlugOrId } from './slug.js';
 import { CommitServiceRepoProvisioner } from './repo-provisioner.js';
@@ -412,12 +413,14 @@ const routes = new Hono<ApiBindings>()
       body.allowAiGeneratedAssets === undefined &&
       body.demo === undefined &&
       body.preserveSlug === undefined;
+    const demoOnly = body.demo !== undefined && Object.keys(body).length === 1;
     const globalAdmin = principal.platformRole === 'admin' || principal.platformRole === 'maintainer';
-    const game =
-      stateOnly && globalAdmin
+    const game = demoOnly
+      ? authorizedGameById(c, 'game.edit', c.req.param('id'))
+      : stateOnly && globalAdmin
         ? findGame(c.get('deps').db, c.req.param('id'))
         : findGameForFamily(c.get('deps').db, c.req.param('id'), principal.familyId);
-    if (!(stateOnly && globalAdmin))
+    if (!demoOnly && !(stateOnly && globalAdmin))
       requireAuthorization(
         authorize(actorFromPrincipal(principal), stateOnly ? 'game.delist' : 'game.edit', {
           familyId: game.familyId,
