@@ -143,6 +143,17 @@ describe('secret rule', () => {
 });
 
 describe('pii rule', () => {
+  it('allows sprite palette rows but refuses plausible email addresses', () => {
+    const verdict = evaluateDiff(
+      input({
+        files: [file('sprites.js', { content: '"x@@@@@@@x@x@j...abc"\n"@x@j.example"\nContact alice@example.com' })],
+      }),
+    );
+    expect(verdict.reasons.filter(({ code }) => code === 'pii')).toEqual([
+      expect.objectContaining({ detail: 'personal information (email address) at line 3' }),
+    ]);
+  });
+
   it('detects profile terms, email, phone, and street addresses without quoting matches', () => {
     const verdict = evaluateDiff(
       input({
