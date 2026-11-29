@@ -25,8 +25,8 @@ type PauseMenuProps = {
 };
 
 /**
- * The play menu (#1326, Claude Design "Editor + Play Menus"): Resume, Restart and Leave, then sound and File a bug.
- * Settings, Edit and the game's own extras stay as quiet circles under them.
+ * The play menu (#1326, Claude Design "Editor + Play Menus"): Resume, then Restart and Leave side by side, then sound.
+ * Settings, Edit, File a bug and the game's own extras stay as quiet circles under them (Kevin, 2026-11-29, #1618).
  */
 export function PauseMenu({
   title,
@@ -69,17 +69,21 @@ export function PauseMenu({
             <Icon name="play" className="is-solid" />
             Resume
           </button>
-          {onRestart ? (
-            <button className="game-menu-big" type="button" onClick={onRestart}>
-              <Icon name="replay" />
-              Restart
-            </button>
-          ) : null}
-          {onLeave ? (
-            <button className="game-menu-big" type="button" onClick={onLeave}>
-              <Icon name="signOut" />
-              Leave
-            </button>
+          {onRestart || onLeave ? (
+            <div className="game-menu-pair">
+              {onRestart ? (
+                <button className="game-menu-big" type="button" onClick={onRestart}>
+                  <Icon name="replay" />
+                  Restart
+                </button>
+              ) : null}
+              {onLeave ? (
+                <button className="game-menu-big" type="button" onClick={onLeave}>
+                  <Icon name="signOut" />
+                  Leave
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
         <div className="game-menu-sec" style={{ gridArea: 'b' }}>
@@ -105,12 +109,6 @@ export function PauseMenu({
               }}
             />
           </div>
-          {onBug ? (
-            <button className="game-menu-big" type="button" onClick={onBug}>
-              <Icon name="bug" />
-              File a bug
-            </button>
-          ) : null}
           <div className="game-menu-quiet">
             <button className="game-menu-circle" type="button" aria-label="Settings" onClick={onSettings}>
               <Icon name="settings" />
@@ -124,6 +122,11 @@ export function PauseMenu({
                 onClick={onEdit}
               >
                 <Icon name="edit" />
+              </button>
+            ) : null}
+            {onBug ? (
+              <button className="game-menu-circle" type="button" aria-label="File a bug" onClick={onBug}>
+                <Icon name="bug" />
               </button>
             ) : null}
             {onMore ? (

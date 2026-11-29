@@ -57,6 +57,7 @@ afterEach(() => {
 
 describe('PlatformHud pause panel', () => {
   // Kevin, 2026-11-24 (#1326): play mode is Resume, Restart, Leave, sound and File a bug; no tickets or agent context.
+  // Kevin, 2026-11-29 (#1618): File a bug is an icon between the pencil (Edit) and More.
   // Saves and credits still wait in Settings, and Edit stays the way into the editor.
   it('shows only the play actions, with save slots and credits off the panel', async () => {
     const { list } = renderPaused({ onFileBug: vi.fn() });
@@ -66,7 +67,7 @@ describe('PlatformHud pause panel', () => {
     const names = within(panel)
       .getAllByRole('button')
       .map((button) => button.getAttribute('aria-label') ?? button.textContent);
-    expect(names).toEqual(['Resume', 'Restart', 'Leave', 'Mute', 'File a bug', 'Settings', 'Edit']);
+    expect(names).toEqual(['Resume', 'Restart', 'Leave', 'Mute', 'Settings', 'Edit', 'File a bug']);
     expect(within(panel).getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
     expect(within(panel).queryByRole('group', { name: 'Save slots' })).not.toBeInTheDocument();
   });

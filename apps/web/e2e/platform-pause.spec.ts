@@ -67,16 +67,30 @@ for (const viewport of viewports) {
     await expect.poll(() => fixtureMessages(page)).toContain('lifecycle.pause');
     // Kevin, 2026-11-18: the studio circles sprayed over the pause panel. Pause shows one panel and nothing on top.
     await expect(page.getByRole('group', { name: 'Menu' })).toBeHidden();
-    // Kevin, 2026-11-24 (#1326): Resume, Restart, Leave, sound and File a bug; Settings, Edit and More stay quiet circles.
+    // Kevin, 2026-11-24 (#1326): Resume, Restart, Leave and sound; Settings, Edit, File a bug and More stay quiet circles.
     for (const name of ['Resume', 'Restart', 'Leave', 'Mute', 'File a bug', 'Settings', 'Edit', 'More']) {
       await expect(pauseDialog.getByRole('button', { name, exact: true })).toBeVisible();
     }
     await expect(pauseDialog).toBeInViewport({ ratio: 1 });
-    for (const name of ['Mute', 'Settings', 'Edit', 'More']) {
+    for (const name of ['Mute', 'Settings', 'Edit', 'File a bug', 'More']) {
       const box = await pauseDialog.getByRole('button', { name, exact: true }).boundingBox();
       expect(box?.width).toBe(48);
       expect(box?.height).toBe(48);
     }
+    // Kevin, 2026-11-29 (#1618): File a bug is just an icon between the pencil and More, and Restart and Leave go 50/50.
+    const edit = await pauseDialog.getByRole('button', { name: 'Edit', exact: true }).boundingBox();
+    const bug = await pauseDialog.getByRole('button', { name: 'File a bug', exact: true }).boundingBox();
+    const moreButton = await pauseDialog.getByRole('button', { name: 'More', exact: true }).boundingBox();
+    expect(bug?.y).toBe(edit?.y);
+    expect(bug?.y).toBe(moreButton?.y);
+    expect(bug!.x).toBeGreaterThan(edit!.x);
+    expect(bug!.x).toBeLessThan(moreButton!.x);
+    const restart = await pauseDialog.getByRole('button', { name: 'Restart', exact: true }).boundingBox();
+    const leave = await pauseDialog.getByRole('button', { name: 'Leave', exact: true }).boundingBox();
+    const resume = await pauseDialog.getByRole('button', { name: 'Resume', exact: true }).boundingBox();
+    expect(leave?.y).toBe(restart?.y);
+    expect(Math.abs(leave!.width - restart!.width)).toBeLessThanOrEqual(1);
+    expect(restart!.width + leave!.width).toBeGreaterThan(resume!.width * 0.9);
     await page.screenshot({
       path: testInfo.outputPath(`menu-${viewport.width}x${viewport.height}.png`),
       timeout: 120_000,
