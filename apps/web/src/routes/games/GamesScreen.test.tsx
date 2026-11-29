@@ -354,7 +354,7 @@ describe('GamesScreen', () => {
     renderGames('/all?test');
     fireEvent.click(await screen.findByRole('button', { name: 'Goblin Cellar: Coming Soon' }, { timeout: 20_000 }));
     expect(await screen.findByRole('region', { name: 'Goblin Cellar spotlight' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Play Goblin Cellar' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Play Goblin Cellar' })).toBeDisabled();
     fireEvent.keyDown(screen.getByRole('grid', { name: 'Your games' }), { key: 'Enter' });
     expect(screen.getByTestId('location')).not.toHaveTextContent('/g/g_2');
   });
