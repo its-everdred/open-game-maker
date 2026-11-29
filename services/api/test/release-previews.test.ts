@@ -108,7 +108,8 @@ describe('release previews', () => {
       expect(unauthenticated.status).toBe(401);
       expect(await unauthenticated.json()).toEqual({ error: 'unauthenticated' });
       expect(forbidden.status).toBe(403);
-      expect(await forbidden.json()).toEqual({ error: 'not_owner' });
+      /* A player-only account is refused as a player before ownership is considered. */
+      expect(await forbidden.json()).toEqual({ error: 'creator_required' });
     },
   );
 });

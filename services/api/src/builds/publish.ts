@@ -18,6 +18,7 @@ import { resolveBranch, StaleBaseRev } from '../design/store.js';
 import { isTerminal } from '../jobs/state.js';
 import { markTerminal } from '../jobs/spend-cap.js';
 import { releaseRuntimeFor } from '../releases/routes.js';
+import { RightsCheckUnavailable } from '../releases/rights.js';
 import { publish, registerBuild, ReleaseError, updateBuild } from '../releases/service.js';
 import { withArtifactMutation } from './artifact-lock.js';
 import { BuildCacheError, completeBuildCache } from './cache-plan.js';
@@ -261,6 +262,9 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
           gameId: job.gameId,
           buildId: published.buildId,
           reason: errorName(error),
+          ...(error instanceof RightsCheckUnavailable && error.cliPath ? { cliPath: error.cliPath } : {}),
+          /* The name alone hid which release gate refused (restorebound, 2026-11-29). */
+          ...(error instanceof ReleaseError ? { code: error.code, ...(error.payload ?? {}) } : {}),
         });
       }
     }

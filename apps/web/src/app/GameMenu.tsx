@@ -25,6 +25,8 @@ export type GameMenuAction = {
 export type GameMenuControls = {
   actions: GameMenuAction[];
   extras: ReactElement[];
+  /** Game whose current screen verified creator ownership. */
+  editorGameId?: string;
   /** The game is on its own menu screen (`host.pause.visible` false). */
   hideButton?: boolean;
 };
