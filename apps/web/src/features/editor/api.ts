@@ -29,10 +29,12 @@ export type GameMetadata = {
   id: string;
   familyId: string;
   ownerId: string;
+  canEdit?: boolean;
   title: string;
   visibility: 'listed' | 'private';
   repoVisibility: 'public' | 'private';
   allowAiGeneratedAssets: boolean;
+  demo?: boolean;
   logoUrl?: string;
   coverUrl?: string;
   loadingUrls?: { portrait: string; landscape: string };

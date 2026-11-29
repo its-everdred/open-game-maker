@@ -121,6 +121,11 @@ export function StudioMenu() {
   const isGameView = Boolean(game || isShowcase);
   const hasStudioHeader = Boolean(matchPath('/all', location.pathname) || matchPath('/new', location.pathname));
   const gameId = game?.params.gameId;
+  useEffect(() => {
+    if (!gameId || !location.state?.openActivity) return;
+    setSheet('builds');
+    setOpen(true);
+  }, [gameId, location.key, location.state, setOpen]);
   const unreadUpdates = useNotify((state) =>
     reviewPrincipal ? scopedUpdates(state, reviewPrincipal, gameId).unread : 0,
   );
@@ -204,7 +209,12 @@ export function StudioMenu() {
   const menuBadge =
     openDecisions + unreadReplies + pendingReviews - reviewCommands.length + visibleFinished.length + unreadUpdates;
   // In a game's editor the menu is the paused modal (#1326): its badge counts only what is ready for review.
-  const isEdit = gameId !== undefined && new URLSearchParams(location.search).get('mode') === 'edit';
+  const isEdit =
+    gameId !== undefined &&
+    new URLSearchParams(location.search).get('mode') === 'edit' &&
+    admin.attested !== false &&
+    admin.data?.capability === 'creator' &&
+    (controls?.editorGameId === gameId || ownedGames.some((game) => game.id === gameId));
   const editTargets = isEdit ? [...missingReviewTargets(workers, reviews, reviewCommands), ...coreReview.targets] : [];
   const editCards = isEdit ? reviewCards(reviews, reviewCommands, editTargets, workers) : [];
   const editSessions = isEdit ? decisions.sessions.filter((item) => item.game_id === gameId) : [];

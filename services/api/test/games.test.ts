@@ -353,6 +353,11 @@ describe('games routes', () => {
       url: 'https://github.com/instance/games',
     });
     expect(provisioner.calls).toEqual([{ id: body.id, title: 'Castle Game', slug: body.slug, visibility: 'private' }]);
+    const starter = deps.db.select().from(schema.builds).get();
+    expect(starter).toMatchObject({ gameId: body.id, gitSha: '0'.repeat(40), status: 'tested', artifact: 'present' });
+    expect(deps.sqlite.prepare('SELECT latest_build_id FROM branches WHERE game_id = ?').get(body.id)).toEqual({
+      latest_build_id: starter!.id,
+    });
     expect(deps.db.select().from(schema.games).get()).toMatchObject({
       id: body.id,
       ownerId: creator.userId,
@@ -367,6 +372,25 @@ describe('games routes', () => {
       ownerId: creator.userId,
       visibility: 'private',
     });
+  });
+
+  it('still creates the game when its starter cannot be installed, since the first agent build replaces it', async () => {
+    const deps = makeDeps();
+    seedFamily(deps);
+    deps.registry.repoProvisioner = new NullRepoProvisioner();
+    deps.config.gameTemplateRef = 'game-unknown@1';
+    const events: Record<string, unknown>[] = [];
+    const log = deps.log;
+    deps.log = (event) => {
+      events.push(event);
+      log(event);
+    };
+    const { app } = await makeApp(deps);
+    const response = await createGame(app);
+    expect(response.status).toBe(201);
+    const { id } = (await response.json()) as { id: string };
+    expect(deps.db.select().from(schema.builds).all()).toHaveLength(0);
+    expect(events).toContainEqual({ event: 'starter-build-failed', gameId: id, error: 'starter_template_unknown' });
   });
 
   it('lists media from the current complete main build', async () => {
@@ -387,19 +411,7 @@ describe('games routes', () => {
       .run();
     installUsers(deps, [{ ...creator, userId: owner.id, email: owner.email }]);
     const ownerHeaders = { ...asUser(owner.id), cookie: session };
-    deps.db
-      .insert(schema.branches)
-      .values({
-        id: 'branch-media',
-        gameId: id,
-        name: 'main',
-        gitRef: 'main',
-        latestBuildId: 'build1',
-        status: 'active',
-        createdBy: creator.userId,
-        createdAt: now,
-      })
-      .run();
+    deps.db.update(schema.branches).set({ latestBuildId: 'build1' }).where(eq(schema.branches.gameId, id)).run();
     const directory = join(deps.config.gamesRoot, id, 'build1');
     mkdirSync(join(directory, 'media'), { recursive: true });
     for (const file of [
@@ -612,24 +624,13 @@ describe('games routes', () => {
       ).games[0]!.stats;
     // A game nobody has played or published shows no stat cells rather than zeros.
     expect(await stats()).toEqual({});
-    deps.db
-      .insert(schema.branches)
-      .values({
-        id: 'branch-stats',
-        gameId: id,
-        name: 'main',
-        gitRef: 'main',
-        status: 'active',
-        createdBy: creator.userId,
-        createdAt: now,
-      })
-      .run();
+    const branch = deps.db.select().from(schema.branches).where(eq(schema.branches.gameId, id)).get()!;
     deps.db
       .insert(schema.builds)
       .values({
         id: 'build-stats',
         gameId: id,
-        branchId: 'branch-stats',
+        branchId: branch.id,
         gitSha: 'a'.repeat(40),
         sdkVersion: '1.0.0',
         saveSchemaVersion: 1,
@@ -645,7 +646,7 @@ describe('games routes', () => {
       .values({
         id: 'snap-stats',
         gameId: id,
-        branchId: 'branch-stats',
+        branchId: branch.id,
         buildId: 'build-stats',
         headRev: 0,
         sha256: 'c'.repeat(64),
@@ -729,6 +730,33 @@ describe('games routes', () => {
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: 'creator_required' });
     expect(provisioner.calls).toEqual([]);
+  });
+
+  it('defaults demo off, permits editors to change it, and serves it in the games list', async () => {
+    const deps = makeDeps();
+    seedFamily(deps);
+    deps.registry.repoProvisioner = new NullRepoProvisioner();
+    const { app } = await makeApp(deps);
+    const created = await createGame(app);
+    const game = (await created.json()) as { id: string; demo: boolean };
+    expect(game.demo).toBe(false);
+    const patch = (userId: string, demo: boolean) =>
+      app.request(`/api/v1/games/${game.id}`, {
+        method: 'PATCH',
+        headers: { ...asUser(userId), 'content-type': 'application/json' },
+        body: JSON.stringify({ demo }),
+      });
+    expect((await patch(player.userId, true)).status).toBe(403);
+    const updated = await patch(creator.userId, true);
+    expect(updated.status).toBe(200);
+    expect(await updated.json()).toMatchObject({ demo: true });
+    const list = await app.request('/api/v1/games', { headers: asUser(creator.userId) });
+    expect(await list.json()).toMatchObject({ games: [{ id: game.id, demo: true }] });
+    const disabled = await patch(creator.userId, false);
+    expect(disabled.status).toBe(200);
+    expect(await disabled.json()).toMatchObject({ demo: false });
+    const refreshed = await app.request('/api/v1/games', { headers: asUser(creator.userId) });
+    expect(await refreshed.json()).toMatchObject({ games: [{ id: game.id, demo: false }] });
   });
 
   it('stores and patches the per-game AI-generated asset setting', async () => {
@@ -928,6 +956,7 @@ describe('games routes', () => {
         repo: 'games',
         url: 'https://github.com/instance/games',
         path: 'games/moonlit-adventure',
+        sha: 'a'.repeat(40),
       }),
     };
     deps.sqlite.exec(
@@ -965,7 +994,7 @@ describe('games routes', () => {
   it('shows a creating state while a repository is being created', async () => {
     const deps = makeDeps();
     seedFamily(deps);
-    let finish!: (repo: { owner: string; repo: string; url: string; path: string }) => void;
+    let finish!: (repo: { owner: string; repo: string; url: string; path: string; sha: string }) => void;
     deps.registry.repoProvisioner = {
       provision: () =>
         new Promise((resolve) => {
@@ -979,7 +1008,13 @@ describe('games routes', () => {
     const body = (await listed.json()) as { games: { id: string; creationStatus: string }[] };
     expect(body.games).toHaveLength(1);
     expect(body.games[0]).toMatchObject({ creationStatus: 'creating' });
-    finish({ owner: 'instance', repo: 'games', url: 'https://github.com/instance/games', path: 'games/castle-game' });
+    finish({
+      owner: 'instance',
+      repo: 'games',
+      url: 'https://github.com/instance/games',
+      path: 'games/castle-game',
+      sha: 'a'.repeat(40),
+    });
     expect((await creating).status).toBe(201);
   });
 
@@ -1127,7 +1162,7 @@ describe('CommitServiceRepoProvisioner', () => {
       templateRef: 'templates/custom@v2',
       fetch: async (input, init) => {
         requests.push({ input: String(input), init });
-        return new Response(JSON.stringify({ ok: true, sha: 'abc' }), { status: 200 });
+        return new Response(JSON.stringify({ ok: true, sha: 'a'.repeat(40) }), { status: 200 });
       },
     });
     await expect(
@@ -1137,6 +1172,7 @@ describe('CommitServiceRepoProvisioner', () => {
       repo: 'games',
       url: 'https://github.com/instance/games',
       path: 'games/castle',
+      sha: 'a'.repeat(40),
     });
     expect(requests).toHaveLength(1);
     expect(requests[0]?.input).toBe('http://127.0.0.1:4301/internal/commit');
@@ -1161,6 +1197,7 @@ describe('CommitServiceRepoProvisioner', () => {
       repo: 'qa-games',
       url: 'https://github.com/instance/qa-games',
       path: 'games/qa',
+      sha: 'a'.repeat(40),
     });
   });
 });

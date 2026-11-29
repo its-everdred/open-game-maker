@@ -69,6 +69,12 @@ describe('release safeguards', () => {
     const commit = vi.fn(async (): Promise<CommitResult> => ({ ok: false, verdict: refusal }));
     const { deps, source } = setup({ commit: { execute: commit } });
     insertBuild(deps, source);
+    insertManualTransaction(deps, {
+      id: ids.tx1,
+      rev: 1,
+      label: 'Change gravity',
+      commands: [{ op: 'set', control: 'world.gravity', targets: 'global', value: 3 }],
+    });
     const { app } = await makeApp(deps);
 
     const response = await publish(app);
@@ -77,6 +83,41 @@ describe('release safeguards', () => {
     expect(commit.mock.calls.map(([op]) => (op as CommitOp).kind)).toEqual(['fold_design']);
     expect(deps.db.select().from(schema.overrideSnapshots).get()?.foldSha).toBeNull();
     expect(deps.db.select().from(schema.releases).all()).toEqual([]);
+  });
+
+  it('folds successive edits and a reset on the latest fold of the same build', async () => {
+    let count = 0;
+    const commit = vi.fn(async (op: CommitOp): Promise<CommitResult> => ({
+      ok: true,
+      sha: op.kind === 'fold_design' ? ['c', 'd', 'e'][count++]!.repeat(40) : 'f'.repeat(40),
+    }));
+    const { deps, source } = setup({ commit: { execute: commit } });
+    insertBuild(deps, source);
+    const { app } = await makeApp(deps);
+    insertManualTransaction(deps, {
+      id: ids.tx1,
+      rev: 1,
+      label: 'Change gravity',
+      commands: [{ op: 'set', control: 'world.gravity', targets: 'global', value: 3 }],
+    });
+    expect((await publish(app)).status).toBe(201);
+    insertManualTransaction(deps, {
+      id: ids.tx2,
+      rev: 2,
+      label: 'Change gravity again',
+      commands: [{ op: 'set', control: 'world.gravity', targets: 'global', value: 4 }],
+    });
+    expect((await publish(app)).status).toBe(201);
+    insertManualTransaction(deps, {
+      id: ids.tx3,
+      rev: 3,
+      label: 'Reset gravity',
+      commands: [{ op: 'reset', control: 'world.gravity', targets: 'global' }],
+    });
+    expect((await publish(app)).status).toBe(201);
+    const folds = commit.mock.calls.map(([op]) => op).filter((op) => op.kind === 'fold_design');
+    expect(folds.map((op) => op.base)).toEqual(['a'.repeat(40), 'c'.repeat(40), 'd'.repeat(40)]);
+    expect(JSON.parse(folds[2]!.files[0]!.content).globals['world.gravity']).toBe(9.8);
   });
 
   // Rollback republishes an old artifact; if the repo went public since, its assets must pass the public check.
@@ -131,7 +172,7 @@ describe('release safeguards', () => {
 
     expect(second.changelog.items.map(({ text }) => text)).toEqual(['Tried a change']);
     expect(third.changelog.items).toEqual([]);
-    expect(operations.filter(({ kind }) => kind === 'fold_design')).toHaveLength(1);
+    expect(operations.filter(({ kind }) => kind === 'fold_design')).toHaveLength(0);
   });
 });
 

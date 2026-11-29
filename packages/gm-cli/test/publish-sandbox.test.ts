@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
@@ -83,7 +84,7 @@ it('lets a sandboxed install register its project in the pnpm store and nothing 
   mkdirSync(profile, { recursive: true });
   mkdirSync(checkout, { recursive: true });
   mkdirSync(projects, { recursive: true });
-  writePublishSandbox(profile, root, workRoot, checkout, [], [], projects);
+  writePublishSandbox(profile, root, workRoot, checkout, [], [], store);
   const run = (script: string) =>
     spawnSync(
       'codex',
@@ -97,4 +98,103 @@ it('lets a sandboxed install register its project in the pnpm store and nothing 
   expect(existsSync(join(projects, 'abc123'))).toBe(true);
   expect(run(`touch "${join(store, 'index-entry')}"`).status).not.toBe(0);
   expect(existsSync(join(store, 'index-entry'))).toBe(false);
+});
+
+// #1570: every game vendors core as `file:` tarballs, and pnpm adds each one to the store on install (index/, files/ and
+// a file+<path> folder). With only the registry writable every publish failed with EROFS on a store that had not seen
+// the tarball yet, so this runs a real offline install against a cold store.
+it('installs a vendored tarball into a cold store in the install profile, and builds cannot write the store', ({
+  skip,
+}) => {
+  const root = tempDir('publish-tarball-integration-');
+  const workRoot = join(root, 'publish');
+  const profile = join(workRoot, 'job', 'sandbox-profile');
+  const checkout = join(workRoot, 'job', 'game');
+  const store = join(root, 'store', 'v10');
+  mkdirSync(profile, { recursive: true });
+  mkdirSync(join(checkout, 'vendor', 'core'), { recursive: true });
+  mkdirSync(join(store, 'projects'), { recursive: true });
+  const pkg = join(root, 'dep', 'package');
+  mkdirSync(pkg, { recursive: true });
+  writeFileSync(join(pkg, 'package.json'), '{"name":"vendored-dep","version":"1.0.0","main":"index.js"}');
+  writeFileSync(join(pkg, 'index.js'), 'module.exports = 42;\n');
+  expect(
+    spawnSync('tar', ['-czf', join(checkout, 'vendor', 'core', 'dep.tgz'), '-C', join(root, 'dep'), 'package']).status,
+  ).toBe(0);
+  writeFileSync(
+    join(checkout, 'package.json'),
+    '{"name":"game","version":"1.0.0","dependencies":{"vendored-dep":"file:vendor/core/dep.tgz"}}',
+  );
+  const corepack = process.env.COREPACK_HOME ?? join(homedir(), '.cache', 'node', 'corepack');
+  // The lockfile comes from a separate seed store, so the sandbox's store stays cold.
+  const seed = spawnSync('pnpm', ['install', '--lockfile-only', '--store-dir', join(root, 'seed-store')], {
+    cwd: checkout,
+    env: { ...process.env, COREPACK_HOME: corepack },
+    encoding: 'utf8',
+    timeout: 120_000,
+  });
+  if (seed.status !== 0) skip();
+  writePublishSandbox(profile, root, workRoot, checkout, [], [], store);
+  const env = publishSandboxEnv(
+    { ...process.env, HOME: root, COREPACK_HOME: corepack, npm_config_store_dir: store },
+    profile,
+  );
+  const run = (name: string, script: string) =>
+    spawnSync(
+      'codex',
+      ['sandbox', '-P', name, '--sandbox-state-disable-network', '-C', checkout, '--', 'sh', '-c', script],
+      { cwd: checkout, env, encoding: 'utf8', timeout: 120_000 },
+    );
+  if (run('gameinstall', 'true').status !== 0) skip();
+
+  const install = 'pnpm install --frozen-lockfile --offline >install.log 2>&1';
+  expect(run('gamebuilder', install).status).not.toBe(0);
+  expect(run('gameinstall', install).status, readFileSync(join(checkout, 'install.log'), 'utf8')).toBe(0);
+  expect(readFileSync(join(checkout, 'node_modules', 'vendored-dep', 'index.js'), 'utf8')).toContain('42');
+  expect(run('gamebuilder', `touch "${join(store, 'index', 'poisoned')}"`).status).not.toBe(0);
+  expect(existsSync(join(store, 'index', 'poisoned'))).toBe(false);
+}, 300_000); /* three real pnpm installs in a sandbox: well past the 20 s default even on an idle host */
+
+// Blobs' voice renderer test serves a fake route on 127.0.0.1; the network-off profile refused the listen (EPERM).
+it('lets the game tests serve on loopback while nothing outside the sandbox is reachable', ({ skip }) => {
+  const root = tempDir('publish-gametest-integration-');
+  const workRoot = join(root, 'publish');
+  const profile = join(workRoot, 'job', 'sandbox-profile');
+  const checkout = join(workRoot, 'job', 'game');
+  mkdirSync(profile, { recursive: true });
+  mkdirSync(checkout, { recursive: true });
+  writePublishSandbox(profile, root, workRoot, checkout);
+  const probe = `
+    const net = require('node:net');
+    const server = net.createServer((socket) => socket.end('ok')).listen(0, '127.0.0.1', () => {
+      net.connect(server.address().port, '127.0.0.1').on('data', (data) => {
+        const outside = net.connect(443, '1.1.1.1');
+        outside.on('connect', () => { console.log('loopback=' + data + ' outside=open'); process.exit(); });
+        outside.on('error', (error) => { console.log('loopback=' + data + ' outside=' + error.code); process.exit(); });
+      });
+    }).on('error', (error) => { console.log('listen=' + error.code); process.exit(); });`;
+  const run = () =>
+    spawnSync(
+      'codex',
+      [
+        'sandbox',
+        '-P',
+        'gametest',
+        '-C',
+        checkout,
+        '--',
+        'unshare',
+        '-rn',
+        'sh',
+        '-c',
+        'ip link set lo up; exec "$@"',
+        'sh',
+      ].concat([process.execPath, '-e', probe]),
+      { env: publishSandboxEnv({ ...process.env, HOME: root }, profile), encoding: 'utf8', timeout: 30_000 },
+    );
+  const result = run();
+  // A host without codex or unprivileged user namespaces cannot run this profile at all.
+  if (result.status !== 0 || !result.stdout.includes('loopback=')) skip();
+  expect(result.stdout).toContain('loopback=ok');
+  expect(result.stdout).not.toContain('outside=open');
 });

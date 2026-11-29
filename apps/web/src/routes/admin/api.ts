@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 
 import type { BuildTimeline, Rollup } from '@ogm/contracts';
 
@@ -50,16 +51,44 @@ export async function invalidateAdmin(...keys: readonly (readonly unknown[])[]):
 }
 
 export function useAdminMe(enabled = true) {
+  const client = useQueryClient();
   const { data: session } = useSession();
   const userId = session?.user.id;
+  const sessionId = session?.session?.id;
   const query = useQuery({
-    queryKey: [...adminKeys.me(), userId, session?.session?.id],
+    queryKey: [...adminKeys.me(), userId, sessionId],
     queryFn: () => adminRequest<AdminMe>('/me'),
     retry: false,
     enabled: enabled && Boolean(userId),
     refetchOnMount: 'always',
     refetchInterval: 15_000,
   });
+  useEffect(() => {
+    if (!enabled || !userId) return;
+    const key = [...adminKeys.me(), userId, sessionId] as const;
+    const onAccessState = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          userId: string;
+          capability: AdminMe['capability'];
+          platformRole: AdminMe['platformRole'];
+        }>
+      ).detail;
+      const current = client.getQueryData<AdminMe>(key);
+      if (
+        detail.userId !== userId ||
+        (current && current.capability === detail.capability && current.platformRole === detail.platformRole)
+      )
+        return;
+      // A response may arrive out of order. Hide privileged controls until /me re-attests the role.
+      if (current) client.setQueryData<AdminMe>(key, { ...current, capability: 'player', platformRole: 'none' });
+      void client
+        .cancelQueries({ queryKey: key, exact: true })
+        .then(() => client.resetQueries({ queryKey: key, exact: true }));
+    };
+    window.addEventListener('ogm:access-state', onAccessState);
+    return () => window.removeEventListener('ogm:access-state', onAccessState);
+  }, [client, enabled, userId, sessionId]);
   return {
     ...query,
     attested: Boolean(userId && query.isFetchedAfterMount && !query.isError && query.data?.user.id === userId),

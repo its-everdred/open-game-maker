@@ -31,7 +31,8 @@ export type RegisterGameInput = {
     status?: 'stopped' | 'starting' | 'running' | 'idle';
   };
   visibility?: 'listed' | 'private';
-  repoVisibility?: 'public' | 'private';
+  // The repository's own GitHub visibility: a guess here would let a private repository publish as public.
+  repoVisibility: 'public' | 'private';
 };
 
 // GitHub's own shapes: an owner is letters, digits and inner hyphens; a repository name also allows `.` and `_`.
@@ -123,7 +124,7 @@ export function registerExistingGame(db: Db, input: RegisterGameInput): GameRow 
         githubPath: path,
         repoUrl: `https://github.com/${repo}`,
         visibility: input.visibility ?? 'private',
-        repoVisibility: input.repoVisibility ?? 'public',
+        repoVisibility: input.repoVisibility,
         createdAt,
       })
       .run();

@@ -49,6 +49,7 @@ export async function installGameApi(
         familyId: 'family',
         ownerId: 'u1',
         title,
+        canEdit: true,
         visibility: 'private',
         repoVisibility: 'private',
       });

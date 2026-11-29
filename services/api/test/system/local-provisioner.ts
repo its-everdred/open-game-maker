@@ -57,7 +57,8 @@ export function localProvisioner(checkout: string, bare: string): RepoProvisione
         checkout,
         'main:refs/heads/main',
       ]);
-      return { owner: 'instance', repo: 'games', url: 'https://github.com/instance/games', path: folder };
+      const sha = execFileSync('git', ['-C', checkout, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+      return { owner: 'instance', repo: 'games', url: 'https://github.com/instance/games', path: folder, sha };
     },
   };
 }

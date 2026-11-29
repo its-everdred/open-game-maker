@@ -11,13 +11,15 @@ import { and, eq } from 'drizzle-orm';
 import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
-import { hasCreatorMembership } from '../artifacts/grants.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import type { IssueStateWriter } from '../app/registry.js';
 import { parseBody } from '../app/validate.js';
+import { isCurrentGameEditor } from '../games/authorize.js';
+import { getGameAccess, requireGameFamilyVisibility } from '../games/games.js';
 import { daemonRowForGame } from './daemons.js';
 import { findJob, findJobRow, type JobRow } from './repo.js';
 import { markTerminal } from './spend-cap.js';
+import { cancelBeforeFiling } from './unfiled-cancellation.js';
 
 const messageBody = z
   .object({
@@ -69,19 +71,24 @@ function loadAuthorized(
   const row = findJobRow(deps.db, id);
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, row.gameId)).get();
   if (!game) throw new HttpError(404, 'game_not_found');
-  if (
-    principal.capability !== 'creator' ||
-    principal.userId !== game.ownerId ||
-    !hasCreatorMembership(deps, game.familyId, principal.userId)
-  )
-    throw new HttpError(403, 'forbidden');
-  requireAuthorization(
-    authorize(actorFromPrincipal(principal), action, {
-      gameId: game.id,
-      familyId: game.familyId,
-      ownerId: game.ownerId,
-    }),
-  );
+  requireGameFamilyVisibility(game, principal.familyId);
+  if (!isCurrentGameEditor(deps, game, principal)) throw new HttpError(403, 'forbidden');
+  const actor = actorFromPrincipal(principal);
+  const decision = authorize(actor, action, {
+    gameId: game.id,
+    familyId: game.familyId,
+    ownerId: game.ownerId,
+  });
+  if (!decision.ok && action === 'job.edit') {
+    requireAuthorization(
+      authorize(actor, 'game.edit', {
+        gameId: game.id,
+        familyId: game.familyId,
+        ownerId: game.ownerId,
+        gameAccess: getGameAccess(deps.db, game.id, principal.userId),
+      }),
+    );
+  } else requireAuthorization(decision);
   return { row, game };
 }
 
@@ -178,7 +185,51 @@ export function createControlsRoutes(services: ControlsServices): Hono<ApiBindin
         }
         if (row.aiurRepo === null || row.aiurIssueNumber === null) {
           if (row.state !== 'queued' && row.state !== 'admitted') throw new HttpError(409, 'job_not_filed');
-          return c.json(cancelled(deps, row, now));
+          return c.json(cancelBeforeFiling(deps, row.id, (current) => cancelled(deps, current, now)));
+        }
+
+        const linkedTickets = deps.db.select().from(schema.jobTickets).where(eq(schema.jobTickets.jobId, row.id)).all();
+        if (linkedTickets.length > 1) {
+          const client = await services.daemonFor(deps, row.gameId);
+          for (const linked of linkedTickets) {
+            if (linked.terminalState !== null) continue;
+            if (client === null) throw new HttpError(503, 'cancel_unconfirmed');
+            let status = 'still_running';
+            let confirmed = false;
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+              try {
+                const result = await client.cancel(String(linked.issueNumber));
+                status = result.process.status;
+                if (status === 'exited') {
+                  confirmed = true;
+                  break;
+                }
+              } catch (error) {
+                if (error instanceof AiurHttpError && error.status === 409 && error.code === 'agent_not_running')
+                  throw new HttpError(503, 'cancel_unconfirmed');
+                if (
+                  error instanceof AiurHttpError &&
+                  error.status === 409 &&
+                  (error.code === 'still_running' || error.code === 'kill_failed')
+                )
+                  status = error.code;
+                else controlError(error);
+              }
+              if (attempt < 2) await sleep(5_000);
+            }
+            if (!confirmed) {
+              deps.log({ event: 'admin-alert', code: 'cancel_unconfirmed', jobId: row.id, status });
+              throw new HttpError(503, 'cancel_unconfirmed', undefined, { status });
+            }
+            deps.db
+              .update(schema.jobTickets)
+              .set({ terminalState: 'cancelled' })
+              .where(and(eq(schema.jobTickets.jobId, row.id), eq(schema.jobTickets.issueNumber, linked.issueNumber)))
+              .run();
+          }
+          const current = findJobRow(deps.db, row.id);
+          if (current.state === 'done' || current.state === 'failed') throw new HttpError(409, 'job_not_active');
+          return c.json(cancelled(deps, current, now));
         }
 
         const filed = ticket(row);

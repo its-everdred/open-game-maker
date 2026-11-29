@@ -10,7 +10,7 @@ import type {
 } from '@ogm/contracts';
 import { schema, type Db, type Sqlite } from '@ogm/db';
 import { authorize, type Actor } from '@ogm/policy';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 
 import { requireAuthorization } from '../accounts/families.js';
 import { allowanceRemaining, familyDayTotal, platformRemaining } from '../budget/allowance.js';
@@ -25,10 +25,12 @@ import {
 } from '../budget/settings.js';
 import { HttpError } from '../app/errors.js';
 import { insertChatRow } from '../build-chat/store.js';
+import { getGameAccess, requireGameFamilyVisibility } from '../games/games.js';
 import { energySource } from '../energy/source.js';
 import { energyBlock } from '../energy/view.js';
 import type { AppEvents } from '../app/events.js';
 import { acceptedFor } from './repo.js';
+import { creatorHoldsSlot } from './creator-slot.js';
 import { SLOT_STATES } from './state.js';
 import { newGameDailyUsage } from './new-game-daily-limit.js';
 
@@ -102,9 +104,19 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
   const now = (deps.now ?? (() => new Date()))();
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, request.gameId)).get();
   if (!game) throw new HttpError(404, 'game_not_found');
-  requireAuthorization(
-    authorize(actor, 'job.create', { gameId: game.id, familyId: game.familyId, ownerId: game.ownerId }),
-  );
+  requireGameFamilyVisibility(game, actor.familyId);
+  const ownJob = authorize(actor, 'job.create', { gameId: game.id, familyId: game.familyId, ownerId: game.ownerId });
+  if (!ownJob.ok) {
+    if (request.kind !== 'feature' && request.kind !== 'repair') requireAuthorization(ownJob);
+    requireAuthorization(
+      authorize(actor, 'game.edit', {
+        gameId: game.id,
+        familyId: game.familyId,
+        ownerId: game.ownerId,
+        gameAccess: getGameAccess(deps.db, game.id, actor.userId),
+      }),
+    );
+  }
   if (request.branchId !== 'main') throw new HttpError(409, 'branch_not_main');
 
   const outcome = deps.sqlite
@@ -148,7 +160,7 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
         if (existing)
           return {
             created: false,
-            response: acceptedFor(deps.db, existing),
+            response: acceptedFor(deps.db, existing, now),
             samePlan: JSON.parse(existing.plan).summary === request.plan.summary,
           };
       }
@@ -163,12 +175,17 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
           )
           .all();
         if (existing.length >= child.limit) throw new HttpError(409, 'planner_ticket_limit');
+        // The creator's playable notification waits on this child, so it must take a slot before any other.
+        if (existing.length === 0 && !(request.plan as { _firstPlayable?: boolean })._firstPlayable)
+          throw new HttpError(409, 'planner_first_playable_required');
         const requested = request.plan.tickets.flatMap((ticket) =>
           ticket.skills.filter((skill) => skill.startsWith('decision:')),
         );
         if (new Set(requested).size !== requested.length) throw new HttpError(409, 'planner_decision_conflict');
         for (const previous of existing) {
-          const plan = JSON.parse(previous.plan) as { tickets?: { skills?: string[] }[] };
+          const plan = JSON.parse(previous.plan) as { _firstPlayable?: boolean; tickets?: { skills?: string[] }[] };
+          if (plan._firstPlayable && (request.plan as { _firstPlayable?: boolean })._firstPlayable)
+            throw new HttpError(409, 'planner_first_playable_conflict');
           if (plan.tickets?.some((ticket) => ticket.skills?.some((skill) => requested.includes(skill))))
             throw new HttpError(409, 'planner_decision_conflict');
         }
@@ -253,8 +270,28 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
           ),
         )
         .all().length;
+      // A just-freed slot belongs to the creator's older ready request in this same family and slot.
+      const earlierReady = deps.db
+        .select({ id: schema.jobs.id })
+        .from(schema.jobs)
+        .where(
+          and(
+            eq(schema.jobs.creatorId, actor.userId),
+            eq(schema.jobs.familyId, game.familyId),
+            eq(schema.jobs.slot, slot),
+            eq(schema.jobs.state, 'queued'),
+            or(eq(schema.jobs.start, 'now'), lte(schema.jobs.startAt, now.toISOString())),
+          ),
+        )
+        .get();
       const state =
-        deps.plannerChild || request.start === 'at_reset' || held >= settings.slots[slot] ? 'queued' : 'admitted';
+        deps.plannerChild ||
+        request.start === 'at_reset' ||
+        held >= settings.slots[slot] ||
+        Boolean(earlierReady) ||
+        creatorHoldsSlot(deps.db, actor.userId, deps.defaults.creatorJobLimit ?? 1)
+          ? 'queued'
+          : 'admitted';
       const at = now.toISOString();
       const id = `j_${randomUUID()}`;
       deps.db
@@ -301,7 +338,7 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
       });
       return {
         created: true,
-        response: acceptedFor(deps.db, deps.db.select().from(schema.jobs).where(eq(schema.jobs.id, id)).get()!),
+        response: acceptedFor(deps.db, deps.db.select().from(schema.jobs).where(eq(schema.jobs.id, id)).get()!, now),
       };
     })
     .immediate();

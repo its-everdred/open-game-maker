@@ -721,6 +721,12 @@ replacing the scanned games' entries and keeping the others; the catalogue API s
 `gm publish` rebuilds that index from the published main's games after every successful publish (not for `--sha`), so
 it follows each Open-Games merge.
 
+Host media copied from the blob store during a game build (such as logos, cards, and loading art) belongs in
+`host-media/assets.lock.json`, with an `assets` array of normal lock entries. It stays outside the game's texture
+budget. For compatibility, `loading-assets.json` remains readable in the same format. Publishing stages both
+inventories alongside `assets.lock.json` and applies the same authorization and rights checks; conflicting entries
+with the same id are rejected.
+
 Use `gm assets vendor` to materialise an already-locked asset under `assets/`; the command verifies every pinned hash
 and updates the lock source to `vendored`. Only assets whose effective rights allow free redistribution can be
 vendored. The command names each refused id and leaves that entry as a library or blob reference.
