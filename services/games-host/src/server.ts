@@ -15,6 +15,7 @@ import { liveAsset, liveEntry } from './live-route.js';
 import { bootstrapPreviewHtml, PREVIEW_BOOTSTRAP, PREVIEW_BOOTSTRAP_FILE } from './preview-bootstrap.js';
 import { artifactBlobIndex } from './blob-index.js';
 import { AUDIO_DIAG_HTML, AUDIO_DIAG_JS } from './audio-diag.js';
+import { AUDIO_OUTPUT, AUDIO_OUTPUT_FILE } from './audio-output.js';
 import { rewriteRootReferences } from './root-references.js';
 import { scanLegacyText } from './text-scan.js';
 
@@ -191,6 +192,8 @@ export function createApp(options: GamesHostOptions): Hono {
     }
     if (urlPath === FRAME_OBSERVER_FILE)
       return context.body(FRAME_OBSERVER, 200, { 'content-type': 'text/javascript; charset=utf-8' });
+    if (urlPath === AUDIO_OUTPUT_FILE)
+      return context.body(AUDIO_OUTPUT, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     if ((isPreview || isDraft) && urlPath === PREVIEW_BOOTSTRAP_FILE)
       return context.body(PREVIEW_BOOTSTRAP, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     let file = await resolveFile(directory, urlPath);
