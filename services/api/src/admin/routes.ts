@@ -59,6 +59,11 @@ function admin(c: Context<ApiBindings>, action: Action): Actor {
   return actor;
 }
 
+/* Admin > Games lists every family's games to a platform admin, so its row actions must reach them too. */
+function oversightGame(db: Parameters<typeof findGame>[0], actor: Actor, id: string) {
+  return actor.platformRole !== 'none' ? findGame(db, id) : findGameForFamily(db, id, actor.familyId);
+}
+
 function allowanceResponse(c: Context<ApiBindings>, familyId: string, userId: string) {
   const deps = c.get('deps');
   return {
@@ -318,7 +323,7 @@ const routes = new Hono<ApiBindings>()
   .post('/games/:id/delist', (c) => {
     const { db } = c.get('deps');
     const actor = admin(c, 'game.delist');
-    const game = findGameForFamily(db, c.req.param('id'), actor.familyId);
+    const game = oversightGame(db, actor, c.req.param('id'));
     db.transaction((tx) => {
       tx.update(schema.games)
         .set({ delistedAt: game.delistedAt ?? new Date().toISOString() })
@@ -331,19 +336,19 @@ const routes = new Hono<ApiBindings>()
   .post('/games/:id/relist', (c) => {
     const { db } = c.get('deps');
     const actor = admin(c, 'game.delist');
-    const game = findGameForFamily(db, c.req.param('id'), actor.familyId);
+    const game = oversightGame(db, actor, c.req.param('id'));
     db.update(schema.games).set({ delistedAt: null }).where(eq(schema.games.id, game.id)).run();
     return c.json(gameResponse(findGame(db, game.id)));
   })
   .post('/games/:id/flag-abuse', async (c) => {
     const { db } = c.get('deps');
     const actor = admin(c, 'game.flag_abuse');
-    const game = findGameForFamily(db, c.req.param('id'), actor.familyId);
+    const game = oversightGame(db, actor, c.req.param('id'));
     const { reason } = await parseBody(c, FlagGameAbuseBody);
     const flag = {
       id: `af_${randomUUID()}`,
       gameId: game.id,
-      familyId: actor.familyId,
+      familyId: game.familyId,
       flaggedBy: actor.userId,
       reason,
       createdAt: new Date().toISOString(),

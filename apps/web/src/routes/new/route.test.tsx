@@ -2,27 +2,51 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
-const access = vi.hoisted(() => ({ capability: 'player' as 'player' | 'creator' }));
+const access = vi.hoisted(() => ({ capability: 'player' as 'player' | 'creator', failed: false }));
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'user' } } }) }));
 vi.mock('../admin/api', () => ({
-  useAdminMe: () => ({ data: { user: { id: 'user' }, capability: access.capability } }),
+  useAdminMe: () =>
+    access.failed
+      ? { data: undefined, isError: true }
+      : { data: { user: { id: 'user' }, capability: access.capability }, isError: false },
 }));
 vi.mock('./NewGameScreen', () => ({ NewGameScreen: () => <p>Creation</p> }));
 
 import { route } from './route';
 
+function renderNew() {
+  render(
+    <MemoryRouter initialEntries={['/new']}>
+      <Routes>
+        <Route path="/new" element={route.element} />
+        <Route path="/all" element={<p>Games</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
 describe('new game route', () => {
   it('redirects a player who follows a creation link', async () => {
     access.capability = 'player';
-    render(
-      <MemoryRouter initialEntries={['/new']}>
-        <Routes>
-          <Route path="/new" element={route.element} />
-          <Route path="/all" element={<p>Games</p>} />
-        </Routes>
-      </MemoryRouter>,
-    );
+    access.failed = false;
+    renderNew();
     expect(await screen.findByText('Games')).toBeVisible();
     expect(screen.queryByText('Creation')).toBeNull();
+  });
+
+  it('opens creation for a game maker', () => {
+    access.capability = 'creator';
+    access.failed = false;
+    renderNew();
+    expect(screen.getByText('Creation')).toBeVisible();
+  });
+
+  /* An account lookup outage must not send a game maker away; the server still refuses a player's draft. */
+  it('keeps a game maker on creation when the account lookup fails', () => {
+    access.capability = 'creator';
+    access.failed = true;
+    renderNew();
+    expect(screen.getByText('Creation')).toBeVisible();
+    expect(screen.queryByText('Games')).toBeNull();
   });
 });

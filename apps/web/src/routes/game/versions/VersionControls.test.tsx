@@ -5,6 +5,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { VersionControls } from './VersionControls';
 
 describe('VersionControls', () => {
+  /* Versions and releases belong to the game's maker; a player or another user only plays. */
+  it('shows nothing to someone who cannot edit the game', () => {
+    render(
+      <MemoryRouter>
+        <VersionControls gameId="game" branchId="main" mode="play" />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('group', { name: 'Versions and releases' })).not.toBeInTheDocument();
+  });
+
   it('keeps version navigation out of the fixed editor chrome', () => {
     const { rerender } = renderControls('edit');
 
