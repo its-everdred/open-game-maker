@@ -1001,7 +1001,7 @@ export const command: GmCommand = {
             hook,
             hookArgs,
             coreRoot,
-            env.OGM_INTERNAL_TOKEN ? { OGM_INTERNAL_TOKEN: env.OGM_INTERNAL_TOKEN } : {},
+            { HOME: home, ...(env.OGM_INTERNAL_TOKEN ? { OGM_INTERNAL_TOKEN: env.OGM_INTERNAL_TOKEN } : {}) },
             1_200_000 /* allow the review and diagnostic replay to finish */,
           );
           if (publishAttention) ctx.err(`attention: ${publishAttention}`);

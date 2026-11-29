@@ -338,6 +338,7 @@ async function publish(argv: string[], options: { home?: string; cwd?: string; e
     OGM_QA_GM: 'true',
     OGM_QA_GAME_BOOT: 'true',
     OGM_QA_GAME_PLAY: 'true',
+    OGM_QA_GAME_HEALTH_QUEUE: 'true',
     GITHUB_TOKEN: 'test-token',
     ...options.env,
   };
@@ -352,12 +353,23 @@ describe('gm publish', () => {
   it("builds the repository's remote main, not the checkout's stale origin/main, and prints the build and play link", async () => {
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_publish","buildId":"build_publish"}' };
     expect(git(checkout, 'rev-parse', 'origin/main')).toBe(staleSha);
+    const queueHome = join(tempDir('gm-publish-queue-'), 'home');
+    const queue = join(bin, 'health-queue');
+    writeFileSync(queue, '#!/bin/sh\nprintf "%s" "$HOME" > "$QUEUE_HOME_LOG"\n', { mode: 0o755 });
 
     // The token in the environment reaches the API and never the build.
-    const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN, GITHUB_TOKEN: 'private' } });
+    const run = await publish(['blobs', '--api', api], {
+      env: {
+        OGM_INTERNAL_TOKEN: TOKEN,
+        GITHUB_TOKEN: 'private',
+        OGM_QA_GAME_HEALTH_QUEUE: queue,
+        QUEUE_HOME_LOG: queueHome,
+      },
+    });
 
     expect(run.err).toEqual([]);
     expect(run.code).toBe(0);
+    expect(readFileSync(queueHome, 'utf8')).toBe(run.home);
     expect(run.out).toEqual([
       `building games/blobs at ${remoteSha}`,
       `published games/blobs at ${remoteSha}: build build_publish`,
