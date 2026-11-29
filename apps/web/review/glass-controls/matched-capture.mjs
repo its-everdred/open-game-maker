@@ -1,0 +1,138 @@
+import { chromium } from 'playwright';
+import sharp from 'sharp';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+
+const refs = 'assets-local/review/glass-refs-20261129';
+const out = path.join(process.env.TMPDIR, 'glass-matched');
+await mkdir(out, { recursive: true });
+const cases = [
+  [
+    'dark-close-markup-share.jpg',
+    'dark',
+    [
+      [35, 36, 145, 145, 'close'],
+      [35, 218, 145, 299, 'pair'],
+    ],
+  ],
+  [
+    'dark-toolbar-stack.jpg',
+    'dark',
+    [
+      [21, 12, 146, 144, 'back'],
+      [21, 193, 146, 144, 'ring'],
+      [21, 373, 146, 299, 'pair'],
+      [21, 781, 146, 618, 'segments'],
+    ],
+  ],
+  ['dark-address-bar.jpg', 'dark', [[27, 38, 1004, 144, 'address']]],
+  [
+    'light-address-bar-tabs.png',
+    'light',
+    [
+      [70, 226, 1005, 146, 'address'],
+      [1181, 64, 146, 309, 'pair'],
+    ],
+  ],
+  [
+    'light-back-progress-more.jpg',
+    'light',
+    [
+      [26, 35, 146, 146, 'back'],
+      [26, 215, 146, 146, 'ring'],
+      [26, 395, 146, 146, 'more'],
+    ],
+  ],
+];
+const browser = await chromium.launch({
+  headless: true,
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
+for (const [name, theme, controls] of cases) {
+  const ref = path.join(refs, name);
+  const { width, height } = await sharp(ref).metadata();
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  await page.goto(`http://127.0.0.1:43179/review/glass-controls/?theme=${theme}`);
+  await page.evaluate(
+    ({ theme, controls, name }) => {
+      const scene = document.querySelector('.scene');
+      const back = document.querySelector('[aria-label="Back"]').cloneNode(true);
+      const ring = document.querySelector('.glass-control--ring').cloneNode(true);
+      const more = document.querySelector('[aria-label="More"]').cloneNode(true);
+      const pair = document.querySelector('.stack:nth-child(2) > .glass-control').cloneNode(true);
+      const segments = document.querySelector('.glass-control--segmented').cloneNode(true);
+      const address = document.querySelector('.wide').cloneNode(true);
+      scene.innerHTML = '';
+      scene.style.cssText = `position:relative;width:100vw;height:100vh;min-height:0;padding:0;background:${theme === 'dark' ? (name === 'dark-close-markup-share.jpg' ? '#222120' : name === 'dark-address-bar.jpg' ? '#222224' : '#161718') : name === 'light-back-progress-more.jpg' ? '#fff' : '#e9eaea'}`;
+      for (const [x, y, w, h, type] of controls) {
+        let el = { back, ring, more, pair, segments, address, close: back }[type].cloneNode(true);
+        if (type === 'close') el.querySelector('svg').innerHTML = '<path d="M5 5l14 14M19 5 5 19"/>';
+        if (type === 'address') {
+          el.querySelector('span').textContent = 'reddit.com';
+          const menu = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          menu.setAttribute('viewBox', '0 0 24 24');
+          menu.innerHTML = '<path d="M4 6h16M4 12h16M4 18h12"/>';
+          el.prepend(menu);
+          el.style.gap = '12px';
+        }
+        if (type === 'pair' && name === 'light-address-bar-tabs.png') {
+          el.children[0].querySelector('svg').innerHTML = '<path d="M12 4v16M4 12h16"/>';
+          el.children[1].querySelector('svg').innerHTML =
+            '<rect x="7" y="7" width="12" height="12" rx="2"/><path d="M15 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>';
+        }
+        if (type === 'pair' && name === 'dark-close-markup-share.jpg') {
+          el.children[0].querySelector('svg').innerHTML =
+            '<circle cx="12" cy="12" r="9"/><path d="M9 18l3-12 3 12M10 14h4"/>';
+        }
+        if (type === 'segments') el.append(el.firstElementChild.cloneNode(true));
+        const scale = (type === 'address' ? h : w) / 50;
+        el.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w / scale}px;height:${h / scale}px;min-width:0;min-height:0;transform:scale(${scale});transform-origin:top left;`;
+        if (type === 'pair' || type === 'segments') {
+          el.style.flexDirection = 'column';
+          el.style.justifyContent = 'space-around';
+        }
+        if (type === 'address') {
+          el.style.padding = '0 18px';
+          el.querySelector('span').style.textAlign = 'center';
+        }
+        scene.append(el);
+      }
+    },
+    { theme, controls, name },
+  );
+  const render = path.join(out, `${path.parse(name).name}-render.png`);
+  await page.screenshot({ path: render });
+  await sharp({ create: { width: width * 2 + 20, height, channels: 3, background: '#d5d5d5' } })
+    .composite([
+      { input: ref, left: 0, top: 0 },
+      { input: render, left: width + 20, top: 0 },
+    ])
+    .png()
+    .toFile(path.join(out, `${path.parse(name).name}-comparison.png`));
+  const [x, y, w] = controls[0];
+  const crop = {
+    left: Math.max(0, Math.round(x + w * 0.25)),
+    top: Math.max(0, Math.round(y - 3)),
+    width: Math.round(w * 0.5),
+    height: 15,
+  };
+  const a = await sharp(ref)
+    .extract(crop)
+    .resize({ width: crop.width * 3, kernel: 'nearest' })
+    .png()
+    .toBuffer();
+  const b = await sharp(render)
+    .extract(crop)
+    .resize({ width: crop.width * 3, kernel: 'nearest' })
+    .png()
+    .toBuffer();
+  await sharp({ create: { width: crop.width * 6 + 12, height: 45, channels: 3, background: '#ddd' } })
+    .composite([
+      { input: a, left: 0, top: 0 },
+      { input: b, left: crop.width * 3 + 12, top: 0 },
+    ])
+    .png()
+    .toFile(path.join(out, `${path.parse(name).name}-rim-3x.png`));
+  await page.close();
+}
+await browser.close();
