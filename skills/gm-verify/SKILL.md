@@ -31,17 +31,11 @@ A report budget whose status is `over` blocks the PR. Name the tier and measured
 - For every layout change, mark the board element with `data-gm-play-area` and run `gm look shell` at all four viewports. Read its board fill and horizontal offset numbers; the default gate requires at least 0.90 fill and at most 0.05 offset. For a fixed-aspect board set `data-gm-play-area-aspect` to width divided by height; fill must then reach 90% of the largest rectangle of that aspect that fits. `gm check` builds and captures a fresh verification `dist`, then restores the previous `dist`; the package build script must invoke the game builder directly, not `gm build`. Prepare generated assets with the game's own asset-build settings first. Set `playArea.tap` in `gm.manifest.json` to the `>`-separated actions that enter play; optional `playArea.minFill` and `playArea.maxOffset` override the defaults. Declare reserved vertical control bands in CSS pixels on the board as `data-gm-control-top` and `data-gm-control-bottom` (safe-area insets are measured separately). Each captured screen reports the board separately: a clipped board or visible UI overlapping it fails before fill is reported. Mark intentional DOM overlays with `data-gm-overlay-allowed`; canvas UI can report its bounds through the SDK `reportUiSprites` API. `gm look shell` skips inactive title, menu, or editor screens when another screen in that viewport has an active board. The final tapped gameplay screen (or play screen when no taps are configured) must have an active board; otherwise `gm check` fails the gate. Games without a play area may set `playArea: false` to skip the board measurement, or `playArea: { "disabled": true, "tap": "Play>Start" }` to skip it while still capturing a journey; the image distortion gate still runs.
 - Capture the touch phone and tablet stills, both orientations. Read every tile, name the worst defect first, and fix image distortion reported by `gm look shell` or `gm check` at every viewport.
 - Motion: a timeline (a follow camera is drawn twice to settle its lag); small events: `--inputs`, closer `--frames`.
-- A target to match? A failed look is the next round's to-do list: work in rounds with `close-the-gap.md` here.
+- A target or visual reference to match? Inventory and measure it before building, then work in rounds with `close-the-gap.md` here.
 - Check the title, main play state, first action, HUD, and any changed scene or screen.
 - Treat the sheet as the source of truth. Do not infer appearance from scene objects or source code.
 - A model looks black, flat, or wrong? Open `.claude/skills/vendor/gamedev/threejs-materials-lighting/SKILL.md`.
 - Judge asset sets together; follow the set rubric in `close-the-gap.md`.
-
-## Match a visual reference
-
-Before building, open every reference separately and write an itemised feature inventory in the workpad. Measure the details that carry the look (such as per-edge highlights, fill and background colours, glow width, shadow, icon size and selected-state inset); use pixel samples where subtle contrast is hard to judge. If a brief misdescribes a visible detail, record the conflict and use the measured image for that detail. Preserve explicitly requested changes and functional requirements.
-
-Render at the reference's scale and crop. Inspect each feature against the inventory, including enlarged edge crops, and record pass or fail. Fix every failed item and repeat before posting. A comparison sheet or a generic computed-style assertion alone is not a visual check; never ship a known fixable mismatch as a mock limitation. When a feature has a measured profile, report its metric alongside the visual comparison.
 
 ## Matching concept art
 
