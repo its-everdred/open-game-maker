@@ -4,6 +4,7 @@
 # Executor when a run fails. New Game runs for template, games API or commit-service changes and on the daily timer.
 # Deploys that touch a player's boot path (the shell, the bridge, the SDK, the games host, publishing) also play every
 # published game in the production shell (ops/bin/ogm-qa-game-play, #1272); a game publish plays that game.
+# Deploys that touch the ticket chat run its round trip as the QA creator (`gm qa ticket-chat`, #1417).
 # Every run also checks that paid APIs stay refused to games while the admin setting is off (ops/bin/ogm-qa-paid-apis).
 # The host's auto-update calls it right after a successful deploy with the commits it
 # deployed from and to.
@@ -174,6 +175,10 @@ review='^apps/web/src/(.*[Rr]eview|features/(worker-builds|commands-inbox)/|app/
 review+='|^services/api/src/(review-rounds|commands|previews|qa|worker-progress|blobs|blob-proxy)/'
 runs=()
 grep -qE "$review" <<< "$changed" && runs+=(review)
+# The ticket chat (#1417): its dialog and composer, the conversation and Command routes, the aiur client.
+ticket_chat='^apps/web/src/features/(worker-builds/|build-chat/(AiurComposer|attachments))'
+ticket_chat+='|^services/api/src/(worker-progress|qa|build-chat|commands)/|^packages/aiur-client/'
+grep -qE "$ticket_chat" <<< "$changed" && runs+=(ticket-chat)
 mapfile -t voice_paths < "$(dirname -- "${BASH_SOURCE[0]}")/../voice-paths"
 git -C "$repo" diff --quiet "$have" "$want" -- "${voice_paths[@]}" 2> /dev/null || runs+=(voice)
 new_game='^(templates/game-[^/]+/|packages/game-repo-template/|services/api/src/games/|services/commit/)'
@@ -184,6 +189,7 @@ grep -qE "$games_cache" <<< "$changed" && runs+=(games-cache game-boot)
 game_play='^(apps/web/(src/(routes/game|features/(editor|room))/|index\.html|vite\.config|package\.json)'
 game_play+='|packages/(contracts|host|iframe-bridge|sdk)/|services/games-host/|services/api/src/(games|builds)/)'
 grep -qE "$game_play" <<< "$changed" && runs+=(game-play)
+grep -qE '^(services/api/src/executor-thread/notify\.ts|services/api/src/main\.ts|ops/bin/ogm-qa-executor-notify(\.ts)?)$' <<< "$changed" && runs+=(executor-notify)
 # Free and fast, and the gate can regress from any path: it runs on every deploy (#1221).
 runs+=(paid-apis)
 
@@ -200,6 +206,8 @@ for kind in "${runs[@]}"; do
   [[ $kind == game-boot ]] && name=qa-game-boot
   [[ $kind == game-play ]] && name=qa-game-play
   [[ $kind == paid-apis ]] && name=qa-paid-apis
+  [[ $kind == executor-notify ]] && name=qa-executor-notify
+  [[ $kind == ticket-chat ]] && name=qa-ticket-chat
   stills=qa-e2e
   [[ $kind == voice ]] && stills=voice-e2e
   [[ $kind == new-game ]] && stills=new-game-e2e
@@ -208,6 +216,7 @@ for kind in "${runs[@]}"; do
   [[ $kind == game-boot ]] && logs=$qa_root/game-boot
   [[ $kind == game-play ]] && logs=$qa_root/game-play
   [[ $kind == paid-apis ]] && logs=$qa_root/paid-apis
+  [[ $kind == ticket-chat ]] && logs=$qa_root/ticket-chat
   mkdir -p "$logs"
   log=$logs/$sha.log
   : > "$log"
@@ -218,7 +227,9 @@ for kind in "${runs[@]}"; do
   fi
   rc=$session_rc
   if ((rc == 0)); then
-    if [[ $kind == paid-apis ]]; then
+    if [[ $kind == executor-notify ]]; then
+      timeout --kill-after=30 "$limit" ${OGM_QA_EXECUTOR_NOTIFY:-$repo/ops/bin/ogm-qa-executor-notify} >> "$log" 2>&1
+    elif [[ $kind == paid-apis ]]; then
       timeout --kill-after=30 "$limit" ${OGM_QA_PAID_APIS:-$repo/ops/bin/ogm-qa-paid-apis} >> "$log" 2>&1
     elif [[ $kind == game-play ]]; then
       play=(${OGM_QA_GAME_PLAY:-$repo/ops/bin/ogm-qa-game-play} --repo "$repo")
@@ -226,6 +237,8 @@ for kind in "${runs[@]}"; do
       timeout --kill-after=30 "$limit" "${play[@]}" >> "$log" 2>&1
     elif [[ $kind == game-boot ]]; then
       timeout --kill-after=30 "$limit" ${OGM_QA_GAME_BOOT:-$repo/ops/bin/ogm-qa-game-boot} >> "$log" 2>&1
+    elif [[ $kind == ticket-chat ]]; then
+      (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa ticket-chat) >> "$log" 2>&1
     elif [[ $kind == games-cache ]]; then
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa games-cache --game blobs --json) >> "$log" 2>&1
     else
