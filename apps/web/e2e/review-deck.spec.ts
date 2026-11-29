@@ -411,6 +411,22 @@ test('opens questions from the rows, keeps each draft and answers one by swipe',
 });
 
 // A finger drag across the card on screen, far enough to count as a swipe.
+// Kevin (#1531): Re-review sits in the note field, unticked, and a ticked box travels with the verdict.
+test('ticks Re-review inside the note field and sends it with the answer', async ({ page }, testInfo) => {
+  testInfo.setTimeout(120_000);
+  await openDeck(page, longCommand().review_number!);
+  const box = page.locator('.review-note-field').getByRole('checkbox', { name: 'Re-review' });
+  await expect(box).not.toBeChecked();
+  await capture(page, testInfo, 're-review-unticked');
+  await page.getByLabel('Note (optional)').fill('Make the second voice warmer');
+  await box.check();
+  await capture(page, testInfo, 're-review-ticked');
+  await judgeCard(page, 'like');
+  await judgeCard(page, 'dislike');
+  await expect.poll(() => answerBodies.length).toBe(1);
+  expect(JSON.stringify(answerBodies[0])).toContain('"reReview":true');
+});
+
 async function swipe(page: Page, direction: 'left' | 'right') {
   // Start below the letter, where a drag moves the card.
   const box = (await page.locator('.review-deck-card').first().boundingBox())!;

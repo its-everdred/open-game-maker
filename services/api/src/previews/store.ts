@@ -275,6 +275,7 @@ export async function answerPreview(
       const legacy = `Preview review of ${buildId}: ${verdict}.${note ? `\n${note}` : ''}`;
       if (preview.pendingMessage !== legacy) return false;
       message = preview.pendingMessage;
+      reReview = undefined; // the legacy message carried no flag, so the verdict keeps none
     }
     const round = roundForBuild(deps.db, gameId, ticket, buildId);
     if (round) {
@@ -284,7 +285,7 @@ export async function answerPreview(
           answerRound(tx, gameId, round.id, {
             verdict: verdict === 'looks right' ? 'approved' : 'needs_work',
             notes: note ?? null,
-            reReview: verdict === 'needs work' ? (reReview ?? false) : reReview,
+            reReview,
             source: 'preview',
             at: new Date().toISOString(),
           }),
@@ -303,7 +304,7 @@ export async function answerPreview(
       sha: preview.sha,
       at: preview.createdAt,
       reReview:
-        verdict === 'needs work' ? (reReview ?? false) : note?.trim() || reReview === true ? (reReview ?? null) : null,
+        verdict === 'needs work' ? (reReview ?? null) : note?.trim() || reReview === true ? (reReview ?? null) : null,
       message,
     });
     deps.db.transaction((tx) => {

@@ -280,7 +280,7 @@ export default new Hono<ApiBindings>()
       const answered = answerRound(tx, game.id, round.id, {
         verdict: answer.verdict,
         notes: answer.note ?? null,
-        reReview: answer.verdict === 'needs_work' ? (answer.reReview ?? false) : answer.reReview,
+        reReview: answer.reReview,
         source: 'command',
         at: new Date().toISOString(),
       });

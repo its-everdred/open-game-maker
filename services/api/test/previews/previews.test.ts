@@ -557,6 +557,8 @@ describe('review round previews', () => {
       body: JSON.stringify({ verdict: 'needs_work', note: 'Make it faster' }),
     });
     expect(answer.status).toBe(200);
+    // A client that never sends the flag (an older bundle, voice) still requires a re-review.
+    expect(deps.db.select().from(schema.reviewRounds).where(eq(schema.reviewRounds.id, id)).get()?.reReview).toBeNull();
   });
 
   it('refuses a round from a ticket that does not own the phase', async () => {
@@ -1321,6 +1323,17 @@ describe('preview builds', () => {
     expect(message).toHaveBeenCalledTimes(1);
     expect((await answer(preview.buildId)).status).toBe(200);
     expect(message.mock.calls[0]?.[2]).toBe(message.mock.calls[1]?.[2]);
+  });
+  it('asks for a re-review when a needs-work answer carries no flag', async () => {
+    const { app, upload, message } = setup();
+    const preview = (await (await upload()).json()) as { buildId: string };
+    const response = await app.request(`http://example.test/api/v1/games/${ids.game}/previews/12/answer`, {
+      method: 'POST',
+      headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+      body: JSON.stringify({ buildId: preview.buildId, verdict: 'needs work', note: 'Fix it' }),
+    });
+    expect(response.status).toBe(200);
+    expect(message.mock.calls[0]?.[1]).toContain('Re-review: required.');
   });
   it('retries a legacy pending needs-work answer without changing its message', async () => {
     const { deps, upload, message } = setup();

@@ -151,7 +151,7 @@ export default new Hono<ApiBindings>()
       throw new HttpError(409, 'review_round_superseded');
     if (round && (verdict === 'needs work' || note?.trim()) && reReview === false)
       await captureRoundTrack(c.get('deps'), round);
-    const message = `Preview review of ${buildId}: ${verdict}.${note ? `\n${note}` : ''}${verdict === 'needs work' || reReview === true || (note?.trim() && reReview !== undefined) ? `\nRe-review: ${reReview ? 'required' : 'unchecked; use discretion'}.` : ''}`;
+    const message = `Preview review of ${buildId}: ${verdict}.${note ? `\n${note}` : ''}${verdict === 'needs work' || reReview === true || (note?.trim() && reReview !== undefined) ? `\nRe-review: ${reReview === false ? 'unchecked; use discretion' : 'required'}.` : ''}`;
     const deps = c.get('deps');
     const guard = beginReviewAnswer(deps.db, game.id, ticket, `preview:${buildId}`);
     const answered = await answerPreview(c.get('deps'), game.id, ticket, buildId, message, verdict, note, reReview);
