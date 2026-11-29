@@ -480,11 +480,6 @@
 .showcase-tile:has(.game-building-chip) .game-tile-meta strong {
   max-width: 100%;
 }
-.game-cover:has(.game-logo):has(.game-building-chip) .game-logo {
-  top: 40%;
-  max-height: 30%;
-}
-
 @media (orientation: landscape) and (max-height: 540px) {
   .showcase-tile:has(.game-building-chip) .game-tile-meta {
     bottom: 48px;
@@ -495,10 +490,6 @@
   .game-tile:has(.game-building-chip) .game-tag-icons > span {
     width: 24px;
     height: 24px;
-  }
-  .game-cover:has(.game-logo):has(.game-building-chip) .game-logo {
-    top: 24%;
-    max-height: 20%;
   }
 }
 
@@ -800,17 +791,22 @@
   object-fit: cover;
 }
 
-/* A declared logo replaces the title and stays clear of the navigation. */
+/* Reserve the card's tag and metadata bands for controls at every aspect ratio. */
 .game-logo {
   position: absolute;
   z-index: 4;
   left: 50%;
-  top: 50%;
-  width: min(78%, 560px);
-  max-height: 80%;
+  top: 8px;
+  width: min(68%, 440px);
+  height: max(0px, calc(100% - 80px));
   object-fit: contain;
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
   pointer-events: none;
+}
+
+/* Building cards lift their metadata above the bottom chip. */
+.game-cover:has(.game-building-chip) .game-logo {
+  height: max(0px, calc(100% - 88px));
 }
 
 .games-edit .icon {
