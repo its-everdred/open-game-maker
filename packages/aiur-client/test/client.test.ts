@@ -469,6 +469,14 @@ describe('createAiurClient', () => {
     );
   });
 
+  it('omits the cursor for a head read, so aiur starts at head_seq instead of replaying from 0', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(fixture('events-page')));
+
+    await createAiurClient(daemon, fetchImpl).events(undefined, 1, ['operator.notify.*']);
+
+    expect(fetchImpl.mock.calls[0]![0]).toBe('http://127.0.0.1:4000/api/v1/events?limit=1&topics=operator.notify.*');
+  });
+
   it('covers every read, control, extension, and health route', async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
