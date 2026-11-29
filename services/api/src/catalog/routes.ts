@@ -10,6 +10,7 @@ import {
   licenseFor,
   packOf,
   packsOfFamily,
+  tagsOfPack,
   type ResolvedCard,
   type StyleFamilyApi,
 } from '@ogm/asset-cards';
@@ -26,7 +27,10 @@ import {
 import type { ApiBindings } from '../app/types.js';
 import { requirePrincipal } from '../app/principal.js';
 import { audioStyleRoutes } from './audio-styles.js';
+import { catalogAssetRoutes } from './assets.js';
+import { catalogCache } from './cache.js';
 import { streamMedia } from './byte-range.js';
+import { catalogMediaRoutes } from './media.js';
 
 export type { StyleFamilyApi } from '@ogm/asset-cards';
 
@@ -285,6 +289,7 @@ async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStor
       name: card?.title ?? id,
       thumbnailUrl: await thumbnailUrl(blobStore, card),
       aiGenerated: card?.generation?.method === 'ai',
+      tags: tagsOfPack(id),
     };
   };
   return Promise.all(
@@ -326,6 +331,7 @@ async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStor
 
 /** `GET /style-families`: public (no principal), cached in memory for five minutes, with an ETag. */
 export function catalogRoutes(opts: { assetsRoot?: string }): Hono<ApiBindings> {
+  const assets = catalogCache(opts.assetsRoot);
   type Entry = { body: string; etag: string };
   type ShowcaseEntry = { at: number; entry: Promise<DiscoveredShowcase | undefined> };
   let cached: { at: number; entry: Promise<Entry> } | undefined;
@@ -378,6 +384,8 @@ export function catalogRoutes(opts: { assetsRoot?: string }): Hono<ApiBindings> 
       })
       // The Sound step's tiles and their 60 s montages (#357); the montage builder writes the files this reads.
       .route('/', audioStyleRoutes({ assetsRoot: opts.assetsRoot, prefix }))
+      .route('/', catalogMediaRoutes(opts.assetsRoot, assets))
+      .route('/', catalogAssetRoutes(assets))
   );
 }
 

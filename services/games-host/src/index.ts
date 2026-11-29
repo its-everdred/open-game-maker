@@ -15,7 +15,8 @@ export function main(environment: NodeJS.ProcessEnv = env): ServerType {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(request),
       redirect: 'error',
-      signal: AbortSignal.timeout(2000),
+      // 2 s 404ed draft-frame files whenever the host was loaded (2026-11-29).
+      signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) return {};
     const result: unknown = await response.json();
@@ -27,6 +28,8 @@ export function main(environment: NodeJS.ProcessEnv = env): ServerType {
     version: readGitVersion(),
     workerScript: config.workerScript,
     releaseGate: config.releaseGate,
+    requireGameGrants: config.requireGameGrants,
+    ...(config.gamesOrigin ? { gamesOrigin: config.gamesOrigin } : {}),
     authorize: async (request) => {
       return (await check(request)).allowed === true;
     },

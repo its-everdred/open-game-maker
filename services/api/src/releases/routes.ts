@@ -11,13 +11,13 @@ import { HttpError } from '../app/errors.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
 import { FsBaseDocSource } from '../design/base-doc.js';
-import { findGameForFamily, findGameForPlay, hasGameGrant } from '../games/games.js';
+import { findGameForPlay, getGameAccess, hasGameAccess } from '../games/games.js';
+import { authorizedGameById } from '../games/authorize.js';
 import { countSavesAboveSchema } from '../saves/store.js';
 import { CommitUnavailable, HttpCommitClient } from './commit-client.js';
 import { checkPublishRights, RightsCheckUnavailable } from './rights.js';
 import { collectBuildArtifact } from './gc.js';
-import { issueGrant } from '../artifacts/grants.js';
-import { currentPublishedBuild } from '../artifacts/published.js';
+import { currentPublishedBuild, publishedBuilds } from '../artifacts/published.js';
 import {
   ReleaseError,
   addChangeNote,
@@ -32,6 +32,7 @@ import {
 } from './service.js';
 import { publishPreview, rollbackPreview } from './preview.js';
 import { listCheckRecords } from '../builds/check-records.js';
+import { issueGrant } from '../artifacts/grants.js';
 
 export const prefix = '/';
 export type { ReleaseRuntime } from './service.js';
@@ -84,7 +85,8 @@ function requirePlayer(c: Parameters<typeof requirePrincipal>[0], gameId: string
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
+      granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
+      gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
     }),
   );
   return { principal, game };
@@ -92,10 +94,7 @@ function requirePlayer(c: Parameters<typeof requirePrincipal>[0], gameId: string
 
 function requirePublisher(c: Parameters<typeof requirePrincipal>[0], gameId: string) {
   const principal = requirePrincipal(c, ['user']);
-  const game = findGameForFamily(c.get('deps').db, gameId, principal.familyId);
-  requireAuthorization(
-    authorize(actorFromPrincipal(principal), 'game.publish', { familyId: game.familyId, ownerId: game.ownerId }),
-  );
+  authorizedGameById(c, 'game.publish', gameId);
   return principal;
 }
 
@@ -238,10 +237,19 @@ const routes = new Hono<ApiBindings>()
     try {
       const release = published(c.get('deps'), c.req.param('gameId'));
       const etag = `"${release.id}"`;
-      const scoped = game.visibility !== 'listed' || game.releaseState !== 'released';
+      const scoped =
+        c.get('deps').config.requireGameGrants || game.visibility !== 'listed' || game.releaseState !== 'released';
       let buildUrl = `${runtime(c).gamesOrigin.replace(/\/$/, '')}/g/${release.gameId}/${release.buildId}/`;
       if (scoped) {
-        if (currentPublishedBuild(c.get('deps'), game.id) !== release.buildId) {
+        if (
+          currentPublishedBuild(c.get('deps'), game.id) !== release.buildId &&
+          !(
+            c.get('deps').config.artifactReleaseGate &&
+            publishedBuilds(c.get('deps')).some(
+              (build) => build.game_id === game.id && build.build_id === release.buildId,
+            )
+          )
+        ) {
           throw new HttpError(404, 'published_build_unavailable');
         }
         const grant = await issueGrant(

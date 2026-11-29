@@ -93,3 +93,5 @@ Play: <play link>   Clip: <phone-playable MP4>
 - **Weigh in on** names 3–6 inventory ids this build makes judgeable, each raised as its own decision.
 - Put the same section in the PR body; a PR with no creator-visible change writes `Prototype review: none`.
 - Ship the recommendation meanwhile. The build is not delivered until its review is raised.
+
+A Needs changes verdict with Re-review checked requires another round. If unchecked, apply clear notes and record the completion with `gm review changed <ticket> <round-id-or-preview-id> <commit-sha> <pr-number>`; keep the PR limited to those notes and add `Changed per notes: <round-id>` to its body; if the notes are ambiguous, post another round instead.

@@ -101,6 +101,21 @@ elif [[ -f $attention_config ]]; then
   IFS= read -r attention < "$attention_config" || :
 fi
 
+game_health() {
+  local log="$qa_root/game-health.log" rc
+  local check=("${OGM_QA_GAME_HEALTH:-$repo/ops/bin/ogm-qa-game-health}" --repo "$repo")
+  [[ -z $attention ]] || check+=(--attention "$attention")
+  check+=("$@")
+  mkdir -p "$qa_root"
+  timeout --kill-after=30 "${OGM_QA_HEALTH_TIMEOUT_SEC:-0}" "${check[@]}" > "$log" 2>&1
+  rc=$?
+  if ((rc != 0)); then
+    worst=1
+    # The runner writes per-game P0s; this covers crashes and timeouts as well.
+    [[ -n $attention ]] && printf '%s P0 game health run failed (exit %s): %s\n' "$(date -u +%FT%TZ)" "$rc" "$log" >> "$attention"
+  fi
+}
+
 if ((publish_sweep)); then
   gm=${OGM_QA_GM:-node $repo/packages/gm-cli/dist/index.js}
   log_dir=$qa_root/game-publish
@@ -119,6 +134,10 @@ if ((publish_sweep)); then
 fi
 
 if ((${#game_publish[@]})); then
+  if ! "${OGM_QA_GAME_HEALTH_QUEUE:-$repo/ops/bin/ogm-qa-game-health-queue}" --repo "$repo" --game "$slug" --build "$build_id"; then
+    [[ -z $attention ]] || printf '%s P0 game health could not be queued after publishing %s\n' "$(date -u +%FT%TZ)" "$slug" >> "$attention"
+    worst=1
+  fi
   gm=${OGM_QA_GM:-node $repo/packages/gm-cli/dist/index.js}
   log_dir=$qa_root/game-publish
   mkdir -p "$log_dir"
@@ -170,6 +189,8 @@ changed=$(git -C "$repo" diff --name-only "$have" "$want" 2> /dev/null) || {
   printf 'ogm-qa-review-hook: cannot diff %s..%s in %s\n' "$have" "$want" "$repo" >&2
   exit 64
 }
+# Run after every deploy, including changes outside the known boot-path list.
+game_health
 # The deck is more than the files named review: its swipe, Command cards and menu live beside them.
 review='^apps/web/src/(.*[Rr]eview|features/(worker-builds|commands-inbox)/|app/StudioMenu)'
 review+='|^services/api/src/(review-rounds|commands|previews|qa|worker-progress|blobs|blob-proxy)/'
@@ -198,7 +219,6 @@ gm=${OGM_QA_GM:-node $repo/packages/gm-cli/dist/index.js}
 session=${OGM_QA_SESSION_CMD:-$repo/ops/bin/ogm-qa-session}
 # A hung browser or call must not hold the hook (and the next deploy's check) forever; a timeout counts as a failure.
 limit=${OGM_QA_TIMEOUT_SEC:-3600}
-worst=0
 session_rc=
 for kind in "${runs[@]}"; do
   name=qa-$kind-e2e

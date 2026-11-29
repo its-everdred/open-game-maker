@@ -45,7 +45,7 @@ vi.mock('../../features/build-chat/jobs', () => ({
 // ever unmounted, which is what hangs a real call up.
 vi.mock('../../features/commands-inbox/decision-voice', () => ({
   useDucking: () => undefined,
-  DecisionVoice: ({ target, onLive }: { target: unknown; onLive(live: boolean): void }) => {
+  useDecisionVoice: ({ target, onLive }: { target: unknown; onLive(live: boolean): void }) => {
     useEffect(() => {
       voice.mounts += 1;
       voice.targets.push(target);
@@ -54,8 +54,9 @@ vi.mock('../../features/commands-inbox/decision-voice', () => ({
         voice.unmounts += 1;
       };
     }, []);
-    return <button aria-label="End voice" type="button" />;
+    return {};
   },
+  DecisionVoiceControl: () => <button aria-label="End voice" type="button" />,
 }));
 // The scene links are covered in CommandReviewCard.test.tsx; here they only name the game and ticket they read.
 vi.mock('../../features/worker-builds/TicketScenes', () => ({
@@ -64,10 +65,13 @@ vi.mock('../../features/worker-builds/TicketScenes', () => ({
   ),
 }));
 vi.mock('../../features/commands-inbox/ReviewDeck', () => ({
-  ReviewDeck: ({ onAnswered }: { onAnswered(): void }) => (
-    <button onClick={onAnswered} type="button">
-      Choose
-    </button>
+  ReviewDeck: ({ onAnswered, voice: control }: { onAnswered(): void; voice: React.ReactNode }) => (
+    <>
+      <div>{control}</div>
+      <button onClick={onAnswered} type="button">
+        Choose
+      </button>
+    </>
   ),
 }));
 

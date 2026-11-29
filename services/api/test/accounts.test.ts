@@ -35,6 +35,7 @@ describe('accounts routes', () => {
       family: { id: family.id, name: 'Our House', role: 'owner', capability: 'creator' },
       platformRole: 'admin',
       capability: 'creator',
+      requireGameGrants: false,
     });
 
     const members = await app.request(`/api/v1/families/${family.id}/members`, {

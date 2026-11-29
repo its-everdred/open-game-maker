@@ -105,7 +105,10 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     'sandbox',
     isPreview ? 'allow-scripts allow-pointer-lock' : 'allow-scripts allow-same-origin allow-pointer-lock',
   );
-  iframe.setAttribute('allow', 'autoplay; fullscreen; gamepad');
+  /* '*', not the default (the src origin): the games host sandboxes /d/, /p/ and /l/ documents by CSP, so they have an
+   * opaque origin that matches no listed origin. WebKit then refused getGamepads() inside the frame ("Third-party iframes
+   * are not allowed to call getGamepads()", a SecurityError thrown by the game) on every iPhone (2026-11-29). */
+  iframe.setAttribute('allow', 'autoplay *; fullscreen *; gamepad *');
   iframe.setAttribute('referrerpolicy', 'origin');
   Object.assign(iframe.style, { border: '0', width: '100%', height: '100%', display: 'block' });
   const prefix = options.live ? 'l' : isPreview ? 'p' : 'g';

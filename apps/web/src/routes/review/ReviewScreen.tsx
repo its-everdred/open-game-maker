@@ -9,7 +9,12 @@ import { PlayLinkMessage } from '../play/PlayScreen';
 import { playLinkDenial, usePlayLink } from '../play/api';
 import { queryClient } from '../../app/query';
 import { gameCommandsQueryKey, useGameCommands } from '../../features/commands-inbox/commands';
-import { DecisionVoice, useDucking, type DecisionVoiceTarget } from '../../features/commands-inbox/decision-voice';
+import {
+  DecisionVoiceControl,
+  useDecisionVoice,
+  useDucking,
+  type DecisionVoiceTarget,
+} from '../../features/commands-inbox/decision-voice';
 import { reopenDraft, useIsSent, useServerDrafts } from '../../features/commands-inbox/drafts';
 import { GlowBackdrop } from '../../features/commands-inbox/GlowBackdrop';
 import { ReviewDeck } from '../../features/commands-inbox/ReviewDeck';
@@ -229,17 +234,15 @@ function ReviewScreen({
     };
   }, [jobs, seen, shown]);
 
-  const voice =
-    voiceTarget === undefined || voiceTarget.ticket === '' ? null : (
-      <DecisionVoice
-        target={voiceTarget}
-        onLive={(live) => {
-          if (live) setVoiceUsed(true);
-        }}
-        onSpeaking={setSpeaking}
-        onHeard={() => void queryClient.invalidateQueries({ queryKey: gameCommandsQueryKey(gameId) })}
-      />
-    );
+  const voiceController = useDecisionVoice({
+    target: voiceTarget?.ticket ? voiceTarget : undefined,
+    onLive: (live) => {
+      if (live) setVoiceUsed(true);
+    },
+    onSpeaking: setSpeaking,
+    onHeard: () => void queryClient.invalidateQueries({ queryKey: gameCommandsQueryKey(gameId) }),
+  });
+  const voice = <DecisionVoiceControl controller={voiceController} />;
 
   const answered = seen ?? command;
   // While a change is open the earlier answer is still on record, but the deck is what the creator is answering.
@@ -299,7 +302,6 @@ function ReviewScreen({
       head={
         <>
           <h1>{reviewTitle(withoutLinks(shown.title))}</h1>
-          {voice}
           <CloseButton onClose={back} />
         </>
       }
@@ -309,6 +311,7 @@ function ReviewScreen({
           key={correcting}
           gameId={gameId}
           command={shown}
+          voice={voice}
           onAnswered={() => {
             setSaved(true);
             setCorrecting(0);

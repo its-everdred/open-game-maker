@@ -1,4 +1,7 @@
 import { resolve } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -8,6 +11,7 @@ const validEnvironment = {
   OGM_GAMES_PORT: '3400',
   OGM_GAMES_ROOT: './games',
   OGM_APP_ORIGIN: 'https://makeopen.games',
+  OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300',
 };
 const defaultWorkerScript = fileURLToPath(new URL('../../../packages/host/dist/game-cache.js', import.meta.url));
 
@@ -20,7 +24,32 @@ describe('games-host environment', () => {
       root: resolve('./games'),
       workerScript: defaultWorkerScript,
       releaseGate: false,
+      requireGameGrants: true,
+      apiInternalUrl: 'http://127.0.0.1:4300',
     });
+  });
+
+  it('uses the existing API port when the games environment has no API URL', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'games-host-api-'));
+    try {
+      writeFileSync(join(directory, 'api.env'), 'OGM_API_PORT=4300\nOTHER_SECRET=ignored\nOGM_API_PORT=4310\n');
+      expect(
+        loadGamesHostEnv({ ...validEnvironment, OGM_API_INTERNAL_URL: '', OGM_ENV_DIR: directory }).apiInternalUrl,
+      ).toBe('http://127.0.0.1:4310');
+      writeFileSync(join(directory, 'api.env'), 'OGM_API_PORT=invalid\n');
+      expect(() => loadGamesHostEnv({ ...validEnvironment, OGM_API_INTERNAL_URL: '', OGM_ENV_DIR: directory })).toThrow(
+        'OGM_API_INTERNAL_URL or a valid OGM_API_PORT',
+      );
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('requires scoped game grants and rejects an insecure override', () => {
+    expect(loadGamesHostEnv({ ...validEnvironment, OGM_REQUIRE_GAME_GRANTS: '1' }).requireGameGrants).toBe(true);
+    expect(() => loadGamesHostEnv({ ...validEnvironment, OGM_REQUIRE_GAME_GRANTS: 'false' })).toThrow(
+      'OGM_REQUIRE_GAME_GRANTS cannot be disabled on the games host',
+    );
   });
 
   it('turns the artifact release gate on only when asked', () => {

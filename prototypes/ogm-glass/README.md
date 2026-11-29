@@ -29,6 +29,18 @@ Design runtime. Unlike the archived prototypes beside it, this one is the live U
   the build uses the purchased font pack's files from Drive intake, which may not be embedded in the canvas (licence),
   and shows each font's own licence badge. The background is a Hivemind Medieval Kingdom render
   (`font-bg-kingdom.jpg`, in `assets-local/`).
+- **Fonts step filters and Bold / Italic (core #1552, 2026-11-28, awaiting review):** the style chips are the
+  categories `gm assets fonts` measured from the stand-ins' own files (Serif, Sans, Display, Pixel, Handwritten,
+  Blackletter, Monospace), and each tile's style line is its measured category. A selector shows Bold and Italic
+  toggles beside its label only when the picked family ships those faces (Cinzel: Bold; Alegreya, Spectral: both;
+  UnifrakturMaguntia, Pirata One: none). `NgFontsFilter` shows Serif applied on Game text with Spectral in italic.
+  These were edited in the exports here, not on the canvas: carry them to the canvas before the next refresh, or a
+  refresh drops them.
+- **Tap for sound (core #1626, 2026-11-29, awaiting review):** `TitleSound` and `TitleSoundLandscape` show the title
+  until the first tap starts the audio: a glass pill centred over the town with a glossy blue speaker orb that sends out
+  a ring while the pill breathes (2.4 s; still under reduced motion). In phone landscape the logo is capped so the pill
+  sits between it and Start. Authored in the exports here, not on the canvas (no canvas-editing tool in the worker):
+  carry them to the canvas before the next refresh, or a refresh drops them.
 
 ## Use it
 

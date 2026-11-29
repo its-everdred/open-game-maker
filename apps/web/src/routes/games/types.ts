@@ -20,11 +20,14 @@ export type GameSummary = {
   ownerId: string;
   title: string;
   allowAiGeneratedAssets?: boolean;
+  demo?: boolean;
   /** The shareable `/play/<slug>` segment; null only for a game written before slugs existed. */
   slug?: string | null;
   visibility?: 'listed' | 'private';
   releaseState?: 'released' | 'coming_soon';
   canPlay?: boolean;
+  canEdit?: boolean;
+  canManageAccess?: boolean;
   canManageRelease?: boolean;
   repoVisibility?: 'public' | 'private';
   repo: { owner: string; name: string; url?: string; visibility?: 'public' | 'private' } | null;

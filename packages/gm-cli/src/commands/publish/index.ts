@@ -1,18 +1,22 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  closeSync,
+  constants,
   cpSync,
   existsSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
   rmSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ConfigError, loadEnv } from '@ogm/config';
@@ -22,6 +26,7 @@ import { CommandError, EXIT, UsageError, type GmCommand, type GmContext } from '
 import { printJson } from '../../context.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { scanReferences, unlisted } from '../../references.js';
+import { saveMain, scanMain } from '../../used-in.js';
 import { mergePrototypeReviews, parsePrototypeReview } from '../../prototype-review.js';
 import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js';
 import { publishBuildHash } from '../../publish-build-hash.js';
@@ -46,8 +51,9 @@ const ENV = {
 } as const;
 
 const OUTPUT_BYTES = 64 * 1024 * 1024;
-// The archive the daemon's hook uploads: dist/ plus the repository's own manifest, base design and achievements.
-const FROM_REPO = ['manifest.json', 'design/design.json', 'achievements.json'];
+// The archive the daemon's hook uploads: dist/ plus the repository's own manifest, base design, achievements and
+// asset lock (the API's release rights check judges the build's a/ files against it).
+const FROM_REPO = ['manifest.json', 'design/design.json', 'achievements.json', 'assets.lock.json'];
 
 type Facts = {
   gameId: string;
@@ -270,14 +276,37 @@ export const command: GmCommand = {
       cwd: string,
       extraEnv: Record<string, string> = {},
       timeout = 300_000,
+      profile = 'gamebuilder',
     ) => {
       const sandboxed = cmd === 'pnpm';
       if (sandboxed && !sandbox.profile) throw new CommandError('game check sandbox is not configured');
       const sandboxTmp = sandboxed ? mkdtempSync(join(cwd, '.gm-publish-tmp-')) : '';
+      // Node's output to a pipe arrives empty inside the sandbox, so the command writes it to files in its work dir.
+      const outFile = join(sandboxTmp, 'stdout');
+      const errFile = join(sandboxTmp, 'stderr');
+      /* gametest lifts the sandbox's socket filter; the loopback-only network namespace is what keeps it offline. */
+      const loopbackOnly = profile === 'gametest';
       const result = spawnSync(
         sandboxed ? 'codex' : cmd,
         sandboxed
-          ? ['sandbox', '-P', 'gamebuilder', '--sandbox-state-disable-network', '-C', cwd, '--', cmd, ...cmdArgs]
+          ? [
+              'sandbox',
+              '-P',
+              profile,
+              ...(loopbackOnly ? [] : ['--sandbox-state-disable-network']),
+              '-C',
+              cwd,
+              '--',
+              ...(loopbackOnly ? ['unshare', '-rn'] : []),
+              'sh',
+              '-c',
+              `${loopbackOnly ? 'ip link set lo up || echo "gm publish: no loopback for the game tests" >&2; ' : ''}out=$1 err=$2; shift 2; exec "$@" >"$out" 2>"$err"`,
+              'sh',
+              outFile,
+              errFile,
+              cmd,
+              ...cmdArgs,
+            ]
           : cmdArgs,
         {
           cwd,
@@ -292,12 +321,29 @@ export const command: GmCommand = {
           timeout,
         },
       );
+      const captured = (file: string) => {
+        if (!sandboxed) return '';
+        let fd: number | undefined;
+        try {
+          // The checkout is untrusted: never follow a replaced capture file into the host's filesystem.
+          fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+          return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : '';
+        } catch {
+          return '';
+        } finally {
+          if (fd !== undefined) closeSync(fd);
+        }
+      };
+      const out = `${result.stdout ?? ''}${captured(outFile)}`;
+      const err = `${result.stderr ?? ''}${captured(errFile)}${result.error?.message ?? ''}`;
       if (sandboxTmp) rmSync(sandboxTmp, { recursive: true, force: true });
+      const output = tail(`${out}\n${err}`);
       return {
         ok: result.status === 0,
         timedOut: (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT',
-        out: result.stdout ?? '',
-        err: `${result.stderr ?? ''}${result.error?.message ?? ''}`,
+        out,
+        err,
+        failure: `${output || '(no output)'}\nexit status ${result.status ?? 'none'}, signal ${result.signal ?? 'none'}`,
       };
     };
     const git = (gitArgs: string[]) => exec('git', ['-C', checkout, ...gitArgs], checkout);
@@ -339,7 +385,25 @@ export const command: GmCommand = {
       .filter((root): root is string => !!root)
       .flatMap((root) => (existsSync(root) ? [root, realpathSync(root)] : [root]));
     const stagedAssets = join(scratch, 'assets');
-    writePublishSandbox(sandbox.profile, home, workRoot, work, protectedRoots, [stagedAssets]);
+    // pnpm links every project into its store's registry and adds each local tarball to the store: the install may write
+    // the store, builds and tests only its registry. The host's store is resolved outside the worktree, so a game's
+    // .npmrc cannot choose what becomes writable.
+    const store = spawnSync('pnpm', ['store', 'path'], {
+      cwd: workRoot,
+      env: { ...childEnv, HOME: home },
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+    const storePath = store.status === 0 ? store.stdout.trim() : '';
+    if (!isAbsolute(storePath)) {
+      rmSync(scratch, { recursive: true, force: true });
+      throw new CommandError(
+        `cannot find the pnpm store: ${tail(`${store.stdout ?? ''}\n${store.stderr ?? ''}${store.error?.message ?? ''}`, 3) || '(no output)'}\nexit status ${store.status ?? 'none'}, signal ${store.signal ?? 'none'}`,
+      );
+    }
+    mkdirSync(join(storePath, 'projects'), { recursive: true });
+    writePublishSandbox(sandbox.profile, home, workRoot, work, protectedRoots, [stagedAssets], storePath);
+    childEnv.npm_config_store_dir = storePath;
     const archive = join(workRoot, `${facts.slug}-${commit}.tgz`);
     let stage: string | null = null;
     let testArtifactSha256: string | undefined;
@@ -351,6 +415,14 @@ export const command: GmCommand = {
       if (!existsSync(join(game, 'package.json'))) {
         throw new CommandError(`${facts.repoPath} has no package.json in ${checkout} at ${commit}`);
       }
+      // Main's games, scanned before the build runs their code; saved as the catalogue's used-in index once built.
+      // The repository names the games' source in the index; credentials in its URL never do.
+      const repoSource =
+        git(['remote', 'get-url', 'origin'])
+          .out.trim()
+          .replace(/\/\/[^/@]*@/, '//') || realpathSync(checkout);
+      const usedIn =
+        assetsRoot && typeof flags.sha !== 'string' ? await scanMain(work, commit, repoSource, ctx.err) : null;
       if (!existsSync(join(work, 'docs', facts.slug, 'decisions.json')))
         say(`review gate: no docs/${facts.slug}/decisions.json; prototype review is not configured`);
       // The game's own build script is its production build; a script that already names a base or a mode keeps it.
@@ -437,10 +509,17 @@ export const command: GmCommand = {
       buildEnv.OGM_BLOB_ROOT = join(stagedAssets, 'blob-store');
       buildEnv.GM_ASSET_CACHE_DIR = mkdtempSync(join(work, '.gm-assets-cache-'));
 
-      const install = exec('pnpm', ['install', '--frozen-lockfile', '--offline'], work, buildEnv);
+      const install = exec(
+        'pnpm',
+        ['install', '--frozen-lockfile', '--offline'],
+        work,
+        buildEnv,
+        undefined,
+        'gameinstall',
+      );
       if (!install.ok) {
         await failCheck('dependency install');
-        throw new CommandError(`pnpm install failed in the worktree:\n${tail(install.err || install.out)}`);
+        throw new CommandError(`pnpm install failed in the worktree:\n${install.failure}`);
       }
       checks.push({ name: 'dependency install', result: 'passed' });
       const buildTimeout = env.OGM_PUBLISH_BUILD_TIMEOUT_MS;
@@ -453,8 +532,10 @@ export const command: GmCommand = {
       );
       if (!build.ok) await failCheck('pnpm run build');
       if (build.timedOut)
-        throw new CommandError(`the game's build timed out after ${Math.ceil(buildTimeout / 1000)} s`);
-      if (!build.ok) throw new CommandError(`the game's build failed:\n${tail(`${build.out}\n${build.err}`)}`);
+        throw new CommandError(
+          `the game's build timed out after ${Math.ceil(buildTimeout / 1000)} s:\n${build.failure}`,
+        );
+      if (!build.ok) throw new CommandError(`the game's build failed:\n${build.failure}`);
       checks.push({ name: 'pnpm run build', result: 'passed' });
       const dist = join(game, 'dist');
       let productionHash: string;
@@ -495,7 +576,7 @@ export const command: GmCommand = {
         );
         if (!testBuild.ok) {
           await failCheck('test-mode build');
-          throw new CommandError(`the game's test-mode build failed:\n${tail(`${testBuild.out}\n${testBuild.err}`)}`);
+          throw new CommandError(`the game's test-mode build failed:\n${testBuild.failure}`);
         }
         checks.push({ name: 'test-mode build', result: 'passed' });
         const testArchive = join(scratch, 'test-build.tgz');
@@ -507,10 +588,13 @@ export const command: GmCommand = {
         testArtifactSha256 = createHash('sha256').update(readFileSync(testArchive)).digest('hex');
         testBuildHash = publishBuildHash(dist);
       }
-      const test = exec('pnpm', ['run', 'test'], game, buildEnv, buildTimeout);
+      const test = exec('pnpm', ['run', 'test'], game, buildEnv, buildTimeout, 'gametest');
       if (!test.ok) await failCheck('pnpm run test');
-      if (test.timedOut) throw new CommandError(`the game's tests timed out after ${Math.ceil(buildTimeout / 1000)} s`);
-      if (!test.ok) throw new CommandError(`the game's tests failed:\n${tail(`${test.out}\n${test.err}`)}`);
+      if (test.timedOut)
+        throw new CommandError(
+          `the game's tests timed out after ${Math.ceil(buildTimeout / 1000)} s:\n${test.failure}`,
+        );
+      if (!test.ok) throw new CommandError(`the game's tests failed:\n${test.failure}`);
       checks.push({ name: 'pnpm run test', result: 'passed' });
       if (needsTestBuild && publishBuildHash(dist) !== testBuildHash) {
         await failCheck('test build integrity');
@@ -629,6 +713,8 @@ export const command: GmCommand = {
       }
 
       if (upload.status === 201) {
+        // Main built and the API holds it, released or not: the index follows main's code.
+        if (usedIn && assetsRoot) await saveMain(assetsRoot, usedIn, revParse('refs/remotes/origin/main'), ctx.err);
         const buildId = String(answer.buildId ?? '');
         const play = `${env.OGM_APP_ORIGIN?.replace(/\/+$/, '') ?? ''}/g/${encodeURIComponent(facts.gameId)}?build=${encodeURIComponent(buildId)}`;
         if (answer.publishResult !== 'published') {
@@ -657,6 +743,7 @@ export const command: GmCommand = {
         const missingReviewPrs: string[] = [];
         let sourceTickets: string[] = [];
         let mergedPrCount = 0;
+        let changedPrCount = 0;
         if (base && facts.repo.owner && facts.repo.name) {
           const commits = git(['log', '--first-parent', '--reverse', '--format=%H%x09%s', `${base}..${commit}`]);
           if (commits.ok) {
@@ -668,17 +755,7 @@ export const command: GmCommand = {
               mergedPrCount += 1;
               const pr = exec(
                 'gh',
-                [
-                  'pr',
-                  'view',
-                  number,
-                  '--repo',
-                  `${facts.repo.owner}/${facts.repo.name}`,
-                  '--json',
-                  'body',
-                  '--jq',
-                  '.body',
-                ],
+                ['pr', 'view', number, '--repo', `${facts.repo.owner}/${facts.repo.name}`, '--json', 'body,headRefOid'],
                 checkout,
               );
               if (!pr.ok) {
@@ -686,9 +763,48 @@ export const command: GmCommand = {
                 reviewBodies.push('');
                 continue;
               }
-              reviewBodies.push(pr.out);
-              if (parsePrototypeReview(pr.out).disposition === 'missing') missingReviewPrs.push(`#${number}`);
-              for (const match of pr.out.matchAll(/\b(?:closes?|fixes?|resolves?|refs?)\s+#([1-9]\d*)/giu))
+              let body = '';
+              let head = '';
+              try {
+                const metadata = JSON.parse(pr.out) as { body?: unknown; headRefOid?: unknown };
+                body = typeof metadata.body === 'string' ? metadata.body : '';
+                head = typeof metadata.headRefOid === 'string' ? metadata.headRefOid : '';
+              } catch {
+                missingReviewPrs.push(`#${number} (invalid PR metadata)`);
+                reviewBodies.push('');
+                continue;
+              }
+              if (/^[a-f0-9]{40}$/u.test(head)) {
+                const disposition = await request(
+                  `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/review-change/${number}?sha=${head}`,
+                  { headers: { 'x-ogm-internal': token }, signal: AbortSignal.timeout(20_000) },
+                ).catch(() => ({ status: 0, body: '' }));
+                try {
+                  const record = JSON.parse(disposition.body) as {
+                    changedPerNotes?: unknown;
+                    ticket?: unknown;
+                    roundId?: unknown;
+                  };
+                  const refs = [...body.matchAll(/\b(?:closes?|fixes?|resolves?|refs?)\s+#([1-9]\d*)/giu)].map(
+                    (match) => match[1],
+                  );
+                  const changedOnly =
+                    typeof record.ticket === 'string' &&
+                    typeof record.roundId === 'string' &&
+                    refs.length > 0 &&
+                    refs.every((ref) => ref === record.ticket) &&
+                    body.split(/\r?\n/u).some((line) => line.trim() === `Changed per notes: ${record.roundId}`);
+                  if (disposition.status === 200 && record.changedPerNotes === true && changedOnly) {
+                    changedPrCount += 1;
+                    continue;
+                  }
+                } catch {
+                  /* fall back to a review */
+                }
+              }
+              reviewBodies.push(body);
+              if (parsePrototypeReview(body).disposition === 'missing') missingReviewPrs.push(`#${number}`);
+              for (const match of body.matchAll(/\b(?:closes?|fixes?|resolves?|refs?)\s+#([1-9]\d*)/giu))
                 sourceTickets.push(match[1]!);
               void sha;
             }
@@ -705,7 +821,7 @@ export const command: GmCommand = {
             'The publish review references more than 20 source tickets; only the first 20 are attached.';
         }
         const review = mergePrototypeReviews(reviewBodies);
-        if (review.disposition === 'none' || (mergedPrCount === 0 && !publishAttention)) {
+        if (review.disposition === 'none' || (mergedPrCount === changedPrCount && !publishAttention)) {
           const checked = await request(
             `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/builds/${encodeURIComponent(buildId)}/prototype-review-check`,
             { method: 'POST', headers: { 'x-ogm-internal': token }, signal: AbortSignal.timeout(20_000) },
@@ -885,8 +1001,8 @@ export const command: GmCommand = {
             hook,
             hookArgs,
             coreRoot,
-            env.OGM_INTERNAL_TOKEN ? { OGM_INTERNAL_TOKEN: env.OGM_INTERNAL_TOKEN } : {},
-            1_200_000 /* the hook plays the game (#1272): two plays of up to 540 s each, capture-slot wait included */,
+            { HOME: home, ...(env.OGM_INTERNAL_TOKEN ? { OGM_INTERNAL_TOKEN: env.OGM_INTERNAL_TOKEN } : {}) },
+            1_200_000 /* allow the review and diagnostic replay to finish */,
           );
           if (publishAttention) ctx.err(`attention: ${publishAttention}`);
           if (!checked.ok && checked.out.trim() && !ctx.json) ctx.out(checked.out.trim());

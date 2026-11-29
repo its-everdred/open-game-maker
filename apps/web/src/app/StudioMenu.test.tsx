@@ -87,7 +87,7 @@ function GameMenuScreen({ hideButton }: { hideButton: boolean }) {
 }
 
 const state = vi.hoisted(() => ({
-  admin: { data: undefined, attested: undefined } as {
+  admin: { data: { platformRole: 'none', capability: 'creator' }, attested: true } as {
     data?: { platformRole: 'maintainer' | 'admin' | 'none'; capability?: 'creator' | 'player' };
     attested?: boolean;
   },
@@ -255,7 +255,7 @@ const runningJob = (overrides: Partial<TestJob> = {}): TestJob => ({
 
 afterEach(() => {
   cleanup();
-  state.admin = { data: undefined, attested: undefined };
+  state.admin = { data: { platformRole: 'none', capability: 'creator' }, attested: true };
   state.adminReviewGames = null;
   state.jobs = { jobs: [], active: [], games: [] };
   state.jobsLoading = false;
@@ -280,6 +280,39 @@ afterEach(() => {
 });
 
 describe('StudioMenu', () => {
+  it('opens the editor menu when the game screen verifies ownership but jobs have not loaded', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'none', capability: 'creator' }, attested: true };
+    function VerifiedEditor() {
+      const controls = useMemo(() => ({ actions: [], extras: [], editorGameId: 'game-1' }), []);
+      useGameMenuControls(controls);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={['/g/game-1?mode=edit']}>
+        <GameMenuProvider>
+          <StudioMenu />
+          <VerifiedEditor />
+        </GameMenuProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+  });
+
+  it.each([
+    ['player', 'user-1', true],
+    ['creator', 'another-owner', true],
+    ['creator', 'user-1', false],
+  ] as const)('does not open the editor menu for %s without verified ownership', (capability, ownerId, attested) => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'none', capability }, attested };
+    state.jobs.games = [{ id: 'game-1', title: 'Game', ownerId }];
+    renderMenu('/g/game-1?mode=edit');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.queryByRole('dialog', { name: 'Paused' })).not.toBeInTheDocument();
+  });
+
   it('hides cached creator work while the current session is awaiting attestation', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.admin = { data: { platformRole: 'none', capability: 'creator' }, attested: false };
@@ -597,7 +630,8 @@ describe('StudioMenu', () => {
 
   it('shows signed-in and game actions only in their relevant context', () => {
     state.session = { data: { user: { id: 'user-1' } } };
-    state.admin = { data: { platformRole: 'maintainer' } };
+    state.admin = { data: { platformRole: 'maintainer', capability: 'creator' } };
+    state.jobs.games = [{ id: 'game-1', title: 'Game', ownerId: 'user-1' }];
 
     const view = renderMenu('/games');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
@@ -619,6 +653,18 @@ describe('StudioMenu', () => {
       'href',
       '/g/game-1/releases?action=rollback',
     );
+  });
+
+  it('opens the game-scoped builds panel from the activity entry', async () => {
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/g/game-1', state: { openActivity: true } }]}>
+        <GameMenuProvider>
+          <StudioMenu />
+          <TestPlayControls onEdit={vi.fn()} />
+        </GameMenuProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('region', { name: 'Builds' })).toBeVisible();
   });
 
   it('puts play actions in the icon row and returns focus to the glass menu button after selection', async () => {

@@ -5,8 +5,10 @@ description: Use on every creator-request ticket (a screen, art, sound, gameplay
 
 # Fidelity ladder
 
+For UI design and implementation, use `gm-design-source` alongside this ladder: carry the exported design source forward between rungs.
+
 A creator request climbs rungs of rising fidelity on **one ticket**. Each rung ends in the creator's review. A
-"needs changes" verdict is another round on the same rung. Approval moves the ticket up a rung, and the system
+"needs changes" verdict with Re-review checked requires another round on the same rung. When unchecked, apply clear notes and record changed per notes; keep the PR limited to those notes and add `Changed per notes: <round-id>` to its body; post another round if the notes are ambiguous. Approval moves the ticket up a rung, and the system
 raises your reasoning effort. Lessons and evidence: `references/lessons.md`. Rung media rules:
 `../gm-new-game-plan/references/prototype-ladder.md`.
 
@@ -22,6 +24,17 @@ prototype needs the creator's approved mock, a build needs the approved prototyp
 | `phase:polish` | high | Rounds on the live build until the creator approves | Re-asking for a build he already judged |
 
 ## Every turn
+Before a new round or implementation, inspect the system's related work: its decisions, open and recent tickets and
+PRs, branches, merged code, tools, pipelines and approved assets. Run `gm work search <feature or topic>` and read the
+Aiur overlap review on the ticket, including their limitations; inspect anything they cannot resolve. Record a verdict
+in the workpad: **build** (and why
+this is new ground), **extend** the named existing module or PR, or **fold into #<ticket>**. Do not start a parallel
+implementation of an existing capability. If streams overlap, identify one owner, carry useful files and assets to
+that owner and move the remaining scope there; pause the redundant work. Keep continuation tickets under the same
+system epic and feature lane. This is a review practice, not a hard block on opening a mock round.
+Before handing off a PR, save the search's `--json` output and pass it to `gm check --body <pr-body> --work-bundle
+<file> --pr <number>`; name any overlapping PR that this work extends or supersedes in `## Related work`.
+
 For a playable prototype round, run `gm live-build` in the game folder after each change. In `gm review post`, use a build item with `"ref": "live"` and its scenario; for a review-page feed put `https://<app-host>/live/<slug>/<ticket>?scenario=<name>` in `preview_url`. Review does not wait for CI or a merge.
 
 1. **Read your rung** from the `phase:*` label and the review ledger. Build only what that rung delivers. Your

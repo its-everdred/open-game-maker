@@ -149,6 +149,10 @@ export const gameManifestSchema = z.looseObject({
     controls: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/u), controlSetSchema).optional(),
     /** The icon each host touch button shows; an undeclared button gets one picked from its action's name. */
     icons: z.record(z.string().min(1).max(32), touchIconSchema).optional(),
+    /** Gameplay touch buttons grouped at the left and right edges, in display order. */
+    touchGroups: z
+      .object({ left: z.array(z.string().min(1).max(32)).max(2), right: z.array(z.string().min(1).max(32)).max(2) })
+      .optional(),
   }),
   presentation: z.looseObject({
     orientation: z.enum(['landscape', 'portrait', 'any']),

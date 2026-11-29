@@ -46,7 +46,7 @@ require('node:fs').writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, JSON.s
 NODE
 PNPM
 mkdir -p "$scratch/bin"
-for check in ogm-qa-session ogm-qa-signin qa-energy-budget ogm-qa-paid-apis ogm-qa-game-boot ogm-qa-game-play ogm-qa-coming-soon; do
+for check in ogm-qa-session ogm-qa-signin qa-energy-budget ogm-qa-paid-apis ogm-qa-game-boot ogm-qa-game-play ogm-qa-game-health ogm-qa-coming-soon; do
   cat > "$scratch/bin/$check" << CHECK
 #!/usr/bin/env bash
 echo "$check \$*" >> "\$OGM_TEST_CALLS"
@@ -85,6 +85,7 @@ grep -Fq '| S4 | ticket chat |' <<< "$app" || fail "the ticket chat prod row is 
 grep -Fq 'blobs' <<< "$app" && fail "a Blobs row leaked into the app table"
 grep -Fq '| S7 | blobs | hosted CPU match | local (temp) | pass | 2 passed' <<< "$game" || fail "Blobs CPU row"
 grep -Fq 'blobs build_7: ok' <<< "$game" || fail "the game-play row must record which build each game played"
+grep -Fq 'real mobile role matrix through pause' <<< "$game" || fail "the real game-health matrix row is missing"
 grep -Fq '| S8 | dusk-helm |' <<< "$game" || fail "Coming Soon row"
 # Every prod check that writes names its write; read-only ones are not listed.
 assert_grep '- QA session: mints a 7-day session for the QA account (on a new host' "$report"

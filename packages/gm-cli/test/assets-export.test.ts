@@ -810,6 +810,87 @@ it('stages only the rights-checked files pinned by this game for publish', async
   ).rejects.toThrow('has no trusted per-game authorization');
 });
 
+it('stages the host loading art from loading-assets.json, which the game build copies from the blob store', async () => {
+  const { stagePublishAssets, legacyBlobGrants } = await import('../src/publish-assets.js');
+  const world = await instance();
+  const { readLock } = await import('../src/lock.js');
+  const lock = (await readLock(world.gameA))!;
+  lock.assets = [];
+  await writeLock(world.gameA, lock);
+  /* Blobs and Dusk Helm keep loading art out of the lock so their texture budgets skip it (2026-11-29 publish failure). */
+  const loading = { ...entry('t3:game-a/loading/portrait', 'made-bytes'), path: 'source-assets/loading/portrait.png' };
+  writeFileSync(join(world.gameA, 'loading-assets.json'), JSON.stringify({ assets: [{ phase: 'boot', ...loading }] }));
+  const stage = join(tempDir('publish-loading-'), 'library');
+  await stagePublishAssets(
+    world.gameA,
+    stage,
+    world.assetsRoot,
+    world.blobRoot,
+    'private',
+    await legacyBlobGrants(world.gameA),
+  );
+  expect(readFileSync(join(stage, 'blob-store/blobs/sha256', world.made), 'utf8')).toBe('made-bytes');
+
+  writeFileSync(
+    join(world.gameA, 'loading-assets.json'),
+    JSON.stringify({ assets: [{ ...loading, rights: { ...loading.rights, uses: ['placeholder'] } }] }),
+  );
+  await expect(
+    stagePublishAssets(
+      world.gameA,
+      join(stage, 'placeholder'),
+      world.assetsRoot,
+      world.blobRoot,
+      'private',
+      await legacyBlobGrants(world.gameA),
+    ),
+  ).rejects.toThrow('cannot be used in a published build');
+});
+
+it('stages host-media lock blobs with the same authorization and rights checks', async () => {
+  const { stagePublishAssets, legacyBlobGrants } = await import('../src/publish-assets.js');
+  const world = await instance();
+  const { readLock } = await import('../src/lock.js');
+  const lock = (await readLock(world.gameA))!;
+  lock.assets = [];
+  await writeLock(world.gameA, lock);
+  const media = entry('t3:game-a/logo', 'made-bytes');
+  mkdirSync(join(world.gameA, 'host-media'));
+  const inventory = join(world.gameA, 'host-media/assets.lock.json');
+  writeFileSync(inventory, JSON.stringify({ assets: [media] }));
+  const stage = join(tempDir('publish-media-'), 'library');
+  await expect(stagePublishAssets(world.gameA, stage, world.assetsRoot, world.blobRoot)).rejects.toThrow(
+    'has no trusted per-game authorization',
+  );
+  await stagePublishAssets(
+    world.gameA,
+    stage,
+    world.assetsRoot,
+    world.blobRoot,
+    'private',
+    await legacyBlobGrants(world.gameA),
+  );
+  expect(readFileSync(join(stage, 'blob-store/blobs/sha256', world.made), 'utf8')).toBe('made-bytes');
+  writeFileSync(join(world.gameA, 'loading-assets.json'), JSON.stringify({ assets: [{ ...media, phase: 'boot' }] }));
+  await expect(legacyBlobGrants(world.gameA)).resolves.toHaveProperty('size', 1);
+  writeFileSync(
+    inventory,
+    JSON.stringify({ assets: [{ ...media, rights: { ...media.rights, uses: ['placeholder'] } }] }),
+  );
+  await expect(legacyBlobGrants(world.gameA)).rejects.toThrow('conflicting inventory entry');
+  rmSync(join(world.gameA, 'loading-assets.json'));
+  await expect(
+    stagePublishAssets(
+      world.gameA,
+      stage,
+      world.assetsRoot,
+      world.blobRoot,
+      'private',
+      await legacyBlobGrants(world.gameA),
+    ),
+  ).rejects.toThrow('cannot be used in a published build');
+});
+
 it('refuses a symlinked game lock before reading host files', async () => {
   const { stagePublishAssets } = await import('../src/publish-assets.js');
   const gameDir = tempDir('publish-lock-');

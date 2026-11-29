@@ -96,6 +96,10 @@ export function GameDetail({
   job,
   onPlay,
   onEdit,
+  onAccess,
+  onPublish,
+  onVersions,
+  onActivity,
   onRelease,
   onComingSoon,
   releasePending,
@@ -107,7 +111,11 @@ export function GameDetail({
   job?: JobView;
   sharedCover?: boolean;
   onPlay(): void;
-  onEdit(): void;
+  onEdit?(): void;
+  onAccess?(): void;
+  onPublish?(): void;
+  onVersions?(): void;
+  onActivity?(): void;
   onRelease?(): void;
   onComingSoon?(): void;
   releasePending?: boolean;
@@ -212,28 +220,20 @@ export function GameDetail({
             )}
           </dl>
         )}
-        <div className="games-spotlight-actions">
-          {game.releaseState === 'coming_soon' && game.canPlay === false ? (
-            <span>Coming Soon</span>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="tap-primary games-play"
-                aria-label={`Play ${game.title}`}
-                onClick={onPlay}
-              >
-                ▶
-              </button>
-              <button
-                type="button"
-                className="tap-primary games-edit"
-                aria-label={`Edit ${game.title}`}
-                onClick={onEdit}
-              >
-                <Icon name="pencil" />
-              </button>
-            </>
+        <div className={`games-spotlight-actions${game.canManageAccess ? ' games-owner-primary' : ''}`}>
+          <button
+            type="button"
+            className="tap-primary games-play"
+            aria-label={`Play ${game.title}`}
+            onClick={onPlay}
+            disabled={game.canPlay === false}
+          >
+            {game.canManageAccess ? 'Play' : '▶'}
+          </button>
+          {onEdit && game.canEdit !== false && (
+            <button type="button" className="tap-primary games-edit" aria-label={`Edit ${game.title}`} onClick={onEdit}>
+              {game.canManageAccess ? 'Edit' : <Icon name="pencil" />}
+            </button>
           )}
           {game.releaseState === 'coming_soon' && game.canManageRelease && onRelease && (
             <button type="button" className="tap-secondary" onClick={onRelease} disabled={releasePending}>
@@ -247,6 +247,52 @@ export function GameDetail({
           )}
           {releaseError && <p role="alert">Couldn’t change the release state. Try again.</p>}
         </div>
+        {game.canManageAccess && onAccess && (
+          <div className="games-owner-actions">
+            {[
+              { label: 'Publish', action: onPublish, path: 'M12 15V4M7 9l5-5 5 5M5 20h14' },
+              { label: 'Versions', action: onVersions, path: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5' },
+              { label: 'Activity', action: onActivity, path: 'M3 12h4l3-7 4 14 3-7h4' },
+            ].map(
+              ({ label, action, path }) =>
+                action && (
+                  <button type="button" className="games-access-tile" onClick={action} key={label}>
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="22"
+                      height="22"
+                      fill="none"
+                      stroke={label === 'Activity' ? 'var(--purple-b)' : 'currentColor'}
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d={path} />
+                    </svg>
+                    <span>{label}</span>
+                  </button>
+                ),
+            )}
+            <button type="button" className="games-access-tile" onClick={onAccess}>
+              <svg
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="9" cy="8" r="3.5" />
+                <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c1.8.8 3 2.9 3 5.7" />
+              </svg>
+              <span>Access</span>
+            </button>
+          </div>
+        )}
       </div>
       <div
         className="games-spotlight-media"

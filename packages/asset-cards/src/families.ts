@@ -3,17 +3,18 @@ import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
 
-import type { StyleShowcase } from '@ogm/contracts';
+import type { PackUseTag, StyleShowcase } from '@ogm/contracts';
 
 import type { CardIndex, ResolvedCard } from './types.js';
 
 export type { StyleShowcase } from '@ogm/contracts';
 
-/** C3 §4 `style_family` ids that are families (`photoreal` and `any` never are). */
+/** C3 §4 `style_family` ids represented in the family registry. */
 export const STYLE_FAMILY_IDS = [
   'chunky-low-poly',
   'detailed-low-poly',
   'simple-low-poly',
+  'photoreal',
   'pixel-art',
   'flat-cartoon',
   'isometric-2d',
@@ -79,7 +80,7 @@ export type StyleFamilyApi = {
   views: PovId[];
   creationChoice: boolean;
   coverage: Coverage;
-  packs: { id: string; name: string; thumbnailUrl: string | null; aiGenerated: boolean }[];
+  packs: { id: string; name: string; thumbnailUrl: string | null; aiGenerated: boolean; tags: PackUseTag[] }[];
   sets: {
     id: string;
     label: string;
@@ -87,7 +88,14 @@ export type StyleFamilyApi = {
     vendors: string[];
     traits: StyleSetTraits;
     requiresPrivateRepository: boolean;
-    packs: { id: string; name: string; thumbnailUrl: string | null; aiGenerated: boolean; compatibleWith: string[] }[];
+    packs: {
+      id: string;
+      name: string;
+      thumbnailUrl: string | null;
+      aiGenerated: boolean;
+      tags: PackUseTag[];
+      compatibleWith: string[];
+    }[];
     showcase?: StyleShowcase;
   }[];
 };
@@ -170,7 +178,7 @@ export const StyleFamilySchema = z
     path: ['creation_choice'],
   });
 
-/** The file: exactly the seven families, each once, and every pack in at most one family. */
+/** The file: exactly the registered families, each once, and every pack in at most one family. */
 export const StyleFamiliesSchema = z.array(StyleFamilySchema).superRefine((families, ctx) => {
   const ids = families.map((f) => f.id);
   for (const id of STYLE_FAMILY_IDS) {

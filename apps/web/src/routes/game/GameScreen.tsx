@@ -13,6 +13,7 @@ import {
   getBuildDesign,
   getDesignSnapshot,
   getGame,
+  getOptionalPublished,
   getFallbackPalette,
   getEditorPreviews,
   getEditorStage,
@@ -54,6 +55,7 @@ import type { FileBug } from '../../features/game-menu/BugComposer';
 import { bugLog } from '../../features/game-menu/bug-log';
 import { fileBug as fileBugRequest } from '../../features/game-menu/file-bug';
 import { useSession } from '../../lib/api/session';
+import { useAdminMe } from '../admin/api';
 import { energyRefusalText } from '../../features/energy/api';
 import type { SnapPrefs } from '../../features/editor/SnapPrefs';
 import {
@@ -88,6 +90,7 @@ import { UpdateIndicator } from './UpdateIndicator';
 import { gameExtras, type GameExtraProps } from './extras';
 import './game.css';
 import './game-prototype.css';
+import { useCapability, useCreatorCapability } from '../../lib/api/capability';
 
 const initialFrameState: GameFrameState = { bridgeState: 'connecting', dropped: 0 };
 
@@ -107,6 +110,8 @@ type GameTestState = {
 type TestHost = OgmHost & { game?: GameTestState };
 
 export function GameScreen() {
+  const creatorCapability = useCreatorCapability();
+  const account = useCapability();
   const queryClient = useQueryClient();
   const { gameId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -116,21 +121,51 @@ export function GameScreen() {
   const roomId = searchParams.get('room')?.trim() || undefined;
   const scenario = searchParams.get('scenario');
   /* A link to one build (a review's "Play this build") names it here; the frame plays it instead of the branch head. */
-  const linkedBuild = searchParams.get('build')?.trim() || undefined;
+  const requestedBuild = searchParams.get('build')?.trim() || undefined;
   const isGameRoute = useMatch('/g/:gameId') !== null;
-  const mode: 'play' | 'edit' = searchParams.get('mode') === 'edit' ? 'edit' : 'play';
+  const wantsEdit = searchParams.get('mode') === 'edit';
   const gamesOrigin = import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000';
-  const game = useQuery({ queryKey: ['game', gameId], queryFn: () => getGame(gameId), enabled: gameId !== '' });
+  const { data: session, isPending: sessionPending } = useSession();
+  const game = useQuery({
+    queryKey: ['game', gameId, session?.user?.id, session?.session?.id],
+    queryFn: () => getGame(gameId),
+    enabled: gameId !== '',
+  });
+  const me = useAdminMe(Boolean(session));
+  const canCreate = creatorCapability && me.data?.capability === 'creator';
+  const verified =
+    Boolean(session?.user?.id) && !me.isError && me.attested !== false && me.data?.user?.id === session?.user?.id;
+  const canEdit = canCreate && verified && game.isFetchedAfterMount && !game.isError && game.data?.canEdit === true;
+  const isAdmin =
+    canCreate && verified && (me.data?.platformRole === 'admin' || me.data?.platformRole === 'maintainer');
+  const linkedBuild = canEdit || isAdmin ? requestedBuild : undefined;
+  const accessPending =
+    Boolean(sessionPending) ||
+    (Boolean(session?.user?.id) && account.isPending) ||
+    (Boolean(session?.user?.id) &&
+      (me.isPending ||
+        (!me.isError && me.attested === false) ||
+        game.isPending ||
+        (!game.isError && !game.isFetchedAfterMount)));
+  /* A room peer follows the host into a read-only edit view, so it needs no edit access; set once the room is known. */
+  const [roomPeer, setRoomPeer] = useState(false);
+  const mode: 'play' | 'edit' = canCreate && wantsEdit && (canEdit || roomPeer) ? 'edit' : 'play';
+  useEffect(() => {
+    if (!wantsEdit || !game.data || accessPending || canEdit || roomPeer) return;
+    const next = new URLSearchParams(searchParams);
+    next.set('mode', 'play');
+    setSearchParams(next, { replace: true });
+  }, [wantsEdit, game.data, accessPending, canEdit, roomPeer, searchParams, setSearchParams]);
   const loadedGameId = game.data?.id;
   /* The games list already holds this game's art, so the loading screen never waits on the game request. */
-  const listedGame = useMemo(
-    () =>
-      queryClient
-        .getQueriesData<GameSummary[]>({ queryKey: ['games'] })
-        .flatMap(([, games]) => games ?? [])
-        .find((item) => item.id === gameId),
-    [queryClient, gameId],
-  );
+  const listedGame = useMemo(() => {
+    const role = verified ? me.data?.capability : undefined;
+    if (!role) return undefined;
+    const key = ['games', session?.user?.id, role];
+    const state = queryClient.getQueryState(key);
+    if (role === 'player' && (state?.fetchStatus === 'fetching' || state?.status === 'error')) return undefined;
+    return queryClient.getQueryData<GameSummary[]>(key)?.find((item) => item.id === gameId);
+  }, [queryClient, gameId, verified, me.data?.capability, session?.user?.id]);
   useEffect(() => {
     if (!isGameRoute || mode !== 'play' || loadedGameId !== gameId || !gameId) return;
     const controller = new AbortController();
@@ -140,11 +175,23 @@ export function GameScreen() {
     return () => controller.abort();
   }, [gameId, isGameRoute, loadedGameId, mode, queryClient]);
   const design = useQuery({
-    queryKey: ['design', gameId, branch],
-    queryFn: () => getDesignSnapshot(gameId, branch),
-    enabled: gameId !== '',
+    queryKey: ['design', gameId, branch, session?.user?.id, canEdit, isAdmin],
+    queryFn: async () => {
+      if (canEdit || isAdmin) return getDesignSnapshot(gameId, branch);
+      const release = await getOptionalPublished(gameId);
+      if (!release.available) return { ...(await getDesignSnapshot(gameId, 'main')), legacy: true };
+      if (!release.modified || !release.value.buildId) throw new Error('not_published');
+      return getBuildDesign(gameId, release.value.buildId);
+    },
+    enabled:
+      gameId !== '' &&
+      !accessPending &&
+      (!!game.data || game.isError) &&
+      !!me.data &&
+      me.attested !== false &&
+      !me.isError,
   });
-  const branches = useBranches(gameId === '' ? null : gameId);
+  const branches = useBranches(gameId === '' || !canEdit ? null : gameId);
   // Games open with the branch id in `v`; job admission only takes the canonical name of the main branch.
   const jobBranch = branches.data?.find(({ id }) => id === branch)?.name === 'main' ? 'main' : branch;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -161,7 +208,7 @@ export function GameScreen() {
   roomIdRef.current = roomId;
   const [canvasOptions, setCanvasOptions] = useState<{ prefab?: string; snap: SnapPrefs }>();
   const [editorPlaying, setEditorPlaying] = useState(true);
-  const { jobs, ...conversation } = useEditConversation(gameId, jobBranch);
+  const { jobs, ...conversation } = useEditConversation(gameId, jobBranch, canEdit);
   useEffect(() => setEditorPlaying(true), [gameId, mode]);
   const fallbackInFlight = useRef(false);
   const [adopted, setAdopted] = useState<{ gameId: string; branch: string; snapshot: DesignSnapshot }>();
@@ -170,7 +217,8 @@ export function GameScreen() {
   const [lastSaveAt, setLastSaveAt] = useState<string>();
   /* Outlives the watcher overlay (unmounted while playing); a new frame starts its game on the default follow camera. */
   const [watcherCamera, setWatcherCamera] = useState<'follow' | 'free'>('follow');
-  const activeSnapshot = adopted?.gameId === gameId && adopted.branch === branch ? adopted.snapshot : design.data;
+  const activeSnapshot =
+    canEdit && adopted?.gameId === gameId && adopted.branch === branch ? adopted.snapshot : design.data;
   const noBuild = activeSnapshot?.buildId === NO_BUILD_ID;
   const designLoadFailed = design.isError && activeSnapshot === undefined;
   const otherBuild =
@@ -273,8 +321,13 @@ export function GameScreen() {
   );
   const previewSource = noBuild && !activePreview && !activeStage ? scenerySource.data : undefined;
   const previewSourceError = noBuild && !activePreview && !activeStage && scenerySource.isError;
-  const build = publishedBuildId !== undefined && publishedBuildId === runningBuildId ? 'published' : 'draft';
-  const needsGrant = build === 'draft' || game.data?.visibility === 'private';
+  const build =
+    (!canEdit && !isAdmin && !('legacy' in (design.data ?? {})) && design.data?.buildId === runningBuildId) ||
+    (publishedBuildId !== undefined && publishedBuildId === runningBuildId)
+      ? 'published'
+      : 'draft';
+  const needsGrant =
+    build === 'draft' || game.data?.visibility === 'private' || account.data?.requireGameGrants !== false;
   const draftGrant = useQuery({
     queryKey: ['draft-grant', gameId, runningBuildId],
     queryFn: () => requestDraftGrant(gameId, runningBuildId!),
@@ -463,6 +516,7 @@ export function GameScreen() {
     [activeStage, fallbackPalette, fallbackActive, frameState.manifest, gameId, jobBranch, submitEditRequest],
   );
   const room = useRoomRuntime({ frame: frameController, roomId, testMode: searchParams.has('test') });
+  useEffect(() => setRoomPeer(room.snapshot?.role === 'peer'), [room.snapshot?.role]);
   const wasMatchPaused = useRef(false);
   useEffect(() => {
     const paused = room.snapshot?.matchPause !== undefined;
@@ -649,12 +703,13 @@ export function GameScreen() {
   const requestMode = useCallback(
     (nextMode: 'play' | 'edit') => {
       if (room.snapshot?.role === 'peer') return;
+      if (nextMode === 'edit' && !canEdit) return;
       if (room.snapshot?.role === 'host') {
         room.session?.send({ t: 'phase', to: nextMode === 'play' ? 'playing' : 'editing' });
       }
       setMode(nextMode);
     },
-    [room.session, room.snapshot?.role, setMode],
+    [canEdit, room.session, room.snapshot?.role, setMode],
   );
   const leaveRoom = useCallback(async () => {
     try {
@@ -677,8 +732,7 @@ export function GameScreen() {
     },
     [searchParams, setSearchParams],
   );
-  const { data: session } = useSession();
-  const ownsGame = Boolean(session && game.data && game.data.ownerId === session.user?.id);
+  const ownsGame = Boolean(canCreate && session && game.data && game.data.ownerId === session.user?.id);
   const fileBug = useCallback<FileBug>(
     async (text, log, attempt) => {
       const owner = ownsGame && room.snapshot?.role !== 'peer' && jobBranch === 'main';
@@ -701,10 +755,10 @@ export function GameScreen() {
     [frameState, gameId, mode, runningBuildId],
   );
   const askForChange = useCallback(() => {
-    if (room.snapshot?.role === 'peer') return;
+    if (room.snapshot?.role === 'peer' || !canEdit) return;
     requestMode('edit');
     useDock.getState().startEdit({ gameId, branchId: jobBranch, title: game.data?.title ?? '' });
-  }, [game.data?.title, gameId, jobBranch, requestMode, room.snapshot?.role]);
+  }, [canEdit, game.data?.title, gameId, jobBranch, requestMode, room.snapshot?.role]);
   const closeMenu = useCallback(() => setMenuOpen(false), [setMenuOpen]);
   const extraProps: GameExtraProps = useMemo(
     () => ({
@@ -712,6 +766,7 @@ export function GameScreen() {
       branchId: branch,
       buildId: runningBuildId,
       mode,
+      canEdit,
       authorityMode: frameState.manifest?.net?.authority,
       onNavigate: closeMenu,
       onRoomCreated: activateRoom,
@@ -723,6 +778,7 @@ export function GameScreen() {
       runningBuildId,
       activateRoom,
       branch,
+      canEdit,
       closeMenu,
       frameState.manifest?.net?.authority,
       gameId,
@@ -745,10 +801,53 @@ export function GameScreen() {
       ]),
     onError: () => pushToast('Could not update AI asset setting'),
   });
+  const demoPreference = useMutation({
+    mutationFn: (demo: boolean) => api(`/games/${encodeURIComponent(gameId)}`, { method: 'PATCH', json: { demo } }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['game', gameId] }),
+        queryClient.invalidateQueries({ queryKey: ['games'] }),
+      ]),
+    onError: () => pushToast('Could not update Demo setting'),
+  });
+  const releasePreference = useMutation({
+    mutationFn: (releaseState: 'released' | 'coming_soon') =>
+      api(`/games/${encodeURIComponent(gameId)}`, {
+        method: 'PATCH',
+        json: { releaseState, preserveVisibility: true },
+      }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['game', gameId] }),
+        queryClient.invalidateQueries({ queryKey: ['games'] }),
+      ]),
+    onError: () => pushToast('Could not update Coming Soon setting'),
+  });
   const preferenceAction = useMemo(
     () =>
-      mode === 'edit' && game.data
+      mode === 'edit' && canEdit && game.data
         ? [
+            {
+              id: 'demo',
+              label: 'Demo',
+              icon: 'settings',
+              checked: game.data.demo ?? false,
+              disabled: demoPreference.isPending,
+              onSelect: () => demoPreference.mutate(!game.data!.demo),
+            },
+            ...(game.data.canManageRelease
+              ? [
+                  {
+                    id: 'coming-soon',
+                    label: 'Coming Soon',
+                    icon: 'settings',
+                    checked: game.data.releaseState === 'coming_soon',
+                    disabled: releasePreference.isPending,
+                    onSelect: () =>
+                      releasePreference.mutate(game.data!.releaseState === 'coming_soon' ? 'released' : 'coming_soon'),
+                  },
+                ]
+              : []),
             {
               id: 'ai-assets',
               label: game.data.allowAiGeneratedAssets ? 'Disable AI-generated assets' : 'Enable AI-generated assets',
@@ -758,7 +857,17 @@ export function GameScreen() {
             },
           ]
         : [],
-    [mode, game.data, preference.isPending, preference.mutate],
+    [
+      mode,
+      canEdit,
+      game.data,
+      preference.isPending,
+      preference.mutate,
+      demoPreference.isPending,
+      demoPreference.mutate,
+      releasePreference.isPending,
+      releasePreference.mutate,
+    ],
   );
   const playMenuControls = useMemo(
     () =>
@@ -773,48 +882,61 @@ export function GameScreen() {
                 onSelect: (): void => void leaveRoom(),
               },
               ...preferenceAction,
-              ...(mode === 'play'
+              ...(mode === 'play' && canEdit
                 ? [
                     {
                       id: 'edit',
                       label: 'Edit',
                       icon: 'edit',
                       onPausePanel: true,
-                      disabled: room.snapshot?.role === 'peer',
+                      disabled: room.snapshot?.role === 'peer' || !canEdit,
                       onSelect: (): void => {
                         void requestMode('edit');
                       },
                     },
                   ]
                 : []),
-              {
-                id: 'ask-change',
-                label: 'Ask for a change',
-                icon: 'speak',
-                disabled: room.snapshot?.role === 'peer',
-                onSelect: askForChange,
-              },
+              ...(canCreate
+                ? [
+                    {
+                      id: 'ask-change',
+                      label: 'Ask for a change',
+                      icon: 'speak',
+                      disabled: room.snapshot?.role === 'peer' || !canEdit,
+                      onSelect: askForChange,
+                    },
+                  ]
+                : []),
             ],
             extras: gameExtraElements('topbar', extraProps),
+            editorGameId: canEdit ? gameId : undefined,
             hideButton: hidesHostPause(mode, frameState),
           }
         : {
             actions: [
               { id: 'games', label: 'Games', icon: 'games', onSelect: (): void => void leaveRoom() },
               ...preferenceAction,
-              {
-                id: 'ask-change',
-                label: 'Ask for a change',
-                icon: 'speak',
-                disabled: room.snapshot?.role === 'peer',
-                onSelect: askForChange,
-              },
+              ...(canCreate
+                ? [
+                    {
+                      id: 'ask-change',
+                      label: 'Ask for a change',
+                      icon: 'speak',
+                      disabled: room.snapshot?.role === 'peer' || !canEdit,
+                      onSelect: askForChange,
+                    },
+                  ]
+                : []),
             ],
             extras: gameExtraElements('topbar', extraProps),
+            editorGameId: canEdit ? gameId : undefined,
           },
     [
       askForChange,
+      canCreate,
+      canEdit,
       extraProps,
+      gameId,
       frameState.bridgeState,
       frameState.hostPauseVisible,
       frameState.back?.enabled,
@@ -993,11 +1115,15 @@ export function GameScreen() {
                   }
                 : undefined
             }
-            onEdit={() => {
-              setMenuOpen(false);
-              void requestMode('edit');
-            }}
-            editDisabled={room.snapshot?.role === 'peer'}
+            onEdit={
+              canEdit
+                ? () => {
+                    setMenuOpen(false);
+                    void requestMode('edit');
+                  }
+                : undefined
+            }
+            editDisabled={room.snapshot?.role === 'peer' || !canEdit}
             onMoreHost={setMoreHost}
             onFileBug={fileBug}
             bugLog={readBugLog}
@@ -1130,6 +1256,10 @@ export function GameScreen() {
       />
     ) : null;
 
+  if (searchParams.get('mode') === 'edit' && accessPending) {
+    return <section className="game-screen" aria-label="Play and edit" />;
+  }
+
   return (
     <section
       className={`game-screen is-${mode === 'edit' ? 'editing' : 'playing'}${frameState.manifest?.capabilities.includes('scenery') ? ' is-scenery' : ''}${['not-saved', 'read-only', 'retrying'].includes(editStartup ?? sessionView?.saved ?? '') ? ' is-unsaved' : ''}`}
@@ -1172,7 +1302,7 @@ export function GameScreen() {
           </button>
         </div>
       ) : null}
-      {pendingBuild ? (
+      {canEdit && pendingBuild ? (
         <ReapplyCard
           report={pendingBuild.report}
           onConfirm={(choices) => {
@@ -1185,7 +1315,7 @@ export function GameScreen() {
           }}
         />
       ) : null}
-      <Outlet />
+      {canEdit ? <Outlet /> : null}
     </section>
   );
 }

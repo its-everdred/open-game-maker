@@ -91,7 +91,7 @@ async function openChat(page: Page, system: System) {
   await signIn(page, system);
   system.seedChat();
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('button', { name: /^Test game:/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'Test game' })).toBeVisible({ timeout: 30_000 });
   const volume = page.locator('.studio-library-volume button');
   await expect(volume).toBeVisible();
   const bounds = await volume.boundingBox();
@@ -282,7 +282,7 @@ for (const viewport of [
         body: { error: 'energy_limit_reached', reason: 'weekly_user', window: 'week', resetsAt: expect.any(String) },
       });
       await page.goto('/all', { waitUntil: 'domcontentloaded' });
-      await expect(page.getByRole('button', { name: /^Test game:/ })).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole('heading', { name: 'Test game' })).toBeVisible({ timeout: 30_000 });
     });
 
     test('player files a bug from a hosted game', async ({ page, system }) => {

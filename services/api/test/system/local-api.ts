@@ -85,6 +85,15 @@ export async function startLocalApi(
     db.insert(schema.families)
       .values({ id: user.familyId, name: 'System test', ownerUserId: user.userId, createdAt: new Date().toISOString() })
       .run();
+    db.insert(schema.familyMembers)
+      .values({
+        familyId: user.familyId,
+        userId: user.userId,
+        role: 'owner',
+        capability: 'creator',
+        joinedAt: new Date().toISOString(),
+      })
+      .run();
     installUsers(deps, [user]);
     // Drafts reach aiur only through an operator-registered daemon for the instance repo (daemonRowForRepo).
     db.insert(schema.gameDaemons)

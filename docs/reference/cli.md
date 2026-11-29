@@ -69,6 +69,8 @@ In a configured worker workspace, the submission uses that ticket's scoped relay
 For a live gameplay round, run `gm live-build` first and use a build media item with `"ref": "live"` and its
 `"scenario"`. The round links to the workspace's current completed generation without uploading a preview.
 
+After applying clear notes from an unchecked Re-review verdict, run `gm review changed <ticket> <round-id-or-preview-id> <commit-sha> <pr-number>` from the ticket workspace. Keep the PR limited to those notes, include `Changed per notes: <round-id>` in its body, and reference only that ticket. The PR head must match the commit; the review settles after the PR merges. If the notes are ambiguous or Re-review was checked, post another round instead.
+
 Host merge tools can call `gm review close-check <game> <ticket> <sha>` before closing a ticket. It exits successfully
 only when the API confirms that the ticket's review phases permit closure; missing configuration and API errors refuse it.
 
@@ -118,6 +120,10 @@ shell with `gm qa play-check <game id> <build id> --out <dir>` (first frame, fir
 runbook), after `gm qa frame-check <frame url> --app <origin>...` frames that build in WebKit on every app domain and
 `gm qa cards-check [<cards.json>] --app <origin> --out <dir>` checks every games-list card's thumbnail and logo load
 and stay visible for 5 s (`--hold`; `--load` caps the wait for each, 30 s) in WebKit. For a direct check, use
+`gm qa health-check <game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir>` to
+exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates. See the ops
+runbook for session provisioning and the hourly matrix.
+For review reconciliation, use
 `gm qa publish-review-check <slug> <build-id>`; `gm qa publish-review-check --all` lists any published builds still
 waiting for a round. The host timer runs the sweep every ten minutes and records gaps in the configured QA attention file.
 
@@ -137,7 +143,7 @@ gm qa games-cache [--origin <app origin>] [--game <slug>] [--after-publish <buil
 ```
 
 ```text
-gm check [--body <file>] [--base <ref>] [--lane <creative|clone>] [--phase mock|prototype|build|polish] [--json]
+gm check [--body <file>] [--base <ref>] [--work-bundle <file>] [--pr <number>] [--lane <creative|clone>] [--phase mock|prototype|build|polish] [--json]
 gm check static [--json]
 gm check hooks [--json]
 gm check controls [--json]
@@ -160,6 +166,8 @@ gm decisions next --ticket <n> [--body <file>]
 gm decisions raise <id>
 gm decisions answer <id> <option label> [--note <text>] [--reuse <path>]... [--generator <path>] [--reuse-note <text>]
 gm decisions sync
+gm work search <topic or feature> [--aiur-root <launch directory>] [--json]
+gm work pr-check --body <file> --base <ref> --pr <number> [--json]
 ```
 
 `gm check` runs TypeScript, deterministic simulation-source, test-hook, and registered asset gates. Use `static` or
@@ -167,6 +175,22 @@ gm decisions sync
 gate result. `--phase` supplies the current look rung when evaluating provisional look scopes; it defaults to
 `prototype` when no provisional scope is declared. A provisional scope requires the caller to pass the current rung, so
 expiry cannot remain green because a command defaulted to an earlier phase.
+`gm work search` reads matching aiur features and their members, associated open and recently updated PRs and files,
+ticket branches, matching tracked paths, local decisions, matching active creator preferences, and available asset
+cards. Run it from the game's repository;
+when its aiur daemon is keyed to a separate launch directory, supply `--aiur-root`. Read the reported limitations
+before concluding that no work overlaps. PR bodies checked with `gm check --body` need `## Related work` with
+`Reused:`, `Overlap:`, and `Verdict:` lines; documentation-only diffs are exempt.
+Passing `--work-bundle <file>` with `--body` additionally checks the PR's files against open PRs in a JSON bundle
+captured with `gm work search --json`; `--pr <number>` excludes the current PR. A shared file requires the related-work
+section to name the other PR. This is only as current and complete as the supplied bundle.
+`gm work pr-check` obtains feature labels and open PR files directly from GitHub for CI. It fails when the linked
+tickets have no projected feature label, since their file overlap cannot be checked. It also requires the related-work
+section to address the target of the newest trusted Aiur overlap-review note on each linked ticket; comments from
+untrusted authors do not count. Generated game CI runs this check on PR changes and body edits; existing game
+repositories need their CI template updated to enable it.
+Labels may omit imported or also-affects memberships, and a review note may arrive after CI starts; the check is not
+proof that the registry and reviewer found no other overlap.
 In ticket PR mode, pass `--body <file>` and `--base <ref>` to also reject open creator decisions and
 creator-visible changes without a prototype review section (or `Prototype review: none` for code-only changes), and a
 Play link that starts no `scenario=`.
@@ -649,8 +673,19 @@ gm packs tag --kind audio --only drive-barbarian-chiptune --workers 4 --json
 
 ```text
 gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>] [--pov <id>] [--use <use>]
+                 [--pack <id>] [--style <id>] [--license <id>] [--ai-generated]
                  [--directions <count>] [--exclude-ai-generated]
 ```
+
+Catalogue searches accept `--kind sprite`, `sheet`, `model`, `animation`, `map`, `tile`, `effect`, `music`, `sfx`,
+`voice`, or `ui-kit`. Searches use the same index and result order as the signed-in catalogue API; inside a game repo the lock's family and
+sets filter those results. The default use remains `in-game`. A file-only entry represents an unclaimed pack file without an asset card and exposes its
+verified rights and preview in JSON. File-only entries need an asset card before `gm assets info`, `why`, or `use` can resolve
+them. Specialist card filters retain their existing restrictions.
+Matching collection cards remain searchable; the catalogue API marks them with `cardType: "collection"`.
+`--kind sprite` includes sprite, tile, and sheet cards; `tile` and `sheet` select those kinds specifically.
+`--use all` includes reference-only material (a game lock still applies); specialist filters keep their usual rights rules.
+`--pack`, `--style`, `--license`, and `--ai-generated` filter the shared catalogue index, inside or outside a game repo.
 
 `--set` restricts results to one exact curated compatibility set, such as `smallscaleint`. Inside a game repository,
 the lockfile's family and compatible sets still apply unless the existing `--any-family --reason` escape is used.
@@ -668,6 +703,7 @@ applies the same filter automatically, and `gm assets use` refuses a flagged ass
 ```text
 gm assets use <id...> [--vendor]
 gm assets unused [--json]
+gm assets used-in [<id>] [--games-dir <dir>] [--write] [--json]
 gm assets vendor <id...>
 gm assets register <path> --made-by-agent [--from <id>...] --game <id>
 ```
@@ -687,6 +723,20 @@ literal but the list lacks, naming the id and the file; `gm publish` checks this
 files (`*.test.*`, `*.spec.*`) are not read. `gm assets unused` lists entries whose id or path nothing there names
 any more; an id built at runtime in a template literal (`` `t3:${game}/voice/${line}` ``) counts as naming every entry
 it can match, but it never fails a build.
+
+`gm assets used-in` reads the same code and prints where each listed asset is used: `<id>  <game>  <file>:<line>`, or
+one `{ id, usedIn: [{ game, file, line }] }` object per asset with `--json`. Inside a game it reads that game; in an
+Open-Games checkout it reads every game under `games/` (or under `--games-dir`). An entry `gm assets unused` reports
+has no places. `--write` saves the scan as the library's used-in index (`index/used-in.json` under the asset library),
+replacing the scanned games' entries and keeping the others; the catalogue API serves it as each asset's `usedIn`.
+`gm publish` rebuilds that index from the published main's games after every successful publish (not for `--sha`), so
+it follows each Open-Games merge.
+
+Host media copied from the blob store during a game build (such as logos, cards, and loading art) belongs in
+`host-media/assets.lock.json`, with an `assets` array of normal lock entries. It stays outside the game's texture
+budget. For compatibility, `loading-assets.json` remains readable in the same format. Publishing stages both
+inventories alongside `assets.lock.json` and applies the same authorization and rights checks; conflicting entries
+with the same id are rejected.
 
 Use `gm assets vendor` to materialise an already-locked asset under `assets/`; the command verifies every pinned hash
 and updates the lock source to `vendored`. Only assets whose effective rights allow free redistribution can be

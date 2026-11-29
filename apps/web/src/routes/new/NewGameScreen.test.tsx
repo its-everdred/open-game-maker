@@ -179,6 +179,49 @@ describe('NewGameScreen', () => {
     expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();
   });
 
+  it('leads the Art step with tabletop styles once Tabletop is the genre', async () => {
+    const tabletop = {
+      ...catalog[0]!,
+      id: 'chunky-low-poly',
+      label: 'Chunky low poly',
+      sets: [],
+      packs: [{ id: 'dice', name: 'Dice', thumbnailUrl: '/dice.webp', aiGenerated: false, tags: ['use:tabletop'] }],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: RequestInfo | URL) =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify(String(input).endsWith('/audio-styles') ? { families: [] } : [...catalog, tabletop]),
+            {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            },
+          ),
+        ),
+      ),
+    );
+    const styleOrder = () =>
+      [...document.querySelectorAll('[data-style-family]')].map((tile) => tile.getAttribute('data-style-family'));
+    renderScreen();
+
+    fireEvent.click(button('Skip'));
+    fireEvent.click(button('Skip'));
+    await screen.findByRole('button', { name: 'Chunky low poly' }, { timeout: 10_000 });
+    expect(styleOrder()).toEqual(['isometric-2d', 'chunky-low-poly']);
+    expect(screen.queryByRole('img', { name: 'Suggested for Tabletop' })).toBeNull();
+
+    fireEvent.click(button('Back'));
+    fireEvent.click(button('Back'));
+    fireEvent.click(button('Tabletop'));
+    fireEvent.click(button('Next'));
+    fireEvent.click(button('Skip'));
+    const badge = await screen.findByRole('img', { name: 'Suggested for Tabletop' }, { timeout: 10_000 });
+    expect(badge.closest('[data-style-family]')).toHaveAttribute('data-style-family', 'chunky-low-poly');
+    expect(styleOrder()).toEqual(['chunky-low-poly', 'isometric-2d']);
+    expect(screen.getAllByRole('img', { name: 'Suggested for Tabletop' })).toHaveLength(1);
+  });
+
   it('replaces an Other style with the selected catalog set', async () => {
     renderScreen('/new?step=family');
 

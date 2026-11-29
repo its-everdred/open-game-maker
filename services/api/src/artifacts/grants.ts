@@ -6,13 +6,14 @@ import type { ApiBindings, AppDeps } from '../app/types.js';
 import { principalMiddleware } from '../app/principal.js';
 import { authorize } from '@ogm/policy';
 import { actorFromPrincipal } from '../accounts/families.js';
-import { hasGameGrant } from '../games/games.js';
+import { getGameAccess, hasGameAccess } from '../games/games.js';
 import { isReviewAdmin } from '../games/review-admin.js';
-import { currentPublishedBuild } from './published.js';
+import { currentPublishedBuild, publishedBuilds } from './published.js';
 import { sameSecret } from '../app/internal-auth.js';
 import { HttpError } from '../app/errors.js';
 import { authContextFor } from '../auth/routes.js';
 import { artifactEpoch, issueSessionGrant, readSessionGrant } from './session-grants.js';
+import type { Principal } from '@ogm/contracts';
 
 interface Grant {
   gameId: string;
@@ -40,6 +41,24 @@ export function hasCreatorMembership(deps: AppDeps, familyId: string, userId: st
       .from(schema.familyMembers)
       .where(and(eq(schema.familyMembers.familyId, familyId), eq(schema.familyMembers.userId, userId)))
       .get()?.capability === 'creator'
+  );
+}
+
+export function canAccessDraft(
+  deps: AppDeps,
+  game: typeof schema.games.$inferSelect,
+  principal: Extract<Principal, { kind: 'user' }>,
+): boolean {
+  if (principal.capability !== 'creator') return false;
+  if (principal.userId === game.ownerId)
+    return principal.familyId === game.familyId && hasCreatorMembership(deps, game.familyId, principal.userId);
+  return (
+    game.delistedAt === null &&
+    authorize(actorFromPrincipal(principal), 'game.edit', {
+      familyId: game.familyId,
+      ownerId: game.ownerId,
+      gameAccess: getGameAccess(deps.db, game.id, principal.userId),
+    }).ok
   );
 }
 
@@ -236,7 +255,12 @@ export async function validPreview(deps: AppDeps, gameId: string, accessId: stri
 async function validOwner(deps: AppDeps, grant: Grant): Promise<boolean> {
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, grant.gameId)).get();
   if (!game) return false;
-  if (grant.kind === 'player' && currentPublishedBuild(deps, game.id) !== grant.buildId) return false;
+  if (
+    grant.kind === 'player' &&
+    currentPublishedBuild(deps, game.id) !== grant.buildId &&
+    !publishedBuilds(deps).some((build) => build.game_id === game.id && build.build_id === grant.buildId)
+  )
+    return false;
   // Re-resolve the original session on every request so sign-out, allow-list changes,
   // ownership changes and role demotion immediately invalidate an existing URL.
   const app = new Hono<ApiBindings>();
@@ -255,13 +279,10 @@ async function validOwner(deps: AppDeps, grant: Grant): Promise<boolean> {
             ownerId: game.ownerId,
             visibility: game.visibility,
             releaseState: game.releaseState,
-            granted: hasGameGrant(deps.db, game.id, principal.userId),
+            granted: hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
+            gameAccess: getGameAccess(deps.db, game.id, principal.userId),
           }).ok
-        : (Boolean(grant.previewSource) && isReviewAdmin(deps, principal)) ||
-          (principal.userId === game.ownerId &&
-            principal.familyId === game.familyId &&
-            principal.capability === 'creator' &&
-            hasCreatorMembership(deps, game.familyId, principal.userId));
+        : (Boolean(grant.previewSource) && isReviewAdmin(deps, principal)) || canAccessDraft(deps, game, principal);
     return c.json({ allowed });
   });
   const response = await app.request('http://127.0.0.1/', { headers: grant.headers });

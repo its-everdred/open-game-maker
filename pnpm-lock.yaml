@@ -456,6 +456,9 @@ importers:
       '@types/yauzl':
         specifier: 2.10.3
         version: 2.10.3
+      opentype.js:
+        specifier: 2.0.0
+        version: 2.0.0
 
   packages/gm-verify:
     dependencies:
@@ -854,6 +857,9 @@ importers:
 
   services/commit:
     dependencies:
+      '@gm/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       '@hono/node-server':
         specifier: 2.1.5
         version: 2.1.5(hono@4.13.16)

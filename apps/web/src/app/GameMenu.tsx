@@ -17,6 +17,7 @@ export type GameMenuAction = {
   label: string;
   icon: string;
   disabled?: boolean;
+  checked?: boolean;
   /** The pause panel shows this action itself, so its More page leaves it out. */
   onPausePanel?: boolean;
   onSelect(): void;
@@ -25,6 +26,8 @@ export type GameMenuAction = {
 export type GameMenuControls = {
   actions: GameMenuAction[];
   extras: ReactElement[];
+  /** Game whose current screen verified creator ownership. */
+  editorGameId?: string;
   /** The game is on its own menu screen (`host.pause.visible` false). */
   hideButton?: boolean;
 };

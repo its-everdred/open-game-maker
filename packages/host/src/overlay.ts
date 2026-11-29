@@ -104,7 +104,7 @@ export class TouchOverlay {
     if (layout === this.layout) return;
     this.deactivate(true);
     this.layout = layout;
-    if (this.inputs.controls) this.render();
+    if (this.inputs.controls || this.inputs.touchGroups) this.render();
     else {
       this.applyLayout();
       this.refreshVisibility();
@@ -145,6 +145,19 @@ export class TouchOverlay {
     if (this.inputs.controls && !selected) return this.refreshVisibility();
     const entries = Object.entries(this.inputs.actions);
     if (!selected && this.touch === 'tap') return this.refreshVisibility();
+    const groups = !controls && this.layout === 'gameplay' ? this.inputs.touchGroups : undefined;
+    if (groups) {
+      for (const side of ['left', 'right'] as const) {
+        groups[side].forEach((action, index) => {
+          if (this.inputs.actions[action] !== 'button') return;
+          const button = this.createButton(action, 0, EDGE, 2);
+          button.style.right = side === 'right' ? `${EDGE + (1 - index) * BUTTON_PITCH}px` : 'auto';
+          button.style.left = side === 'left' ? `${EDGE + index * BUTTON_PITCH}px` : 'auto';
+          layer.append(button);
+        });
+      }
+      return this.refreshVisibility();
+    }
     const sticks = selected
       ? [selected.stick, ...(selected.layout === 'two-stick' ? [selected.secondStick] : [])].filter(
           (action): action is string => !!action && this.inputs.actions[action] === 'stick',
@@ -169,6 +182,7 @@ export class TouchOverlay {
           .map(([action]) => [action, undefined] as const);
     const aboveStick =
       (selected?.layout === 'two-stick' || (!selected && this.touch === 'two-stick')) && sticks.length > 1;
+
     const base = EDGE + (aboveStick ? STICK_SIZE + 12 : 0);
     const columns = aboveStick ? 3 : 2;
     buttons.forEach(([action, declaration], index) => {

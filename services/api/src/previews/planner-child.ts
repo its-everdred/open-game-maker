@@ -15,6 +15,7 @@ const Child = z
     role: z.string(),
     decisions: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,100}$/)).max(100),
     complexity: z.number().int().min(1).max(5),
+    firstPlayable: z.boolean().default(false),
     plan: JobPlan,
   })
   .strict();
@@ -48,6 +49,7 @@ export async function admitPlannerChild(deps: AppDeps, parentId: string, raw: un
   const plan = {
     ...input.plan,
     _plannerBase: base,
+    _firstPlayable: input.firstPlayable,
     tickets: [
       {
         ...ticket,

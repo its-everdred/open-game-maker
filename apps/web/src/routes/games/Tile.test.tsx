@@ -1,9 +1,22 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mergeShowcase } from './showcase';
+import records from './showcase-data.json';
 import { Tile } from './Tile';
 
 afterEach(cleanup);
+const curatedFixtures = () =>
+  mergeShowcase(
+    records.map((record) => ({
+      id: `fixture:${record.id}`,
+      slug: record.id,
+      title: record.title,
+      familyId: 'f',
+      ownerId: 'o',
+      repo: null,
+      createdAt: '',
+    })),
+  );
 
 it('marks a restricted coming soon game for its viewer', () => {
   const game = {
@@ -27,7 +40,7 @@ it('marks a restricted coming soon game for its viewer', () => {
 
 describe('showcase tile', () => {
   it('replaces the title with a declared logo while retaining the accessible name', () => {
-    const game = { ...mergeShowcase([])[0]!, logoUrl: '/logo.png' };
+    const game = { ...curatedFixtures()[0]!, logoUrl: '/logo.png' };
     const { container } = render(
       <Tile game={game} selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />,
     );
@@ -37,7 +50,7 @@ describe('showcase tile', () => {
   });
 
   it('shows the featured badge, title, icons and rating from the prototype', () => {
-    const entry = mergeShowcase([]).find((game) => game.title === 'Mossy Leap')!;
+    const entry = curatedFixtures().find((game) => game.title === 'Mossy Leap')!;
     const game = { ...entry, showcase: { ...entry.showcase!, badge: 'Featured' } };
     render(<Tile game={game} selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />);
     expect(screen.getByText('Featured')).toBeVisible();
@@ -135,4 +148,16 @@ it('keeps a card logo on screen while a refreshed list changes it, and loads fir
 
   rerender(<Tile game={{ ...game, logoUrl: '/new.png' }} {...props} />);
   expect(container.querySelector('img.game-logo')).toHaveAttribute('loading', 'lazy');
+});
+
+it('shows a Demo pill only for flagged games, including showcase tiles', () => {
+  const game = { id: 'g', familyId: 'f', ownerId: 'o', repo: null, title: 'Game', createdAt: '' };
+  const props = { selected: false, tabIndex: 0, onClick: vi.fn(), onFocus: vi.fn() };
+  const { rerender } = render(<Tile game={game} {...props} />);
+  expect(screen.queryByText('Demo')).toBeNull();
+  rerender(<Tile game={{ ...game, demo: true }} {...props} />);
+  expect(screen.getByText('Demo')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Game, Demo' })).toBeInTheDocument();
+  rerender(<Tile game={{ ...curatedFixtures()[0]!, demo: true }} {...props} />);
+  expect(screen.getByText('Demo')).toBeVisible();
 });

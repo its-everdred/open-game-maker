@@ -1,7 +1,7 @@
 import type { Build, ChangeNote, Release } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { fold, reduce, type VersionCounts } from '@ogm/design-log';
-import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt } from 'drizzle-orm';
 import { buildDir, isComplete, resolveFile } from '@ogm/games-host/layout';
 import { realpath, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -168,6 +168,20 @@ async function prepareSnapshot(deps: AppDeps, runtime: ReleaseRuntime, build: Bu
     eq(schema.overrideSnapshots.buildId, build.id),
     eq(schema.overrideSnapshots.sha256, folded.sha256),
   );
+  const prior = deps.db
+    .select({ foldSha: schema.overrideSnapshots.foldSha, sha256: schema.overrideSnapshots.sha256 })
+    .from(schema.overrideSnapshots)
+    .where(
+      and(
+        eq(schema.overrideSnapshots.gameId, build.gameId),
+        eq(schema.overrideSnapshots.branchId, build.branchId),
+        eq(schema.overrideSnapshots.buildId, build.id),
+        lt(schema.overrideSnapshots.headRev, workingSet.headRev),
+        isNotNull(schema.overrideSnapshots.foldSha),
+      ),
+    )
+    .orderBy(desc(schema.overrideSnapshots.headRev))
+    .get();
   let snapshot = deps.db
     .select()
     .from(schema.overrideSnapshots)
@@ -193,16 +207,27 @@ async function prepareSnapshot(deps: AppDeps, runtime: ReleaseRuntime, build: Bu
       entityOpsJson: JSON.stringify(
         Object.values(workingSet.entityOps).sort((left, right) => left.entityId.localeCompare(right.entityId)),
       ),
-      foldSha: sibling?.foldSha ?? null,
+      foldSha: prior?.sha256 === folded.sha256 ? prior.foldSha : prior ? null : (sibling?.foldSha ?? null),
       createdAt: runtime.now().toISOString(),
     };
     deps.db.insert(schema.overrideSnapshots).values(snapshot).run();
   }
+  const empty = Object.keys(workingSet.entries).length === 0 && Object.keys(workingSet.entityOps).length === 0;
+  // A reset after a prior fold must also restore the game source.
+  const needsReset = empty && prior?.foldSha != null && prior.foldSha !== build.gitSha;
   if (snapshot.foldSha) return snapshot;
+  if (empty && !needsReset) {
+    deps.db
+      .update(schema.overrideSnapshots)
+      .set({ foldSha: build.gitSha })
+      .where(eq(schema.overrideSnapshots.id, snapshot.id))
+      .run();
+    return { ...snapshot, foldSha: build.gitSha };
+  }
   const result = await runtime.commit.execute({
     kind: 'fold_design',
     gameId: build.gameId,
-    base: build.gitSha,
+    base: prior?.foldSha ?? build.gitSha,
     files: folded.files,
   });
   if (!result.ok) throw new ReleaseError('gate_refused', 403, { verdict: result.verdict });
@@ -238,8 +263,8 @@ function appendRelease(
   return deps.sqlite
     .transaction(() => {
       const current = deps.sqlite
-        .prepare<[string], { published_release_id: string | null; visibility: string }>(
-          'SELECT published_release_id, visibility FROM games WHERE id = ?',
+        .prepare<[string], { published_release_id: string | null; visibility: string; release_state: string }>(
+          'SELECT published_release_id, visibility, release_state FROM games WHERE id = ?',
         )
         .get(input.gameId);
       if (!current || current.published_release_id !== input.expected) throw new ReleaseError('pointer_moved', 409);
@@ -282,6 +307,17 @@ function appendRelease(
         publishedAt: runtime.now().toISOString(),
       };
       deps.db.insert(schema.releases).values(row).run();
+      if (current.release_state === 'released')
+        deps.db
+          .insert(schema.gameHealthReleaseEvents)
+          .values({
+            gameId: row.gameId,
+            gameSlug: input.slug,
+            releaseId: row.id,
+            buildId: row.buildId,
+            createdAt: row.publishedAt,
+          })
+          .run();
       const moved = deps.sqlite
         .prepare('UPDATE games SET published_release_id = ? WHERE id = ? AND published_release_id IS ?')
         .run(row.id, input.gameId, input.expected);

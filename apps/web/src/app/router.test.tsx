@@ -11,6 +11,16 @@ import { collectScreenRoutes, screenRouteObjects } from './router';
 import type { ScreenRoute } from './screen';
 
 const captureError = vi.hoisted(() => vi.fn());
+const capability = vi.hoisted(() => ({ current: 'creator' as 'creator' | 'player' }));
+vi.mock('../lib/api/capability', () => ({
+  useCapability: () => ({
+    data: { capability: capability.current },
+    isPending: false,
+    isFetching: false,
+    isError: false,
+  }),
+  useCreatorCapability: () => capability.current === 'creator',
+}));
 const soundApi = vi.hoisted(() => ({
   getVolume: vi.fn(() => 1),
   onChange: vi.fn(() => () => undefined),
@@ -96,12 +106,25 @@ const routeTable = [
 
 describe('screen route collection', () => {
   afterEach(() => {
+    capability.current = 'creator';
     cleanup();
     captureError.mockReset();
     soundApi.setMuted.mockReset();
     soundApi.setVolume.mockReset();
     soundApi.unlock.mockReset();
     vi.restoreAllMocks();
+  });
+
+  it.each(['/new/', '/NEW', '/n%65w'])('redirects a Player from %s on client navigation', async (path) => {
+    capability.current = 'player';
+    const routes = collectScreenRoutes({
+      '../routes/new/route.tsx': { route: { path: '/new', element: <h1>New game</h1>, chrome: 'app', auth: 'none' } },
+      '../routes/games/route.tsx': { route: { path: '/all', element: <h1>Games</h1>, chrome: 'app', auth: 'none' } },
+    });
+    const router = createMemoryRouter(routes, { initialEntries: [path] });
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByRole('heading', { name: 'Games' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'New game' })).toBeNull();
   });
 
   // A mounted better-auth session store unmounts on a 1 s timer that touches `window`; if it outlives the file, it
