@@ -65,8 +65,15 @@ for (const viewport of viewports) {
 async function expectModal(page: Page, dialog: ReturnType<Page['getByRole']>): Promise<void> {
   await expect(dialog).toBeInViewport({ ratio: 1 });
   await expectTopmost(page, dialog);
-  // Nothing but the modal's own shade sits across the top of the screen.
-  expect(await topEdgeElement(page, '.platform-pause-shade')).toBe('platform-pause-shade');
+  // The shade dims the whole screen down its edge: no other layer covers part of it (the old 64px strip did).
+  const height = page.viewportSize()?.height ?? 0;
+  for (const y of [8, 96, height / 2, height - 8]) {
+    const onShade = await page.evaluate(
+      (pointY) => document.elementFromPoint(2, pointY)?.closest('.platform-pause-shade') !== null,
+      y,
+    );
+    expect(onShade, `shade at y=${Math.round(y)}`).toBe(true);
+  }
 }
 
 /** Hit-tests the box's centre and its top and bottom bands, so a layer covering part of it fails. */
@@ -75,22 +82,17 @@ async function expectTopmost(page: Page, target: ReturnType<Page['getByRole']>):
   const box = await target.boundingBox();
   if (!box) throw new Error('target has no box');
   for (const y of [box.y + 4, box.y + box.height / 2, box.y + box.height - 4]) {
-    const hit = await page.evaluate(
-      ([x, pointY]) => document.elementFromPoint(x, pointY)?.closest('[role="dialog"], button')?.outerHTML ?? '',
+    const inside = await target.evaluate(
+      (element, [x, pointY]) => element.contains(document.elementFromPoint(x, pointY)),
       [box.x + box.width / 2, y] as const,
     );
-    const own = await target.evaluate((element) => element.outerHTML);
-    expect(own.includes(hit) && hit !== '', `topmost at y=${Math.round(y)}`).toBe(true);
+    expect(inside, `topmost at y=${Math.round(y)}`).toBe(true);
   }
 }
 
-/** What is drawn across the top of the screen: the game itself, or (with a modal open) only the modal's shade. */
-function topEdgeElement(page: Page, shade?: string): Promise<string> {
-  return page.evaluate((selector) => {
-    const element = document.elementFromPoint(window.innerWidth / 4, 8);
-    if (selector && element?.closest(selector)) return selector.slice(1);
-    return element?.tagName ?? '';
-  }, shade);
+/** What is drawn across the top of the screen while playing: the game itself, with no bar above it. */
+function topEdgeElement(page: Page): Promise<string> {
+  return page.evaluate(() => document.elementFromPoint(window.innerWidth / 4, 8)?.tagName ?? '');
 }
 
 async function openReadyGame(page: Page): Promise<void> {
