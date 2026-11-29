@@ -42,7 +42,10 @@ describe('session principal resolver', () => {
         body: JSON.stringify({ role }),
       });
       expect(response.status).toBe(200);
-      expect(await whoami(app, { cookie: session })).toMatchObject({ capability });
+      const observed = await app.request('/api/v1/zz-test/whoami', { headers: { cookie: session } });
+      expect(observed.headers.get('x-ogm-capability')).toBe(capability);
+      expect(observed.headers.get('x-ogm-user-id')).toBeTruthy();
+      expect(await observed.json()).toMatchObject({ capability });
     }
   });
 

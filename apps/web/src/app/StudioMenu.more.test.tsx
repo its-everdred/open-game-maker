@@ -8,7 +8,7 @@ import { StudioMenu } from './StudioMenu';
 
 vi.mock('../features/build-chat/jobs', () => ({
   isTerminal: (value: string) => ['done', 'failed', 'cancelled'].includes(value),
-  useMyJobs: () => ({ jobs: [], active: [], games: [] }),
+  useMyJobs: () => ({ jobs: [], active: [], games: [{ id: 'game-1', title: 'Game', ownerId: 'owner' }] }),
   setJobPaused: vi.fn(),
 }));
 vi.mock('../features/worker-builds/useWorkers', () => ({ useWorkers: () => ({ workers: [], feeds: [] }) }));
@@ -26,8 +26,14 @@ vi.mock('../features/commands-inbox/commands', () => ({
   useCreatorReviewCommands: () => ({ commands: [], error: false, loading: false }),
   useCreatorCommands: () => ({ commands: [], sessions: [] }),
 }));
-vi.mock('../lib/api/session', () => ({ useSession: () => ({ data: null }) }));
-vi.mock('../routes/admin/api', () => ({ useAdminMe: () => ({ data: undefined }) }));
+vi.mock('../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'owner' } } }) }));
+vi.mock('../routes/admin/api', () => ({
+  useAdminMe: () => ({ data: { capability: 'creator', platformRole: 'none' }, attested: true }),
+}));
+vi.mock('../features/energy/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../features/energy/api')>()),
+  useEnergy: () => ({ data: undefined }),
+}));
 vi.mock('../lib/sound', () => ({
   getVolume: () => 0.75,
   onChange: () => () => undefined,

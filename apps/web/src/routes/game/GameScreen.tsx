@@ -13,6 +13,7 @@ import {
   getBuildDesign,
   getDesignSnapshot,
   getGame,
+  getOptionalPublished,
   getFallbackPalette,
   getEditorPreviews,
   getEditorStage,
@@ -117,7 +118,7 @@ export function GameScreen() {
   const roomId = searchParams.get('room')?.trim() || undefined;
   const scenario = searchParams.get('scenario');
   /* A link to one build (a review's "Play this build") names it here; the frame plays it instead of the branch head. */
-  const linkedBuild = searchParams.get('build')?.trim() || undefined;
+  const requestedBuild = searchParams.get('build')?.trim() || undefined;
   const isGameRoute = useMatch('/g/:gameId') !== null;
   const gamesOrigin = import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000';
   const game = useQuery({ queryKey: ['game', gameId], queryFn: () => getGame(gameId), enabled: gameId !== '' });
@@ -126,11 +127,22 @@ export function GameScreen() {
   /* Only a game maker edits, and only their own game; a player-only account or another user just plays it. */
   const canEdit =
     Boolean(session?.user?.id) &&
+    !me.isError &&
+    me.attested !== false &&
     me.data?.user?.id === session?.user?.id &&
     me.data?.capability === 'creator' &&
     game.data?.ownerId === session?.user?.id;
+  const isAdmin =
+    Boolean(session?.user?.id) &&
+    !me.isError &&
+    me.attested !== false &&
+    me.data?.user?.id === session?.user?.id &&
+    (me.data?.platformRole === 'admin' || me.data?.platformRole === 'maintainer');
+  const linkedBuild = canEdit || isAdmin ? requestedBuild : undefined;
   /* An edit link keeps its mode while access loads, so a maker's reload never drops to play and back. */
-  const accessPending = Boolean(sessionPending) || (Boolean(session?.user?.id) && (me.isPending || game.isPending));
+  const accessPending =
+    Boolean(sessionPending) ||
+    (Boolean(session?.user?.id) && (me.isPending || (!me.isError && me.attested === false) || game.isPending));
   const mode: 'play' | 'edit' = searchParams.get('mode') === 'edit' && (canEdit || accessPending) ? 'edit' : 'play';
   const loadedGameId = game.data?.id;
   /* The games list already holds this game's art, so the loading screen never waits on the game request. */
@@ -151,11 +163,17 @@ export function GameScreen() {
     return () => controller.abort();
   }, [gameId, isGameRoute, loadedGameId, mode, queryClient]);
   const design = useQuery({
-    queryKey: ['design', gameId, branch],
-    queryFn: () => getDesignSnapshot(gameId, branch),
-    enabled: gameId !== '',
+    queryKey: ['design', gameId, branch, session?.user?.id, canEdit, isAdmin],
+    queryFn: async () => {
+      if (canEdit || isAdmin) return getDesignSnapshot(gameId, branch);
+      const release = await getOptionalPublished(gameId);
+      if (!release.available) return { ...(await getDesignSnapshot(gameId, 'main')), legacy: true };
+      if (!release.modified || !release.value.buildId) throw new Error('not_published');
+      return getBuildDesign(gameId, release.value.buildId);
+    },
+    enabled: gameId !== '' && (!!game.data || game.isError) && !!me.data && me.attested !== false && !me.isError,
   });
-  const branches = useBranches(gameId === '' ? null : gameId);
+  const branches = useBranches(gameId === '' || !canEdit ? null : gameId);
   // Games open with the branch id in `v`; job admission only takes the canonical name of the main branch.
   const jobBranch = branches.data?.find(({ id }) => id === branch)?.name === 'main' ? 'main' : branch;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -181,7 +199,8 @@ export function GameScreen() {
   const [lastSaveAt, setLastSaveAt] = useState<string>();
   /* Outlives the watcher overlay (unmounted while playing); a new frame starts its game on the default follow camera. */
   const [watcherCamera, setWatcherCamera] = useState<'follow' | 'free'>('follow');
-  const activeSnapshot = adopted?.gameId === gameId && adopted.branch === branch ? adopted.snapshot : design.data;
+  const activeSnapshot =
+    canEdit && adopted?.gameId === gameId && adopted.branch === branch ? adopted.snapshot : design.data;
   const noBuild = activeSnapshot?.buildId === NO_BUILD_ID;
   const designLoadFailed = design.isError && activeSnapshot === undefined;
   const otherBuild =
@@ -284,7 +303,11 @@ export function GameScreen() {
   );
   const previewSource = noBuild && !activePreview && !activeStage ? scenerySource.data : undefined;
   const previewSourceError = noBuild && !activePreview && !activeStage && scenerySource.isError;
-  const build = publishedBuildId !== undefined && publishedBuildId === runningBuildId ? 'published' : 'draft';
+  const build =
+    (!canEdit && !isAdmin && !('legacy' in (design.data ?? {})) && design.data?.buildId === runningBuildId) ||
+    (publishedBuildId !== undefined && publishedBuildId === runningBuildId)
+      ? 'published'
+      : 'draft';
   const needsGrant = build === 'draft' || game.data?.visibility === 'private';
   const draftGrant = useQuery({
     queryKey: ['draft-grant', gameId, runningBuildId],
@@ -759,7 +782,7 @@ export function GameScreen() {
   });
   const preferenceAction = useMemo(
     () =>
-      mode === 'edit' && game.data
+      mode === 'edit' && canEdit && game.data
         ? [
             {
               id: 'ai-assets',
@@ -770,7 +793,7 @@ export function GameScreen() {
             },
           ]
         : [],
-    [mode, game.data, preference.isPending, preference.mutate],
+    [mode, canEdit, game.data, preference.isPending, preference.mutate],
   );
   const playMenuControls = useMemo(
     () =>
@@ -1154,6 +1177,10 @@ export function GameScreen() {
         onCanvasChange={setCanvasOptions}
       />
     ) : null;
+
+  if (searchParams.get('mode') === 'edit' && accessPending) {
+    return <section className="game-screen" aria-label="Play and edit" />;
+  }
 
   return (
     <section

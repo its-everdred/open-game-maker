@@ -7,9 +7,10 @@ import { NewGameScreen } from './NewGameScreen';
 function MakerScreen() {
   const { data: session } = useSession();
   const me = useAdminMe(Boolean(session));
-  if (me.isPending) return null;
-  /* A failed lookup leaves the choice to the server, which refuses a player's draft; only a known player is sent away. */
-  if (!me.isError && (me.data?.user?.id !== session?.user?.id || me.data?.capability !== 'creator'))
+  if (me.isPending || (!me.isError && me.attested === false)) return null;
+  /* Do not expose creation controls until the account's capability is known. */
+  if (me.isError) return null;
+  if (me.data?.user?.id !== session?.user?.id || me.data?.capability !== 'creator')
     return <Navigate to="/all" replace />;
   return <NewGameScreen />;
 }
