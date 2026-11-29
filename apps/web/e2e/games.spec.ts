@@ -22,10 +22,11 @@ test.beforeEach(async ({ page }) => {
 for (const count of [0, 1]) {
   test(`shows only ${count} real games in the grid`, async ({ page }, testInfo) => {
     await page.goto(`/all?test&games=${count}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.games-spotlight')).toHaveCount(count);
+    if (count === 1) await page.getByRole('button', { name: 'Close game' }).click();
     await expect(page.getByRole('button', { name: 'New game' })).toBeVisible();
     await expect(page.locator('.game-tile')).toHaveCount(count);
     await expect(page.getByRole('button', { name: /^Mossy Leap:/ })).toHaveCount(0);
-    await expect(page.locator('.games-spotlight')).toHaveCount(0);
     await testInfo.attach(`${testInfo.project.name}-${count}-games`, {
       body: await capture(page),
       contentType: 'image/png',
@@ -37,7 +38,7 @@ test('places the games grid behind the floating controls', async ({ page }, test
   await page.setViewportSize(
     testInfo.project.name === 'phone' ? { width: 390, height: 844 } : { width: 1180, height: 820 },
   );
-  await page.goto('/all?test&games=1', { waitUntil: 'domcontentloaded' });
+  await page.goto('/all?test', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.games-spotlight')).toHaveCount(0);
   await expect
     .poll(async () => {

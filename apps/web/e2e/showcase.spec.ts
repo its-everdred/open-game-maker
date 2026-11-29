@@ -29,5 +29,5 @@ test('renders prototype showcase art and opens a detail sheet', async ({ page })
   await expect(page.locator('.games-spotlight-media img')).toBeVisible();
   await expect(page.locator('.games-spotlight-media')).toHaveAttribute('data-splat', 'true');
   await page.getByRole('button', { name: 'Play Goblin Cellar' }).click();
-  await expect(page).toHaveURL(/\/g\/g_2\?mode=play/);
+  await expect(page).toHaveURL((url) => url.pathname === '/g/g_2' && url.searchParams.get('mode') === 'play');
 });
