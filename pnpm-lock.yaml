@@ -1049,6 +1049,9 @@ importers:
 
   skills/gm-map-inspiration:
     devDependencies:
+      '@gm/pack-smallscaleint':
+        specifier: workspace:*
+        version: link:../../packages/pack-adapters/smallscaleint
       '@ogm/gm-cli':
         specifier: workspace:*
         version: link:../../packages/gm-cli
