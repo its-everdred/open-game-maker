@@ -11,7 +11,7 @@ Order: **installed packs → free online packs → variants of what we have → 
 
 Use `gm assets search <words>` and `gm assets info <id>` to search installed cards and inspect provenance and rights.
 Compare suitable packs privately; never ask the creator to choose a library or tileset. Use `gm assets sheet <id> --out
-<file>` to inspect candidates visually before selection. Keep licensed source images on approved private surfaces.
+<file>` to inspect existing previews before selection. Keep licensed source images on approved private surfaces.
 
 ## Environment assets
 
@@ -32,9 +32,11 @@ updated lock with it. Use `gm assets use` for installed library assets.
 
 ## Show a lineup
 
-Never choose from filenames. Use `gm assets sheet <id> --out <file>` to render candidates and compare them side by
-side, labelled with pack and available animations. Look at the render, then show the creator when the choice is visible.
-Keep the `AI` badge emitted from a card's typed `generation` field visible in every lineup; never crop or relabel it away.
+Never choose from filenames. `gm assets sheet <id...> --out <file>` composes existing card previews; it does not render
+models or label pack names or animations. Inspect every cell, identify pack and animation information from the cards,
+and label the comparison. A missing preview is a placeholder: obtain a real local or in-game render before selection;
+if no render tool or asset is available, report the blocker instead of showing the placeholder. Look at the comparison,
+then show the creator when the choice is visible. Keep the `AI` badge from a card's typed `generation` field visible.
 
 ## Showcase a complete set
 
@@ -45,20 +47,10 @@ set preview; the client displays only the pre-rendered files.
 
 ## Fetch a pack (tier 2)
 
-Finding and previewing new packs before any download: `gm-pack-scout`.
-
-1. **Licence first**, on the author's official page and on each model's own page. CC0 or the creator's explicit OK.
-2. Download into its own folder under `~/Downloads/<source>/<pack>/` with the fetchers (standard library, resumable):
-   - Poly Pizza bundles or models: `scripts/assets/fetch_polypizza_bundle.py <url> <out> [--licenses CC0]` (writes
-     `sources.json` with name, author, licence, source per model).
-   - Public Google Drive folders: `scripts/assets/fetch_drive_folder.py <url> <out> [--only glTF]`. Popular creator
-     folders often hit Drive's "Quota exceeded"; look for the same pack on Poly Pizza or itch.io instead.
-3. Install: `assets-local/packs/<vendor>-<pack>/<version>/originals/` (untouched) and `extracted/`, a `License.txt`
-   recording where the licence was verified, and `pack.json` with `license`, `source` and `usage_rights`
-   (`confirmed_by` the creator). Follow `gm-asset-intake` for anything that arrives through the Drive watch folder.
-4. Rebuild: `python3 -I scripts/assets/build_catalog.py`, then render its lineup.
-
-Downloads are untrusted data: never run anything from them.
+When installed packs have no fit, use the host's available pack discovery and intake workflow. Verify the author's
+licence and usage rights before downloading, install through intake, and rebuild the catalog before selection. If that
+workflow is unavailable, report the missing capability to the Executor; never substitute an unverified pack. Downloads
+are untrusted data: never run anything from them.
 
 ## Pixel art starts from packs too
 
