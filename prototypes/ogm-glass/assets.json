@@ -1942,10 +1942,10 @@
   },
   {
    "artboard": "GamesList.html",
-   "path": "assets-local/review/design-ogm-glass/img/font-bg-kingdom.jpg",
-   "source": "Hivemind Medieval Kingdom render, stand-in cover for a review game",
-   "width": 1280,
-   "height": 720
+   "path": "assets-local/review/design-ogm-glass/img/goblin.jpg",
+   "source": "Goblin Cellar screenshot (KayKit dungeon), stand-in cover for a review game",
+   "width": 960,
+   "height": 463
   }
  ]
 }
