@@ -107,7 +107,7 @@ export function GameDetail({
   job?: JobView;
   sharedCover?: boolean;
   onPlay(): void;
-  onEdit(): void;
+  onEdit?(): void;
   onRelease?(): void;
   onComingSoon?(): void;
   releasePending?: boolean;
@@ -225,14 +225,16 @@ export function GameDetail({
               >
                 ▶
               </button>
-              <button
-                type="button"
-                className="tap-primary games-edit"
-                aria-label={`Edit ${game.title}`}
-                onClick={onEdit}
-              >
-                <Icon name="pencil" />
-              </button>
+              {onEdit && (
+                <button
+                  type="button"
+                  className="tap-primary games-edit"
+                  aria-label={`Edit ${game.title}`}
+                  onClick={onEdit}
+                >
+                  <Icon name="pencil" />
+                </button>
+              )}
             </>
           )}
           {game.releaseState === 'coming_soon' && game.canManageRelease && onRelease && (

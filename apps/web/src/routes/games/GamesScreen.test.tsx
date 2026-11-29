@@ -10,13 +10,20 @@ import { GamesScreen } from './GamesScreen';
 import { startTrailer } from './trailerVideo';
 import type { GameSummary } from './types';
 
-const session = vi.hoisted(() => ({ userId: undefined as string | undefined }));
+const session = vi.hoisted(() => ({
+  userId: undefined as string | undefined,
+  capability: 'creator' as 'creator' | 'player',
+}));
 vi.mock('../../lib/api/session', () => ({
   useSession: () => ({ data: session.userId ? { user: { id: session.userId } } : undefined }),
 }));
 vi.mock('../admin/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../admin/api')>()),
-  useAdminMe: () => ({ data: session.userId ? { capability: 'creator', platformRole: 'none' } : undefined }),
+  useAdminMe: () => ({
+    data: session.userId
+      ? { user: { id: session.userId }, capability: session.capability, platformRole: 'none' }
+      : undefined,
+  }),
 }));
 vi.mock('../../lib/sound', () => ({ set: vi.fn(), getVolume: () => 1, status: () => 'on', onChange: () => () => {} }));
 
@@ -156,7 +163,8 @@ function setGridColumns(columns: number) {
 }
 
 beforeEach(() => {
-  session.userId = undefined;
+  session.userId = 'u_1';
+  session.capability = 'creator';
   localStorage.clear();
   gamesResponse = games;
   jobsResponse = jobs;
@@ -433,6 +441,26 @@ describe('GamesScreen', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/g/g_1?mode=play'));
   });
 
+  it('offers a player-only account no editing or game creation', async () => {
+    session.capability = 'player';
+    renderGames('/all?spotlight=g_1');
+
+    expect(await screen.findByRole('heading', { name: 'Midnight Crumbs' }, AUTO_SELECT)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Play Midnight Crumbs' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Edit Midnight Crumbs' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close game' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Midnight Crumbs' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'New game' })).toBeNull();
+  });
+
+  it('offers no editing on a game another creator owns', async () => {
+    session.userId = 'u_2';
+    renderGames('/all?spotlight=g_1');
+
+    expect(await screen.findByRole('heading', { name: 'Midnight Crumbs' }, AUTO_SELECT)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Edit Midnight Crumbs' })).toBeNull();
+  });
+
   it('uses the prototype creation affordance without adding helper copy', async () => {
     const { container } = renderGames();
 
@@ -565,7 +593,7 @@ describe('GamesScreen', () => {
       return json({ error: 'not_found' }, 404);
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(['games', undefined], games);
+    client.setQueryData(['games', session.userId], games);
 
     const { container } = renderGames('/all', client);
 
