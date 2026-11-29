@@ -186,7 +186,7 @@ beforeAll(async () => {
       '#!/usr/bin/env bash',
       'set -eu',
       'if [[ "$*" == "store path" ]]; then printf "%s\\n" "$HOME/.local/share/pnpm/store/v10"; exit 0; fi',
-      'printf "%s\\n" "$*" >> "$PNPM_LOG"',
+      'printf "%s %s\\n" "${SANDBOX_PROFILE:-host}" "$*" >> "$PNPM_LOG"',
       'if [[ ${1:-} == install ]] && [[ -f .fail-install ]]; then echo "ERR_PNPM_EROFS cannot link the project" >&2; exit 9; fi',
       '[[ ${1:-} == install ]] && exit 0',
       'if [[ ${1:-} == exec ]]; then touch dist/.test-mode; exit 0; fi',
@@ -203,7 +203,7 @@ beforeAll(async () => {
   // Like the real sandbox, the stand-in delivers nothing the command writes to its stdout or stderr pipes.
   writeFileSync(
     join(bin, 'codex'),
-    '#!/usr/bin/env bash\nwhile [[ "$1" != -- ]]; do shift; done\nshift\nexec "$@" >/dev/null 2>&1\n',
+    '#!/usr/bin/env bash\nexport SANDBOX_PROFILE=$3\nwhile [[ "$1" != -- ]]; do shift; done\nshift\nexec "$@" >/dev/null 2>&1\n',
   );
   chmodSync(join(bin, 'codex'), 0o755);
   writeFileSync(
@@ -355,8 +355,10 @@ describe('gm publish', () => {
     });
     expect(ReviewSubmission.safeParse(JSON.parse(review.body.toString())).success).toBe(true);
     // The production build: relative base, published mode, the asset library, and never the operator's token.
-    expect(run.pnpm).toContain('install --frozen-lockfile');
-    expect(run.pnpm).toContain('run test');
+    // #1570: only the install may write the pnpm store; the game's own build and tests run in the narrower profile.
+    expect(run.pnpm).toContain('gameinstall install --frozen-lockfile');
+    expect(run.pnpm).toContain('gamebuilder run test');
+    expect(run.pnpm).not.toMatch(/gameinstall (run|exec)/);
     expect(checkRecords).toContainEqual({
       gitSha: remoteSha,
       artifactSha256: createHash('sha256').update(upload.body).digest('hex'),
