@@ -187,7 +187,6 @@ const routes = new Hono<ApiBindings>().get('/games/:gameId/workers', async (c) =
 
 routes.post('/games/:gameId/tickets/:ticket/missing-review', async (c) => {
   const game = authorizedCreatorReviewGame(c);
-  if (requirePrincipal(c, ['user']).userId !== game.ownerId) throw new HttpError(403, 'forbidden');
   const deps = c.get('deps');
   const repo = game.githubOwner && game.githubRepo ? { owner: game.githubOwner, name: game.githubRepo } : undefined;
   if (!repo || !game.slug || !deps.registry.trackerTickets) throw new HttpError(503, 'ticket_scope_unavailable');
@@ -383,7 +382,6 @@ routes.post('/games/:gameId/tickets/:ticket/conversation/uploads', async (c) => 
 });
 routes.post('/games/:gameId/tickets/:ticket/conversation', async (c) => {
   const game = authorizedCreatorReviewGame(c);
-  if (requirePrincipal(c, ['user']).userId !== game.ownerId) throw new HttpError(403, 'forbidden');
   const deps = c.get('deps');
   const { ticket, key, repo } = await chatTicket(c, game);
   if (repo)

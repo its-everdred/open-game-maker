@@ -121,6 +121,11 @@ export function StudioMenu() {
   const isGameView = Boolean(game || isShowcase);
   const hasStudioHeader = Boolean(matchPath('/all', location.pathname) || matchPath('/new', location.pathname));
   const gameId = game?.params.gameId;
+  useEffect(() => {
+    if (!gameId || !location.state?.openActivity) return;
+    setSheet('builds');
+    setOpen(true);
+  }, [gameId, location.key, location.state, setOpen]);
   const unreadUpdates = useNotify((state) =>
     reviewPrincipal ? scopedUpdates(state, reviewPrincipal, gameId).unread : 0,
   );

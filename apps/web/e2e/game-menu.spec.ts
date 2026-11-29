@@ -62,6 +62,7 @@ async function installMenuData(page: Page) {
         ownerId: 'u1',
         title: 'Goblin Cellar',
         visibility: 'private',
+        canEdit: true,
         repoVisibility: 'private',
       });
     if (path === '/games/game/workers') return json({ workers });

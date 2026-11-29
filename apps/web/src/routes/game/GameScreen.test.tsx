@@ -190,7 +190,7 @@ beforeEach(() => {
   session.userId = 'owner';
   session.capability = 'creator';
   session.attested = true;
-  editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner' });
+  editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: true });
   editorApi.requestDraftGrant.mockResolvedValue({ grant: 'test-grant' });
   editorApi.getFallbackPalette.mockResolvedValue({ mode: 'request', palette: { categories: [], items: [] } });
   editorApi.getEditorPreviews.mockResolvedValue({ previews: [] });
@@ -243,6 +243,25 @@ function mockPublishedBuild() {
 }
 
 describe('GameScreen', () => {
+  it('does not record play when opening a nested screen', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchSpy);
+    renderGame('/g/game/versions');
+    await screen.findByText('Versions');
+    await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
+    expect(fetchSpy).not.toHaveBeenCalledWith('/api/v1/games/game/play', expect.anything());
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps play-only users out of edit mode and disables edit actions', async () => {
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', canEdit: false });
+    renderGame('/g/game?mode=edit');
+    await readyPlayFrame();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    for (const edit of screen.getAllByRole('button', { name: 'Edit' })) expect(edit).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Ask for a change' })).toBeDisabled();
+    expect(host.controller.setMode).not.toHaveBeenCalledWith('edit');
+  });
   it('plays the published build and ignores a draft link for a player', async () => {
     session.capability = 'player';
     editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'other', visibility: 'listed' });
@@ -295,7 +314,7 @@ describe('GameScreen', () => {
   });
 
   it('keeps editing controls hidden until ownership is confirmed', async () => {
-    let resolveGame!: (value: { id: string; title: string; ownerId: string }) => void;
+    let resolveGame!: (value: { id: string; title: string; ownerId: string; canEdit: boolean }) => void;
     editorApi.getGame.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -306,7 +325,7 @@ describe('GameScreen', () => {
     await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
     expect(container.querySelector('.game-screen.is-editing')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
-    await act(async () => resolveGame({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner' }));
+    await act(async () => resolveGame({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: true }));
     await waitFor(() => expect(container.querySelector('.game-screen.is-editing')).toBeVisible());
     expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
   });
@@ -354,16 +373,6 @@ describe('GameScreen', () => {
     vi.unstubAllGlobals();
   });
 
-  it('does not record play when opening a nested screen', async () => {
-    const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { headers: { 'content-type': 'application/json' } }));
-    vi.stubGlobal('fetch', fetchSpy);
-    renderGame('/g/game/versions');
-    await screen.findByText('Versions');
-    await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
-    expect(fetchSpy).not.toHaveBeenCalledWith('/api/v1/games/game/play', expect.anything());
-    vi.unstubAllGlobals();
-  });
-
   it('shapes the edit preview like the window, with no orientation buttons', async () => {
     const { container } = renderGame('/g/game?mode=edit');
     await waitFor(() => expect(container.querySelector('.edit-workspace-chat aiur-composer')).not.toBeNull());
@@ -385,8 +394,8 @@ describe('GameScreen', () => {
     await readyPlayFrame();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.getByRole('button', { name: 'Games' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Ask for a change' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Ask for a change' })).toBeDisabled();
     expect(container.querySelector('.edit-workspace-chat')).toBeNull();
   });
 
@@ -400,7 +409,7 @@ describe('GameScreen', () => {
     editorApi.getGame.mockImplementation(async () => ({
       id: 'game',
       title: 'Goblin Cellar',
-      ownerId: 'owner',
+      canEdit: true,
       allowAiGeneratedAssets: allowed,
     }));
     const fetchSpy = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
@@ -427,10 +436,17 @@ describe('GameScreen', () => {
   });
 
   it('keeps the preference action disabled while its updated value reloads', async () => {
-    let finishReload!: (value: { id: string; title: string; ownerId: string; allowAiGeneratedAssets: boolean }) => void;
+    let finishReload!: (value: {
+      id: string;
+      title: string;
+      canEdit: boolean;
+      ownerId: string;
+      allowAiGeneratedAssets: boolean;
+    }) => void;
     editorApi.getGame.mockResolvedValueOnce({
       id: 'game',
       title: 'Goblin Cellar',
+      canEdit: true,
       ownerId: 'owner',
       allowAiGeneratedAssets: true,
     });
@@ -452,7 +468,13 @@ describe('GameScreen', () => {
       await waitFor(() => expect(editorApi.getGame).toHaveBeenCalledTimes(2));
       expect(screen.getByRole('button', { name: 'Disable AI-generated assets' })).toBeDisabled();
       await act(async () =>
-        finishReload({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', allowAiGeneratedAssets: false }),
+        finishReload({
+          id: 'game',
+          title: 'Goblin Cellar',
+          canEdit: true,
+          ownerId: 'owner',
+          allowAiGeneratedAssets: false,
+        }),
       );
       await waitFor(() => expect(screen.getByRole('button', { name: 'Enable AI-generated assets' })).toBeEnabled());
     } finally {

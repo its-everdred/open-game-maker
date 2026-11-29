@@ -120,30 +120,28 @@ export function GameScreen() {
   /* A link to one build (a review's "Play this build") names it here; the frame plays it instead of the branch head. */
   const requestedBuild = searchParams.get('build')?.trim() || undefined;
   const isGameRoute = useMatch('/g/:gameId') !== null;
+  const wantsEdit = searchParams.get('mode') === 'edit';
   const gamesOrigin = import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000';
   const game = useQuery({ queryKey: ['game', gameId], queryFn: () => getGame(gameId), enabled: gameId !== '' });
   const { data: session, isPending: sessionPending } = useSession();
   const me = useAdminMe(Boolean(session));
-  /* Only a game maker edits, and only their own game; a player-only account or another user just plays it. */
-  const canEdit =
-    Boolean(session?.user?.id) &&
-    !me.isError &&
-    me.attested !== false &&
-    me.data?.user?.id === session?.user?.id &&
-    me.data?.capability === 'creator' &&
-    game.data?.ownerId === session?.user?.id;
-  const isAdmin =
-    Boolean(session?.user?.id) &&
-    !me.isError &&
-    me.attested !== false &&
-    me.data?.user?.id === session?.user?.id &&
-    (me.data?.platformRole === 'admin' || me.data?.platformRole === 'maintainer');
+  const verified =
+    Boolean(session?.user?.id) && !me.isError && me.attested !== false && me.data?.user?.id === session?.user?.id;
+  const canEdit = verified && game.data?.canEdit === true;
+  const isAdmin = verified && (me.data?.platformRole === 'admin' || me.data?.platformRole === 'maintainer');
   const linkedBuild = canEdit || isAdmin ? requestedBuild : undefined;
-  /* An edit link keeps its mode while access loads, so a maker's reload never drops to play and back. */
   const accessPending =
     Boolean(sessionPending) ||
     (Boolean(session?.user?.id) && (me.isPending || (!me.isError && me.attested === false) || game.isPending));
-  const mode: 'play' | 'edit' = searchParams.get('mode') === 'edit' && (canEdit || accessPending) ? 'edit' : 'play';
+  /* A room peer follows the host into a read-only edit view, so it needs no edit access; set once the room is known. */
+  const [roomPeer, setRoomPeer] = useState(false);
+  const mode: 'play' | 'edit' = wantsEdit && (canEdit || roomPeer) ? 'edit' : 'play';
+  useEffect(() => {
+    if (!wantsEdit || !game.data || accessPending || canEdit || roomPeer) return;
+    const next = new URLSearchParams(searchParams);
+    next.set('mode', 'play');
+    setSearchParams(next, { replace: true });
+  }, [wantsEdit, game.data, accessPending, canEdit, roomPeer, searchParams, setSearchParams]);
   const loadedGameId = game.data?.id;
   /* The games list already holds this game's art, so the loading screen never waits on the game request. */
   const listedGame = useMemo(
@@ -190,7 +188,7 @@ export function GameScreen() {
   roomIdRef.current = roomId;
   const [canvasOptions, setCanvasOptions] = useState<{ prefab?: string; snap: SnapPrefs }>();
   const [editorPlaying, setEditorPlaying] = useState(true);
-  const { jobs, ...conversation } = useEditConversation(gameId, jobBranch);
+  const { jobs, ...conversation } = useEditConversation(gameId, jobBranch, game.data?.canEdit === true);
   useEffect(() => setEditorPlaying(true), [gameId, mode]);
   const fallbackInFlight = useRef(false);
   const [adopted, setAdopted] = useState<{ gameId: string; branch: string; snapshot: DesignSnapshot }>();
@@ -497,6 +495,7 @@ export function GameScreen() {
     [activeStage, fallbackPalette, fallbackActive, frameState.manifest, gameId, jobBranch, submitEditRequest],
   );
   const room = useRoomRuntime({ frame: frameController, roomId, testMode: searchParams.has('test') });
+  useEffect(() => setRoomPeer(room.snapshot?.role === 'peer'), [room.snapshot?.role]);
   const wasMatchPaused = useRef(false);
   useEffect(() => {
     const paused = room.snapshot?.matchPause !== undefined;
@@ -683,12 +682,13 @@ export function GameScreen() {
   const requestMode = useCallback(
     (nextMode: 'play' | 'edit') => {
       if (room.snapshot?.role === 'peer') return;
+      if (nextMode === 'edit' && !canEdit) return;
       if (room.snapshot?.role === 'host') {
         room.session?.send({ t: 'phase', to: nextMode === 'play' ? 'playing' : 'editing' });
       }
       setMode(nextMode);
     },
-    [room.session, room.snapshot?.role, setMode],
+    [canEdit, room.session, room.snapshot?.role, setMode],
   );
   const leaveRoom = useCallback(async () => {
     try {
@@ -734,10 +734,10 @@ export function GameScreen() {
     [frameState, gameId, mode, runningBuildId],
   );
   const askForChange = useCallback(() => {
-    if (room.snapshot?.role === 'peer') return;
+    if (room.snapshot?.role === 'peer' || !canEdit) return;
     requestMode('edit');
     useDock.getState().startEdit({ gameId, branchId: jobBranch, title: game.data?.title ?? '' });
-  }, [game.data?.title, gameId, jobBranch, requestMode, room.snapshot?.role]);
+  }, [canEdit, game.data?.title, gameId, jobBranch, requestMode, room.snapshot?.role]);
   const closeMenu = useCallback(() => setMenuOpen(false), [setMenuOpen]);
   const extraProps: GameExtraProps = useMemo(
     () => ({
@@ -815,24 +815,20 @@ export function GameScreen() {
                       label: 'Edit',
                       icon: 'edit',
                       onPausePanel: true,
-                      disabled: room.snapshot?.role === 'peer',
+                      disabled: room.snapshot?.role === 'peer' || !canEdit,
                       onSelect: (): void => {
                         void requestMode('edit');
                       },
                     },
                   ]
                 : []),
-              ...(canEdit
-                ? [
-                    {
-                      id: 'ask-change',
-                      label: 'Ask for a change',
-                      icon: 'speak',
-                      disabled: room.snapshot?.role === 'peer',
-                      onSelect: askForChange,
-                    },
-                  ]
-                : []),
+              {
+                id: 'ask-change',
+                label: 'Ask for a change',
+                icon: 'speak',
+                disabled: room.snapshot?.role === 'peer' || !canEdit,
+                onSelect: askForChange,
+              },
             ],
             extras: gameExtraElements('topbar', extraProps),
             editorGameId: canEdit ? gameId : undefined,
@@ -842,17 +838,13 @@ export function GameScreen() {
             actions: [
               { id: 'games', label: 'Games', icon: 'games', onSelect: (): void => void leaveRoom() },
               ...preferenceAction,
-              ...(canEdit
-                ? [
-                    {
-                      id: 'ask-change',
-                      label: 'Ask for a change',
-                      icon: 'speak',
-                      disabled: room.snapshot?.role === 'peer',
-                      onSelect: askForChange,
-                    },
-                  ]
-                : []),
+              {
+                id: 'ask-change',
+                label: 'Ask for a change',
+                icon: 'speak',
+                disabled: room.snapshot?.role === 'peer' || !canEdit,
+                onSelect: askForChange,
+              },
             ],
             extras: gameExtraElements('topbar', extraProps),
             editorGameId: canEdit ? gameId : undefined,
@@ -1040,15 +1032,11 @@ export function GameScreen() {
                   }
                 : undefined
             }
-            onEdit={
-              canEdit
-                ? () => {
-                    setMenuOpen(false);
-                    void requestMode('edit');
-                  }
-                : undefined
-            }
-            editDisabled={room.snapshot?.role === 'peer'}
+            onEdit={() => {
+              setMenuOpen(false);
+              void requestMode('edit');
+            }}
+            editDisabled={room.snapshot?.role === 'peer' || !canEdit}
             onMoreHost={setMoreHost}
             onFileBug={fileBug}
             bugLog={readBugLog}
