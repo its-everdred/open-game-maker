@@ -1,0 +1,132 @@
+repo,ticket,at,event,text
+core,144,2026-11-19T17:57:17.601336Z,agent.work.library-write-blocked,Shared asset library is read-only in the issue sandbox
+core,373,2026-11-19T13:24:00.099378Z,agent.attention.duplicate-fix,Issue #373 is already fixed by merged PR #955
+core,402,2026-11-19T13:37:05.097128Z,agent.attention.already-fixed,Issue 402 was already fixed on main
+core,486,2026-11-19T12:27:47.138749Z,agent.attention.parked-ticket,Ticket #486 was dispatched despite the owner’s park instruction.
+core,819,2026-11-16T02:18:49.148990Z,agent.blocked,Review-stage rows need a creator review target from #822
+core,819,2026-11-16T02:33:02.783516Z,agent.blocked,Review-target contract is now owned by #823
+core,842,2026-11-17T10:02:20.352305Z,agent.handoff.blocked,Known CI flake prevents ticket handoff
+core,904,2026-11-18T23:42:33.588841Z,agent.blocked,Production verification requires the commit-service fix in #906
+core,906,2026-11-18T23:49:45.949082Z,agent.unblocked,Commit API authentication fix is pushed for integration; production verification still requires deployment.
+core,936,2026-11-19T13:06:34.911381Z,agent.handoff.blocked,PR #959 ready; ticket state service not responding
+core,997,2026-11-19T22:40:06.796209Z,agent.blocked,Draft PR #1016 requires host installation into five protected pack directories and a shared catalog rebuild before real-library search verification.
+core,1011,2026-11-20T06:58:58.179134Z,agent.blocked,Blender builds stalled twice in the workspace; B17 remains below visual gates and B18 scope decision is pending.
+core,1013,2026-11-20T08:04:28.870136Z,agent.blocked,Prior goblin rebuild and review artifacts are not present; cannot report a reference trust gate as ready.
+core,1013,2026-11-20T10:55:29.276686Z,agent.attention.rights-conflict,Goblin review requires a cloud reference but pack rights say local-only
+core,1013,2026-11-20T17:14:20.082817Z,agent.blocked,"Local image-to-3D reconstruction exited 137 during inference and produced no mesh; cause unconfirmed. The host had nearly exhausted swap, and the local silhouette-carving fallback failed visually."
+core,1013,2026-11-27T23:10:49.323404Z,agent.review.media.blocked,Ticket 1013 review attachment and handoff are blocked by the review service.
+core,1028,2026-11-20T05:23:46.436732Z,agent.blocked,Reference trust gate cannot be stubbed; preparing inventory while rebuilds are reviewed
+core,1036,2026-11-20T11:33:17.876990Z,agent.blocked,"PR #1038 is draft while required CI runs; user requested ready only after green, but ci-wait rejects drafts."
+core,1179,2026-11-22T17:34:10.688948Z,agent.attention.resolved,PR #1251 opened; the gh timeouts cleared
+core,1215,2026-11-22T01:07:41.217739Z,agent.blocked,The autotile integration awaits the scene adapter hook from #1208; independent measurement continues.
+core,1223,2026-11-27T10:30:42.275952Z,agent.handoff.blocked,Ticket 1223 handoff rejected: no open PR
+core,1223,2026-11-28T22:33:08.850130Z,agent.attention.handoff-refused,"#1223 stuck in agent:rework: all work merged (#1226, #1308, #1332), but human-review is refused with :no_open_pr and finish_no_change with :base_branch_unavailable. Please move the ticket by hand, or "
+core,1282,2026-11-24T05:52:05.331763Z,agent.attention.stale-rework-relay,Rework relays on #1282 replay old round 2/3 comments
+core,1347,2026-11-26T07:02:08.049937Z,agent.attention.github-broker,PR evidence update blocked
+core,1347,2026-11-26T07:03:14.734076Z,agent.attention.github-broker,PR evidence and CI check remain blocked
+core,1348,2026-11-26T06:59:56.266206Z,agent.attention.github-broker,GitHub broker unavailable while reading issue context
+core,1355,2026-11-27T14:37:24.535575Z,agent.handoff.blocked,Ticket 1355 handoff rejected despite open ready PR
+core,1395,2026-11-26T14:39:28.396869Z,agent.attention.cross-repository-push,Open-Games preference links are committed locally but the push was refused
+core,1395,2026-11-26T19:07:50.058848Z,agent.attention.cross-repository-update,Use the updated Open-Games preference-link commit
+core,1395,2026-11-26T19:08:02.717182Z,agent.attention.cross-repository-update,Use the updated Open-Games preference-link commit
+core,1395,2026-11-27T09:31:08.421075Z,agent.unblocked,Preference registry CLI is available for feature-context integration; use gm prefs list --json and inspect the pushed ref.
+core,1396,2026-11-26T11:22:16.335527Z,agent.attention.outcome-gate-dependency,Aiur outcome gate needs triage
+core,1399,2026-11-27T01:39:13.963146Z,agent.blocked,Preferences registry integration awaits #1395; continuing independent work
+core,1404,2026-11-27T10:27:21.590088Z,agent.unblocked,Minerals and Gas interface is pushed: existing /energy view supplies provider windows and interim weekly jobs; paid billed totals remain unknown when attribution is unavailable.
+core,1408,2026-11-28T14:10:01.473889Z,agent.unblocked,Input-only report queue is pushed: qa_<reportId> stores the filed issue ref and uses needs-triage without an agent label. Approval/dispatch belongs to #1530; private evidence remains admin-only.
+core,1422,2026-11-27T03:48:19.828700Z,agent.blocked,New Game job lifecycle depends on the planner contract in #1412
+core,1428,2026-11-27T11:51:53.108399Z,agent.work.dependency.wait,Redesign epic is waiting for shared glass integration
+core,1445,2026-11-27T05:10:30.672983Z,agent.blocked,Bug-report journey needs #1333's build hash fix; continuing independent coverage
+core,1445,2026-11-27T06:45:18.717600Z,agent.blocked,Minerals/Gas system journey needs the interface from #1404; continuing other coverage
+core,1445,2026-11-27T11:15:14.257363Z,agent.unblocked,Integrated the Minerals and Gas interface from ticket 1404
+core,1448,2026-11-27T09:50:25.832599Z,agent.blocked,The published-artifact boundary and existing imported games need the shared implementation in #1466.
+core,1449,2026-11-27T10:06:53.157389Z,agent.unblocked,Shared glass component API and fail-closed parity foundation are pushed; unsupported screen captures remain gated.
+core,1449,2026-11-28T12:22:38.435986Z,agent.unblocked,Shared Glass primitives and tokens are pushed for downstream integration; PR remains draft with parity failures.
+core,1449,2026-11-28T14:22:51.845130Z,agent.handoff.blocked,Ticket 1449 draft handoff rejected after repeat parity CI failure
+core,1466,2026-11-27T14:27:42.648229Z,agent.unblocked,Published the artifact authorization and release boundary for dependent integration
+core,1519,2026-11-28T12:03:33.378808Z,agent.blocked,Local preparation complete; catalog data reader is not yet available
+core,1520,2026-11-28T12:54:05.046460Z,agent.unblocked,Catalogue preview interface is pushed: asset detail exposes clips and preview/source URLs; authenticated byte-range media supports unique vendor wrappers. Catalogue search and counts remain in progres
+core,1522,2026-11-28T12:00:49.863991Z,agent.blocked,Preview integration needs the shared library and catalogue media contract
+core,1527,2026-11-28T15:11:34.414582Z,agent.attention.font-design,New Game Fonts step needs a canvas design
+core,1527,2026-11-28T15:12:35.613125Z,agent.attention.slice-creation,New Game build slice could not be filed
+core,1528,2026-11-28T12:23:06.041228Z,agent.blocked,Shared component exports are needed to finish the editor toggle and pill
+core,1528,2026-11-28T12:23:06.046329Z,agent.blocked,Shared component exports are needed to finish the editor toggle and pill
+core,1530,2026-11-28T14:00:26.342430Z,agent.blocked,Player approval integration awaits #1408's input-only ticket and dispatch interface
+core,1532,2026-11-28T14:30:14.246929Z,agent.blocked,Awaiting per-user usage accounting and approved Energy screen
+core,1534,2026-11-28T15:15:03.351454Z,agent.attention.design-mapping,Design workflow needs live label mappings
+core,1538,2026-11-28T15:37:33.883348Z,agent.attention.operator-decision,Confirm permitted uses for the CC0 Fantasy Props kit before intake can install it.
+core,1619,2026-11-29T18:36:32.439734Z,agent.attention.cross-repository-push,Goblin Cellar manifest change cannot be pushed from this workspace
+games,3,2026-11-20T19:05:55.518635Z,agent.blocked,Village capture repeatedly exits 137 without frames; visual proof and creator review cannot be completed until the capture environment is available.
+games,3,2026-11-20T23:58:41.042379Z,agent.blocked,"Mock pick is ready, but draft handoff was rejected because PR #771 conflicts with main."
+games,4,2026-11-28T13:18:55.359237Z,agent.blocked,Waiting for the Executor to identify the live build containing the merged fight.
+games,12,2026-11-25T18:04:16.848602Z,agent.blocked,Push guard rejected two attempts to push the locally resolved merge for PR #871.
+games,12,2026-11-27T15:37:37.272673Z,agent.blocked,Push guard still rejects PR #871 merge after restart; playable Wizard scenario cannot be published for prototype review.
+games,12,2026-11-27T15:40:19.501189Z,agent.blocked,Push guard still blocks the forest stream review slice and prior merge.
+games,14,2026-11-22T01:55:27.115135Z,agent.attention.handoff-blocked,#14: Kevin's verdict is already built in ready PR #883 (head 21bc67a0); prod shows the old round because #883 is unmerged. Please merge #883 and move #14 to human-review; my handoff fails: rework_find
+games,16,2026-11-19T12:29:29.312213Z,agent.blocked,Mock work cannot start: workspace gm CLI exits silently and Dusk Helm game scaffold is absent.
+games,16,2026-11-19T13:36:53.809835Z,agent.blocked,"Executor: gm CLI hangs before output, blocking required asset search and mock option checks."
+games,17,2026-11-20T08:54:27.708693Z,agent.blocked,PR #749 remains draft: visual capture and gm look unavailable; human-review handoff also held by GitHub actor budget until 08:55 UTC.
+games,17,2026-11-20T08:58:39.019651Z,agent.blocked,PR #749 boundary gate fails despite all files in games/dusk-helm; checker also fails with absent or duplicate game registration. Human-review handoff held by GitHub shared budget.
+games,17,2026-11-20T13:35:48.543550Z,agent.blocked,"PR #749 has five town targets and passing local suite, but live boss-to-dialogue bank integration, voiced lines, and three phase stills remain incomplete; gm look unavailable and voice selection requi"
+games,17,2026-11-21T09:37:38.446626Z,agent.blocked,Prototype review blocked by app-shell QA: harness waits for /<buildId>/index.html response that never arrives; standalone test-mode panel and buttons work.
+games,17,2026-11-21T11:14:22.237594Z,agent.blocked,Duplicate dialogue panel removed and pushed; handoff is temporarily blocked by GitHub actor-budget hold.
+games,17,2026-11-25T18:10:45.780941Z,agent.blocked,"PR #868 conflicts with main; Git fetch hangs, and a 30-second retry timed out. Human-review handoff was rejected until the conflict is resolved."
+games,18,2026-11-19T13:14:38.593201Z,agent.blocked,Cannot retrieve issue #18 scope or dependencies: GitHub issue reads time out; gm CLI is unavailable and no Dusk Helm game checkout is present.
+games,18,2026-11-19T13:22:48.884424Z,agent.blocked,Map mock review requires the Dusk Helm scaffold and real app-shell evidence; #2 draft reports missing adapter and failing boot gates.
+games,18,2026-11-21T13:07:32.872655Z,agent.blocked,"The prototype still lacks a kit UI frame: the installed Kenney pixel UI pack is exposed only as collection t1:kenney-ui-pack-pixel-adventure@2.0, and gm assets register --from that collection rejects "
+games,18,2026-11-21T13:31:58.275051Z,agent.blocked,PR #757 is ready and its prototype review is open. GitHub's required CI job did not start: the check annotation reports failed account payments or a spending limit. The ogm/boundary check also reports
+games,20,2026-11-20T09:21:45.476530Z,agent.attention.followup-dependencies,Follow-up #830 needs native blockers #4 and #8
+games,24,2026-11-20T08:44:21.487558Z,agent.blocked,Forest integration and verified phone capture remain outside this preview.
+games,24,2026-11-20T14:23:16.817856Z,agent.blocked,Graveyard integration still awaits the forest route and the host capture fix.
+games,24,2026-11-20T21:03:08.226786Z,agent.blocked,Difficulty fixtures are pushed; playable integration and host capture remain blocked.
+games,24,2026-11-20T21:03:08.233391Z,agent.blocked,Difficulty fixtures are pushed; playable integration and host capture remain blocked.
+games,24,2026-11-21T11:25:57.786182Z,agent.blocked,The selected churchyard prototype is blocked on the shared asset registration CLI rejecting its own lock ordering; an Executor decision is pending.
+games,24,2026-11-21T11:25:57.799394Z,agent.blocked,The selected churchyard prototype is blocked on the shared asset registration CLI rejecting its own lock ordering; an Executor decision is pending.
+games,24,2026-11-21T12:14:16.046740Z,agent.blocked,Production prototype build is blocked by inconsistent existing derived-pack credit metadata; Executor decision dec_89a0cc3e8541c0ba is pending.
+games,24,2026-11-21T12:14:16.051805Z,agent.blocked,Production prototype build is blocked by inconsistent existing derived-pack credit metadata; Executor decision dec_89a0cc3e8541c0ba is pending.
+games,24,2026-11-21T12:18:31.970784Z,agent.blocked,Current production build fails on conflicting derived-pack attribution; awaiting existing Executor decision dec_89a0cc3e8541c0ba before changing the metadata.
+games,24,2026-11-21T12:18:31.980716Z,agent.blocked,Current production build fails on conflicting derived-pack attribution; awaiting existing Executor decision dec_89a0cc3e8541c0ba before changing the metadata.
+games,25,2026-11-20T16:26:24.390075Z,agent.blocked,Host-frame gm run did not produce a still after 120 seconds with the test server live; visual gate remains blocked.
+games,25,2026-11-20T18:00:22.241799Z,agent.blocked,PR #845 required checks are blocked by external services: GitHub billing prevents the job starting and OGM boundary reports its denylist unavailable.
+games,25,2026-11-20T18:43:03.493026Z,agent.blocked,"A creator-accessible test preview is unavailable: gm preview reports no daemon upload configuration and also builds published mode, which excludes crypt-42."
+games,25,2026-11-20T21:09:35.572170Z,agent.blocked,The selected puzzle revision contains no description of the desired change; clarification has been requested.
+games,25,2026-11-21T02:16:54.409567Z,agent.blocked,Asset-guided mock broker did not answer two requests; host investigation needed.
+games,25,2026-11-21T02:18:34.268976Z,agent.blocked,Mock broker still unavailable; asset-guided mock request timed out again.
+games,26,2026-11-21T00:00:54.616193Z,agent.unblocked,The final boss defeat predicate is available on the pushed branch for integration.
+games,26,2026-11-27T14:36:38.590448Z,agent.blocked,Shell capture shows the wrong scene and stale dist; fresh build stalled in asset staging.
+games,26,2026-11-27T15:23:52.140854Z,agent.blocked,Human-review handoff rejected: Aiur cannot read rework findings because there is no open PR; head 62e81412 is merged and published.
+games,27,2026-11-20T20:04:42.352560Z,agent.blocked,Production victory integration awaits final boss issue #26; revised real-kit mock options also remain unfinished.
+games,30,2026-11-19T13:19:35.741050Z,agent.blocked,Title mock round blocked: gm asset search is unavailable on this worker.
+games,30,2026-11-19T14:46:00.999570Z,agent.blocked,Title mock review awaits approved town look and review upload context.
+games,33,2026-11-23T07:29:06.377191Z,agent.unblocked,"#33 loot work merged to main via PR #847; dependents #31, #32, #44 can build on main"
+games,42,2026-11-22T12:59:09.406593Z,agent.attention.rework-replay,#42: 12:54Z re-post ask already met by dec_6318d2cbdc4109a4; rework keeps replaying it
+games,293,2026-11-20T22:56:43.366088Z,agent.blocked,"Executor: shell stills — please recapture head dd027fc4 for Blobs, Blocks and Both at all four requested sizes. All three runs produced zero PNGs because 127.0.0.1:43181 was already occupied; free or "
+games,293,2026-11-20T22:56:43.387563Z,agent.blocked,"Executor: shell stills — please recapture head dd027fc4 for Blobs, Blocks and Both at all four requested sizes. All three runs produced zero PNGs because 127.0.0.1:43181 was already occupied; free or "
+games,293,2026-11-21T09:51:46.713184Z,agent.blocked,Local gm look shell reached the game but GPU screenshot stalled and SwiftShader timed out; no PNG survived in the output directory. Full asset rebuild also hit EROFS on assets-local/index/cards.index.
+games,293,2026-11-21T09:51:46.723464Z,agent.blocked,Local gm look shell reached the game but GPU screenshot stalled and SwiftShader timed out; no PNG survived in the output directory. Full asset rebuild also hit EROFS on assets-local/index/cards.index.
+games,293,2026-11-21T17:38:50.149273Z,agent.blocked,"Reviewed all 22 host PNGs: the four Blobs frames are loading screens only, with no Blobs gameplay or motion visible; Blocks has one gameplay viewport and Both has four. The Blobs log ends in a tap tim"
+games,293,2026-11-21T17:38:50.165184Z,agent.blocked,"Reviewed all 22 host PNGs: the four Blobs frames are loading screens only, with no Blobs gameplay or motion visible; Blocks has one gameplay viewport and Both has four. The Blobs log ends in a tap tim"
+games,472,2026-11-15T15:40:43.623612Z,agent.blocked,Required GitHub Actions check cannot start: GitHub reports failed account payments or a spending limit that needs increasing.
+games,477,2026-11-15T15:29:52.406676Z,agent.attention.ci-billing,GitHub Actions did not start PR #491's required job
+games,598,2026-11-16T21:37:28.958614Z,agent.attention.repeated-ci-rework,Same no-step CI failure repeatedly redispatches draft PR 602
+games,634,2026-11-20T04:06:37.130659Z,agent.handoff.blocked,Approved merged round cannot hand off: :no_open_pr
+games,768,2026-11-19T20:53:12.539441Z,agent.attention.merged-ticket-open,Merged PR did not close its issue
+games,897,2026-11-22T12:08:51.914759Z,agent.blocked,PR #902 CI cannot start: GitHub Actions refuses all jobs repo-wide (main included) due to failed payment / spending limit.
+games,924,2026-11-23T14:28:34.514512Z,agent.attention.github-budget-hold,"Handoff of #924 refused for 30+ min by Aiur's local shared_budget hold on GitHub core, while GitHub reports 4412/5000 remaining"
+games,979,2026-11-26T00:08:51.925318Z,agent.attention.boundary,PR #1016 boundary rejects required game decision inventory
+games,979,2026-11-28T07:00:57.023311Z,agent.attention.host-capture,Riverbank host capture needs corrected fixture route
+games,979,2026-11-28T16:37:33.835948Z,agent.attention.capture-cors,Published river capture is blocked by host asset CORS
+games,994,2026-11-26T10:13:16.814508Z,agent.handoff.blocked,Human-review handoff refused after PR merged
+games,994,2026-11-26T12:31:01.857768Z,agent.handoff.blocked,Weapon review handoff is held by GitHub budget
+games,1028,2026-11-25T23:03:27.229168Z,agent.attention.core-owned,Shell capture fix belongs in Game Maker core
+games,1028,2026-11-26T00:18:07.285812Z,agent.attention.rework-mismatch,Ticket 1028 has no draft PR to ready
+games,1052,2026-11-27T18:31:27.493500Z,agent.unblocked,Arena prototype branch is pushed and ready to consume; see PR #1061 for remaining visual limitations.
+games,1065,2026-11-26T17:26:34.880834Z,agent.attention.rework-repeated,Rework references an already merged PR
+games,1107,2026-11-27T16:49:18.983536Z,agent.blocked,Arena integration awaits the predecessor's explicit readiness
+games,1107,2026-11-27T18:54:19.695377Z,agent.unblocked,Integrated the arena prototype and pushed separation preparation
+games,1107,2026-11-27T18:54:19.698290Z,agent.unblocked,Integrated the arena prototype and pushed separation preparation
+games,1107,2026-11-28T14:03:22.136335Z,agent.blocked,Predecessor update conflicts with arena and duel changes
+games,1107,2026-11-28T14:03:22.143352Z,agent.blocked,Predecessor update conflicts with arena and duel changes
+games,1125,2026-11-29T03:31:52.433460Z,agent.attention.operator-decision,The Glass Grove verdict likes both options but names no change; what specific change did Kevin request?
+games,1136,2026-11-29T06:59:57.190784Z,agent.blocked,Implementation and automated tests complete; awaiting blocker #1135 merge and host capture
+games,1150,2026-11-29T00:41:11.307452Z,agent.blocked,"Blobs #1150 host icon swap waits on core open-game-maker#1394 (PR #1440): named control sets, plus a left-hand button layout that the PR lacks"

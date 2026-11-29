@@ -1,0 +1,452 @@
+source,game,build,status,sha,created,qa_done,min_to_qa,qa_state,qa_exits,own_line
+db_build,blobs,build_01M7EBZ9SP88AYG97CW07Q9MG4,tested,eed1657a2,2026-11-15T01:08:30Z,,,no-log,,
+db_build,blobs,build_01M7ED26FG441CKKK5WZ9B21SH,tested,adb614d93,2026-11-15T01:27:33Z,,,no-log,,
+db_build,blobs,build_01M7EFBZMKMF53BCBE64NXS812,tested,d275cde80,2026-11-15T02:07:51Z,,,no-log,,
+db_build,blobs,build_01M7EGSXGXPAEVKAPWQE2WKMQP,tested,34dd450dd,2026-11-15T02:32:56Z,,,no-log,,
+db_build,blobs,build_01M7EH6ZCCE56QGKQFHXQ8RNJX,tested,e4e59483d,2026-11-15T02:40:04Z,,,no-log,,
+db_build,blobs,build_01M7EJA5ZRCXH6N7864RK2F1Z8,tested,3e5d84c2e,2026-11-15T02:59:18Z,,,no-log,,
+db_build,blobs,build_01M7EK8QY0GMTDT66ED5RNWA5B,tested,1e8ab38fd,2026-11-15T03:15:59Z,,,no-log,,
+db_build,blobs,build_01M7EP2MS8V12H5X7QYYZNPNFZ,tested,a4fabf412,2026-11-15T04:05:05Z,,,no-log,,
+db_build,blobs,build_01M7EPG1DWA24GNPA70DC3Q6E5,tested,94794b446,2026-11-15T04:12:24Z,,,no-log,,
+db_build,blobs,build_01M7EQJ9ZC6TB6KP50784NYGZB,tested,7bf7f85a2,2026-11-15T04:31:07Z,,,no-log,,
+db_build,blobs,build_01M7ESTCY3EP19C8CYWS0N88VT,tested,8cb563caf,2026-11-15T05:10:29Z,,,no-log,,
+db_build,blobs,build_01M7ETCTFVMC8BGY6RP3EB28PJ,tested,743d30ef3,2026-11-15T05:20:33Z,,,no-log,,
+db_build,blobs,build_01M7ETXZVSBC4A8B52FFEYE5AM,tested,709df98ca,2026-11-15T05:29:55Z,,,no-log,,
+db_build,blobs,build_01M7EV5X1W9G4J6AHVW4156ZMP,tested,527252e44,2026-11-15T05:34:15Z,,,no-log,,
+db_build,blobs,build_01M7F64DNSEW84SWMTPFC1N280,tested,6e6bff91c,2026-11-15T08:45:40Z,,,no-log,,
+db_build,blobs,build_01M7FEKGBHBNCZNAGFGEKQJCPX,tested,29fec457b,2026-11-15T11:13:43Z,,,no-log,,
+db_build,blobs,build_01M7FFJWF7JHW9F29QX400RN85,tested,521831d90,2026-11-15T11:30:52Z,,,no-log,,
+db_build,blobs,build_01M7FGVTNVE59912N7R3XAPRMH,tested,2a0da044c,2026-11-15T11:53:13Z,,,no-log,,
+db_build,blobs,build_01M7FMGNW6NJ918JTVN5NT586J,tested,ca64539c6,2026-11-15T12:57:02Z,,,no-log,,
+db_build,blobs,build_01M7FN59G0TNE73FP1DSGPYDS9,tested,f2df83aba,2026-11-15T13:08:18Z,,,no-log,,
+db_build,blobs,build_01M7FPM7K0P205GQTTJYTJKYR5,tested,abb0f2c9a,2026-11-15T13:33:56Z,,,no-log,,
+db_build,blobs,build_01M7FQRVA122FFZ54PF3KW2JDY,tested,a4e117420,2026-11-15T13:53:56Z,,,no-log,,
+db_build,blobs,build_01M7FS00AZ8Y3F5BR4B5T2YP90,tested,0c59e602d,2026-11-15T14:15:19Z,,,no-log,,
+db_build,blobs,build_01M7FSGT5QYMCBYZV3NYX3QKTN,tested,a8e3464bf,2026-11-15T14:24:29Z,,,no-log,,
+db_build,blobs,build_01M7FTG21SACRR9BFT0TQ88SP6,tested,9c440c429,2026-11-15T14:41:33Z,,,no-log,,
+db_build,blobs,build_01M7FW8A8HXVHXQ4H5HZPHV4A4,tested,20c1fcf7b,2026-11-15T15:12:17Z,,,no-log,,
+db_build,blobs,build_01M7FY0YB6J928WGK4AQ9Q680R,tested,82e714224,2026-11-15T15:43:12Z,,,no-log,,
+db_build,blobs,build_01M7FYBGD38AG0H2GFC71PMVSK,tested,c7bb413c4,2026-11-15T15:48:58Z,,,no-log,,
+db_build,blobs,build_01M7FYQPJDPD0C8650RZ95S6GT,tested,2efd1fc36,2026-11-15T15:55:38Z,,,no-log,,
+db_build,blobs,build_01M7FZGW0NPVXNM5ZR8ESQG0PG,tested,56614daae,2026-11-15T16:09:23Z,,,no-log,,
+db_build,blobs,build_01M7G03HZTDPYM2DQRTWYXBZ9C,tested,96c05ed78,2026-11-15T16:19:35Z,,,no-log,,
+db_build,blobs,build_01M7G0M8WQX97TJN5WSVSDMFJE,tested,ed24e750f,2026-11-15T16:28:43Z,,,no-log,,
+db_build,blobs,build_01M7G12S273QTXWK3AXF775KKD,tested,5c3628797,2026-11-15T16:36:38Z,,,no-log,,
+db_build,blobs,build_01M7G25038BJWPCAE8A3XC55GS,tested,ecb278696,2026-11-15T16:55:19Z,,,no-log,,
+db_build,blobs,build_01M7G3MZGT0P8C33QK1F64G88H,tested,abd88580f,2026-11-15T17:21:32Z,,,no-log,,
+db_build,blobs,build_01M7G60T8SG1553T8P1X91ZMN5,tested,922eba448,2026-11-15T18:02:57Z,,,no-log,,
+db_build,blobs,build_01M7G6P3FSCG1SQ2XA7DETV5EZ,tested,9ce1cbcd8,2026-11-15T18:14:34Z,,,no-log,,
+db_build,blobs,build_01M7G76S83CXM8M6F4607S27RZ,tested,b4027065c,2026-11-15T18:23:41Z,,,no-log,,
+db_build,blobs,build_01M7G7VB0R9ZMZ2C75MPMDECGA,tested,7f74cedf1,2026-11-15T18:34:54Z,,,no-log,,
+db_build,blobs,build_01M7G92RGJYNJ3NDV9DHZY09JV,tested,804dd5909,2026-11-15T18:56:26Z,,,no-log,,
+db_build,blobs,build_01M7G9GT99WMRMSDTSPX90Q0XF,tested,df5e8fc72,2026-11-15T19:04:07Z,,,no-log,,
+db_build,blobs,build_01M7GAR6HJB80SC2E004RQQY3B,tested,87b73a74a,2026-11-15T19:25:37Z,,,no-log,,
+db_build,blobs,build_01M7GBBHKR40KS8A21K4RMRBJN,tested,1fc44ebc0,2026-11-15T19:36:11Z,,,no-log,,
+db_build,blobs,build_01M7GBXA24RCVNZPHRXZ501J4N,tested,2799cf42a,2026-11-15T19:45:53Z,,,no-log,,
+db_build,blobs,build_01M7GHX8R019GZJ5Y8TE7DGJYH,tested,b4a807d99,2026-11-15T21:30:43Z,,,no-log,,
+db_build,blobs,build_01M7GMFGREGEPHX7WGDF517P91,tested,cd8e73ca5,2026-11-15T22:15:39Z,,,no-log,,
+db_build,blobs,build_01M7GSEQJ5E58DDF8NN2762HY9,tested,9f2b305be,2026-11-15T23:42:36Z,,,no-log,,
+db_build,blobs,build_01M7GVXAT5H1YSN24TRNDNX6FN,tested,35c57bd25,2026-11-16T00:25:31Z,,,no-log,,
+db_build,blobs,build_01M7GWJSSRNRZ615G7RN45BJBS,tested,9240f4a62,2026-11-16T00:37:15Z,,,no-log,,
+db_build,blobs,build_01M7GXDR0YWQVXFNEJ9D6DCP4W,tested,aad2b63ab,2026-11-16T00:51:58Z,,,no-log,,
+db_build,blobs,build_01M7GYRTGYFQTD90KPDCHJ9RKQ,tested,3eedc249d,2026-11-16T01:15:29Z,,,no-log,,
+db_build,blobs,build_01M7GZDVQAXEXTBCXMW9XX2EJ6,tested,289deea40,2026-11-16T01:26:59Z,,,no-log,,
+db_build,blobs,build_01M7GZVQ5FJANJRYH9T796Y6XF,tested,909376e48,2026-11-16T01:34:33Z,,,no-log,,
+db_build,blobs,build_01M7H341X3HWQ6K7X99JXEV7MS,tested,1e6b3a8a2,2026-11-16T02:31:32Z,,,no-log,,
+db_build,blobs,build_01M7H3RAQ6N9Q9FWGAYN4HWKS2,tested,0159fee85,2026-11-16T02:42:36Z,,,no-log,,
+db_build,blobs,build_01M7H5NA0RTA8M320A1JD85GYF,tested,884cc30dd,2026-11-16T03:15:54Z,,,no-log,,
+db_build,blobs,build_01M7H7JRZFAHP7F44B84VDG1R5,tested,0b64ae710,2026-11-16T03:49:28Z,,,no-log,,
+db_build,blobs,build_01M7H8VJ5F72R234XD959XFQB6,tested,06cac1103,2026-11-16T04:11:45Z,,,no-log,,
+db_build,blobs,build_01M7HA41FB91XDF9D85JAG1DJF,tested,83e61881a,2026-11-16T04:33:51Z,,,no-log,,
+db_build,blobs,build_01M7HFHFW2FWEV26240G5JMXYF,tested,b35bcb6b2,2026-11-16T06:08:35Z,,,no-log,,
+db_build,blobs,build_01M7HM13CNVKW2F7NKS1Z4488Z,tested,5b701a107,2026-11-16T07:27:01Z,,,no-log,,
+db_build,blobs,build_01M7HMPHKNA9VNNGK2PCYJWMFF,tested,d018e4532,2026-11-16T07:38:43Z,,,no-log,,
+db_build,blobs,build_01M7HR5YA53PC6B0KJC88FRHT4,tested,51e269870,2026-11-16T08:39:33Z,,,no-log,,
+db_build,blobs,build_01M7HSBE03DZAYCPFKPY2S5KR8,tested,87c578fd5,2026-11-16T09:00:02Z,,,no-log,,
+db_build,blobs,build_01M7HSRV3M6FB9TAPSJMQQVZK9,tested,87c578fd5,2026-11-16T09:07:21Z,,,no-log,,
+db_build,blobs,build_01M7HT7BFQ57S13W4RGGP2K8J1,tested,293e27f15,2026-11-16T09:15:17Z,,,no-log,,
+db_build,blobs,build_01M7HTQJWP0PETAWGWFPS6ED9H,tested,293e27f15,2026-11-16T09:24:09Z,,,no-log,,
+db_build,blobs,build_01M7HWHS9BQ00MBX2TBB24MCV5,tested,f2eb1f578,2026-11-16T09:55:56Z,,,no-log,,
+db_build,blobs,build_01M7HX3KX4ATTJN8P76X3WKMPQ,tested,f2eb1f578,2026-11-16T10:05:40Z,,,no-log,,
+db_build,blobs,build_01M7HXWK7J88KTPKVFAKAEXK39,tested,f2eb1f578,2026-11-16T10:19:19Z,,,no-log,,
+db_build,blobs,build_01M7HYYAMRRYXVJJ9DGE33FK8C,tested,5b84c4c24,2026-11-16T10:37:44Z,,,no-log,,
+db_build,blobs,build_01M7HZKQKA6TKYJ2F077T7QZ5D,tested,c1a1af27b,2026-11-16T10:49:25Z,,,no-log,,
+db_build,blobs,build_01M7J1RWZYXGSV8MSZTSF5TQAD,tested,48fe14ab1,2026-11-16T11:27:12Z,,,no-log,,
+db_build,blobs,build_01M7J39YRXSF67VX59672JXC7Z,tested,23d0c93e9,2026-11-16T11:53:59Z,,,no-log,,
+db_build,blobs,build_01M7J5TGX8B3562J9DY34C71SG,tested,0fd7b484c,2026-11-16T12:37:59Z,,,no-log,,
+db_build,blobs,build_01M7JXM9CFZJRWN3589F20X666,tested,7f5e8bf6b,2026-11-16T19:34:01Z,,,no-log,,
+db_build,blobs,build_01M7JZNQN501QESJNEPF1BTH96,tested,d694174a9,2026-11-16T20:09:45Z,,,no-log,,
+db_build,blobs,build_01M7K1BNBRGYWFE4HYV7GKT8D1,tested,f29a6684d,2026-11-16T20:39:13Z,,,no-log,,
+db_build,blobs,build_01M7K2D6NN79CNK0NRMJGNCCDZ,tested,74fade1c1,2026-11-16T20:57:32Z,,,no-log,,
+db_build,blobs,build_01M7K60J8DD7SRR4DCZB1CJDRX,tested,9016ef009,2026-11-16T22:00:32Z,,,no-log,,
+db_build,blobs,build_01M7K6EGEQG9KFVA25CM6FEEQK,tested,8c0757f8b,2026-11-16T22:08:09Z,,,no-log,,
+db_build,blobs,build_01M7K6T76DHJ5TBDGB5FX4H08C,tested,b36483b3d,2026-11-16T22:14:32Z,,,no-log,,
+db_build,blobs,build_01M7K803DD8GNENXM90T4DKHEP,tested,cc87020b1,2026-11-16T22:35:14Z,,,no-log,,
+db_build,blobs,build_01M7K8X8KZ3HPEWTEK6NFP3VF2,tested,cb28e186b,2026-11-16T22:51:09Z,,,no-log,,
+db_build,blobs,build_01M7K9F9AEVEMJB3VNTV3V9EVT,tested,3f09a8d4e,2026-11-16T23:01:00Z,,,no-log,,
+db_build,blobs,build_01M7KB8TYFRDWJ3HARE4NEQ535,tested,6de66967f,2026-11-16T23:32:26Z,,,no-log,,
+db_build,blobs,build_01M7KDAEC2ZQZG4FWNM3VD5SJ8,tested,8d32328c3,2026-11-17T00:08:16Z,,,no-log,,
+db_build,blobs,build_01M7KEYZT87EGCGYVTQXBDXX0V,tested,5af6644a2,2026-11-17T00:36:57Z,,,no-log,,
+db_build,blobs,build_01M7KG60MR2Z4ZDCTBHRR2ZNYP,tested,1805b2a1f,2026-11-17T00:58:16Z,,,no-log,,
+db_build,blobs,build_01M7KGQYTYFQ88FXFS1XNA6HHM,tested,178ab27b7,2026-11-17T01:08:04Z,,,no-log,,
+db_build,blobs,build_01M7KMT9WGARB3JKDJ8AJDPQKE,tested,e22fd9538,2026-11-17T02:19:15Z,,,no-log,,
+db_build,blobs,build_01M7KNM23V962MZ7AM0C5QY2KP,tested,88b5632c0,2026-11-17T02:33:19Z,,,no-log,,
+db_build,blobs,build_01M7KQJY3MQK2AB3E9DJHWRY8Y,tested,934ee2520,2026-11-17T03:07:40Z,,,no-log,,
+db_build,blobs,build_01M7KRT6MSJA7ZKV8825MK24GN,tested,36f2722f9,2026-11-17T03:29:06Z,,,no-log,,
+db_build,blobs,build_01M7KVM0FBRDXPP09HSREQ05ZQ,tested,75a1f1310,2026-11-17T04:18:09Z,,,no-log,,
+db_build,blobs,build_01M7KYQ2QRMS3EH66RJTRZE97B,tested,0774b1b25,2026-11-17T05:12:15Z,,,no-log,,
+db_build,blobs,build_01M7KZ8B0SQNW9SEPVHHFD8D9Q,tested,ed8d91606,2026-11-17T05:21:41Z,,,no-log,,
+db_build,blobs,build_01M7M4XXTMH5W8H14036J818WW,tested,20888a4d9,2026-11-17T07:00:51Z,,,no-log,,
+db_build,blobs,build_01M7M667KAW64DQASNQ22PWN7Z,tested,d94eb3d71,2026-11-17T07:22:52Z,,,no-log,,
+db_build,blobs,build_01M7M8YQ53FFK3KJ3DGCY253FD,tested,084f65e26,2026-11-17T08:11:11Z,,,no-log,,
+db_build,blobs,build_01M7M9MQ19FT9EVBEH2428NZ1S,tested,bb74e42e7,2026-11-17T08:23:12Z,,,no-log,,
+db_build,blobs,build_01M7MC71MZ4HMBYJ0Z9C469AES,tested,05efae93b,2026-11-17T09:08:10Z,,,no-log,,
+db_build,blobs,build_01M7MHNBJMS1NP620QJQSRAJXX,tested,df21189e5,2026-11-17T10:43:22Z,,,no-log,,
+db_build,blobs,build_01M7N0S2K5T5YEYRBM3SYT0SVM,tested,aa8038ab2,2026-11-17T15:07:32Z,,,no-log,,
+db_build,blobs,build_01M7N1N6CHQDREEHY41JWHY235,tested,2a580209a,2026-11-17T15:22:54Z,,,no-log,,
+db_build,blobs,build_01M7N9KN2T23V0VXEFKTSP53M1,tested,744b7435e,2026-11-17T17:41:52Z,,,no-log,,
+db_build,blobs,build_01M7NBAH618NBKXTRWA37EHB00,tested,a6125b6b1,2026-11-17T18:11:50Z,,,no-log,,
+db_build,blobs,build_01M7NMX05VPS78762B3JNVMPD6,tested,6d46a2e6e,2026-11-17T20:59:12Z,,,no-log,,
+db_build,blobs,build_01M7P1M2M7HV9FA9WBWS3WYFRB,tested,ef972fb22,2026-11-18T00:41:32Z,,,no-log,,
+db_build,blobs,build_01M7P3W1DBWJEPZ17VTZMRZBC6,tested,fbe47aac1,2026-11-18T01:20:50Z,,,no-log,,
+db_build,blobs,build_01M7P8F2KVX30RJ9EHZR8RMFVN,tested,95c6cc16d,2026-11-18T02:41:08Z,,,no-log,,
+db_build,blobs,build_01M7PB8BA4TSWP51NKH2A8QWBW,tested,e996bbf83,2026-11-18T03:29:53Z,,,no-log,,
+db_build,blobs,build_01M7PBXBS93C2D2RQGCW28KCWT,tested,322774f01,2026-11-18T03:41:22Z,,,no-log,,
+db_build,blobs,build_01M7PDRHSEQH4HKAQQE9RR8WWE,tested,8d594286c,2026-11-18T04:13:41Z,,,no-log,,
+db_build,blobs,build_01M7PMKVX01YN8HV2WA470QGZS,tested,7cf990d68,2026-11-18T06:13:28Z,,,no-log,,
+db_build,blobs,build_01M7PVEP0BFD9VNB9HFG6ZTB1W,tested,506a77271,2026-11-18T08:12:58Z,,,no-log,,
+db_build,blobs,build_01M7Q0GTVYM2QRAW11E73AF41M,tested,ebadb44cc,2026-11-18T09:41:31Z,,,no-log,,
+db_build,blobs,build_01M7QC4MPRTQJ0X9WJN4J9EQ18,tested,1161d2c57,2026-11-18T13:04:35Z,,,no-log,,
+db_build,blobs,build_01M7QDW4JXAKV26VC9ADQENSTX,tested,b51556b7f,2026-11-18T13:34:53Z,,,no-log,,
+db_build,blobs,build_01M7QNPQYRT7T5R3NXWB4ZSJA3,tested,8a52503cb,2026-11-18T15:51:45Z,,,no-log,,
+db_build,blobs,build_01M7QVP3TV05DT0DQHWW9WG41X,tested,b6ca9e782,2026-11-18T17:36:16Z,,,no-log,,
+db_build,blobs,build_01M7QWBK7MSRCJHNKQ5GPTNPYZ,tested,b6ca9e782,2026-11-18T17:48:00Z,,,no-log,,
+db_build,blobs,build_01M7QZPDXVZ6KM7X0YHJNT353H,tested,4edf94aed,2026-11-18T18:46:20Z,,,no-log,,
+db_build,blobs,build_01M7R54YRY6593D1X16XABGB8B,tested,559421471,2026-11-18T20:21:39Z,,,no-log,,
+db_build,blobs,build_01M7RKNK63HZJZEFGKD5403QDG,tested,d089c86a9,2026-11-19T00:35:24Z,,,no-log,,
+db_build,blobs,build_01M7RRE4NB2JYS9H2GCD3BMQ0X,tested,e1bfbc449,2026-11-19T01:58:43Z,,,no-log,,
+db_build,blobs,build_01M7SB36YHMD4GK4P3SNA7YX48,tested,77547ca03,2026-11-19T07:24:48Z,,,no-log,,
+db_build,blobs,build_01M7SHAY8TYH4WXD3HWQ8NV9GS,tested,62d4b95fa,2026-11-19T09:13:53Z,,,no-log,,
+db_build,blobs,build_01M7SK2JNPA8X6RACAXBRHK79E,tested,3124cc15c,2026-11-19T09:44:16Z,,,no-log,,
+db_build,blobs,build_01M7SMHASWBT534QPYGCCACFCY,tested,6889d0c19,2026-11-19T10:09:48Z,,,no-log,,
+db_build,blobs,build_01M7SQQTR1ES4VQ17C8C6KT2Q2,tested,58c36e0d6,2026-11-19T11:05:47Z,,,no-log,,
+db_build,blobs,build_01M7SS2VPR9Z7J18D5P3SB2EY2,tested,3afbb51e5,2026-11-19T11:29:17Z,,,no-log,,
+db_build,blobs,build_01M7T9DHCC0RYQXEJ2K058NDGZ,tested,b6ddb74a7,2026-11-19T16:14:44Z,,,no-log,,
+db_build,blobs,build_01M7TW5DW0AVR5BEDKV3ZPQ9TD,tested,f0f3ffa5f,2026-11-19T21:42:21Z,,,no-log,,
+db_build,blobs,build_01M7V1K1XWCGAV1WQXAAYDFVTQ,tested,1d019f7e3,2026-11-19T23:17:10Z,,,no-log,,
+db_build,blobs,build_01M7VYDS6AYYH6JX1T4Y1CD2N2,tested,8ab329d1e,2026-11-20T07:41:06Z,,,no-log,,
+db_build,dusk-helm,build_01M7W9QZXKMMV3K0NCXVQTBCDZ,tested,eecf8f22b,2026-11-20T10:58:55Z,,,no-log,,
+db_build,dusk-helm,build_01M7WACP4BKCVQYP8G4D1KR9H0,tested,be7e5a023,2026-11-20T11:10:13Z,,,no-log,,
+db_build,dusk-helm,build_01M7WE0FXKW059XD7G7MGZ9XAX,tested,90fb26156,2026-11-20T12:13:28Z,,,no-log,,
+db_build,dusk-helm,build_01M7WJ93TNHJJAWHTP7ARHMXKH,tested,3a10a5363,2026-11-20T13:28:05Z,,,no-log,,
+db_build,dusk-helm,build_01M7WN154X9RNP4T26JQZHZRN9,tested,b88225ab4,2026-11-20T14:16:10Z,,,no-log,,
+db_build,dusk-helm,build_01M7WWRAGBMMVF0HYWA45W10S9,tested,aa0683f9e,2026-11-20T16:31:09Z,,,no-log,,
+db_build,dusk-helm,build_01M7WZ926J4MPKMVSY0EYP2V4H,tested,5a425f21b,2026-11-20T17:15:15Z,,,no-log,,
+db_build,blobs,build_01M7X0ZY0GHMVWAYP7NPBXR5BX,tested,000b5ce40,2026-11-20T17:45:12Z,,,no-log,,
+db_build,dusk-helm,build_01M7X270MHB8HDF7YBVP31R2YX,tested,000b5ce40,2026-11-20T18:06:33Z,,,no-log,,
+db_build,blobs,build_01M7X4320V6X79V5QFYQCB0R90,tested,e8399a4d3,2026-11-20T18:39:21Z,,,no-log,,
+db_build,dusk-helm,build_01M7X4HG5EC9XEKRFE2K1F0NRJ,tested,e8399a4d3,2026-11-20T18:47:14Z,,,no-log,,
+db_build,dusk-helm,build_01M7XA8TZZ2REDK3AXR25ZNKGZ,tested,bf580f14b,2026-11-20T20:27:21Z,2026-11-20T20:32:35Z,5.2,no-check,,
+db_build,dusk-helm,build_01M7XEVQDVQZ3S2Y7Y30A0QRXZ,tested,430b6bfea,2026-11-20T21:47:35Z,2026-11-20T21:56:09Z,8.6,no-check,,
+db_build,dusk-helm,build_01M7XQH4XPSPD7B4ZD6ZMX8ET4,tested,f56e4fd17,2026-11-21T00:19:05Z,2026-11-21T00:20:49Z,1.7,no-check,,
+db_build,dusk-helm,build_01M7XR6EE1SCFX00GWWSGMBYVR,tested,d9922268b,2026-11-21T00:30:43Z,2026-11-21T00:33:29Z,2.8,no-check,,
+db_build,dusk-helm,build_01M7XRSBZHHD38YSC4BK7GKSWD,tested,fbc1cadf0,2026-11-21T00:41:03Z,2026-11-21T00:42:54Z,1.8,no-check,,
+db_build,dusk-helm,build_01M7Y447076G61CPQBEMZ6QNMS,tested,06f7ab8aa,2026-11-21T03:59:13Z,2026-11-21T04:00:27Z,1.2,no-check,,
+db_build,restorebound,build_01M7Y4WSCPVM0BD3TSSZ3XTMJX,tested,c034de672,2026-11-21T04:12:38Z,2026-11-21T04:13:41Z,1.1,no-check,,
+db_build,restorebound,build_01M7Y7VDFY72ATMRXQK8QSHHA5,tested,f1e2fa956,2026-11-21T05:04:19Z,2026-11-21T05:06:54Z,2.6,no-check,,
+db_build,dusk-helm,build_01M7YF900ZSA6NRC9H49G945PX,tested,a3157ecdd,2026-11-21T07:14:04Z,2026-11-21T07:16:32Z,2.5,no-check,,
+db_build,dusk-helm,build_01M7YQHF27XFF8M40XT5YB596E,tested,06abe898b,2026-11-21T09:38:30Z,2026-11-21T09:45:08Z,6.6,no-check,,
+db_build,dusk-helm,build_01M7YTSV2136AYH0ZCD4Z8VV6B,tested,06abe898b,2026-11-21T10:35:30Z,,,no-log,,
+db_build,blobs,build_01M7YW2S59SSTD9PTPWC9MTEM0,tested,06abe898b,2026-11-21T10:57:52Z,2026-11-21T11:09:21Z,11.5,no-check,,
+db_build,dusk-helm,build_01M7YYYK3E4Y10ABT9SAB0QVX9,tested,06abe898b,2026-11-21T11:48:00Z,,,no-log,,
+db_build,restorebound,build_01M7Z0SYNCWW8KRWSGV549S3F7,tested,17a8d707a,2026-11-21T12:20:25Z,2026-11-21T12:26:21Z,5.9,no-check,,
+db_build,goblin-cellar,build_01M7Z69S15NFJPCFKK9Z3HZMN1,tested,17a8d707a,2026-11-21T13:56:27Z,2026-11-21T14:06:58Z,10.5,no-check,,
+db_build,blobs,build_01M7Z7SXQWANK410CGTHPWMV0P,tested,f2f0a5f8e,2026-11-21T14:22:44Z,2026-11-21T14:26:12Z,3.5,no-check,,
+db_build,dusk-helm,build_01M7ZA3RYKBE7XQKESE1V2F98B,tested,680ad01f8,2026-11-21T15:03:04Z,2026-11-21T15:04:51Z,1.8,no-check,,
+db_build,blobs,build_01M7ZB64YY3XHZ8HKJ2CD6C6HY,tested,f1d29f2ad,2026-11-21T15:21:51Z,2026-11-21T15:25:18Z,3.5,no-check,,
+db_build,dusk-helm,build_01M7ZD4ZH9D2T8FYWPY6N9NDHC,tested,b91584151,2026-11-21T15:56:10Z,2026-11-21T15:57:34Z,1.4,no-check,,
+db_build,dusk-helm,build_01M7ZFWMMQHGMTW8JEJ5YY5KGS,tested,4ce23a6cf,2026-11-21T16:44:02Z,2026-11-21T16:45:45Z,1.7,no-check,,
+db_build,dusk-helm,build_01M7ZN28B8APCF92A97E0EGT97,tested,88fdfa164,2026-11-21T18:14:29Z,2026-11-21T18:17:06Z,2.6,no-check,,
+db_build,dusk-helm,build_01M7ZNV4GTMRZT8MHWKF43CW07,tested,12848d62d,2026-11-21T18:28:04Z,2026-11-21T18:29:28Z,1.4,no-check,,
+db_build,dusk-helm,build_01M7ZQZ6VVNY4JAQZHE0X6DCVK,tested,79f24ea33,2026-11-21T19:05:15Z,2026-11-21T19:06:21Z,1.1,no-check,,
+db_build,restorebound,build_01M7ZR4NY1EP1N6QD91NRS34BM,tested,2f8f71967,2026-11-21T19:08:14Z,2026-11-21T19:09:31Z,1.3,no-check,,
+db_build,dusk-helm,build_01M7ZT8BQQJ1M351C7KDG2YN6V,tested,d45a0c880,2026-11-21T19:45:12Z,2026-11-21T19:49:39Z,4.5,no-check,,
+db_build,dusk-helm,build_01M7ZVTVBTXKS40DTSK17SPWV0,tested,364fc2527,2026-11-21T20:12:46Z,2026-11-21T20:13:52Z,1.1,no-check,,
+db_build,dusk-helm,build_01M7ZX135REDF2HQS7GGWN0BNW,tested,1a67e8f23,2026-11-21T20:33:40Z,2026-11-21T20:35:37Z,2.0,no-check,,
+db_build,dusk-helm,build_01M7ZY6GE0ZQFFEXF3E62743PZ,tested,247cba2cb,2026-11-21T20:54:06Z,2026-11-21T20:55:19Z,1.2,no-check,,
+db_build,dusk-helm,build_01M7ZZR6K55YKVKZ847NK93TFN,tested,2386ac17e,2026-11-21T21:21:14Z,2026-11-21T21:23:33Z,2.3,no-check,,
+db_build,dusk-helm,build_01M80A1ACC70VZGBEFZ0F47JT9,tested,94d83e5a0,2026-11-22T00:20:58Z,2026-11-22T00:24:48Z,3.8,no-check,,
+db_build,dusk-helm,build_01M80FV2YQH79CMEX5M8PQ5NDH,tested,2c1e2d830,2026-11-22T02:02:26Z,2026-11-22T02:04:25Z,2.0,fail,qa-game-boot=1,ok
+db_build,blobs,build_01M80HYCYAMRVP99307R6ZJM89,tested,2c1e2d830,2026-11-22T02:39:11Z,2026-11-22T02:50:24Z,11.2,fail,qa-game-boot=1,ok
+db_build,goblin-cellar,build_01M80JY77PBZ8QKWG8CSJFKYTA,tested,2c1e2d830,2026-11-22T02:56:34Z,2026-11-22T03:02:42Z,6.1,no-check,,
+db_build,restorebound,build_01M80KDC1SBSE780ET8W4N4DQC,tested,2c1e2d830,2026-11-22T03:04:51Z,2026-11-22T03:07:11Z,2.3,no-check,,
+db_build,dusk-helm,build_01M80NHMMZAG5B8WTZHH074V1K,tested,d9e427460,2026-11-22T03:42:08Z,2026-11-22T03:43:19Z,1.2,no-check,,
+db_build,dusk-helm,build_01M80Q1CNGBJZSEKYBGNQ16WEN,tested,7b3606277,2026-11-22T04:08:12Z,2026-11-22T04:10:14Z,2.0,no-check,,
+db_build,dusk-helm,build_01M80RG0HTT5HSE9HCD1JKR2V4,tested,a9ef54a30,2026-11-22T04:33:40Z,2026-11-22T04:34:53Z,1.2,no-check,,
+db_build,blobs,build_01M80SEN1MYCEV1DCAC441QZEK,tested,e68c38a4b,2026-11-22T04:50:24Z,2026-11-22T04:55:34Z,5.2,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M80X819Y9JCBVHCJVKGSR2X4,tested,110ec027e,2026-11-22T05:56:41Z,2026-11-22T05:58:27Z,1.8,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M80YJEJ9TGKHM1018AGB7YHG,tested,a9c9ab6c0,2026-11-22T06:19:51Z,2026-11-22T06:21:01Z,1.2,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M80Z2K0A7RH7FXRE319XG3YF,tested,a9c9ab6c0,2026-11-22T06:28:40Z,,,no-log,,
+db_build,dusk-helm,build_01M812V7KD5EF7600QSC5807JE,tested,e6ccb8c7d,2026-11-22T07:34:33Z,2026-11-22T07:35:45Z,1.2,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M8141EA6NGRNB7HFCRCWYB13,tested,39412d308,2026-11-22T07:55:25Z,2026-11-22T07:56:55Z,1.5,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M815WWE2PTZAC40G7F6RK71X,tested,9ef535ffe,2026-11-22T08:27:53Z,2026-11-22T08:29:11Z,1.3,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M817NSWMYGAJ4PDFX8ZHJH2B,tested,5bc525bc2,2026-11-22T08:58:58Z,2026-11-22T09:00:43Z,1.7,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M8191PE612AA1GTEGJKT0C48,tested,aae6ad620,2026-11-22T09:22:57Z,2026-11-22T09:24:22Z,1.4,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M81BK7JGGX1RNYWC98BK69T1,tested,b0ce0258e,2026-11-22T10:07:28Z,2026-11-22T10:09:50Z,2.4,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M81EVYBGVAJFRRN46REMP6P7,tested,14b4b5cb4,2026-11-22T11:04:40Z,2026-11-22T11:07:33Z,2.9,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M81MD2X369WNW6B4QH1GFEGR,tested,0d50bd9d8,2026-11-22T12:41:24Z,2026-11-22T12:43:20Z,1.9,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M81TS39GGBSFZHZQ0SAKRXH5,tested,fe0b55b53,2026-11-22T14:32:49Z,2026-11-22T14:34:13Z,1.4,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M81YR6V68DQ1K109SGQFTB4H,tested,744603654,2026-11-22T15:42:14Z,2026-11-22T15:44:10Z,1.9,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M820ZRM1AJT3G3DBKZFV86XN,tested,23882bead,2026-11-22T16:21:19Z,2026-11-22T16:23:28Z,2.2,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M825DCFF85RP3KNXMNVA32T7,tested,9cdee587f,2026-11-22T17:38:40Z,2026-11-22T17:44:09Z,5.5,pass,qa-game-boot=0,ok
+db_build,blobs,build_01M82TT06CFQN2HNTRD9NXFZ28,tested,9cdee587f,2026-11-22T23:52:33Z,2026-11-23T00:05:42Z,13.2,no-check,,
+db_build,dusk-helm,build_01M831RCDTRXK3GZZPH43MAZH5,tested,981a7c976,2026-11-23T01:54:00Z,2026-11-23T01:58:41Z,4.7,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M8342VENEMDJXDB2HHD3DEPQ,tested,981a7c976,2026-11-23T02:34:40Z,,,no-log,,
+db_build,dusk-helm,build_01M8364NHT1TN36NMHM1Q64YFH,tested,892fd3690,2026-11-23T03:10:37Z,2026-11-23T03:16:05Z,5.5,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M838S4NWCFV0BFA7MCY6H3KZ,tested,5b6533280,2026-11-23T03:56:45Z,2026-11-23T04:01:10Z,4.4,pass,qa-game-boot=0,ok
+db_build,blobs,build_01M83AP01718QH64PPS4D09N0Y,tested,5b6533280,2026-11-23T04:29:59Z,2026-11-23T04:34:12Z,4.2,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M83BXK77H6BFMVVKFPWK47CX,tested,66edaf7ae,2026-11-23T04:51:37Z,2026-11-23T04:56:17Z,4.7,no-check,,
+db_build,restorebound,build_01M83CKZCC4NCY08E25ZZ41152,tested,66edaf7ae,2026-11-23T05:03:50Z,2026-11-23T05:08:53Z,5.0,pass,qa-game-boot=0,ok
+db_build,goblin-cellar,build_01M83D3Q8J1AQVWZM2XZB1DFF4,tested,66edaf7ae,2026-11-23T05:12:26Z,2026-11-23T05:14:58Z,2.5,pass,qa-game-boot=0,ok
+db_build,dusk-helm,build_01M83GPP839FPG7BTRDPQH6ZEB,tested,171f4e32f,2026-11-23T06:15:13Z,2026-11-23T06:20:32Z,5.3,pass,qa-game-boot=0,ok
+db_build,restorebound,build_01M83J6HTWTK89YWCACBGZM9A0,tested,a866e8d92,2026-11-23T06:41:22Z,2026-11-23T06:45:47Z,4.4,pass,qa-game-boot=0,ok
+db_build,blobs,build_01M83S9QFA2TT78CMHYDNGD9XM,tested,972c79879,2026-11-23T08:45:26Z,2026-11-23T08:52:10Z,6.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,restorebound,build_01M83STM6MFZW0V6NAE51H7XCA,tested,972c79879,2026-11-23T08:54:40Z,,,no-log,,
+db_build,dusk-helm,build_01M843QDREJ5SB1JEQDH3DFK7X,tested,e24f386d1,2026-11-23T11:47:40Z,2026-11-23T11:54:38Z,7.0,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,blobs,build_01M84AXETZJNZST4Y9S40XBEZD,tested,b29c6b17f,2026-11-23T13:53:18Z,2026-11-23T14:00:03Z,6.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M84BM91PGX9HBKA7B0394BAR,tested,b29c6b17f,2026-11-23T14:05:46Z,2026-11-23T14:08:43Z,3.0,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M84BX6VKK9B1GJGEZDJRA32D,tested,b29c6b17f,2026-11-23T14:10:39Z,2026-11-23T14:12:50Z,2.2,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,blobs,build_01M84DX20F3V0AGQ50RN8S4JF5,tested,d80cee208,2026-11-23T14:45:31Z,2026-11-23T14:56:03Z,10.5,fail,qa-game-boot=0 qa-game-play=1,ok; first play failed (bridge error; the shell shows Try again; the game never repor; bridge error; the shell shows Try again; the game never reported load.frame; tra
+db_build,dusk-helm,build_01M84FFR3XZWJMD48V5HV5A01V,tested,d80cee208,2026-11-23T15:13:12Z,2026-11-23T15:20:23Z,7.2,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M84MJTBP60ARBPMRKP12V71M,tested,9d9a49f7e,2026-11-23T16:42:15Z,2026-11-23T16:48:29Z,6.2,pass,qa-game-boot=0 qa-game-play=0,"first play failed (could not tap ""Play""), playing again; ok; ok"
+db_build,dusk-helm,build_01M84RC8B9WMQTYZRKJRB5ZPN8,tested,0b95548d7,2026-11-23T17:48:35Z,2026-11-23T17:52:24Z,3.8,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M84SZ3Q0VAMH6JSRERR6X579,tested,0b87b020f,2026-11-23T18:16:21Z,2026-11-23T18:21:22Z,5.0,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M84VQ5YGCE6DH0WJP60SCXVG,tested,3e9cf278b,2026-11-23T18:46:58Z,2026-11-23T18:51:40Z,4.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,blobs,build_01M8586RFGE3RM8KZ5EZ9KN8GJ,tested,6ee244b1b,2026-11-23T22:25:12Z,2026-11-23T22:32:47Z,7.6,fail,qa-game-boot=0 qa-game-play=1,ok; first play failed (bridge error; the shell shows Try again; the game never repor; the check stopped: page.goto: Timeout 30000ms exceeded.; bridge never connected;
+db_build,dusk-helm,build_01M85D4DABB6MEWD0Y772QHDXD,tested,7e90bd48d,2026-11-23T23:51:18Z,2026-11-24T00:06:52Z,15.6,fail,qa-game-boot=0 qa-game-play=1,"first play failed (could not tap ""Play""), playing again; bridge error; the shell shows Try again; the game never reported load.frame; tra; ok"
+db_build,blobs,build_01M85MS939YRHX14A7Q0WPFDCT,tested,080ae8486,2026-11-24T02:05:01Z,2026-11-24T02:21:20Z,16.3,fail,qa-game-boot=0 qa-game-play=1,ok; first play failed (bridge error; the shell shows Try again; the game never repor; the check stopped: over 170 s; trace hello>ready>load.progress>design.applied>lo
+db_build,dusk-helm,build_01M85P57B55EWSDK5GGBB533D9,tested,080ae8486,2026-11-24T02:29:01Z,2026-11-24T02:38:27Z,9.4,fail,qa-game-boot=0 qa-game-play=1,"ok; first play failed (could not tap ""Play""), playing again; bridge error; the shell shows Try again; the game never reported load.frame; tra"
+db_build,dusk-helm,build_01M85YA9G2G6XJXBSKBPNCFKZV,tested,1d943c272,2026-11-24T04:51:36Z,2026-11-24T05:02:44Z,11.1,fail,qa-game-boot=0 qa-game-play=1,"ok; first play failed (could not tap ""Play""), playing again; could not tap ""Play""; trace hello x2>ready>design.applied>load.frame>load.progre"
+db_build,dusk-helm,build_01M864THQVRN00TMSQC0GJYJF4,tested,5c458ef6c,2026-11-24T06:45:20Z,2026-11-24T07:00:38Z,15.3,pass,qa-game-boot=0 qa-game-play=0,"ok; first play failed (could not tap ""Play""), playing again; ok"
+db_build,dusk-helm,build_01M86E3RYF7ZWF6V59YQ8YNN0R,tested,2c0940490,2026-11-24T09:27:40Z,2026-11-24T09:48:47Z,21.1,fail,qa-game-boot=0 qa-game-play=1,"ok; first play failed (could not tap ""Play""), playing again; the check stopped: page.goto: Timeout 30000ms exceeded.; bridge never connected;"
+db_build,dusk-helm,build_01M86K56ASNDSVS39GGXAK6MGB,tested,30ed1e5d8,2026-11-24T10:55:49Z,,,no-log,,
+db_build,dusk-helm,build_01M86PQM0VMCYR2C6ACYFM070H,tested,6bf3425ae,2026-11-24T11:58:19Z,2026-11-24T12:13:45Z,15.4,fail,qa-game-boot=0 qa-game-play=1,"ok; first play failed (could not tap ""Play""), playing again; the check stopped: over 170 s; could not tap ""Play""; trace hello>ready>design.ap"
+db_build,dusk-helm,build_01M86W07YQVD0KFWMCV90PCHNH,tested,2547e04b1,2026-11-24T13:30:24Z,2026-11-24T13:40:11Z,9.8,fail,qa-game-boot=0 qa-game-play=1,"first play failed (could not tap ""Play""), playing again; could not tap ""Play""; trace hello>ready>design.applied>load.frame>load.progress ; ok"
+db_build,restorebound,build_01M86WPXCMXXAC10HZG5M8S7A7,tested,2547e04b1,2026-11-24T13:42:47Z,2026-11-24T13:51:10Z,8.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,blobs,build_01M86YRDKJPJZGXKDCMW66SK2J,tested,5415271c9,2026-11-24T14:18:33Z,2026-11-24T14:36:22Z,17.8,pass,qa-game-boot=0 qa-game-play=0,"ok; first play failed (the check stopped: over 170 s), playing again; ok"
+db_build,dusk-helm,build_01M870BYERH3XZQ8TZG7AMF9J4,tested,5415271c9,2026-11-24T14:46:42Z,2026-11-24T14:55:30Z,8.8,fail,qa-game-boot=0 qa-game-play=1,"first play failed (could not tap ""Play""), playing again; could not tap ""Play""; trace hello>ready>design.applied>load.frame>load.progress ; ok"
+db_build,goblin-cellar,build_01M8714TEZ8HTRVHQW2V5ZVB7H,tested,5415271c9,2026-11-24T15:00:17Z,2026-11-24T15:07:35Z,7.3,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M872GJ4RP6M9WK9MEHATE2ZF,tested,5415271c9,2026-11-24T15:24:10Z,2026-11-24T15:30:01Z,5.9,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,blobs,build_01M8743TYRE531QS86HNB9WRCP,tested,ccd8fadd5,2026-11-24T15:52:10Z,2026-11-24T16:07:31Z,15.3,fail,qa-game-boot=0 qa-game-play=1,"ok; first play failed (the check stopped: over 170 s), playing again; the check stopped: over 170 s; trace hello>ready>load.progress>design.applied>lo"
+db_build,dusk-helm,build_01M875YCEATF3KKGRY9SD332K4,tested,ccd8fadd5,2026-11-24T16:24:09Z,2026-11-24T16:31:20Z,7.2,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M876GTP03WAGP8E3F14DC9ZG,tested,ccd8fadd5,2026-11-24T16:34:13Z,2026-11-24T16:38:50Z,4.6,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M876W93M4HN946D14HE8QNY7,tested,ccd8fadd5,2026-11-24T16:40:29Z,2026-11-24T16:46:08Z,5.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,dusk-helm,build_01M8785CZN2JRSPEKSM8EHYA3N,tested,d2ce928f6,2026-11-24T17:02:56Z,2026-11-24T17:08:17Z,5.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,blobs,build_01M889HHZP53CR5VZ0VECPPWEY,tested,59f650fc3,2026-11-25T02:46:17Z,2026-11-25T02:55:16Z,9.0,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M88A5Z0NSQXQMNWDRHFDQYY0,tested,59f650fc3,2026-11-25T02:57:26Z,2026-11-25T03:01:15Z,3.8,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M88AFEW3TNMTQ46F6RFZES6T,tested,59f650fc3,2026-11-25T03:02:37Z,2026-11-25T03:06:02Z,3.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M88BD97C3EN8VH2ZM9MGJNQG,tested,59f650fc3,2026-11-25T03:18:54Z,2026-11-25T03:24:35Z,5.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,blobs,build_01M88K4SWGQ8FVCKXJ551RD9E0,tested,77c9b66d0,2026-11-25T05:34:05Z,2026-11-25T05:44:49Z,10.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M88MWZZA4K1746MQXJ2GHJ0B,tested,77c9b66d0,2026-11-25T06:04:46Z,2026-11-25T06:09:22Z,4.6,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M88N8H0X96A6X6TTDPJRV040,tested,77c9b66d0,2026-11-25T06:11:04Z,2026-11-25T06:15:25Z,4.3,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M88NJQYJAQKVAYTE7Y7NTPCG,tested,77c9b66d0,2026-11-25T06:16:39Z,2026-11-25T06:21:04Z,4.4,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,dusk-helm,build_01M89X8VFFE1XMV4CGVP7342JX,tested,0af97dcde,2026-11-25T17:50:18Z,2026-11-25T18:03:31Z,13.2,fail,qa-game-boot=0 qa-game-play=1,"first play failed (could not tap ""Play""), playing again; could not tap ""Play""; trace hello x2>ready>design.applied>load.frame>load.progre; ok"
+db_build,dusk-helm,build_01M89ZQND08CHC46KW2RQY9541,tested,e912b851e,2026-11-25T18:33:21Z,2026-11-25T18:40:23Z,7.0,fail,qa-game-boot=0 qa-game-play=1,"first play failed (could not tap ""Play""), playing again; could not tap ""Play""; trace hello>ready>design.applied>load.frame>load.progress ; ok"
+db_build,blobs,build_01M8A1PCWXEQMRPA0S1VQ8ZM0A,tested,dfa245494,2026-11-25T19:07:36Z,2026-11-25T19:19:36Z,12.0,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8A2P8HQPJTRT0WM7CA8AFDJ,tested,dfa245494,2026-11-25T19:25:00Z,2026-11-25T19:32:03Z,7.0,fail,qa-game-boot=0 qa-game-play=1,"ok; first play failed (could not tap ""Play""), playing again; could not tap ""Play""; trace hello>ready>design.applied>load.frame>load.progress "
+db_build,goblin-cellar,build_01M8A3W2EA1Z4WBEQRNJM70CG2,tested,dfa245494,2026-11-25T19:45:39Z,2026-11-25T19:50:25Z,4.8,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8A48K2YTWXQHTN6F9N673EV,tested,dfa245494,2026-11-25T19:52:30Z,2026-11-25T20:00:40Z,8.2,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,blobs,build_01M8A5WC01HWW9JFC992FS8AS3,tested,a005339cd,2026-11-25T20:20:46Z,2026-11-25T20:41:07Z,20.3,pass,qa-game-boot=0 qa-game-play=0,"ok; first play failed (the check stopped: over 170 s), playing again; ok"
+db_build,dusk-helm,build_01M8A7CZ6G43A7NK2ZSJH2A87M,tested,a005339cd,2026-11-25T20:47:19Z,2026-11-25T20:54:36Z,7.3,fail,qa-game-boot=1 qa-game-play=1,"page 502; first play failed (could not tap ""Play""), playing again; could not tap ""Play""; trace hello>ready>design.applied>load.frame>load.progress "
+db_build,goblin-cellar,build_01M8A8NZFXBPPGDS7ZM9H48QEX,tested,a005339cd,2026-11-25T21:09:43Z,2026-11-25T21:14:52Z,5.2,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8A92QG13V34MVX3NAG7X5PE,tested,a005339cd,2026-11-25T21:16:40Z,2026-11-25T21:22:24Z,5.7,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,blobs,build_01M8AB4791JM83F5HWXN48DNS9,tested,f3efe0af7,2026-11-25T21:52:26Z,2026-11-25T22:06:55Z,14.5,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8ACCR467P1KGJ22SABH2V1B,tested,f3efe0af7,2026-11-25T22:14:34Z,2026-11-25T22:21:52Z,7.3,fail,qa-game-boot=0 qa-game-play=1,"first play failed (could not tap ""Play""), playing again; could not tap ""Play""; trace hello>ready>design.applied>load.frame>load.progress ; ok"
+db_build,goblin-cellar,build_01M8ADY02339A492MS5H7BWYSN,tested,f3efe0af7,2026-11-25T22:41:28Z,2026-11-25T22:47:14Z,5.8,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8AEDQJRJ4PRRPTFRJPYTFDE,tested,f3efe0af7,2026-11-25T22:50:04Z,2026-11-25T22:56:49Z,6.8,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,dusk-helm,build_01M8AGP55NR8SPD58YRR85AZZ3,tested,65913073c,2026-11-25T23:29:37Z,2026-11-25T23:37:11Z,7.6,fail,qa-game-boot=0 qa-game-play=1,"first play failed (could not tap ""Play""), playing again; could not tap ""Play""; trace hello>ready>design.applied>load.frame>load.progress ; ok"
+db_build,blobs,build_01M8AJBR9WSMNS9YQGYT06BQDX,tested,414c9403d,2026-11-25T23:58:53Z,2026-11-26T00:11:56Z,13.0,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,blobs,build_01M8ANFZC5JERZE5Q8G0P7NA64,tested,48803b136,2026-11-26T00:53:37Z,2026-11-26T01:09:49Z,16.2,fail,qa-game-boot=0 qa-game-play=1,"first play failed (the check stopped: over 170 s), playing again; the check stopped: over 170 s; trace hello>ready>load.progress>design.applied>lo; ok"
+db_build,dusk-helm,build_01M8AQPT70YRZ8Z4Y74H9FGRMQ,tested,48803b136,2026-11-26T01:32:19Z,2026-11-26T01:39:47Z,7.5,fail,qa-game-boot=0 qa-game-play=1,"first play failed (could not tap ""Play""), playing again; could not tap ""Play""; trace hello>ready>design.applied>load.frame>load.progress ; ok"
+db_build,goblin-cellar,build_01M8AR9GVKVC0WY20SSWRZW0QD,tested,48803b136,2026-11-26T01:42:32Z,2026-11-26T01:47:30Z,5.0,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8ARP9ZY4CE6WHTYKNDHEMJR,tested,48803b136,2026-11-26T01:49:31Z,2026-11-26T01:55:28Z,6.0,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,dusk-helm,build_01M8AT7SG7KZM781SQNJ3373KY,tested,debf81486,2026-11-26T02:16:32Z,2026-11-26T02:25:49Z,9.3,fail,qa-game-boot=0 qa-game-play=1,"first play failed (could not tap ""Play""), playing again; could not tap ""Play""; trace hello>ready>design.applied>load.frame>load.progress ; ok"
+db_build,blobs,build_01M8AW2QEV9VGDWCADS0KF23C6,tested,3ec915a88,2026-11-26T02:48:43Z,2026-11-26T03:00:51Z,12.1,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8AX05DAS078WF58Y4004RDE,tested,3ec915a88,2026-11-26T03:04:48Z,2026-11-26T03:11:17Z,6.5,fail,qa-game-boot=0 qa-game-play=1,"first play failed (could not tap ""Play""), playing again; could not tap ""Play""; trace hello>ready>design.applied>load.frame>load.progress ; ok"
+db_build,goblin-cellar,build_01M8AXH3TW0F8DJ0ZWSHWG3F6F,tested,3ec915a88,2026-11-26T03:14:03Z,2026-11-26T03:18:51Z,4.8,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8AYESG7MTCT500WGY7K9153,tested,3ec915a88,2026-11-26T03:30:16Z,2026-11-26T03:35:22Z,5.1,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,blobs,build_01M8B08E14GSJMYQ8Q9RS9Z7EJ,tested,39174a866,2026-11-26T04:01:44Z,2026-11-26T04:28:03Z,26.3,fail,qa-game-boot=0 qa-game-play=1,"first play failed (the check stopped: over 170 s; could not tap ""Play""), playing; gm qa play-check exited 124 without a report: timed out after 540 s; trace no br; ok"
+db_build,dusk-helm,build_01M8B2XPQQKG5R8H8QT8HD7FX2,tested,39174a866,2026-11-26T04:48:19Z,2026-11-26T04:57:57Z,9.6,pass,qa-game-boot=0 qa-game-play=0,"first play failed (could not tap ""Play""), playing again; ok; ok"
+db_build,goblin-cellar,build_01M8B3M32VHFVP92ZYG8PPZDQP,tested,39174a866,2026-11-26T05:00:32Z,2026-11-26T05:06:47Z,6.2,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8B4318T60E4D4T500JYKH8E,tested,39174a866,2026-11-26T05:08:42Z,2026-11-26T05:14:55Z,6.2,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,blobs,build_01M8B5ZJG3Q09YS2Q6V2YQJMKK,tested,1247755a0,2026-11-26T05:41:46Z,2026-11-26T05:48:44Z,7.0,fail,qa-game-boot=0 qa-game-play=1,first play failed (bridge not started: the build serves no manifest.json or desi; bridge not started: the build serves no manifest.json or design/design.json; the; ok
+db_build,dusk-helm,build_01M8B6SMVBNZ16S23Z4GF7HHX7,tested,1247755a0,2026-11-26T05:56:00Z,2026-11-26T06:03:12Z,7.2,fail,qa-game-boot=0 qa-game-play=1,"first play failed (could not tap ""Play""), playing again; could not tap ""Play""; trace hello>ready>design.applied>load.frame>load.progress ; ok"
+db_build,goblin-cellar,build_01M8B7XZKCZE9PRM2NKJ9THXP1,tested,1247755a0,2026-11-26T06:15:51Z,2026-11-26T06:20:01Z,4.2,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8B8805CJ9X8BQQJXFQVMT2E,tested,1247755a0,2026-11-26T06:21:19Z,2026-11-26T06:26:13Z,4.9,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,blobs,build_01M8B9Q7ECYA55WCAMTTQPMAX9,tested,9dd4ee067,2026-11-26T06:47:06Z,2026-11-26T06:59:32Z,12.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8BAMCHQ6D3G4DRY8Q73DDEB,tested,9dd4ee067,2026-11-26T07:03:02Z,2026-11-26T07:07:37Z,4.6,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8BB1RFVFJYM1AEWFG7QHZB4,tested,9dd4ee067,2026-11-26T07:10:20Z,2026-11-26T07:14:11Z,3.8,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8BBBCFE26V85042TJ9ZWQ75,tested,9dd4ee067,2026-11-26T07:15:36Z,2026-11-26T07:19:54Z,4.3,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,dusk-helm,build_01M8BCB277C8J1PEYHS5RDC3WB,tested,9f803b990,2026-11-26T07:32:54Z,,,no-log,,
+db_build,blobs,build_01M8BD114VH4WKXAYJ10D2XN6E,tested,5ca3299e3,2026-11-26T07:44:53Z,2026-11-26T07:53:44Z,8.8,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8BDNCJNR0QGZ4GCJRV77448,tested,5ca3299e3,2026-11-26T07:56:00Z,2026-11-26T08:00:44Z,4.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8BE09FCA1SEEPGDFAYW8R6N,tested,5ca3299e3,2026-11-26T08:01:58Z,2026-11-26T08:05:28Z,3.5,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8BEJJ04Z48D23V69Q5FGRV2,tested,5ca3299e3,2026-11-26T08:11:56Z,2026-11-26T08:15:49Z,3.9,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,blobs,build_01M8BFBB6QPG698Z0JKZ9H0XTY,tested,a3b580346,2026-11-26T08:25:29Z,2026-11-26T08:34:09Z,8.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8BFZ5GJPYWFS81RGFXEGTHE,tested,a3b580346,2026-11-26T08:36:18Z,2026-11-26T08:40:36Z,4.3,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8BG9BEM2040J08C1TEWR5V0,tested,a3b580346,2026-11-26T08:41:52Z,2026-11-26T08:45:22Z,3.5,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8BGVEVANHG6NHZ7568BTWEQ,tested,a3b580346,2026-11-26T08:51:45Z,2026-11-26T08:55:39Z,3.9,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,blobs,build_01M8BJGDAWZEB9Z0PBMG4V8PGX,tested,b6591ce89,2026-11-26T09:20:40Z,2026-11-26T09:30:05Z,9.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8BKHBK2T017PEB7YFCB2TS5,tested,b6591ce89,2026-11-26T09:38:40Z,2026-11-26T09:45:16Z,6.6,fail,qa-game-boot=0 qa-game-play=1,"first play failed (game/shell problem: one key did not change the frame (idle 0%; game/shell problem: one key did not change the frame (idle 0%, input 0%); trace ; ok"
+db_build,blobs,build_01M8BN8WSAD0EGF5QT9NS400F8,tested,ab60db5a7,2026-11-26T10:09:00Z,2026-11-26T10:24:20Z,15.3,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8BPQDMP21Y5WSCHGM0D2GVS,tested,ab60db5a7,2026-11-26T10:34:24Z,2026-11-26T10:45:13Z,10.8,fail,qa-game-boot=0 qa-game-play=1,"ok; first play failed (game/shell problem: could not tap ""Play""), playing again; game/shell problem: could not tap ""Play""; trace hello>ready>design.applied>load."
+db_build,dusk-helm,build_01M8BS18EDP5R3Z0WJPC01CCQR,tested,368de535d,2026-11-26T11:14:44Z,2026-11-26T11:26:42Z,12.0,fail,qa-game-boot=0 qa-game-play=1,"ok; first play failed (game/shell problem: one key did not change the frame (idle 0%; game/shell problem: one key did not change the frame (idle 0%, input 0%); trace "
+db_build,dusk-helm,build_01M8BV4FRXAGXEX59Y3R8X3VKB,tested,9777f7fad,2026-11-26T11:51:27Z,2026-11-26T12:04:48Z,13.3,fail,qa-game-boot=0 qa-game-play=1,"ok; first play failed (game/shell problem: one key did not change the frame (idle 1%; game/shell problem: one key did not change the frame (idle 1%, input 0%); trace "
+db_build,blobs,build_01M8BXHDCZ325FW0X25Q67J19N,tested,de64a8b61,2026-11-26T12:33:27Z,2026-11-26T12:46:31Z,13.1,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8BYKC90D0Y2FC9335DF1VX2,tested,de64a8b61,2026-11-26T12:52:00Z,2026-11-26T13:03:51Z,11.9,fail,qa-game-boot=0 qa-game-play=1,"first play failed (game/shell problem: one key did not change the frame (idle 0%; game/shell problem: could not tap ""Continue""; trace hello x2>ready>host.controls; ok"
+db_build,goblin-cellar,build_01M8C0E0CFX7NSYKGD8SBH6MBY,tested,de64a8b61,2026-11-26T13:24:02Z,2026-11-26T13:30:06Z,6.1,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8C0W3Y0Z47GE7TKY3X7DG7D,tested,de64a8b61,2026-11-26T13:31:44Z,2026-11-26T13:38:16Z,6.5,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,blobs,build_01M8C2Q886S2ATNB94BAYAJYM6,tested,16d5d4019,2026-11-26T14:04:02Z,2026-11-26T14:16:48Z,12.8,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8C3ZFAVXTTKTPMGZ6TXTPVV,tested,16d5d4019,2026-11-26T14:26:00Z,2026-11-26T14:37:07Z,11.1,fail,qa-game-boot=0 qa-game-play=1,"ok; first play failed (game/shell problem: could not tap ""Play""), playing again; game/shell problem: one key did not change the frame (idle 0%, input 0%); trace "
+db_build,goblin-cellar,build_01M8C4RJR0QW4T2QD2HEASPGPP,tested,16d5d4019,2026-11-26T14:39:42Z,2026-11-26T14:44:48Z,5.1,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8C54TJRTJ5WW7YVB2CXKD44,tested,16d5d4019,2026-11-26T14:46:24Z,2026-11-26T14:53:03Z,6.7,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,dusk-helm,build_01M8C6S7WQ7BG39V1ZFBYEKG4C,tested,4fa6be3ad,2026-11-26T15:15:01Z,2026-11-26T15:25:25Z,10.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,blobs,build_01M8C9R1ZGS0K100QJ84NFNJ81,tested,8a3233f02,2026-11-26T16:06:48Z,2026-11-26T16:18:25Z,11.6,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8CBZ8Q57CM61WZER8VZVSAE,tested,af6a3689c,2026-11-26T16:45:41Z,2026-11-26T16:55:09Z,9.5,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,blobs,build_01M8CDXSZGJRCJWF9DD8T86E5N,tested,af9538b77,2026-11-26T17:19:51Z,2026-11-26T17:30:16Z,10.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8CETCZDJ5MGZYQ7VDAF7TQK,tested,af9538b77,2026-11-26T17:35:28Z,2026-11-26T17:41:11Z,5.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8CFR22GABH34G616P93XGED,tested,af9538b77,2026-11-26T17:51:40Z,2026-11-26T17:55:34Z,3.9,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8CG1G2X55D55MRCSM72XJAZ,tested,af9538b77,2026-11-26T17:56:49Z,2026-11-26T18:01:26Z,4.6,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,dusk-helm,build_01M8CH2Z88QBPKSNQT6XH4S3DG,tested,3d9e34e05,2026-11-26T18:15:06Z,2026-11-26T18:27:05Z,12.0,pass,qa-game-boot=0 qa-game-play=0,"ok; first play failed (game/shell problem: could not tap ""Continue""), playing again; ok"
+db_build,dusk-helm,build_01M8CR2RY1WWZTAZZQ8PZRPGSR,tested,0b19cb667,2026-11-26T20:17:19Z,,,no-log,,
+db_build,blobs,build_01M8CXGYVPRKP1P7KKK861AEBM,tested,b45732f51,2026-11-26T21:52:27Z,2026-11-26T22:02:38Z,10.2,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8CYCV754TDEQX521N19VJ4P,tested,b45732f51,2026-11-26T22:07:41Z,2026-11-26T22:13:26Z,5.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8CZJ5FAVPR2DWRPZ6QCRSKB,tested,b45732f51,2026-11-26T22:28:04Z,2026-11-26T22:33:10Z,5.1,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8CZZ231ZYT15CZSJBBNWMCS,tested,b45732f51,2026-11-26T22:35:06Z,2026-11-26T22:46:21Z,11.2,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,blobs,build_01M8D24NP7F9Y03QD5496CRZF7,tested,fddfbd259,2026-11-26T23:13:07Z,2026-11-26T23:25:35Z,12.5,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8D33RE55W28YB9N9ZRKP4Y8,tested,fddfbd259,2026-11-26T23:30:06Z,2026-11-26T23:38:20Z,8.2,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8D4FS37XYTWXBTEMGEZG2P1,tested,fddfbd259,2026-11-26T23:54:08Z,2026-11-26T23:59:11Z,5.0,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8D4W6DXFM10BYZMHMZPJ4FD,tested,fddfbd259,2026-11-27T00:00:55Z,2026-11-27T00:06:09Z,5.2,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,blobs,build_01M8D643EQ0HGNY50Q8R7XPW71,tested,5ee0639be,2026-11-27T00:22:43Z,2026-11-27T00:33:51Z,11.1,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8D7KNK9DEKDVP292R3RGK6P,tested,5ee0639be,2026-11-27T00:48:42Z,2026-11-27T00:54:54Z,6.2,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8D84700PVCVPFQY6JXS11RB,tested,5ee0639be,2026-11-27T00:57:44Z,2026-11-27T01:03:07Z,5.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8D8HZ10ZKC2NMPZJJXQEXF7,tested,5ee0639be,2026-11-27T01:05:14Z,2026-11-27T01:09:56Z,4.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,blobs,build_01M8D9VET35YWCYRM28E0NTSRH,tested,08578150a,2026-11-27T01:27:54Z,2026-11-27T01:38:31Z,10.6,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8DAMRPMKZF16BQN3QW3F58W,tested,08578150a,2026-11-27T01:41:43Z,2026-11-27T01:48:35Z,6.9,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8DCMSQJF28QTZ1BW2D96CW4,tested,ccab07379,2026-11-27T02:16:41Z,2026-11-27T02:22:03Z,5.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8DK2P0Z1N2XTY03XDG4NZ7F,tested,763500755,2026-11-27T04:09:08Z,2026-11-27T04:23:49Z,14.7,pass,qa-game-boot=0 qa-game-play=0,"ok; first play failed (game/shell problem: could not tap ""Continue""), playing again; ok"
+db_build,blobs,build_01M8DNXNFNVXJ04AVGH8QT7MAQ,tested,db08fc1f8,2026-11-27T04:58:49Z,2026-11-27T05:10:22Z,11.6,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8DRM76FRN76AT5HYZQXVAX7,tested,39ffb90f7,2026-11-27T05:46:05Z,,,no-log,,
+db_build,dusk-helm,build_01M8DZ3YW4JGHYT2A7VW73W3PH,tested,e87be285b,2026-11-27T07:39:33Z,,,no-log,,
+db_build,blobs,build_01M8E06BE8HBXWR1E7HE24KC33,tested,c0a83d952,2026-11-27T07:58:20Z,2026-11-27T08:08:42Z,10.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8E1GGEW14EBP9N7W45FW1XZ,tested,c0a83d952,2026-11-27T08:21:21Z,2026-11-27T08:27:14Z,5.9,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8E1Z2JRYP7BBBQT6QV8P2E8,tested,c0a83d952,2026-11-27T08:29:18Z,2026-11-27T08:33:48Z,4.5,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8E29XGRM5GADA3WTK10RVBM,tested,c0a83d952,2026-11-27T08:35:14Z,2026-11-27T08:39:57Z,4.7,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,blobs,build_01M8E9B5MX9K7NJZ60YS1MAJYM,tested,abdd7cb14,2026-11-27T10:38:15Z,2026-11-27T10:48:43Z,10.5,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8EA6NS1VW769M8SM95KFF6D,tested,abdd7cb14,2026-11-27T10:53:16Z,2026-11-27T10:59:39Z,6.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8EB8MDYKFK0M64F6K897965,tested,abdd7cb14,2026-11-27T11:11:49Z,2026-11-27T11:16:03Z,4.2,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8EBJXYJC3P6BKNPBT9SBJTA,tested,abdd7cb14,2026-11-27T11:17:26Z,2026-11-27T11:22:25Z,5.0,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,blobs,build_01M8ECVD30KXA2W7E10YQ6EVVG,tested,d6ad411bc,2026-11-27T11:39:32Z,2026-11-27T11:50:39Z,11.1,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8EECDA8S843TDHSX57MTQ0B,tested,d6ad411bc,2026-11-27T12:06:18Z,2026-11-27T12:12:28Z,6.2,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8EEW31MQSH9F9RWP170HC1H,tested,d6ad411bc,2026-11-27T12:14:52Z,2026-11-27T12:19:27Z,4.6,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8EF77XBKV479A10SE496TR9,tested,d6ad411bc,2026-11-27T12:20:57Z,2026-11-27T12:25:54Z,4.9,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,blobs,build_01M8EGHER1CN06TPCFRH6SFDVK,tested,31bd5968e,2026-11-27T12:44:01Z,2026-11-27T12:57:09Z,13.1,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8EHJHNQDENZR6C6MZ9BH6JY,tested,31bd5968e,2026-11-27T13:02:05Z,2026-11-27T13:10:03Z,8.0,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8EJ87JFDZT28Y2M6HWHV59T,tested,31bd5968e,2026-11-27T13:13:56Z,2026-11-27T13:19:06Z,5.2,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8EK9H42BD0WG2JF8ADQA19S,tested,31bd5968e,2026-11-27T13:32:07Z,2026-11-27T13:37:28Z,5.4,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,blobs,build_01M8EMR7D7QMG5MEHJ1NB33KCZ,tested,aefc5b3ce,2026-11-27T13:57:37Z,2026-11-27T14:09:01Z,11.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8EPBS54KAAWQGS74FE7QRVH,tested,aefc5b3ce,2026-11-27T14:25:46Z,2026-11-27T14:32:54Z,7.1,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8EPXV6VPDM731SMW61HJWQM,tested,aefc5b3ce,2026-11-27T14:35:38Z,2026-11-27T14:40:41Z,5.0,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8EQACW19V5RHG2TW29XC4QB,tested,aefc5b3ce,2026-11-27T14:42:29Z,2026-11-27T14:47:46Z,5.3,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,dusk-helm,build_01M8ESH3J3H7M0W3TKFBX9T3G4,tested,61b650e66,2026-11-27T15:21:06Z,2026-11-27T15:28:48Z,7.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,blobs,build_01M8EVBCFR9ZFBEE6RSGH400AC,tested,8fae54710,2026-11-27T15:52:56Z,2026-11-27T16:04:19Z,11.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8EW9WTDJCTSMEWHMTHS46P2,tested,8fae54710,2026-11-27T16:09:36Z,2026-11-27T16:17:15Z,7.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8EXJAJVKTP6R2B0JH7QET29,tested,8fae54710,2026-11-27T16:31:41Z,2026-11-27T16:36:18Z,4.6,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8EXXZ329G8TNBQJWT5VM6R5,tested,8fae54710,2026-11-27T16:38:02Z,2026-11-27T16:44:09Z,6.1,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,dusk-helm,build_01M8F08EVKGZKFZJDGN05NQPQ7,tested,6e92aeacf,2026-11-27T17:18:43Z,,,no-log,,
+db_build,blobs,build_01M8F40A4Z0KK271K1W75TMEVA,tested,1b9eb84e1,2026-11-27T18:24:10Z,2026-11-27T18:34:43Z,10.5,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8F5B7R638HME12JR3FPE0WT,tested,1b9eb84e1,2026-11-27T18:47:37Z,2026-11-27T18:52:49Z,5.2,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8F5RKVQFMXKRPWCRJRT57JW,tested,1b9eb84e1,2026-11-27T18:54:55Z,2026-11-27T18:59:40Z,4.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8F643NACH3NRAQYB796HBMW,tested,1b9eb84e1,2026-11-27T19:01:12Z,2026-11-27T19:06:26Z,5.2,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,blobs,build_01M8FCARQFM17X7J51W5QZ9YCC,tested,aa5a15277,2026-11-27T20:49:42Z,2026-11-27T21:02:09Z,12.5,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8FE6G80P6G1QX2YZMVMTAPA,tested,aa5a15277,2026-11-27T21:22:19Z,2026-11-27T21:33:01Z,10.7,pass,qa-game-boot=0 qa-game-play=0,"first play failed (game/shell problem: could not tap ""Continue""), playing again; ok; ok"
+db_build,goblin-cellar,build_01M8FF0EENN3ABFCW3FYS3BJR7,tested,aa5a15277,2026-11-27T21:36:29Z,2026-11-27T21:41:21Z,4.9,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8FFCCH5AKEC2780A1NDXCD2,tested,aa5a15277,2026-11-27T21:43:00Z,2026-11-27T21:48:40Z,5.7,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen; no; ok
+db_build,blobs,build_01M8FHZN1K9BMW2H29KXK22EAK,tested,beb6f0e63,2026-11-27T22:28:29Z,2026-11-27T22:40:31Z,12.0,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,dusk-helm,build_01M8FKQZ8FS5X676VZNVW4BEZP,tested,beb6f0e63,2026-11-27T22:59:14Z,2026-11-27T23:05:54Z,6.7,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8FM908PJSDRETDKN1C8S3T5,tested,beb6f0e63,2026-11-27T23:08:32Z,2026-11-27T23:13:47Z,5.2,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8FMPXRJRN6RKJW9CFJNQGYV,tested,beb6f0e63,2026-11-27T23:16:09Z,2026-11-27T23:22:23Z,6.2,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,blobs,build_01M8FQQ0SVZ3YXF4RDPFYBSBY6,tested,941f8a0b2,2026-11-28T00:08:37Z,2026-11-28T00:25:19Z,16.7,fail,qa-game-boot=0 qa-game-play=1,ok; first play failed (game/shell problem: the game did not reach ready and its firs; game/shell problem: the game did not reach ready and its first frame in time; tr
+db_build,dusk-helm,build_01M8FS7AT8N7YV2QXNXSGJ3RXE,tested,941f8a0b2,2026-11-28T00:35:01Z,2026-11-28T00:43:28Z,8.5,pass,qa-game-boot=0 qa-game-play=0,ok; ok
+db_build,goblin-cellar,build_01M8FSX213M9VPD2E8VQGMYC87,tested,941f8a0b2,2026-11-28T00:46:52Z,2026-11-28T00:52:54Z,6.0,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8FTCPE48KH5E7X8B1RZFQZB,tested,941f8a0b2,2026-11-28T00:55:25Z,2026-11-28T01:02:00Z,6.6,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,blobs,build_01M8G3YJGBN2QRKYBMKAGBZ0FQ,tested,aecf4881a,2026-11-28T03:42:28Z,2026-11-28T04:01:58Z,19.5,fail,qa-game-boot=0 qa-game-play=1,first play failed (game/shell problem: bridge error; game/shell problem: the she; game/shell problem: bridge error; game/shell problem: the shell shows Try again;
+db_build,dusk-helm,build_01M8G6336272XZ0PGA2BCC18YN,tested,aecf4881a,2026-11-28T04:19:53Z,2026-11-28T04:46:12Z,26.3,fail,qa-game-boot=0 qa-game-play=1,"first play failed (game/shell problem: one key did not change the frame (idle 0%; game/shell problem: one key did not change the frame (idle 0%, input 0%); trace "
+db_build,goblin-cellar,build_01M8G9YJ2F9VCS951R4MDDPRQE,failed,aecf4881a,2026-11-28T05:27:19Z,,,no-log,,
+db_build,goblin-cellar,build_01M8GAB69QV0MS5C9ST9QG0ZKQ,failed,aecf4881a,2026-11-28T05:34:13Z,,,no-log,,
+db_build,goblin-cellar,build_01M8GAQE7KRR30A2A2QW9CFP8P,failed,aecf4881a,2026-11-28T05:40:54Z,,,no-log,,
+db_build,restorebound,build_01M8GB1GGP8WBNQQJTNS2STVYC,tested,aecf4881a,2026-11-28T05:46:24Z,2026-11-28T05:57:10Z,10.8,fail,qa-game-play=70,
+db_build,blobs,build_01M8GFY0Z59FFZQYZS6PKBJFH6,tested,d5acf5d99,2026-11-28T07:11:53Z,2026-11-28T07:19:37Z,7.7,pass,qa-game-boot=0,
+db_build,dusk-helm,build_01M8GH814T6YYZ9MVZXJFXKKW9,tested,d5acf5d99,2026-11-28T07:34:49Z,2026-11-28T07:45:56Z,11.1,pass,qa-game-boot=0,
+db_build,goblin-cellar,build_01M8GJ65CJJ7KQ8YZ0MS16MWJR,failed,d5acf5d99,2026-11-28T07:51:17Z,,,no-log,,
+db_build,goblin-cellar,build_01M8GJHEDEBQQSDNKCZW8YJ1N4,failed,d5acf5d99,2026-11-28T07:57:26Z,,,no-log,,
+db_build,goblin-cellar,build_01M8GJWEZ20RM39WMR563EJ133,failed,d5acf5d99,2026-11-28T08:03:27Z,,,no-log,,
+db_build,restorebound,build_01M8GK6V12CNH6T6XKGJ90XZGB,tested,d5acf5d99,2026-11-28T08:09:07Z,2026-11-28T08:33:04Z,24.0,fail,qa-game-boot=0 qa-game-play=1,ok (unchecked: the manifest names no tap path: checked from the first screen; no
+db_build,goblin-cellar,build_01M8JK1TNDZQACQKQ6P1SR0RW7,tested,4e0bf4261,2026-11-29T02:44:52Z,,,no-log,,
+db_build,goblin-cellar,build_01M8JPXE9PFV6HSVJXA88TKXJ6,tested,d7b160027,2026-11-29T03:52:23Z,,,no-log,,
+db_build,restorebound,build_01M8JQ72FS22H765KQJGYXJFH1,tested,d7b160027,2026-11-29T03:57:38Z,,,no-log,,
+db_build,goblin-cellar,build_01M8JRK4S7D3DXYKR1W4S8Q74Y,tested,d7b160027,2026-11-29T04:21:42Z,,,no-log,,
+db_build,goblin-cellar,build_01M8JS1SSXHNJGCC103T44HKC9,tested,d7b160027,2026-11-29T04:29:43Z,,,no-log,,
+db_build,goblin-cellar,build_01M8JSKW07MTBB8EPZJ5XWTEHT,tested,d7b160027,2026-11-29T04:39:35Z,,,no-log,,
+db_build,restorebound,build_01M8JSZSF34XBCHF3H7RK9Q1ED,tested,d7b160027,2026-11-29T04:46:05Z,,,no-log,,
+db_build,restorebound,build_01M8JTA0RYSEJ4R53MWNDWAD4A,tested,d7b160027,2026-11-29T04:51:40Z,,,no-log,,
+db_build,restorebound,build_01M8JTJ27S7GXKRJX1GQ3ZK61N,tested,d7b160027,2026-11-29T04:56:04Z,,,no-log,,
+db_build,goblin-cellar,build_01M8JXHS9V3YZR7BRZ1S088SZM,tested,a298ed077,2026-11-29T05:48:21Z,,,no-log,,
+db_build,goblin-cellar,build_01M8JXSQ97FW812RP45K0PNCE5,tested,a298ed077,2026-11-29T05:52:41Z,,,no-log,,
+db_build,goblin-cellar,build_01M8JY2FJ5NC7N0CBTG3XD7F3K,tested,a298ed077,2026-11-29T05:57:28Z,,,no-log,,
+db_build,restorebound,build_01M8JYA49MZKG3A2DPYRG84FJX,tested,a298ed077,2026-11-29T06:01:38Z,,,no-log,,
+db_build,restorebound,build_01M8JYHR2A9JFVBGJYP44735DE,tested,a298ed077,2026-11-29T06:05:48Z,,,no-log,,
+db_build,restorebound,build_01M8JYSVNNMR5RYZYW5J01AZHP,tested,a298ed077,2026-11-29T06:10:14Z,,,no-log,,
+db_build,goblin-cellar,build_01M8K0P8XR6CX56X23T3RNAA3Q,tested,6bc4a250f,2026-11-29T06:43:13Z,2026-11-29T06:49:28Z,6.2,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8K1ZEPANECZKJE1D3QCDXAK,tested,331620b71,2026-11-29T07:05:43Z,,,no-log,,
+db_build,goblin-cellar,build_01M8K52F1XZSYPKHFKW1NP4GVJ,tested,daa1bdf50,2026-11-29T07:59:47Z,2026-11-29T08:04:11Z,4.4,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,goblin-cellar,build_01M8K6APNB0QVEP9BX94ENBV3V,tested,54be467ad,2026-11-29T08:21:46Z,2026-11-29T08:29:47Z,8.0,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,goblin-cellar,build_01M8K72WZ111HKNKM3DM1S43JW,tested,de7f14315,2026-11-29T08:34:59Z,,,no-log,,
+db_build,restorebound,build_01M8K76YX3FNZAWGNN7GSFQMNC,tested,ed1afac82,2026-11-29T08:37:12Z,,,no-log,,
+db_build,goblin-cellar,build_01M8K7C8X1BHSQV9ANM1SVKD6J,tested,7dbb6a8c2,2026-11-29T08:40:06Z,,,no-log,,
+db_build,goblin-cellar,build_01M8KABG7KKN8WKEJPXR2522RR,tested,99eb228c0,2026-11-29T09:32:06Z,,,no-log,,
+db_build,restorebound,build_01M8KAFR88BYZ4TK5G4XM7HWF8,tested,f57700fb4,2026-11-29T09:34:26Z,,,no-log,,
+db_build,blobs,build_01M8KB8P707B93FS62KW41P1Z3,tested,bb86d182d,2026-11-29T09:48:03Z,,,no-log,,
+db_build,goblin-cellar,build_01M8KBCXTJQMXWRN4YNZGV50V3,tested,bb86d182d,2026-11-29T09:50:22Z,2026-11-29T09:54:52Z,4.5,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,blobs,build_01M8KD6CRB43GQM8XYJKQE0B2B,tested,5d1de3dcc,2026-11-29T10:21:45Z,,,no-log,,
+db_build,goblin-cellar,build_01M8KDC8PD1RR91HCMDVMPX4AZ,tested,5d1de3dcc,2026-11-29T10:24:57Z,2026-11-29T10:28:49Z,3.9,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8KDNQRGZAQ4W67J3Z8H3W66,tested,5d1de3dcc,2026-11-29T10:30:07Z,,,no-log,,
+db_build,goblin-cellar,build_01M8KEF36VZPM9F92VBAQA6FD0,tested,ead5e0236,2026-11-29T10:43:58Z,,,no-log,,
+db_build,restorebound,build_01M8KEJ0CM1JS5H7CPFESPV08B,tested,ead5e0236,2026-11-29T10:45:34Z,,,no-log,,
+db_build,blobs,build_01M8KFGB703PW0H5ZW584V1Q7W,tested,78a91b688,2026-11-29T11:02:08Z,,,no-log,,
+db_build,goblin-cellar,build_01M8KFPBPC4DS5VQH15VVE6VNR,tested,78a91b688,2026-11-29T11:05:25Z,2026-11-29T11:09:09Z,3.7,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8KFZCV8Q99YXPDBSYHHQH1M,tested,78a91b688,2026-11-29T11:10:21Z,,,no-log,,
+db_build,blobs,build_01M8KHSF7G7YATBWZ92X4HXP3V,tested,e459fb8ef,2026-11-29T11:42:04Z,,,no-log,,
+db_build,dusk-helm,build_01M8KJX5W2WTK3GGGEF36H3D4M,tested,e459fb8ef,2026-11-29T12:01:34Z,,,no-log,,
+db_build,goblin-cellar,build_01M8KKEXHF5JY6WPGB3SCE4KJN,tested,e459fb8ef,2026-11-29T12:11:15Z,2026-11-29T12:15:06Z,3.8,pass,qa-game-boot=0 qa-game-play=0,ok; ok (unchecked: the manifest names no tap path: checked from the first screen)
+db_build,restorebound,build_01M8KKRGMZV1D6BEBQDWK1KE1H,tested,e459fb8ef,2026-11-29T12:16:30Z,,,no-log,,
+db_build,blobs,build_01M8KMMWES2BHE39WACKTJ5H0B,tested,146c6e4f7,2026-11-29T12:31:59Z,,,no-log,,
+db_build,dusk-helm,build_01M8KNAVQNC3BQ9JE68MB10CTR,tested,146c6e4f7,2026-11-29T12:44:00Z,,,no-log,,
+db_build,goblin-cellar,build_01M8KNSF39CQZZP3RPFJDTYV3A,tested,146c6e4f7,2026-11-29T12:51:58Z,,,no-log,,
+db_build,restorebound,build_01M8KNWFRH7KF5487K1TYW006W,tested,146c6e4f7,2026-11-29T12:53:37Z,,,no-log,,
+db_build,blobs,build_01M8KPPBXQQRPZFEN7M21DE0H3,tested,198affb40,2026-11-29T13:07:45Z,,,no-log,,
+db_build,dusk-helm,build_01M8KQAMFFXV03ZHHHQJDKFNXH,tested,198affb40,2026-11-29T13:18:49Z,,,no-log,,
+db_build,goblin-cellar,build_01M8KQEDPVFDCEG2M7432QRHPX,tested,198affb40,2026-11-29T13:20:53Z,2026-11-29T13:25:02Z,4.1,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8KQRH4GX6MJEZR4EYM76YE2,tested,198affb40,2026-11-29T13:26:25Z,,,no-log,,
+db_build,blobs,build_01M8KSJWRKDVX809H5QS182Q41,tested,7fe821df9,2026-11-29T13:58:17Z,,,no-log,,
+db_build,dusk-helm,build_01M8KT7694THB0A0ZWPEJ9W77R,tested,7fe821df9,2026-11-29T14:09:22Z,,,no-log,,
+db_build,goblin-cellar,build_01M8KTASTNPSZRV34M02CSVCFH,tested,7fe821df9,2026-11-29T14:11:21Z,2026-11-29T14:14:58Z,3.6,pass,qa-game-boot=0 qa-game-play=0,ok (unchecked: the manifest names no tap path: checked from the first screen); ok
+db_build,restorebound,build_01M8KTXTJ998S33EMY2QH14GVW,tested,7fe821df9,2026-11-29T14:21:44Z,,,no-log,,
+db_build,blobs,build_01M8KYR13S3YHVBCVJ8VE6P3AQ,tested,a48af2b81,2026-11-29T15:28:28Z,,,no-log,,
+db_build,dusk-helm,build_01M8KZG7TBX7BG1VGF8BM84TV9,tested,a48af2b81,2026-11-29T15:41:42Z,,,no-log,,
+db_build,goblin-cellar,build_01M8KZY4QF9ECP4A8RPFTVXA37,tested,a48af2b81,2026-11-29T15:49:17Z,2026-11-29T15:57:00Z,7.7,fail,qa-game-boot=1 qa-game-play=1,ok (unchecked: the manifest names no tap path: checked from the first screen); page 404
+db_build,restorebound,build_01M8M0EWY2GDK3G3SNJZV7B0RS,tested,a48af2b81,2026-11-29T15:58:26Z,,,no-log,,
+db_build,blobs,build_01M8M5TTJQ4TFDYKTM56DTHQJS,tested,f3c0805f6,2026-11-29T17:32:20Z,,,no-log,,
+db_build,dusk-helm,build_01M8M7Z88BAYRWJB94QMA3RAFM,tested,f3c0805f6,2026-11-29T18:09:42Z,,,no-log,,
+db_build,goblin-cellar,build_01M8M937MRTZDCSNF6SFDS2PYV,tested,f3c0805f6,2026-11-29T18:29:21Z,2026-11-29T18:39:45Z,10.4,fail,qa-game-boot=1 qa-game-play=1,ok (unchecked: the manifest names no tap path: checked from the first screen); page 404
+db_build,restorebound,build_01M8M9TBRZZZW19842WECW3NK0,tested,f3c0805f6,2026-11-29T18:41:59Z,,,no-log,,
