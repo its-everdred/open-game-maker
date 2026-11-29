@@ -161,7 +161,7 @@ describe('release routes', () => {
     expect(unauthenticated.status).toBe(401);
   });
 
-  it('publishes a tested main build through fold then release and moves the pointer', async () => {
+  it('publishes a tested main build without folding an unchanged design', async () => {
     const { deps, source, operations } = setup();
     insertBuild(deps, source);
     const { app } = await makeApp(deps);
@@ -171,8 +171,7 @@ describe('release routes', () => {
     expect(response.status).toBe(201);
     const release = await response.json();
     expect(release).toMatchObject({ gameId: ids.game, seq: 1, version: '1.0.0', kind: 'publish' });
-    expect(operations.map((op) => op.kind)).toEqual(['fold_design', 'release']);
-    expect(operations[1]).toMatchObject({ kind: 'release', semver: '1.0.0' });
+    expect(operations).toEqual([expect.objectContaining({ kind: 'release', semver: '1.0.0', sha })]);
     expect(release).toMatchObject({ gitTag: 'castle-game/v1.0.0' });
     expect(deps.db.select().from(schema.games).get()?.publishedReleaseId).toBe((release as { id: string }).id);
     expect(deps.db.select().from(schema.releases).all()).toHaveLength(1);
@@ -299,7 +298,7 @@ describe('release routes', () => {
     expect((await publish(app)).status).toBe(403);
     expect((await publish(app)).status).toBe(201);
 
-    expect(commit.mock.calls.map(([op]) => op.kind)).toEqual(['fold_design', 'release', 'release']);
+    expect(commit.mock.calls.map(([op]) => op.kind)).toEqual(['release', 'release']);
     expect(deps.db.select().from(schema.overrideSnapshots).all()).toHaveLength(1);
   });
 
