@@ -24,7 +24,7 @@ function beep(): void {
   osc.stop(ctx.currentTime + 0.4);
 }
 
-const SRCDOC = `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;font:13px system-ui;background:#1d1b26;color:#eee">
+const SRCDOC = `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;font:13px system-ui">
 <button id="b" style="width:100%;height:56px;font-size:17px">Tap (opaque, this site)</button><pre id="o"></pre><script>
 let ac=null;const o=document.getElementById('o');
 const info=()=>'ctx='+(ac?ac.state:'-')+' session='+(navigator.audioSession?navigator.audioSession.type:'n/a');
@@ -84,7 +84,16 @@ export function AudioDebug() {
   }, []);
   const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession?.type ?? 'n/a';
   return (
-    <main style={{ padding: 12, display: 'grid', gap: 10, color: '#eee', background: '#14121b', minHeight: '100dvh' }}>
+    <main
+      style={{
+        padding: 12,
+        display: 'grid',
+        gap: 10,
+        color: 'var(--text)',
+        background: 'var(--surface-page)',
+        minHeight: '100dvh',
+      }}
+    >
       <section>
         <strong>1 app</strong>
         <button
