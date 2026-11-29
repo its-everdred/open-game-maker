@@ -50,8 +50,9 @@ const ENV = {
 } as const;
 
 const OUTPUT_BYTES = 64 * 1024 * 1024;
-// The archive the daemon's hook uploads: dist/ plus the repository's own manifest, base design and achievements.
-const FROM_REPO = ['manifest.json', 'design/design.json', 'achievements.json'];
+// The archive the daemon's hook uploads: dist/ plus the repository's own manifest, base design, achievements and
+// asset lock (the API's release rights check judges the build's a/ files against it).
+const FROM_REPO = ['manifest.json', 'design/design.json', 'achievements.json', 'assets.lock.json'];
 
 type Facts = {
   gameId: string;
