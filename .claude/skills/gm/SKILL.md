@@ -10,7 +10,7 @@ description: Run Open Game Maker's agent fleet as its Executor. The OGM layer ov
 ## On load (every session, compaction and resume)
 1. Read `CLAUDE.md`, `docs/layers.md`, the newest `docs/meta/<date>/*.md`, and `~/.aiur/repo/its-everdred/open-game-maker-2000/executor/handoff.md`.
 2. Restart the background loops the compaction killed:
-   - the meta-improve listener (`MI_ALWAYS=1 …/listen.sh <repo>`);
+   - not the meta-improve pass: `ogm-meta-pass.timer` types it into this session hourly. Check `systemctl --user is-active ogm-meta-pass.timer ogm-health-audit.timer`;
    - the Khala watch (the 0.4.17 binary);
    - the review-page relay agent. It must ALWAYS be running (Kevin 2026-11-26: "always keep it on"); restart it after any interrupt as well.
 3. Attach this session to both daemons: `aiur-main executor-attach --harness claude`, run from each checkout (wrap it in `executor/retry.sh` under load). Then drain the wake backlog with `executor-wait --as nuc-ogm-executor`, because a tail-only monitor never moves the cursor (8,132 wakes were pending on 2026-11-28). Kevin, 2026-11-28: "whenever running /aiur-run agent should attach session". He later said "stop linking dashboard urls", so never put dashboard links in replies.
@@ -56,7 +56,7 @@ Only aiur main runs on the NUC: fixes reach us by ticket → branch → PR → m
 
 ## Kevin's review loop (the product)
 - Every Kevin-facing round becomes a card on the review page `J677BXMrKJq59bngg11n2i`. The relay agent delivers his picks within 15 minutes; never stop its timer.
-- **Every pick the Executor decides for Kevin gets a "Shipped, overturn?" card** with its media, in the same pass. Executor review replaces his wait, never his visibility: on 2026-11-28, three shipped taste picks had no card, and the page sat empty for 7 h.
+- **Review lands before shipping** (Kevin 2026-11-29). Every decision reaches his review page as a normal question first. The Executor ships a default only when a worker is stuck waiting on an easy-to-change decision; the card then stays, with a "Shipped" tag in the UI, never in the title. On 2026-11-28, three picks shipped with no card and the page sat empty for 7 h.
 - **Games take assets by style match, never by pack approval:** a liked pack is general taste (Kevin 2026-11-29).
 - **Before any "ship your recommendation" decision, check Kevin's picks** (`picks-live/picks/<dec>.json` and the ticket's relay comments). On 2026-11-28 two of his picks, #1008 camp and #753 title B, were overridden that way.
 - **A pause Kevin asks for goes into tracker state the same hour:** label `hold:after-monday` + `agent:paused`, and park any running workers. A pause recorded only in a handoff or memory doesn't stop dispatch: Dusk Helm kept running two days after "pause until after Monday". Lift the hold by removing the labels.
