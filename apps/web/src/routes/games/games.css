@@ -806,7 +806,7 @@
 
 /* Building cards lift their metadata above the bottom chip. */
 .game-cover:has(.game-building-chip) .game-logo {
-  height: max(0px, calc(100% - 88px));
+  height: max(0px, calc(100% - 90px));
 }
 
 .games-edit .icon {
