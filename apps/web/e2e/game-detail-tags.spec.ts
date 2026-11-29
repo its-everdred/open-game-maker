@@ -26,7 +26,8 @@ const games = [
     tags: ['Versus', 'Cozy', 'Solo', 'Multiplayer'],
   },
 ].map((game, index) => ({
-  ownerId: 'u_1',
+  ownerId: 'u1',
+  canEdit: true,
   familyId: `f_${index}`,
   repo: null,
   coverUrl: 'https://example.test/cover.png',

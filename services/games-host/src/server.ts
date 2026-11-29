@@ -23,6 +23,9 @@ export interface GamesHostOptions {
   uptimeSec?: () => number;
   version: string;
   workerScript: string;
+  /** Off (the default until #1505 ships private releases and their backfill): /g/ and /a/ serve every complete
+   * build as they did before #1473; draft grants (/d/) and previews (/p/) are checked either way. */
+  releaseGate?: boolean;
   authorize?: (request: {
     gameId?: string;
     buildId?: string;
@@ -37,12 +40,29 @@ export function createApp(options: GamesHostOptions): Hono {
   const app = new Hono();
   const gameHeaderEntries = Object.entries(gameHeaders(options.appOrigin));
   const uptimeSec = options.uptimeSec ?? (() => process.uptime());
+  /* A game boot fetches hundreds of files through one draft grant at once; each used to make its own API call, and on a
+   * loaded host most timed out and 404ed (Blobs: 264 of 329 blobs, 2026-11-29). Identical checks in flight share one call;
+   * a check that settles is never reused, so every later request is checked again. */
+  const inFlight = new Map<string, Promise<boolean>>();
+  const authorize = options.authorize
+    ? (request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0]): Promise<boolean> => {
+        const key = JSON.stringify(request);
+        const existing = inFlight.get(key);
+        if (existing) return existing;
+        const check = options.authorize!(request).finally(() => inFlight.delete(key));
+        inFlight.set(key, check);
+        return check;
+      }
+    : undefined;
 
   const secureResponse: MiddlewareHandler = async (context, next) => {
     await next();
     for (const [name, value] of gameHeaderEntries) {
       context.res.headers.set(name, value);
     }
+    /* /a/ too: a sandboxed draft frame has an opaque origin, and a game that builds a shared-blob URL at runtime
+     * (Goblin Cellar's asset manifest) fetches it cross-origin from there. */
+    if (/^\/a\//u.test(new URL(context.req.url).pathname)) context.res.headers.set('Access-Control-Allow-Origin', '*');
     if (/^\/(?:p|d|l)\//u.test(new URL(context.req.url).pathname)) {
       context.res.headers.set('Access-Control-Allow-Origin', '*');
       const policy = context.res.headers.get('Content-Security-Policy');
@@ -109,7 +129,8 @@ export function createApp(options: GamesHostOptions): Hono {
     if (isDraft && (!grant || !/^[A-Za-z0-9_-]{43,2048}$/u.test(grant))) return context.text('Not Found', 404);
     if (
       !new URL(context.req.url).pathname.startsWith('/p/') &&
-      !(await options.authorize?.({ gameId, buildId, ...(grant ? { grant } : {}) }).catch(() => false))
+      (options.releaseGate || isDraft) &&
+      !(await authorize?.({ gameId, buildId, ...(grant ? { grant } : {}) }).catch(() => false))
     ) {
       return context.text('Not Found', 404);
     }
@@ -226,7 +247,8 @@ export function createApp(options: GamesHostOptions): Hono {
       throw error;
     }
 
-    if (!(await options.authorize?.({ blob: file }).catch(() => false))) return context.text('Not Found', 404);
+    if (options.releaseGate && !(await authorize?.({ blob: file }).catch(() => false)))
+      return context.text('Not Found', 404);
     return serveFile(context, path, { ETag: `"${file.slice(0, 64)}"` });
   };
 
@@ -241,7 +263,8 @@ export function createApp(options: GamesHostOptions): Hono {
       }
       throw error;
     }
-    if (!(await options.authorize?.({ gameId, buildId }).catch(() => false))) return context.text('Not Found', 404);
+    if (options.releaseGate && !(await authorize?.({ gameId, buildId }).catch(() => false)))
+      return context.text('Not Found', 404);
     return context.redirect(`/g/${gameId}/${buildId}/`, 308);
   });
   app.on(['GET', 'HEAD'], '/g/:gameId/:buildId/*', serveGame);

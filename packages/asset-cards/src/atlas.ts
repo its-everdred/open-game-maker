@@ -6,6 +6,7 @@ import {
   openSync,
   readFileSync,
   readSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -13,6 +14,7 @@ import {
 import { lstat, mkdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { countAtlasMatches } from './atlas-counts.js';
 
 import sharp from 'sharp';
 
@@ -205,7 +207,7 @@ export function readAtlasRgba(extractedRoot: string, rowId: number): Buffer {
   }
 }
 
-function quotedFts(words: string[]): string {
+function quotedFts(words: string[], normalized = false): string {
   return words
     .flatMap((word) =>
       word
@@ -213,7 +215,7 @@ function quotedFts(words: string[]): string {
         .split(/[^a-z0-9]+/)
         .filter(Boolean),
     )
-    .map((word) => `"${word.replaceAll('"', '""')}"`)
+    .map((word) => (normalized && word.length >= 3 ? `("${word}" OR "${word}s")` : `"${word}"`))
     .join(' AND ');
 }
 
@@ -293,6 +295,48 @@ export function searchAtlas(assetsRoot: string, index: CardIndex, query: SearchQ
       .all(match, query.limit ?? 10) as AtlasRow[];
     const files = storageFiles(db);
     return rows.map((row) => atlasCard(row, collection, files)).filter((card) => passes(index, card, query));
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * A bounded atlas page. Words queries come in FTS relevance order and `after` counts the ranked rows already
+ * consumed; the unfiltered browse case is row-id ordered and `after` is the last row id.
+ */
+export function searchAtlasPage(
+  assetsRoot: string,
+  index: CardIndex,
+  query: SearchQuery,
+  after: number,
+  limit: number,
+  allUses = false,
+  includeTotal = true,
+): { cards: ResolvedCard[]; total: number } {
+  if (query.excludeAiGenerated) return { cards: [], total: 0 };
+  const collection = index.collections[ATLAS_COLLECTION_ID];
+  if (!collection) return { cards: [], total: 0 };
+  const use = allUses && !query.use ? collection.resolved.rights.uses[0] : query.use;
+  if ((allUses && !use) || !passes(index, collection, { ...query, use })) return { cards: [], total: 0 };
+  const match = quotedFts(query.words ?? [], true);
+  if (query.words?.length && !match) return { cards: [], total: 0 };
+  const db = openAtlas(assetsRoot);
+  if (!db) return { cards: [], total: 0 };
+  try {
+    const rows = (
+      match
+        ? db
+            .prepare(
+              'WITH page AS (SELECT rowid, rank FROM sprites_fts WHERE sprites_fts MATCH ? ORDER BY rank, rowid LIMIT ? OFFSET ?) SELECT s.row_id AS rowId, s.caption, s.subject FROM page JOIN sprites s ON s.row_id = page.rowid ORDER BY page.rank, page.rowid',
+            )
+            .all(match, limit, Math.max(0, after))
+        : db
+            .prepare('SELECT row_id AS rowId, caption, subject FROM sprites WHERE row_id > ? ORDER BY row_id LIMIT ?')
+            .all(after, limit)
+    ) as AtlasRow[];
+    const total = includeTotal ? countAtlasMatches(db, realpathSync(atlasDatabasePath(assetsRoot)), match) : 0;
+    const files = storageFiles(db);
+    return { cards: rows.map((row) => atlasCard(row, collection, files)), total };
   } finally {
     db.close();
   }

@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 
 import { CreateJobRequest, Id, JobPlan, MicroUsd } from '@ogm/contracts';
@@ -7,7 +7,9 @@ import { authorize } from '@ogm/policy';
 import { and, eq } from 'drizzle-orm';
 
 import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
-import { hasGameGrant, listGames as listVisibleGames } from '../games/games.js';
+import { getGameAccess, listGames as listVisibleGames } from '../games/games.js';
+import { authorizedGameById, isCurrentGameEditor } from '../games/authorize.js';
+import { isReviewAdmin } from '../games/review-admin.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
@@ -34,24 +36,16 @@ function defaults(deps: AppDeps) {
   };
 }
 
-function gameFor(deps: AppDeps, gameId: string) {
-  const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
-  if (!game) throw new HttpError(404, 'game_not_found');
-  return game;
+// Review administrators may read any game's jobs; everyone else needs current edit rights on the game.
+function requireRead(c: Context<ApiBindings>, gameId: string) {
+  const principal = requirePrincipal(c, ['user']);
+  if (isReviewAdmin(c.get('deps'), principal)) return;
+  requireEdit(c, gameId);
 }
 
-function requireRead(deps: AppDeps, gameId: string, actor: ReturnType<typeof actorFromPrincipal>) {
-  const game = gameFor(deps, gameId);
-  requireAuthorization(
-    authorize(actor, 'game.play', {
-      familyId: game.familyId,
-      ownerId: game.ownerId,
-      visibility: game.visibility,
-      releaseState: game.releaseState,
-      granted: hasGameGrant(deps.db, game.id, actor.userId),
-    }),
-  );
-  return game;
+function requireEdit(c: Context<ApiBindings>, gameId: string) {
+  const game = authorizedGameById(c, 'game.edit', gameId);
+  if (!isCurrentGameEditor(c.get('deps'), game, requirePrincipal(c, ['user']))) throw new HttpError(403, 'forbidden');
 }
 
 const routes = new Hono<ApiBindings>()
@@ -85,43 +79,44 @@ const routes = new Hono<ApiBindings>()
     const principal = requirePrincipal(c, ['user']);
     const query = parseQuery(c, listQuery);
     const deps = c.get('deps');
-    const actor = actorFromPrincipal(principal);
     if ('gameId' in query) {
-      requireRead(deps, query.gameId, actor);
+      requireRead(c, query.gameId);
       return c.json({ jobs: listJobs(deps.db, query.gameId) });
     }
 
-    requireAuthorization(authorize(actor, 'game.play', { familyId: principal.familyId, visibility: 'listed' }));
-    const visibleGameIds = listVisibleGames(deps.db, principal.familyId, principal.userId)
+    const admin = isReviewAdmin(deps, principal);
+    const games = admin
+      ? deps.db.select().from(schema.games).all()
+      : listVisibleGames(deps.db, principal.familyId, principal.userId);
+    const visibleGameIds = games
       .filter(
         (game) =>
-          authorize(actor, 'game.play', {
+          admin ||
+          (authorize(actorFromPrincipal(principal), 'game.edit', {
             familyId: game.familyId,
             ownerId: game.ownerId,
             visibility: game.visibility,
             releaseState: game.releaseState,
-            granted: hasGameGrant(deps.db, game.id, principal.userId),
-          }).ok,
+            gameAccess: getGameAccess(deps.db, game.id, principal.userId),
+          }).ok &&
+            isCurrentGameEditor(deps, game, principal)),
       )
       .map((game) => game.id);
     const jobs = listJobs(deps.db, visibleGameIds).filter((job) => !isTerminal(job.state));
     return c.json({ jobs });
   })
   .get('/jobs/:id', (c) => {
-    const principal = requirePrincipal(c, ['user']);
+    requirePrincipal(c, ['user']);
     const deps = c.get('deps');
     const row = findJobRow(deps.db, c.req.param('id'));
-    requireRead(deps, row.gameId, actorFromPrincipal(principal));
+    requireRead(c, row.gameId);
     return c.json(findJob(deps.db, row.id));
   })
   .patch('/jobs/:id', async (c) => {
-    const principal = requirePrincipal(c, ['user']);
+    requirePrincipal(c, ['user']);
     const deps = c.get('deps');
     const row = findJobRow(deps.db, c.req.param('id'));
-    const game = gameFor(deps, row.gameId);
-    requireAuthorization(
-      authorize(actorFromPrincipal(principal), 'game.edit', { familyId: game.familyId, ownerId: game.ownerId }),
-    );
+    requireEdit(c, row.gameId);
     if (row.state !== 'queued' || (row.idempotencyKey ?? '').startsWith('planner:'))
       throw new HttpError(409, 'job_not_queued');
     const { plan } = await parseBody(c, patchBody);

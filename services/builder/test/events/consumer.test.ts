@@ -147,6 +147,36 @@ describe('feed consumers', () => {
     expect(cursor?.epoch).toMatch(/^local-reset:/);
   });
 
+  // #1554: heartbeat positions keep a rarely matching feed's stored cursor near head, so a restart is a short replay.
+  it('stores heartbeat positions without moving the cursor backwards', async () => {
+    const h = harness();
+    writeCursor(h.db, SLUG, 500, 'epoch-1', new Date());
+    const feed = start(h);
+    await feed.tick();
+    const options = h.subscriptions[0]!.options;
+
+    options.onPosition?.(48_000);
+    expect(readCursor(h.db, SLUG)).toBe(48_000);
+    options.onPosition?.(47_000);
+    expect(readCursor(h.db, SLUG)).toBe(48_000);
+  });
+
+  // A record that failed to apply must still replay after a restart; a heartbeat must not checkpoint past it.
+  it('stops storing heartbeat positions once a record fails to apply', async () => {
+    const h = harness();
+    writeCursor(h.db, SLUG, 500, 'epoch-1', new Date());
+    const feed = start(h);
+    await feed.tick();
+    const options = h.subscriptions[0]!.options;
+    h.apply.record.mockImplementationOnce(() => {
+      throw new Error('sqlite busy');
+    });
+
+    options.onRecord({ type: 'gap', seq: 600, scope: '*', reason: 'exporter_start', from: null, to: 'x' });
+    options.onPosition?.(48_000);
+    expect(readCursor(h.db, SLUG)).toBe(500);
+  });
+
   it('stops the consumer when listDaemons no longer lists the daemon', async () => {
     const h = harness();
     const feed = start(h);

@@ -35,6 +35,7 @@ cat > "$scratch/gm" << 'GM'
 printf '%s\n' "$*" >> "$OGM_TEST_CALLS"
 rc=$OGM_TEST_RC
 [[ $2 == voice-e2e ]] && rc=${OGM_TEST_RC_VOICE:-$OGM_TEST_RC}
+[[ $2 == ticket-chat ]] && rc=${OGM_TEST_RC_CHAT:-$OGM_TEST_RC}
 printf 'exit=%s qa-%s\n' "$rc" "$2"
 exit "$rc"
 GM
@@ -249,6 +250,39 @@ for path in apps/web/src/features/worker-builds/SwipeVerdict.tsx apps/web/src/fe
   : > "$scratch/calls"
   OGM_TEST_RC=0 "$hook" "$from" "$to" --repo "$stack" > /dev/null
   assert_grep 'qa review-e2e' "$scratch/calls"
+done
+
+# The ticket chat changed (#1417): its round trip runs after the review E2E on the same session, and a failing round
+# trip wakes the Executor with its own line.
+from=$(git -C "$stack" rev-parse HEAD)
+to=$(commit apps/web/src/features/worker-builds/TicketConversation.tsx)
+short=$(git -C "$stack" rev-parse --short=12 "$to")
+: > "$scratch/calls"
+: > "$attention"
+set +e
+OGM_TEST_RC=0 OGM_TEST_RC_CHAT=1 "$hook" "$from" "$to" --repo "$stack" --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'a failing ticket chat round trip fails the deploy hook'
+assert_eq "session
+qa review-e2e --sha $short --out $stack/assets-local/review/app/qa-e2e/$short
+qa ticket-chat" "$(cat "$scratch/calls")" 'review and ticket chat runs, one session'
+assert_eq "exit=0 qa-review-e2e
+exit=1 qa-ticket-chat
+exit=0 qa-paid-apis" "$(cat "$scratch/out")" 'the ticket chat result line'
+assert_eq 1 "$(wc -l < "$attention")" 'only the ticket chat run wakes the Executor'
+assert_grep "qa-ticket-chat failed on $short (exit 1): $OGM_QA_ROOT/ticket-chat/$short.log" "$attention"
+rm -f "$attention"
+
+# Every part of the ticket chat triggers it: the composer, the API routes behind it and the aiur client.
+for path in apps/web/src/features/build-chat/AiurComposer.tsx services/api/src/build-chat/attachments.ts \
+  services/api/src/worker-progress/routes.ts services/api/src/qa/ticket-chat.ts services/api/src/commands/scope.ts \
+  packages/aiur-client/src/client.ts; do
+  from=$(git -C "$stack" rev-parse HEAD)
+  to=$(commit "$path")
+  : > "$scratch/calls"
+  OGM_TEST_RC=0 "$hook" "$from" "$to" --repo "$stack" > /dev/null
+  assert_grep 'qa ticket-chat' "$scratch/calls"
 done
 
 # A voice path changed (#879): the voice E2E runs, after a fresh session, with its own stills folder.

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { AiurEventFeedError, AiurHttpError, subscribeEvents } from '@ogm/aiur-client';
 import { schema, type Db } from '@ogm/db';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 import { FEED_PATTERNS, type FeedDeps, type RunningDaemon } from './types.js';
 import { terminalSnapshot } from './terminal-snapshot.js';
@@ -19,6 +19,17 @@ export function writeCursor(db: Db, slug: string, lastSeq: number, epoch: string
   db.insert(schema.aiurCursors)
     .values({ daemonSlug: slug, ...values })
     .onConflictDoUpdate({ target: schema.aiurCursors.daemonSlug, set: values })
+    .run();
+}
+
+// Moves the cursor forward only: a heartbeat position never rewinds past a record the projection already stored.
+export function advanceCursor(db: Db, slug: string, lastSeq: number, now: Date): void {
+  db.insert(schema.aiurCursors)
+    .values({ daemonSlug: slug, lastSeq, updatedAt: now.toISOString() })
+    .onConflictDoUpdate({
+      target: schema.aiurCursors.daemonSlug,
+      set: { lastSeq: sql`max(${schema.aiurCursors.lastSeq}, ${lastSeq})`, updatedAt: now.toISOString() },
+    })
     .run();
 }
 
@@ -58,6 +69,8 @@ export function createConsumers(deps: FeedDeps) {
 
   function start(daemon: RunningDaemon): void {
     const controller = new AbortController();
+    // After a failed apply, heartbeat positions stop moving the cursor, so the failed record replays on restart.
+    let applyFailed = false;
     const done = subscribe(daemon.client, {
       after: readCursor(deps.db, daemon.slug),
       patterns: FEED_PATTERNS,
@@ -67,7 +80,17 @@ export function createConsumers(deps: FeedDeps) {
         try {
           deps.apply.record(daemon.slug, record);
         } catch (error) {
+          applyFailed = true;
           log({ event: 'aiur-record-apply-failed', daemon: daemon.slug, seq: record.seq, error: String(error) });
+        }
+      },
+      // Keeps a cursor on rarely matching topics near head, so a rejoin or restart replays seconds, not the journal.
+      onPosition: (seq) => {
+        if (applyFailed) return;
+        try {
+          advanceCursor(deps.db, daemon.slug, seq, now());
+        } catch (error) {
+          log({ event: 'aiur-cursor-write-failed', daemon: daemon.slug, seq, error: String(error) });
         }
       },
       onReset: (reset) => {

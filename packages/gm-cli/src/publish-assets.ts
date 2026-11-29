@@ -4,8 +4,9 @@ import { cp, mkdir, open, stat, writeFile } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 
 import { cardById, loadIndex, type ResolvedCard } from '@ogm/asset-cards';
-import { AssetsLockSchema, type AssetsLock, type LockEntry } from '@ogm/contracts';
+import { AssetsLockSchema, lockEntrySchema, type AssetsLock, type LockEntry } from '@ogm/contracts';
 import { FsBlobStore } from '@ogm/blob-store';
+import { z } from 'zod';
 
 import { planUsed } from './assets-export/plan.js';
 import { sha256File } from './lock.js';
@@ -29,6 +30,35 @@ export async function readPublishLock(game: string): Promise<AssetsLock | null> 
   }
 }
 
+const loadingAssetsSchema = z.looseObject({ assets: z.array(lockEntrySchema) });
+
+/**
+ * The host's loading art (manifest `loading`) is registered in `loading-assets.json`, outside the lock so the game's
+ * texture budgets never count it, and the build copies it from the blob store. The publish sandbox sees only staged
+ * blobs, so it is staged with the lock's entries under the same rights rules (Blobs failed to build without it).
+ */
+async function readPublishInventory(game: string): Promise<AssetsLock | null> {
+  const lock = await readPublishLock(game);
+  const file = await open(join(game, 'loading-assets.json'), constants.O_RDONLY | constants.O_NOFOLLOW).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null;
+      if (error.code === 'ELOOP') throw new Error('loading-assets.json must be a regular file');
+      throw error;
+    },
+  );
+  if (!file) return lock;
+  let loading: LockEntry[];
+  try {
+    if (!(await file.stat()).isFile()) throw new Error('loading-assets.json must be a regular file');
+    loading = loadingAssetsSchema.parse(JSON.parse(await file.readFile('utf8'))).assets as LockEntry[];
+  } finally {
+    await file.close();
+  }
+  if (!lock) throw new Error('loading-assets.json needs an assets.lock.json');
+  const locked = new Set(lock.assets.map((entry) => entry.id));
+  return { ...lock, assets: [...lock.assets, ...loading.filter((entry) => !locked.has(entry.id))] };
+}
+
 /** A host-trusted grant, derived independently of the game-controlled lock. */
 export type PublishBlobGrant = { license: string; rights: LockEntry['rights'] };
 
@@ -38,7 +68,7 @@ export type PublishBlobGrant = { license: string; rights: LockEntry['rights'] };
  * rights are not independent ownership or licence evidence; per-game provenance is still required.
  */
 export async function legacyBlobGrants(game: string): Promise<Map<string, PublishBlobGrant>> {
-  const lock = await readPublishLock(game);
+  const lock = await readPublishInventory(game);
   const grants = new Map<string, PublishBlobGrant>();
   for (const entry of lock?.assets ?? []) {
     if (entry.source !== 'blob') continue;
@@ -63,7 +93,7 @@ export async function stagePublishAssets(
   visibility: 'public' | 'private' = 'public',
   authorizedBlobs: ReadonlyMap<string, PublishBlobGrant> = new Map(),
 ): Promise<void> {
-  const lock = await readPublishLock(game);
+  const lock = await readPublishInventory(game);
   await mkdir(join(destination, 'packs'), { recursive: true });
   if (!lock || lock.assets.length === 0) return;
   const index = assetsRoot ? await loadIndex(assetsRoot) : null;

@@ -231,7 +231,7 @@ export function compareLockAssetIds(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-const lockEntrySchema = z.looseObject({
+export const lockEntrySchema = z.looseObject({
   phase: assetPhaseSchema.optional(),
   id: lockAssetIdSchema,
   sha256: z.string().regex(/^[0-9a-f]{64}$/),

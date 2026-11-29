@@ -53,6 +53,14 @@
   {
    "id": "access",
    "name": "Game access"
+  },
+  {
+   "id": "catalogue",
+   "name": "Catalogue"
+  },
+  {
+   "id": "newgame",
+   "name": "New Game"
   }
  ],
  "boards": {
@@ -68,7 +76,7 @@
    "x": 1520,
    "y": 0,
    "w": 1440,
-   "h": 1560,
+   "h": 1700,
    "title": "Components",
    "page": "system"
   },
@@ -589,11 +597,260 @@
    "x": 924,
    "y": 964,
    "title": "Users · phone landscape"
+  },
+  "CatHome.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Catalogue home · new",
+   "page": "catalogue",
+   "radius": 38
+  },
+  "CatAnim.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Animation preview · new",
+   "page": "catalogue",
+   "radius": 38
+  },
+  "CatAnimCompare.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Animation compare-2 · new",
+   "page": "catalogue",
+   "radius": 38
+  },
+  "CatAudio.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Audio preview + A/B · new",
+   "page": "catalogue",
+   "radius": 38
+  },
+  "CatModel.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Model turntable · new",
+   "page": "catalogue",
+   "radius": 38
+  },
+  "CatMap.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Map preview + zoom · new",
+   "page": "catalogue",
+   "radius": 38
+  },
+  "CatFlag.dc.html": {
+   "x": 2820,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Useful for a game · new",
+   "page": "catalogue",
+   "radius": 38
+  },
+  "CatAllowlist.dc.html": {
+   "x": 0,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "Game allowlist + used in · new",
+   "page": "catalogue",
+   "radius": 38
+  },
+  "CatAllowAdd.dc.html": {
+   "x": 470,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "Allowlist: add from catalogue · new",
+   "page": "catalogue",
+   "radius": 38
+  },
+  "CatEditorAnim.dc.html": {
+   "x": 940,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "Editor picker: animation · new",
+   "page": "catalogue",
+   "radius": 38
+  },
+  "CatEditorMusic.dc.html": {
+   "x": 1410,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "Editor picker: music · new",
+   "page": "catalogue",
+   "radius": 38
+  },
+  "CatHomeLandscape.dc.html": {
+   "x": 0,
+   "y": 1928,
+   "w": 844,
+   "h": 390,
+   "title": "Catalogue home · phone landscape",
+   "page": "catalogue",
+   "radius": 30
+  },
+  "CatHomeDesktop.dc.html": {
+   "x": 924,
+   "y": 1928,
+   "w": 1440,
+   "h": 900,
+   "title": "Catalogue home · desktop",
+   "page": "catalogue"
+  },
+  "CatKit.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 1140,
+   "title": "Catalogue components",
+   "page": "system"
+  },
+  "NgGenre.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Genre · restyled",
+   "page": "newgame",
+   "radius": 38
+  },
+  "NgLook.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Look · restyled, pre-filters the catalogue",
+   "page": "newgame",
+   "radius": 38
+  },
+  "NgAdjust.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Adjust: sets · new",
+   "page": "newgame",
+   "radius": 38
+  },
+  "NgAdjustPacks.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Adjust: packs in a set · new",
+   "page": "newgame",
+   "radius": 38
+  },
+  "NgAdjustAssets.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Adjust: assets + preview · new",
+   "page": "newgame",
+   "radius": 38
+  },
+  "NgSummary.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Start with: allowlist · new",
+   "page": "newgame",
+   "radius": 38
+  },
+  "NgAdjustLandscape.dc.html": {
+   "x": 0,
+   "y": 964,
+   "w": 844,
+   "h": 390,
+   "title": "Adjust · phone landscape",
+   "page": "newgame",
+   "radius": 30
+  },
+  "NgAdjustDesktop.dc.html": {
+   "x": 924,
+   "y": 964,
+   "w": 1440,
+   "h": 900,
+   "title": "Adjust · desktop",
+   "page": "newgame"
+  },
+  "NgFonts.dc.html": {
+   "x": 0,
+   "y": 1984,
+   "w": 390,
+   "h": 844,
+   "title": "Fonts: title + game text · new",
+   "page": "newgame",
+   "radius": 38
+  },
+  "NgFontsSearch.dc.html": {
+   "x": 470,
+   "y": 1984,
+   "w": 390,
+   "h": 844,
+   "title": "Fonts: searching · new",
+   "page": "newgame",
+   "radius": 38
+  },
+  "NgFontsPicked.dc.html": {
+   "x": 940,
+   "y": 1984,
+   "w": 390,
+   "h": 844,
+   "title": "Fonts: preview after a new title font · new",
+   "page": "newgame",
+   "radius": 38
+  },
+  "NgFontsFilter.dc.html": {
+   "x": 0,
+   "y": 2948,
+   "w": 390,
+   "h": 844,
+   "title": "Fonts: a style filter, Bold / Italic on the pick · new",
+   "page": "newgame",
+   "radius": 38
+  },
+  "NgFontsLandscape.dc.html": {
+   "x": 1410,
+   "y": 1984,
+   "w": 844,
+   "h": 390,
+   "title": "Fonts · phone landscape",
+   "page": "newgame",
+   "radius": 30
+  },
+  "NgFontsDesktop.dc.html": {
+   "x": 2334,
+   "y": 1984,
+   "w": 1440,
+   "h": 900,
+   "title": "Fonts · desktop",
+   "page": "newgame"
   }
  },
  "order": [
   "Main.dc.html",
   "Components.dc.html",
+  "CatKit.dc.html",
   "Title.dc.html",
   "SignIn.dc.html",
   "Join.dc.html",
@@ -651,7 +908,34 @@
   "UsersInvite.dc.html",
   "UserType.dc.html",
   "AccessLandscape.dc.html",
-  "UsersLandscape.dc.html"
+  "UsersLandscape.dc.html",
+  "CatHome.dc.html",
+  "CatAnim.dc.html",
+  "CatAnimCompare.dc.html",
+  "CatAudio.dc.html",
+  "CatModel.dc.html",
+  "CatMap.dc.html",
+  "CatFlag.dc.html",
+  "CatAllowlist.dc.html",
+  "CatAllowAdd.dc.html",
+  "CatEditorAnim.dc.html",
+  "CatEditorMusic.dc.html",
+  "CatHomeLandscape.dc.html",
+  "CatHomeDesktop.dc.html",
+  "NgGenre.dc.html",
+  "NgLook.dc.html",
+  "NgAdjust.dc.html",
+  "NgAdjustPacks.dc.html",
+  "NgAdjustAssets.dc.html",
+  "NgSummary.dc.html",
+  "NgAdjustLandscape.dc.html",
+  "NgAdjustDesktop.dc.html",
+  "NgFonts.dc.html",
+  "NgFontsSearch.dc.html",
+  "NgFontsPicked.dc.html",
+  "NgFontsFilter.dc.html",
+  "NgFontsLandscape.dc.html",
+  "NgFontsDesktop.dc.html"
  ],
  "notes": {},
  "designSystems": []

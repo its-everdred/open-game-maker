@@ -3,7 +3,8 @@
     {
       "id": "g_1",
       "title": "Midnight Crumbs",
-      "ownerId": "u_1",
+      "ownerId": "u1",
+      "canEdit": true,
       "familyId": "f_1",
       "repo": null,
       "coverUrl": null,
@@ -16,7 +17,8 @@
     {
       "id": "g_2",
       "title": "Goblin Cellar",
-      "ownerId": "u_1",
+      "ownerId": "u1",
+      "canEdit": true,
       "familyId": "f_1",
       "repo": { "owner": "its-everdred", "name": "goblin-cellar", "url": "https://example.test/goblin-cellar" },
       "coverUrl": "https://example.test/cover.png",
@@ -28,7 +30,8 @@
     {
       "id": "g_3",
       "title": "Sky Delivery",
-      "ownerId": "u_1",
+      "ownerId": "u1",
+      "canEdit": true,
       "familyId": "f_1",
       "repo": null,
       "coverUrl": null,

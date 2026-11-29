@@ -25,6 +25,7 @@ import {
 } from '../budget/settings.js';
 import { HttpError } from '../app/errors.js';
 import { insertChatRow } from '../build-chat/store.js';
+import { getGameAccess, requireGameFamilyVisibility } from '../games/games.js';
 import { energySource } from '../energy/source.js';
 import { energyBlock } from '../energy/view.js';
 import type { AppEvents } from '../app/events.js';
@@ -103,9 +104,19 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
   const now = (deps.now ?? (() => new Date()))();
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, request.gameId)).get();
   if (!game) throw new HttpError(404, 'game_not_found');
-  requireAuthorization(
-    authorize(actor, 'job.create', { gameId: game.id, familyId: game.familyId, ownerId: game.ownerId }),
-  );
+  requireGameFamilyVisibility(game, actor.familyId);
+  const ownJob = authorize(actor, 'job.create', { gameId: game.id, familyId: game.familyId, ownerId: game.ownerId });
+  if (!ownJob.ok) {
+    if (request.kind !== 'feature' && request.kind !== 'repair') requireAuthorization(ownJob);
+    requireAuthorization(
+      authorize(actor, 'game.edit', {
+        gameId: game.id,
+        familyId: game.familyId,
+        ownerId: game.ownerId,
+        gameAccess: getGameAccess(deps.db, game.id, actor.userId),
+      }),
+    );
+  }
   if (request.branchId !== 'main') throw new HttpError(409, 'branch_not_main');
 
   const outcome = deps.sqlite
@@ -164,12 +175,17 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
           )
           .all();
         if (existing.length >= child.limit) throw new HttpError(409, 'planner_ticket_limit');
+        // The creator's playable notification waits on this child, so it must take a slot before any other.
+        if (existing.length === 0 && !(request.plan as { _firstPlayable?: boolean })._firstPlayable)
+          throw new HttpError(409, 'planner_first_playable_required');
         const requested = request.plan.tickets.flatMap((ticket) =>
           ticket.skills.filter((skill) => skill.startsWith('decision:')),
         );
         if (new Set(requested).size !== requested.length) throw new HttpError(409, 'planner_decision_conflict');
         for (const previous of existing) {
-          const plan = JSON.parse(previous.plan) as { tickets?: { skills?: string[] }[] };
+          const plan = JSON.parse(previous.plan) as { _firstPlayable?: boolean; tickets?: { skills?: string[] }[] };
+          if (plan._firstPlayable && (request.plan as { _firstPlayable?: boolean })._firstPlayable)
+            throw new HttpError(409, 'planner_first_playable_conflict');
           if (plan.tickets?.some((ticket) => ticket.skills?.some((skill) => requested.includes(skill))))
             throw new HttpError(409, 'planner_decision_conflict');
         }

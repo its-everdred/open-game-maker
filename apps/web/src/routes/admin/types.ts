@@ -21,6 +21,7 @@ export type AdminMe = {
     capability: 'creator' | 'player';
   } | null;
   platformRole: 'maintainer' | 'admin' | 'none';
+  capability: 'creator' | 'player';
 };
 
 export type AdminMember = {
@@ -42,6 +43,7 @@ export type AdminAllowedUser = {
   addedBy: string;
   addedAt: string;
   lastSignInAt: string | null;
+  name?: string | null;
   weeklyBudget?: { newGames: number | null; edits: number | null };
 };
 

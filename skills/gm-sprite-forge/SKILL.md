@@ -19,6 +19,14 @@ python skills/gm-sprite-forge/scripts/measure_sheet.py path/to/prop.png
 
 The script reads the input and prints JSON; it does not modify the image. Use the matching cell size for the sheet. The numbers describe the reference packs, not an automatic pass/fail score.
 
+For a model in the asset catalog, use `gm sprite from-model` as the default route to a game sheet. Run it inside the game repository (or select a game with `--game <slug> --games-dir <directory>`):
+
+```sh
+gm sprite from-model <model-card-id> --dirs 8 --anim idle,walk --animation-source <animation-card-id> --python <python-with-image-dependencies>
+```
+
+The command accepts glTF and GLB cards whose external files are declared on the card. It requires an isometric `pov` in `gm.lock.json`, and an `assets.lock.json`. It renders locally with the reviewed finish C default and the pack isometric camera. After rendering, use the printed `gm assets register` command to include a sheet in game builds; it records source cards and rights, moves the sheet to the blob store, and removes the local copy. Rerun the renderer to recreate that copy before another registration. Static models produce `static.png`; rigged models produce one sheet per requested animation. Each sheet has directions in rows and sampled frames in columns, a metadata JSON file, and a `.png.provenance.json` containing the effective source rights. Animation names must match the start of an action name, and an absent clip is an error. Supply an animation-source card when the model does not contain its clips; repeat the flag for clips in separate cards. Repeat the command after editing a model or preset: unchanged inputs retain the existing sheet, while changed inputs rebuild at the same path. `--height-px <number>` sets the reference character height for a game or comparison. `--preset <path>` selects a finish C JSON preset; SSI-palette presets needing extra reference images are not supported by this command. One sheet may contain at most 8 million supersampled pixels and a frame may be at most 512 pixels; use fewer frames or directions if it exceeds that bound. Run `gm py setup` on the host for the default image environment, or pass `--python` for an environment with Pillow, NumPy, SciPy and scikit-image. Make Blender 4.3 and `flock` available on PATH. The retained local sheet is a rebuild cache; do not commit restricted pack sprites. Never send restricted pack sprites to image generation.
+
 For calibrated CPU rendering, install Pillow, NumPy, SciPy and scikit-image in a local Python environment and make Blender 4.3 available on PATH. Render a 15-frame, eight-direction sheet from a Blender file with:
 
 ```sh
