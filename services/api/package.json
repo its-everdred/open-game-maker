@@ -10,7 +10,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && pnpm run build:starters",
     "pretypecheck": "tsc -b",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "pretest": "tsc -b && pnpm run build:starters",

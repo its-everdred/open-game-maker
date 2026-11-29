@@ -46,8 +46,9 @@ deep dives below. Keep decisions outside the first playable recorded for later; 
 Write a private child JSON file containing `{ "key": "stable-key", "role": "role:gameplay", "decisions": [],
 "complexity": 2, "plan": { "title": "...", "summary": "...", "scope": { "included": [], "excluded": [] },
 "tickets": [{ "key": "build", "skills": [], "dependsOn": [], "acceptanceCriteria": ["..."] }] } }`.
-Mark the one child that delivers the first tiny playable prototype with `"firstPlayable": true`; its acceptance
-criteria must verify that prototype is playable. Other children omit the field. The creator's playable notification
+Mark the one child that delivers the first tiny playable prototype with `"firstPlayable": true` and submit it first
+(the relay refuses any other child before it); its acceptance criteria must verify that prototype is playable. Other
+children omit the field. The creator's playable notification
 waits for that child's tested build to land.
 Use only privacy-safe summaries. Commit and push the planner checkpoint before submitting the first child. Run `node .claude/skills/gm-new-game-plan/scripts/child.mjs <planner-ticket> <game-slug>
 <child.json>` for each child; retry with the same key after an uncertain result. It reports the filed issue number.

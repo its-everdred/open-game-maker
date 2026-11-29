@@ -11,7 +11,7 @@ const BASE = { branch: 'aiur/42', sha: 'a'.repeat(40) };
 const child = { key: 'starter', role: 'role:gameplay', decisions: ['D-01'], complexity: 2, firstPlayable: true, plan };
 
 describe('planner child admission', () => {
-  it('allows only one first playable child per game', async () => {
+  it('requires exactly one first playable child, filed before the others', async () => {
     const deps = worked();
     insertJob(deps, {
       id: parentId,
@@ -20,6 +20,10 @@ describe('planner child admission', () => {
       aiurIssueNumber: 42,
       plan: JSON.stringify({ ...plan, _plannerTicketLimit: 2 }),
     });
+    // Without a first-playable child the creator would never hear the game is playable.
+    await expect(
+      admitPlannerChild(deps, parentId, { ...child, key: 'later', firstPlayable: false }, BASE),
+    ).rejects.toMatchObject({ code: 'planner_first_playable_required' });
     await admitPlannerChild(deps, parentId, child, BASE);
     await expect(
       admitPlannerChild(deps, parentId, { ...child, key: 'second', decisions: [] }, BASE),
@@ -143,8 +147,9 @@ describe('planner child admission', () => {
     const deps = worked();
     insertJob(deps, { id: parentId, kind: 'new_game', state: 'running', aiurIssueNumber: 42 });
     deps.config.plannerTicketLimit = 3;
+    await admitPlannerChild(deps, parentId, { ...child, key: 'first', decisions: [] }, BASE);
     const results = await Promise.allSettled([
-      admitPlannerChild(deps, parentId, child, BASE),
+      admitPlannerChild(deps, parentId, { ...child, firstPlayable: false }, BASE),
       admitPlannerChild(deps, parentId, { ...child, key: 'other', firstPlayable: false }, BASE),
     ]);
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);

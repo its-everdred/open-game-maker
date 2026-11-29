@@ -374,6 +374,25 @@ describe('games routes', () => {
     });
   });
 
+  it('still creates the game when its starter cannot be installed, since the first agent build replaces it', async () => {
+    const deps = makeDeps();
+    seedFamily(deps);
+    deps.registry.repoProvisioner = new NullRepoProvisioner();
+    deps.config.gameTemplateRef = 'game-unknown@1';
+    const events: Record<string, unknown>[] = [];
+    const log = deps.log;
+    deps.log = (event) => {
+      events.push(event);
+      log(event);
+    };
+    const { app } = await makeApp(deps);
+    const response = await createGame(app);
+    expect(response.status).toBe(201);
+    const { id } = (await response.json()) as { id: string };
+    expect(deps.db.select().from(schema.builds).all()).toHaveLength(0);
+    expect(events).toContainEqual({ event: 'starter-build-failed', gameId: id, error: 'starter_template_unknown' });
+  });
+
   it('lists media from the current complete main build', async () => {
     const deps = makeDeps();
     seedFamily(deps);
