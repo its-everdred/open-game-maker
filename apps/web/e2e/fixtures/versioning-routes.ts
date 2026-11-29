@@ -66,6 +66,7 @@ export async function installVersioningRoutes(page: Page): Promise<VersioningApi
         id: 'game',
         familyId: 'family',
         ownerId: 'u1',
+        canEdit: true,
         title: 'Goblin Cellar',
         visibility: 'private',
         repoVisibility: 'private',
