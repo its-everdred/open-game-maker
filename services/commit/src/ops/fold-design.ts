@@ -1,3 +1,5 @@
+import { StrictDesignDocSchema } from '@ogm/contracts';
+import { distributeDesign } from './distribute-design.js';
 import { GitHubRequestError } from '../github-request.js';
 import { mainHead } from '../boundary/inputs.js';
 import { normalizeCommitPath } from '../paths.js';
@@ -25,7 +27,7 @@ function isNonFastForward(error: unknown): boolean {
 export async function foldDesign(op: ExtractCommitOp<'fold_design'>, context: OperationContext): Promise<CommitResult> {
   const repository = await context.repos.resolve(op.gameId);
   const folder = repository.path;
-  const files = [];
+  let files = [];
   for (const file of op.files) {
     let path: string;
     try {
@@ -41,7 +43,12 @@ export async function foldDesign(op: ExtractCommitOp<'fold_design'>, context: Op
   const github = await context.app.forOwner(repository.owner);
   const identity = await context.app.identity();
   let base = op.base;
+  const effective =
+    op.promotion !== true && op.files.length === 1 && op.files[0]?.path === 'design/design.json'
+      ? StrictDesignDocSchema.safeParse(JSON.parse(op.files[0].content))
+      : undefined;
   for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (effective?.success) files = await distributeDesign(github.request, repository, base, effective.data);
     const verdict = await context.gate.evaluate({
       kind: op.kind,
       gameId: op.gameId,

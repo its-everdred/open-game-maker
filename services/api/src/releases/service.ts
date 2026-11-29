@@ -199,6 +199,14 @@ async function prepareSnapshot(deps: AppDeps, runtime: ReleaseRuntime, build: Bu
     deps.db.insert(schema.overrideSnapshots).values(snapshot).run();
   }
   if (snapshot.foldSha) return snapshot;
+  if (Object.keys(workingSet.entries).length === 0 && Object.keys(workingSet.entityOps).length === 0) {
+    deps.db
+      .update(schema.overrideSnapshots)
+      .set({ foldSha: build.gitSha })
+      .where(eq(schema.overrideSnapshots.id, snapshot.id))
+      .run();
+    return { ...snapshot, foldSha: build.gitSha };
+  }
   const result = await runtime.commit.execute({
     kind: 'fold_design',
     gameId: build.gameId,

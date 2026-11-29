@@ -69,6 +69,12 @@ describe('release safeguards', () => {
     const commit = vi.fn(async (): Promise<CommitResult> => ({ ok: false, verdict: refusal }));
     const { deps, source } = setup({ commit: { execute: commit } });
     insertBuild(deps, source);
+    insertManualTransaction(deps, {
+      id: ids.tx1,
+      rev: 1,
+      label: 'Change gravity',
+      commands: [{ op: 'set', control: 'world.gravity', targets: 'global', value: 3 }],
+    });
     const { app } = await makeApp(deps);
 
     const response = await publish(app);
@@ -131,7 +137,7 @@ describe('release safeguards', () => {
 
     expect(second.changelog.items.map(({ text }) => text)).toEqual(['Tried a change']);
     expect(third.changelog.items).toEqual([]);
-    expect(operations.filter(({ kind }) => kind === 'fold_design')).toHaveLength(1);
+    expect(operations.filter(({ kind }) => kind === 'fold_design')).toHaveLength(0);
   });
 });
 
