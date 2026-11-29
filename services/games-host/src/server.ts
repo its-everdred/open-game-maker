@@ -15,6 +15,7 @@ import { liveAsset, liveEntry } from './live-route.js';
 import { bootstrapPreviewHtml, PREVIEW_BOOTSTRAP, PREVIEW_BOOTSTRAP_FILE } from './preview-bootstrap.js';
 import { artifactBlobIndex } from './blob-index.js';
 import { AUDIO_DIAG_HTML, AUDIO_DIAG_JS } from './audio-diag.js';
+import { AUDIO_OUTPUT, AUDIO_OUTPUT_FILE } from './audio-output.js';
 import { rewriteRootReferences } from './root-references.js';
 import { scanLegacyText } from './text-scan.js';
 
@@ -36,6 +37,8 @@ export interface GamesHostOptions {
     preview?: string;
   }) => Promise<boolean>;
   resolvePreview?: (gameId: string, accessId: string) => Promise<string | null>;
+  /** Off only to switch the iPhone audio hand-off off without a deploy (audio-output.ts; OGM_GAMES_AUDIO_OUTPUT=false). */
+  audioOutput?: boolean;
   /** This host's public origin. A sandboxed frame's policy names it beside 'self' (see secureResponse). */
   gamesOrigin?: string;
 }
@@ -191,6 +194,8 @@ export function createApp(options: GamesHostOptions): Hono {
     }
     if (urlPath === FRAME_OBSERVER_FILE)
       return context.body(FRAME_OBSERVER, 200, { 'content-type': 'text/javascript; charset=utf-8' });
+    if (urlPath === AUDIO_OUTPUT_FILE)
+      return context.body(AUDIO_OUTPUT, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     if ((isPreview || isDraft) && urlPath === PREVIEW_BOOTSTRAP_FILE)
       return context.body(PREVIEW_BOOTSTRAP, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     let file = await resolveFile(directory, urlPath);
@@ -211,7 +216,7 @@ export function createApp(options: GamesHostOptions): Hono {
       let html = await readFile(file, 'utf8').catch(() => null);
       if (html === null) return context.text('Not Found', 404);
       if (isPreview || isDraft) html = bootstrapPreviewHtml(html);
-      if (observeFrame) html = observeFrameHtml(html);
+      if (observeFrame) html = observeFrameHtml(html, options.audioOutput !== false);
       if (isDraft) html = scopeLegacyAssets(html, gameId, buildId, 'index.html', draftIndex?.source);
       else if (forkSource) html = scopeForkAssets(html, gameId, buildId, forkSource, false, true);
       context.header('content-type', 'text/html; charset=utf-8');
