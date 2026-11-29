@@ -23,14 +23,24 @@ export function LoadingLayer({
   game,
   load,
   firstFrame,
+  metadataReady = true,
 }: {
   game: LoadingGame;
   load?: GameFrameState['load'];
   firstFrame?: boolean;
+  metadataReady?: boolean;
 }) {
   const done = load?.done === true && firstFrame === true;
   const [phase, setPhase] = useState<LayerPhase>('visible');
   const [painted, setPainted] = useState(false);
+  const [artStatus, setArtStatus] = useState<'pending' | 'ready' | 'error'>('pending');
+  const artKey = `${game.loadingUrls?.portrait ?? ''}|${game.loadingUrls?.landscape ?? ''}`;
+  const [currentArtKey, setCurrentArtKey] = useState(artKey);
+  if (currentArtKey !== artKey) {
+    setCurrentArtKey(artKey);
+    setArtStatus('pending');
+  }
+  const neutral = !metadataReady || (!!game.loadingUrls && (currentArtKey !== artKey || artStatus === 'pending'));
 
   useEffect(() => {
     if (!done) {
@@ -63,16 +73,24 @@ export function LoadingLayer({
   const percent =
     load === undefined || load.total <= 0 ? 0 : Math.round(Math.min(1, Math.max(0, load.loaded / load.total)) * 100);
   return (
-    <div className={`game-loading-layer${done && phase === 'leaving' ? ' is-done' : ''}`}>
+    <div
+      className={`game-loading-layer${neutral ? ' is-neutral' : ''}${done && phase === 'leaving' ? ' is-done' : ''}`}
+    >
       <div className="game-loading-cover">
         <Cover game={game} />
       </div>
       {game.loadingUrls && game.loadingImages ? (
-        <ResponsiveLoadingArt urls={game.loadingUrls} images={game.loadingImages} />
+        <ResponsiveLoadingArt urls={game.loadingUrls} images={game.loadingImages} onStatus={setArtStatus} />
       ) : game.loadingUrls ? (
         <picture className="game-loading-art">
           <source media="(orientation: landscape)" srcSet={game.loadingUrls.landscape} />
-          <img src={game.loadingUrls.portrait} alt="" fetchPriority="high" />
+          <img
+            src={game.loadingUrls.portrait}
+            alt=""
+            fetchPriority="high"
+            onLoad={() => setArtStatus('ready')}
+            onError={() => setArtStatus('error')}
+          />
         </picture>
       ) : null}
       <div className="game-loading-glass">
@@ -107,9 +125,11 @@ function prefersReducedMotion(): boolean {
 function ResponsiveLoadingArt({
   urls,
   images,
+  onStatus,
 }: {
   urls: NonNullable<LoadingGame['loadingUrls']>;
   images: NonNullable<LoadingGame['loadingImages']>;
+  onStatus: (status: 'ready' | 'error') => void;
 }) {
   const set = (image: DisplayImage, format: 'avif' | 'webp' | 'png') =>
     image.sources[format].map(({ path, width }) => `${path} ${width}w`).join(', ');
@@ -135,6 +155,8 @@ function ResponsiveLoadingArt({
         height={images.portrait.height}
         alt=""
         fetchPriority="high"
+        onLoad={() => onStatus('ready')}
+        onError={() => onStatus('error')}
       />
     </picture>
   );

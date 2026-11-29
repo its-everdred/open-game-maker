@@ -1,4 +1,4 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { useLayoutEffect, useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,21 @@ afterEach(() => {
 });
 
 describe('LoadingLayer', () => {
+  it('holds a neutral screen until metadata and cold artwork are ready', () => {
+    const view = render(<LoadingLayer game={game} metadataReady={false} />);
+    expect(view.container.querySelector('.game-loading-layer')).toHaveClass('is-neutral');
+    const withArt = { ...game, loadingUrls: { portrait: '/p.png', landscape: '/l.png' } };
+    view.rerender(<LoadingLayer game={withArt} />);
+    expect(view.container.querySelector('.game-loading-layer')).toHaveClass('is-neutral');
+    fireEvent.load(view.container.querySelector('.game-loading-art img')!);
+    expect(view.container.querySelector('.game-loading-layer')).not.toHaveClass('is-neutral');
+    view.rerender(
+      <LoadingLayer game={{ ...withArt, loadingUrls: { portrait: '/new.png', landscape: '/new-l.png' } }} />,
+    );
+    expect(view.container.querySelector('.game-loading-layer')).toHaveClass('is-neutral');
+    fireEvent.error(view.container.querySelector('.game-loading-art img')!);
+    expect(view.container.querySelector('.game-loading-layer')).not.toHaveClass('is-neutral');
+  });
   it('immediately exposes byte progress as a percentage', () => {
     vi.useFakeTimers();
     const view = render(<LoadingLayer game={game} load={{ phase: 'ready', loaded: 0, total: 100, done: false }} />);
@@ -75,6 +90,9 @@ describe('LoadingLayer', () => {
       'srcset',
       '/p.avif 320w',
     );
+    expect(view.container.querySelector('.game-loading-layer')).toHaveClass('is-neutral');
+    fireEvent.load(view.container.querySelector('.game-loading-art img')!);
+    expect(view.container.querySelector('.game-loading-layer')).not.toHaveClass('is-neutral');
   });
 
   it('returns before paint when another frame starts after the fade', () => {
