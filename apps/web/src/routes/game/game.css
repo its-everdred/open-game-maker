@@ -306,7 +306,13 @@
   overflow: hidden;
   opacity: 1;
   pointer-events: none;
+  background: var(--surface-deep);
   transition: opacity 220ms ease-out;
+}
+
+.game-loading-layer.is-neutral .game-loading-cover,
+.game-loading-layer.is-neutral .game-loading-glass {
+  opacity: 0;
 }
 
 .game-loading-layer.is-done {
