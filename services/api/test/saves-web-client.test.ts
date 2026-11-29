@@ -1,3 +1,4 @@
+import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { schema } from '@ogm/db';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -45,6 +46,7 @@ async function setup() {
       createdAt: now,
     })
     .run();
+  setPlayerCatalogue(deps.db, [ids.game]);
   return makeApp(deps);
 }
 

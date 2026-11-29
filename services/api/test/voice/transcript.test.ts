@@ -72,6 +72,17 @@ async function setup() {
 }
 
 describe('POST /internal/voice/transcript', () => {
+  it('rejects a transcript from a downgraded creator session', async () => {
+    const { deps, request } = await setup();
+    deps.db
+      .update(schema.allowedUsers)
+      .set({ role: 'player' })
+      .where(eq(schema.allowedUsers.email, 'c@example.test'))
+      .run();
+    const response = await request(build, 'creator', 'make a change');
+    expect(response.status).not.toBe(200);
+    expect(listSince(deps.sqlite, ids.running, 0)).toHaveLength(0);
+  });
   it('creates one edit job on the first spoken turn and attaches both sides of the conversation', async () => {
     const { deps, request } = await setup();
     const target: VoiceTarget = {

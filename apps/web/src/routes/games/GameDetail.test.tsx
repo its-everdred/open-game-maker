@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { detailOf, GameDetail } from './GameDetail';
 import { GameTrailer } from './GameTrailer';
 import { mergeShowcase } from './showcase';
+import records from './showcase-data.json';
 import { splatMask } from './splatMask';
 import type { GameSummary } from './types';
 
@@ -19,6 +20,19 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
 });
+
+const curatedFixtures = () =>
+  mergeShowcase(
+    records.map((record) => ({
+      id: `fixture:${record.id}`,
+      slug: record.id,
+      title: record.title,
+      familyId: 'f',
+      ownerId: 'o',
+      repo: null,
+      createdAt: '',
+    })),
+  );
 
 const blobs: GameSummary = {
   id: 'g-blobs',
@@ -234,10 +248,10 @@ describe('game detail', () => {
 
   it('keeps genre ahead of other play modes and style on curated cards', () => {
     // Little Fronts has nine curated tags; a phone row shows five, so its genre must not fall behind Versus/Online.
-    const fronts = mergeShowcase([]).find(({ title }) => title === 'Little Fronts')!;
+    const fronts = curatedFixtures().find(({ title }) => title === 'Little Fronts')!;
     const keys = detailOf(fronts).tags.map(({ key }) => key);
     expect(keys.slice(0, 5)).toEqual(['solo', 'strategy', 'battle', 'versus', 'online']);
-    for (const card of mergeShowcase([])) {
+    for (const card of curatedFixtures()) {
       const cardKeys = detailOf(card).tags.map(({ key }) => key);
       expect(new Set(cardKeys).size, `${card.title}: ${cardKeys.join(', ')}`).toBe(cardKeys.length);
     }
@@ -272,20 +286,20 @@ describe('game detail', () => {
     expect(screen.getByText('Puzzle')).toBeVisible();
   });
 
-  it('shows the curated tags and stats and opens the selected action', () => {
+  it('shows curated tags and real stats and opens the selected action', () => {
     const play = vi.fn();
-    detail(mergeShowcase([])[0]!, { onPlay: play });
+    detail(goblin, { onPlay: play });
     expect(screen.getByText('Dungeon')).toBeVisible();
-    expect(screen.getByText('5h 25m')).toBeVisible();
+    expect(screen.queryByText('5h 25m')).toBeNull();
     expect(screen.getByText('31.4k')).toBeVisible();
-    expect(screen.getByLabelText('4.8 out of 5')).toBeVisible();
+    expect(screen.queryByLabelText('4.8 out of 5')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Play Goblin Cellar' }));
     expect(play).toHaveBeenCalledOnce();
   });
 
   it('shows published media for a real showcase game', () => {
     const { container } = detail({
-      ...mergeShowcase([])[0]!,
+      ...curatedFixtures()[0]!,
       coverUrl: '/thumbnail.png',
       trailerUrl: '/landscape.mp4',
     });
@@ -306,7 +320,7 @@ describe('game detail', () => {
       ]),
     );
     const game = {
-      ...mergeShowcase([])[0]!,
+      ...curatedFixtures()[0]!,
       coverUrl: '/original.png',
       trailerUrl: '/trailer.mp4',
       coverImage: { width: 640, height: 360, sources },
@@ -318,7 +332,7 @@ describe('game detail', () => {
   });
 
   it('loops the trailer with a transparent poster when no cover image exists', () => {
-    const game = { ...mergeShowcase([])[0]!, coverUrl: null, trailerUrl: '/landscape.mp4' };
+    const game = { ...curatedFixtures()[0]!, coverUrl: null, trailerUrl: '/landscape.mp4' };
     render(<GameTrailer game={game} transparentPoster />);
     const video = screen.getByLabelText(`${game.title} trailer`);
     expect(video).toHaveAttribute('loop');

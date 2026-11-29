@@ -51,6 +51,11 @@ const editorApi = vi.hoisted(() => ({
   requestDraftGrant: vi.fn(),
   submitReapply: vi.fn(),
 }));
+const capability = vi.hoisted(() => ({ creator: true }));
+vi.mock('../../lib/api/capability', () => ({
+  useCreatorCapability: () => capability.creator && session.capability === 'creator',
+  useCapability: () => ({ data: { requireGameGrants: false } }),
+}));
 
 const host = vi.hoisted(() => {
   const controller = {
@@ -184,6 +189,7 @@ async function readyPlayFrame(playMenuButton?: unknown) {
 }
 
 beforeEach(() => {
+  capability.creator = true;
   branchList.value = undefined;
   preview.mountSceneryPreview.mockReturnValue(host.controller);
   useDock.getState().reset();
@@ -243,6 +249,26 @@ function mockPublishedBuild() {
 }
 
 describe('GameScreen', () => {
+  it('does not reuse another account’s cached edit access', async () => {
+    session.userId = 'other';
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['game', 'game', 'owner', undefined], { id: 'game', title: 'Goblin Cellar', canEdit: true });
+    editorApi.getGame.mockImplementation(() => new Promise(() => {}));
+    const { container } = renderGame('/g/game?mode=edit', client);
+    await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
+    expect(container.querySelector('[data-edit-frame]')).toBeNull();
+    expect(container.querySelector('.edit-workspace-chat')).toBeNull();
+  });
+  it('does not enter edit mode for a player following an edit link', async () => {
+    capability.creator = false;
+    const { container } = renderGame('/g/game?mode=edit');
+    await screen.findByTestId('menu-controls');
+    expect(container.querySelector('.edit-workspace-chat')).toBeNull();
+    expect(container.querySelector('[data-edit-frame]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ask for a change' })).toBeNull();
+  });
   it('does not record play when opening a nested screen', async () => {
     const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchSpy);
@@ -394,8 +420,13 @@ describe('GameScreen', () => {
     await readyPlayFrame();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.getByRole('button', { name: 'Games' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Ask for a change' })).toBeDisabled();
+    if (capability === 'player') {
+      expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Ask for a change' })).toBeNull();
+    } else {
+      for (const edit of screen.getAllByRole('button', { name: 'Edit' })) expect(edit).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Ask for a change' })).toBeDisabled();
+    }
     expect(container.querySelector('.edit-workspace-chat')).toBeNull();
   });
 
@@ -760,7 +791,7 @@ describe('GameScreen', () => {
     editorApi.getGame.mockImplementation(() => new Promise(() => undefined));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(
-      ['games', 'u_1'],
+      ['games', 'owner', 'creator'],
       [{ id: 'game', familyId: 'f', title: 'Goblin Cellar', coverUrl: '/cover.png', logoUrl: '/logo.png' }],
     );
     const { container } = renderGame('/g/game', client);

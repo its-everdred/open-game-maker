@@ -12,7 +12,7 @@ import {
   findGameForFamily,
   findGameForPlay,
   getGameAccess,
-  hasGameGrant,
+  hasGameAccess,
   requireGameFamilyVisibility,
   type GameRow,
 } from './games.js';
@@ -77,7 +77,7 @@ export function authorizedGameById(c: Context<ApiBindings>, action: Action, game
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
+      granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
       gameAccess: access,
     }),
   );

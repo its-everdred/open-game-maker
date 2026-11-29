@@ -17,6 +17,7 @@ export async function answerVoiceCommand(
   request: VoiceCommandAnswerRequest,
 ): Promise<VoiceCommandAnswerResponse> {
   const target = request.target;
+  if (!voiceActor(deps.db, target)) return { status: 'failed' };
   if (target.kind === 'questions') return answerProductQuestion(deps, { ...request, target });
   const job = jobFor(deps.db, target);
   if (!job || job.gameId !== target.game_id || job.aiurRepo === null || job.aiurIssueNumber === null) {

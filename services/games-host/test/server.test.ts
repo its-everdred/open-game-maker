@@ -75,6 +75,25 @@ describe('games-host server', () => {
     expect((await unavailable.request('/g/demo/b1/')).status).toBe(404);
   });
 
+  it('requires scoped grants for all builds when private launch mode is enabled', async () => {
+    let allowed = true;
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      requireGameGrants: true,
+      authorize: async ({ grant }) => Boolean(grant && allowed),
+    });
+    const token = 'a'.repeat(43);
+    expect((await host.request('/g/demo/b1')).status).toBe(404);
+    expect((await host.request('/g/demo/b1/')).status).toBe(404);
+    expect((await host.request(`/a/${blobSha}.webp`)).status).toBe(404);
+    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(200);
+    allowed = false;
+    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(404);
+  });
+
   // No game has a release until #1505 backfills them, so the gate stays off and private family games keep loading.
   it('serves every complete build and blob as before #1473 while the release gate is off, still checking draft grants', async () => {
     const checked: object[] = [];
@@ -539,6 +558,7 @@ describe('games-host server', () => {
         OGM_GAMES_PORT: '3400',
         OGM_GAMES_ROOT: root,
         OGM_APP_ORIGIN: 'https://makeopen.games',
+        OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300',
       }),
     ).toThrow('OGM_GAMES_BIND must be 127.0.0.1');
   });
@@ -559,6 +579,7 @@ describe('games-host server', () => {
         OGM_GAMES_PORT: String(address.port),
         OGM_GAMES_ROOT: root,
         OGM_APP_ORIGIN: 'https://makeopen.games',
+        OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300',
       });
 
       await once(server, 'error');

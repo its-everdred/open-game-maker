@@ -35,6 +35,7 @@ import './games-responsive.css';
 
 // Cards a phone or a desktop row shows before scrolling: their art loads first.
 const FIRST_SCREEN = 4;
+const NO_GAMES: GameSummary[] = [];
 let gamesApiRegistered = false;
 const gamesTestSnapshot: { selected: string | null; tiles: string[] } = { selected: null, tiles: [] };
 
@@ -45,20 +46,25 @@ export function GamesScreen() {
   const [searchParams, setSearchParams] = useSearchParams();
   const spotlightDismissed = isSpotlightDismissed(location.state);
 
-  const gamesQuery = useGames();
   const { data: session } = useSession();
   const me = useAdminMe(Boolean(session));
+  const role = me.attested !== false && me.data?.user?.id === session?.user?.id ? me.data?.capability : undefined;
+  const gamesQuery = useGames(role);
   const canCreate =
-    Boolean(session?.user?.id) && me.data?.user?.id === session?.user?.id && me.data?.capability === 'creator';
+    Boolean(session?.user?.id) &&
+    me.attested !== false &&
+    me.data?.user?.id === session?.user?.id &&
+    me.data?.capability === 'creator';
   const release = useMutation({
     mutationFn: ({ gameId, releaseState }: { gameId: string; releaseState: 'released' | 'coming_soon' }) =>
       api(`/games/${encodeURIComponent(gameId)}`, { method: 'PATCH', json: { releaseState } }),
     onSuccess: () => gamesQuery.refetch(),
   });
   const jobsQuery = useActiveJobs();
-  const realGames = gamesQuery.data ?? [];
-  const games = useMemo(() => mergeShowcase(gamesQuery.data ?? []), [gamesQuery.data]);
-  const jobs = jobsQuery.data ?? [];
+  const realGames =
+    role === 'player' && (gamesQuery.isFetching || gamesQuery.isError) ? NO_GAMES : (gamesQuery.data ?? NO_GAMES);
+  const games = useMemo(() => mergeShowcase(realGames), [realGames]);
+  const jobs = canCreate ? (jobsQuery.data ?? []) : [];
   const selectedId = searchParams.get('spotlight');
   const selected = games.find((game) => game.id === selectedId) ?? null;
   const goblin = realGames.find(
@@ -285,7 +291,7 @@ export function GamesScreen() {
                           sharedCover
                           job={activeJobs.get(selected.id)}
                           onPlay={() => open(selectedIndex ?? -1, 'play')}
-                          onEdit={selected.canEdit ? () => open(selectedIndex ?? -1, 'edit') : undefined}
+                          onEdit={canCreate && selected.canEdit ? () => open(selectedIndex ?? -1, 'edit') : undefined}
                           onAccess={() => setAccessGame(selected)}
                           onPublish={() => navigate(`/g/${encodeURIComponent(selected.id)}/releases`)}
                           onVersions={() => navigate(`/g/${encodeURIComponent(selected.id)}/versions`)}

@@ -25,6 +25,8 @@ function allowTester(deps: Awaited<ReturnType<typeof seededApp>>['deps']) {
 
 const ok = (status: number, other = 200) => ({ owner: status, admin: status, member: 403, otherAdmin: other });
 const ROUTES: Row[] = [
+  { method: 'GET', path: '/player-catalogue', expect: ok(200) },
+  { method: 'PUT', path: '/player-catalogue', body: { gameIds: [] }, expect: ok(200) },
   { method: 'GET', path: '/members', expect: ok(200) },
   { method: 'PATCH', path: `/members/${X.player.userId}`, body: { capability: 'creator' }, expect: ok(200, 404) },
   { method: 'DELETE', path: `/members/${X.player.userId}`, expect: ok(204, 404) },
@@ -172,7 +174,11 @@ describe('admin policy table', () => {
       expect(((await response.clone().json()) as { error: string }).error).toMatch(/^[a-z]+_not_found$/);
     if (actor === 'otherAdmin' && status < 300) {
       const text = await response.text();
-      if (path === '/games?includeDelisted=1' || /\/(delist|relist|flag-abuse)$/.test(path))
+      if (
+        path === '/games?includeDelisted=1' ||
+        (path === '/player-catalogue' && method === 'GET') ||
+        /\/(delist|relist|flag-abuse)$/.test(path)
+      )
         expect(text).toContain(X.game);
       else for (const id of X_IDS) expect(text).not.toContain(id);
     }

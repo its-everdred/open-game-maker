@@ -18,7 +18,8 @@ describe('deny-wins precedence', () => {
     const player: Actor = { ...creator, capability: 'player' };
     for (const action of ['game.edit', 'game.publish', 'job.edit', 'job.cancel', 'game.fork', 'game.delist'] as const)
       expect(authorize(player, action, own)).toEqual({ ok: false, reason: 'creator_required' });
-    expect(authorize(player, 'game.play', own).ok).toBe(true);
+    expect(authorize(player, 'game.play', own).ok).toBe(false);
+    expect(authorize(player, 'game.play', { ...own, granted: true }).ok).toBe(true);
     expect(authorize(creator, 'game.edit', own).ok).toBe(true);
   });
   it('denies cross-family actions even for a maintainer with audit enabled', () => {
@@ -66,6 +67,16 @@ describe('deny-wins precedence', () => {
     expect(authorize(creator, 'game.play', base)).toEqual({ ok: false, reason: 'private_game' });
     expect(authorize(creator, 'game.play', { ...base, granted: true })).toEqual({ ok: true });
     expect(authorize(creator, 'game.play', { ...base, ownerId: creator.userId })).toEqual({ ok: true });
+  });
+
+  it('requires a game grant for a player even on a listed or owned game', () => {
+    const player: Actor = { ...creator, capability: 'player' };
+    const game = { familyId: player.familyId, ownerId: player.userId, visibility: 'listed' as const };
+    expect(authorize(player, 'game.play', game)).toEqual({ ok: false, reason: 'game_grant_required' });
+    expect(authorize(player, 'game.play', { ...game, granted: true })).toEqual({ ok: true });
+    expect(
+      authorize(player, 'game.play', { ...game, familyId: 'another-family', visibility: 'private', granted: true }),
+    ).toEqual({ ok: true });
   });
 
   it('restricts coming soon games to owners, admins, and grant holders', () => {

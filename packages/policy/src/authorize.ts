@@ -20,6 +20,9 @@ export function authorize(actor: Actor, action: Action, resource: Resource = {})
     resource.releaseState !== 'coming_soon'
   )
     return denied('release_state_invalid');
+  if (action === 'game.play' && actor.capability === 'player' && resource.granted !== true)
+    return denied('game_grant_required');
+  if (action === 'game.fork' && actor.capability !== 'creator') return denied('creator_required');
   if (resource.familyId !== undefined && resource.familyId !== actor.familyId) {
     const earlyAccess =
       action === 'game.play' &&

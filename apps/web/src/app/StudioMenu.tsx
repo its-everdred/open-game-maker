@@ -92,12 +92,13 @@ export function StudioMenu() {
   const { data: session } = useSession();
   const creatorId = session?.user.id;
   const admin = useAdminMe(Boolean(session));
-  const adminReviewGames = useAdminReviewGames(creatorId, admin.data?.platformRole !== 'none' && !!admin.data);
+  const adminReviewGames = useAdminReviewGames(
+    creatorId,
+    admin.data?.capability === 'creator' && admin.data.platformRole !== 'none',
+  );
   const reviewViewKey = `${creatorId ?? 'signed-out'}:${adminReviewGames.data ? 'all' : 'own'}:${admin.data?.capability ?? 'unknown'}`;
-  const playerOnly =
-    admin.data?.capability === 'player' &&
-    (admin.data.platformRole === 'none' || (admin.data.platformRole === 'maintainer' && !adminReviewGames.data));
-  const reviewPrincipal = playerOnly || admin.attested === false ? undefined : creatorId;
+  const reviewPrincipal = admin.data?.capability === 'creator' && admin.attested !== false ? creatorId : undefined;
+  const canCreate = reviewPrincipal !== undefined;
   const builds = useMyJobs();
   const visibleJobs = useMemo(() => (reviewPrincipal ? builds.jobs : []), [reviewPrincipal, builds.jobs]);
   const actionPrincipal = admin.data?.capability === 'player' ? undefined : reviewPrincipal;
@@ -195,7 +196,7 @@ export function StudioMenu() {
   // The badge counts every open player-facing decision across the creator's games, and each game's quick voice chat
   // as one entry; red when a decision blocks its build.
   const openDecisions = decisions.commands.length + decisions.sessions.length;
-  const blocked = decisions.commands.some((command) => command.blocking);
+  const blocked = canCreate && decisions.commands.some((command) => command.blocking);
   // The instance owner's thread with the Executor. A reply only raises a count, never text over the screen; its text
   // shows when the owner opens the thread.
   const threadAccess = useThreadAccess(isShowcase ? undefined : reviewPrincipal);
@@ -239,7 +240,7 @@ export function StudioMenu() {
     : [];
   const editBadge = editCards.length + editDecisions.length + editSessions.length;
   // Play mode carries no tickets or agent context, so the button shows no count over a game.
-  const badge = isEdit ? editBadge : isGameView ? 0 : menuBadge;
+  const badge = canCreate ? (isEdit ? editBadge : isGameView ? 0 : menuBadge) : 0;
   const threadCommands = useMemo(
     // In a game, that game's Commands and the core's; on the library, all of them.
     () =>
@@ -349,7 +350,7 @@ export function StudioMenu() {
       ...controls.extras,
     );
   }
-  if (openDecisions > 0) {
+  if (canCreate && openDecisions > 0) {
     circles.push(
       <button
         key="decisions"
@@ -370,7 +371,7 @@ export function StudioMenu() {
       </button>,
     );
   }
-  if (buildGroups.length > 0) {
+  if (canCreate && buildGroups.length > 0) {
     circles.push(
       <button
         key="jobs"
@@ -388,6 +389,7 @@ export function StudioMenu() {
     );
   }
   if (
+    canCreate &&
     isGameView &&
     (hasUpdates ||
       (reviewPrincipal &&
@@ -438,7 +440,7 @@ export function StudioMenu() {
       </button>,
     );
   }
-  if (threadAccess) {
+  if (canCreate && threadAccess) {
     circles.push(
       <button
         key="ask"
@@ -461,7 +463,7 @@ export function StudioMenu() {
       </button>,
     );
   }
-  if (session) {
+  if (session && canCreate) {
     circles.push(<EnergyButton key="energy" open={sheet === 'energy'} onToggle={() => toggleSheet('energy')} />);
   }
   const volumeCircle = (
@@ -474,7 +476,7 @@ export function StudioMenu() {
       sliderOpen={sheet === 'volume'}
       menuOpen={hasStudioHeader && open}
       blocked={hasStudioHeader && blocked}
-      building={hasStudioHeader && buildingJobs.length > 0}
+      building={canCreate && hasStudioHeader && buildingJobs.length > 0}
       onMenu={
         hasStudioHeader
           ? () => {
@@ -491,7 +493,7 @@ export function StudioMenu() {
   );
   if (!hasStudioHeader && !inPause) circles.push(volumeCircle);
   circles.push(<BugButton key="bug" open={sheet === 'bug'} onToggle={() => toggleSheet('bug')} />);
-  if (gamePath) {
+  if (gamePath && canCreate) {
     circles.push(
       <MenuLink key="versions" label="Versions" icon="versions" to={`${gamePath}/versions`} close={close} />,
       <MenuLink
@@ -724,7 +726,7 @@ export function StudioMenu() {
           Long press or Shift+F10 opens the menu
         </span>
       )}
-      {!isGameView && (
+      {canCreate && !isGameView && (
         <BuildTracker
           key={reviewPrincipal ? reviewViewKey : 'no-review'}
           creatorId={reviewPrincipal}
@@ -757,7 +759,7 @@ export function StudioMenu() {
           (controls?.hideButton === true && !open && !blocked)
         }
         data-game-play={Boolean(isGameView && controls)}
-        data-building={buildingJobs.length > 0}
+        data-building={canCreate && buildingJobs.length > 0}
         data-blocking={blocked}
         aria-label="Menu"
         aria-describedby={badge > 0 ? 'studio-menu-requests' : undefined}
@@ -851,8 +853,8 @@ export function StudioMenu() {
       ) : (
         createPortal(tray, trayHost)
       )}
-      {reviewPrincipal ? <JobConversationModal /> : null}
-      {threadAccess && creatorId ? (
+      {canCreate && reviewPrincipal ? <JobConversationModal /> : null}
+      {canCreate && threadAccess && creatorId ? (
         <ExecutorThread
           creatorId={creatorId}
           title={(gameId && gameTitles.get(gameId)) || 'Executor'}
