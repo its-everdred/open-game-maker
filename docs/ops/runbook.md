@@ -326,6 +326,8 @@ Operator publish can reuse a repository daemon checkout for multiple registered 
 A game the app registered against a repository whose own tickets are not Game Maker jobs never gets a build: the
 daemon's `before_remove` hook uploads a build per ticket, and those tickets never run in this instance's daemon. The
 The game is playable by ordinary players only after its owner publishes a release.
+The API runs the publish rights check with Node and `packages/gm-cli/dist/index.js` from the same checkout as the API.
+Run `pnpm --filter @ogm/gm-cli build` on the API host before starting the API; the API does not need `gm` on PATH.
 
 `gm publish` builds one registered game at a git SHA and registers a tested build through the same publisher the daemon's
 uploads use (`ops/bin/ogm-publish` is a thin wrapper that runs it with the
