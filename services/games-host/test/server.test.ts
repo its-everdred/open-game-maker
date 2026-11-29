@@ -66,6 +66,31 @@ describe('games-host server', () => {
     expect(policy).not.toMatch(/'self'(?! https:\/\/games\.example\.test:10000)/u);
   });
 
+  // The /audio-debug page compares a game-like (CSP-sandboxed, opaque-origin) frame with an open one on the phone; the
+  // sandboxed copy is only a fair stand-in if its policy is exactly what a game's /d/ document gets.
+  it('serves the audio diagnostic frames sandboxed like a game draft and open', async () => {
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      gamesOrigin: 'https://games.example.test:10000',
+      version: 'test',
+      workerScript,
+      authorize: async () => true,
+    });
+    const draft = (await host.request(`/d/demo/b1/${'a'.repeat(43)}/`)).headers.get('content-security-policy');
+    const sandboxed = await host.request('/diag/audio/sandboxed.html');
+    expect(sandboxed.status).toBe(200);
+    expect(sandboxed.headers.get('content-security-policy')).toBe(draft);
+    const open = await host.request('/diag/audio/open.html');
+    expect(open.status).toBe(200);
+    expect(open.headers.get('content-security-policy')).not.toContain('sandbox');
+    expect(open.headers.get('content-security-policy')).toContain('frame-ancestors https://app.example.test');
+    const script = await host.request('/diag/audio/frame.js');
+    expect(script.headers.get('content-type')).toContain('javascript');
+    expect(await script.text()).toContain('AudioContext');
+    expect((await host.request('/diag/audio/other.html')).status).toBe(404);
+  });
+
   it('fails closed and rechecks draft grants on every request', async () => {
     let allowed = true;
     const host = createApp({

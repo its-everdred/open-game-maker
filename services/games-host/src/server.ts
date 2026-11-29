@@ -14,6 +14,7 @@ import { isCompressiblePath, mimeForPath } from './mime.js';
 import { liveAsset, liveEntry } from './live-route.js';
 import { bootstrapPreviewHtml, PREVIEW_BOOTSTRAP, PREVIEW_BOOTSTRAP_FILE } from './preview-bootstrap.js';
 import { artifactBlobIndex } from './blob-index.js';
+import { AUDIO_DIAG_HTML, AUDIO_DIAG_JS } from './audio-diag.js';
 import { rewriteRootReferences } from './root-references.js';
 import { scanLegacyText } from './text-scan.js';
 
@@ -66,7 +67,7 @@ export function createApp(options: GamesHostOptions): Hono {
     /* /a/ too: a sandboxed draft frame has an opaque origin, and a game that builds a shared-blob URL at runtime
      * (Goblin Cellar's asset manifest) fetches it cross-origin from there. */
     if (/^\/a\//u.test(new URL(context.req.url).pathname)) context.res.headers.set('Access-Control-Allow-Origin', '*');
-    if (/^\/(?:p|d|l)\//u.test(new URL(context.req.url).pathname)) {
+    if (/^\/(?:p|d|l)\/|^\/diag\/audio\/sandboxed\.html$/u.test(new URL(context.req.url).pathname)) {
       context.res.headers.set('Access-Control-Allow-Origin', '*');
       const policy = context.res.headers.get('Content-Security-Policy');
       /* A sandboxed frame has an opaque origin, and WebKit (every iPhone browser) then matches 'self' against nothing:
@@ -77,7 +78,10 @@ export function createApp(options: GamesHostOptions): Hono {
       if (scoped)
         context.res.headers.set('Content-Security-Policy', `${scoped}; sandbox allow-scripts allow-pointer-lock`);
     }
-    if (context.res.status !== 200 || /^(?:\/p\/|\/d\/|\/l\/|\/g\/|\/a\/)/u.test(new URL(context.req.url).pathname)) {
+    if (
+      context.res.status !== 200 ||
+      /^(?:\/p\/|\/d\/|\/l\/|\/g\/|\/a\/|\/diag\/)/u.test(new URL(context.req.url).pathname)
+    ) {
       context.res.headers.set('Cache-Control', 'no-store');
     } else if (new URL(context.req.url).pathname === '/game-cache.js') {
       context.res.headers.set('Cache-Control', 'no-cache');
@@ -90,6 +94,13 @@ export function createApp(options: GamesHostOptions): Hono {
   app.use('/d/*', secureResponse);
   app.use('/a/*', secureResponse);
   app.use('/game-cache.js', secureResponse);
+  app.use('/diag/*', secureResponse);
+  app.get('/diag/audio/frame.js', (c) =>
+    c.body(AUDIO_DIAG_JS, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }),
+  );
+  app.get('/diag/audio/:mode', (c) =>
+    ['sandboxed.html', 'open.html'].includes(c.req.param('mode')) ? c.html(AUDIO_DIAG_HTML) : c.text('Not Found', 404),
+  );
 
   // Private launch mode only serves builds and shared assets through a checked /d/ grant.
   app.use('/g/*', async (c, next) => (options.requireGameGrants ? c.text('Not Found', 404) : next()));
