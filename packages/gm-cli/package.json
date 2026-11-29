@@ -55,6 +55,7 @@
   },
   "devDependencies": {
     "@types/three": "0.186.0",
-    "@types/yauzl": "2.10.3"
+    "@types/yauzl": "2.10.3",
+    "opentype.js": "2.0.0"
   }
 }

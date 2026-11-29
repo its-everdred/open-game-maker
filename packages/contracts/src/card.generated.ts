@@ -4182,6 +4182,21 @@ export interface Font {
   family: string;
   style: string;
   weight?: number;
+  /**
+   * A variable font's wght axis [min, max]; it can draw any weight in it.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  weight_range?: [number, number];
+  /**
+   * This face is italic or oblique.
+   */
+  italic?: boolean;
+  /**
+   * Style filters read from the font itself (OS/2 class and PANOSE, outlines, names) at measure time.
+   */
+  categories?: ("pixel" | "handwritten" | "serif" | "sans" | "display" | "monospace" | "blackletter" | "condensed")[];
   glyph_ranges: (
     "basic-latin" | "latin-1" | "latin-ext-a" | "latin-ext-b" | "greek" | "cyrillic" | "symbols" | "cjk"
   )[];
