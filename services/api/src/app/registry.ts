@@ -26,7 +26,7 @@ export type RepoProvisioner = {
     slug: string;
     visibility: 'public' | 'private';
     repository?: { owner: string; name: string };
-  }): Promise<{ owner: string; repo: string; url: string; path: string }>;
+  }): Promise<{ owner: string; repo: string; url: string; path: string; sha: string }>;
 };
 export type DraftScopeAssistant = {
   create(input: { draftId: string; choices: import('@ogm/contracts').ScopeChoices }): Promise<{

@@ -176,6 +176,7 @@ describe('artifact access', () => {
       title: 'Imported',
       repo: { owner: 'example', name: 'games', path: 'games/imported' },
       visibility: 'listed',
+      repoVisibility: 'public',
       daemon: { port: 43210, checkoutPath: '/srv/game', unit: 'example', envFile: '/srv/env' },
     });
     const app = createApp(deps);

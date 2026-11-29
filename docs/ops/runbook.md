@@ -293,11 +293,13 @@ folder is touched. Registration is an admin API call, never a hand-edited row:
 POST /api/v1/admin/games/import   # signed in as the family's owner or admin
 {"title":"Blobs",
  "repo":{"owner":"<owner>","name":"<repository>","path":"games/blobs"},
- "daemon":{"port":4011,"checkoutPath":"<instance checkout>"}}
+ "daemon":{"port":4011,"checkoutPath":"<instance checkout>"},
+ "repoVisibility":"private"}
 ```
 
 `ownerId` defaults to the admin who calls it and must be a member of that admin's family. `visibility` defaults to
-`private` and `repoVisibility` to `public`. The daemon's `unit` and `envFile` default to the builder's convention for
+`private`. `repoVisibility` is required and must match the repository's GitHub visibility: publish refuses
+private-audience assets in a `public` game. The daemon's `unit` and `envFile` default to the builder's convention for
 the instance repository — `ogm-aiur@<repository>.service` and `<home>/.config/ogm/env/ogm-aiur@<repository>.env` — so
 pass them only when the instance runs under a different name.
 
@@ -315,7 +317,7 @@ else changes — the game appears in the games picker and opens from its play li
 
 ## Register an existing game as an operator
 
-Run `gm games register <slug> --repo <owner>/<repo> --folder games/<slug> --title "<title>"` on the API host. It reads the API token from `api.env` and the daemon port from the checkout's `.aiur/config`; the checkout defaults to `~/games/<repo>` and can be set with `--checkout`. The repository origin must match `--repo`. The owner defaults to `OGM_INSTANCE_OWNER_ID` in the API environment, or the sole family owner when only one exists. Set that value to the instance owner’s app user ID for installations with multiple families, or pass `--owner <user-id>` for a specific registration. Use `--visibility listed` to show the game in the picker (the default is private). Repeating the command updates the title, owner, visibility and daemon details for the same game; conflicting slugs or daemon registrations are refused. Daemon endpoint changes are refused while an open or agreed New Game draft uses that repository; finish or abandon the draft before changing the endpoint.
+Run `gm games register <slug> --repo <owner>/<repo> --folder games/<slug> --title "<title>"` on the API host. It reads the API token from `api.env` and the daemon port from the checkout's `.aiur/config`; the checkout defaults to `~/games/<repo>` and can be set with `--checkout`. The repository origin must match `--repo`. The owner defaults to `OGM_INSTANCE_OWNER_ID` in the API environment, or the sole family owner when only one exists. Set that value to the instance owner’s app user ID for installations with multiple families, or pass `--owner <user-id>` for a specific registration. Use `--visibility listed` to show the game in the picker (the default is private). The repository's visibility is read from GitHub with `gh`; when `gh` cannot read it, the command stops and asks for `--repo-visibility public|private`. Repeating the command updates the title, owner, visibility, repository visibility and daemon details for the same game; conflicting slugs or daemon registrations are refused. Daemon endpoint changes are refused while an open or agreed New Game draft uses that repository; finish or abandon the draft before changing the endpoint.
 
 Operator publish can reuse a repository daemon checkout for multiple registered games. Those registrations do not create additional game daemon rows.
 
@@ -324,6 +326,8 @@ Operator publish can reuse a repository daemon checkout for multiple registered 
 A game the app registered against a repository whose own tickets are not Game Maker jobs never gets a build: the
 daemon's `before_remove` hook uploads a build per ticket, and those tickets never run in this instance's daemon. The
 The game is playable by ordinary players only after its owner publishes a release.
+The API runs the publish rights check with Node and `packages/gm-cli/dist/index.js` from the same checkout as the API.
+Run `pnpm --filter @ogm/gm-cli build` on the API host before starting the API; the API does not need `gm` on PATH.
 
 `gm publish` builds one registered game at a git SHA and registers a tested build through the same publisher the daemon's
 uploads use (`ops/bin/ogm-publish` is a thin wrapper that runs it with the

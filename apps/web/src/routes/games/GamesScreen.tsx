@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useMutation } from '@tanstack/react-query';
 
 import { registerTestApi } from '../../app/testHook';
+import { useAdminMe } from '../admin/api';
+import { useSession } from '../../lib/api/session';
 import { set as setMusic } from '../../lib/sound';
 import { api } from '../../lib/api/client';
 import { GameCell } from './GameCell';
@@ -17,6 +19,7 @@ import {
   type TileRects,
 } from './flip';
 import { GameDetail } from './GameDetail';
+import { GameAccess } from './GameAccess';
 import { startTrailer, stopOtherTrailers, stopTrailers } from './trailerVideo';
 import { mergeShowcase } from './showcase';
 import { Tile } from './Tile';
@@ -36,12 +39,17 @@ let gamesApiRegistered = false;
 const gamesTestSnapshot: { selected: string | null; tiles: string[] } = { selected: null, tiles: [] };
 
 export function GamesScreen() {
+  const [accessGame, setAccessGame] = useState<GameSummary | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const spotlightDismissed = isSpotlightDismissed(location.state);
 
   const gamesQuery = useGames();
+  const { data: session } = useSession();
+  const me = useAdminMe(Boolean(session));
+  const canCreate =
+    Boolean(session?.user?.id) && me.data?.user?.id === session?.user?.id && me.data?.capability === 'creator';
   const release = useMutation({
     mutationFn: ({ gameId, releaseState }: { gameId: string; releaseState: 'released' | 'coming_soon' }) =>
       api(`/games/${encodeURIComponent(gameId)}`, { method: 'PATCH', json: { releaseState } }),
@@ -119,7 +127,14 @@ export function GamesScreen() {
 
   const open = (index: number, mode: 'play' | 'edit' = 'play') => {
     const game = sortedGames[index];
-    if (!game || game.id !== selected?.id || !canOpen || game.canPlay === false) return;
+    if (
+      !game ||
+      game.id !== selected?.id ||
+      !canOpen ||
+      game.canPlay === false ||
+      (mode === 'edit' && game.canEdit === false)
+    )
+      return;
     if (game.id.startsWith('showcase:') && game.showcase && game.showcase.id !== 'goblin-cellar') {
       navigate(`/g/showcase/${encodeURIComponent(game.showcase.id)}?mode=${mode}`);
       return;
@@ -270,7 +285,13 @@ export function GamesScreen() {
                           sharedCover
                           job={activeJobs.get(selected.id)}
                           onPlay={() => open(selectedIndex ?? -1, 'play')}
-                          onEdit={() => open(selectedIndex ?? -1, 'edit')}
+                          onEdit={selected.canEdit ? () => open(selectedIndex ?? -1, 'edit') : undefined}
+                          onAccess={() => setAccessGame(selected)}
+                          onPublish={() => navigate(`/g/${encodeURIComponent(selected.id)}/releases`)}
+                          onVersions={() => navigate(`/g/${encodeURIComponent(selected.id)}/versions`)}
+                          onActivity={() =>
+                            navigate(`/g/${encodeURIComponent(selected.id)}`, { state: { openActivity: true } })
+                          }
                           onRelease={() => release.mutate({ gameId: selected.id, releaseState: 'released' })}
                           onComingSoon={() => release.mutate({ gameId: selected.id, releaseState: 'coming_soon' })}
                           releasePending={release.isPending}
@@ -287,7 +308,10 @@ export function GamesScreen() {
         </>
       )}
 
-      {!selected && (
+      {accessGame && (
+        <GameAccess gameId={accessGame.id} ownerId={accessGame.ownerId} onClose={() => setAccessGame(null)} />
+      )}
+      {!selected && canCreate && (
         <button type="button" className="tap-primary games-new" aria-label="New game" onClick={() => navigate('/new')}>
           <span className="plus" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="14" height="14">
