@@ -40,3 +40,9 @@ These are interesting tools only. Nothing here is approved for use, purchase or 
   - 3 flake layers settle and fall again.
 - **For OGM:** a seasons/weather pass on existing SmallScaleInt maps (snow biome without new art). It needs re-deriving for the isometric camera; the guide is 3/4 top-down.
 - **SpriteCook itself:** an AI 2D art generator (web, REST API, MCP), free 40 credits a month, paid from $12/mo, commercial use allowed. It's a generator, so the creative-lane rules apply. Not adopted: it would need Kevin's OK for an account or spend.
+
+## WaveFunctionCollapse (2026-11-29)
+
+- **Link:** https://github.com/mxgmn/WaveFunctionCollapse (MIT; C# reference implementation, widely ported)
+- **What it is:** generates bitmaps and tilemaps that are locally similar to an example, from a small sample or a tileset with adjacency rules (the "overlapping" and "simple tiled" models).
+- **For OGM:** Kevin, 2026-11-29: "we'd consider something like this if we wanted procedural generation in a game." The candidate for procedural levels, dungeons or terrain from a pack's own tiles (SmallScaleInt or KayKit tiles plus adjacency rules), alongside the CC3+ map-inspiration search. Not adopted: no game has asked for procedural generation yet.
