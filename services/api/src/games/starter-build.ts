@@ -24,7 +24,9 @@ export async function installStarterBuild(
   const manifest = gameManifestSchema.parse(await readJson('manifest.json'));
   DesignDocSchema.parse(await readJson('design', 'design.json'));
   creditsDocumentSchema.parse(await readJson('credits.json'));
-  await readFile(join(source, 'index.html'));
+  // Drafts are served under /d/<game>/<build>/<grant>/, so a root-based asset path would load nothing.
+  if ((await readFile(join(source, 'index.html'), 'utf8')).includes('="/assets/'))
+    throw new Error('starter_root_assets');
   const achievements = await readFile(join(source, 'achievements.json')).catch(() => Buffer.alloc(0));
   const saveSchemaVersion = (manifest as Record<string, unknown>).saveSchemaVersion;
   const now = new Date();

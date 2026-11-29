@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { schema } from '@ogm/db';
 import { expect, it } from 'vitest';
@@ -23,4 +23,12 @@ it('installs a private playable starter once without replacing a later build', a
   });
   await installStarterBuild(deps, ids.game, SHA, source);
   expect(deps.db.select().from(schema.builds).all()).toHaveLength(1);
+});
+
+it('refuses a starter that loads assets from the origin root, since drafts are served under a scoped path', async () => {
+  const { deps } = world();
+  const source = builtFiles();
+  writeFileSync(join(source, 'index.html'), '<script type="module" src="/assets/index.js"></script>');
+  await expect(installStarterBuild(deps, ids.game, SHA, source)).rejects.toThrow('starter_root_assets');
+  expect(deps.db.select().from(schema.builds).all()).toHaveLength(0);
 });

@@ -85,7 +85,29 @@ export async function startLocalApi(
     db.insert(schema.families)
       .values({ id: user.familyId, name: 'System test', ownerUserId: user.userId, createdAt: new Date().toISOString() })
       .run();
+    db.insert(schema.familyMembers)
+      .values({
+        familyId: user.familyId,
+        userId: user.userId,
+        role: 'owner',
+        capability: 'creator',
+        joinedAt: new Date().toISOString(),
+      })
+      .run();
     installUsers(deps, [user]);
+    // Draft scope chat routes to the daemon registered for the instance repo.
+    db.insert(schema.gameDaemons)
+      .values({
+        slug: 'instance',
+        repo: 'instance/games',
+        checkoutPath: join(root, 'daemon'),
+        unit: 'ogm-aiur-instance.service',
+        envFile: join(root, 'daemon.env'),
+        port: 4399,
+        status: 'running',
+        createdAt: new Date().toISOString(),
+      })
+      .run();
     deps.registry.chatJobs = createChatJobDirectory(db);
     deps.registry.aiurClientFor = options.aiurClientFor ?? null;
     deps.registry.repoProvisioner = options.repoProvisioner ?? null;

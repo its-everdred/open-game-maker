@@ -8,6 +8,7 @@ import { expect, test } from '@playwright/test';
 
 import { startLocalApi } from '../../../services/api/test/system/local-api';
 import { localProvisioner } from '../../../services/api/test/system/local-provisioner';
+import { startLocalGamesHost } from '../../../services/games-host/test/system/local-host';
 import { installAuthRoutes } from './fixtures/auth-routes';
 import { createLocalInstance } from './support/local-instance';
 
@@ -129,6 +130,7 @@ for (const viewport of [
         viewport,
         hasTouch: true,
         reducedMotion: 'reduce',
+        serviceWorkers: 'block',
         extraHTTPHeaders: { 'x-test-user': api.userId },
       });
       try {
@@ -189,6 +191,37 @@ for (const viewport of [
             encoding: 'utf8',
           }),
         ).toContain('name');
+        // The template starter is the creator's first playable build, before any agent build lands.
+        const starter = api.deps.sqlite
+          .prepare(
+            `SELECT b.id AS id FROM builds b JOIN branches r ON r.latest_build_id = b.id
+             WHERE b.game_id = ? AND b.status = 'tested' AND b.artifact = 'present'`,
+          )
+          .get(job.game_id) as { id: string } | undefined;
+        expect(starter).toBeDefined();
+        const host = await startLocalGamesHost(api.deps.config.gamesRoot, webOrigin);
+        try {
+          // The built app frames its configured games origin; serve that origin from the local games host.
+          await context.route(
+            (url) => url.origin !== webOrigin && url.origin !== api!.origin && url.hostname === '127.0.0.1',
+            async (route) => {
+              const url = new URL(route.request().url());
+              const response = await route.fetch({ url: `${host.origin}${url.pathname}${url.search}` });
+              await route.fulfill({ response });
+            },
+          );
+          // Grants need a Better Auth session, which this header-authenticated stack lacks (covered by
+          // artifact-access.test.ts); the local games host accepts any well-formed grant.
+          await page.route('**/api/v1/artifacts/grant', (route) => route.fulfill({ json: { grant: 'g'.repeat(43) } }));
+          const errors: string[] = [];
+          page.on('pageerror', (error) => errors.push(error.message));
+          await page.goto(`${webOrigin}/g/${job.game_id}`, { waitUntil: 'domcontentloaded' });
+          await expect(page.frameLocator('iframe').first().locator('canvas')).toBeVisible({ timeout: 90_000 });
+          await page.screenshot({ path: test.info().outputPath(`starter-${viewport.width}x${viewport.height}.png`) });
+          expect(errors).toEqual([]);
+        } finally {
+          await host.close();
+        }
       } finally {
         await context.close();
       }
