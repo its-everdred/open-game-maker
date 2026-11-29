@@ -452,6 +452,13 @@ const routes = new Hono<ApiBindings>()
         (changes.releaseState !== undefined && changes.releaseState !== game.releaseState)
       )
         invalidateArtifactGrants(tx, 'game', game.id);
+      if (
+        (changes.releaseState === 'released' && game.releaseState === 'coming_soon') ||
+        (changes.visibility === 'listed' && game.visibility !== 'listed' && game.releaseState === 'released')
+      )
+        tx.insert(schema.gameHealthEvents)
+          .values({ gameId: game.id, gameSlug: slug, createdAt: new Date().toISOString() })
+          .run();
     });
     return c.json(gameResponse(findGame(db, game.id)));
   })

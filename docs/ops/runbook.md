@@ -629,6 +629,42 @@ endpoint listens on its internal port, which no ingress exposes, behind the inte
 
 ## Check every game plays on prod
 
+`ops/bin/ogm-qa-game-health --repo <checkout>` checks each released game through the real signed-in games list,
+tile, published build, manifest tap path, one input and pause menu. It runs the owner, player and family sessions
+in WebKit with an iPhone profile and Chromium with an Android profile. Launch API calls and artifact grants are not mocked;
+the session's identity and relationship to each game are checked before play. A missing path, wrong or expired
+session, bridge error, Try again, game asset 403/404 or browser error fails the check. A game that starts directly
+in play declares `"playArea": { "tap": "" }`; an absent tap path is a failure.
+Canvas-only title controls can use `@x,y` in the tap path, where each coordinate is a fraction from 0 to 1 of the
+visible canvas (for example, `@0.5,0.8`).
+
+Provision `qa-health-owner.env`, `qa-health-player.env` and `qa-health-family.env` in the OGM env directory, mode
+`0600`. Each holds `OGM_QA_SESSION_COOKIE_NAME`, `OGM_QA_SESSION_COOKIE` and `OGM_QA_SESSION_EXPIRES` for an
+authorized account with the named relationship to each game. Renew sessions before expiry. The owner session must
+own the checked games; family must be a different member of the game's family. For games in different families,
+`qa-health-<role>-<game-id>.env` overrides the role's default session. Install the hourly timer with
+`ops/bin/ogm-host-setup.sh`. Deploy runs the matrix; game-publish queues it. Failures append P0 lines to the
+configured Executor attention file and retain a still, console and network log in a unique run directory under
+`assets-local/review/app/game-health/`. Missing sessions fail rather than silently reducing coverage.
+Set `OGM_QA_ATTENTION` in `qa-hook.env` to the writable Executor attention file, or configure the remembered
+`attention-path` under the QA state directory. Without a writable destination, requests stay pending and cannot
+alert the Executor.
+`OGM_QA_HEALTH_TIMEOUT_SEC` in `qa-hook.env` limits the deploy hook's matrix in seconds (default 0, no overall limit;
+each individual check remains bounded).
+The release-health timer consumes committed publish, rollback, activation and relisting events, retaining its cursor in
+the database when a check cannot start. A separate retry timer drains retained hourly requests after the worker exits.
+The first sweep checks release events committed since the monitoring migration was applied.
+It skips ineligible rows and reports a P0 if a release was superseded before it could be checked.
+On mobile, the check uses a visible game
+button or a game-owned tap; a game offering only a host stick fails as unsupported because WebKit cannot drive a touch
+drag through Playwright. It never substitutes a mouse or keyboard gesture for that phone interaction.
+The health check verifies that the game stays running after input and that pause opens. Games may expose
+`window.__ogmHealth.inputRevision` and increment it after an input changes game state; when present it must advance.
+Without that optional signal, the check confirms input was sent but cannot verify its effect on game state.
+To protect existing progress, the browser blocks service workers and save and play-lease writes while leaving their
+reads and launch authorization real. This does not verify a returning player's service-worker cache or save writes.
+A game that cannot reach play without those writes fails the check rather than modifying a save.
+
 Before any play, every app domain (`OGM_PUBLIC_APP_ORIGIN` and `OGM_APP_ALIAS_ORIGINS` in `web.env`) frames the first
 game's build in WebKit with `gm qa frame-check <frame url> --app <origin>...` (#1297). It fails when a domain does not
 load, the browser logs a refused frame (`frame-ancestors`, `frame-src`, `X-Frame-Options`), the frame stays empty, or
@@ -646,13 +682,13 @@ its display variants, images slowed to a phone's pace) lands, so a card that bla
 `--frames-only`; a failure is checked once more, then appends one `qa-cards-check failed` line naming the card, the
 image and what it did, with `cards-check.json` and a still under `assets-local/review/app/cards-check/`.
 
-`ops/bin/ogm-qa-game-play` plays each published game's latest tested build the way a player on a phone reaches it
+`ops/bin/ogm-qa-game-play` is a diagnostic replay of each published game's latest tested build
 (#1272). For each game it runs `gm qa play-check <game id> <build id>`: production's app shell at 390×844, signed in as
 the QA creator (`qa.env`), waits for the bridge handshake and the game's `load.frame`, takes the game's first tap path
 from its hosted `manifest.json` (the first mode's `tap`, else `playArea.tap`), and makes one input: a drag on the
 host's move stick, else a key bound to `move.right`, else a swipe. It fails when the bridge is not ready, the shell
 shows Try again, no first frame arrives, a tap never appears, the frame is blank, or the input changes the frame no
-more than waiting does. A swipe that moves nothing is reported as unchecked instead, unless the host should have drawn
+more than waiting does. A missing tap path or an uncaught page error fails. A swipe that moves nothing is reported as unchecked instead, unless the host should have drawn
 the game's move stick (a `move` stick without `touch: "self"`). One game plays at a time, in the capture slot, and
 each play has a load-adjusted wall-time budget capped at 340 s; capture-slot waiting is capped at 90 s. Published JSON fetches retry transient failures and report their final cause. A boot timeout is inconclusive. A game that fails is played once more and fails only when both plays fail: a loaded host
 can miss one boot, a broken game misses both.
@@ -663,7 +699,7 @@ are production's. Stills (`play.png`, `ingame.png`, `input.png`, `end.png`) and 
 trace, page errors) land in `assets-local/review/app/play-check/<build>/`.
 
 `ogm-qa-review-hook` plays the build just published after every publish (`--game <slug> --build <id>`; `gm publish`
-allows the hook 20 minutes), and every game after a deploy that touches the boot path
+allows the hook 20 minutes for review and replay, and queues game health), and every game after a deploy that touches the boot path
 (`apps/web/src/{routes/game,features/editor,features/room}/`, `apps/web` build files,
 `packages/{contracts,host,iframe-bridge,sdk}/`, `services/games-host/`, `services/api/src/{games,builds}/`). A game that
 fails appends one `qa-game-play failed` line to the attention file with its failures, the bridge messages it got, the

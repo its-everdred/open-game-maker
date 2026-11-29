@@ -208,11 +208,13 @@ prod() {
   local name=$1 table=$2 scope=$3 surface=$4 check=$5 writes=$6
   shift 6
   local log=$logs/$name.log result=fail detail rc
+  local check_limit=$limit
+  [[ $name != game-health ]] || check_limit=0
   if [[ $name != session && $session_rc != 0 ]]; then
     record "$table" "$scope" "$surface" "$check" prod fail "no QA session (see logs/session.log)" "$writes"
     return
   fi
-  (cd "$repo" && timeout --kill-after=30 "$limit" "$@") > "$log" 2>&1
+  (cd "$repo" && timeout --kill-after=30 "$check_limit" "$@") > "$log" 2>&1
   rc=$?
   ((rc == 0)) && result=pass
   detail=$(summary "$log")
@@ -245,6 +247,9 @@ prod game-boot game S7 "every published game" "entry files served" "" "$bin/ogm-
 prod game-play game S7 "every published game" "plays in the prod shell (Blobs Endless and CPU journeys)" \
   "opens each published game as the QA account, which records its play sessions" \
   "$bin/ogm-qa-game-play" --repo "$repo"
+prod game-health game S7 "every published game" "real mobile role matrix through pause" \
+  "opens games using the provisioned role accounts and records play sessions" \
+  "$bin/ogm-qa-game-health" --repo "$repo"
 prod coming-soon game S8 dusk-helm "Coming Soon refuses the QA account and unsigned fetches" "" \
   "$bin/ogm-qa-coming-soon"
 

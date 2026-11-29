@@ -1,0 +1,188 @@
+import { createServer, type Server } from 'node:http';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { command } from '../src/commands/qa/health-check.js';
+import type { GmContext } from '../src/command.js';
+
+let server: Server;
+let origin: string;
+let root: string;
+let broken = false;
+let missingAsset = false;
+let requireStick = false;
+let animatedNoop = false;
+let noSignal = false;
+let canvasTitle = false;
+let triggerSave = false;
+let saveWrites = 0;
+beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), 'health-browser-'));
+  server = createServer((req, res) => {
+    const path = new URL(req.url!, origin).pathname;
+    if (req.method !== 'GET' && (path.startsWith('/api/v1/games/g1/saves') || path.startsWith('/api/v1/saves/g1'))) {
+      saveWrites += 1;
+      return res.end('{}');
+    }
+    res.setHeader('access-control-allow-origin', '*');
+    res.setHeader('content-type', 'application/json');
+    if (path === '/api/v1/me')
+      return res.end(JSON.stringify({ user: { id: 'owner' }, capability: 'creator', family: { id: 'f' } }));
+    if (path === '/api/v1/games/g1') return res.end(JSON.stringify({ ownerId: 'owner', familyId: 'f' }));
+    if (path === '/g/g1/b1/manifest.json')
+      return res.end(
+        JSON.stringify({
+          playArea: { tap: canvasTitle ? '@0.5,0.8' : 'Play' },
+          ...(requireStick ? { inputs: { actions: { move: 'stick' } } } : {}),
+        }),
+      );
+    if (path === '/g/g1/b1/missing.js') {
+      res.statusCode = 404;
+      return res.end('missing');
+    }
+    res.setHeader('content-type', 'text/html');
+    if (path === '/g/g1/b1/index.html')
+      return res.end(
+        `<style>${animatedNoop ? 'html { animation: pulse .8s steps(2,end) infinite } @keyframes pulse { from { background: red } to { background: blue } }' : ''}</style>${canvasTitle ? '<canvas width="200" height="100" style="width:200px;height:100px" onclick="if(Math.abs(event.offsetX-100)>2||Math.abs(event.offsetY-80)>2)console.error(\'wrong canvas coordinates\');this.remove()"></canvas>' : '<button onclick="this.remove()">Play</button>'}<script>${noSignal ? '' : 'window.__ogmHealth={inputRevision:0};'} document.body.addEventListener("pointerdown",()=>{ ${animatedNoop || noSignal ? '' : 'window.__ogmHealth.inputRevision++; document.body.style.background=document.body.style.background==="red"?"blue":"red";'} }); ${missingAsset ? "fetch('/g/g1/b1/missing.js'); console.error('failed /d/g1/b1/secret/file');" : ''}</script>`,
+      );
+    return res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div data-game-id="g1"><button id="tile">Game</button></div><script>
+      document.querySelector('#tile').onclick = () => {
+        document.body.insertAdjacentHTML('beforeend', '<div class="games-spotlight"><button class="games-play">Play game</button></div>');
+        document.querySelector('.games-play').onclick = () => {
+          history.pushState({}, '', '/g/g1');
+          ${
+            broken
+              ? "document.body.insertAdjacentHTML('beforeend', '<button>Try again</button>');"
+              : `
+          window.__ogmHost = { game: { bridgeState: 'ready' } };
+          window.__playTrace.push({ms: 1, dir: 'in', t: 'load.frame', n: 1});
+          document.body.insertAdjacentHTML('beforeend', '<div class="game-frame"><iframe sandbox="allow-scripts" src="/g/g1/b1/index.html"></iframe></div><button id="menu" aria-label="Menu">Menu</button>');
+          document.querySelector('#menu').onclick = () => { ${triggerSave ? "fetch('/api/v1/games/g1/saves/auto',{method:'PUT'}).catch(()=>{}); fetch('/api/v1/saves/g1/lease',{method:'POST'}).catch(()=>{});" : ''} document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-label="Paused">Paused</div>'); };`
+          }
+        };
+      };
+    </script>`);
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('server did not bind');
+  origin = `http://127.0.0.1:${address.port}`;
+  mkdirSync(join(root, 'env'));
+  writeFileSync(join(root, 'env', 'api.env'), `OGM_APP_ORIGIN=${origin}\nOGM_GAMES_ORIGIN=${origin}\n`);
+  writeFileSync(
+    join(root, 'env', 'qa-health-owner-g1.env'),
+    'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n',
+    { mode: 0o600 },
+  );
+});
+afterAll(async () => {
+  await new Promise<void>((done) => server.close(() => done()));
+  rmSync(root, { recursive: true, force: true });
+});
+
+async function check(device: string, out: string, build = 'b1', expectBuild = false) {
+  const ctx = {
+    cwd: root,
+    config: { verifySoftwareGl: true, verifyQueue: false, runtimeDir: root },
+    env: { OGM_ENV_DIR: join(root, 'env') },
+    out: () => {},
+    err: () => {},
+  } as unknown as GmContext;
+  return command.run(ctx, ['g1', build], { role: 'owner', device, out, 'expect-build': expectBuild });
+}
+
+describe('real tile-to-pause check', () => {
+  it.each(['iphone', 'android'])(
+    'passes a working %s path',
+    async (device) => {
+      broken = false;
+      const code = await check(device, device);
+      const report = JSON.parse(readFileSync(join(root, device, 'health-check.json'), 'utf8'));
+      expect(report.failures).toEqual([]);
+      expect(code).toBe(0);
+    },
+    120_000,
+  );
+  it('fails Try again and saves a still and network evidence', async () => {
+    broken = true;
+    expect(await check('iphone', 'broken')).toBe(1);
+    const report = JSON.parse(readFileSync(join(root, 'broken', 'health-check.json'), 'utf8'));
+    expect(report.failures).toContain('the shell shows Try again');
+    expect(report.network.length).toBeGreaterThan(0);
+    expect(readFileSync(join(root, 'broken', 'end.png')).length).toBeGreaterThan(0);
+  }, 120_000);
+  it('fails missing game assets and redacts relative grant paths in its evidence', async () => {
+    broken = false;
+    missingAsset = true;
+    try {
+      expect(await check('android', 'missing')).toBe(1);
+      const report = readFileSync(join(root, 'missing', 'health-check.json'), 'utf8');
+      expect(report).toContain('game asset HTTP 404');
+      expect(report).toContain('/d/g1/b1/<redacted>/file');
+      expect(report).not.toContain('/d/g1/b1/secret/file');
+    } finally {
+      missingAsset = false;
+    }
+  }, 120_000);
+  it('fails if the tile opens an older build after a publish', async () => {
+    broken = false;
+    expect(await check('android', 'old-build', 'b2', true)).toBe(1);
+    const report = JSON.parse(readFileSync(join(root, 'old-build', 'health-check.json'), 'utf8'));
+    expect(report.failures).toContain('the tile opened a different build than the one published');
+  }, 120_000);
+  it('fails when a declared mobile stick is absent', async () => {
+    broken = false;
+    requireStick = true;
+    try {
+      expect(await check('android', 'missing-stick')).toBe(1);
+      const report = JSON.parse(readFileSync(join(root, 'missing-stick', 'health-check.json'), 'utf8'));
+      expect(report.failures).toContain('the required mobile move stick is missing');
+    } finally {
+      requireStick = false;
+    }
+  }, 120_000);
+  it('does not credit an animated game that ignores input', async () => {
+    broken = false;
+    animatedNoop = true;
+    try {
+      expect(await check('android', 'animated-noop')).toBe(1);
+      const report = JSON.parse(readFileSync(join(root, 'animated-noop', 'health-check.json'), 'utf8'));
+      expect(report.failures).toContain('game did not acknowledge an input-driven state change');
+    } finally {
+      animatedNoop = false;
+    }
+  }, 120_000);
+  it('never sends save or lease writes to the real API', async () => {
+    broken = false;
+    triggerSave = true;
+    saveWrites = 0;
+    try {
+      expect(await check('android', 'save-safety')).toBe(0);
+      const report = JSON.parse(readFileSync(join(root, 'save-safety', 'health-check.json'), 'utf8'));
+      expect(report.network.join('\n')).toContain('/api/v1/games/g1/saves/auto');
+      expect(report.network.join('\n')).toContain('/api/v1/saves/g1/lease');
+      expect(saveWrites).toBe(0);
+    } finally {
+      triggerSave = false;
+    }
+  }, 120_000);
+  it('checks input and pause when a game has no input revision signal', async () => {
+    noSignal = true;
+    try {
+      expect(await check('android', 'no-input-signal')).toBe(0);
+    } finally {
+      noSignal = false;
+    }
+  }, 120_000);
+  it('taps a canvas title at its declared coordinates in WebKit', async () => {
+    canvasTitle = true;
+    noSignal = true;
+    try {
+      expect(await check('iphone', 'canvas-title')).toBe(0);
+    } finally {
+      canvasTitle = false;
+      noSignal = false;
+    }
+  }, 120_000);
+});

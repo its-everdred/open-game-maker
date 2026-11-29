@@ -246,6 +246,7 @@ describe('games routes', () => {
         })
       ).status,
     ).toBe(403);
+    expect(deps.db.select().from(schema.gameHealthEvents).all()).toHaveLength(0);
     const unmark = await app.request('/api/v1/games/g-soon', {
       method: 'PATCH',
       headers: { ...asUser(creator.userId), 'content-type': 'application/json' },
@@ -259,11 +260,27 @@ describe('games routes', () => {
       body: JSON.stringify({ releaseState: 'released' }),
     });
     expect(release.status).toBe(200);
+    expect(deps.db.select().from(schema.gameHealthEvents).all()).toMatchObject([
+      { gameId: 'g-soon' },
+      { gameId: 'g-soon' },
+    ]);
     expect(await release.json()).toMatchObject({ releaseState: 'released', visibility: 'listed' });
     expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) })).status).toBe(403);
     expect((await app.request(grantUrl, { method: 'PUT', headers: asUser(admin.userId) })).status).toBe(204);
     setPlayerCatalogue(deps.db, ['g-soon']);
     expect((await app.request('/api/v1/games/resolve/soon', { headers: asUser(player.userId) })).status).toBe(200);
+    for (const visibility of ['private', 'listed']) {
+      expect(
+        (
+          await app.request('/api/v1/games/g-soon', {
+            method: 'PATCH',
+            headers: { ...asUser(creator.userId), 'content-type': 'application/json' },
+            body: JSON.stringify({ visibility }),
+          })
+        ).status,
+      ).toBe(200);
+    }
+    expect(deps.db.select().from(schema.gameHealthEvents).all()).toHaveLength(3);
   }, 60_000);
   it('isolates the QA creator before provisioning and refuses an unsafe repository', async () => {
     const deps = makeDeps();

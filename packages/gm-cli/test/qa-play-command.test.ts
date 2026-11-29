@@ -30,7 +30,7 @@ describe('qa play-check published build', () => {
         vi.fn(async (url: URL) => {
           if (url.pathname.endsWith('manifest.json') && manifestAttempts++ === 0)
             return new Response(null, { status: 404 });
-          return new Response('{}', { status: 200 });
+          return new Response('{"playArea":{"tap":""}}', { status: 200 });
         }),
       );
       acquireSlot.mockRejectedValueOnce(new Error('no free capture slot after 90000 ms'));

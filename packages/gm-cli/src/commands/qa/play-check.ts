@@ -9,6 +9,7 @@ import {
   changedShare,
   expectsHostStick,
   firstTapPath,
+  hasTapPath,
   frameStddev,
   gameApiAnswer,
   installPlayTrace,
@@ -25,6 +26,7 @@ import { fetchBuildJson, loadFactor } from '../../qa-play-fetch.js';
 import { niceCapture } from '../run/index.js';
 import { readEnvFile } from '../publish/index.js';
 import { operatorArtifactUrl } from '../../qa-artifact-access.js';
+import { tapGameStep } from '../../qa-tap-path.js';
 
 /*
  * The games host is a tailnet address and the app a public one: desktop Chromium's Local Network Access check blocks
@@ -116,7 +118,10 @@ export const command: GmCommand = {
         value.replace(/(\/(?:d\/[^/\s"?]+\/[^/\s"?]+|p\/[^/\s"?]+)\/)[^/\s"?]+/gu, '$1<redacted>');
       const safeObservation = JSON.parse(redact(JSON.stringify(observation))) as PlayObservation;
       const safeErrors = errors.map(redact);
-      const verdict = judgePlay(safeObservation);
+      const verdict = judgePlay(
+        safeObservation,
+        safeErrors.filter((error) => error.startsWith('pageerror:')),
+      );
       verdict.failures = verdict.failures.map((line) =>
         line.startsWith('the check stopped:') ? line : `game/shell problem: ${line}`,
       );
@@ -139,6 +144,7 @@ export const command: GmCommand = {
       bootMs: null,
       tryAgain: false,
       tapPath: manifest ? firstTapPath(manifest) : [],
+      tapPathDeclared: manifest ? hasTapPath(manifest) : false,
       frameStddev: null,
       idleChange: null,
       inputChange: null,
@@ -279,10 +285,7 @@ export const command: GmCommand = {
         for (const text of observation.tapPath) {
           progress(`tap ${text}`);
           try {
-            await game
-              .getByText(text, { exact: true })
-              .first()
-              .tap({ timeout: left(30_000 * factor) });
+            await tapGameStep(game, text, left(30_000 * factor));
             await page.waitForTimeout(1_200);
           } catch (error) {
             if (!observation.stopped) {
