@@ -300,7 +300,7 @@ const routes = new Hono<ApiBindings>()
       repo: body.repo,
       daemon: { ...body.daemon, unit, envFile },
       ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
-      ...(body.repoVisibility === undefined ? {} : { repoVisibility: body.repoVisibility }),
+      repoVisibility: body.repoVisibility,
     });
     // The daemon row is the registration's other half: the operator sees which port and checkout now answer for it.
     return c.json(
