@@ -281,6 +281,13 @@ describe('GamesScreen', () => {
     expect(screen.queryByRole('region', { name: /spotlight/ })).toBeNull();
   });
 
+  it('shows player-appropriate empty library text', async () => {
+    session.capability = 'player';
+    gamesResponse = [];
+    renderGames();
+    expect(await screen.findByText('No games available yet.')).toBeInTheDocument();
+  });
+
   it.each([
     { label: 'one game', count: 1 },
     { label: 'exactly one thumbnail row', count: 3 },

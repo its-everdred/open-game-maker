@@ -11,6 +11,7 @@ import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import { findGameForFamily } from '../games/games.js';
+import { playerCatalogue } from '../games/player-catalogue.js';
 import { invalidateGameRoomAccess } from '../rooms/rooms.js';
 
 export const prefix = '/api/v1/games';
@@ -49,30 +50,35 @@ const routes = new Hono<ApiBindings>()
         and(eq(schema.gameEarlyAccess.userId, schema.user.id), eq(schema.gameEarlyAccess.gameId, game.id)),
       )
       .all();
+    const inCatalogue = playerCatalogue(db).includes(game.id);
     return c.json({
       users: users.map(({ inviteGrant, earlyGrant, ...user }) => ({
         ...user,
         access:
           user.access ??
-          (user.userId &&
-          authorize(
-            {
-              userId: user.userId,
-              familyId: user.familyId ?? '',
-              platformRole: user.role === 'admin' ? 'admin' : 'none',
-              capability: user.role === 'player' ? 'player' : 'creator',
-            },
-            'game.play',
-            {
-              familyId: game.familyId,
-              ownerId: game.ownerId,
-              visibility: game.visibility,
-              releaseState: game.releaseState,
-              granted: inviteGrant !== null || earlyGrant !== null,
-            },
-          ).ok
-            ? 'play'
-            : 'hide'),
+          (user.role === 'player'
+            ? inCatalogue
+              ? 'play'
+              : 'hide'
+            : user.userId &&
+                authorize(
+                  {
+                    userId: user.userId,
+                    familyId: user.familyId ?? '',
+                    platformRole: user.role === 'admin' ? 'admin' : 'none',
+                    capability: 'creator',
+                  },
+                  'game.play',
+                  {
+                    familyId: game.familyId,
+                    ownerId: game.ownerId,
+                    visibility: game.visibility,
+                    releaseState: game.releaseState,
+                    granted: inviteGrant !== null || earlyGrant !== null,
+                  },
+                ).ok
+              ? 'play'
+              : 'hide'),
       })),
     });
   })

@@ -218,7 +218,7 @@ export function createGameRow(
     // including when this game was created after the invitation.
     tx.run(sql`INSERT OR IGNORE INTO game_access (game_id, email, access, updated_by, updated_at)
       SELECT ${id}, a.email, 'hide', 'system', ${row.createdAt} FROM allowed_users a
-      WHERE NOT EXISTS (SELECT 1 FROM user u WHERE lower(u.email) = a.email)`);
+      WHERE a.role != 'player' AND NOT EXISTS (SELECT 1 FROM user u WHERE lower(u.email) = a.email)`);
   });
   return findGame(db, row.id);
 }
