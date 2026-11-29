@@ -47,6 +47,25 @@ describe('games-host server', () => {
     });
   }
 
+  // WebKit matches 'self' against nothing in a sandboxed (opaque-origin) frame, so on an iPhone a draft frame could not
+  // fetch its own asset manifest and every owner saw "Try again" (2026-11-29). Its policy must name this host itself.
+  it('names the games origin beside self in a sandboxed frame policy', async () => {
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      gamesOrigin: 'https://games.example.test:10000',
+      version: 'test',
+      workerScript,
+      authorize: async () => true,
+    });
+    const policy = (await host.request(`/d/demo/b1/${'a'.repeat(43)}/`)).headers.get('content-security-policy') ?? '';
+    expect(policy).toContain('sandbox allow-scripts allow-pointer-lock');
+    for (const directive of ['connect-src', 'script-src', 'img-src', 'worker-src']) {
+      expect(policy).toMatch(new RegExp(`${directive} 'self' https://games\\.example\\.test:10000`, 'u'));
+    }
+    expect(policy).not.toMatch(/'self'(?! https:\/\/games\.example\.test:10000)/u);
+  });
+
   it('fails closed and rechecks draft grants on every request', async () => {
     let allowed = true;
     const host = createApp({

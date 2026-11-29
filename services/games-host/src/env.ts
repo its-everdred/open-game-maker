@@ -19,6 +19,7 @@ export interface GamesHostEnv {
   apiInternalUrl?: string;
   releaseGate: boolean;
   requireGameGrants: boolean;
+  gamesOrigin?: string;
 }
 
 export function loadGamesHostEnv(environment: NodeJS.ProcessEnv = processEnvironment): GamesHostEnv {
@@ -27,6 +28,7 @@ export function loadGamesHostEnv(environment: NodeJS.ProcessEnv = processEnviron
     OGM_API_INTERNAL_URL: configuredApiInternalUrl,
     OGM_ARTIFACT_RELEASE_GATE: releaseGate,
     OGM_REQUIRE_GAME_GRANTS: requireGameGrants,
+    OGM_GAMES_ORIGIN: configuredGamesOrigin,
   } = loadEnv(
     'games',
     {
@@ -34,6 +36,7 @@ export function loadGamesHostEnv(environment: NodeJS.ProcessEnv = processEnviron
       OGM_API_INTERNAL_URL: { kind: 'string', required: false },
       OGM_ARTIFACT_RELEASE_GATE: { kind: 'bool', required: false },
       OGM_REQUIRE_GAME_GRANTS: { kind: 'bool', required: false },
+      OGM_GAMES_ORIGIN: { kind: 'string', required: false },
     },
     environment,
   );
@@ -78,6 +81,7 @@ export function loadGamesHostEnv(environment: NodeJS.ProcessEnv = processEnviron
     ...(apiInternalUrl ? { apiInternalUrl } : {}),
     releaseGate: releaseGate === true,
     requireGameGrants: true,
+    ...(configuredGamesOrigin ? { gamesOrigin: new URL(configuredGamesOrigin).origin } : {}),
   };
 }
 
