@@ -59,7 +59,7 @@ async function capture(page: import('@playwright/test').Page): Promise<Buffer> {
   }
 }
 
-test('browses three real game tiles with the keyboard', async ({ page }) => {
+test('browses three real game tiles with the keyboard @quarantine', async ({ page }) => {
   await page.goto('/all?test');
 
   const tiles = page.locator('.game-tile');

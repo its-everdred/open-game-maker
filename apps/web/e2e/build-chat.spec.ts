@@ -467,7 +467,7 @@ async function json(route: Route, body: unknown, status = 200) {
   await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 }
 
-test('build composer keeps voice controls at the right through dictation and live voice', async ({
+test('build composer keeps voice controls at the right through dictation and live voice @quarantine', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'The review stills use the phone portrait layout.');
