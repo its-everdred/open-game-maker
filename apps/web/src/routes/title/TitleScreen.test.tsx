@@ -9,7 +9,6 @@ const setSound = vi.hoisted(() => vi.fn());
 const sound = vi.hoisted(() => ({
   status: 'tap' as 'tap' | 'on' | 'off',
   listeners: new Set<() => void>(),
-  unlock: vi.fn(),
 }));
 vi.mock('../../lib/sound', () => ({
   set: setSound,
@@ -18,7 +17,6 @@ vi.mock('../../lib/sound', () => ({
     sound.listeners.add(f);
     return () => sound.listeners.delete(f);
   },
-  unlock: sound.unlock,
 }));
 vi.mock('./TitleTown', () => ({ TitleTown: () => null }));
 vi.mock('../../app/StudioMenu', () => ({ StudioMenu: () => null }));
@@ -59,7 +57,6 @@ afterEach(() => {
   cleanup();
   session.data = undefined;
   sound.status = 'tap';
-  sound.unlock.mockClear();
 });
 
 describe('title screen', () => {
@@ -90,25 +87,25 @@ describe('title screen', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/all'));
   });
 
-  // Browsers keep audio off until a tap: the title asks for one, and only while the audio is waiting for it.
+  // Browsers keep audio off until a tap: the title asks for one, and only while the audio is waiting for it. The ask
+  // is a cue, not a control: any tap unlocks audio, and a tap on it must still reach the town behind it.
   it('asks for a tap while the audio is waiting and hides once sound starts', () => {
     renderTitle();
-    screen.getByRole('button', { name: 'Tap for sound' }).click();
-    expect(sound.unlock).toHaveBeenCalled();
+    expect(screen.getByText('Tap for sound').closest('button, a')).toBeNull();
     act(() => {
       sound.status = 'on';
       sound.listeners.forEach((f) => f());
     });
-    expect(screen.queryByRole('button', { name: 'Tap for sound' })).toBeNull();
+    expect(screen.queryByText('Tap for sound')).toBeNull();
   });
 
   it('does not ask when sound is already on or the creator muted it', () => {
     sound.status = 'on';
     renderTitle();
-    expect(screen.queryByRole('button', { name: 'Tap for sound' })).toBeNull();
+    expect(screen.queryByText('Tap for sound')).toBeNull();
     cleanup();
     sound.status = 'off';
     renderTitle();
-    expect(screen.queryByRole('button', { name: 'Tap for sound' })).toBeNull();
+    expect(screen.queryByText('Tap for sound')).toBeNull();
   });
 });

@@ -6,7 +6,7 @@ import { StudioMenu } from '../../app/StudioMenu';
 import { Icon } from '../../components/Icon';
 import { useSession } from '../../lib/api/session';
 import { FocusZone, useFocusable, useInitialFocus } from '../../lib/input';
-import { onChange, set, status, unlock } from '../../lib/sound';
+import { onChange, set, status } from '../../lib/sound';
 import { TitleTown } from './TitleTown';
 import { preloadGames } from '../games/gamesCache';
 import './title.css';
@@ -35,10 +35,10 @@ export function TitleScreen({ townSrc }: { townSrc?: string }) {
         <InstanceLogo defaultSource="/art/logo.webp" alt="Open Game Maker 2000" width="1400" height="788" />
       </h1>
       {sound === 'tap' && (
-        <button type="button" className="title-sound" onClick={unlock}>
+        <p className="title-sound">
           <Icon name="volume" className="title-sound-orb" />
           Tap for sound
-        </button>
+        </p>
       )}
       <FocusZone id="title-menu" className="title-menu">
         <MenuButton
