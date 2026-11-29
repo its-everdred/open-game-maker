@@ -13,7 +13,6 @@ Before coding, write a five-line plan and a short list titled "defaults I'd reac
 Play spends no paid API unless `gm policy` says an admin turned it on (default off): bake LLM, voice and media at build time; never put a provider key in the game. Publishing refuses both.
 
 ## Keep the layers honest
-
 Pack facts go on asset cards or in the set adapter, never in the game. Call adapters for rendering, collision, and maps; keep gameplay in `src/features/`. If the second game on the same set would copy a rule unchanged, note it under `## Promote` for L2. If the second set or dimension reuses adapter code unchanged, propose L1. Until that evidence exists, write the rule once in L3 before promoting it. Pattern cards stay copyable guidance; an ejected adapter becomes game-owned L3 until its package can serve the game again.
 
 ## Choose assets before making them
