@@ -27,7 +27,7 @@
 
 .glass-control::after {
   position: absolute;
-  inset: 0;
+  inset: -0.5px;
   padding: 0.5px;
   border-radius: inherit;
   background: var(--control-rim);
