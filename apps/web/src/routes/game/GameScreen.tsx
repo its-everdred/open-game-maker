@@ -810,6 +810,19 @@ export function GameScreen() {
       ]),
     onError: () => pushToast('Could not update Demo setting'),
   });
+  const releasePreference = useMutation({
+    mutationFn: (releaseState: 'released' | 'coming_soon') =>
+      api(`/games/${encodeURIComponent(gameId)}`, {
+        method: 'PATCH',
+        json: { releaseState, preserveVisibility: true },
+      }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['game', gameId] }),
+        queryClient.invalidateQueries({ queryKey: ['games'] }),
+      ]),
+    onError: () => pushToast('Could not update Coming Soon setting'),
+  });
   const preferenceAction = useMemo(
     () =>
       mode === 'edit' && canEdit && game.data
@@ -822,6 +835,19 @@ export function GameScreen() {
               disabled: demoPreference.isPending,
               onSelect: () => demoPreference.mutate(!game.data!.demo),
             },
+            ...(game.data.canManageRelease
+              ? [
+                  {
+                    id: 'coming-soon',
+                    label: 'Coming Soon',
+                    icon: 'settings',
+                    checked: game.data.releaseState === 'coming_soon',
+                    disabled: releasePreference.isPending,
+                    onSelect: () =>
+                      releasePreference.mutate(game.data!.releaseState === 'coming_soon' ? 'released' : 'coming_soon'),
+                  },
+                ]
+              : []),
             {
               id: 'ai-assets',
               label: game.data.allowAiGeneratedAssets ? 'Disable AI-generated assets' : 'Enable AI-generated assets',
@@ -839,6 +865,8 @@ export function GameScreen() {
       preference.mutate,
       demoPreference.isPending,
       demoPreference.mutate,
+      releasePreference.isPending,
+      releasePreference.mutate,
     ],
   );
   const playMenuControls = useMemo(
@@ -854,7 +882,7 @@ export function GameScreen() {
                 onSelect: (): void => void leaveRoom(),
               },
               ...preferenceAction,
-              ...(mode === 'play' && canCreate
+              ...(mode === 'play' && canEdit
                 ? [
                     {
                       id: 'edit',
@@ -1088,7 +1116,7 @@ export function GameScreen() {
                 : undefined
             }
             onEdit={
-              canCreate
+              canEdit
                 ? () => {
                     setMenuOpen(false);
                     void requestMode('edit');

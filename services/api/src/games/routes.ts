@@ -128,6 +128,7 @@ const patchBody = z
   .object({
     title: z.string().trim().min(1).max(120).optional(),
     preserveSlug: z.boolean().optional(),
+    preserveVisibility: z.boolean().optional(),
     visibility: z.enum(['listed', 'private']).optional(),
     releaseState: z.enum(['released', 'coming_soon']).optional(),
     allowAiGeneratedAssets: z.boolean().optional(),
@@ -315,6 +316,11 @@ const routes = new Hono<ApiBindings>()
         ownerId: game.ownerId,
         gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
       }).ok,
+      canManageRelease:
+        principal.capability === 'creator' &&
+        (principal.platformRole === 'admin' ||
+          principal.platformRole === 'maintainer' ||
+          game.ownerId === principal.userId),
       ...media,
       stats: stats.get(game.id),
     });
@@ -426,9 +432,9 @@ const routes = new Hono<ApiBindings>()
         }),
       );
     const db = c.get('deps').db;
-    const { preserveSlug, ...requestedChanges } = body;
+    const { preserveSlug, preserveVisibility, ...requestedChanges } = body;
     const changes =
-      body.releaseState === 'released' && game.releaseState === 'coming_soon'
+      body.releaseState === 'released' && game.releaseState === 'coming_soon' && !preserveVisibility
         ? { ...requestedChanges, visibility: 'listed' as const }
         : requestedChanges;
     const title = changes.title;

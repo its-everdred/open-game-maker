@@ -284,7 +284,7 @@ describe('GameScreen', () => {
     renderGame('/g/game?mode=edit');
     await readyPlayFrame();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    for (const edit of screen.getAllByRole('button', { name: 'Edit' })) expect(edit).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ask for a change' })).toBeDisabled();
     expect(host.controller.setMode).not.toHaveBeenCalledWith('edit');
   });
@@ -424,7 +424,7 @@ describe('GameScreen', () => {
       expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Ask for a change' })).toBeNull();
     } else {
-      for (const edit of screen.getAllByRole('button', { name: 'Edit' })) expect(edit).toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
       expect(screen.getByRole('button', { name: 'Ask for a change' })).toBeDisabled();
     }
     expect(container.querySelector('.edit-workspace-chat')).toBeNull();
@@ -461,6 +461,39 @@ describe('GameScreen', () => {
           .filter(([, init]) => init?.method === 'PATCH')
           .map(([, init]) => JSON.parse(String(init?.body))),
       ).toEqual([{ demo: true }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    ['released', 'coming_soon'],
+    ['coming_soon', 'released'],
+  ] as const)('changes Coming Soon from %s to %s for a release manager', async (initial, expected) => {
+    editorApi.getGame.mockResolvedValue({
+      id: 'game',
+      title: 'Goblin Cellar',
+      ownerId: 'owner',
+      canEdit: true,
+      canManageRelease: true,
+      releaseState: initial,
+    });
+    const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      renderGame('/g/game?mode=edit');
+      await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Coming Soon' }));
+      await waitFor(() =>
+        expect(fetchSpy).toHaveBeenCalledWith(
+          '/api/v1/games/game',
+          expect.objectContaining({
+            method: 'PATCH',
+            body: JSON.stringify({ releaseState: expected, preserveVisibility: true }),
+          }),
+        ),
+      );
     } finally {
       vi.unstubAllGlobals();
     }

@@ -35,6 +35,8 @@ export interface GamesHostOptions {
     preview?: string;
   }) => Promise<boolean>;
   resolvePreview?: (gameId: string, accessId: string) => Promise<string | null>;
+  /** This host's public origin. A sandboxed frame's policy names it beside 'self' (see secureResponse). */
+  gamesOrigin?: string;
 }
 
 export function createApp(options: GamesHostOptions): Hono {
@@ -67,8 +69,13 @@ export function createApp(options: GamesHostOptions): Hono {
     if (/^\/(?:p|d|l)\//u.test(new URL(context.req.url).pathname)) {
       context.res.headers.set('Access-Control-Allow-Origin', '*');
       const policy = context.res.headers.get('Content-Security-Policy');
-      if (policy)
-        context.res.headers.set('Content-Security-Policy', `${policy}; sandbox allow-scripts allow-pointer-lock`);
+      /* A sandboxed frame has an opaque origin, and WebKit (every iPhone browser) then matches 'self' against nothing:
+       * Safari refused the draft frame's own asset manifest and files, and every game showed "Try again" for its owner
+       * (2026-11-29). Chromium matches 'self' to the URL's origin, so only WebKit failed. Name this host explicitly. */
+      const scoped =
+        policy && options.gamesOrigin ? policy.replaceAll("'self'", `'self' ${options.gamesOrigin}`) : policy;
+      if (scoped)
+        context.res.headers.set('Content-Security-Policy', `${scoped}; sandbox allow-scripts allow-pointer-lock`);
     }
     if (context.res.status !== 200 || /^(?:\/p\/|\/d\/|\/l\/|\/g\/|\/a\/)/u.test(new URL(context.req.url).pathname)) {
       context.res.headers.set('Cache-Control', 'no-store');
