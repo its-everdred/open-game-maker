@@ -233,7 +233,7 @@ export function GameDetail({
               >
                 {game.canManageAccess ? 'Play' : '▶'}
               </button>
-              {game.canEdit !== false && (
+              {onEdit && game.canEdit !== false && (
                 <button
                   type="button"
                   className="tap-primary games-edit"
