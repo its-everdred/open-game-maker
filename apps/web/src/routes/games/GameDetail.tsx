@@ -221,29 +221,19 @@ export function GameDetail({
           </dl>
         )}
         <div className={`games-spotlight-actions${game.canManageAccess ? ' games-owner-primary' : ''}`}>
-          {game.releaseState === 'coming_soon' && game.canPlay === false ? (
-            <span>Coming Soon</span>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="tap-primary games-play"
-                aria-label={`Play ${game.title}`}
-                onClick={onPlay}
-              >
-                {game.canManageAccess ? 'Play' : '▶'}
-              </button>
-              {onEdit && game.canEdit !== false && (
-                <button
-                  type="button"
-                  className="tap-primary games-edit"
-                  aria-label={`Edit ${game.title}`}
-                  onClick={onEdit}
-                >
-                  {game.canManageAccess ? 'Edit' : <Icon name="pencil" />}
-                </button>
-              )}
-            </>
+          <button
+            type="button"
+            className="tap-primary games-play"
+            aria-label={`Play ${game.title}`}
+            onClick={onPlay}
+            disabled={game.canPlay === false}
+          >
+            {game.canManageAccess ? 'Play' : '▶'}
+          </button>
+          {onEdit && game.canEdit !== false && (
+            <button type="button" className="tap-primary games-edit" aria-label={`Edit ${game.title}`} onClick={onEdit}>
+              {game.canManageAccess ? 'Edit' : <Icon name="pencil" />}
+            </button>
           )}
           {game.releaseState === 'coming_soon' && game.canManageRelease && onRelease && (
             <button type="button" className="tap-secondary" onClick={onRelease} disabled={releasePending}>

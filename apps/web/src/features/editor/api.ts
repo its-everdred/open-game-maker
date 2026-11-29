@@ -30,6 +30,8 @@ export type GameMetadata = {
   familyId: string;
   ownerId: string;
   canEdit?: boolean;
+  canManageRelease?: boolean;
+  releaseState?: 'released' | 'coming_soon';
   title: string;
   visibility: 'listed' | 'private';
   repoVisibility: 'public' | 'private';
