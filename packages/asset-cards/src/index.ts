@@ -3,6 +3,15 @@ export { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js'
 export { catalogMedia, type CatalogMedia, type CatalogMediaRole } from './catalog-media.js';
 export { loadCatalog } from './catalog-load.js';
 export {
+  USED_IN_PATH,
+  readUsedIn,
+  usedInByAsset,
+  writeUsedIn,
+  type UsedInEntry,
+  type UsedInGame,
+  type UsedInIndex,
+} from './used-in.js';
+export {
   buildCatalog,
   searchCatalog,
   searchCatalogPage,

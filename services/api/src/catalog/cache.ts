@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { lstat, readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
-import { cardFiles, loadCatalog, type CatalogIndex } from '@ogm/asset-cards';
+import { USED_IN_PATH, cardFiles, loadCatalog, type CatalogIndex } from '@ogm/asset-cards';
 
 async function fingerprint(root: string, current: CatalogIndex): Promise<string> {
   const files = [
     join(root, 'catalog.json'),
+    join(root, USED_IN_PATH),
     ...(await cardFiles(root)),
     ...current.packs.map((pack) => join(root, 'packs', pack.id, 'pack.json')),
   ];

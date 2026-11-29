@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { ORC, preparedLibrary } from './assets-fixture.js';
 import { gm, tempDir } from './helpers.js';
 import { ReviewSubmission } from '@ogm/contracts';
 
@@ -83,6 +84,15 @@ beforeAll(async () => {
   mkdirSync(origin);
   git(origin, 'init', '-q', '-b', 'main');
   writeGame(origin, 'old');
+  // Another game in the same repository, whose code names the asset it lists on its second line.
+  const dusk = join(origin, 'games', 'dusk-helm');
+  mkdirSync(join(dusk, 'src'), { recursive: true });
+  const used = await gm(['assets', 'use', ORC, '--family', 'chunky-low-poly', '--pov', 'iso'], {
+    cwd: dusk,
+    env: { OGM_ASSETS_ROOT: preparedLibrary() },
+  });
+  expect(used.code).toBe(0);
+  writeFileSync(join(dusk, 'src', 'main.ts'), `export {};\nspawn('${ORC}');\n`);
   mkdirSync(join(origin, 'docs', 'blobs'), { recursive: true });
   writeFileSync(
     join(origin, 'docs', 'blobs', 'decisions.json'),
@@ -287,7 +297,7 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   api = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-});
+}, 120_000);
 
 afterAll(async () => {
   server?.closeAllConnections();
@@ -390,6 +400,45 @@ describe('gm publish', () => {
     // The scratch worktree and the archive are gone.
     expect(readdirSync(join(run.home, '.local', 'state', 'ogm', 'publish'))).toEqual([]);
     expect(git(checkout, 'worktree', 'list').split('\n')).toHaveLength(1);
+  });
+
+  it("rebuilds the library's used-in index from main's games when it publishes main, and not for a --sha", async () => {
+    const index = join(root, 'assets-local', 'index', 'used-in.json');
+    const saved = () =>
+      JSON.parse(readFileSync(index, 'utf8')) as { games: Record<string, { sha: string; assets: object }> };
+    const originUrl = git(checkout, 'remote', 'get-url', 'origin');
+    const record = (source: string) => ({ sha: staleSha, source, builtAt: 'then', assets: { [ORC]: [] } });
+    mkdirSync(join(root, 'assets-local', 'index'), { recursive: true });
+
+    // A half-written index is replaced, not a reason to keep stale usage.
+    writeFileSync(index, '{"version": 1, "games": {');
+    // The API built main but skipped the automatic release: main's code is still what the index must follow.
+    uploadAnswer = {
+      status: 201,
+      body: '{"state":"done","jobId":"j_used","buildId":"build_used","publishResult":"skipped"}',
+    };
+    expect((await publish(['blobs', '--api', api])).code).toBe(0);
+    expect(saved().games['dusk-helm']).toMatchObject({
+      sha: remoteSha,
+      assets: { [ORC]: [{ file: 'src/main.ts', line: 2 }] },
+    });
+
+    // A game this repository no longer holds is dropped; a game from another repository stays.
+    writeFileSync(
+      index,
+      JSON.stringify({
+        version: 1,
+        games: { 'old-game': record(originUrl), 'shell-game': record('https://example.test/other.git') },
+      }),
+    );
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_used","buildId":"build_used"}' };
+    expect((await publish(['blobs', '--api', api])).code).toBe(0);
+    expect(Object.keys(saved().games).sort()).toEqual(['dusk-helm', 'shell-game']);
+
+    // A side commit is not main: its references must not replace what main uses.
+    rmSync(index);
+    expect((await publish(['blobs', '--sha', staleSha, '--api', api])).code).toBe(0);
+    expect(existsSync(index)).toBe(false);
   });
 
   it('does not expose old asset cache files to the publish build', async () => {
