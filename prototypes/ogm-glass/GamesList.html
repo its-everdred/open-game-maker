@@ -38,7 +38,7 @@ html,body{margin:0;height:100%;background:#0f0e16}
 .gl .unit.sel .art{border-radius:var(--r-lg) var(--r-lg) 0 0;box-shadow:none;
   max-height:calc(100svh - var(--bar) - var(--gap) - var(--details) - var(--peek));aspect-ratio:auto;height:calc((100vw - 2 * var(--pad)) * 9 / 16)}
 .gl .unit.sel{--details:300px}
-.gl .unit.sel.guest{--details:186px}
+.gl .unit.sel.guest{--details:220px}
 
 .gl .info{padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px}
 .gl .hd{display:flex;align-items:flex-start;gap:10px}
@@ -134,8 +134,8 @@ const GAMES = [
   {title:'Deep Vault',bg:'goblin.jpg',k:'#74c8ed',desc:'Sneak through the vault and grab the gold.',tags:['solo','explore'],ver:'0.2.0',plays:1},
 ];
 const q = new URLSearchParams(location.search);
-const n = Math.max(2, Math.min(6, +(q.get('n') || 3)));
-const sel = Math.max(0, Math.min(n - 1, +(q.get('sel') || 0)));
+const n = Math.max(2, Math.min(6, parseInt(q.get('n'), 10) || 3));
+const sel = Math.max(0, Math.min(n - 1, parseInt(q.get('sel'), 10) || 0));
 const guest = q.get('guest') === '1';
 const games = GAMES.slice(0, n);
 const svg = (k, s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;

@@ -1,6 +1,6 @@
 /* Pack art lives in assets-local/ (gitignored, host only). When it is missing, swap in a placeholder of the same size. */
 (function () {
-  var SIZES = {"blobs.jpg": [800, 450], "dusk.jpg": [800, 600], "land-bg.jpg": [1280, 720], "play-bg.jpg": [390, 780], "thumb-16.jpg": [240, 240], "thumb-41.jpg": [240, 240], "town-phone.jpg": [780, 1688], "goblin.jpg": [960, 463], "spr-goblin.png": [160, 160], "spr-cave-goblin.png": [160, 160], "spr-skeleton.png": [160, 160], "spr-boss.png": [160, 160], "spr-hero.png": [160, 160], "spr-archer.png": [160, 160], "spr-wizard.png": [160, 160]};
+  var SIZES = {"blobs.jpg": [800, 450], "dusk.jpg": [800, 600], "land-bg.jpg": [1280, 720], "play-bg.jpg": [390, 780], "thumb-16.jpg": [240, 240], "thumb-41.jpg": [240, 240], "town-phone.jpg": [780, 1688], "goblin.jpg": [960, 463], "spr-goblin.png": [160, 160], "spr-cave-goblin.png": [160, 160], "spr-skeleton.png": [160, 160], "spr-boss.png": [160, 160], "spr-hero.png": [160, 160], "spr-archer.png": [160, 160], "spr-wizard.png": [160, 160], "list-goblin-thumb.png": [1672, 941], "list-restore-thumb.png": [1280, 720], "list-blobs-logo.png": [1200, 600], "list-dusk-logo.png": [679, 788], "list-restore-logo.png": [1191, 145]};
   function swap(img) {
     var name = (img.getAttribute('src') || '').split('/').pop();
     var s = SIZES[name];
