@@ -1,18 +1,22 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  closeSync,
+  constants,
   cpSync,
   existsSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
   rmSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ConfigError, loadEnv } from '@ogm/config';
@@ -274,10 +278,29 @@ export const command: GmCommand = {
       const sandboxed = cmd === 'pnpm';
       if (sandboxed && !sandbox.profile) throw new CommandError('game check sandbox is not configured');
       const sandboxTmp = sandboxed ? mkdtempSync(join(cwd, '.gm-publish-tmp-')) : '';
+      // Node's output to a pipe arrives empty inside the sandbox, so the command writes it to files in its work dir.
+      const outFile = join(sandboxTmp, 'stdout');
+      const errFile = join(sandboxTmp, 'stderr');
       const result = spawnSync(
         sandboxed ? 'codex' : cmd,
         sandboxed
-          ? ['sandbox', '-P', 'gamebuilder', '--sandbox-state-disable-network', '-C', cwd, '--', cmd, ...cmdArgs]
+          ? [
+              'sandbox',
+              '-P',
+              'gamebuilder',
+              '--sandbox-state-disable-network',
+              '-C',
+              cwd,
+              '--',
+              'sh',
+              '-c',
+              'out=$1 err=$2; shift 2; exec "$@" >"$out" 2>"$err"',
+              'sh',
+              outFile,
+              errFile,
+              cmd,
+              ...cmdArgs,
+            ]
           : cmdArgs,
         {
           cwd,
@@ -292,12 +315,29 @@ export const command: GmCommand = {
           timeout,
         },
       );
+      const captured = (file: string) => {
+        if (!sandboxed) return '';
+        let fd: number | undefined;
+        try {
+          // The checkout is untrusted: never follow a replaced capture file into the host's filesystem.
+          fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+          return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : '';
+        } catch {
+          return '';
+        } finally {
+          if (fd !== undefined) closeSync(fd);
+        }
+      };
+      const out = `${result.stdout ?? ''}${captured(outFile)}`;
+      const err = `${result.stderr ?? ''}${captured(errFile)}${result.error?.message ?? ''}`;
       if (sandboxTmp) rmSync(sandboxTmp, { recursive: true, force: true });
+      const output = tail(`${out}\n${err}`);
       return {
         ok: result.status === 0,
         timedOut: (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT',
-        out: result.stdout ?? '',
-        err: `${result.stderr ?? ''}${result.error?.message ?? ''}`,
+        out,
+        err,
+        failure: `${output || '(no output)'}\nexit status ${result.status ?? 'none'}, signal ${result.signal ?? 'none'}`,
       };
     };
     const git = (gitArgs: string[]) => exec('git', ['-C', checkout, ...gitArgs], checkout);
@@ -339,7 +379,25 @@ export const command: GmCommand = {
       .filter((root): root is string => !!root)
       .flatMap((root) => (existsSync(root) ? [root, realpathSync(root)] : [root]));
     const stagedAssets = join(scratch, 'assets');
-    writePublishSandbox(sandbox.profile, home, workRoot, work, protectedRoots, [stagedAssets]);
+    // pnpm links every installed project into its store's registry, so only that directory of the store is writable.
+    // The host's store is resolved outside the worktree, so a game's .npmrc cannot choose what becomes writable.
+    const store = spawnSync('pnpm', ['store', 'path'], {
+      cwd: workRoot,
+      env: { ...childEnv, HOME: home },
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+    const storePath = store.status === 0 ? store.stdout.trim() : '';
+    if (!isAbsolute(storePath)) {
+      rmSync(scratch, { recursive: true, force: true });
+      throw new CommandError(
+        `cannot find the pnpm store: ${tail(`${store.stdout ?? ''}\n${store.stderr ?? ''}${store.error?.message ?? ''}`, 3) || '(no output)'}\nexit status ${store.status ?? 'none'}, signal ${store.signal ?? 'none'}`,
+      );
+    }
+    const pnpmProjects = join(storePath, 'projects');
+    mkdirSync(pnpmProjects, { recursive: true });
+    writePublishSandbox(sandbox.profile, home, workRoot, work, protectedRoots, [stagedAssets], pnpmProjects);
+    childEnv.npm_config_store_dir = storePath;
     const archive = join(workRoot, `${facts.slug}-${commit}.tgz`);
     let stage: string | null = null;
     let testArtifactSha256: string | undefined;
@@ -440,7 +498,7 @@ export const command: GmCommand = {
       const install = exec('pnpm', ['install', '--frozen-lockfile', '--offline'], work, buildEnv);
       if (!install.ok) {
         await failCheck('dependency install');
-        throw new CommandError(`pnpm install failed in the worktree:\n${tail(install.err || install.out)}`);
+        throw new CommandError(`pnpm install failed in the worktree:\n${install.failure}`);
       }
       checks.push({ name: 'dependency install', result: 'passed' });
       const buildTimeout = env.OGM_PUBLISH_BUILD_TIMEOUT_MS;
@@ -453,8 +511,10 @@ export const command: GmCommand = {
       );
       if (!build.ok) await failCheck('pnpm run build');
       if (build.timedOut)
-        throw new CommandError(`the game's build timed out after ${Math.ceil(buildTimeout / 1000)} s`);
-      if (!build.ok) throw new CommandError(`the game's build failed:\n${tail(`${build.out}\n${build.err}`)}`);
+        throw new CommandError(
+          `the game's build timed out after ${Math.ceil(buildTimeout / 1000)} s:\n${build.failure}`,
+        );
+      if (!build.ok) throw new CommandError(`the game's build failed:\n${build.failure}`);
       checks.push({ name: 'pnpm run build', result: 'passed' });
       const dist = join(game, 'dist');
       let productionHash: string;
@@ -495,7 +555,7 @@ export const command: GmCommand = {
         );
         if (!testBuild.ok) {
           await failCheck('test-mode build');
-          throw new CommandError(`the game's test-mode build failed:\n${tail(`${testBuild.out}\n${testBuild.err}`)}`);
+          throw new CommandError(`the game's test-mode build failed:\n${testBuild.failure}`);
         }
         checks.push({ name: 'test-mode build', result: 'passed' });
         const testArchive = join(scratch, 'test-build.tgz');
@@ -509,8 +569,11 @@ export const command: GmCommand = {
       }
       const test = exec('pnpm', ['run', 'test'], game, buildEnv, buildTimeout);
       if (!test.ok) await failCheck('pnpm run test');
-      if (test.timedOut) throw new CommandError(`the game's tests timed out after ${Math.ceil(buildTimeout / 1000)} s`);
-      if (!test.ok) throw new CommandError(`the game's tests failed:\n${tail(`${test.out}\n${test.err}`)}`);
+      if (test.timedOut)
+        throw new CommandError(
+          `the game's tests timed out after ${Math.ceil(buildTimeout / 1000)} s:\n${test.failure}`,
+        );
+      if (!test.ok) throw new CommandError(`the game's tests failed:\n${test.failure}`);
       checks.push({ name: 'pnpm run test', result: 'passed' });
       if (needsTestBuild && publishBuildHash(dist) !== testBuildHash) {
         await failCheck('test build integrity');

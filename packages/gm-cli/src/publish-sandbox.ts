@@ -1,14 +1,19 @@
 import { writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
-/** Create a network-off check profile which hides host credentials and other daemon workspaces. */
+/**
+ * Create a network-off check profile which hides host credentials and other daemon workspaces.
+ * `pnpmProjects` is the store's project registry, where every pnpm install links its project; the rest of the store
+ * stays read-only.
+ */
 export function writePublishSandbox(
   profileDir: string,
   home: string,
   workRoot: string,
   checkout: string,
   assetRoots: string[] = [],
-  readRoots: string[] = [],
+  stagedRoots: string[] = [],
+  pnpmProjects?: string,
 ): void {
   const denied = [
     '.config/gh',
@@ -50,7 +55,10 @@ export function writePublishSandbox(
       '":slash_tmp" = "deny"',
       rules,
       `${JSON.stringify(checkout)} = "write"`,
-      ...readRoots.map((path) => `${JSON.stringify(path)} = "read"`),
+      ...(pnpmProjects ? [`${JSON.stringify(pnpmProjects)} = "write"`] : []),
+      // The staged copies sit under the denied work root, and codex mounts only "write" carve-outs there: a "read"
+      // carve-out left them missing, so every game build failed to find its blobs (#1548).
+      ...stagedRoots.map((path) => `${JSON.stringify(path)} = "write"`),
       '',
     ].join('\n'),
     { mode: 0o600 },
@@ -65,6 +73,7 @@ export function publishSandboxEnv(env: Record<string, string | undefined>, profi
     'XDG_RUNTIME_DIR',
     'COREPACK_HOME',
     'PNPM_HOME',
+    'npm_config_store_dir',
     'TMPDIR',
     'CI',
     'NODE_ENV',

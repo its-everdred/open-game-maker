@@ -95,15 +95,15 @@ export async function startLocalApi(
       })
       .run();
     installUsers(deps, [user]);
-    // Draft scope chat routes to the daemon registered for the instance repo.
+    // Drafts reach aiur only through an operator-registered daemon for the instance repo (daemonRowForRepo).
     db.insert(schema.gameDaemons)
       .values({
         slug: 'instance',
         repo: 'instance/games',
-        checkoutPath: join(root, 'daemon'),
-        unit: 'ogm-aiur-instance.service',
-        envFile: join(root, 'daemon.env'),
-        port: 4399,
+        checkoutPath: join(root, 'instance'),
+        unit: 'aiur-main@instance',
+        envFile: join(root, 'instance', '.aiur', 'config'),
+        port: 4011,
         status: 'running',
         createdAt: new Date().toISOString(),
       })
