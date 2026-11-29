@@ -108,6 +108,21 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       aiGenerated: false,
     });
   }
+  // Sprite Forge output lives in its own `*-generated` packs, which the vendor catalogue never lists.
+  for (const card of index.cards) {
+    const id = card.generated ? packOf(card.id) : undefined;
+    if (!id || packs.has(id)) continue;
+    packs.set(id, {
+      id,
+      vendor: '',
+      title: id,
+      storeUrl: null,
+      counts: {},
+      license: card.resolved.license,
+      rights: null,
+      aiGenerated: false,
+    });
+  }
   const assets: CatalogAsset[] = [];
   const recovered = new Map<string, RecoveredMedia>();
   const collectionStyles = new Map<string, string>();
@@ -265,6 +280,7 @@ export function toCatalogAsset(
       ...(loop === undefined ? {} : { loop }),
     })),
   };
+  if (card.generated && card.resolved.set) generatedSets.set(asset, card.resolved.set);
   const describe = card.describe;
   extraSearchText.set(
     asset,
@@ -309,10 +325,11 @@ export type CatalogQuery = {
   gamePacks?: string[];
 };
 
-function inGameLock(query: CatalogQuery, packId: string, style: string | null): boolean {
+const generatedSets = new WeakMap<CatalogAsset, string>();
+function inGameLock(query: CatalogQuery, packId: string, style: string | null, ownSet?: string): boolean {
   if (query.gameFamily && style !== query.gameFamily && style !== 'any') return false;
   if (!query.gameSets?.length || style === 'any') return true;
-  const set = setFor(packId)?.id;
+  const set = setFor(packId)?.id ?? ownSet;
   return (!!set && query.gameSets.includes(set)) || !!query.gamePacks?.includes(packId);
 }
 
@@ -426,7 +443,7 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     if (query.license && asset.license !== query.license) return false;
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
     if (query.aiGenerated !== undefined && asset.aiGenerated !== query.aiGenerated) return false;
-    if (!inGameLock(query, asset.pack.id, asset.style)) return false;
+    if (!inGameLock(query, asset.pack.id, asset.style, generatedSets.get(asset))) return false;
     return tokensVerified || words.length === 0 || words.every((word) => textOf(asset).includes(` ${word} `));
   };
   if (!candidates) return index.assets.filter((asset) => matches(asset));
