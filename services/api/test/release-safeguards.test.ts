@@ -85,6 +85,41 @@ describe('release safeguards', () => {
     expect(deps.db.select().from(schema.releases).all()).toEqual([]);
   });
 
+  it('folds successive edits and a reset on the latest fold of the same build', async () => {
+    let count = 0;
+    const commit = vi.fn(async (op: CommitOp): Promise<CommitResult> => ({
+      ok: true,
+      sha: op.kind === 'fold_design' ? ['c', 'd', 'e'][count++]!.repeat(40) : 'f'.repeat(40),
+    }));
+    const { deps, source } = setup({ commit: { execute: commit } });
+    insertBuild(deps, source);
+    const { app } = await makeApp(deps);
+    insertManualTransaction(deps, {
+      id: ids.tx1,
+      rev: 1,
+      label: 'Change gravity',
+      commands: [{ op: 'set', control: 'world.gravity', targets: 'global', value: 3 }],
+    });
+    expect((await publish(app)).status).toBe(201);
+    insertManualTransaction(deps, {
+      id: ids.tx2,
+      rev: 2,
+      label: 'Change gravity again',
+      commands: [{ op: 'set', control: 'world.gravity', targets: 'global', value: 4 }],
+    });
+    expect((await publish(app)).status).toBe(201);
+    insertManualTransaction(deps, {
+      id: ids.tx3,
+      rev: 3,
+      label: 'Reset gravity',
+      commands: [{ op: 'reset', control: 'world.gravity', targets: 'global' }],
+    });
+    expect((await publish(app)).status).toBe(201);
+    const folds = commit.mock.calls.map(([op]) => op).filter((op) => op.kind === 'fold_design');
+    expect(folds.map((op) => op.base)).toEqual(['a'.repeat(40), 'c'.repeat(40), 'd'.repeat(40)]);
+    expect(JSON.parse(folds[2]!.files[0]!.content).globals['world.gravity']).toBe(9.8);
+  });
+
   // Rollback republishes an old artifact; if the repo went public since, its assets must pass the public check.
   it('re-runs the rights check before a rollback', async () => {
     const rights = [{ code: 'rights' as const, path: 'assets/synty.glb', detail: 'Synty cannot be redistributed' }];

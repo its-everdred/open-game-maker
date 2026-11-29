@@ -1,9 +1,10 @@
 import { AssetsLockSchema, StrictDesignDocSchema, type DesignDoc } from '@ogm/contracts';
 import { sceneryFromDesign } from '@gm/sdk/scenery';
+import { DESIGN_DIR_NON_DOCS } from '@gm/sdk/vite';
 import type { GameRepository, GitHubRequest } from '../types.js';
 import { readGameFolder } from './game-folder.js';
 
-const nonDocs = new Set(['feedback.json', 'decisions.json', 'look-scope.json']);
+const nonDocs = new Set(DESIGN_DIR_NON_DOCS);
 
 /** Split the effective artifact back over the source documents that own its keys. */
 export async function distributeDesign(
