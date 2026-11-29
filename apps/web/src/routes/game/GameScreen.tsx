@@ -122,13 +122,15 @@ export function GameScreen() {
   const gamesOrigin = import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000';
   const game = useQuery({ queryKey: ['game', gameId], queryFn: () => getGame(gameId), enabled: gameId !== '' });
   const canEdit = game.data?.canEdit === true;
-  const mode: 'play' | 'edit' = wantsEdit && canEdit ? 'edit' : 'play';
+  /* A room peer follows the host into a read-only edit view, so it needs no edit access; set once the room is known. */
+  const [roomPeer, setRoomPeer] = useState(false);
+  const mode: 'play' | 'edit' = wantsEdit && (canEdit || roomPeer) ? 'edit' : 'play';
   useEffect(() => {
-    if (!wantsEdit || !game.data || canEdit) return;
+    if (!wantsEdit || !game.data || canEdit || roomPeer) return;
     const next = new URLSearchParams(searchParams);
     next.set('mode', 'play');
     setSearchParams(next, { replace: true });
-  }, [wantsEdit, game.data, canEdit, searchParams, setSearchParams]);
+  }, [wantsEdit, game.data, canEdit, roomPeer, searchParams, setSearchParams]);
   const loadedGameId = game.data?.id;
   /* The games list already holds this game's art, so the loading screen never waits on the game request. */
   const listedGame = useMemo(
@@ -471,6 +473,7 @@ export function GameScreen() {
     [activeStage, fallbackPalette, fallbackActive, frameState.manifest, gameId, jobBranch, submitEditRequest],
   );
   const room = useRoomRuntime({ frame: frameController, roomId, testMode: searchParams.has('test') });
+  useEffect(() => setRoomPeer(room.snapshot?.role === 'peer'), [room.snapshot?.role]);
   const wasMatchPaused = useRef(false);
   useEffect(() => {
     const paused = room.snapshot?.matchPause !== undefined;
