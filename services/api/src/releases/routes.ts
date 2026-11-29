@@ -243,8 +243,11 @@ const routes = new Hono<ApiBindings>()
       if (scoped) {
         if (
           currentPublishedBuild(c.get('deps'), game.id) !== release.buildId &&
-          !publishedBuilds(c.get('deps')).some(
-            (build) => build.game_id === game.id && build.build_id === release.buildId,
+          !(
+            c.get('deps').config.artifactReleaseGate &&
+            publishedBuilds(c.get('deps')).some(
+              (build) => build.game_id === game.id && build.build_id === release.buildId,
+            )
           )
         ) {
           throw new HttpError(404, 'published_build_unavailable');
