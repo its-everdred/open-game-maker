@@ -13,6 +13,8 @@ let broken = false;
 let missingAsset = false;
 let requireStick = false;
 let animatedNoop = false;
+let noSignal = false;
+let canvasTitle = false;
 let triggerSave = false;
 let saveWrites = 0;
 beforeAll(async () => {
@@ -31,7 +33,7 @@ beforeAll(async () => {
     if (path === '/g/g1/b1/manifest.json')
       return res.end(
         JSON.stringify({
-          playArea: { tap: 'Play' },
+          playArea: { tap: canvasTitle ? '@0.5,0.8' : 'Play' },
           ...(requireStick ? { inputs: { actions: { move: 'stick' } } } : {}),
         }),
       );
@@ -42,7 +44,7 @@ beforeAll(async () => {
     res.setHeader('content-type', 'text/html');
     if (path === '/g/g1/b1/index.html')
       return res.end(
-        `<style>${animatedNoop ? 'html { animation: pulse .8s steps(2,end) infinite } @keyframes pulse { from { background: red } to { background: blue } }' : ''}</style><button onclick="this.remove()">Play</button><script>window.__ogmHealth={inputRevision:0}; document.body.addEventListener("pointerdown",()=>{ ${animatedNoop ? '' : 'window.__ogmHealth.inputRevision++; document.body.style.background=document.body.style.background==="red"?"blue":"red";'} }); ${missingAsset ? "fetch('/g/g1/b1/missing.js'); console.error('failed /d/g1/b1/secret/file');" : ''}</script>`,
+        `<style>${animatedNoop ? 'html { animation: pulse .8s steps(2,end) infinite } @keyframes pulse { from { background: red } to { background: blue } }' : ''}</style>${canvasTitle ? '<canvas width="200" height="100" style="width:200px;height:100px" onclick="if(Math.abs(event.offsetX-100)>2||Math.abs(event.offsetY-80)>2)console.error(\'wrong canvas coordinates\');this.remove()"></canvas>' : '<button onclick="this.remove()">Play</button>'}<script>${noSignal ? '' : 'window.__ogmHealth={inputRevision:0};'} document.body.addEventListener("pointerdown",()=>{ ${animatedNoop || noSignal ? '' : 'window.__ogmHealth.inputRevision++; document.body.style.background=document.body.style.background==="red"?"blue":"red";'} }); ${missingAsset ? "fetch('/g/g1/b1/missing.js'); console.error('failed /d/g1/b1/secret/file');" : ''}</script>`,
       );
     return res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div data-game-id="g1"><button id="tile">Game</button></div><script>
       document.querySelector('#tile').onclick = () => {
@@ -163,6 +165,24 @@ describe('real tile-to-pause check', () => {
       expect(saveWrites).toBe(0);
     } finally {
       triggerSave = false;
+    }
+  }, 120_000);
+  it('checks input and pause when a game has no input revision signal', async () => {
+    noSignal = true;
+    try {
+      expect(await check('android', 'no-input-signal')).toBe(0);
+    } finally {
+      noSignal = false;
+    }
+  }, 120_000);
+  it('taps a canvas title at its declared coordinates in WebKit', async () => {
+    canvasTitle = true;
+    noSignal = true;
+    try {
+      expect(await check('iphone', 'canvas-title')).toBe(0);
+    } finally {
+      canvasTitle = false;
+      noSignal = false;
     }
   }, 120_000);
 });

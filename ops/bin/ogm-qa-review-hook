@@ -134,6 +134,10 @@ if ((publish_sweep)); then
 fi
 
 if ((${#game_publish[@]})); then
+  if ! "${OGM_QA_GAME_HEALTH_QUEUE:-$repo/ops/bin/ogm-qa-game-health-queue}" --repo "$repo" --game "$slug" --build "$build_id"; then
+    [[ -z $attention ]] || printf '%s P0 game health could not be queued after publishing %s\n' "$(date -u +%FT%TZ)" "$slug" >> "$attention"
+    worst=1
+  fi
   gm=${OGM_QA_GM:-node $repo/packages/gm-cli/dist/index.js}
   log_dir=$qa_root/game-publish
   mkdir -p "$log_dir"
@@ -178,7 +182,6 @@ if ((${#game_publish[@]})); then
     printf '%s qa-game-play failed after publishing %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_rc" "$play_log" >> "$attention"
   fi
   printf 'exit=%s qa-game-play\n' "$play_rc"
-  game_health --game "$slug" --build "$build_id"
   exit "$worst"
 fi
 

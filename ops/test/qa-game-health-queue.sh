@@ -11,7 +11,7 @@ exit "${SYSTEMCTL_RC:-0}"
 SH
 cat > "$scratch/health" <<'SH'
 #!/usr/bin/env bash
-printf 'run\n' >> "$CALLS"
+printf 'run %s\n' "$*" >> "$CALLS"
 exit "${HEALTH_RC:-0}"
 SH
 chmod +x "$scratch/systemctl" "$scratch/health"
@@ -35,4 +35,7 @@ assert_eq 3 "$(find "$OGM_QA_ROOT/game-health-requests" -type f | wc -l)" 'faile
 "$repo/ops/bin/ogm-qa-game-health-drain" --repo "$repo"
 assert_eq 3 "$(wc -l < "$CALLS")" 'each retained tick runs a matrix'
 assert_eq 0 "$(find "$OGM_QA_ROOT/game-health-requests" -type f | wc -l)" 'completed requests leave the queue'
+"$repo/ops/bin/ogm-qa-game-health-queue" --repo "$repo" --game blobs --build build_1
+"$repo/ops/bin/ogm-qa-game-health-drain" --repo "$repo"
+assert_grep '--game blobs --build build_1' "$CALLS"
 printf 'qa-game-health-queue: ok\n'

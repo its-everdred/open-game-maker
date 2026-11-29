@@ -80,6 +80,7 @@ describe('migrate', () => {
         '20261129083105_ticket_lifecycle.sql',
         '20261129091600_game_demo.sql',
         '20261129110626_review_rereview.sql',
+        '20261129193832_game_health_events.sql',
       ],
     });
     expect(migrate({ sqlite })).toEqual({ applied: [] });
@@ -146,6 +147,7 @@ describe('migrate', () => {
       'migration:20261129083105_ticket_lifecycle.sql',
       'migration:20261129091600_game_demo.sql',
       'migration:20261129110626_review_rereview.sql',
+      'migration:20261129193832_game_health_events.sql',
     ]);
     sqlite.close();
   });

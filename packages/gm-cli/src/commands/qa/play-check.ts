@@ -26,6 +26,7 @@ import { fetchBuildJson, loadFactor } from '../../qa-play-fetch.js';
 import { niceCapture } from '../run/index.js';
 import { readEnvFile } from '../publish/index.js';
 import { operatorArtifactUrl } from '../../qa-artifact-access.js';
+import { tapGameStep } from '../../qa-tap-path.js';
 
 /*
  * The games host is a tailnet address and the app a public one: desktop Chromium's Local Network Access check blocks
@@ -284,10 +285,7 @@ export const command: GmCommand = {
         for (const text of observation.tapPath) {
           progress(`tap ${text}`);
           try {
-            await game
-              .getByText(text, { exact: true })
-              .first()
-              .tap({ timeout: left(30_000 * factor) });
+            await tapGameStep(game, text, left(30_000 * factor));
             await page.waitForTimeout(1_200);
           } catch (error) {
             if (!observation.stopped) {

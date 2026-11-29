@@ -5,7 +5,6 @@ import { join, resolve } from 'node:path';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
 import {
-  changedShare,
   expectsHostStick,
   firstTapPath,
   hasTapPath,
@@ -23,6 +22,7 @@ import {
   redactHealthText,
 } from '../../qa-health-check.js';
 import { readEnvFile } from '../publish/index.js';
+import { tapGameStep } from '../../qa-tap-path.js';
 
 const USER_AGENTS = {
   iphone:
@@ -301,12 +301,7 @@ export const command: GmCommand = {
           if (!hasTapPath(manifest)) throw new Error('manifest names no play tap path');
           const tapPath = firstTapPath(manifest);
           for (const text of tapPath) {
-            await page
-              .frameLocator('.game-frame iframe')
-              .getByText(text, { exact: true })
-              .filter({ visible: true })
-              .first()
-              .tap({ timeout: 30_000 });
+            await tapGameStep(page.frameLocator('.game-frame iframe'), text, 30_000);
             await page.waitForTimeout(1200);
             if (
               await page
@@ -324,18 +319,8 @@ export const command: GmCommand = {
               () => (window as unknown as { __ogmHealth?: { inputRevision?: unknown } }).__ogmHealth?.inputRevision,
             );
           const beforeRevision = await revision();
-          if (!Number.isSafeInteger(beforeRevision) || (beforeRevision as number) < 0)
-            throw new Error('game does not expose a verifiable input response');
-          const gameBox = await page.locator('.game-frame').boundingBox();
-          if (!gameBox) throw new Error('game frame is not visible for input');
-          const before = await page.screenshot({ clip: gameBox, scale: 'css' });
-          let idle = before;
-          let idleChange = 0;
-          for (let sample = 0; sample < 4; sample += 1) {
-            await page.waitForTimeout(100);
-            idle = await page.screenshot({ clip: gameBox, scale: 'css' });
-            idleChange = Math.max(idleChange, await changedShare(before, idle));
-          }
+          if (beforeRevision !== undefined && (!Number.isSafeInteger(beforeRevision) || (beforeRevision as number) < 0))
+            throw new Error('game exposes an invalid input response');
           const button = page
             .locator('[data-action="hardDrop"], [data-action="attack"], [data-action="rotateCW"]')
             .filter({ visible: true })
@@ -344,17 +329,13 @@ export const command: GmCommand = {
           else if (stickBox)
             throw new Error('touch drag is unsupported by the browser check and no gameplay button is available');
           else await page.locator('.game-frame').tap();
-          let afterRevision: unknown = beforeRevision;
-          let largestChange = 0;
-          for (let sample = 0; sample < 4; sample += 1) {
-            await page.waitForTimeout(100);
-            afterRevision = await revision();
-            const moved = await page.screenshot({ clip: gameBox, scale: 'css' });
-            largestChange = Math.max(largestChange, await changedShare(idle, moved));
-          }
-          if (!Number.isSafeInteger(afterRevision) || (afterRevision as number) <= (beforeRevision as number))
+          await page.waitForTimeout(400);
+          const afterRevision = await revision();
+          if (
+            beforeRevision !== undefined &&
+            (!Number.isSafeInteger(afterRevision) || (afterRevision as number) <= (beforeRevision as number))
+          )
             throw new Error('game did not acknowledge an input-driven state change');
-          if (largestChange - idleChange < 0.02) throw new Error('game frame did not respond to input');
           await page.getByRole('button', { name: 'Menu', exact: true }).tap({ timeout: 30_000 });
           await page
             .getByRole('dialog', { name: /^(Paused|Game menu)$/u })

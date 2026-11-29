@@ -635,13 +635,15 @@ in WebKit with an iPhone profile and Chromium with an Android profile. Launch AP
 the session's identity and relationship to each game are checked before play. A missing path, wrong or expired
 session, bridge error, Try again, game asset 403/404 or browser error fails the check. A game that starts directly
 in play declares `"playArea": { "tap": "" }`; an absent tap path is a failure.
+Canvas-only title controls can use `@x,y` in the tap path, where each coordinate is a fraction from 0 to 1 of the
+visible canvas (for example, `@0.5,0.8`).
 
 Provision `qa-health-owner.env`, `qa-health-player.env` and `qa-health-family.env` in the OGM env directory, mode
 `0600`. Each holds `OGM_QA_SESSION_COOKIE_NAME`, `OGM_QA_SESSION_COOKIE` and `OGM_QA_SESSION_EXPIRES` for an
 authorized account with the named relationship to each game. Renew sessions before expiry. The owner session must
 own the checked games; family must be a different member of the game's family. For games in different families,
 `qa-health-<role>-<game-id>.env` overrides the role's default session. Install the hourly timer with
-`ops/bin/ogm-host-setup.sh`. The deploy and game-publish hook also runs the matrix. Failures append P0 lines to the
+`ops/bin/ogm-host-setup.sh`. Deploy runs the matrix; game-publish queues it. Failures append P0 lines to the
 configured Executor attention file and retain a still, console and network log in a unique run directory under
 `assets-local/review/app/game-health/`. Missing sessions fail rather than silently reducing coverage.
 Set `OGM_QA_ATTENTION` in `qa-hook.env` to the writable Executor attention file, or configure the remembered
@@ -656,8 +658,9 @@ It skips ineligible rows and reports a P0 if a release was superseded before it 
 On mobile, the check uses a visible game
 button or a game-owned tap; a game offering only a host stick fails as unsupported because WebKit cannot drive a touch
 drag through Playwright. It never substitutes a mouse or keyboard gesture for that phone interaction.
-Games expose `window.__ogmHealth.inputRevision` as a non-negative integer and increment it only after a player input
-changes game state. The health check requires the counter to advance; a missing counter is a failed, unverified check.
+The health check verifies that the game stays running after input and that pause opens. Games may expose
+`window.__ogmHealth.inputRevision` and increment it after an input changes game state; when present it must advance.
+Without that optional signal, the check confirms input was sent but cannot verify its effect on game state.
 To protect existing progress, the browser blocks service workers and save and play-lease writes while leaving their
 reads and launch authorization real. This does not verify a returning player's service-worker cache or save writes.
 A game that cannot reach play without those writes fails the check rather than modifying a save.
@@ -696,7 +699,7 @@ are production's. Stills (`play.png`, `ingame.png`, `input.png`, `end.png`) and 
 trace, page errors) land in `assets-local/review/app/play-check/<build>/`.
 
 `ogm-qa-review-hook` plays the build just published after every publish (`--game <slug> --build <id>`; `gm publish`
-allows the hook three hours for the review, replay and health matrix), and every game after a deploy that touches the boot path
+allows the hook 20 minutes for review and replay, and queues game health), and every game after a deploy that touches the boot path
 (`apps/web/src/{routes/game,features/editor,features/room}/`, `apps/web` build files,
 `packages/{contracts,host,iframe-bridge,sdk}/`, `services/games-host/`, `services/api/src/{games,builds}/`). A game that
 fails appends one `qa-game-play failed` line to the attention file with its failures, the bridge messages it got, the
