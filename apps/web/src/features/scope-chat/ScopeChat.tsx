@@ -127,7 +127,7 @@ export function ScopeChat({
   }
 
   const answer = (detail: AiurCommandAnswer) => {
-    void answerJobCommand(detail.job_id, detail.command_id, detail.option_id);
+    void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review);
   };
   const conversation = (
     <>

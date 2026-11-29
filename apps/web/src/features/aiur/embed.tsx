@@ -1,6 +1,6 @@
 import { createElement, useEffect, useRef, type ReactNode } from 'react';
 
-import type { GameCommand } from '@ogm/contracts';
+import type { CommandReview, GameCommand } from '@ogm/contracts';
 
 // aiur ships the embeddable Commands and conversation components as custom elements (aiur#7487, aiur#7488) so the
 // dashboard and this app share one behaviour. The browser never calls aiur: the element gets OGM proxy URLs and a
@@ -22,7 +22,7 @@ export type AiurEmbedScope = {
 // What the surface may offer. The component still probes what the host answers at runtime.
 export type AiurEmbedFeatures = { voice: boolean; dictation: boolean; attachments: boolean };
 
-export type AiurCommandAnswer = { job_id: string; command_id: string; option_id: string };
+export type AiurCommandAnswer = { job_id: string; command_id: string; option_id: string; review?: CommandReview };
 
 const ALL_FEATURES: AiurEmbedFeatures = { voice: true, dictation: true, attachments: true };
 

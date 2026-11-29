@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { access as fileAccess, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
 
 import { creditsDocumentSchema, DesignDocSchema, gameManifestSchema, type ReviewSubmission } from '@ogm/contracts';
+import { schema } from '@ogm/db';
 import { buildDir, markComplete } from '@ogm/games-host/layout';
 
 import type { AppDeps } from '../app/types.js';
@@ -139,6 +141,11 @@ export async function createPreview(
         await writePreview(join(history, `${previous.buildId}.json`), { ...previous, ...access() });
       }
       await writePreview(join(directory, `${ticket}.json`), preview);
+      deps.db
+        .insert(schema.appMeta)
+        .values({ key: `review:latest-preview:${gameId}:${ticket}`, value: buildId })
+        .onConflictDoUpdate({ target: schema.appMeta.key, set: { value: buildId } })
+        .run();
       return preview;
     } catch (error) {
       if (installed) await rm(target, { recursive: true, force: true });
@@ -256,6 +263,7 @@ export async function answerPreview(
   message: string,
   verdict: 'looks right' | 'needs work',
   note: string | undefined,
+  reReview?: boolean,
 ): Promise<boolean> {
   checkKey(deps, gameId, ticket);
   return withArtifactMutation(async () => {
@@ -263,7 +271,12 @@ export async function answerPreview(
     const preview = await readPreview(file);
     if (!preview || preview.answered || preview.buildId !== buildId) return false;
     if (!currentPreview(deps, preview)) return false;
-    if (preview.pendingMessage !== undefined && preview.pendingMessage !== message) return false;
+    if (preview.pendingMessage !== undefined && preview.pendingMessage !== message) {
+      const legacy = `Preview review of ${buildId}: ${verdict}.${note ? `\n${note}` : ''}`;
+      if (preview.pendingMessage !== legacy) return false;
+      message = preview.pendingMessage;
+      reReview = undefined; // the legacy message carried no flag, so the verdict keeps none
+    }
     const round = roundForBuild(deps.db, gameId, ticket, buildId);
     if (round) {
       const accepted = deps.db.transaction(
@@ -272,6 +285,7 @@ export async function answerPreview(
           answerRound(tx, gameId, round.id, {
             verdict: verdict === 'looks right' ? 'approved' : 'needs_work',
             notes: note ?? null,
+            reReview,
             source: 'preview',
             at: new Date().toISOString(),
           }),
@@ -283,6 +297,25 @@ export async function answerPreview(
       await writePreview(file, { ...preview, ...access(), pendingMessage: message, answered: true });
       return true;
     }
+    const verdictKey = `review:preview-verdict:${buildId}`;
+    const verdictValue = JSON.stringify({
+      gameId,
+      ticket,
+      sha: preview.sha,
+      at: preview.createdAt,
+      reReview:
+        verdict === 'needs work' ? (reReview ?? null) : note?.trim() || reReview === true ? (reReview ?? null) : null,
+      message,
+    });
+    deps.db.transaction((tx) => {
+      const existing = tx.select().from(schema.appMeta).where(eq(schema.appMeta.key, verdictKey)).get();
+      if (existing && existing.value !== verdictValue) throw new Error('preview_verdict_conflict');
+      tx.insert(schema.appMeta).values({ key: verdictKey, value: verdictValue }).onConflictDoNothing().run();
+      tx.insert(schema.appMeta)
+        .values({ key: `review:latest-preview:${gameId}:${ticket}`, value: buildId })
+        .onConflictDoUpdate({ target: schema.appMeta.key, set: { value: buildId } })
+        .run();
+    });
     if (preview.pendingMessage === undefined) await writePreview(file, { ...preview, pendingMessage: message });
     const client = await deps.aiurClientForGame(gameId);
     const receipt = await client.message(ticket, message, `preview:${buildId}`, AbortSignal.timeout(20_000));

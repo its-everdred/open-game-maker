@@ -18,6 +18,7 @@ type Logged = { method: string; url: string; token: string; sha: string; body: B
 let server: Server;
 let api: string;
 let requests: Logged[] = [];
+let changedPrs = new Set<string>();
 let checkRecords: unknown[] = [];
 let uploadAnswer: { status: number; body: string } = { status: 201, body: '' };
 // Uploads still to drop by closing the connection without an answer, as a reset keep-alive socket does.
@@ -218,7 +219,10 @@ beforeAll(async () => {
   chmodSync(join(bin, 'codex'), 0o755);
   writeFileSync(
     join(bin, 'gh'),
-    '#!/usr/bin/env bash\nif [[ ${GH_FAIL_PR:-} == "${3:-}" ]]; then exit 1; fi\nif [[ ${GH_NONE_PR:-} == "${3:-}" ]]; then printf "%s\\n" "Prototype review: none"; exit 0; fi\nprintf "%s\\n" "Closes #42" "## Prototype review" "**Works now:** walk around" "**Known limitations:** no attack yet" "**Weigh in on:** enemies-first, loot-drop, town-shop"\nif [[ -n ${GH_PLAY:-} ]]; then printf "Play: %s\\n" "$GH_PLAY"; fi\n',
+    `#!/usr/bin/env bash
+if [[ \${GH_FAIL_PR:-} == "\${3:-}" ]]; then exit 1; fi
+node -e 'const body = process.env.GH_NONE_PR === process.argv[1] ? "Prototype review: none" : "Closes #42\\nChanged per notes: fake-round\\n## Prototype review\\n**Works now:** walk around\\n**Known limitations:** no attack yet\\n**Weigh in on:** enemies-first, loot-drop, town-shop" + (process.env.GH_PLAY ? "\\nPlay: " + process.env.GH_PLAY : "") + (process.env.GH_EXTRA_TICKET ? "\\nRefs #99" : ""); process.stdout.write(JSON.stringify({body,headRefOid:"a".repeat(40)}));' "$3"
+`,
   );
   chmodSync(join(bin, 'gh'), 0o755);
 
@@ -244,6 +248,15 @@ beforeAll(async () => {
         response.end(body);
       };
       if (request.headers['x-ogm-internal'] !== TOKEN) return json(401, '{"error":{"code":"unauthenticated"}}');
+      if (request.method === 'GET' && request.url?.startsWith('/internal/operator/games/blobs/review-change/'))
+        return json(
+          200,
+          JSON.stringify({
+            changedPerNotes: changedPrs.has(request.url!.split('/').at(-1)!.split('?')[0]!),
+            ticket: '42',
+            roundId: 'fake-round',
+          }),
+        );
       if (request.method === 'GET' && request.url === '/internal/operator/games/blobs') {
         return json(
           200,
@@ -457,6 +470,56 @@ describe('gm publish', () => {
   });
 
   /* #1281: the published review card plays the slice the merged PR reviewed, so its scenario rides on the build. */
+  it('does not create a prototype review when all merged work is changed per notes', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(origin, 'commit', '--allow-empty', '-qm', 'apply clear notes (#803)');
+    remoteSha = git(origin, 'rev-parse', 'HEAD');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_clear","buildId":"build_clear"}' };
+    changedPrs = new Set(['803']);
+    try {
+      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN } });
+      expect(run.code).toBe(0);
+      expect(requests.some((entry) => entry.url.includes('/review-change/803?'))).toBe(true);
+      expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
+      expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
+    } finally {
+      changedPrs = new Set();
+    }
+  });
+
+  it('keeps a review when a changed-notes PR also references other work', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(origin, 'commit', '--allow-empty', '-qm', 'notes and other work (#804)');
+    remoteSha = git(origin, 'rev-parse', 'HEAD');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_extra","buildId":"build_extra"}' };
+    changedPrs = new Set(['804']);
+    try {
+      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN, GH_EXTRA_TICKET: '1' } });
+      expect(run.code).toBe(0);
+      expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(true);
+    } finally {
+      changedPrs = new Set();
+    }
+  });
+
+  it('skips clear changes while retaining a review for unrelated merged PRs', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(origin, 'commit', '--allow-empty', '-qm', 'apply notes (#801)');
+    git(origin, 'commit', '--allow-empty', '-qm', 'new work (#802)');
+    remoteSha = git(origin, 'rev-parse', 'HEAD');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_mixed","buildId":"build_mixed"}' };
+    changedPrs = new Set(['801']);
+    try {
+      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN } });
+      expect(run.code).toBe(0);
+      expect(requests.some((entry) => entry.url.includes('/review-change/801?'))).toBe(true);
+      expect(requests.some((entry) => entry.url.includes('/review-change/802?'))).toBe(true);
+      expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(true);
+    } finally {
+      changedPrs = new Set();
+    }
+  });
+
   it('carries the merged review Play link scenario onto the published build', async () => {
     git(origin, 'switch', '-q', 'main');
     git(origin, 'commit', '--allow-empty', '-qm', 'wave three slice (#44)');

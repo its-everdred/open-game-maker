@@ -518,3 +518,107 @@ it('recovers queued app checks independently and orders them by attempt time', a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('recognizes only the recorded unchecked change for the exact PR head', async () => {
+  const { app, deps } = operator();
+  postRound(deps.db, {
+    id: 'round-change',
+    gameId: ids.game,
+    track: 'art',
+    phase: 'concept',
+    category: 'art',
+    round: 1,
+    ticket: '42',
+    sha: 'a'.repeat(40),
+    media: '[]',
+    postedAt: '2026-01-01',
+  });
+  answerRound(deps.db, ids.game, 'round-change', {
+    verdict: 'needs_work',
+    notes: 'blue',
+    reReview: false,
+    source: 'command',
+    at: '2026-01-02',
+  });
+  deps.db
+    .update(schema.reviewRounds)
+    .set({ changedPerNotesSha: 'b'.repeat(40) })
+    .where(eq(schema.reviewRounds.id, 'round-change'))
+    .run();
+  deps.db.insert(schema.appMeta).values({ key: 'review:changed-pr:round-change:42', value: '123' }).run();
+  const check = async (pr: number, sha: string) =>
+    (
+      await app.request(`${operatorPrefix}/games/castle-game/review-change/${pr}?sha=${sha}`, {
+        headers: { 'x-ogm-internal': INTERNAL_TOKEN },
+      })
+    ).json();
+  expect(await check(123, 'b'.repeat(40))).toEqual({ changedPerNotes: true, ticket: '42', roundId: 'round-change' });
+  expect(await check(123, 'c'.repeat(40))).toEqual({ changedPerNotes: false });
+  expect(await check(124, 'b'.repeat(40))).toEqual({ changedPerNotes: false });
+  postRound(deps.db, {
+    id: 'newer',
+    gameId: ids.game,
+    track: 'art',
+    phase: 'concept',
+    category: 'art',
+    round: 2,
+    ticket: '42',
+    sha: 'c'.repeat(40),
+    media: '[]',
+    postedAt: '2026-01-03',
+  });
+  expect(await check(123, 'b'.repeat(40))).toEqual({ changedPerNotes: false });
+  deps.db.update(schema.reviewRounds).set({ reReview: true }).where(eq(schema.reviewRounds.id, 'round-change')).run();
+  expect(await check(123, 'b'.repeat(40))).toEqual({ changedPerNotes: false });
+});
+
+it('recognizes only the current unchecked standalone preview change', async () => {
+  const { app, deps } = operator();
+  const id = 'preview-11111111-1111-4111-8111-111111111111';
+  const latestKey = `review:latest-preview:${ids.game}:42`;
+  const verdictKey = `review:preview-verdict:${id}`;
+  const verdict = { gameId: ids.game, ticket: '42', reReview: false, at: '2026-01-01' };
+  deps.db
+    .insert(schema.appMeta)
+    .values([
+      { key: verdictKey, value: JSON.stringify(verdict) },
+      { key: latestKey, value: id },
+      { key: `review:changed-pr:${id}:42`, value: '123' },
+      { key: `review:changed:${id}:42`, value: 'b'.repeat(40) },
+    ])
+    .run();
+  const check = async () =>
+    (
+      await app.request(`${operatorPrefix}/games/castle-game/review-change/123?sha=${'b'.repeat(40)}`, {
+        headers: { 'x-ogm-internal': INTERNAL_TOKEN },
+      })
+    ).json();
+  expect(await check()).toEqual({ changedPerNotes: true, ticket: '42', roundId: id });
+  deps.db
+    .update(schema.appMeta)
+    .set({ value: JSON.stringify({ ...verdict, reReview: true }) })
+    .where(eq(schema.appMeta.key, verdictKey))
+    .run();
+  expect(await check()).toEqual({ changedPerNotes: false });
+  deps.db
+    .update(schema.appMeta)
+    .set({ value: JSON.stringify(verdict) })
+    .where(eq(schema.appMeta.key, verdictKey))
+    .run();
+  deps.db.update(schema.appMeta).set({ value: 'preview-newer' }).where(eq(schema.appMeta.key, latestKey)).run();
+  expect(await check()).toEqual({ changedPerNotes: false });
+  deps.db.update(schema.appMeta).set({ value: id }).where(eq(schema.appMeta.key, latestKey)).run();
+  postRound(deps.db, {
+    id: 'newer-tracked',
+    gameId: ids.game,
+    track: 'art',
+    phase: 'concept',
+    category: 'art',
+    round: 1,
+    ticket: '42',
+    sha: 'c'.repeat(40),
+    media: '[]',
+    postedAt: '2026-01-02',
+  });
+  expect(await check()).toEqual({ changedPerNotes: false });
+});

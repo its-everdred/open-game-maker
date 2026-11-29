@@ -228,7 +228,9 @@ test('reviews a queue with swipe, undo, notes and an option pick', async ({ page
   await swipeReviewMedia(page, false);
   await page.getByLabel('Note (optional)').fill('More contrast');
   await page.getByRole('button', { name: 'Send changes' }).click();
-  await expect.poll(() => roundAnswer, { timeout: 10_000 }).toEqual({ verdict: 'needs_work', note: 'More contrast' });
+  await expect
+    .poll(() => roundAnswer, { timeout: 10_000 })
+    .toEqual({ verdict: 'needs_work', note: 'More contrast', reReview: false });
   await expect(dialog.getByRole('status').filter({ hasText: 'sent to agent' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await expect(dialog.getByText('Asked the agent for media in the next round.')).toBeVisible();

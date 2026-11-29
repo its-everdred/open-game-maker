@@ -4,6 +4,12 @@ import type { ReviewRound } from './store.js';
 
 export const reworkMarker = (roundId: string) => `<!-- gm-review-verdict:${roundId} -->`;
 
+export function reviewInstruction(round: ReviewRound): string {
+  return round.reReview === false
+    ? 'Re-review: unchecked. If the requested changes are clear, implement them and run gm review changed <ticket> <round-id> <commit-sha> <pr-number>; add "Changed per notes: <round-id>" to the PR body, and keep that PR limited to these notes; otherwise post a new review round.'
+    : 'Re-review: required. Implement the changes and post a new review round.';
+}
+
 export type ReworkDelivery = {
   // Null means the lookup succeeded and neither queued input nor latest rework contains the marker.
   // A found marker may precede a run, in which case runId remains null and the next pass looks again.
@@ -35,7 +41,10 @@ export async function dispatchRework(
   // A confirmed dispatch is checkpointed so the receipt's 24-hour expiry cannot queue it again.
   if (intent.state === 'dispatching') {
     try {
-      await delivery.rework(round.ticket, `${marker}\n${approvedReason ?? round.notes ?? ''}\n<!-- gm-review-end -->`);
+      await delivery.rework(
+        round.ticket,
+        `${marker}\n${approvedReason ?? round.notes ?? ''}${approvedReason ? '' : `\nReview round: ${round.id}\n${reviewInstruction(round)}`}\n<!-- gm-review-end -->`,
+      );
     } catch (error) {
       // A queued marker alone does not prove the state transition succeeded; a consuming turn does.
       if (!(await delivery.findMarker(round.ticket, marker))?.runId) throw error;

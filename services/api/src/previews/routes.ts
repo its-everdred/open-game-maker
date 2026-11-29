@@ -14,6 +14,7 @@ import { requirePrincipal } from '../app/principal.js';
 import { bindPreview, canAccessDraft } from '../artifacts/grants.js';
 import type { GameRow } from '../games/games.js';
 import { issueLiveAccess } from './live.js';
+import { captureRoundTrack } from '../review-rounds/capture-track.js';
 import { latestRoundForTicket, roundForBuild } from '../review-rounds/store.js';
 import {
   beginReviewAnswer,
@@ -37,6 +38,7 @@ const Verdict = z
     buildId: z.string().regex(/^preview-[0-9a-f-]{36}$/u),
     verdict: z.enum(['looks right', 'needs work']),
     note: z.string().max(3900).optional(),
+    reReview: z.boolean().optional(),
   })
   .strict();
 
@@ -121,16 +123,18 @@ export default new Hono<ApiBindings>()
   })
   .post('/games/:gameId/previews/:ticket/answer', async (c) => {
     const game = authorizedCreatorReviewGame(c);
-    const { buildId, verdict, note } = await parseBody(c, Verdict);
+    const { buildId, verdict, note, reReview } = await parseBody(c, Verdict);
     const ticket = c.req.param('ticket');
     if (!/^[1-9]\d{0,15}$/u.test(ticket)) throw new HttpError(400, 'invalid_ticket');
     const round = roundForBuild(c.get('deps').db, game.id, ticket, buildId);
     if (round && latestRoundForTicket(c.get('deps').db, game.id, ticket)?.id !== round.id)
       throw new HttpError(409, 'review_round_superseded');
-    const message = `Preview review of ${buildId}: ${verdict}.${note ? `\n${note}` : ''}`;
+    if (round && (verdict === 'needs work' || note?.trim()) && reReview === false)
+      await captureRoundTrack(c.get('deps'), round);
+    const message = `Preview review of ${buildId}: ${verdict}.${note ? `\n${note}` : ''}${verdict === 'needs work' || reReview === true || (note?.trim() && reReview !== undefined) ? `\nRe-review: ${reReview === false ? 'unchecked; use discretion' : 'required'}.` : ''}`;
     const deps = c.get('deps');
     const guard = beginReviewAnswer(deps.db, game.id, ticket, `preview:${buildId}`);
-    const answered = await answerPreview(c.get('deps'), game.id, ticket, buildId, message, verdict, note);
+    const answered = await answerPreview(c.get('deps'), game.id, ticket, buildId, message, verdict, note, reReview);
     if (!answered) {
       const current = [...(await listEditorPreviews(deps, game.id)), ...(await listPreviewHistory(deps, game.id))];
       if (

@@ -192,6 +192,7 @@ test('judges the 6-card voice deck and answers once every card has a vote', asyn
       review: {
         likes: ['v1', 'v3', 'v5', 'v6'],
         dislikes: [{ option_id: 'v2', reason: 'Too robotic; the sibilants hiss' }, { option_id: 'v4' }],
+        reReview: false,
       },
     },
   ]);
@@ -307,6 +308,7 @@ test('judges the 9-card image deck with the arrow keys and answers on the last v
       review: {
         likes: ['m1', 'm2', 'm3', 'm4', 'm6', 'm7', 'm8'],
         dislikes: [{ option_id: 'm5', reason: 'The ears read as horns' }, { option_id: 'm9' }],
+        reReview: false,
       },
     },
   ]);
@@ -400,7 +402,9 @@ test('opens questions from the rows, keeps each draft and answers one by swipe',
     .getByRole('button', { name: 'Skip' })
     .click();
   await expect(page.getByRole('heading', { name: 'Saved' })).toBeVisible();
-  expect(answerBodies).toEqual([{ option_id: 'v1', review: { likes: ['v1'], dislikes: [{ option_id: 'v2' }] } }]);
+  expect(answerBodies).toEqual([
+    { option_id: 'v1', review: { likes: ['v1'], dislikes: [{ option_id: 'v2' }], reReview: false } },
+  ]);
 
   // Back on the rows: the swiped question is sent and the look is still a draft.
   await page.getByRole('button', { name: 'Close' }).click();
@@ -411,6 +415,22 @@ test('opens questions from the rows, keeps each draft and answers one by swipe',
 });
 
 // A finger drag across the card on screen, far enough to count as a swipe.
+// Kevin (#1531): Re-review sits in the note field, unticked, and a ticked box travels with the verdict.
+test('ticks Re-review inside the note field and sends it with the answer', async ({ page }, testInfo) => {
+  testInfo.setTimeout(120_000);
+  await openDeck(page, longCommand().review_number!);
+  const box = page.locator('.review-note-field').getByRole('checkbox', { name: 'Re-review' });
+  await expect(box).not.toBeChecked();
+  await capture(page, testInfo, 're-review-unticked');
+  await page.getByLabel('Note (optional)').fill('Make the second voice warmer');
+  await box.check();
+  await capture(page, testInfo, 're-review-ticked');
+  await judgeCard(page, 'like');
+  await judgeCard(page, 'dislike');
+  await expect.poll(() => answerBodies.length).toBe(1);
+  expect(JSON.stringify(answerBodies[0])).toContain('"reReview":true');
+});
+
 async function swipe(page: Page, direction: 'left' | 'right') {
   // Start below the letter, where a drag moves the card.
   const box = (await page.locator('.review-deck-card').first().boundingBox())!;

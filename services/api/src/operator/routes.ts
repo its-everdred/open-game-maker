@@ -23,7 +23,7 @@ import { phaseOwner } from '../review-rounds/owners.js';
 import { listTracks, reviewCheckout } from '../review-rounds/tracks.js';
 import { reviewDaemonForGame } from '../review-rounds/daemon.js';
 import { ensureCommit } from './ensure-commit.js';
-import { submitRound } from '../review-rounds/store.js';
+import { latestPublishedPrototypeRound, submitRound } from '../review-rounds/store.js';
 import { logReviewPublish } from '../review-rounds/feed-log.js';
 import { isReviewStill } from '../review-rounds/still.js';
 import { appCheckRecordBody, checkRecordBody, passedChecks, recordChecks } from '../builds/check-records.js';
@@ -96,6 +96,25 @@ function facts(deps: AppDeps, game: ReturnType<typeof gameFor>) {
     .where(and(eq(schema.reviewRounds.gameId, game.id), eq(schema.reviewRounds.track, 'prototype-publish')))
     .orderBy(sql`julianday(${schema.reviewRounds.postedAt}) DESC`, sql`rowid DESC`)
     .get();
+  const baseline = deps.db
+    .select()
+    .from(schema.appMeta)
+    .where(eq(schema.appMeta.key, `review:publish-baseline:${game.id}`))
+    .get();
+  let lastReviewed = latestPrototypeReview;
+  try {
+    const saved = baseline ? (JSON.parse(baseline.value) as { sha?: unknown; at?: unknown }) : null;
+    if (
+      saved &&
+      typeof saved.sha === 'string' &&
+      SHA.test(saved.sha) &&
+      typeof saved.at === 'string' &&
+      (!lastReviewed || saved.at > lastReviewed.postedAt)
+    )
+      lastReviewed = { id: '', sha: saved.sha, postedAt: saved.at };
+  } catch {
+    /* Invalid baseline cannot replace a review. */
+  }
   return {
     game: {
       id: game.id,
@@ -115,11 +134,83 @@ function facts(deps: AppDeps, game: ReturnType<typeof gameFor>) {
       : null,
     branch: branch ? { id: branch.id, name: 'main', latestBuildId: branch.latestBuildId } : null,
     build: build ?? null,
-    latestPrototypeReview: latestPrototypeReview ?? null,
+    latestPrototypeReview: lastReviewed ?? null,
   };
 }
 
 const routes = new Hono<ApiBindings>()
+  .get('/games/:ref/review-change/:pr', (c) => {
+    requireOperator(c);
+    const deps = c.get('deps');
+    const game = gameFor(deps, c.req.param('ref'));
+    const pr = c.req.param('pr');
+    const sha = c.req.query('sha');
+    if (!/^[1-9]\d{0,9}$/u.test(pr) || !sha || !SHA.test(sha)) throw new HttpError(400, 'invalid_review_change');
+    const rounds = deps.db.select().from(schema.reviewRounds).where(eq(schema.reviewRounds.gameId, game.id)).all();
+    const values = new Map(
+      deps.db
+        .select()
+        .from(schema.appMeta)
+        .all()
+        .map((row) => [row.key, row.value]),
+    );
+    const matches: { ticket: string; roundId: string }[] = [];
+    for (const round of rounds) {
+      if (round.verdict !== 'needs_work' || round.reReview !== false) continue;
+      const latest =
+        round.track === 'prototype-publish'
+          ? latestPublishedPrototypeRound(deps.db, game.id)
+          : rounds
+              .filter(
+                (candidate) =>
+                  candidate.ticket === round.ticket &&
+                  candidate.track === round.track &&
+                  candidate.phase === round.phase,
+              )
+              .sort((a, b) => b.round - a.round)[0];
+      if (latest?.id !== round.id) continue;
+      const tickets: unknown = round.track === 'prototype-publish' ? JSON.parse(round.sourceTickets) : [round.ticket];
+      if (!Array.isArray(tickets)) continue;
+      for (const ticket of tickets) {
+        if (
+          typeof ticket !== 'string' ||
+          values.get(`review:changed-pr:${round.id}:${ticket}`) !== pr ||
+          (round.track === 'prototype-publish'
+            ? values.get(`review:changed:${round.id}:${ticket}`)
+            : round.changedPerNotesSha) !== sha
+        )
+          continue;
+        const newer = rounds.some(
+          (candidate) =>
+            candidate.ticket === ticket &&
+            candidate.id !== round.id &&
+            candidate.postedAt >= round.postedAt &&
+            candidate.verdict !== 'approved',
+        );
+        if (!newer) matches.push({ ticket, roundId: round.id });
+      }
+    }
+    for (const [key, value] of values) {
+      if (!key.startsWith('review:preview-verdict:')) continue;
+      const id = key.slice('review:preview-verdict:'.length);
+      try {
+        const preview = JSON.parse(value) as { gameId?: unknown; ticket?: unknown; reReview?: unknown; at?: unknown };
+        if (preview.gameId !== game.id || typeof preview.ticket !== 'string' || preview.reReview !== false) continue;
+        if (values.get(`review:latest-preview:${game.id}:${preview.ticket}`) !== id) continue;
+        const at = preview.at;
+        if (typeof at !== 'string' || rounds.some((round) => round.ticket === preview.ticket && round.postedAt >= at))
+          continue;
+        if (
+          values.get(`review:changed-pr:${id}:${preview.ticket}`) === pr &&
+          values.get(`review:changed:${id}:${preview.ticket}`) === sha
+        )
+          matches.push({ ticket: preview.ticket, roundId: id });
+      } catch {
+        /* Ignore malformed historical state. */
+      }
+    }
+    return c.json(matches.length === 1 ? { changedPerNotes: true, ...matches[0] } : { changedPerNotes: false });
+  })
   .get('/games/:ref/review-close/:ticket', async (c) => {
     requireOperator(c);
     const deps = c.get('deps');
@@ -150,14 +241,42 @@ const routes = new Hono<ApiBindings>()
       .from(schema.reviewDispatchIntents)
       .where(eq(schema.reviewDispatchIntents.ticket, ticket))
       .all();
+    const integratedChanges = new Set<string>();
+    for (const round of rounds) {
+      if (round.ticket !== ticket || !round.changedPerNotesSha) continue;
+      const verified = deps.db
+        .select()
+        .from(schema.appMeta)
+        .where(eq(schema.appMeta.key, `review:changed-advance:${round.id}`))
+        .get();
+      if (verified?.value === round.changedPerNotesSha) integratedChanges.add(round.changedPerNotesSha);
+    }
+    const completedChangesHaveSuccessors = rounds.every((round) => {
+      if (round.ticket !== ticket || !round.changedPerNotesSha || !integratedChanges.has(round.changedPerNotesSha))
+        return true;
+      const latest = rounds
+        .filter(
+          (candidate) =>
+            candidate.ticket === ticket && candidate.track === round.track && candidate.phase === round.phase,
+        )
+        .sort((a, b) => b.round - a.round)[0];
+      if (latest?.id !== round.id) return true;
+      const track = reviewedTracks.find((candidate) => candidate.id === round.track);
+      const index = track?.phases.findIndex((phase) => phase.id === round.phase) ?? -1;
+      if (!track || index < 0) return false;
+      const next = track.phases[index + 1];
+      return !next || owners.some((owner) => owner.track === round.track && owner.phase === next.id);
+    });
     return c.json({
       allowed:
+        completedChangesHaveSuccessors &&
         reviewApprovalsSettled(ticket, rounds, intents) &&
         reviewAllowsClose(
           ticket,
           game.id,
           owners.map((owner) => ({ ...owner, status: '' })),
           rounds,
+          integratedChanges,
         ),
     });
   })
@@ -274,6 +393,27 @@ const routes = new Hono<ApiBindings>()
       .get();
     const state = hasRound ? 'posted' : 'none';
     deps.db.update(schema.builds).set({ prototypeReviewState: state }).where(eq(schema.builds.id, buildId)).run();
+    const branch = deps.db.select().from(schema.branches).where(eq(schema.branches.id, build.branchId)).get();
+    if (state === 'none' && branch?.latestBuildId === buildId) {
+      const key = `review:publish-baseline:${game.id}`;
+      const previous = deps.db.select().from(schema.appMeta).where(eq(schema.appMeta.key, key)).get();
+      let priorAt = '';
+      try {
+        priorAt = previous ? ((JSON.parse(previous.value) as { at?: string }).at ?? '') : '';
+      } catch {
+        /* Replace invalid state. */
+      }
+      const at = new Date().toISOString();
+      if (at >= priorAt)
+        deps.db
+          .insert(schema.appMeta)
+          .values({ key, value: JSON.stringify({ sha: build.gitSha, at }) })
+          .onConflictDoUpdate({
+            target: schema.appMeta.key,
+            set: { value: JSON.stringify({ sha: build.gitSha, at }) },
+          })
+          .run();
+    }
     return c.json({ state });
   })
   .get('/prototype-review-gaps', (c) => {
