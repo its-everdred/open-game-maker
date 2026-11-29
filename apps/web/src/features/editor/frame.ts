@@ -582,10 +582,17 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
 
 /*
  * On iPhone and iPad a game frame's own Web Audio stayed silent while the app's sounds played (#1636), so there the app
- * plays the game's sound itself. `?hostAudio=1|0` forces it on or off for checks on other browsers.
+ * plays the game's sound itself. `?hostAudio=1|0` forces it on or off and is remembered on that device. The games host's
+ * OGM_GAMES_AUDIO_OUTPUT=false turns the hand-off off everywhere without a deploy.
  */
 function hostOwnsGameAudio(): boolean {
-  const forced = new URLSearchParams(window.location.search).get('hostAudio');
+  let forced = new URLSearchParams(window.location.search).get('hostAudio');
+  try {
+    if (forced === '1' || forced === '0') localStorage.setItem('ogm.hostAudio', forced);
+    else forced = localStorage.getItem('ogm.hostAudio');
+  } catch {
+    /* private mode: the query still applies to this visit */
+  }
   if (forced === '1' || forced === '0') return forced === '1';
   return (
     /iP(?:hone|ad|od)/u.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)

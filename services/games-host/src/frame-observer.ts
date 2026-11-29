@@ -124,8 +124,10 @@ export const FRAME_OBSERVER = `(() => {
 
 /** Install before the game's scripts so existing SDK builds can report their first rendered frame and hand their audio
  * output to the host (audio-output.ts). */
-export function observeFrameHtml(html: string): string {
-  const script = `<script src="./${FRAME_OBSERVER_FILE}"></script><script src="./${AUDIO_OUTPUT_FILE}"></script>`;
+export function observeFrameHtml(html: string, audioOutput = false): string {
+  const script =
+    `<script src="./${FRAME_OBSERVER_FILE}"></script>` +
+    (audioOutput ? `<script src="./${AUDIO_OUTPUT_FILE}"></script>` : '');
   const doctype = /^\s*<!doctype[^>]*>/iu.exec(html);
   return doctype ? `${html.slice(0, doctype[0].length)}${script}${html.slice(doctype[0].length)}` : script + html;
 }

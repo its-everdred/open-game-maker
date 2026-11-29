@@ -37,6 +37,8 @@ export interface GamesHostOptions {
     preview?: string;
   }) => Promise<boolean>;
   resolvePreview?: (gameId: string, accessId: string) => Promise<string | null>;
+  /** Off only to switch the iPhone audio hand-off off without a deploy (audio-output.ts; OGM_GAMES_AUDIO_OUTPUT=false). */
+  audioOutput?: boolean;
   /** This host's public origin. A sandboxed frame's policy names it beside 'self' (see secureResponse). */
   gamesOrigin?: string;
 }
@@ -214,7 +216,7 @@ export function createApp(options: GamesHostOptions): Hono {
       let html = await readFile(file, 'utf8').catch(() => null);
       if (html === null) return context.text('Not Found', 404);
       if (isPreview || isDraft) html = bootstrapPreviewHtml(html);
-      if (observeFrame) html = observeFrameHtml(html);
+      if (observeFrame) html = observeFrameHtml(html, options.audioOutput !== false);
       if (isDraft) html = scopeLegacyAssets(html, gameId, buildId, 'index.html', draftIndex?.source);
       else if (forkSource) html = scopeForkAssets(html, gameId, buildId, forkSource, false, true);
       context.header('content-type', 'text/html; charset=utf-8');

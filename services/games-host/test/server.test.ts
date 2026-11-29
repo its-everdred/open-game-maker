@@ -280,6 +280,22 @@ describe('games-host server', () => {
     expect(() => new Function(source)).not.toThrow();
   });
 
+  // The deploy-free off switch (OGM_GAMES_AUDIO_OUTPUT=false): without the shim the host's handshake goes unanswered and
+  // games play through their own frame again.
+  it('leaves the audio hand-off out when switched off', async () => {
+    await writeFile(join(build, 'index.html'), '<!doctype html><script src="game.js"></script>');
+    const off = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      audioOutput: false,
+    });
+    const html = await (await off.request('/g/demo/b1/index.html?frameObserver=2')).text();
+    expect(html).toContain('__ogm_frame_observer_v2.js');
+    expect(html).not.toContain('__ogm_audio_output_v1.js');
+  });
+
   it('redirects a build root without a trailing slash so relative URLs stay inside the build', async () => {
     const response = await app().request('/g/demo/b1');
 
