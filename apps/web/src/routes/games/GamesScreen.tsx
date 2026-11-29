@@ -251,7 +251,9 @@ export function GamesScreen() {
             />
           )}
           {sortedGames.length === 0 ? (
-            <p className="games-empty">No games yet. Start with a new idea.</p>
+            <p className="games-empty">
+              {role === 'player' ? 'No games available yet.' : 'No games yet. Start with a new idea.'}
+            </p>
           ) : (
             <div className="games-floor">
               <TransitionGrid

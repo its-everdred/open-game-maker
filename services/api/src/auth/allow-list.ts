@@ -128,7 +128,7 @@ export function addAllowedUser(
       .from(schema.user)
       .where(sql`lower(${schema.user.email}) = ${email}`)
       .get();
-    if (!account) {
+    if (!account && input.role !== 'player') {
       tx.run(sql`INSERT OR IGNORE INTO game_access (game_id, email, access, updated_by, updated_at)
         SELECT id, ${email}, 'hide', ${input.addedBy}, ${now} FROM games`);
     }
