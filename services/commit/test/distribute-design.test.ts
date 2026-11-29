@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { foldDesignFiles, gmBuildArtifacts, sceneryEntityId } from '../../../packages/sdk/src/vite/index.js';
 import type { GameManifest } from '@ogm/contracts';
@@ -62,6 +64,30 @@ describe('distributeDesign', () => {
         schemaVersion: effective.schemaVersion,
         globals: effective.globals,
         entities: effective.entities,
+      });
+      // Exercise a complete Vite build of a game that imports its original design file.
+      const manifest = readFileSync(join(process.cwd(), '../../packages/contracts/fixtures/game.v1.json'), 'utf8');
+      const sdk = pathToFileURL(resolve(process.cwd(), '../../packages/sdk/dist/vite/index.js')).href;
+      writeFileSync(
+        join(dir, 'assets.lock.json'),
+        JSON.stringify({ version: 1, family: 'pixel-art', pov: 'side', assets: [] }),
+      );
+      writeFileSync(join(dir, 'index.html'), '<script type="module" src="/main.js"></script>');
+      writeFileSync(
+        join(dir, 'main.js'),
+        "import level from './design/level.json'; document.body.textContent = JSON.stringify(level.globals);",
+      );
+      writeFileSync(
+        join(dir, 'vite.config.mjs'),
+        `import { gmBuildArtifacts } from ${JSON.stringify(sdk)}; export default { plugins: [gmBuildArtifacts({ manifest: ${manifest}, designDir: ${JSON.stringify(join(dir, 'design'))} })] };`,
+      );
+      execFileSync(
+        'pnpm',
+        ['--filter', '@gm/sdk', 'exec', 'vite', 'build', dir, '--config', join(dir, 'vite.config.mjs')],
+        { cwd: resolve(process.cwd(), '../..'), stdio: 'pipe' },
+      );
+      expect(JSON.parse(readFileSync(join(dir, 'dist/design/design.json'), 'utf8')).globals.dungeon).toEqual({
+        floors: 3,
       });
       expect(JSON.parse(files.find((file) => file.path.endsWith('level.json'))!.content).globals.dungeon).toEqual({
         floors: 3,
