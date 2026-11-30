@@ -419,7 +419,7 @@ it('compares scenery depth with the baseline pose while keeping the raw reset va
   };
   const base = { schemaVersion: 1 as const, globals: {}, entities: { [entity.id]: entity } };
   const props = {
-    panels: [{ id: 'visuals', controls: [control.id] }],
+    panels: [{ id: 'visuals' as const, controls: [control.id] }],
     controls: [control],
     shipped: base,
     selectedIds: [entity.id],

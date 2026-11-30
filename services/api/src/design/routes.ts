@@ -243,10 +243,17 @@ async function validateTransaction(
       });
       const state = (working: typeof before) => ({
         entries: Object.fromEntries(
-          Object.entries(working.entries).map(([key, { txId: _txId, rev: _rev, ...entry }]) => [key, entry]),
+          Object.entries(working.entries).map(([key, { txId, rev, ...entry }]) => {
+            void txId;
+            void rev;
+            return [key, entry];
+          }),
         ),
         entityOps: Object.fromEntries(
-          Object.entries(working.entityOps).map(([key, { txId: _txId, ...entity }]) => [key, entity]),
+          Object.entries(working.entityOps).map(([key, { txId, ...entity }]) => {
+            void txId;
+            return [key, entity];
+          }),
         ),
       });
       const normalized = (working: typeof before) => canonical(JSON.parse(JSON.stringify(state(working))));

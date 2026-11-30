@@ -32,7 +32,9 @@ it('shows a reset error while allowing the creator to retry', () => {
       onSave={vi.fn()}
       onRevert={revert}
       error="Membership changed. Review and try again."
-    />,
+    >
+      <span>Controls</span>
+    </DevPanel>,
   );
   expect(screen.getByRole('alert')).toHaveTextContent('Membership changed. Review and try again.');
   fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
