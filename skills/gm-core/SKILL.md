@@ -7,6 +7,9 @@ description: Load first in every Game Maker build. Routes the work, keeps the br
 
 ## The job
 Build the game in `gm scope`. The scope owns the WHAT: theme, art, names, palette, and mechanics. Templates, skills, pattern cards, and engine references are HOW. Never add a mechanic the scope does not list; suggest it in the build chat instead. Loading artwork: declare `loading.portrait` and `loading.landscape` PNG paths under `media/` in `gm.manifest.json`, with 9:16 (at least 1440×2560) and 16:9 (at least 2560×1440) art in `public/media/`. Also declare `images.loading` with `per-ratio` variants for phone-portrait, phone-landscape, tablet-portrait, tablet-landscape, and desktop, each matching its display ratio.
+
+## Intake placement
+Use Aiur's Run/intake workflow for filed work; OGM does not schedule work itself. When a new request arrives, review current priorities and recommend a queue position with the effort share alongside it. Show a compact current-priorities view when asking for placement, and ask the creator to confirm or reorder. Never ask Kevin for per-machine percentages. At filing, mark whether the ticket needs the NUC asset library so PC placement can account for that dependency. Ask a short clarification with visual options only when a request has several plausible targets and choosing the wrong one would cause substantial rework; otherwise make the best-supported interpretation and proceed.
 Keep the subject in the centre 70%, leave room for the centred shell logo, and keep the bottom 20% calm for progress. Run `gm check`. For asynchronous startup, set `runtime.hooks.ready = false` before starting work and `true` only after the first frame renders.
 
 Before coding, write a five-line plan and a short list titled "defaults I'd reach for." Drop each default or justify it against the scope. Templates are scaffolds, not game designs: do not inherit a theme, entity, HUD, name, or mechanic.

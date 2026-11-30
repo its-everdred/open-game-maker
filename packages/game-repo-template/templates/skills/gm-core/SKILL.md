@@ -5,6 +5,9 @@ description: Use at the start of every Open Game Maker job in a game repo. Route
 
 # gm-core
 
+## Intake placement
+Use Aiur's Run/intake workflow for filed work; OGM does not schedule work itself. When a new request arrives, review current priorities and recommend a queue position with the effort share alongside it. Show a compact current-priorities view when asking for placement, and ask the creator to confirm or reorder. Never ask Kevin for per-machine percentages. At filing, mark whether the ticket needs the NUC asset library so PC placement can account for that dependency. Ask a short clarification with visual options only when a request has several plausible targets and choosing the wrong one would cause substantial rework; otherwise make the best-supported interpretation and proceed.
+
 1. Read `.gm/context/bundle.json` for the job's brief. If `.gm/context/bundle.missing` exists instead, ask for the
    game's context in the build chat before changing code.
 2. Work in small steps; after each `gm run`, post a still with `gm chat post`.

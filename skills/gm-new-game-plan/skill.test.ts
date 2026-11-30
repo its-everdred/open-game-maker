@@ -88,6 +88,16 @@ describe('ticket roles', () => {
     expect(read('../gm-core/references/roles.md')).toContain('`game:<slug>` maps to `gm-core` and the set skill');
   });
 
+  it('routes placement through Aiur intake and records the NUC asset-library need', () => {
+    const plan = read('./SKILL.md');
+    expect(plan).toContain('Aiur Run/intake workflow');
+    expect(plan).toContain('compact view of current priorities');
+    expect(plan).toContain('queue position and effort share');
+    expect(plan).toContain('per-machine percentages');
+    expect(plan).toContain('needs the NUC asset library');
+    expect(plan).toContain('visual options');
+  });
+
   it('assigns creative and clone lanes at ticket filing', () => {
     const plan = read('./SKILL.md');
     expect(plan).toContain('### Label tickets when filing');
