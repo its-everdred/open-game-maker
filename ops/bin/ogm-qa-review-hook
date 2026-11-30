@@ -162,7 +162,7 @@ if ((${#game_publish[@]})); then
   printf 'exit=%s qa-publish-review-check\n' "$rc"
   # Every published game must still serve its entry script (#1197: a build rewrite 404ed every game for a day).
   boot_log=$log_dir/$build_id.boot.log
-  ${OGM_QA_GAME_BOOT:-$repo/ops/bin/ogm-qa-game-boot} > "$boot_log" 2>&1
+  timeout --kill-after=30 600 ${OGM_QA_GAME_BOOT:-$repo/ops/bin/ogm-qa-game-boot} > "$boot_log" 2>&1
   boot_rc=$?
   if ((boot_rc != 0)); then
     worst=1

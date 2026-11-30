@@ -129,6 +129,7 @@ export async function gameMedia(
     principal: Extract<Principal, { kind: 'user' }>;
     headers: Headers;
   },
+  operatorHeaders?: Headers,
 ) {
   if (!gameIds.length) return new Map();
   const branches = deps.db
@@ -194,7 +195,13 @@ export async function gameMedia(
           ]);
           const origin = deps.config.gamesOrigin.replace(/\/$/, '');
           let grant: string | undefined;
-          if (
+          if (operatorHeaders) {
+            try {
+              grant = await issueGrant(deps, gameId, buildId, `qa-cards:${gameId}`, operatorHeaders, 'operator');
+            } catch {
+              return [gameId, {}] as const;
+            }
+          } else if (
             viewer &&
             (deps.config.requireGameGrants || game?.visibility !== 'listed' || releaseBuildId !== buildId)
           ) {

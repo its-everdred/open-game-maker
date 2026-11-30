@@ -133,7 +133,7 @@ export default new Hono<ApiBindings>()
   .get('/cards', async (c) => {
     requireOperator(c);
     c.header('cache-control', 'no-store');
-    return c.json({ games: await cardGames(c.get('deps')) });
+    return c.json({ games: await cardGames(c.get('deps'), c.req.raw.headers) });
   })
   .get('/new-games', (c) => {
     requireOperator(c);

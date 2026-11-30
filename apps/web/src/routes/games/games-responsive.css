@@ -136,10 +136,6 @@
 
 /* Portrait phones compact the spotlight so the other games' tiles start on the first screen (ticket 1287). */
 @media (orientation: portrait) and (max-width: 600px) {
-  .games-grid:has(.is-selected) > .is-selected {
-    order: -1;
-  }
-
   .games-spotlight {
     gap: 8px;
     padding-bottom: 12px;
@@ -168,15 +164,6 @@
 }
 
 @media (orientation: landscape) and (max-width: 1200px) {
-  .games-grid:has(.is-selected) {
-    grid-template-columns: repeat(var(--game-count), minmax(180px, 1fr));
-    overflow-x: auto;
-  }
-
-  .games-grid:has(.is-selected) > .is-selected {
-    order: -1;
-  }
-
   .games-spotlight {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
     grid-template-rows: minmax(0, 1fr);

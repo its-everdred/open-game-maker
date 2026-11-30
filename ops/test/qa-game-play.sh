@@ -56,10 +56,10 @@ if [[ $game == "${OGM_TEST_FLAKY:-}" && ! -e $flake ]]; then
 fi
 if [[ $game == g_bad ]]; then
   cat > "$out/play-check.json" << 'JSON'
-{"failures": ["bridge error", "the shell shows Try again"], "unchecked": [], "observation": {"trace": [
+{"failures": ["bridge error", "the shell shows Try again"], "unchecked": [], "viewports": [{"viewport":"phone-landscape", "failures":["bridge error"], "observation": {"trace": [
   {"ms": 900, "dir": "window", "t": "hello", "n": 1}, {"ms": 950, "dir": "out", "t": "hello", "n": 1},
   {"ms": 1000, "dir": "in", "t": "load.progress", "n": 65},
-  {"ms": 1100, "dir": "in", "t": "x\n2026-01-01T00:00:00Z forged line", "n": 1}]}}
+  {"ms": 1100, "dir": "in", "t": "x\n2026-01-01T00:00:00Z forged line", "n": 1}]}}]}
 JSON
   exit 1
 fi
@@ -87,7 +87,7 @@ assert_grep 'ok build_new: ok' "$scratch/out"
 assert_grep 'fam build_fam: ok' "$scratch/out"
 assert_grep 'new: no tested build, not played' "$scratch/out"
 # A type the game sent with a newline in it is shown as ?, so it cannot forge an attention line.
-line="bad build_bad: bridge error; the shell shows Try again; trace hello>load.progress x65>[?]; host load [0-9]+; stills $stack/assets-local/review/app/play-check/build_bad"
+line="bad build_bad: bridge error; the shell shows Try again; trace phone-landscape: hello>load.progress x65>[?]; host load [0-9]+; stills $stack/assets-local/review/app/play-check/build_bad"
 grep -qE "$line" "$scratch/out" || fail "missing failure line: $line"
 assert_grep 'exit=1 qa-game-play' "$scratch/out"
 assert_eq 1 "$(wc -l < "$attention")" 'one attention line for the one failing game'

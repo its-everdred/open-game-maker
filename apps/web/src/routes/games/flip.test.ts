@@ -1,10 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { glideCover, glideTiles, type TileRects } from './flip';
+import { glideCover, glideTiles, measureCovers, measureTiles, type TileRects } from './flip';
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('glideTiles', () => {
+  it('records tiles and covers in document coordinates across page scroll', () => {
+    vi.stubGlobal('scrollY', 120);
+    const container = document.createElement('div');
+    container.innerHTML = '<div data-game-id="g_1"><span class="game-cover-host"></span></div>';
+    const cell = container.firstElementChild as HTMLElement;
+    const cover = cell.firstElementChild as HTMLElement;
+    cell.getBoundingClientRect = vi.fn(() => ({ left: 10, top: 30, width: 200, height: 150 }) as DOMRect);
+    cover.getBoundingClientRect = vi.fn(() => ({ left: 10, top: 40, width: 200, height: 100 }) as DOMRect);
+    expect(measureTiles(container).get('g_1')?.top).toBe(150);
+    expect(measureCovers(container).get('g_1')?.rect.top).toBe(160);
+  });
   it('animates position and size changes in both directions', () => {
     vi.stubGlobal(
       'matchMedia',
