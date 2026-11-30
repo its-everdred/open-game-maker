@@ -668,7 +668,7 @@ gm packs tag --kind audio --only drive-barbarian-chiptune --workers 4 --json
 
 ```text
 gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>] [--pov <id>] [--use <use>]
-                 [--pack <id>] [--style <id>] [--license <id>] [--ai-generated]
+                 [--pack <id>] [--style <id>] [--license <id>] [--rights <category>] [--ai-generated]
                  [--directions <count>] [--exclude-ai-generated]
 ```
 
@@ -680,7 +680,7 @@ them. Specialist card filters retain their existing restrictions.
 Matching collection cards remain searchable; the catalogue API marks them with `cardType: "collection"`.
 `--kind sprite` includes sprite, tile, and sheet cards; `tile` and `sheet` select those kinds specifically.
 `--use all` includes reference-only material (a game lock still applies); specialist filters keep their usual rights rules.
-`--pack`, `--style`, `--license`, and `--ai-generated` filter the shared catalogue index, inside or outside a game repo.
+`--rights` filters effective rights as `cc0`, `credit`, `in-game`, or `no-ai` (neither style-reference nor vision-input use). `--pack`, `--style`, `--license`, and `--ai-generated` filter the shared catalogue index, inside or outside a game repo.
 
 `--set` restricts results to one exact curated compatibility set, such as `smallscaleint`. Inside a game repository,
 the lockfile's family and compatible sets still apply unless the existing `--any-family --reason` escape is used.
