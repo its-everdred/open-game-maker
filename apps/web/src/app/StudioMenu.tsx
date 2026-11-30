@@ -94,7 +94,8 @@ export function StudioMenu() {
   const admin = useAdminMe(Boolean(session));
   const adminReviewGames = useAdminReviewGames(
     creatorId,
-    admin.data?.capability === 'creator' && admin.data.platformRole !== 'none',
+    admin.data?.capability === 'creator' &&
+      (admin.data.platformRole === 'admin' || admin.data.platformRole === 'maintainer'),
   );
   const reviewViewKey = `${creatorId ?? 'signed-out'}:${adminReviewGames.data ? 'all' : 'own'}:${admin.data?.capability ?? 'unknown'}`;
   const reviewPrincipal = admin.data?.capability === 'creator' && admin.attested !== false ? creatorId : undefined;

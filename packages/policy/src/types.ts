@@ -23,7 +23,7 @@ export type Action = (typeof ACTIONS)[number];
 
 export type Actor = {
   userId: string;
-  platformRole: 'maintainer' | 'admin' | 'none';
+  platformRole: 'maintainer' | 'admin' | 'qa' | 'none';
   capability: 'creator' | 'player';
   familyId: string;
 };

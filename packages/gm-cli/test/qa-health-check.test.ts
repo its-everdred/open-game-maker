@@ -4,9 +4,78 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { command } from '../src/commands/qa/health-check.js';
 import type { GmContext } from '../src/command.js';
-import { healthAssetFailure, healthResource, healthRoleMatches, redactHealthText } from '../src/qa-health-check.js';
+import {
+  expectedHealthHttpError,
+  healthFrameReady,
+  healthAssetFailure,
+  healthResource,
+  healthRoleMatches,
+  redactHealthText,
+} from '../src/qa-health-check.js';
 
 describe('health check diagnostics', () => {
+  it('requires a ready bridge, completed load and nonblank game frame', () => {
+    const trace = [
+      { dir: 'in', t: 'ready' },
+      { dir: 'in', t: 'load.done' },
+    ];
+    expect(healthFrameReady(trace, 12, 4)).toBe(true);
+    expect(healthFrameReady(trace, 0, 4)).toBe(false);
+    expect(healthFrameReady(trace, Number.NaN, 4)).toBe(false);
+    expect(
+      healthFrameReady(
+        [
+          { dir: 'in', t: 'ready' },
+          { dir: 'in', t: 'load.frame' },
+        ],
+        12,
+        4,
+      ),
+    ).toBe(true);
+    expect(healthFrameReady([{ dir: 'in', t: 'load.done' }], 12, 4)).toBe(false);
+    expect(healthFrameReady([{ dir: 'in', t: 'ready' }], 12, 4)).toBe(false);
+  });
+  it('only tolerates the owner-only jobs feed for player and family sessions', () => {
+    const app = 'https://app.example.test';
+    expect(expectedHealthHttpError('owner', 'POST', `${app}/api/v1/games/g1/play`, app, 403, 'g1', false, 'qa')).toBe(
+      true,
+    );
+    expect(
+      expectedHealthHttpError('owner', 'POST', `${app}/api/v1/games/g1/play`, app, 403, 'g1', false, 'owner'),
+    ).toBe(false);
+    expect(expectedHealthHttpError('owner', 'GET', `${app}/api/v1/me/executor/thread`, app, 403, 'g1', false)).toBe(
+      true,
+    );
+    expect(expectedHealthHttpError('owner', 'GET', `${app}/api/v1/jobs`, app, 403, 'g1', false)).toBe(false);
+    expect(expectedHealthHttpError('player', 'GET', `${app}/api/v1/jobs?state=active`, app, 403, 'g1', false)).toBe(
+      true,
+    );
+    expect(expectedHealthHttpError('family', 'GET', `${app}/api/v1/jobs`, app, 403, 'g1', false)).toBe(true);
+    expect(expectedHealthHttpError('player', 'GET', `${app}/api/v1/games/g1/commands`, app, 403, 'g1', false)).toBe(
+      true,
+    );
+    expect(expectedHealthHttpError('player', 'GET', `${app}/api/v1/games/g2/commands`, app, 403, 'g1', false)).toBe(
+      false,
+    );
+    expect(expectedHealthHttpError('family', 'GET', `${app}/api/v1/me/core-commands`, app, 403, 'g1', false)).toBe(
+      true,
+    );
+    expect(expectedHealthHttpError('family', 'GET', `${app}/api/v1/me/executor/thread`, app, 403, 'g1', false)).toBe(
+      true,
+    );
+    expect(expectedHealthHttpError('player', 'GET', `${app}/api/v1/games/g1/published`, app, 404, 'g1', false)).toBe(
+      true,
+    );
+    expect(expectedHealthHttpError('player', 'GET', `${app}/api/v1/games/g1/published`, app, 404, 'g1', true)).toBe(
+      false,
+    );
+    expect(expectedHealthHttpError('owner', 'GET', `${app}/api/v1/jobs`, app, 403, 'g1', false)).toBe(false);
+    expect(expectedHealthHttpError('player', 'POST', `${app}/api/v1/jobs`, app, 403, 'g1', false)).toBe(false);
+    expect(expectedHealthHttpError('player', 'GET', `${app}/api/v1/games`, app, 403, 'g1', false)).toBe(false);
+    expect(
+      expectedHealthHttpError('player', 'GET', `https://other.example.test/api/v1/jobs`, app, 403, 'g1', false),
+    ).toBe(false);
+  });
   it('returns structured failures using the global JSON and fields options', async () => {
     const root = mkdtempSync(join(tmpdir(), 'health-json-'));
     const out: string[] = [];
@@ -33,6 +102,11 @@ describe('health check diagnostics', () => {
     const owner = { user: { id: 'owner' }, capability: 'creator', family: { id: 'family' } };
     const player = { user: { id: 'player' }, capability: 'player', family: { id: 'family' } };
     expect(healthRoleMatches('owner', owner, game)).toBe(true);
+    expect(healthRoleMatches('owner', { user: { id: 'qa' }, platformRole: 'qa' }, game)).toBe(true);
+    expect(healthRoleMatches('owner', { user: { id: 'qa' }, platformRole: 'none' }, game)).toBe(false);
+    expect(healthRoleMatches('owner', { platformRole: 'qa' }, game)).toBe(false);
+    expect(healthRoleMatches('player', { ...player, platformRole: 'qa' }, game)).toBe(false);
+    expect(healthRoleMatches('family', { ...player, platformRole: 'qa' }, game)).toBe(false);
     expect(healthRoleMatches('player', player, game)).toBe(true);
     expect(healthRoleMatches('family', player, game)).toBe(true);
     expect(healthRoleMatches('owner', player, game)).toBe(false);
@@ -50,5 +124,8 @@ describe('health check diagnostics', () => {
     expect(healthAssetFailure('https://other.example/missing', 'https://games.example', 404)).toBeUndefined();
     expect(healthAssetFailure('https://games.example/ok', 'https://games.example', 200)).toBeUndefined();
     expect(healthResource('invalid')).toBe('<invalid URL>');
+    expect(healthResource('https://app.example.test/api/v1/invites/secret?key=secret')).toBe(
+      'https://app.example.test/api/v1/invites/<redacted>',
+    );
   });
 });

@@ -11,12 +11,14 @@ export function VersionRow({
   onOpen,
   onArchive,
   onMerge,
+  readOnly,
 }: {
   branch: VersionBranch;
   build?: Build;
   current: boolean;
   mainBranchId?: string;
   buildStatusUnavailable?: boolean;
+  readOnly?: boolean;
   onOpen(branchId: string, mode?: 'play' | 'edit'): void;
   onArchive(branch: VersionBranch): void;
   onMerge(sourceBranchId: string, targetBranchId: string): void;
@@ -45,20 +47,30 @@ export function VersionRow({
           <button className="tap-primary" type="button" onClick={() => onOpen(branch.id, 'play')}>
             Play {branch.name}
           </button>
-          <button className="tap-primary" type="button" onClick={() => onOpen(branch.id, 'edit')}>
+          <button className="tap-primary" type="button" disabled={readOnly} onClick={() => onOpen(branch.id, 'edit')}>
             Edit {branch.name}
           </button>
           {!main ? (
-            <button className="tap-secondary" type="button" onClick={() => onArchive(branch)}>
+            <button className="tap-secondary" type="button" disabled={readOnly} onClick={() => onArchive(branch)}>
               Archive {branch.name}
             </button>
           ) : null}
           {!main && mainBranchId !== undefined ? (
             <>
-              <button className="tap-secondary" type="button" onClick={() => onMerge(branch.id, mainBranchId)}>
+              <button
+                className="tap-secondary"
+                type="button"
+                disabled={readOnly}
+                onClick={() => onMerge(branch.id, mainBranchId)}
+              >
                 Bring {branch.name} into main
               </button>
-              <button className="tap-secondary" type="button" onClick={() => onMerge(mainBranchId, branch.id)}>
+              <button
+                className="tap-secondary"
+                type="button"
+                disabled={readOnly}
+                onClick={() => onMerge(mainBranchId, branch.id)}
+              >
                 Bring main into {branch.name}
               </button>
             </>

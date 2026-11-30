@@ -82,6 +82,7 @@ export function requireGameFamilyVisibility(game: GameRow, familyId: string): vo
 
 export function findGameForPlay(db: Db, id: string, actor: Actor): GameRow {
   const game = findGame(db, id);
+  if (actor.platformRole === 'qa' && game.delistedAt === null) return game;
   if (game.ownerId !== actor.userId && getGameAccess(db, id, actor.userId) === 'hide')
     throw new HttpError(403, 'game_hidden');
   /* A delisted game stays reachable to its own family, as before, and to no one outside it. */

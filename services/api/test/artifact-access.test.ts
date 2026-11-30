@@ -11,7 +11,7 @@ import { issueSessionGrant } from '../src/artifacts/session-grants.js';
 import { setCapability } from '../src/accounts/families.js';
 import { setAllowedRole } from '../src/auth/allow-list.js';
 import { signIn } from './auth-helpers.js';
-import { makeApp } from './helpers.js';
+import { INTERNAL_TOKEN, makeApp } from './helpers.js';
 import { registerExistingGame } from '../src/games/register.js';
 import { gameMedia } from '../src/games/media.js';
 import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
@@ -23,6 +23,33 @@ const buildId = 'b_01BX5ZZKBKACTAV9WEVGEMMVRZ';
 const blob = `${'a'.repeat(64)}.png`;
 
 describe('artifact access', () => {
+  it('lets QA use another family’s private draft grant and revokes it on delisting', async () => {
+    const { deps, source } = setup();
+    insertBuild(deps, source, { id: buildId });
+    const { app } = await makeApp(deps);
+    const response = await app.request('/internal/qa/health-session', {
+      method: 'POST',
+      headers: { 'x-ogm-internal': INTERNAL_TOKEN, 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'health-draft@example.test', role: 'qa' }),
+    });
+    expect(response.status).toBe(200);
+    const { cookie } = (await response.json()) as { cookie: { name: string; value: string } };
+    const headers = { cookie: `${cookie.name}=${cookie.value}`, 'content-type': 'application/json' };
+    const grantResponse = await app.request('/api/v1/artifacts/grant', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ gameId: ids.game, buildId }),
+    });
+    expect(grantResponse.status).toBe(200);
+    const { grant } = (await grantResponse.json()) as { grant: string };
+    expect(await validGrant(deps, grant, ids.game, buildId)).toBe(true);
+    deps.db
+      .update(schema.games)
+      .set({ delistedAt: new Date().toISOString() })
+      .where(eq(schema.games.id, ids.game))
+      .run();
+    expect(await validGrant(deps, grant, ids.game, buildId)).toBe(false);
+  }, 60_000);
   it('issues a restart-safe capability from a real authenticated session', async () => {
     const { deps, source } = setup();
     insertBuild(deps, source, { id: buildId });

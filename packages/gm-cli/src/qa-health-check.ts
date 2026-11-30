@@ -2,17 +2,62 @@
 export const HEALTH_ROLES = ['owner', 'player', 'family'] as const;
 export const HEALTH_DEVICES = ['iphone', 'android'] as const;
 
+export function healthFrameReady(
+  trace: readonly { dir: string; t: string }[],
+  spread: number,
+  minimumSpread: number,
+): boolean {
+  return (
+    Number.isFinite(spread) &&
+    spread >= minimumSpread &&
+    trace.some((entry) => entry.dir === 'in' && entry.t === 'ready') &&
+    trace.some((entry) => entry.dir === 'in' && (entry.t === 'load.done' || entry.t === 'load.frame'))
+  );
+}
+
+/** Recognize read-only probes that legitimately fail for this session and game. */
+export function expectedHealthHttpError(
+  role: string,
+  method: string,
+  raw: string,
+  app: string,
+  status: number,
+  gameId: string,
+  releaseGate: boolean,
+  actualRole?: string,
+): boolean {
+  try {
+    const url = new URL(raw);
+    return (
+      url.origin === new URL(app).origin &&
+      ((method === 'POST' &&
+        status === 403 &&
+        actualRole === 'qa' &&
+        url.pathname === `/api/v1/games/${gameId}/play`) ||
+        (method === 'GET' &&
+          ((status === 403 && ['/api/v1/me/core-commands', '/api/v1/me/executor/thread'].includes(url.pathname)) ||
+            ((role === 'player' || role === 'family') &&
+              status === 403 &&
+              ['/api/v1/jobs', `/api/v1/games/${gameId}/commands`].includes(url.pathname)) ||
+            (status === 404 && !releaseGate && url.pathname === `/api/v1/games/${gameId}/published`))))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function redactHealthText(value: string): string {
   return value.replace(/(\/(?:d\/[^/\s"?]+\/[^/\s"?]+|p\/[^/\s"?]+)\/)[^/\s"?]+/gu, '$1<redacted>');
 }
 
 export function healthRoleMatches(
   role: string,
-  me: { user?: { id?: string }; capability?: string; family?: { id?: string } | null },
+  me: { user?: { id?: string }; capability?: string; platformRole?: string; family?: { id?: string } | null },
   game: { ownerId?: string; familyId?: string },
 ): boolean {
   if (!me.user?.id || !game.ownerId || !game.familyId) return false;
-  if (role === 'owner') return me.capability === 'creator' && me.user.id === game.ownerId;
+  if (role === 'owner') return me.platformRole === 'qa' || (me.capability === 'creator' && me.user.id === game.ownerId);
+  if (me.platformRole === 'qa') return false;
   if (role === 'player') return me.capability === 'player';
   return role === 'family' && me.family?.id === game.familyId && me.user.id !== game.ownerId;
 }
@@ -21,7 +66,10 @@ export function healthRoleMatches(
 export function healthResource(raw: string): string {
   try {
     const url = new URL(raw);
-    return `${url.origin}${url.pathname.replace(/(\/(?:d\/[^/]+\/[^/]+|p\/[^/]+)\/)[^/]+/gu, '$1<redacted>')}`;
+    const path = url.pathname
+      .replace(/(\/(?:d\/[^/]+\/[^/]+|p\/[^/]+)\/)[^/]+/gu, '$1<redacted>')
+      .replace(/(\/api\/v1\/(?:invites|join)\/)[^/]+/giu, '$1<redacted>');
+    return `${url.origin}${path}`;
   } catch {
     return '<invalid URL>';
   }

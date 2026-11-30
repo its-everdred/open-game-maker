@@ -15,6 +15,16 @@ describe('VersionControls', () => {
     expect(screen.queryByRole('group', { name: 'Versions and releases' })).not.toBeInTheDocument();
   });
 
+  it('offers read-only version navigation to QA', () => {
+    render(
+      <MemoryRouter>
+        <VersionControls gameId="game" branchId="main" mode="play" canViewVersions />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: 'Versions' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Releases' })).toBeVisible();
+  });
+
   it('keeps version navigation out of the fixed editor chrome', () => {
     const { rerender } = renderControls('edit');
 
