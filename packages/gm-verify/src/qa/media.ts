@@ -105,7 +105,7 @@ export function validateReviewClip(path: string, binary = 'ffmpeg', allowLong = 
         { encoding: 'utf8', timeout: FFMPEG_TIMEOUT_MS },
       ).trim(),
     );
-    if (!Number.isFinite(duration) || duration > 20.08) throw new Error('review clip exceeds 20 seconds');
+    if (!Number.isFinite(duration) || duration > 20) throw new Error('review clip exceeds 20 seconds');
   }
   const pixels = execFileSync(
     binary,

@@ -67,6 +67,9 @@ try {
         ...(videoArg === '1' ? { videoDir: out } : {}),
       });
       try {
+        await page.waitForFunction(() => document.querySelector('.game-loading-layer:not(.is-done)') === null, null, {
+          timeout: 120_000,
+        });
         if (softwareArg !== '1') await captureStill(page, undefined, `first frame at ${size}`, 5_000);
         await page.waitForTimeout(settleMs);
         const check = () => {
