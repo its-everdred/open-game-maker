@@ -5,7 +5,7 @@
   justify-items: center;
   min-height: 100svh;
   overflow: hidden;
-  padding: max(24px, var(--safe-t)) max(16px, var(--safe-r)) max(32px, var(--safe-b)) max(16px, var(--safe-l));
+  padding: max(64px, var(--safe-t)) max(24px, var(--safe-r)) max(40px, var(--safe-b)) max(24px, var(--safe-l));
   background: var(--surface-page);
 }
 
@@ -64,7 +64,7 @@
 
 .title-logo img {
   display: block;
-  width: min(80vw, 34rem);
+  width: min(300px, 100%);
   height: auto;
   filter: drop-shadow(0 8px 24px var(--shadow-color));
 }
@@ -81,20 +81,8 @@
   width: min(100%, 22rem);
 }
 
-.title-start {
-  min-height: var(--tap-primary);
-  border: 0;
-  border-radius: var(--r);
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-  font: 700 28px var(--display);
-  box-shadow: var(--pop);
-  cursor: pointer;
-}
-
-.title-start:focus-visible {
-  outline: 3px solid var(--yellow-b);
-  outline-offset: 3px;
+.title-start.ogm-glass-button {
+  box-shadow: var(--ogm-component-action-shadow);
 }
 
 /* Tap for sound (prototypes/ogm-glass/TitleSound.html): a glass pill until the first tap starts the audio. The blue
@@ -102,7 +90,7 @@
 .title-sound {
   position: absolute;
   /* centred, or just under the logo when a short window would put the centre on it */
-  top: max(50%, calc(max(24px, var(--safe-t)) + min(80vw, 34rem) * 788 / 1400 + 46px));
+  top: max(50%, calc(max(64px, var(--safe-t)) + min(300px, 100vw - 48px) * 788 / 1400 + 46px));
   left: 50%;
   z-index: 2;
   display: inline-flex;
@@ -188,6 +176,10 @@
 
 /* Phone landscape: the logo leaves room for the pill between it and Start. */
 @media (orientation: landscape) and (max-height: 500px) {
+  .title-screen {
+    padding-top: max(20px, var(--safe-t));
+    padding-bottom: max(24px, var(--safe-b));
+  }
   .title-logo img {
     width: auto;
     height: calc(100svh - 210px);
