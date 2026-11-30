@@ -27,3 +27,11 @@ it('announces studio mute changes to speech playback', async () => {
   context.setMuted(false);
   window.removeEventListener('ogm:studio-muted', changed);
 });
+
+it('keeps the audio master in step with a mute change from another tab', async () => {
+  const context = await import('./context');
+  window.dispatchEvent(new StorageEvent('storage', { key: 'ogm.sound', newValue: 'off' }));
+  expect(context.isMuted()).toBe(true);
+  window.dispatchEvent(new StorageEvent('storage', { key: 'ogm.sound', newValue: 'on' }));
+  expect(context.isMuted()).toBe(false);
+});

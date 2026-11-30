@@ -149,3 +149,14 @@ it('honours the in-memory studio mute for a reader opened without storage', () =
   reader.dispose();
   setStudioMuted(false);
 });
+
+it('honours a studio mute from another tab before a reader opens', () => {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  saveVoicePreferences({ talkLive: true, readReplies: true });
+  window.dispatchEvent(new StorageEvent('storage', { key: 'ogm.sound', newValue: 'off' }));
+  const reader = createReplyReader(0);
+  reader.push({ id: 'other-tab-mute', actor: 'agent', kind: 'text', text: 'Silent', at: new Date(2000).toISOString() });
+  expect(speak).not.toHaveBeenCalled();
+  reader.dispose();
+  setStudioMuted(false);
+});

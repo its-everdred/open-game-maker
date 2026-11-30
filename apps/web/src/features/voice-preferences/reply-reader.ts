@@ -1,5 +1,5 @@
 import { loadSettings } from '../editor/hud/settings';
-import { isStudioMuted, setStudioMuted } from '../../lib/sound/mute-state';
+import { isStudioMuted } from '../../lib/sound/mute-state';
 import type { StreamedChatMessage } from '../build-chat/stream';
 
 type ReplyMessage = Pick<StreamedChatMessage, 'id' | 'actor' | 'kind' | 'text' | 'at'>;
@@ -35,14 +35,10 @@ export function createReplyReader(startedAt = Date.now()) {
     studioMuted = (event as CustomEvent<boolean>).detail;
     changed();
   };
-  const storageChanged = (event: StorageEvent) => {
-    if (event.key === 'ogm.sound') setStudioMuted(event.newValue === 'off');
-    changed();
-  };
   window.addEventListener(changedEvent, changed);
   window.addEventListener(liveVoiceEvent, changed);
   window.addEventListener('ogm:player-settings', changed);
-  window.addEventListener('storage', storageChanged);
+  window.addEventListener('storage', changed);
   window.addEventListener('ogm:studio-muted', soundChanged);
   document.addEventListener('visibilitychange', changed);
   return {
@@ -70,7 +66,7 @@ export function createReplyReader(startedAt = Date.now()) {
       window.removeEventListener(changedEvent, changed);
       window.removeEventListener(liveVoiceEvent, changed);
       window.removeEventListener('ogm:player-settings', changed);
-      window.removeEventListener('storage', storageChanged);
+      window.removeEventListener('storage', changed);
       window.removeEventListener('ogm:studio-muted', soundChanged);
       document.removeEventListener('visibilitychange', changed);
     },

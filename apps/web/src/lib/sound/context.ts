@@ -59,6 +59,11 @@ export const onChange = (f: (s: SoundStatus) => void): (() => void) => {
   return () => listeners.delete(f);
 };
 export const notify = () => listeners.forEach((f) => f(status()));
+window.addEventListener('ogm:studio-muted', (event) => {
+  muted = (event as CustomEvent<boolean>).detail;
+  ramp(master, muted ? 0 : volume, 0.2);
+  notify();
+});
 
 export function unlock(): void {
   try {
@@ -78,12 +83,9 @@ export function unlock(): void {
 }
 
 export function setMuted(m: boolean): void {
-  muted = m;
   setStudioMuted(m);
-  ramp(master, m ? 0 : volume, 0.2);
   writeStored(MUTE_KEY, m ? 'off' : 'on');
   if (!m) unlock();
-  notify();
 }
 
 export const getVolume = () => volume;
