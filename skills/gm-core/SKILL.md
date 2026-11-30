@@ -101,6 +101,7 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 | gm-input | Adding input actions, buffering, rebinding, or accessibility. |
 | gm-ui-hud | Building menus, HUD, layout, or readable game text; includes the no-stretch image rule. |
 | gm-design-source | Designing or implementing UI from exported Claude Design source and shared components. |
+| gm-glass | Changing the Open Game Maker web shell, menus, editor chrome, or app screens. |
 | gm-audio | Adding or tuning music and sound effects. |
 | gm-multiplayer-ready | Structuring player state or building multiplayer. |
 | gm-image-mock | Any visual design review: step 1 is generated mocks of the player screen in the kit, before dioramas. |

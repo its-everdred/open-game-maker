@@ -26,7 +26,7 @@ export function Dialog({
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    dialog?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    (dialog?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog)?.focus();
     return () => invokerRef.current?.focus();
   }, []);
 
@@ -38,15 +38,26 @@ export function Dialog({
     }
     if (event.key !== 'Tab') return;
     const focusable = [...(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
-    if (focusable.length === 0) return;
+    if (focusable.length === 0) {
+      event.preventDefault();
+      dialogRef.current?.focus();
+      return;
+    }
     const first = focusable[0]!;
     const last = focusable.at(-1)!;
-    if (event.shiftKey && (document.activeElement === first || !dialogRef.current?.contains(document.activeElement))) {
+    if (
+      event.shiftKey &&
+      (document.activeElement === first ||
+        document.activeElement === dialogRef.current ||
+        !dialogRef.current?.contains(document.activeElement))
+    ) {
       event.preventDefault();
       last.focus();
     } else if (
       !event.shiftKey &&
-      (document.activeElement === last || !dialogRef.current?.contains(document.activeElement))
+      (document.activeElement === last ||
+        document.activeElement === dialogRef.current ||
+        !dialogRef.current?.contains(document.activeElement))
     ) {
       event.preventDefault();
       first.focus();
@@ -61,6 +72,7 @@ export function Dialog({
         aria-modal="true"
         className={className}
         role="dialog"
+        tabIndex={-1}
         onKeyDown={onKeyDown}
       >
         <h2 id={titleId}>{title}</h2>
