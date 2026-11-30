@@ -7,6 +7,7 @@ import {
   type BrowserContextOptions,
   type Frame,
   type Page,
+  type Request,
 } from 'playwright';
 
 import { gameHeaders } from '@ogm/contracts';
@@ -184,6 +185,10 @@ export type OpenGameOptions = {
   trailerAudio?: boolean;
   /** Capture inside the app shell instead of the bare game page. */
   app?: AppFrame;
+  /** Observe completed page requests from before navigation. */
+  onRequestFinished?: (request: Request) => void;
+  onRequest?: (request: Request) => void;
+  onRequestFailed?: (request: Request) => void;
 };
 
 export type OpenedGame = {
@@ -240,6 +245,9 @@ export async function openGame(browser: Browser, url: string, options: OpenGameO
     await context.addInitScript(captureParams, { appOrigin: new URL(app.url).origin, tier: options.tier });
   }
   const page = await context.newPage();
+  if (options.onRequest) page.on('request', options.onRequest);
+  if (options.onRequestFinished) page.on('requestfinished', options.onRequestFinished);
+  if (options.onRequestFailed) page.on('requestfailed', options.onRequestFailed);
   if (options.trailerAudio) await page.clock.install();
   page.on('pageerror', (error) => {
     collector.add('error', error.message);

@@ -247,6 +247,10 @@ game's deterministic hook so a clip holds exactly duration x fps frames.
 For local captures, `gm run` runs a Vite game build in test mode (including its prebuild asset staging) in a separate
 temporary directory. Other builds use `dist`. A capture of an independently served `--url` uses that server as-is.
 `--verify-source` also requires committed tracked changes and no untracked build inputs; git-ignored files are excluded.
+The download budget measures completed browser response headers and body bytes through the captured frame, using the largest viewport
+measurement. The report lists unrequested manifest assets as `lazyBytes` without gating them; it omits this value when
+missing tier metadata makes the total ambiguous. Incomplete requests leave
+the download budget unknown unless completed responses already exceed the limit, and the run fails either way.
 
 By default `gm run` captures the play screen as a player sees it: the build mounted through `@gm/host` (the app's own
 touch overlay, viewport tracking and bridge) with the app's menu and Pause, styled with the app's own
