@@ -44,6 +44,7 @@ async function save(role, gameId) {
   const email = `qa-health-${role}${suffix}@${host}`;
   const response = await fetch(`http://127.0.0.1:${port}/internal/qa/health-session`, {
     method: 'POST',
+    signal: AbortSignal.timeout(30_000),
     headers: { 'content-type': 'application/json', 'x-ogm-internal': token },
     body: JSON.stringify({ email, role, ...(gameId ? { gameId } : {}) }),
   });
@@ -58,9 +59,20 @@ async function save(role, gameId) {
   renameSync(tmp, path);
   console.log(`Provisioned ${name}${gameId ? ` for ${gameId}` : ''}`);
 }
-await save('qa');
-await save('player');
+let failed = false;
+async function attempt(role, gameId) {
+  try {
+    await save(role, gameId);
+  } catch (error) {
+    failed = true;
+    const status = /\(HTTP \d{3}\)/u.exec(error instanceof Error ? error.message : '')?.[0] ?? '(request failed)';
+    console.error(`Could not provision ${role}${gameId ? ` for ${gameId}` : ''} ${status}`);
+  }
+}
+await attempt('qa');
+await attempt('player');
 for (const game of games) {
   if (holds.includes(game.id) || (game.slug && holds.includes(game.slug))) continue;
-  await save('family', game.id);
+  await attempt('family', game.id);
 }
+if (failed) process.exitCode = 1;

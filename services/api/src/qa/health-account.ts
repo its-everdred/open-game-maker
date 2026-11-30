@@ -1,4 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import { schema, type Db } from '@ogm/db';
 import { HttpError } from '../app/errors.js';
 import { normalizeEmail } from '../auth/access.js';
@@ -61,18 +62,26 @@ export async function healthSession(
       .get()
   )
     throw new HttpError(409, 'qa_email_in_use');
-  db.insert(schema.allowedUsers)
-    .values({ email, role: 'player', addedBy: 'qa-health', addedAt: new Date().toISOString() })
-    .run();
-  let userId: string | undefined;
-  try {
-    if (input.role === 'qa') db.insert(schema.qaUsers).values({ email }).run();
-    const ctx = await auth.$context;
-    userId = (
-      await ctx.internalAdapter.createUser({ email, name: 'Health QA', emailVerified: true }, { method: 'admin' })
-    ).id;
+  const userId = `u_${randomUUID()}`;
+  db.transaction((tx) => {
+    if (
+      tx
+        .select()
+        .from(schema.user)
+        .where(sql`lower(${schema.user.email}) = ${email}`)
+        .get()
+    )
+      throw new HttpError(409, 'qa_email_in_use');
+    tx.insert(schema.allowedUsers)
+      .values({ email, role: 'player', addedBy: 'qa-health', addedAt: new Date().toISOString() })
+      .run();
+    if (input.role === 'qa') tx.insert(schema.qaUsers).values({ email }).run();
+    const now = new Date();
+    tx.insert(schema.user)
+      .values({ id: userId, email, name: 'Health QA', emailVerified: true, createdAt: now, updatedAt: now })
+      .run();
     if (game)
-      db.insert(schema.familyMembers)
+      tx.insert(schema.familyMembers)
         .values({
           familyId: game.familyId,
           userId,
@@ -81,17 +90,9 @@ export async function healthSession(
           joinedAt: new Date().toISOString(),
         })
         .run();
-    db.insert(schema.appMeta)
+    tx.insert(schema.appMeta)
       .values({ key, value: JSON.stringify({ userId, role: input.role, familyId: game?.familyId ?? null }) })
       .run();
-    return { email, ...(await mintQaSession(auth, userId)) };
-  } catch (error) {
-    if (userId) {
-      db.delete(schema.familyMembers).where(eq(schema.familyMembers.userId, userId)).run();
-      db.delete(schema.user).where(eq(schema.user.id, userId)).run();
-    }
-    db.delete(schema.allowedUsers).where(eq(schema.allowedUsers.email, email)).run();
-    db.delete(schema.appMeta).where(eq(schema.appMeta.key, key)).run();
-    throw error;
-  }
+  });
+  return { email, ...(await mintQaSession(auth, userId)) };
 }

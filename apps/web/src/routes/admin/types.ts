@@ -39,7 +39,7 @@ export type AllowListRole = 'player' | 'maker' | 'admin';
 // One row of `GET /admin/users`: the instance sign-in allow list, not the family roster.
 export type AdminAllowedUser = {
   email: string;
-  role: AllowListRole;
+  role: AllowListRole | 'qa';
   addedBy: string;
   addedAt: string;
   lastSignInAt: string | null;

@@ -14,13 +14,18 @@ db.close();
 NODE
 node --input-type=module - "$scratch" <<'NODE' &
 import { createServer } from 'node:http';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 const root = process.argv[2];
 const server = createServer((req, res) => {
   let text = '';
   req.on('data', (chunk) => { text += chunk; });
   req.on('end', () => {
     appendFileSync(`${root}/calls`, `${text}\n`);
+    if (existsSync(`${root}/fail-qa`) && JSON.parse(text).role === 'qa') {
+      res.writeHead(409);
+      res.end('PRIVATE_RESPONSE');
+      return;
+    }
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ cookie: { name: 'session', value: 'PRIVATE_COOKIE' }, expiresAt: '2099-01-01T00:00:00Z' }));
   });
@@ -43,4 +48,11 @@ for file in "$scratch/env/qa-health-owner.env" "$scratch/env/qa-health-player.en
   assert_grep 'OGM_QA_SESSION_COOKIE=PRIVATE_COOKIE' "$file"
 done
 if grep -q 'PRIVATE_' "$scratch/out"; then fail 'secrets reached stdout'; fi
+touch "$scratch/fail-qa"
+if OGM_ENV_DIR="$scratch/env" "$repo/ops/bin/ogm-qa-health-sessions" > "$scratch/out" 2>&1; then
+  fail 'partial provisioning failure must return nonzero'
+fi
+assert_eq 6 "$(wc -l < "$scratch/calls")" 'continue provisioning other sessions after failure'
+assert_grep 'Could not provision qa (HTTP 409)' "$scratch/out"
+if grep -q 'PRIVATE_' "$scratch/out"; then fail 'secrets reached failure output'; fi
 printf 'qa-health-sessions: ok\n'

@@ -64,7 +64,14 @@ export function authorizedGame(c: Context<ApiBindings>, action: Action): GameRow
 
 export function authorizedGameById(c: Context<ApiBindings>, action: Action, gameId: string): GameRow {
   const principal = requirePrincipal(c, ['user']);
-  if (principal.platformRole === 'qa' && c.req.method === 'GET' && action === 'game.edit') {
+  const qaRead = c.req.path.startsWith(`/api/v1/games/${encodeURIComponent(gameId)}/`)
+    ? c.req.path.slice(`/api/v1/games/${encodeURIComponent(gameId)}/`.length)
+    : '';
+  const safeQaRead =
+    /^(?:builds|releases|publish-checks|commands|previews(?:\/[^/]+\/design)?|review-rounds|reviews|workers|tickets\/(?:completed|[^/]+\/(?:conversation|detail)))$/u.test(
+      qaRead,
+    );
+  if (principal.platformRole === 'qa' && c.req.method === 'GET' && action === 'game.edit' && safeQaRead) {
     const game = findGame(c.get('deps').db, gameId);
     if (game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
     return game;

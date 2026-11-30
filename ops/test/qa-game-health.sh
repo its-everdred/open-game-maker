@@ -32,7 +32,11 @@ if [[ $role == player && $device == iphone && ${FAIL:-} == 1 ]]; then
 fi
 actual=$role
 [[ $role != owner ]] || actual=qa
-printf '{"failures":[],"actualRole":"%s"}\n' "$actual" > "$out/health-check.json"
+case $role in owner) digit=a ;; player) digit=b ;; family) digit=c ;; esac
+[[ ${SAME_ACCOUNT:-} != 1 || $role != family ]] || digit=b
+printf -v hash '%064d' 0
+hash=${hash//0/$digit}
+printf '{"failures":[],"actualRole":"%s","sessionUserHash":"%s"}\n' "$actual" "$hash" > "$out/health-check.json"
 GM
 chmod +x "$scratch/gm"
 mkdir -p "$scratch/env"
@@ -43,6 +47,12 @@ assert_grep 'blobs owner/iphone: ok (session role: qa)' "$scratch/out"
 assert_grep 'blobs family/android: ok (session role: family)' "$scratch/out"
 assert_grep 'g2 family/android: ok' "$scratch/out"
 assert_grep 'qa health-check g1 b1' "$scratch/calls"
+set +e
+SAME_ACCOUNT=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'same account cannot satisfy both player and family legs'
+assert_grep 'two role legs use the same account' "$scratch/out"
 : > "$scratch/calls"
 OGM_QA_HEALTH_HOLDS=blobs "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --build absent --attention "$scratch/attention" > "$scratch/out"
 assert_grep 'blobs: health check skipped (on hold)' "$scratch/out"

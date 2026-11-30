@@ -1,10 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
-import { roleForEmail } from '../../src/auth/allow-list.js';
+import { listAllowedUsers, roleForEmail, setAllowedRole } from '../../src/auth/allow-list.js';
+import { authContextFor } from '../../src/auth/routes.js';
 import { INTERNAL_TOKEN, makeApp, makeDeps } from '../helpers.js';
 
 describe('health sessions', () => {
+  it('retains a provisioned account if session minting fails so the next run can retry', async () => {
+    const deps = makeDeps();
+    const { app } = await makeApp(deps);
+    const auth = authContextFor(deps)!;
+    const context = await auth.auth.$context;
+    const mint = vi.spyOn(context.internalAdapter, 'createSession').mockRejectedValueOnce(new Error('temporary'));
+    const request = () =>
+      app.request('/internal/qa/health-session', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-ogm-internal': INTERNAL_TOKEN },
+        body: JSON.stringify({ email: 'retry@example.test', role: 'qa' }),
+      });
+    expect((await request()).status).toBe(500);
+    expect(roleForEmail(deps.db, 'retry@example.test')).toBe('qa');
+    expect((await request()).status).toBe(200);
+    mint.mockRestore();
+  }, 60_000);
   it('creates a dedicated QA session, refuses existing accounts, and reuses only its own account', async () => {
     const deps = makeDeps();
     const { app } = await makeApp(deps);
@@ -23,6 +41,9 @@ describe('health sessions', () => {
       headers: { cookie: `${session.cookie.name}=${session.cookie.value}` },
     });
     expect(await me.json()).toMatchObject({ platformRole: 'qa', capability: 'creator' });
+    expect(roleForEmail(deps.db, 'health@example.test')).toBe('qa');
+    expect(listAllowedUsers(deps.db).find((user) => user.email === 'health@example.test')?.role).toBe('qa');
+    expect(setAllowedRole(deps.db, 'health@example.test', 'maker')).toBe(false);
     expect(roleForEmail(deps.db, 'health@example.test')).toBe('qa');
     expect((await request({ 'x-ogm-internal': INTERNAL_TOKEN })).status).toBe(200);
     deps.db

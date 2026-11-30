@@ -123,6 +123,7 @@ async function main(): Promise<number> {
     const gm = (process.env.OGM_QA_GM || `node ${join(repo, 'packages/gm-cli/dist/index.js')}`).trim().split(/\s+/u);
     let failed = false;
     for (const row of rows) {
+      const identities = new Map<string, string>();
       const slug = row.slug || row.id,
         build = args['--build'] || row.build;
       if (![row.id, slug, build || ''].every((value) => /^[A-Za-z0-9_-]+$/u.test(value))) {
@@ -157,9 +158,22 @@ async function main(): Promise<number> {
             const report = JSON.parse(readFileSync(join(out, 'health-check.json'), 'utf8')) as {
               failures?: unknown;
               actualRole?: unknown;
+              sessionUserHash?: unknown;
             };
             if (!Array.isArray(report.failures)) throw new Error('invalid report');
             failures = report.failures;
+            if (result.status === 0 && failures.length === 0) {
+              if (typeof report.sessionUserHash !== 'string' || !/^[0-9a-f]{64}$/u.test(report.sessionUserHash)) {
+                failures.push('session identity was not recorded');
+              } else {
+                const previous = identities.get(role);
+                if (previous && previous !== report.sessionUserHash)
+                  failures.push('role uses different accounts across devices');
+                if ([...identities].some(([otherRole, hash]) => otherRole !== role && hash === report.sessionUserHash))
+                  failures.push('two role legs use the same account');
+                identities.set(role, report.sessionUserHash);
+              }
+            }
             if (
               typeof report.actualRole === 'string' &&
               ['qa', 'owner', 'player', 'family'].includes(report.actualRole)

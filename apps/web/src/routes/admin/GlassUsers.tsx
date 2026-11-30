@@ -7,7 +7,8 @@ import '../games/game-access.css';
 import './glass-users.css';
 
 const roles: AllowListRole[] = ['player', 'maker', 'admin'];
-const label = (role: AllowListRole) => (role === 'maker' ? 'Editor' : role === 'admin' ? 'Admin' : 'Player');
+const label = (role: AllowListRole | 'qa') =>
+  role === 'qa' ? 'QA' : role === 'maker' ? 'Editor' : role === 'admin' ? 'Admin' : 'Player';
 const name = (user: AdminAllowedUser) => user.name || user.email;
 const hasJoined = (user: AdminAllowedUser) => user.name != null || user.lastSignInAt !== null;
 
@@ -68,7 +69,7 @@ export function GlassUsers({
   const openUser = (user: AdminAllowedUser) => {
     panelId.current += 1;
     setSelected(user);
-    setEditRole(user.role);
+    setEditRole(user.role === 'qa' ? 'player' : user.role);
   };
   const close = () => {
     panelId.current += 1;
@@ -335,7 +336,7 @@ export function GlassUsers({
           >
             <span className="game-access-avatar glass-users-large">{name(selected).charAt(0).toUpperCase()}</span>
             <h2>{name(selected)}</h2>
-            {segment(editRole, setEditRole, selected.email === currentEmail)}
+            {selected.role === 'qa' ? <p>QA</p> : segment(editRole, setEditRole, selected.email === currentEmail)}
             {error && <p role="alert">{error}</p>}
             <button
               type="button"
@@ -343,6 +344,7 @@ export function GlassUsers({
               disabled={busy}
               onClick={() => {
                 const panel = panelId.current;
+                if (selected.role === 'qa') return close();
                 void onChange(selected, editRole)
                   .then(() => {
                     if (panel === panelId.current) close();

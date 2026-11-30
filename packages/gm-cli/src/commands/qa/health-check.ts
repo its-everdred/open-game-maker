@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -86,6 +87,7 @@ export const command: GmCommand = {
     let trace: PlayTraceEntry[] = [];
     let observedBuild: string | undefined;
     let actualRole: string | undefined;
+    let sessionUserHash: string | undefined;
     const envDir = ctx.env?.OGM_ENV_DIR || join(ctx.home ?? homedir(), '.config', 'ogm', 'env');
     const api = readEnvFile(join(envDir, 'api.env'));
     const perGame = join(envDir, `qa-health-${role}-${gameId}.env`);
@@ -127,7 +129,7 @@ export const command: GmCommand = {
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, device, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, sessionUserHash, device, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
@@ -288,6 +290,7 @@ export const command: GmCommand = {
           if (!identity || !healthRoleMatches(role, identity.me, identity.game))
             throw new Error(`session is not the requested ${role} for this game`);
           actualRole = identity.me.platformRole === 'qa' ? 'qa' : role;
+          sessionUserHash = createHash('sha256').update(identity.me.user.id).digest('hex');
           const tile = page.locator('[data-game-id]').filter({ has: page.locator(`button`) });
           const target = tile.and(page.locator(`[data-game-id="${gameId}"]`));
           await target.locator('button').first().tap({ timeout: 60_000 });
