@@ -8,7 +8,7 @@ import { captureFile } from '../../../apps/web/e2e/support/shell-capture-files';
 import { serveStatic } from '../src/server';
 import { GPU_ARGS, SOFTWARE_ARGS } from '../src/browser';
 import { hasFfmpeg } from '../src/capture';
-import { encodeMp4 } from '../src/qa/media';
+import { encodeReviewClip } from '../src/qa/media';
 import {
   addOnce,
   botMoves,
@@ -99,6 +99,7 @@ async function playOne(mode: Plan['modes'][number], width: number, height: numbe
   const size = `${width}x${height}`;
   const dir = resolve(out, mode.id);
   const videoDir = resolve(dir, '.video');
+  if (record) rmSync(resolve(dir, 'clip.mp4'), { force: true });
   const run: PlaytestRun = { mode: mode.id, viewport: size, failures: [], unchecked: [] };
   runs.push(run);
   const browser = await chromium.launch({
@@ -106,6 +107,7 @@ async function playOne(mode: Plan['modes'][number], width: number, height: numbe
     args: plan.software ? [...SOFTWARE_ARGS, '--disable-gpu-compositing'] : GPU_ARGS,
   });
   let video: string | undefined;
+  let clipStartS: number | undefined;
   try {
     const shell = await openShell(browser, {
       game: plan.game,
@@ -142,6 +144,7 @@ async function playOne(mode: Plan['modes'][number], width: number, height: numbe
       const frame = gameFrame(page);
       if (!frame) throw new Error('game frame missing');
       await page.locator('.game-frame iframe').focus();
+      clipStartS = Math.max(0, (Date.now() - shell.recordingStartedAt) / 1000);
       const moves = botMoves(plan.keys, plan.seed, Math.max(1, Math.round((plan.seconds * 1000) / MOVE_MS)));
       for (const [index, move] of moves.entries()) {
         if (move.kind === 'key') await page.keyboard.press(move.key, { delay: 40 });
@@ -181,14 +184,14 @@ async function playOne(mode: Plan['modes'][number], width: number, height: numbe
     await browser.close();
   }
   if (record) {
-    if (!video) run.unchecked.push('clip: no recording');
+    if (!video || clipStartS === undefined) run.failures.push('clip: gameplay was not ready');
     else if (!ffmpeg) run.unchecked.push('clip: ffmpeg missing');
     else
       try {
-        encodeMp4(video, resolve(out, `${mode.id}/clip.mp4`), 0);
+        encodeReviewClip(video, resolve(out, `${mode.id}/clip.mp4`), clipStartS);
         run.clip = `${mode.id}/clip.mp4`;
       } catch (error) {
-        run.unchecked.push(`clip: ${firstLine(error)}`);
+        run.failures.push(`clip: ${firstLine(error)}`);
       }
     rmSync(videoDir, { recursive: true, force: true });
   }

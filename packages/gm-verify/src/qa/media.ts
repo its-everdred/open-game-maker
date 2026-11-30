@@ -1,4 +1,6 @@
-import { ffmpeg, phoneH264Args } from '../capture.js';
+import { execFileSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import { ffmpeg, FFMPEG_TIMEOUT_MS, phoneH264Args } from '../capture.js';
 
 /** Every pane is scaled to this height before panes sit side by side, so a phone and a desktop line up. */
 export const PANE_HEIGHT = 720;
@@ -79,6 +81,32 @@ export function encodeGif(video: string, gif: string, binary = 'ffmpeg'): void {
 
 export function encodeMp4(webm: string, out: string, startS: number, binary = 'ffmpeg'): void {
   ffmpeg(binary, mp4Args(webm, out, startS));
+}
+
+/** Encode a review clip and reject an opening that is mostly spatially flat. */
+export function encodeReviewClip(webm: string, out: string, startS: number, binary = 'ffmpeg'): void {
+  rmSync(out, { force: true });
+  try {
+    ffmpeg(binary, [...mp4Args(webm, out, startS).slice(0, -1), '-t', '20', out]);
+    const pixels = execFileSync(
+      binary,
+      ['-loglevel', 'error', '-i', out, '-t', '2', '-vf', 'fps=5,scale=32:32,format=gray', '-f', 'rawvideo', 'pipe:1'],
+      { timeout: FFMPEG_TIMEOUT_MS, maxBuffer: 1024 * 1024 },
+    );
+    const frameSize = 32 * 32;
+    let flat = 0;
+    const frames = Math.floor(pixels.length / frameSize);
+    for (let i = 0; i < frames; i++) {
+      const frame = pixels.subarray(i * frameSize, (i + 1) * frameSize);
+      const mean = frame.reduce((sum, value) => sum + value, 0) / frameSize;
+      const variance = frame.reduce((sum, value) => sum + (value - mean) ** 2, 0) / frameSize;
+      if (variance < 20) flat++;
+    }
+    if (frames === 0 || flat / frames > 0.5) throw new Error('clip opening is mostly flat colour');
+  } catch (error) {
+    rmSync(out, { force: true });
+    throw error;
+  }
 }
 
 export function sideBySide(
