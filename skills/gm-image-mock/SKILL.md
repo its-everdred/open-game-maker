@@ -1,6 +1,6 @@
 ---
 name: gm-image-mock
-description: Load at the start of any visual design review (a new game's look, a restyle, a screen, character or aesthetic options). Step 1 of game design prototyping: generate pure image mock-ups of exactly what the player will see, informed by the chosen kit, and show them as options before any real-asset diorama or build work.
+description: Load at the start of any visual design review (a new game's look, a restyle, a screen, character or aesthetic options). Generate image mock-ups of what the player will see when the selected fidelity path calls for them, using the approved design and chosen kit.
 ---
 
 # Image mocks: review step 1
@@ -14,14 +14,14 @@ Do not hide, remove, or move functional menu, pause, or back controls as a visua
 
 **Every review image carries its metadata** (creator, 2026-11-21): ship each with a sidecar (`<image>.meta.json`, the round's `recipe.json` or `provenance.json`, or the broker's `.gm-mock/done/<id>.json` left in place) naming kind, model, cost (free for Codex), skill, tools and time, which the review page prints under the image, and a round that recreates or varies an existing asset shows the original next to every candidate.
 
-A creator judges a look fastest from a picture of the game screen. Before building dioramas or wiring real assets,
-show **image mocks**: generated stills of the actual play screen, steered by the kit (asset set) the game uses. Real
-assets come in step 2, built toward the mock the creator picked.
+When a picture is the best way to judge a new look, show **image mocks** of the actual play screen, steered by the
+kit and any approved design. For a screen already covered by a design or library, first choose the path in
+`gm-prototype`: a component prototype, or a mock with the approved references attached.
 
 ## When
 
-- Always first for a new game's look, a restyle, a new screen, and character or aesthetic options.
-- Skip only when the creator asks to see the real assets directly, or the change is too small to need a picture.
+- Use for new visual directions when the choice needs a picture.
+- Follow `gm-prototype` for a covered screen; backend-only work with no visual choice does not need an image mock.
 
 ## Make the options
 
@@ -67,16 +67,20 @@ the packs, gm-asset-variants and the generation routes below.
 
 Never call a built-in image tool (`image_gen`, `imagegen`): it bypasses the reference check and is off for workers.
 Always run `python3 <this skill>/scripts/request-mock.py --prompt-file <file> --out <dir> --ref <workspace path>...
-[--aspect 9:16]`. The broker refuses an image without 2+ refs under `assets-local/packs/` or `assets-local/sets/` (or
-the game logo from `assets-local/review/<slug>/` for a logo-derived screen) and says why.
+[--aspect 9:16]`. For a pack-based mock, the broker refuses an image without 2+ refs under `assets-local/packs/` or `assets-local/sets/` (or
+the game logo from `assets-local/review/<slug>/` for a logo-derived screen) and says why. For a UI mock covered by
+an approved design, attach its artboards and component stills as references; use the game’s `ui_library` pointer
+from `gm context` or OGM’s approved UI kit to find them. The broker must refuse a covered UI mock without a design
+reference. If those stills cannot be reached, report the missing source instead of sending an unrelated reference.
 The host's mock broker writes the image into `<dir>`; the script waits and prints the paths. You never hold a provider
 key. Mark outputs as AI-generated. Keep each prompt self-contained: the screen, the moment, the palette, the HUD.
 
 **Two lanes, set by the ticket's label** (creator, 2026-11-20: "mocks do a MUCH better job with creativity, creating
 beautiful and aspirational directions"; the sprite pipeline needs "direct clone of existing style"):
 - **`lane:creative`** (towns, settings and biomes, UI screens, HUD, menus, title, loading and end screens, logos,
-  thumbnails): image generation for composition, lighting, layout and beauty, built from the game's real pack assets
-  for that scene attached directly, in the game's graphics style and camera (isometric for Dusk Helm scenes), so the
+  thumbnails): image generation for composition, lighting, layout and beauty. For a game scene, attach its real pack
+  assets directly; for covered UI, attach the approved design references. Match the game's graphics style and
+  camera (isometric for Dusk Helm scenes), so the
   prototype rung can rebuild it from those assets (creator, 2026-11-21: "mocks should match the graphics style and
   isometric angle so they can be useful for copying in prototype phase with real engine assets"). Characters are the
   high-res class sprites. No lineups, in-engine renders or empty fields stand in for a mock, and a round never posts

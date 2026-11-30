@@ -1,25 +1,40 @@
 ---
 name: gm-prototype
-description: Use on every creator-request ticket (a screen, art, sound, gameplay or feature the creator asked for), i.e. any ticket labelled phase:mock, phase:prototype, phase:build or phase:polish. Climb from a cheap mock to the full in-game build one rung at a time, each rung reviewed by the creator, the effort raised by the system on approval.
+description: Use on every creator-request ticket (a screen, art, sound, gameplay or feature the creator asked for), i.e. any ticket labelled phase:mock, phase:prototype, phase:build or phase:polish. Choose the least costly review that fits the work, then carry approved decisions through the build.
 ---
 
 # Fidelity ladder
 
 For UI design and implementation, use `gm-design-source` alongside this ladder: carry the exported design source forward between rungs.
 
-A creator request climbs rungs of rising fidelity on **one ticket**. Each rung ends in the creator's review. A
+A creator request uses the fidelity rungs that fit the work on **one ticket**. Each visual review round ends in the creator's review. A
 "needs changes" verdict with Re-review checked requires another round on the same rung. When unchecked, apply clear notes and record changed per notes; keep the PR limited to those notes and add `Changed per notes: <round-id>` to its body; post another round if the notes are ambiguous. Approval moves the ticket up a rung, and the system
 raises your reasoning effort. Lessons and evidence: `references/lessons.md`. Rung media rules:
 `../gm-new-game-plan/references/prototype-ladder.md`.
 
-Every `lane:creative` ticket (towns, settings, UI screens, HUD, menus, title, loading and end screens, logos,
-thumbnails) starts at `phase:mock` with pure image-generated mocks (gm-image-mock), and no rung is skipped: a
-prototype needs the creator's approved mock, a build needs the approved prototype.
+At `phase:mock`, choose the cheapest review that answers the actual question. New visual directions normally start
+with image mocks (`gm-image-mock`); a build carries the approved prototype forward. Backend-only work with no visual
+or player-facing choice needs no visual mock or prototype: implement and verify its behavior directly.
+
+For a screen, first inspect the approved design and component library. For a game, run `gm context` and follow the
+`ui_library` pointer in `design/design.json`; read the library and the game's approved UI decisions. For OGM's own UI,
+start from its approved design and component kit. Check whether the approved design covers this particular screen.
+When it does, choose one path yourself and record the design, coverage and path in the workpad:
+
+1. Skip the mock and route the ticket to `phase:prototype` through the normal phase mechanism. Build from the existing
+   components and review one faithful prototype with a play link and stills. Where `gm check` uses a review ledger,
+   record the existing creator-approved screen target and its actual approval rung in `review/decisions.json`; do
+   not invent an approval to pass the gate.
+2. Stay at `phase:mock` and attach the approved artboards and component stills to every image request, so the mock
+   follows the existing design. Use the library pointer to find the approved references, not unrelated images.
+
+If the approved design does not cover the screen, follow the normal mock-first path. Never claim approval for a
+provisional design, and never turn the backend exception into a reason to skip a player-facing decision.
 
 | Rung (label) | Effort | Deliver | Never |
 |---|---|---|---|
 | `phase:mock` | low | The cheapest thing the creator can judge: image mocks (imagegen), rough sound takes, a clip or paper mock of the gameplay. Each one is built from the real concept, cast and screen. | Production code, hand-coded SVG logos, generic stand-ins |
-| `phase:prototype` | medium | Three in-engine variations (A/B/C) of the approved mock, in context: rendered in the real scene, sound on its event, a playable greybox slice, a clickable screen in the shell | Polishing; drifting from the approved mock |
+| `phase:prototype` | medium | Three in-engine variations (A/B/C) of an approved mock, or one faithful component prototype of a covered fixed design, in context: rendered in the real scene, sound on its event, a playable greybox slice, a clickable screen in the shell | Polishing; drifting from the approved mock |
 | `phase:build` | xhigh | The real thing in the game, at every screen size, carrying the approved rung over exactly | Re-designing; dropping any approval note |
 | `phase:polish` | high | Rounds on the live build until the creator approves | Re-asking for a build he already judged |
 
@@ -49,9 +64,10 @@ For a playable prototype round, run `gm live-build` in the game folder after eac
    do X as the next round on this rung. Carry earlier notes forward. Never close one while it's still unmet.
 4. **Show, don't tell.** Each option gets its own media, a one-line caption saying what it decides, and readable
    close-ups (each item at least 150 px). Motion goes up as MP4 or GIF, sound as audio. Options must differ on what
-   matters. Each must be a visible step toward the concept, never a near-copy of the current screen. For a look
+   matters. When exploring a new look, each must be a visible step toward the concept, never a near-copy of the
+   current screen. A covered fixed design instead calls for fidelity to the approved design. For a look
    he dislikes, give five rendered options (A–E), starting from other games' screens. A round that mocks several
-   screens gives each screen its own option set; never one option that bundles screens together. At `phase:prototype`, deliver exactly three in-engine variations (A/B/C) of the approved mock in one round. Vary a meaningful visual axis such as palette, frame weight, or density; show each phone-first still or clip beside the approved mock and caption the decision it represents. For UI, use the web-design skills mapped to the visual lane (Impeccable) together with the game's art direction. Put all three media-backed options in one non-blocking Command; keep building and ship your recommendation as provisional while the creator decides.
+   screens gives each screen its own option set; never one option that bundles screens together. At `phase:prototype`, deliver exactly three in-engine variations (A/B/C) of the approved mock when exploring an open choice. Vary a meaningful visual axis such as palette, frame weight, or density; show each phone-first still or clip beside the approved mock and caption the decision it represents. For a covered fixed design, deliver one faithful component prototype with a play link and stills; preserve its approved layout, palette and details. For UI, use the web-design skills mapped to the visual lane (Impeccable) together with the game's art direction. For a three-option round, put all three media-backed options in one non-blocking Command; keep building and ship your recommendation as provisional while the creator decides.
 5. **Show the real game:** use app-shell stills of a fresh build at all four sizes
    (390x844, 844x390, 820x1180 and 1180x820). Every in-game still must show the board filling the screen. For
    motion or sound, a `gm run` scenario clip. Never post estimates, fixture tests or a still that stopped short of

@@ -22,10 +22,27 @@ it('delivers three in-engine prototype variations while the recommendation proce
   expect(prototype).toContain('web-design skills mapped to the visual lane (Impeccable)');
   expect(prototype).toContain('keep building and ship your recommendation as provisional');
   const ladder = read('skills/gm-new-game-plan/references/prototype-ladder.md');
-  expect(ladder).toContain('Every `phase:prototype` round delivers three in-engine variations (A/B/C)');
+  expect(ladder).toContain('a `phase:prototype` round delivers three in-engine variations (A/B/C)');
+  expect(ladder).toContain(
+    'a screen covered by a fixed approved design may instead use the faithful component-prototype path',
+  );
 });
 
 /* The Blobs trailer came out High at level 6.2 and never played on the creator's phone. */
 it('states the phone-safe H.264 profile and level for every MP4 sent to the creator', () => {
   expect(read('.claude/skills/gm-verify/SKILL.md')).toContain('-profile:v main -level:v 4.1 -r <fps>');
+});
+
+it('chooses the review structure from approved design coverage and the work', () => {
+  const prototype = read('skills/gm-prototype/SKILL.md');
+  expect(prototype).not.toContain('no rung is skipped');
+  expect(prototype).toContain('`ui_library` pointer in `design/design.json`');
+  expect(prototype).toContain('Skip the mock');
+  expect(prototype).toContain('Stay at `phase:mock`');
+  expect(prototype).toContain('attach the approved artboards and component stills');
+  expect(prototype).toContain(
+    'Backend-only work with no visual or player-facing choice needs no visual mock or prototype',
+  );
+  const mock = read('skills/gm-image-mock/SKILL.md');
+  expect(mock).toContain('broker must refuse a covered UI mock without a design reference');
 });

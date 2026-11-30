@@ -20,7 +20,7 @@ build with it. A stage that is only judged against the stage before it can never
 | 4 | **Video to real gameplay** | The approved clips implemented as playable slices that look and sound like the clips; the video-to-game study and compare scripts make the side-by-side | Play-then-vote cards beside the approved clip (`gm decide --playable`) | role:gameplay, role:qa |
 | 5 | **Gameplay iterations** | Tuned snippets (feel, speed, difficulty, modes) as playable variants | Play-then-vote per variant, one feature at a time | role:gameplay, role:qa |
 
-One feature ticket carries the union of roles needed across its activities, plus `game:<slug>`. The five activities map to the four `gm-prototype` phases: concepts to mock, dioramas and clips to prototype, playable slices to build, and iterations to polish. Every `phase:prototype` round delivers three in-engine variations (A/B/C) of the approved mock; for UI, use the mapped web-design skills and the game's art direction. Show each phone-first still or clip beside the approved mock with its own decision caption in one non-blocking Command, and continue building the recommended option while the creator decides.
+One feature ticket carries the union of roles needed across its activities, plus `game:<slug>`. The five activities map to the four `gm-prototype` phases: concepts to mock, dioramas and clips to prototype, playable slices to build, and iterations to polish. For an open visual choice, a `phase:prototype` round delivers three in-engine variations (A/B/C) of the approved mock; a screen covered by a fixed approved design may instead use the faithful component-prototype path in `gm-prototype`; for UI, use the mapped web-design skills and the game's art direction. For three-option rounds, show each phone-first still or clip beside the approved mock with its own decision caption in one non-blocking Command, and continue building the recommended option while the creator decides.
 
 ## Rules
 
@@ -98,7 +98,8 @@ One feature ticket carries the union of roles needed across its activities, plus
 ## Tickets
 
 - File **one ticket per feature**, with `game:<slug>` and every applicable `role:*` from the table. Start it at
-  `phase:mock` / `model:low`; approval advances the same ticket through prototype / medium, build / xhigh and
+  `phase:mock` / `model:low` for a new visual direction; follow `gm-prototype` for covered designs or backend-only work.
+  Approval advances the same ticket through prototype / medium, build / xhigh and
   polish / high. Rejection stays on the current rung. Never file Review, Continue or Verify follow-ups.
 - Plan the evidence for all five activities in `games/<name>/design/ladder.md`; use the same ticket in every row for
   a feature. Research later activities when their inputs exist. Skeleton work provides scenarios and evidence folders.

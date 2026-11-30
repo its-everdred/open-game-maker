@@ -63,9 +63,11 @@ children are filed and queued for dispatch. Do not wait for those children to me
 ### Label tickets when filing
 
 Every child ticket must carry a lane and its current prototype rung when filed. Visual and other creative work
-(towns, settings, screens, HUD, menus, title/loading/end screens, logos and thumbnails) starts with
+(towns, settings, screens, HUD, menus, title/loading/end screens, logos and thumbnails) normally starts with
 `lane:creative phase:mock`; sprite rebuilds and variations use `lane:clone`. Keep the `phase:*` label in sync with the
-deliverable and do not file implementation work for a creative ticket before the mock has creator approval.
+deliverable. For a screen already covered by an approved design or library, follow the two paths in `gm-prototype`;
+backend-only work without a visual choice does not need a visual rung. Otherwise a creative prototype follows the
+creator-approved mock.
 
 The general rules for cutting tickets, typing dependencies, waves and the critical path are in the `build-order` skill;
 this section adds what is specific to games.
@@ -106,7 +108,7 @@ or revising tickets so the answer changes the plan.
    their distinct components; the convergence child owns cross-stream wiring and integration, not those components.
    Before dispatch and at every new round, compare planned work with in-flight and built work and
    record a build, extend, or fold verdict. If work overlaps, name one owner and carry useful files, assets and
-   remaining scope into it. Each stream's creator-request ticket climbs `phase:mock` (`model:low`),
+   remaining scope into it. Each stream's creator-request ticket uses the fitting rungs: `phase:mock` (`model:low`),
    `phase:prototype` (`model:medium`), `phase:build` (`model:xhigh`) and `phase:polish` (`model:high`)
    on the same issue. Approval changes the phase and effort labels in place; rejection stays on that rung.
    Never file Review, Continue or Verify follow-ups. The five activities in `references/prototype-ladder.md`
