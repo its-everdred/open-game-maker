@@ -1,10 +1,77 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
 import { gm, tempDir } from './helpers.js';
+
+it('refuses an unreadable review clip before upload', async () => {
+  const root = tempDir('gm-review-clip-');
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  const file = join(root, 'round.json');
+  writeFileSync(join(root, 'clip.mp4'), 'not a video');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      id: 'd9428888-122b-4b0e-b1c8-9f7900000003',
+      track: 'gameplay',
+      phase: 'prototype',
+      category: 'gameplay',
+      ticket: '42',
+      sha: 'a'.repeat(40),
+      media: [{ kind: 'clip', ref: 'file:clip.mp4' }],
+    }),
+  );
+  const result = await gm(['review', 'post', file], { cwd: root });
+  expect(result.err.join(' ')).toContain('review clip is unreadable');
+});
+
+it.skipIf(spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0)(
+  'rejects flat video and accepts motion for upload (requires ffmpeg)',
+  async () => {
+    const root = tempDir('gm-review-video-');
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    const file = join(root, 'round.json');
+    const clip = join(root, 'clip.mp4');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        id: 'd9428888-122b-4b0e-b1c8-9f7900000004',
+        track: 'gameplay',
+        phase: 'prototype',
+        category: 'gameplay',
+        ticket: '42',
+        sha: 'a'.repeat(40),
+        media: [{ kind: 'clip', ref: 'file:clip.mp4' }],
+      }),
+    );
+    const generate = (source: string) =>
+      execFileSync('ffmpeg', [
+        '-loglevel',
+        'error',
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        source,
+        '-t',
+        '2',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        clip,
+      ]);
+    generate('color=black:s=64x64:r=10');
+    expect((await gm(['review', 'post', file], { cwd: root })).err.join(' ')).toContain('mostly flat colour');
+    generate('testsrc2=s=64x64:r=10');
+    expect((await gm(['review', 'post', file], { cwd: root })).err.join(' ')).not.toContain(
+      'review clip is unreadable',
+    );
+  },
+  120_000,
+);
 
 it('refuses a sound review containing only an audio file', async () => {
   const root = tempDir('gm-review-post-');

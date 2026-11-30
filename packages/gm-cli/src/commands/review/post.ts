@@ -4,6 +4,7 @@ import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
 
 import { ReviewSubmission, type ViewportId } from '@ogm/contracts';
+import { validateReviewClip } from '@ogm/gm-verify';
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { submitReviewRelay } from '../../review-relay.js';
@@ -78,6 +79,8 @@ export const command: GmCommand = {
     });
     const attachments: { index: number; bytes: Buffer; mime: string }[] = [];
     for (const [index, media] of parsed.data.media.entries()) {
+      if (media.kind === 'clip' && !media.ref.startsWith('file:'))
+        throw new CommandError('review clips must use a workspace file ref so their opening can be checked');
       if ((media.kind !== 'still' && media.kind !== 'clip' && media.kind !== 'audio') || !media.ref.startsWith('file:'))
         continue;
       const path = realpathSync(resolve(ctx.cwd, media.ref.slice(5)));
@@ -107,6 +110,13 @@ export const command: GmCommand = {
       const stat = statSync(path);
       if (!stat.isFile() || stat.size <= 0 || stat.size > 64 * 1024 * 1024)
         throw new CommandError('invalid review media size');
+      if (media.kind === 'clip') {
+        try {
+          validateReviewClip(path);
+        } catch {
+          throw new CommandError('review clip is unreadable or its opening is mostly flat colour');
+        }
+      }
       const bytes = readFileSync(path);
       if (!bytes.length || bytes.length > 64 * 1024 * 1024) throw new CommandError('review media exceeds size limit');
       media.ref = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;

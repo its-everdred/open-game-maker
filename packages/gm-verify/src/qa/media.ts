@@ -88,25 +88,30 @@ export function encodeReviewClip(webm: string, out: string, startS: number, bina
   rmSync(out, { force: true });
   try {
     ffmpeg(binary, [...mp4Args(webm, out, startS).slice(0, -1), '-t', '20', out]);
-    const pixels = execFileSync(
-      binary,
-      ['-loglevel', 'error', '-i', out, '-t', '2', '-vf', 'fps=5,scale=32:32,format=gray', '-f', 'rawvideo', 'pipe:1'],
-      { timeout: FFMPEG_TIMEOUT_MS, maxBuffer: 1024 * 1024 },
-    );
-    const frameSize = 32 * 32;
-    let flat = 0;
-    const frames = Math.floor(pixels.length / frameSize);
-    for (let i = 0; i < frames; i++) {
-      const frame = pixels.subarray(i * frameSize, (i + 1) * frameSize);
-      const mean = frame.reduce((sum, value) => sum + value, 0) / frameSize;
-      const variance = frame.reduce((sum, value) => sum + (value - mean) ** 2, 0) / frameSize;
-      if (variance < 20) flat++;
-    }
-    if (frames === 0 || flat / frames > 0.5) throw new Error('clip opening is mostly flat colour');
+    validateReviewClip(out, binary);
   } catch (error) {
     rmSync(out, { force: true });
     throw error;
   }
+}
+
+/** Reject recordings whose opening is mostly one flat colour. */
+export function validateReviewClip(path: string, binary = 'ffmpeg'): void {
+  const pixels = execFileSync(
+    binary,
+    ['-loglevel', 'error', '-i', path, '-t', '2', '-vf', 'fps=5,scale=32:32,format=gray', '-f', 'rawvideo', 'pipe:1'],
+    { timeout: FFMPEG_TIMEOUT_MS, maxBuffer: 1024 * 1024 },
+  );
+  const frameSize = 32 * 32;
+  let flat = 0;
+  const frames = Math.floor(pixels.length / frameSize);
+  for (let i = 0; i < frames; i++) {
+    const frame = pixels.subarray(i * frameSize, (i + 1) * frameSize);
+    const mean = frame.reduce((sum, value) => sum + value, 0) / frameSize;
+    const variance = frame.reduce((sum, value) => sum + (value - mean) ** 2, 0) / frameSize;
+    if (variance < 20) flat++;
+  }
+  if (frames === 0 || flat / frames > 0.5) throw new Error('clip opening is mostly flat colour');
 }
 
 export function sideBySide(

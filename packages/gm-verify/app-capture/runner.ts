@@ -8,7 +8,7 @@ import { REVIEW_VIEWPORTS, VIEWPORTS } from '@ogm/contracts';
 import { captureFile } from '../../../apps/web/e2e/support/shell-capture-files';
 import { serveStatic } from '../src/server';
 import { GPU_ARGS, SOFTWARE_ARGS } from '../src/browser';
-import { encodeMp4 } from '../src/qa/media';
+import { encodeReviewClip } from '../src/qa/media';
 
 import { gameFrame, openShell } from './open-shell';
 import { captureStill, ScreenshotTimeout } from './still';
@@ -53,7 +53,7 @@ try {
       args: softwareArg === '1' ? [...SOFTWARE_ARGS, '--disable-gpu-compositing'] : GPU_ARGS,
     });
     try {
-      const { context, page, errors } = await openShell(browser, {
+      const { context, page, errors, recordingStartedAt } = await openShell(browser, {
         ...(scenario ? { scenario } : {}),
         game: { dist },
         server,
@@ -225,11 +225,14 @@ try {
           await page.waitForTimeout(1_200);
           await measureImages(`after ${text}`);
         }
+        const clipStartS = Math.max(0, (Date.now() - recordingStartedAt) / 1000);
         if (taps.length) {
           await page.waitForTimeout(fast ? 500 : 9_000);
           check();
           await measureImages('ingame', 'ingame');
           await measure('ingame');
+        } else if (videoArg === '1') {
+          await page.waitForTimeout(fast ? 500 : 9_000);
         }
         const menu = page.getByRole('button', { name: 'Menu', exact: true }).first();
         await menu.tap();
@@ -256,7 +259,8 @@ try {
         }
         const video = page.video();
         await context.close();
-        if (videoArg === '1' && video) encodeMp4(await video.path(), resolve(out, `motion-${size}.mp4`), 0);
+        if (videoArg === '1' && video)
+          encodeReviewClip(await video.path(), resolve(out, `motion-${size}.mp4`), clipStartS);
       } finally {
         await context.close();
       }
