@@ -95,13 +95,15 @@ export function LoadingLayer({
       ) : null}
       <div className="game-loading-glass">
         {game.logoUrl ? (
-          <ResponsiveImage
-            className="game-loading-logo"
-            src={game.logoUrl}
-            image={game.logoImage}
-            sizes="(max-width: 600px) 80vw, 560px"
-            priority
-          />
+          <div className="game-loading-logo-area">
+            <ResponsiveImage
+              className="game-loading-logo"
+              src={game.logoUrl}
+              image={game.logoImage}
+              sizes="(max-width: 600px) 80vw, 560px"
+              priority
+            />
+          </div>
         ) : null}
         <div
           className="game-loading-progress"
