@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import {
   AnimationPreview,
@@ -27,10 +28,23 @@ export function CatalogueDetailScreen() {
     enabled: !!assetId,
   });
   const kind = asset.data?.kind ?? '';
+  const resources = useMemo(
+    () =>
+      (asset.data?.sourceResources ?? []).flatMap((entry) => {
+        const url = catalogueMediaUrl(entry.url);
+        return url ? [{ path: entry.path, url }] : [];
+      }),
+    [asset.data?.sourceResources],
+  );
   const alternatives = useQuery({
     queryKey: ['catalogue-audio-alternatives', kind],
     queryFn: ({ signal }) => cataloguePage({ ...emptyFilters, kind }, null, signal),
     enabled: audioKinds.has(kind),
+  });
+  const models = useQuery({
+    queryKey: ['catalogue-related-models', asset.data?.pack.id],
+    queryFn: ({ signal }) => cataloguePage({ ...emptyFilters, kind: 'model', pack: asset.data!.pack.id }, null, signal),
+    enabled: kind === 'model' && !!asset.data,
   });
   if (asset.isPending) return <p>Loading…</p>;
   if (!asset.data) return <p role="alert">Could not load the asset.</p>;
@@ -59,8 +73,23 @@ export function CatalogueDetailScreen() {
   );
   let player = image ? <img src={image} alt={item.title} /> : <p>Preview unavailable</p>;
   if (kind === 'animation' && source && clips.length)
-    player = <AnimationPreview source={source} clips={clips} license={license} />;
-  else if (kind === 'model' && source) player = <ModelPreview source={source} title={item.title} license={license} />;
+    player = <AnimationPreview source={source} clips={clips} license={license} resources={resources} />;
+  else if (kind === 'model' && source)
+    player = (
+      <ModelPreview
+        source={source}
+        title={item.title}
+        license={license}
+        resources={resources}
+        related={[item, ...(models.data?.assets ?? []).filter((entry) => entry.id !== item.id)].map((entry) => ({
+          id: entry.id,
+          title: entry.title,
+          image: previewUrl(entry),
+          selected: entry.id === item.id,
+        }))}
+        onSelect={(id) => navigate(`/all/catalogue/asset/${encodeURIComponent(id)}`)}
+      />
+    );
   else if (kind === 'map' && (source || image))
     player = <MapPreview source={(source ?? image)!} title={item.title} pack={item.pack.title} license={license} />;
   else if (audioKinds.has(kind) && audio)
@@ -90,7 +119,12 @@ export function CatalogueDetailScreen() {
       />
     );
   return (
-    <CatalogueDetail title={item.title} subtitle={item.pack.title} onBack={() => navigate('/all/catalogue')}>
+    <CatalogueDetail
+      title={item.title}
+      subtitle={kind === 'map' ? undefined : item.pack.title}
+      overlay={kind === 'map'}
+      onBack={() => navigate('/all/catalogue')}
+    >
       {player}
     </CatalogueDetail>
   );

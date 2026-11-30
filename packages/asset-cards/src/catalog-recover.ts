@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { catalogKind } from './catalog-kind.js';
 import { clipMedia } from './catalog-clip-media.js';
+import { sourceMedia } from './catalog-source-media.js';
 import { catalogMediaRefs, type CatalogMediaRole } from './catalog-media.js';
 import { addCatalogCounts, registerRecoveredSearch, type CatalogAsset, type CatalogIndex } from './catalog.js';
 import { STYLE_FAMILY_IDS } from './families.js';
@@ -72,6 +73,7 @@ export type RecoveredMedia = {
   previews: Partial<Record<Exclude<CatalogMediaRole, 'source'>, string>>;
   clipThumbs?: (string | undefined)[];
   sourcePath?: string;
+  sourceFiles?: string[];
 };
 
 async function readInside(root: string, file: string): Promise<string> {
@@ -167,6 +169,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
       const sourcePath = primary ? join('packs', pack.id, version, 'extracted', primary.path) : undefined;
       const previews = card.previews ?? {};
       const clipPreviews = clipMedia(card.id, pack.id, card.anim?.clips ?? [], rights.uses, sourcePath);
+      const sourceResources = sourceMedia(card.id, sourcePath, card.source?.files ?? [], rights.uses);
       const asset: CatalogAsset = {
         id: card.id,
         title: card.title,
@@ -180,6 +183,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         previews: catalogMediaRefs(card.id, previews, !!sourcePath && rights.uses.includes('in-game')),
         usedIn: [],
         clips: clipPreviews.clips,
+        ...(sourceResources.resources.length ? { sourceResources: sourceResources.resources } : {}),
       };
       registerRecoveredSearch(
         asset,
@@ -193,7 +197,13 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         ].join(' '),
       );
       catalogue.assets.push(asset);
-      catalogue.recovered.set(card.id, { rights, previews, sourcePath, clipThumbs: clipPreviews.paths });
+      catalogue.recovered.set(card.id, {
+        rights,
+        previews,
+        sourcePath,
+        clipThumbs: clipPreviews.paths,
+        sourceFiles: sourceResources.paths,
+      });
       known.add(card.id);
     } catch {
       /* Invalid or missing inputs are omitted rather than widening rights. */

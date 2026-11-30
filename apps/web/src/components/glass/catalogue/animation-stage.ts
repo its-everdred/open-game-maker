@@ -37,6 +37,23 @@ export function assertCompatibleClip(target: THREE.Object3D, clip: THREE.Animati
   }
 }
 
+/** Map declared glTF resources to authenticated URLs and block other network requests. */
+export function resourceResolver(
+  source: string,
+  rigSource: string | undefined,
+  resources: readonly { path: string; url: string }[],
+) {
+  const sourceUrl = new URL(source, window.location.href);
+  const rigUrl = rigSource ? new URL(rigSource, window.location.href).href : undefined;
+  const allowed = new Map(resources.map((resource) => [new URL(resource.path, sourceUrl).href, resource.url]));
+  return (requested: string) => {
+    if (requested.startsWith('data:') || requested.startsWith('blob:')) return requested;
+    const absolute = new URL(requested, window.location.href).href;
+    if (absolute === sourceUrl.href || absolute === rigUrl) return requested;
+    return allowed.get(absolute) ?? '/api/catalog/unavailable-resource';
+  };
+}
+
 /** One independently posed view of a loaded rig. The caller owns the shared playhead. */
 export class AnimationStage {
   private readonly renderer: THREE.WebGLRenderer;
@@ -62,7 +79,11 @@ export class AnimationStage {
     this.action = undefined;
   }
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly framing = 1.3,
+    private readonly verticalOffset = 0,
+  ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x555566, 2));
@@ -71,9 +92,16 @@ export class AnimationStage {
     this.scene.add(light);
   }
 
-  async load(url: string, clipName?: string, rigSource?: string): Promise<void> {
+  async load(
+    url: string,
+    clipName?: string,
+    rigSource?: string,
+    resources: readonly { path: string; url: string }[] = [],
+  ): Promise<void> {
     const generation = ++this.generation;
-    const loader = new GLTFLoader();
+    const manager = new THREE.LoadingManager();
+    manager.setURLModifier(resourceResolver(url, rigSource, resources));
+    const loader = new GLTFLoader(manager);
     const gltf = await loader.loadAsync(url);
     let target = gltf.scene;
     if (rigSource && rigSource !== url) {
@@ -145,8 +173,9 @@ export class AnimationStage {
       this.size.z,
       0.1,
     );
-    this.camera.position.copy(this.center).add(new THREE.Vector3(0, this.size.y * 0.08, distance * 1.3));
-    this.camera.lookAt(this.center);
+    const target = this.center.clone().add(new THREE.Vector3(0, this.size.y * this.verticalOffset, 0));
+    this.camera.position.copy(target).add(new THREE.Vector3(0, this.size.y * 0.08, distance * this.framing));
+    this.camera.lookAt(target);
     this.camera.updateProjectionMatrix();
   }
 

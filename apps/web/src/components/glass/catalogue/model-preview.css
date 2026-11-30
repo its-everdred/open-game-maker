@@ -66,3 +66,26 @@
   background: radial-gradient(closest-side, rgba(116, 200, 237, 0.18), transparent);
   pointer-events: none;
 }
+.ogm-model-related {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+.ogm-model-related button {
+  flex: 0 0 72px;
+  width: 72px;
+  height: 72px;
+  padding: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background: rgba(20, 19, 29, 0.82);
+}
+.ogm-model-related button[aria-pressed='true'] {
+  outline: 3px solid var(--ogm-role-working);
+  outline-offset: -2px;
+}
+.ogm-model-related img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

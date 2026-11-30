@@ -44,3 +44,17 @@ it('turns a model, lets the user stop it and disposes its renderer', () => {
   view.unmount();
   expect(calls.dispose).toHaveBeenCalledOnce();
 });
+
+it('opens the selected related model', () => {
+  const select = vi.fn();
+  render(
+    <ModelPreview
+      source="/knight.glb"
+      title="Knight"
+      related={[{ id: 'mage', title: 'Mage', image: '/mage.png' }]}
+      onSelect={select}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Mage' }));
+  expect(select).toHaveBeenCalledWith('mage');
+});

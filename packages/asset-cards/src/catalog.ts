@@ -3,6 +3,7 @@ import { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js'
 import { ATLAS_COLLECTION_ID, ATLAS_PACK, ATLAS_VERSION, isAtlasSpriteId, searchAtlasPage } from './atlas.js';
 import { catalogMedia, type CatalogMedia } from './catalog-media.js';
 import { clipMedia } from './catalog-clip-media.js';
+import { sourceMedia } from './catalog-source-media.js';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -54,6 +55,7 @@ export type CatalogAsset = {
   previews: CatalogMedia;
   usedIn: UsedInEntry[];
   clips: { name: string; duration_s: number; loop?: boolean; thumb?: string }[];
+  sourceResources?: { path: string; url: string }[];
   sprite?: {
     sheet: { frame_w: number; frame_h: number; cols: number; rows: number; spacing_px?: number; margin_px?: number };
     animations: { name: string; frames: number[]; fps?: number }[];
@@ -217,11 +219,14 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       sourcePath,
     );
     asset.clips = clipPreviews.clips;
+    const sourceResources = sourceMedia(card.id, sourcePath, card.source?.files ?? [], card.resolved.rights.uses);
+    if (sourceResources.resources.length) asset.sourceResources = sourceResources.resources;
     recovered.set(card.id, {
       rights: card.resolved.rights,
       previews: card.previews ?? {},
       sourcePath,
       clipThumbs: clipPreviews.paths,
+      sourceFiles: sourceResources.paths,
     });
   }
   const result = {

@@ -7,10 +7,17 @@ import './preview-license.css';
 import './animation-preview.css';
 
 type Clip = { name: string; duration_s: number; thumb?: string; source?: string };
-type Props = { source: string; clips: readonly Clip[]; license?: string; rigSource?: string; rigThumbnail?: string };
+type Props = {
+  source: string;
+  clips: readonly Clip[];
+  license?: string;
+  rigSource?: string;
+  rigThumbnail?: string;
+  resources?: readonly { path: string; url: string }[];
+};
 
 /** Plays one rigged model in one or two synchronized views. */
-export function AnimationPreview({ source, clips, license, rigSource, rigThumbnail }: Props) {
+export function AnimationPreview({ source, clips, license, rigSource, rigThumbnail, resources }: Props) {
   const first = useRef<HTMLCanvasElement>(null);
   const second = useRef<HTMLCanvasElement>(null);
   const clock = useRef(new PlaybackClock());
@@ -56,7 +63,11 @@ export function AnimationPreview({ source, clips, license, rigSource, rigThumbna
       stages.map((stage, index) => {
         const clipSource = index === 0 ? activeSource : secondarySource;
         const name = (index === 0 ? activeName : secondaryName)!;
-        return activeRig ? stage.load(clipSource, name, activeRig) : stage.load(clipSource, name);
+        return resources?.length && clipSource === source
+          ? stage.load(clipSource, name, activeRig, resources)
+          : activeRig
+            ? stage.load(clipSource, name, activeRig)
+            : stage.load(clipSource, name);
       }),
     ).catch(() => {
       if (live) setError(true);
@@ -78,7 +89,7 @@ export function AnimationPreview({ source, clips, license, rigSource, rigThumbna
       cancelAnimationFrame(frame);
       stages.forEach((stage) => stage.dispose());
     };
-  }, [activeSource, secondarySource, activeName, secondaryName, compare, activeRig]);
+  }, [activeSource, secondarySource, activeName, secondaryName, compare, activeRig, resources, source]);
 
   if (!active) return null;
   const duration = active.duration_s > 0 ? active.duration_s : 1;

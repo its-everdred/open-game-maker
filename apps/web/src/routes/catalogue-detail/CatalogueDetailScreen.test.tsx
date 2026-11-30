@@ -56,6 +56,17 @@ it('loads an authenticated model detail and returns to the catalogue', async () 
   expect(screen.getByText('Catalogue home')).toBeInTheDocument();
 });
 
+it('preserves a catalogue id containing slashes when requesting its detail', async () => {
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify(item('pack/sword', 'model'))));
+  vi.stubGlobal('fetch', fetchMock);
+  mount('pack%2Fsword');
+  await screen.findByText('pack/sword');
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/catalog/assets/pack%2Fsword',
+    expect.objectContaining({ credentials: 'include' }),
+  );
+});
+
 it('compares audio with another accessible catalogue track', async () => {
   vi.stubGlobal(
     'fetch',

@@ -19,6 +19,10 @@ const second = query.get('second');
 const title = query.get('title') ?? 'Preview';
 const license = query.get('license') ?? undefined;
 const clip = query.get('clip') ?? '';
+const resources = query.getAll('resource').flatMap((entry) => {
+  const split = entry.indexOf('=');
+  return split > 0 ? [{ path: entry.slice(0, split), url: entry.slice(split + 1) }] : [];
+});
 let story = null;
 if (source && kind === 'animation' && clip)
   story = (
@@ -27,9 +31,11 @@ if (source && kind === 'animation' && clip)
       rigSource={query.get('rig') ?? undefined}
       license={license}
       clips={[{ name: clip, duration_s: Number(query.get('duration')) || 1 }]}
+      resources={resources}
     />
   );
-if (source && kind === 'model') story = <ModelPreview source={source} title={title} license={license} />;
+if (source && kind === 'model')
+  story = <ModelPreview source={source} title={title} license={license} resources={resources} />;
 if (source && kind === 'map') story = <MapPreview source={source} title={title} pack="" license="" />;
 if (source && kind === 'audio') {
   const first = { url: source, title, pack: '', license: '' };

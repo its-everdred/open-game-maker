@@ -35,3 +35,19 @@
 .ogm-catalogue-detail-content {
   padding: 8px 14px 0;
 }
+.ogm-catalogue-detail-overlay {
+  min-height: 100dvh;
+}
+.ogm-catalogue-detail-overlay .ogm-catalogue-detail-header {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 96px;
+  background: linear-gradient(rgba(15, 14, 22, 0.78), transparent);
+}
+.ogm-catalogue-detail-overlay .ogm-catalogue-detail-content {
+  padding: 0;
+}
+.ogm-catalogue-detail-overlay .ogm-map-preview {
+  min-height: 100dvh;
+}

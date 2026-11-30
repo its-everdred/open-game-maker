@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
-import { assertCompatibleClip } from './animation-stage';
+import { assertCompatibleClip, resourceResolver } from './animation-stage';
+
+it('resolves declared glTF buffers while blocking other network resources', () => {
+  const resolve = resourceResolver('/api/catalog/assets/ship/media/source', undefined, [
+    { path: 'ship.bin', url: '/api/catalog/assets/ship/media/source-file-0' },
+  ]);
+  expect(resolve('/api/catalog/assets/ship/media/ship.bin')).toBe('/api/catalog/assets/ship/media/source-file-0');
+  expect(resolve('https://example.com/private.bin')).toBe('/api/catalog/unavailable-resource');
+});
 
 it('rejects a clip when the hero rig lacks a named animation node', () => {
   const hero = new THREE.Group();

@@ -6,7 +6,21 @@ import { PreviewIcon } from './PreviewIcon';
 import './preview-license.css';
 import './model-preview.css';
 
-export function ModelPreview({ source, title, license }: { source: string; title: string; license?: string }) {
+export function ModelPreview({
+  source,
+  title,
+  license,
+  resources,
+  related = [],
+  onSelect,
+}: {
+  source: string;
+  title: string;
+  license?: string;
+  resources?: readonly { path: string; url: string }[];
+  related?: readonly { id: string; title: string; image?: string; selected?: boolean }[];
+  onSelect?(id: string): void;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<AnimationStage | null>(null);
   const angle = useRef(0);
@@ -20,7 +34,7 @@ export function ModelPreview({ source, title, license }: { source: string; title
     if (!canvas.current) return;
     let view: AnimationStage;
     try {
-      view = new AnimationStage(canvas.current);
+      view = new AnimationStage(canvas.current, 2.1, -0.2);
     } catch {
       setError(true);
       return;
@@ -29,7 +43,7 @@ export function ModelPreview({ source, title, license }: { source: string; title
     view.setZoom(zoomRef.current);
     let live = true;
     setError(false);
-    void view.load(source).catch(() => {
+    void (resources?.length ? view.load(source, undefined, undefined, resources) : view.load(source)).catch(() => {
       if (live) setError(true);
     });
     let previous: number | undefined;
@@ -54,7 +68,7 @@ export function ModelPreview({ source, title, license }: { source: string; title
       view.dispose();
       stage.current = null;
     };
-  }, [source]);
+  }, [source, resources]);
   const changeZoom = (next: number) => {
     const bounded = Math.max(1, Math.min(3, next));
     zoomRef.current = bounded;
@@ -102,6 +116,21 @@ export function ModelPreview({ source, title, license }: { source: string; title
         />
         <span>{Math.round(rotation)}°</span>
       </GlassPane>
+      {related.length > 0 && (
+        <div className="ogm-model-related">
+          {related.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-label={item.title}
+              aria-pressed={!!item.selected}
+              onClick={() => onSelect?.(item.id)}
+            >
+              {item.image && <img src={item.image} alt="" />}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

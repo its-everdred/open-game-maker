@@ -5,6 +5,7 @@ Run the web Vite development server and open `/review/catalogue-players/` with q
 - Animation: `kind=animation`, `source`, `clip`, `duration`, and optionally `rig` for a compatible hero model.
 - Audio: `kind=audio`, `source`, and optionally `second` for A/B.
 - Model: `kind=model` and `source`.
+- For glTF files with separate resources, repeat `resource=<relative path>=<media URL>` for each declared buffer or texture.
 - Map: `kind=map` and a high-resolution image `source`.
 - Sprite sheet: `kind=sheet`, `source`, `columns`, `rows`, `frames`, `fps`, and optionally the frame width-to-height ratio as `aspect`.
 

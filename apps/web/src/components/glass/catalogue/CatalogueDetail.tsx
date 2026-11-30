@@ -8,16 +8,18 @@ export function CatalogueDetail({
   subtitle,
   onBack,
   onFlag,
+  overlay = false,
   children,
 }: {
   title: string;
   subtitle?: string;
   onBack(): void;
   onFlag?(): void;
+  overlay?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="ogm-catalogue-detail">
+    <div className={`ogm-catalogue-detail${overlay ? ' ogm-catalogue-detail-overlay' : ''}`}>
       <header className="ogm-catalogue-detail-header">
         <GlassButton aria-label="Back" onClick={onBack}>
           <svg
