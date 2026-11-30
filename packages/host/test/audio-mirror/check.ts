@@ -5,20 +5,22 @@
  * page is tapped once (the title-screen tap). Pass means: the frame's context reports 'running' with no tap in the frame,
  * its real context stayed suspended, the app's context received signal, and the game heard its short sound end.
  *
- * Run (audio output off on this host):
+ * CI runs Chromium through mirror.spec.ts. Both engines (audio output off on this host):
  *   PULSE_SERVER=unix:/nonexistent PIPEWIRE_REMOTE=none pnpm --filter @gm/host exec tsx test/audio-mirror/check.ts
  * Headless WebKit on Linux does not enforce the iOS gesture rule, so this checks the mirror, not Safari's policy.
  */
 import { createServer, type Server } from 'node:http';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { build } from 'esbuild';
 import { chromium, webkit, type BrowserType } from '@playwright/test';
 
 import { AUDIO_OUTPUT } from '../../../../services/games-host/src/audio-output.js';
 
-const APP = 'http://127.0.0.1:5311';
-const GAME = 'http://localhost:5312';
+const APP_PORT = 43175;
+const GAME_PORT = 43176;
+const APP = `http://127.0.0.1:${APP_PORT}`;
+const GAME = `http://localhost:${GAME_PORT}`;
 
 const hostBundle = (
   await build({
@@ -139,69 +141,88 @@ document.getElementById('tap').addEventListener('click', () => {
 </script>`;
 
 const serve = (port: number, routes: Record<string, [string | Buffer, string, Record<string, string>?]>) =>
-  new Promise<Server>((resolve) => {
+  new Promise<Server>((resolve, reject) => {
     const server = createServer((request, response) => {
       const route = routes[new URL(request.url ?? '/', 'http://x').pathname];
       if (!route) return response.writeHead(404).end();
       response.writeHead(200, { 'content-type': route[1], ...route[2] }).end(route[0]);
     });
+    server.once('error', reject);
     server.listen(port, () => resolve(server));
   });
 
-const servers = await Promise.all([
-  serve(5311, { '/': [APP_HTML, 'text/html'] }),
-  serve(5312, {
-    '/graph.html': [gamePage(GAME_SCRIPT), 'text/html', { 'content-security-policy': 'sandbox allow-scripts' }],
-    '/sdk.html': [gamePage(sdkBundle), 'text/html', { 'content-security-policy': 'sandbox allow-scripts' }],
-    '/track.wav': [wav, 'audio/wav', { 'access-control-allow-origin': '*' }],
-    '/shim.js': [AUDIO_OUTPUT, 'text/javascript'],
-  }),
-]);
-
-let failed = false;
-const engines: Array<[string, BrowserType, string[]]> = [
+export type MirrorResult = { name: string; pass: boolean; result: Record<string, unknown> };
+export type Engine = [string, BrowserType, string[]];
+export const ENGINES: Engine[] = [
   ['chromium', chromium, ['--autoplay-policy=user-gesture-required']],
   ['webkit', webkit, []],
 ];
-for (const [engineName, engine, args] of engines)
-  for (const game of ['graph', 'sdk']) {
-    const name = `${engineName} ${game}`;
-    const browser = await engine.launch({ args });
-    try {
-      const page = await browser.newPage();
-      await page.goto(`${APP}/#${game}`);
-      await page.click('#tap');
-      await page
-        .waitForFunction(() => (window as unknown as { __started: boolean }).__started, null, { timeout: 5_000 })
-        .catch(() => undefined);
-      await page.waitForTimeout(800);
-      const frame = page.frames().find((candidate) => candidate.url().startsWith(GAME))!;
-      const result = {
-        appState: await page.evaluate(() => (window as unknown as { __appContext: AudioContext }).__appContext.state),
-        appPeak: await page.evaluate(() => (window as unknown as { __peak: number }).__peak),
-        started: await page.evaluate(() => (window as unknown as { __started: boolean }).__started),
-        frameState: await frame.evaluate(() => (window as unknown as { __context: AudioContext }).__context.state),
-        frameRealState: await frame.evaluate(() => {
-          const w = window as unknown as { __context: AudioContext; __realState: (c: AudioContext) => string };
-          return w.__realState(w.__context);
-        }),
-        frameTime: await frame.evaluate(() => (window as unknown as { __context: AudioContext }).__context.currentTime),
-        ended: await frame.evaluate(() => (window as unknown as { __ended?: boolean }).__ended === true),
-        sdkStatus: await frame.evaluate(() => (window as unknown as { __status?: () => string }).__status?.()),
-      };
-      const pass =
-        result.appState === 'running' &&
-        result.frameState === 'running' &&
-        result.frameRealState !== 'running' &&
-        result.appPeak > 0.1 &&
-        result.started &&
-        (game === 'sdk' ? result.sdkStatus === 'on' : result.ended) &&
-        result.frameTime > 0;
-      console.log(`${pass ? 'PASS' : 'FAIL'} ${name}`, JSON.stringify(result));
-      failed ||= !pass;
-    } finally {
-      await browser.close();
-    }
+
+export async function checkAudioMirror(engines: Engine[]): Promise<MirrorResult[]> {
+  const servers = await Promise.all([
+    serve(APP_PORT, { '/': [APP_HTML, 'text/html'] }),
+    serve(GAME_PORT, {
+      '/graph.html': [gamePage(GAME_SCRIPT), 'text/html', { 'content-security-policy': 'sandbox allow-scripts' }],
+      '/sdk.html': [gamePage(sdkBundle), 'text/html', { 'content-security-policy': 'sandbox allow-scripts' }],
+      '/track.wav': [wav, 'audio/wav', { 'access-control-allow-origin': '*' }],
+      '/shim.js': [AUDIO_OUTPUT, 'text/javascript'],
+    }),
+  ]);
+
+  const results: MirrorResult[] = [];
+  try {
+    for (const [engineName, engine, args] of engines)
+      for (const game of ['graph', 'sdk']) {
+        const name = `${engineName} ${game}`;
+        const browser = await engine.launch({ args });
+        try {
+          const page = await browser.newPage();
+          await page.goto(`${APP}/#${game}`);
+          await page.click('#tap');
+          await page
+            .waitForFunction(() => (window as unknown as { __started: boolean }).__started, null, { timeout: 5_000 })
+            .catch(() => undefined);
+          await page.waitForTimeout(800);
+          const frame = page.frames().find((candidate) => candidate.url().startsWith(GAME))!;
+          const result = {
+            appState: await page.evaluate(
+              () => (window as unknown as { __appContext: AudioContext }).__appContext.state,
+            ),
+            appPeak: await page.evaluate(() => (window as unknown as { __peak: number }).__peak),
+            started: await page.evaluate(() => (window as unknown as { __started: boolean }).__started),
+            frameState: await frame.evaluate(() => (window as unknown as { __context: AudioContext }).__context.state),
+            frameRealState: await frame.evaluate(() => {
+              const w = window as unknown as { __context: AudioContext; __realState: (c: AudioContext) => string };
+              return w.__realState(w.__context);
+            }),
+            frameTime: await frame.evaluate(
+              () => (window as unknown as { __context: AudioContext }).__context.currentTime,
+            ),
+            ended: await frame.evaluate(() => (window as unknown as { __ended?: boolean }).__ended === true),
+            sdkStatus: await frame.evaluate(() => (window as unknown as { __status?: () => string }).__status?.()),
+          };
+          const pass =
+            result.appState === 'running' &&
+            result.frameState === 'running' &&
+            result.frameRealState !== 'running' &&
+            result.appPeak > 0.1 &&
+            result.started &&
+            (game === 'sdk' ? result.sdkStatus === 'on' : result.ended) &&
+            result.frameTime > 0;
+          results.push({ name, pass, result });
+        } finally {
+          await browser.close();
+        }
+      }
+  } finally {
+    for (const server of servers) server.close();
   }
-for (const server of servers) server.close();
-process.exit(failed ? 1 : 0);
+  return results;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const results = await checkAudioMirror(ENGINES);
+  for (const { name, pass, result } of results)
+    console.log(`${pass ? 'PASS' : 'FAIL'} ${name}`, JSON.stringify(result));
+  process.exit(results.every((entry) => entry.pass) ? 0 : 1);
+}
