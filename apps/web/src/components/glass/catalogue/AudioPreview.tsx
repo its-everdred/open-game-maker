@@ -1,0 +1,186 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { GlassButton, GlassPane } from '../Glass';
+import { AudioPreviewEngine, waveform } from './audio-preview-engine';
+import { PreviewIcon } from './PreviewIcon';
+import './audio-preview.css';
+
+type Track = { url: string; title: string; pack: string; license: string };
+export function AudioPreview({ tracks }: { tracks: readonly [Track] | readonly [Track, Track] }) {
+  const engine = useRef<AudioPreviewEngine | null>(null);
+  const [buffers, setBuffers] = useState<readonly AudioBuffer[]>([]);
+  const [playing, setPlaying] = useState(false);
+  const [selected, setSelected] = useState(0);
+  const [loop, setLoop] = useState(true);
+  const [time, setTime] = useState(0);
+  const [error, setError] = useState(false);
+  const urls = tracks.map((track) => track.url).join('\n');
+  const peaks = useMemo(() => buffers.map((buffer) => waveform(buffer)), [buffers]);
+
+  useEffect(() => {
+    if (!urls) return;
+    let context: AudioContext;
+    try {
+      context = new AudioContext();
+    } catch {
+      setError(true);
+      return;
+    }
+    const controller = new AbortController();
+    let live = true;
+    setBuffers([]);
+    setError(false);
+    setPlaying(false);
+    setSelected(0);
+    setLoop(true);
+    setTime(0);
+    Promise.all(
+      urls.split('\n').map(async (url) => {
+        const response = await fetch(url, { signal: controller.signal });
+        if (!response.ok) throw new Error('Audio unavailable');
+        return context.decodeAudioData(await response.arrayBuffer());
+      }),
+    )
+      .then((decoded) => {
+        if (!live) return;
+        engine.current = new AudioPreviewEngine(context, decoded);
+        setBuffers(decoded);
+      })
+      .catch(() => {
+        if (live) setError(true);
+      });
+    return () => {
+      live = false;
+      controller.abort();
+      if (engine.current) engine.current.dispose();
+      else void context.close().catch(() => {});
+      engine.current = null;
+    };
+  }, [urls]);
+
+  useEffect(() => {
+    if (!playing) return;
+    let frame = 0;
+    const tick = () => {
+      if (engine.current) {
+        const position = engine.current.position;
+        setTime(position);
+        if (!loop && buffers.length && position >= Math.max(...buffers.map((buffer) => buffer.duration))) {
+          engine.current.pause();
+          setPlaying(false);
+          return;
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, loop, buffers]);
+
+  const toggle = async () => {
+    const current = engine.current;
+    if (!current) return;
+    if (playing) {
+      current.pause();
+      setPlaying(false);
+      return;
+    }
+    try {
+      await current.play();
+      if (engine.current === current) setPlaying(true);
+    } catch {
+      if (engine.current === current) setError(true);
+    }
+  };
+  return (
+    <div className="ogm-audio-preview">
+      {tracks.map((track, index) => {
+        const buffer = buffers[index];
+        const duration = buffer?.duration ?? 0;
+        const position = duration ? (loop ? time % duration : Math.min(time, duration)) : 0;
+        return (
+          <GlassPane key={track.url} className={`ogm-audio-track${index === selected ? ' selected' : ''}`}>
+            <div className="ogm-audio-heading">
+              <span className="ogm-audio-label">{index === 0 ? 'A' : 'B'}</span>
+              <div>
+                <strong>{track.title}</strong>
+                <small>{track.pack}</small>
+              </div>
+              <span className="ogm-audio-license">{track.license}</span>
+            </div>
+            <div className="ogm-audio-scrub">
+              <div className="ogm-audio-waveform" aria-hidden="true">
+                {buffer &&
+                  peaks[index]!.map((peak, bar) => (
+                    <i
+                      key={bar}
+                      className={bar / 56 > position / duration ? 'off' : ''}
+                      style={{ height: `${Math.max(3, peak * 100)}%` }}
+                    />
+                  ))}
+              </div>
+              <input
+                aria-label={`Scrub ${track.title}`}
+                type="range"
+                min={0}
+                max={duration || 1}
+                step="any"
+                value={position}
+                disabled={!buffer}
+                onChange={(event) => {
+                  const next = Number(event.currentTarget.value);
+                  const current = engine.current;
+                  if (current)
+                    void current.seek(next).catch(() => {
+                      if (engine.current === current) {
+                        setPlaying(false);
+                        setError(true);
+                      }
+                    });
+                  setTime(next);
+                }}
+              />
+            </div>
+            <div className="ogm-audio-times">
+              <span>{formatTime(position)}</span>
+              <span>{formatTime(duration)}</span>
+            </div>
+          </GlassPane>
+        );
+      })}
+      {error && <p role="alert">Preview unavailable</p>}
+      <div className="ogm-audio-controls">
+        <GlassButton
+          aria-label="Loop"
+          aria-pressed={loop}
+          disabled={!buffers.length}
+          onClick={() => {
+            engine.current?.setLoop(!loop);
+            setLoop(!loop);
+          }}
+        >
+          <PreviewIcon name="loop" />
+        </GlassButton>
+        <GlassButton aria-label={playing ? 'Pause' : 'Play'} disabled={!buffers.length} onClick={() => void toggle()}>
+          <PreviewIcon name={playing ? 'pause' : 'play'} />
+        </GlassButton>
+        {tracks.length > 1 && (
+          <GlassButton
+            aria-label="Switch A and B at the same time"
+            disabled={!buffers.length}
+            onClick={() => {
+              const next = selected === 0 ? 1 : 0;
+              engine.current?.select(next);
+              setSelected(next);
+            }}
+          >
+            <PreviewIcon name="swap" />
+          </GlassButton>
+        )}
+      </div>
+    </div>
+  );
+}
+function formatTime(seconds: number): string {
+  const total = Math.floor(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}

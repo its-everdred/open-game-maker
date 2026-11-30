@@ -52,7 +52,7 @@ export type CatalogAsset = {
   tags: string[];
   previews: CatalogMedia;
   usedIn: UsedInEntry[];
-  clips: { name: string; duration_s: number; loop?: boolean }[];
+  clips: { name: string; duration_s: number; loop?: boolean; thumb?: string }[];
 };
 export type CatalogIndex = {
   assets: CatalogAsset[];

@@ -1,0 +1,136 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clipTime } from './playback-clock';
+
+function disposeRig(rig: THREE.Object3D): void {
+  const textures = new Set<THREE.Texture>();
+  rig.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    object.geometry.dispose();
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    materials.forEach((material) => {
+      Object.values(material).forEach((value: unknown) => {
+        if (value instanceof THREE.Texture) textures.add(value);
+      });
+      material.dispose();
+    });
+  });
+  textures.forEach((texture) => texture.dispose());
+}
+
+/** One independently posed view of a loaded rig. The caller owns the shared playhead. */
+export class AnimationStage {
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
+  private rig?: THREE.Object3D;
+  private mixer?: THREE.AnimationMixer;
+  private action?: THREE.AnimationAction;
+  private disposed = false;
+  private generation = 0;
+  private width = 0;
+  private height = 0;
+  private center = new THREE.Vector3();
+  private size = new THREE.Vector3(1, 1, 1);
+
+  private releaseRig(): void {
+    this.mixer?.stopAllAction();
+    if (!this.rig) return;
+    this.scene.remove(this.rig);
+    disposeRig(this.rig);
+    this.rig = undefined;
+    this.mixer = undefined;
+    this.action = undefined;
+  }
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x555566, 2));
+    const light = new THREE.DirectionalLight(0xffffff, 2);
+    light.position.set(3, 5, 4);
+    this.scene.add(light);
+  }
+
+  async load(url: string, clipName?: string): Promise<void> {
+    const generation = ++this.generation;
+    const gltf = await new GLTFLoader().loadAsync(url);
+    if (this.disposed || generation !== this.generation) {
+      disposeRig(gltf.scene);
+      return;
+    }
+    const clip = clipName === undefined ? undefined : gltf.animations.find((item) => item.name === clipName);
+    if (clipName !== undefined && !clip) {
+      disposeRig(gltf.scene);
+      throw new Error(`Animation clip not found: ${clipName}`);
+    }
+    this.releaseRig();
+    this.rig = gltf.scene;
+    this.scene.add(this.rig);
+    if (clip) {
+      this.mixer = new THREE.AnimationMixer(this.rig);
+      this.action = this.mixer.clipAction(clip);
+      this.action.setLoop(THREE.LoopOnce, 1);
+      this.action.clampWhenFinished = true;
+      this.action.play();
+    }
+    const bounds = new THREE.Box3().setFromObject(this.rig);
+    if (bounds.isEmpty()) {
+      this.releaseRig();
+      throw new Error('Model has no visible geometry');
+    }
+    this.center = bounds.getCenter(new THREE.Vector3());
+    this.size = bounds.getSize(new THREE.Vector3());
+    const height = Math.max(this.size.x, this.size.y, this.size.z, 0.1);
+    this.camera.near = height / 100;
+    this.camera.far = height * 100;
+    this.frameCamera();
+  }
+
+  setRotation(radians: number): void {
+    if (this.rig) this.rig.rotation.y = radians;
+  }
+
+  setZoom(zoom: number): void {
+    this.camera.zoom = zoom;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private frameCamera(): void {
+    const tangent = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const distance = Math.max(
+      this.size.y / (2 * tangent),
+      this.size.x / (2 * tangent * this.camera.aspect),
+      this.size.z,
+      0.1,
+    );
+    this.camera.position.copy(this.center).add(new THREE.Vector3(0, this.size.y * 0.08, distance * 1.3));
+    this.camera.lookAt(this.center);
+    this.camera.updateProjectionMatrix();
+  }
+
+  render(elapsed: number, loop: boolean): void {
+    if (this.disposed) return;
+    if (this.action && this.mixer) {
+      this.action.paused = false;
+      this.mixer.setTime(clipTime(elapsed, this.action.getClip().duration, loop));
+    }
+    const width = Math.max(1, this.canvas.clientWidth);
+    const height = Math.max(1, this.canvas.clientHeight);
+    if (width !== this.width || height !== this.height) {
+      this.width = width;
+      this.height = height;
+      this.renderer.setSize(width, height, false);
+      this.camera.aspect = width / height;
+      this.frameCamera();
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.releaseRig();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+}

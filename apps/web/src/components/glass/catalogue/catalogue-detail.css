@@ -1,0 +1,37 @@
+/* Adapted from the shared header and content offsets in the catalogue artboards. */
+.ogm-catalogue-detail {
+  position: relative;
+  min-height: 100%;
+  color: var(--ogm-ink-ink);
+}
+.ogm-catalogue-detail-header {
+  height: 72px;
+  padding: 14px 14px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ogm-catalogue-detail-header > div {
+  flex: 1;
+  min-width: 0;
+}
+.ogm-catalogue-detail-header h1 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 24px/1.1 var(--ogm-font-display);
+}
+.ogm-catalogue-detail-header p {
+  margin: -2px 0 0;
+  font: 700 13px var(--ogm-font-body);
+  color: var(--ogm-ink-muted);
+}
+.ogm-catalogue-detail-header button {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+.ogm-catalogue-detail-content {
+  padding: 8px 14px 0;
+}

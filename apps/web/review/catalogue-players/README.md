@@ -1,0 +1,13 @@
+# Catalogue player previews
+
+Run the web Vite development server and open `/review/catalogue-players/` with query parameters identifying a real, accessible catalogue media URL. The preview entries use the same exported Glass components as the application; no asset files are embedded here.
+
+- Animation: `kind=animation`, `source`, `clip`, and `duration`.
+- Audio: `kind=audio`, `source`, and optionally `second` for A/B.
+- Model: `kind=model` and `source`.
+- Map: `kind=map` and a high-resolution image `source`.
+- Sprite sheet: `kind=sheet`, `source`, `columns`, `rows`, `frames`, `fps`, and optionally the frame width-to-height ratio as `aspect`.
+
+`title` optionally supplies the accessible asset name, and `license` supplies the animation or model badge. These entries are local development previews; visual acceptance still requires the real catalogue screen and the approved artboards.
+
+Add `frame=1` (and optionally `subtitle`) to preview the shared detail frame around a player. Its callbacks report the action in the preview page; the real screen owns navigation and the flag flow.

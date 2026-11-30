@@ -1,4 +1,4 @@
-import { cpSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -273,4 +273,122 @@ it('serves a private thumbnail for an atlas result without materializing files',
   expect(response.status).toBe(200);
   expect(response.headers.get('content-type')).toBe('image/png');
   expect([...new Uint8Array(await response.arrayBuffer()).slice(0, 4)]).toEqual([137, 80, 78, 71]);
+});
+
+it('serves only same-pack thumbnail references for recovered animation clips', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-clip-thumbs-'));
+  roots.push(root);
+  cpSync(fixture, root, { recursive: true });
+  const pack = join(root, 'packs', 'kenney-mini-dungeon');
+  const parentPath = join(pack, 'collection.card.json');
+  const cardPath = join(pack, 'cards', 'character-orc.card.json');
+  const parent = JSON.parse(readFileSync(parentPath, 'utf8'));
+  const card = JSON.parse(readFileSync(cardPath, 'utf8'));
+  parent.legacy_metadata = true;
+  card.legacy_metadata = true;
+  card.kind = 'anim';
+  card.anim = {
+    clips: [
+      { name: 'Attack', duration_s: 1, thumb: 'packs/kenney-mini-dungeon/thumbnails/attack.png' },
+      { name: 'Other', duration_s: 2, thumb: 'packs/other/private.png' },
+      { name: 'Escape', duration_s: 3, thumb: 'packs/kenney-mini-dungeon/thumbnails/escape/private.png' },
+      { name: 'Linked', duration_s: 4, thumb: 'packs/kenney-mini-dungeon/thumbnails/linked.png' },
+    ],
+  };
+  writeFileSync(parentPath, JSON.stringify(parent));
+  writeFileSync(cardPath, JSON.stringify(card));
+  writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
+  const thumb = join(pack, 'thumbnails', 'attack.png');
+  mkdirSync(dirname(thumb), { recursive: true });
+  writeFileSync(thumb, Buffer.from([1, 2, 3]));
+  const other = join(root, 'packs', 'other');
+  mkdirSync(other, { recursive: true });
+  writeFileSync(join(other, 'private.png'), Buffer.from([9]));
+  writeFileSync(join(other, 'hardlink.png'), Buffer.from([10]));
+  symlinkSync(other, join(pack, 'thumbnails', 'escape'), 'dir');
+  linkSync(join(other, 'hardlink.png'), join(pack, 'thumbnails', 'linked.png'));
+  const deps = makeDeps();
+  installUsers(deps, [
+    {
+      kind: 'user',
+      userId: 'u_media',
+      email: 'media@example.test',
+      displayName: 'Media',
+      familyId: null,
+      platformRole: 'none',
+      capability: 'creator',
+    },
+  ]);
+  const app = createApp(deps);
+  app.route(prefix, catalogRoutes({ assetsRoot: root }));
+  const detail = await app.request(`/api/catalog/assets/${encodeURIComponent(card.id)}`, {
+    headers: asUser('u_media'),
+  });
+  expect(detail.status).toBe(200);
+  const asset = (await detail.json()) as { clips: Array<{ name: string; thumb?: string }> };
+  expect(asset.clips[0]?.thumb).toBe(`/api/catalog/assets/${encodeURIComponent(card.id)}/media/clip-thumb-0`);
+  expect(asset.clips[1]?.thumb).toBeUndefined();
+  expect((await app.request(asset.clips[0]!.thumb!)).status).toBe(401);
+  const response = await app.request(asset.clips[0]!.thumb!, { headers: asUser('u_media') });
+  expect(response.status).toBe(200);
+  expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([1, 2, 3]);
+  expect(
+    (await app.request(asset.clips[0]!.thumb!.replace('clip-thumb-0', 'clip-thumb-1'), { headers: asUser('u_media') }))
+      .status,
+  ).toBe(404);
+  expect(
+    (await app.request(asset.clips[0]!.thumb!.replace('clip-thumb-0', 'clip-thumb-2'), { headers: asUser('u_media') }))
+      .status,
+  ).toBe(404);
+  expect(
+    (await app.request(asset.clips[0]!.thumb!.replace('clip-thumb-0', 'clip-thumb-3'), { headers: asUser('u_media') }))
+      .status,
+  ).toBe(404);
+});
+
+it('serves a separate reference-only clip preview only while its source can be checked', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-clip-reference-'));
+  roots.push(root);
+  cpSync(fixture, root, { recursive: true });
+  const pack = join(root, 'packs', 'kenney-mini-dungeon');
+  const parentPath = join(pack, 'collection.card.json');
+  const cardPath = join(pack, 'cards', 'character-orc.card.json');
+  const parent = JSON.parse(readFileSync(parentPath, 'utf8'));
+  const card = JSON.parse(readFileSync(cardPath, 'utf8'));
+  Object.assign(parent.rights, { uses: ['style-reference'], audience: 'private', redistribution: 'none' });
+  for (const basis of parent.rights.basis)
+    Object.assign(basis, { uses: ['style-reference'], audience: 'private', redistribution: 'none' });
+  parent.legacy_metadata = true;
+  card.legacy_metadata = true;
+  card.kind = 'anim';
+  card.anim = { clips: [{ name: 'Attack', duration_s: 1, thumb: 'packs/kenney-mini-dungeon/preview.png' }] };
+  const source = join(pack, '2.0', 'extracted', card.source.files[0].path);
+  mkdirSync(dirname(source), { recursive: true });
+  writeFileSync(source, 'original source');
+  writeFileSync(parentPath, JSON.stringify(parent));
+  writeFileSync(cardPath, JSON.stringify(card));
+  writeFileSync(join(pack, 'preview.png'), 'preview');
+  writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
+  const deps = makeDeps();
+  installUsers(deps, [
+    {
+      kind: 'user',
+      userId: 'u_media',
+      email: 'media@example.test',
+      displayName: 'Media',
+      familyId: null,
+      platformRole: 'none',
+      capability: 'creator',
+    },
+  ]);
+  const app = createApp(deps);
+  app.route(prefix, catalogRoutes({ assetsRoot: root }));
+  const base = `/api/catalog/assets/${encodeURIComponent(card.id)}`;
+  const detail = await app.request(base, { headers: asUser('u_media') });
+  const asset = (await detail.json()) as { clips: Array<{ thumb?: string }> };
+  expect(asset.clips[0]?.thumb).toBe(`${base}/media/clip-thumb-0`);
+  expect((await app.request(`${base}/media/source`, { headers: asUser('u_media') })).status).toBe(404);
+  expect((await app.request(`${base}/media/clip-thumb-0`, { headers: asUser('u_media') })).status).toBe(200);
+  rmSync(source);
+  expect((await app.request(`${base}/media/clip-thumb-0`, { headers: asUser('u_media') })).status).toBe(404);
 });
