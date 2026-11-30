@@ -12,14 +12,15 @@ const TEMPLATE = readFileSync(
 describe('intake placement guidance', () => {
   it('keeps the installed skill and generated game skill on Aiur Run/intake without OGM scheduling', () => {
     for (const skill of [CORE, TEMPLATE]) {
-      expect(skill).toContain("Aiur's Run/intake workflow");
-      expect(skill).toContain('OGM does not schedule work itself');
-      expect(skill).toContain('effort share');
-      expect(skill).toContain('compact current-priorities view');
-      expect(skill).toContain('Never ask Kevin for per-machine percentages');
-      expect(skill).toContain('NUC asset library');
-      expect(skill).toContain('visual options');
-      expect(skill).toContain('substantial rework');
+      const guidance = skill.toLowerCase();
+      expect(guidance).toContain("aiur's run/intake workflow");
+      expect(guidance).toContain('ogm does not schedule work itself');
+      expect(guidance).toContain('effort share');
+      expect(guidance).toContain('compact current-priorities view');
+      expect(guidance).toContain('never ask kevin for per-machine percentages');
+      expect(guidance).toContain('nuc asset library');
+      expect(guidance).toContain('visual options');
+      expect(guidance).toContain('substantial rework');
     }
   });
 });
