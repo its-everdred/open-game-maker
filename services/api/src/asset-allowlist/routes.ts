@@ -1,0 +1,88 @@
+import { cardById, toCatalogAsset, type CatalogIndex } from '@ogm/asset-cards';
+import { loadEnv } from '@ogm/config';
+import { Hono } from 'hono';
+import { z } from 'zod';
+
+import { requirePrincipal } from '../app/principal.js';
+import type { ApiBindings } from '../app/types.js';
+import { parseBody } from '../app/validate.js';
+import { catalogCache } from '../catalog/cache.js';
+import { authorizedGame, isCurrentGameEditor } from '../games/authorize.js';
+import { HttpCommitClient, type CommitClient } from '../releases/commit-client.js';
+
+export const prefix = '/api/v1';
+const change = z
+  .object({
+    ids: z.array(z.string().min(1).max(500)).min(1).max(100),
+    note: z.string().trim().min(1).max(500).optional(),
+  })
+  .strict();
+
+function assetById(index: CatalogIndex, id: string) {
+  const found = index.assets.find((asset) => asset.id === id);
+  if (found) return found;
+  if (!index.atlas) return undefined;
+  const card = cardById(index.atlas.root, index.atlas.cards, id);
+  const pack = index.packs.find((entry) => entry.id === 'angais-pixel-art-atlas');
+  return card && pack
+    ? {
+        ...toCatalogAsset(card, 'sprite', pack, index.atlas.cards.collections[card.collection ?? '']),
+        usedIn: index.usedIn?.get(id) ?? [],
+      }
+    : undefined;
+}
+
+export function allowlistRoutes(
+  index: () => Promise<CatalogIndex | undefined>,
+  commitFor?: (c: ApiBindings['Variables']['deps']) => CommitClient,
+): Hono<ApiBindings> {
+  return new Hono<ApiBindings>()
+    .get('/games/:gameId/assets/allowlist', async (c) => {
+      const game = authorizedGame(c, 'game.edit');
+      const indexValue = await index();
+      if (!indexValue) return c.json({ error: 'catalog_unavailable' }, 503);
+      const deps = c.get('deps');
+      const client =
+        commitFor?.(deps) ?? new HttpCommitClient(deps.config.commitInternalUrl, deps.config.commitServiceToken);
+      const result = await client.execute({
+        kind: 'update_asset_allowlist',
+        gameId: game.id,
+        additions: [],
+        removals: [],
+      });
+      if (!result.ok || !result.allowlist) return c.json({ error: 'allowlist_unavailable' }, 502);
+      return c.json({
+        ...result,
+        assets: result.allowlist.assets.map((entry) => ({ ...entry, asset: assetById(indexValue, entry.id) ?? null })),
+      });
+    })
+    .post('/games/:gameId/assets/allowlist', async (c) => {
+      const principal = requirePrincipal(c, ['user']);
+      const game = authorizedGame(c, 'game.edit');
+      if (!isCurrentGameEditor(c.get('deps'), game, principal)) return c.json({ error: 'forbidden' }, 403);
+      const body = await parseBody(c, change);
+      const catalog = await index();
+      if (!catalog) return c.json({ error: 'catalog_unavailable' }, 503);
+      if (
+        body.ids.some((id) => {
+          const asset = assetById(catalog, id);
+          return !asset || asset.cardType === 'collection' || (!game.allowAiGeneratedAssets && asset.aiGenerated);
+        })
+      )
+        return c.json({ error: 'unknown_asset' }, 400);
+      const deps = c.get('deps');
+      const client =
+        commitFor?.(deps) ?? new HttpCommitClient(deps.config.commitInternalUrl, deps.config.commitServiceToken);
+      const result = await client.execute({
+        kind: 'update_asset_allowlist',
+        gameId: game.id,
+        additions: body.ids.map((id) => ({ id, addedBy: principal.userId, ...(body.note ? { note: body.note } : {}) })),
+        removals: [],
+      });
+      if (!result.ok) return c.json(result, 403);
+      return c.json(result);
+    });
+}
+
+const env = loadEnv('api', { OGM_ASSETS_ROOT: { kind: 'path', required: false } });
+export default allowlistRoutes(catalogCache(env.OGM_ASSETS_ROOT));

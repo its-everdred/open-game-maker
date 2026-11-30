@@ -5,6 +5,8 @@ description: Use whenever a scene or game needs a model, character, creature, bu
 
 # gm-assets
 
+In a game workspace, select assets from that game's `docs/<slug>/assets.allow.json` allowlist. Use `gm assets search --allowed` to search it and `gm assets allow --list` to inspect it; only use an asset outside the allowlist when the ticket explicitly permits it. `gm assets allow <id...>` adds selections and `gm assets allow --remove <id...>` removes them.
+
 Order: **installed packs → free online packs → variants of what we have → made from scratch.**
 
 ## Search what we have

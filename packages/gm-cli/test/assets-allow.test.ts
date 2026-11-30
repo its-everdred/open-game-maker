@@ -1,0 +1,83 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+import { serializeAssetAllowlist, updateAssetAllowlist } from '@ogm/contracts';
+
+import { gm, tempDir } from './helpers.js';
+import { ORC, WALL, preparedLibrary } from './assets-fixture.js';
+
+function gameWorkspace(): { root: string; game: string; file: string } {
+  const root = tempDir();
+  execFileSync('git', ['init', '-q', root]);
+  const game = join(root, 'games', 'sample-game');
+  mkdirSync(game, { recursive: true });
+  writeFileSync(join(game, 'gm.manifest.json'), '{}');
+  return { root, game, file: join(root, 'docs', 'sample-game', 'assets.allow.json') };
+}
+
+describe('gm assets allow', () => {
+  it('adds, lists, and removes entries in the game-owned file', async () => {
+    const { game, file } = gameWorkspace();
+    const env = { OGM_ASSETS_ROOT: preparedLibrary() };
+    expect(
+      (await gm(['assets', 'allow', WALL, ORC, '--added-by', 'creator', '--note', 'fits'], { cwd: game, env })).code,
+    ).toBe(0);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      version: 1,
+      assets: [
+        { id: ORC, addedBy: 'creator', note: 'fits' },
+        { id: WALL, addedBy: 'creator', note: 'fits' },
+      ],
+    });
+    expect(readFileSync(file, 'utf8')).toBe(
+      serializeAssetAllowlist(
+        updateAssetAllowlist({ version: 1, assets: [] }, [
+          { id: WALL, addedBy: 'creator', note: 'fits' },
+          { id: ORC, addedBy: 'creator', note: 'fits' },
+        ]),
+      ),
+    );
+    expect((await gm(['assets', 'allow', '--list'], { cwd: game })).out).toEqual([
+      `${ORC}  creator  fits`,
+      `${WALL}  creator  fits`,
+    ]);
+    expect((await gm(['assets', 'allow', '--remove', ORC], { cwd: game })).code).toBe(0);
+    expect((await gm(['assets', 'allow', '--list'], { cwd: game })).out).toEqual([`${WALL}  creator  fits`]);
+  });
+
+  it('does not overwrite existing attribution or replace malformed files', async () => {
+    const { game, file } = gameWorkspace();
+    const env = { OGM_ASSETS_ROOT: preparedLibrary() };
+    expect((await gm(['assets', 'allow', 'missing'], { cwd: game, env })).code).not.toBe(0);
+    await gm(['assets', 'allow', ORC, '--added-by', 'creator'], { cwd: game, env });
+    await gm(['assets', 'allow', ORC, '--added-by', 'agent'], { cwd: game, env });
+    expect((await gm(['assets', 'allow', '--list'], { cwd: game })).out).toEqual([`${ORC}  creator`]);
+    writeFileSync(file, '{invalid');
+    expect((await gm(['assets', 'allow', 'asset-b'], { cwd: game })).code).not.toBe(0);
+    expect(readFileSync(file, 'utf8')).toBe('{invalid');
+  });
+
+  it('limits search to the allowlist', async () => {
+    const { game } = gameWorkspace();
+    const env = { OGM_ASSETS_ROOT: preparedLibrary() };
+    await gm(['assets', 'allow', WALL], { cwd: game, env });
+    const without = await gm(['assets', 'search', 'orc', '--allowed'], { cwd: game, env });
+    expect(without.out.join('\n')).not.toContain(ORC);
+    await gm(['assets', 'allow', ORC], { cwd: game, env });
+    const withOrc = await gm(['assets', 'search', 'orc', '--allowed'], { cwd: game, env });
+    expect(withOrc.code).toBe(0);
+    expect(withOrc.out.join('\n')).toContain(ORC);
+  });
+
+  it('refuses a symlinked allowlist rather than overwriting another file', async () => {
+    const { root, game, file } = gameWorkspace();
+    const target = join(root, 'other.json');
+    writeFileSync(target, 'untouched');
+    mkdirSync(join(file, '..'), { recursive: true });
+    symlinkSync(target, file);
+    expect((await gm(['assets', 'allow', 'asset-a'], { cwd: game })).code).not.toBe(0);
+    expect(readFileSync(target, 'utf8')).toBe('untouched');
+  });
+});

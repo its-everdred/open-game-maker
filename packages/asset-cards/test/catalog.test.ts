@@ -103,6 +103,12 @@ describe('asset catalogue projection', () => {
     expect(ids).toHaveLength(14);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toContain(parent.id);
+    const allowedIds = [distractors[11]!.id, distractors[4]!.id];
+    const filtered = searchCatalogPage(catalogue, { words: 'needle', use: 'in-game', allowedIds }, 1);
+    expect(filtered.assets.map((asset) => asset.id)).toEqual(ids.filter((id) => allowedIds.includes(id)).slice(0, 1));
+    expect(filtered.nextCursor).toBeTruthy();
+    const next = searchCatalogPage(catalogue, { words: 'needle', use: 'in-game', allowedIds }, 1, filtered.nextCursor!);
+    expect(next.assets.map((asset) => asset.id)).toEqual(ids.filter((id) => allowedIds.includes(id)).slice(1));
     expect(
       searchCatalogPage(catalogue, { words: 'needle', kind: 'model', use: 'in-game' }, 20).assets.some(
         (asset) => asset.id === parent.id && asset.kinds?.includes('model'),

@@ -1,0 +1,143 @@
+import { describe, expect, it, vi } from 'vitest';
+import { serializeAssetAllowlist } from '@ogm/contracts';
+
+import { updateAssetAllowlist } from '../src/ops/update-asset-allowlist.js';
+import type { OperationContext } from '../src/ops/context.js';
+import { GitHubRequestError } from '../src/github-request.js';
+
+describe('update asset allowlist', () => {
+  it('commits only the game allowlist and returns its shared shape', async () => {
+    const calls: Array<{ route: string; args: Record<string, unknown> }> = [];
+    const request = vi.fn(async (route: string, args: Record<string, unknown> = {}) => {
+      calls.push({ route, args });
+      if (route.includes('/git/ref/')) return { data: { object: { sha: 'base' } } };
+      if (route.includes('/contents/')) throw new GitHubRequestError('missing', 404);
+      if (route.includes('/git/commits/{commit_sha}')) return { data: { tree: { sha: 'old-tree' } } };
+      if (route.includes('/git/trees')) return { data: { sha: 'new-tree' } };
+      if (route.endsWith('/git/commits')) return { data: { sha: 'new-commit' } };
+      if (route.includes('/git/refs/')) return { data: {} };
+      throw new Error(`unexpected request ${route}`);
+    });
+    const gate = vi.fn(async () => ({ allowed: true, reasons: [] }));
+    const context = {
+      repos: {
+        resolve: async () => ({
+          owner: 'owner',
+          name: 'repo',
+          visibility: 'private',
+          path: 'games/sample',
+          slug: 'sample',
+        }),
+      },
+      app: { forOwner: async () => ({ request }), identity: async () => ({ name: 'bot', email: 'bot@example.test' }) },
+      gate: { evaluate: gate },
+    } as unknown as OperationContext;
+    const entry = { id: 'asset-a', addedBy: 'creator' };
+    const result = await updateAssetAllowlist(
+      { kind: 'update_asset_allowlist', gameId: 'game', additions: [entry], removals: [] },
+      context,
+    );
+    expect(result).toEqual({ ok: true, sha: 'new-commit', allowlist: { version: 1, assets: [entry] } });
+    expect(gate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gamePath: 'docs/sample',
+        files: [
+          { path: 'docs/sample/assets.allow.json', content: serializeAssetAllowlist({ version: 1, assets: [entry] }) },
+        ],
+      }),
+    );
+    expect(calls.find((call) => call.route.includes('/git/trees'))?.args.tree).toEqual([
+      expect.objectContaining({
+        path: 'docs/sample/assets.allow.json',
+        content: serializeAssetAllowlist({ version: 1, assets: [entry] }),
+      }),
+    ]);
+  });
+
+  it('re-reads a concurrent update after a non-fast-forward', async () => {
+    let attempt = 0;
+    const request = vi.fn(async (route: string) => {
+      if (route.includes('/git/ref/')) return { data: { object: { sha: attempt === 0 ? 'base' : 'moved' } } };
+      if (route.includes('/contents/')) {
+        if (attempt === 0) throw new GitHubRequestError('missing', 404);
+        return {
+          data: {
+            encoding: 'base64',
+            content: Buffer.from(
+              serializeAssetAllowlist({ version: 1, assets: [{ id: 'other', addedBy: 'creator' }] }),
+            ).toString('base64'),
+          },
+        };
+      }
+      if (route.includes('/git/commits/{commit_sha}')) return { data: { tree: { sha: 'old-tree' } } };
+      if (route.includes('/git/trees')) return { data: { sha: 'new-tree' } };
+      if (route.endsWith('/git/commits')) return { data: { sha: 'new-commit' } };
+      if (route.includes('/git/refs/')) {
+        if (attempt++ === 0) throw new GitHubRequestError('not a fast forward', 422);
+        return { data: {} };
+      }
+      throw new Error(`unexpected request ${route}`);
+    });
+    const context = {
+      repos: {
+        resolve: async () => ({
+          owner: 'owner',
+          name: 'repo',
+          visibility: 'private',
+          path: 'games/sample',
+          slug: 'sample',
+        }),
+      },
+      app: { forOwner: async () => ({ request }), identity: async () => ({ name: 'bot', email: 'bot@example.test' }) },
+      gate: { evaluate: async () => ({ allowed: true, reasons: [] }) },
+    } as unknown as OperationContext;
+    const result = await updateAssetAllowlist(
+      { kind: 'update_asset_allowlist', gameId: 'game', additions: [{ id: 'mine', addedBy: 'agent' }], removals: [] },
+      context,
+    );
+    expect(result).toEqual({
+      ok: true,
+      sha: 'new-commit',
+      allowlist: {
+        version: 1,
+        assets: [
+          { id: 'mine', addedBy: 'agent' },
+          { id: 'other', addedBy: 'creator' },
+        ],
+      },
+    });
+  });
+
+  it('does not create a second commit when the asset is already present', async () => {
+    const entry = { id: 'asset-a', addedBy: 'creator' };
+    const request = vi.fn(async (route: string) => {
+      if (route.includes('/git/ref/')) return { data: { object: { sha: 'base' } } };
+      if (route.includes('/contents/'))
+        return {
+          data: {
+            encoding: 'base64',
+            content: Buffer.from(serializeAssetAllowlist({ version: 1, assets: [entry] })).toString('base64'),
+          },
+        };
+      throw new Error(`unexpected write ${route}`);
+    });
+    const context = {
+      repos: {
+        resolve: async () => ({
+          owner: 'owner',
+          name: 'repo',
+          visibility: 'private',
+          path: 'games/sample',
+          slug: 'sample',
+        }),
+      },
+      app: { forOwner: async () => ({ request }), identity: async () => ({ name: 'bot', email: 'bot@example.test' }) },
+    } as unknown as OperationContext;
+    const result = await updateAssetAllowlist(
+      { kind: 'update_asset_allowlist', gameId: 'game', additions: [entry], removals: [] },
+      context,
+    );
+    expect(result).toEqual({ ok: true, sha: 'base', allowlist: { version: 1, assets: [entry] } });
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+});
