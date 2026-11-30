@@ -147,6 +147,8 @@ export const verifyReportSchema = z.object({
     triangles: budgetTupleSchema,
     textureBytes: budgetTupleSchema,
   }),
+  /** Manifest bytes not requested by the measured frame; informational only. */
+  lazyBytes: z.number().int().min(0).optional(),
   probes: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),
   perf: perfSchema.optional(),
   clients: z.number().int().min(1),
@@ -196,6 +198,7 @@ export function summaryLines(report: VerifyReport): string[] {
     const [actual, limit, status] = report.budgets[key];
     lines.push(`${key} ${actual} / ${limit} ${status}`);
   }
+  if (report.lazyBytes !== undefined) lines.push(`lazy ${report.lazyBytes} bytes`);
   for (const entry of report.console) lines.push(`console ${entry.level} x${entry.count} ${oneLine(entry.text)}`);
   if (report.error) lines.push(`error ${oneLine(report.error)}`);
   /* One line, only for a run that reported seats, so a single-client report's summary stays byte-identical. */
