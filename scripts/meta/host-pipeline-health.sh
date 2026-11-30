@@ -49,4 +49,6 @@ find "$REV" -path '*-auto/*/run.log' -mmin -$M 2>/dev/null | xargs -r grep -h '^
 ROOT=$(cd "$(dirname "$0")/../.." && pwd); m=$(find "$ROOT/docs/meta" -name '*.md' -newermt '-90 minutes' 2>/dev/null | head -1); [ -z "$m" ] && echo "META-STALE no docs/meta pass in 90 min: restart MI_ALWAYS=1 listen.sh and run the owed pass"
 # 13. Nothing new reached Kevin's review page in 4 h (11-28: 0-4 cards from 16:30Z to 23:30Z; nobody noticed until he asked).
 d=$(python3 "$ROOT/scripts/meta/review-loop-metric.py" --hours 4 2>/dev/null | grep -oE 'REVIEW_LOOP hours=4 n=[0-9]+' | grep -oE 'n=[0-9]+$'); [ "$d" = "n=0" ] && echo "REVIEW-DROUGHT no Kevin-facing round raised in 4 h: find which lane stopped producing (publishes, daemons, Executor-decided picks without cards)"
+# 12. Worker questions routed to the Executor and unanswered 30+ min (11-30: four sat 70 min to 4 days; passes read only "Needs you").
+for r in "$HOME/games/open-game-maker-2000" "$HOME/games/open-games"; do (cd "$r" && AIUR_CONTROL_RPC_TIMEOUT_SECONDS=90 aiur-main commands --filter open </dev/null 2>/dev/null | awk -v r="${r##*/}" '/^dec_/ && /With Executor/ {for(i=1;i<=NF;i++) if($i ~ /^[0-9]+s$/){s=$i+0; if(s>=1800) print "EXECUTOR-QUESTION " r " " $1 " " int(s/60) "m (answer: comment + message + executor-moot)"; break}}'); done
 exit 0
