@@ -144,6 +144,13 @@ export interface AiurClient {
   healthz(): Promise<boolean>;
 }
 
+export type BuildOrderScope = { kind: 'feature' | 'epic'; key: string };
+
+// Kept separately until a host route can resolve a game's authoritative Aiur scope.
+export interface AiurBuildOrderClient {
+  scopedBuildOrder(principal: string, scope: BuildOrderScope, signal?: AbortSignal): Promise<unknown>;
+}
+
 export type AiurClientOptions = {
   messageRetryDelayMs?: number;
 };
@@ -169,7 +176,7 @@ export function createAiurClient(
   daemon: AiurDaemon,
   fetchImpl: typeof fetch = globalThis.fetch,
   options: AiurClientOptions = {},
-): AiurClient {
+): AiurClient & AiurBuildOrderClient {
   const baseUrl = daemon.baseUrl.replace(/\/$/, '');
   const retryDelay = options.messageRetryDelayMs ?? 1000;
 
@@ -251,6 +258,26 @@ export function createAiurClient(
         signal,
       });
       return parseContract(AgentConversationSchema, body);
+    },
+    async scopedBuildOrder(principal, scope, signal) {
+      const { body: grant } = await fetchResponse('POST', '/api/v1/build-order/scope', {
+        body: { principal, build_order: scope, expires_in: 60 },
+        supervisor: true,
+        write: true,
+        signal,
+      });
+      const { token } = CommandScopeSchema.parse(grant);
+      const { body } = await fetchResponse('GET', '/api/v1/build-order/embed', { bearer: token, signal });
+      if (
+        !body ||
+        typeof body !== 'object' ||
+        !('contract' in body) ||
+        body.contract !== 'aiur.build_order' ||
+        !('contract_version' in body) ||
+        body.contract_version !== 1
+      )
+        throw new Error('aiur_build_order_invalid');
+      return body;
     },
     async state(signal) {
       const { body } = await fetchResponse('GET', '/api/v1/state', { signal });
