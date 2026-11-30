@@ -293,8 +293,10 @@ export function hostAudioOutput(
     buffer.copyToChannel(left as Float32Array<ArrayBuffer>, 0);
     buffer.copyToChannel(right as Float32Array<ArrayBuffer>, 1);
     const now = context.currentTime;
-    /* Keep a short lead; after a gap or a stall, start again just ahead of now rather than drift behind or pile up. */
-    if (next < now + 0.02 || next > now + 0.35) next = now + 0.06;
+    /* Keep a short lead. After a gap, start again just ahead of now; a burst that would queue more than 0.35 s ahead
+     * drops the chunk rather than restarting the timeline, which would overlap chunks already scheduled. */
+    if (next > now + 0.35) return;
+    if (next < now + 0.02) next = now + 0.06;
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.connect(destination);

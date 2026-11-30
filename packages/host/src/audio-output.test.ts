@@ -91,6 +91,19 @@ describe('host-owned game audio', () => {
     expect(postMessage).toHaveBeenCalledTimes(2);
   });
 
+  // Overlapping chunks add up and clip: a burst that runs too far ahead must drop, never restart under queued audio.
+  it('drops a burst that would queue too far ahead instead of overlapping what is scheduled', () => {
+    const { iframe } = frameWithSpy();
+    const out = fakeContext();
+    hostAudioOutput(iframe, { context: out.context, destination: out.destination });
+    iframe.dispatchEvent(new Event('load'));
+    for (let i = 0; i < 20; i++) deliver(chunk());
+    const ends = out.starts.map((start) => start + 2048 / 48_000);
+    for (let i = 1; i < out.starts.length; i++) expect(out.starts[i]).toBeGreaterThanOrEqual(ends[i - 1]! - 1e-9);
+    expect(out.starts.at(-1)!).toBeLessThanOrEqual(10 + 0.35);
+    expect(out.starts.length).toBeLessThan(20);
+  });
+
   it('ignores anything on the port that is not a well-formed audio chunk', () => {
     const { iframe, postMessage } = frameWithSpy();
     const out = fakeContext();
