@@ -179,9 +179,7 @@ function chatStream(c: Context<ApiBindings>, job: ChatJob, since: number) {
     stream.onAbort(finish);
     let cursor = since;
     const watermark = latestSequence(deps.sqlite, job.jobId);
-    await stream.write(`event: replay-boundary\ndata: ${watermark}\n\n`);
-    if (stream.aborted) return;
-    let chain = Promise.resolve();
+    let chain = stream.write(`event: replay-boundary\ndata: ${watermark}\n\n`).then(() => {});
     // Serial: each pass drains every row past the cursor, so wake-ups never reorder or repeat rows.
     const pump = () => {
       chain = chain

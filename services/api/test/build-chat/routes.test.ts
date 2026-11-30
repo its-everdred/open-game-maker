@@ -253,6 +253,22 @@ describe('build chat routes', () => {
     expect(getChatRuntime(deps).hub.canSubscribe(JOB_ID)).toBe(true);
   });
 
+  it('reserves capacity before an unread boundary can block the stream', async () => {
+    const { app } = await makeChatApp();
+    const responses: Response[] = [];
+    try {
+      const batch = await Promise.all(Array.from({ length: 11 }, () => app.request(url(), { headers: as('owner') })));
+      responses.push(...batch.filter((response) => response.status === 200));
+      expect(responses).toHaveLength(10);
+      expect(batch.filter((response) => response.status === 503)).toHaveLength(1);
+    } finally {
+      await Promise.all(responses.map((response) => response.body!.cancel()));
+    }
+    const recovered = await app.request(url(), { headers: as('owner') });
+    expect(recovered.status).toBe(200);
+    await recovered.body!.cancel();
+  });
+
   it('ends an open stream when the caller loses creator access', async () => {
     const { app, deps } = await makeChatApp();
     let capability: 'creator' | 'player' = 'creator';
