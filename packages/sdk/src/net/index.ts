@@ -7,7 +7,7 @@ import type {
   NetSeat,
   NetStart,
 } from '@ogm/contracts';
-import { MAX_PLAYERS } from '@ogm/contracts';
+import { MAX_PLAYERS } from '@ogm/contracts/input';
 
 import type { Rng } from '../core/rng.js';
 import {

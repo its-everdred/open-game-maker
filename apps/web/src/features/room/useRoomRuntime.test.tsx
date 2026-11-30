@@ -110,7 +110,7 @@ it('handles a game room request before a room connection exists', async () => {
         buildId: 'build',
         activateRoom,
       }),
-    { initialProps: { roomId: undefined } },
+    { initialProps: { roomId: undefined as string | undefined } },
   );
   act(() =>
     result.current.handleGameMessage({
