@@ -401,6 +401,12 @@ checkout. The run lands in `~/.local/state/ogm/qa/<slug>/<buildId>/` (`OGM_QA_RO
 `look/answers.json` there after opening the stills, then `gm qa look --report --out <run>` again. Exit codes: 0 the
 report passed, 1 a step failed or a look is unanswered, 64 bad usage, 65 no game, build, origin or token.
 
+For a room hosted inside the signed-in app, give `gm qa room` one Playwright storage state per client using
+`--storage-states <host-state>,<guest-state>`. The states must belong to distinct authorized users and stay outside
+the repository. Use the app game URL as `--url`; the journey can read and interact with the game iframe.
+For a journey using `roomClients` to verify reconnection, add `?test` to the app game URL and to the guest's
+invitation navigation. The check reads the host's room test state and requires the specified number of connected members.
+
 ## Sign the QA account in
 
 Headless capture of the app shell (`gm run --frame app`, the Executor's `executor/shell-shots.mjs` with `STORAGE=…`)

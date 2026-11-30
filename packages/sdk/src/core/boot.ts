@@ -455,7 +455,25 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           send('save.restored', { save }, envelope.id);
           return;
         }
+        case 'net.room.detached': {
+          const wasNetworkPaused = networkPaused || cancelPausePreparation !== undefined;
+          networkPaused = false;
+          networkProbing = false;
+          cancelPausePreparation?.();
+          cancelPausePreparation = undefined;
+          if (networkResumeTimer !== undefined) clearTimeout(networkResumeTimer);
+          networkResumeTimer = undefined;
+          deferredRecoveries.length = 0;
+          active.handleNet(envelope.t, envelope.payload);
+          if (wasNetworkPaused && !lifecyclePaused) {
+            active.discardPendingInput();
+            active.instance.resume();
+            active.clock.resume();
+          }
+          return;
+        }
         case 'net.players':
+        case 'net.room.result':
         case 'net.role':
         case 'net.input':
         case 'net.snapshot':

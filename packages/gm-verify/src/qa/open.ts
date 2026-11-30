@@ -29,16 +29,20 @@ export type QaOpenResult = { url: string; verdict: 'pass' | 'fail'; viewports: O
 
 /** Collects page errors and console errors/warnings from a page into a collector. */
 export function watchConsole(page: Page, collector: ConsoleCollector): void {
-  page.on('pageerror', (error) => collector.add('error', error.message));
+  page.on('pageerror', (error) => collector.add('error', redactJoinTokens(error.message)));
   page.on('console', (message) => {
     const type = message.type();
-    if (type === 'error') collector.add('error', message.text());
-    else if (type === 'warning') collector.add('warning', message.text());
+    if (type === 'error') collector.add('error', redactJoinTokens(message.text()));
+    else if (type === 'warning') collector.add('warning', redactJoinTokens(message.text()));
   });
 }
 
 export function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return redactJoinTokens(error instanceof Error ? error.message : String(error));
+}
+
+export function redactJoinTokens(value: string): string {
+  return value.replace(/\/join\/[^/?#\s"']+/gi, '/join/[redacted]');
 }
 
 export function hasConsoleError(entries: readonly ConsoleEntry[]): boolean {
@@ -56,7 +60,7 @@ export async function gotoBuild(
       waitUntil: options.waitUntil ?? 'domcontentloaded',
       timeout: options.timeout,
     });
-    return response && !response.ok() ? `HTTP ${response.status()} from ${url}` : null;
+    return response && !response.ok() ? `HTTP ${response.status()} from ${redactJoinTokens(url)}` : null;
   } catch (error) {
     return errorText(error);
   }

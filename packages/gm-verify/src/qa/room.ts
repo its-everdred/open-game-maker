@@ -9,7 +9,7 @@ import { ConsoleCollector } from '../console.js';
 import type { ConsoleEntry, ViewportName } from '../report.js';
 import type { ExpectStep, RoomJourney } from './journey.js';
 import { clipStart, encodeGif, recordSize, sideBySide } from './media.js';
-import { errorText, gotoBuild, hasConsoleError, watchConsole } from './open.js';
+import { errorText, gotoBuild, hasConsoleError, redactJoinTokens, watchConsole } from './open.js';
 import { Player, type StepResult } from './player.js';
 
 export const MIN_CLIENTS = 2;
@@ -68,10 +68,12 @@ export async function qaRoom(
   browser: Browser,
   url: string,
   journey: RoomJourney,
-  options: { outDir: string; clients: number; ffmpegBinary?: string },
+  options: { outDir: string; clients: number; ffmpegBinary?: string; storageStates?: readonly string[] },
 ): Promise<QaRoomResult> {
   if (!Number.isInteger(options.clients) || options.clients < MIN_CLIENTS || options.clients > MAX_CLIENTS)
     throw new Error(`clients must be ${MIN_CLIENTS}-${MAX_CLIENTS}`);
+  if (options.storageStates && options.storageStates.length !== options.clients)
+    throw new Error('provide one storage state per client');
   const dir = join(options.outDir, journey.name);
   const videoDir = join(dir, '.video');
   mkdirSync(videoDir, { recursive: true });
@@ -87,7 +89,7 @@ export async function qaRoom(
   /* A navigation that fails (or a non-2xx answer) fails the step it belongs to rather than ending the run. */
   const open = async (client: Client, target: string, step: string): Promise<StepResult[]> => {
     const failed = await gotoBuild(client.player.page, target);
-    return failed ? [{ index: 0, step, ok: false, ms: 0, error: failed }] : [];
+    return failed ? [{ index: 0, step: redactJoinTokens(step), ok: false, ms: 0, error: failed }] : [];
   };
 
   const record = (
@@ -116,6 +118,7 @@ export async function qaRoom(
       const recordingStartedAt = Date.now();
       const context = await browser.newContext({
         ...VIEWPORTS[viewport],
+        ...(options.storageStates ? { storageState: options.storageStates[seat] } : {}),
         recordVideo: { dir: join(videoDir, String(seat)), size },
       });
       const page = await context.newPage();
@@ -177,7 +180,10 @@ export async function qaRoom(
       await dropper.player.page.waitForTimeout(journey.dropMs);
       const backOpen = await open(dropper, back, `return to ${back}`);
       const rejoined = backOpen[0] ?? (await dropper.player.run(journey.rejoin, 0));
-      const hostSees = await host.player.run(journey.seated, 1);
+      const hostSees = await host.player.run(
+        journey.rejoin.roomClients === undefined ? journey.seated : journey.rejoin,
+        1,
+      );
       record('rejoin', [
         { seat: dropper.seat, steps: [rejoined] },
         { seat: 0, steps: [hostSees] },
@@ -223,7 +229,7 @@ export async function qaRoom(
   const seats = clients.map((c) => ({ seat: c.seat, viewport: c.viewport, console: c.console.list() }));
   const result: QaRoomResult = {
     journey: journey.name,
-    url,
+    url: redactJoinTokens(url),
     clients: seats,
     checks,
     verdict:

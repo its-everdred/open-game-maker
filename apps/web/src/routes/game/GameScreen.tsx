@@ -427,7 +427,42 @@ export function GameScreen() {
     [activeStage, fallbackPalette, fallbackActive, frameState.manifest, gameId, jobBranch, submitEditRequest],
   );
   const build = publishedBuildId !== undefined && publishedBuildId === runningBuildId ? 'published' : 'draft';
-  const room = useRoomRuntime({ frame: frameController, roomId, testMode: searchParams.has('test') });
+  const activateRoom = useCallback(
+    (created: Parameters<typeof storeRoomGrant>[0]) => {
+      storeRoomGrant(created);
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.set('v', created.pin.branchId);
+          next.set('room', created.roomId);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+  const room = useRoomRuntime({
+    frame: frameController,
+    roomId,
+    testMode: searchParams.has('test'),
+    gameId,
+    branchId: branch,
+    buildId: runningBuildId,
+    authorityMode: frameState.manifest?.net?.authority,
+    activateRoom,
+    cancelRoom: () => {
+      clearRoomGrant();
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.delete('room');
+          return next;
+        },
+        { replace: true },
+      );
+    },
+  });
   const wasMatchPaused = useRef(false);
   useEffect(() => {
     const paused = room.snapshot?.matchPause !== undefined;
@@ -623,16 +658,6 @@ export function GameScreen() {
       void navigate('/all');
     }
   }, [navigate, room.session]);
-  const activateRoom = useCallback(
-    (created: Parameters<typeof storeRoomGrant>[0]) => {
-      storeRoomGrant(created);
-      const next = new URLSearchParams(searchParams);
-      next.set('v', created.pin.branchId);
-      next.set('room', created.roomId);
-      setSearchParams(next, { replace: true });
-    },
-    [searchParams, setSearchParams],
-  );
   const { data: session } = useSession();
   const ownsGame = Boolean(session && game.data && game.data.ownerId === session.user?.id);
   const fileBug = useCallback<FileBug>(

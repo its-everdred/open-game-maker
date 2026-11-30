@@ -336,6 +336,56 @@ describe('room lifecycle service', () => {
         grant: expect.any(String),
       });
 
+      const duplicate = await app.request('/api/v1/games/g-1/rooms', {
+        method: 'POST',
+        headers: { ...asUser(owner.userId), 'content-type': 'application/json' },
+        body: JSON.stringify({ branchId: 'branch-1', buildId: 'build-1', maxPlayers: 2, requireMatch: true }),
+      });
+      expect(duplicate.status).toBe(409);
+
+      relay.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            protocol: 1,
+            mode: 'host',
+            teams: 'none',
+            spectators: 'off',
+            pauseOnDisconnect: true,
+            rulesetHash: 'other',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+      const differentRules = await app.request('/api/v1/games/g-1/rooms', {
+        method: 'POST',
+        headers: { ...asUser(owner.userId), 'content-type': 'application/json' },
+        body: JSON.stringify({ branchId: 'branch-1', buildId: 'build-1', maxPlayers: 4, requireMatch: true }),
+      });
+      expect(differentRules.status).toBe(409);
+      relay.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            protocol: 1,
+            mode: 'host',
+            teams: 'none',
+            spectators: 'off',
+            pauseOnDisconnect: true,
+            rulesetHash: '',
+          }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+      );
+      const retry = await app.request('/api/v1/games/g-1/rooms', {
+        method: 'POST',
+        headers: { ...asUser(owner.userId), 'content-type': 'application/json' },
+        body: JSON.stringify({ branchId: 'branch-1', buildId: 'build-1', maxPlayers: 4, requireMatch: true }),
+      });
+      expect(retry.status).toBe(201);
+      expect(await retry.json()).toMatchObject({ roomId: 'room-1' });
+
       const inviteResponse = await app.request('/api/v1/rooms/room-1/invites', {
         method: 'POST',
         headers: { ...asUser(owner.userId), 'content-type': 'application/json' },
@@ -345,7 +395,18 @@ describe('room lifecycle service', () => {
       expect(inviteResponse.headers.get('cache-control')).toBe('no-store');
       const token = invite.url.split('/').at(-1) ?? '';
 
-      const joined = await app.request(`/api/v1/join/${token}`, {
+      for (const query of [
+        'gameId=wrong&branchId=branch-1&buildId=build-1',
+        'gameId=g-1&branchId=wrong&buildId=build-1',
+        'gameId=g-1&branchId=branch-1&buildId=wrong',
+      ]) {
+        const mismatch = await app.request(`/api/v1/join/${token}?${query}`, { headers: asUser(member.userId) });
+        expect(mismatch.status).toBe(409);
+        expect(deps.db.select().from(schema.invitations).get()?.acceptedAt).toBeNull();
+        expect(deps.db.select().from(schema.roomMembers).all()).toEqual([]);
+      }
+
+      const joined = await app.request(`/api/v1/join/${token}?gameId=g-1&branchId=branch-1&buildId=build-1`, {
         headers: asUser(member.userId),
       });
       expect(joined.status).toBe(200);

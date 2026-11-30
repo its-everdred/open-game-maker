@@ -33,9 +33,9 @@ function Location() {
   );
 }
 
-function renderJoin() {
+function renderJoin(path = '/join/invite-token') {
   return render(
-    <MemoryRouter initialEntries={['/join/invite-token']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/join/:inviteToken" element={<JoinScreen />} />
         <Route path="/signin" element={<Location />} />
@@ -77,6 +77,17 @@ describe('JoinScreen', () => {
       roomsUrl: 'https://api.example.test/ws/rooms',
       expiresAt: expiresAt * 1000,
     });
+  });
+
+  it('preserves explicit test mode when following an invitation', async () => {
+    mockedApi.mockResolvedValue({
+      roomId: 'room-1',
+      grant: jwt(1_800_000_000),
+      pin: { gameId: 'game-1', branchId: 'branch-1', buildId: 'build-1' },
+      roomsUrl: 'wss://rooms.test',
+    });
+    renderJoin('/join/invite-token?test');
+    await screen.findByText('/g/game-1?v=branch-1&room=room-1&test=');
   });
 
   it('sends an unauthenticated visitor to sign in with the join path preserved', async () => {

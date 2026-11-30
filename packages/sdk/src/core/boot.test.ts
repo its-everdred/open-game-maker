@@ -452,6 +452,17 @@ describe('boot', () => {
     runtime.dispose();
   });
 
+  it('releases a network pause when the room detaches', async () => {
+    const { runtime } = await start();
+    const resume = vi.spyOn(runtime.instance, 'resume');
+    bridge.onMessage!(message('net.pause', {}));
+    expect(runtime.clock.paused).toBe(true);
+    bridge.onMessage!(message('net.room.detached', {}));
+    expect(runtime.clock.paused).toBe(false);
+    expect(resume).toHaveBeenCalledOnce();
+    runtime.dispose();
+  });
+
   it('keeps the game paused until both lifecycle and network pauses end', async () => {
     const { runtime } = await start();
     const pause = vi.spyOn(runtime.instance, 'pause');

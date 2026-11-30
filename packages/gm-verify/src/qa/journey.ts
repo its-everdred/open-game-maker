@@ -27,14 +27,20 @@ export const expectSchema = z
     text: z.string().min(1).optional(),
     /** `nonblank`: the region is not one flat colour; `changed`: it differs from the moment the wait began. */
     pixels: z.enum(['nonblank', 'changed']).optional(),
+    /** Require the host's test room to report this many connected members. */
+    roomClients: z.number().int().min(2).max(4).optional(),
     region: region.optional(),
     timeoutMs: ms.default(10_000),
     /** A question for `gm qa look`, answered by looking at this step's still. */
     look: z.string().min(1).max(300).optional(),
   })
-  .refine((step) => step.text !== undefined || step.pixels !== undefined || step.look !== undefined, {
-    message: 'expect needs text, pixels or look',
-  });
+  .refine(
+    (step) =>
+      step.text !== undefined || step.pixels !== undefined || step.look !== undefined || step.roomClients !== undefined,
+    {
+      message: 'expect needs text, pixels or look',
+    },
+  );
 
 export const stepSchema = z.union([
   z.strictObject({ do: z.literal('goto'), url: z.string().min(1) }),

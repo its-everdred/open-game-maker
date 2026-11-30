@@ -4,6 +4,7 @@ import type { Page } from 'playwright';
 
 import { describeStep, fill, type ExpectStep, type Step } from './journey.js';
 import { frame, isBlank, isChanged, pixelStats } from './pixels.js';
+import { redactJoinTokens } from './open.js';
 
 const POLL_MS = 100;
 const INPUT = new Set<Step['do']>(['goto', 'click', 'tap', 'press', 'pad', 'swipe']);
@@ -50,9 +51,19 @@ export class Player {
     return { x: Math.round(fx * size.width), y: Math.round(fy * size.height) };
   }
 
-  private locator(step: { text?: string; selector?: string }) {
-    if (step.selector !== undefined) return this.page.locator(fill(step.selector, this.vars)).first();
-    return this.page.getByText(fill(step.text ?? '', this.vars), { exact: true }).first();
+  private async locator(step: { text?: string; selector?: string }) {
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      for (const target of this.page.frames()) {
+        const locator =
+          step.selector !== undefined
+            ? target.locator(fill(step.selector, this.vars)).first()
+            : target.getByText(fill(step.text ?? '', this.vars), { exact: true }).first();
+        if (await locator.isVisible().catch(() => false)) return locator;
+      }
+      if (Date.now() >= deadline) throw new Error(`Element not found: ${step.selector ?? step.text ?? ''}`);
+      await this.page.waitForTimeout(POLL_MS);
+    }
   }
 
   async shot(name: string): Promise<string> {
@@ -76,8 +87,28 @@ export class Player {
     for (;;) {
       let missing = '';
       if (text !== undefined) {
-        const body = await this.page.evaluate(() => document.body?.innerText ?? '');
-        if (!body.includes(text)) missing = `text "${text}"`;
+        const bodies = await Promise.all(
+          this.page.frames().map((target) => target.evaluate(() => document.body?.innerText ?? '').catch(() => '')),
+        );
+        if (!bodies.some((body) => body.includes(text))) missing = `text "${text}"`;
+      }
+      if (!missing && step.roomClients !== undefined) {
+        const connected = await this.page
+          .evaluate(() => {
+            const host = (
+              window as unknown as {
+                __ogmHost?: {
+                  room?: { state(): { status?: string; members?: Record<string, { connected?: boolean }> } };
+                };
+              }
+            ).__ogmHost;
+            const room = host?.room?.state();
+            return room?.status === 'connected'
+              ? Object.values(room.members ?? {}).filter((member) => member.connected).length
+              : 0;
+          })
+          .catch(() => 0);
+        if (connected < step.roomClients) missing = `room with ${step.roomClients} connected clients`;
       }
       if (!missing && step.pixels) {
         const stats = await pixelStats(this.page, await frame(this.page), before, step.region);
@@ -114,7 +145,7 @@ export class Player {
   /** Runs one step. Never throws: a failed step comes back with `ok: false` and its error. */
   async run(step: Step, index: number): Promise<StepResult> {
     const started = Date.now();
-    const result: StepResult = { index, step: describeStep(step), ok: true, ms: 0 };
+    const result: StepResult = { index, step: redactJoinTokens(describeStep(step)), ok: true, ms: 0 };
     try {
       if (INPUT.has(step.do)) {
         this.firstInputAt ??= started;
@@ -125,15 +156,15 @@ export class Player {
           await this.page.goto(fill(step.url, this.vars), { waitUntil: 'load' });
           break;
         case 'click':
-          await this.locator(step).click();
+          await (await this.locator(step)).click();
           break;
         case 'tap':
           if (step.at) {
             const { x, y } = this.point(step.at);
             if (this.touch) await this.page.touchscreen.tap(x, y);
             else await this.page.mouse.click(x, y);
-          } else if (this.touch) await this.locator(step).tap();
-          else await this.locator(step).click();
+          } else if (this.touch) await (await this.locator(step)).tap();
+          else await (await this.locator(step)).click();
           break;
         case 'press':
           for (let i = 0; i < step.times; i += 1) {
@@ -192,12 +223,7 @@ export class Player {
         case 'read':
           this.vars[step.as] = step.url
             ? this.page.url()
-            : (
-                await this.page
-                  .locator(fill(step.selector ?? '', this.vars))
-                  .first()
-                  .innerText()
-              ).trim();
+            : (await (await this.locator({ selector: step.selector ?? '' })).innerText()).trim();
           if (!this.vars[step.as]) throw new Error(`{${step.as}} read an empty value`);
           break;
         case 'expect':
@@ -210,7 +236,7 @@ export class Player {
       }
     } catch (error) {
       result.ok = false;
-      result.error = (error instanceof Error ? error.message : String(error)).split('\n')[0];
+      result.error = redactJoinTokens((error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '');
       if (step.do === 'expect' && step.look) result.look = step.look;
       result.shot ??= await this.shot(`fail-${index}`).catch(() => undefined);
     }

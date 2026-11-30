@@ -55,6 +55,7 @@ export const command: GmCommand = {
     ...outFlag,
     journey: { type: 'string', help: 'a room journey JSON file' },
     clients: { type: 'number', help: 'how many clients, 2-4 (default 2; --local defaults to 4)' },
+    'storage-states': { type: 'string', help: 'comma-separated Playwright storage-state paths, one per client' },
     local: { type: 'boolean', default: false, help: "this game's local build on the seeded network simulator" },
     link: { type: 'string', default: 'bad', help: 'with --local: clean, or bad (seeded latency, loss and a drop)' },
     seed: { type: 'string', help: "with --local: the link profile's seed" },
@@ -64,6 +65,8 @@ export const command: GmCommand = {
     if (args.length > 0) throw new UsageError(`unexpected argument ${args[0]}`, 'gm help qa room');
     const dir = outDir(ctx, flags);
     if (flags.local === true) {
+      if (flags['storage-states'] !== undefined)
+        throw new UsageError('--storage-states applies to hosted rooms only', 'gm help qa room');
       if (flags.url !== undefined)
         throw new UsageError('--local tests the local build, not --url', 'gm qa room --local');
       const clients = flags.clients as number | undefined;
@@ -110,7 +113,20 @@ export const command: GmCommand = {
     if (journey.kind !== 'room')
       throw new UsageError(`${journey.name} is not a room journey`, `gm qa drive --journey ${String(flags.journey)}`);
     const { qaRoom } = await import('@ogm/gm-verify');
-    const result = await withBrowser(ctx, (browser) => qaRoom(browser, url, journey, { outDir: dir, clients }));
+    const storageStates =
+      typeof flags['storage-states'] === 'string'
+        ? flags['storage-states'].split(',').map((path) => path.trim())
+        : undefined;
+    if (storageStates && (storageStates.length !== clients || storageStates.some((path) => !path)))
+      throw new UsageError('provide one storage state per client', 'gm help qa room');
+    const resolvedStates = storageStates?.map((path) => resolve(ctx.cwd, path));
+    const result = await withBrowser(ctx, (browser) =>
+      qaRoom(browser, url, journey, {
+        outDir: dir,
+        clients,
+        ...(resolvedStates ? { storageStates: resolvedStates } : {}),
+      }),
+    );
     const shown = `${relative(ctx.cwd, dir) || '.'}/${journey.name}`;
     if (ctx.json) printJson(ctx, { out: shown, ...result });
     else {

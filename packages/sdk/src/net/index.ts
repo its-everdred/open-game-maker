@@ -7,6 +7,7 @@ import type {
   NetSeat,
   NetStart,
 } from '@ogm/contracts';
+import { MAX_PLAYERS } from '@ogm/contracts';
 
 import type { Rng } from '../core/rng.js';
 import {
@@ -42,6 +43,8 @@ export interface GmNet {
   readonly localSeat: number | null;
   /** The room's primary seat; before a match, `null` until an eligible seat is known. */
   readonly primarySeat: number | null;
+  /** Whether the host has attached this game to a room. */
+  readonly inRoom: boolean;
   /** The seat table: who is seated, on which team, connected, ready, forfeited or spectating. */
   readonly seats: readonly NetSeat[];
   /** `''` outside a per-seat match. */
@@ -54,6 +57,12 @@ export interface GmNet {
   setReady(ready: boolean): void;
   /** Ask the room to start; the room validates the primary seat and readiness. */
   requestStart(): void;
+  /** Create a room through the host and return its invitation. */
+  createRoom(maxPlayers: number): Promise<string>;
+  /** Join a room using an invitation issued by the host. */
+  joinRoom(invite: string): Promise<void>;
+  /** Leave the current room through the host. */
+  leaveRoom(): Promise<void>;
   now(): NetTime;
   /** The tick-stamped frame this client holds for `seat`, if any. */
   frameFor(seat: number, tick: number): ActionFrame | undefined;
@@ -177,8 +186,53 @@ export function createNetController(options: NetControllerOptions): NetControlle
   let outgoingEventSequence = 0;
   let eventGapStartedAt: number | undefined;
   let disposed = false;
+  let inRoom = false;
+  let nextRoomRequest = 0;
+  const roomRequests = new Map<
+    string,
+    { resolve: (invite: string) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
+  >();
+  function roomRequest(type: 'net.room.create' | 'net.room.join' | 'net.room.leave', payload: object): Promise<string> {
+    if (disposed) return Promise.reject(new Error('Network disposed'));
+    const requestId = `room-${++nextRoomRequest}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        roomRequests.delete(requestId);
+        reject(new Error('Room request timed out'));
+      }, 30_000);
+      roomRequests.set(requestId, { resolve, reject, timer });
+      try {
+        options.send(type, { requestId, ...payload });
+      } catch (error) {
+        roomRequests.delete(requestId);
+        clearTimeout(timer);
+        reject(error);
+      }
+    });
+  }
 
-  const perSeat = mode === 'per-seat' ? createPerSeatMode() : undefined;
+  let perSeat = mode === 'per-seat' ? createPerSeatMode() : undefined;
+
+  function resetRoom(): void {
+    inRoom = false;
+    eventBuffer.clear();
+    eventArrivedAt.clear();
+    expectedEventSequence = 1;
+    outgoingEventSequence = 0;
+    eventGapStartedAt = undefined;
+    if (perSeat) {
+      perSeat.dispose();
+      syncSeatedPlayers([]);
+      perSeat = createPerSeatMode();
+      options.resetClock?.(0);
+      options.resumeClock?.();
+      for (const listener of seatListeners) listener(perSeat.seatList);
+    }
+    roles.updatePlayers(options.localPlayerIndex, [
+      { playerIndex: options.localPlayerIndex, name: `Player ${options.localPlayerIndex + 1}`, connected: true },
+    ]);
+    roles.updateRole('host');
+  }
 
   const oversized = (kind: 'input' | 'snapshot' | 'event', error: unknown) => {
     diagnostics.dropped += 1;
@@ -257,6 +311,9 @@ export function createNetController(options: NetControllerOptions): NetControlle
     get primarySeat() {
       return perSeat ? perSeat.currentPrimarySeat : null;
     },
+    get inRoom() {
+      return inRoom;
+    },
     get seats() {
       return perSeat?.seatList ?? [];
     },
@@ -276,6 +333,18 @@ export function createNetController(options: NetControllerOptions): NetControlle
     },
     requestStart: () => {
       if (!disposed && perSeat) options.send('net.start.request', {});
+    },
+    createRoom: (maxPlayers) =>
+      Number.isInteger(maxPlayers) && maxPlayers >= 2 && maxPlayers <= MAX_PLAYERS
+        ? roomRequest('net.room.create', { maxPlayers })
+        : Promise.reject(new RangeError('Invalid room size')),
+    joinRoom: async (invite) => {
+      await roomRequest('net.room.join', { invite });
+    },
+    leaveRoom: async () => {
+      await roomRequest('net.room.leave', {});
+      if (disposed) return;
+      resetRoom();
     },
     now: () => ({
       serverMs: options.now() + (perSeat?.offsetMs ?? 0),
@@ -340,14 +409,33 @@ export function createNetController(options: NetControllerOptions): NetControlle
     diagnostics,
     handleMessage(type, payload, from) {
       if (disposed) return;
+      if (type === 'net.room.detached') {
+        resetRoom();
+        return;
+      }
+      if (type === 'net.room.result') {
+        const result = payload as { requestId: string; ok: boolean; invite?: string; error?: string };
+        const pending = roomRequests.get(result.requestId);
+        if (!pending) return;
+        roomRequests.delete(result.requestId);
+        clearTimeout(pending.timer);
+        if (result.ok) pending.resolve(result.invite ?? '');
+        else pending.reject(new Error(result.error ?? 'Room request failed'));
+        return;
+      }
       if (perSeat && V2_INBOUND.has(type)) {
         perSeat.handleMessage(type, payload, from);
         return;
       }
       if (type === 'net.players') {
         const message = payload as { local: number; players: NetPlayer[] };
+        inRoom = true;
+        const previousSeat = perSeat?.localSeat;
         perSeat?.setLocalSeat(message.local);
         roles.updatePlayers(message.local, message.players);
+        if (perSeat && previousSeat !== perSeat.localSeat) {
+          for (const listener of seatListeners) listener(perSeat.seatList);
+        }
       } else if (type === 'net.role') {
         const role = (payload as { role: NetRole }).role;
         roles.updateRole(role);
@@ -392,6 +480,11 @@ export function createNetController(options: NetControllerOptions): NetControlle
     dispose() {
       if (disposed) return;
       disposed = true;
+      for (const pending of roomRequests.values()) {
+        clearTimeout(pending.timer);
+        pending.reject(new Error('Network disposed'));
+      }
+      roomRequests.clear();
       stopStateSync();
       roles.dispose();
       perSeat?.dispose();

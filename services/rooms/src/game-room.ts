@@ -125,6 +125,17 @@ function clientGrant(client: Client): RoomGrant {
 }
 
 export class GameRoom extends Room<{ state: GameRoomState }> {
+  /** Internal API: compare a reused room without granting additional access. */
+  optionsForReuse() {
+    return {
+      protocol: this.state.protocol,
+      mode: this.authorityMode,
+      teams: this.teamsPolicy,
+      spectators: this.spectatorsPolicy,
+      pauseOnDisconnect: this.pauseOnDisconnect,
+      rulesetHash: this.state.rulesetHash,
+    };
+  }
   readonly droppedCounts: Record<string, number> = Object.create(null) as Record<string, number>;
 
   private runtime!: RuntimeOptions;

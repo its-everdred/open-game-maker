@@ -492,8 +492,19 @@ describe('game frame adapter', () => {
     frameOptions?.onReady?.(manifest, [['boot', 1]]);
     listeners.get('net.input')?.({ f: { seq: 2, tick: 3, axes: [], buttons: 0 } } as never);
     listeners.get('net.pause.ack')?.({ epoch: 'epoch', tick: 6 } as never);
+    listeners.get('net.room.create')?.({ requestId: 'r1', maxPlayers: 2 } as never);
+    controller.sendRoomMessage({
+      v: 1,
+      id: 'r2',
+      t: 'net.room.result',
+      payload: { requestId: 'r1', ok: true, invite: '/join/token' },
+    });
 
     expect(frame.send).toHaveBeenCalledWith('net.role', { role: 'peer' });
+    expect(frame.send).toHaveBeenCalledWith('net.room.result', { requestId: 'r1', ok: true, invite: '/join/token' });
+    expect(roomMessages).toHaveBeenCalledWith(
+      expect.objectContaining({ t: 'net.room.create', payload: { requestId: 'r1', maxPlayers: 2 } }),
+    );
     expect(roomMessages).toHaveBeenCalledWith(
       expect.objectContaining({ t: 'ready', payload: expect.objectContaining({ manifest }) }),
     );

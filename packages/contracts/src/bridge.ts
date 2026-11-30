@@ -109,6 +109,16 @@ export const hostToGameSchema = z
     envelope('lifecycle.pause', empty),
     envelope('lifecycle.resume', empty),
     envelope('lifecycle.dispose', empty),
+    envelope('net.room.detached', empty),
+    envelope(
+      'net.room.result',
+      z.looseObject({
+        requestId: messageId,
+        ok: z.boolean(),
+        invite: z.string().max(2048).optional(),
+        error: z.string().max(128).optional(),
+      }),
+    ),
     envelope('mode.set', z.looseObject({ mode: playMode })),
     /** Host-validated effective design; the host checks the sender's role before forwarding. */
     envelope(
@@ -377,6 +387,12 @@ export const gameToHostSchema = z
     envelope('net.recovery.request', netRecoveryRequestPayloadSchema),
     envelope('net.recovery', netRecoveryPayloadSchema),
     envelope('net.ready', z.looseObject({ ready: z.boolean(), seat: z.number().int().min(0).optional() })),
+    envelope(
+      'net.room.create',
+      z.looseObject({ requestId: messageId, maxPlayers: z.number().int().min(2).max(MAX_PLAYERS) }),
+    ),
+    envelope('net.room.join', z.looseObject({ requestId: messageId, invite: z.string().min(1).max(2048) })),
+    envelope('net.room.leave', z.looseObject({ requestId: messageId })),
     envelope('net.start.request', empty),
     envelope('net.pause.ack', z.looseObject({ epoch: z.string().min(1), tick: z.number().int().nonnegative() })),
     envelope('net.pause.late', z.looseObject({ epoch: z.string().min(1), tick: z.number().int().nonnegative() })),

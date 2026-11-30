@@ -61,6 +61,33 @@ describe('rooms internal API', () => {
     expect(room.state.maxPlayers).toBe(LIMITS.maxPlayersCeiling);
   });
 
+  it('returns room options only to the internal caller', async () => {
+    const created = await createRoom({
+      gameId: 'g_test',
+      branchId: 'main',
+      buildId: 'build',
+      ownerId: 'owner',
+      maxPlayers: 2,
+      protocol: 2,
+      mode: 'per-seat',
+    });
+    const { roomId } = (await created.json()) as { roomId: string };
+    const unauthorized = await harness.app.request(`/internal/rooms/${roomId}/options`);
+    expect(unauthorized.status).toBe(401);
+    const response = await harness.app.request(`/internal/rooms/${roomId}/options`, {
+      headers: { authorization: `Bearer ${INTERNAL_SECRET}` },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      protocol: 2,
+      mode: 'per-seat',
+      teams: 'none',
+      spectators: 'off',
+      pauseOnDisconnect: true,
+      rulesetHash: '',
+    });
+  });
+
   it('returns health counts and 404 for a missing revoke target', async () => {
     const health = await harness.app.request('/healthz');
     const revoke = await revokeRoom('missing', { userId: 'nobody' });
