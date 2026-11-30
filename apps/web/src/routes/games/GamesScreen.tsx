@@ -261,7 +261,12 @@ export function GamesScreen() {
                 order={sortedGames}
                 selectedId={selectedId}
                 onSnapshot={captureTransition}
-                onKeyDown={nav.onKeyDown}
+                onKeyDown={(event) => {
+                  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+                    initialViewChosen.current = true;
+                  }
+                  nav.onKeyDown(event);
+                }}
               >
                 {sortedGames.map((game, index) => (
                   <GameCell

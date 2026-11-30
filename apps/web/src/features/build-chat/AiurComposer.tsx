@@ -148,6 +148,7 @@ export function AiurComposer({
       :host(:not([data-recording]):not([data-voice-live])) .voice { display:none; }
     `
         : '';
+    style.textContent += '\n:host([data-mic-muted]) .wave i { transition:none; }';
     element.shadowRoot?.append(style);
     element.classList.add('build-chat-aiur-composer');
     const composerProperties: Record<string, string> = {
