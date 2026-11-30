@@ -37,19 +37,28 @@ Design runtime. Unlike the archived prototypes beside it, this one is the live U
   These were edited in the exports here, not on the canvas: carry them to the canvas before the next refresh, or a
   refresh drops them.
 
-- **Games list, one game per row (core #1639, 2026-11-29, awaiting review):** `GamesList.html`, a second list style
-  beside Home's two-per-row grid for a small catalogue. One responsive page, not a fixed artboard; review states come
-  from the query (`?n=2|3|6` games, `?sel=` the opened game's index, `?guest=1` for a player without owner actions).
-  Portrait: one full-width cover per row, close to today's list; the opened game's cover and details (title, version and
-  plays, two-line description, one scrolling tag row, Play / Edit, Publish / Versions / Activity / Access) share one
-  ringed glass unit in the game's accent colour. Landscape: a cover rail on the left and the opened game's details in a
-  panel joined to its rail tile. The menu's GM mark, sound and build controls sit in their own top strip, so they
-  never cover a game's art. Sizing rule: the opened unit is capped at the viewport minus the top bar and a 72px peek
-  (portrait), and rail tiles at 1/2.4 of the rail height (landscape), so the next cover or row is always partly on
-  screen. The owner's "Coming Soon" release toggle (`GameDetail` `onComingSoon`, shown greyed under Play today) leaves
-  the opened game and moves into the Publish sheet beside Release. The logo slot keeps #1633's rule (uniform scale,
-  centred, 8-10% margins). Written here, not on the canvas (no canvas edit tool in the worker): carry it to the canvas
-  before the next refresh, or a refresh drops it. Game covers and logos load from `assets-local/` (`list-*` files).
+- **Games list, one game per row (core #1639, 2026-11-29; round 2 2026-11-30, awaiting review):** `GamesList.html`, a
+  second list style beside Home's two-per-row grid for a small catalogue. One responsive page, not a fixed artboard;
+  review states come from the query (`?n=2|3|6` games, `?sel=` the opened game's index or `none` for the closed list,
+  `?guest=1` for a player without owner actions). Portrait: one full-width cover per row, close to today's list; the
+  opened game's cover and details (title, version and plays, two-line description, one scrolling tag row, then Play |
+  Edit | settings cog) share one ringed glass unit in the game's accent colour, capped so the next cover always peeks.
+  Tablet landscape: a cover rail on the left, and the opened game's panel joined to its rail tile, with the large cover
+  (where the trailer plays) above the details. Phone landscape: the opened game fills the screen, details in a thin
+  left column and the cover filling the right. Closed landscape: a cover grid, two across on a phone and three on a
+  tablet. Every opened game has an X at the top right that closes it back to the list. Play and Edit take half each of
+  the row; the cog is a fixed circle at its right and opens the game's settings sheet (`AccessEntry`: Versions,
+  Activity, Access). Game cards carry a soft drop shadow and the iOS glass rim shipped in `apps/web/src/tokens.css`
+  (`.glass-controls` dark tokens, #1578). The menu's GM mark, sound and build controls sit in their own top strip. The
+  logo slot keeps #1633's rule (uniform scale, centred, 8-14% margins, clear of the X).
+- **Game settings behind a cog (core #1639, Kevin 2026-11-29, awaiting review):** `GameSheet` swaps its Publish /
+  Versions / Activity tiles for the cog beside Play / Edit. `AccessEntry` is now the settings sheet the cog opens.
+  `Versions` holds what `Publish` held: who can play, the "Coming soon" home card (the owner's release toggle that used
+  to sit greyed under Play) and publish after QA, then each version with its own Publish, Unpublish or Roll back.
+  `Publish.html` is superseded by `Versions` and kept only until the canvas drops it.
+- These #1639 edits were made in the export, not on the canvas (no canvas edit tool in the worker). They are "ahead of
+  canvas" for OGM Glass design pass 2 (#1663): carry `GamesList`, `GameSheet`, `AccessEntry` and `Versions` to the
+  canvas there, or a refresh drops them. Game covers and logos load from `assets-local/` (`list-*` files).
 
 ## Use it
 
