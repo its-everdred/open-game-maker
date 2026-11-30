@@ -114,13 +114,6 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
     align-items: start;
   }
-
-  .game-menu-body.is-play {
-    grid-template-areas: 'a b';
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-    padding-bottom: 16px;
-  }
 }
 
 .game-menu-sec {

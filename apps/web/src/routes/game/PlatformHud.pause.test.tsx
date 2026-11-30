@@ -58,6 +58,7 @@ afterEach(() => {
 describe('PlatformHud pause panel', () => {
   // Kevin, 2026-11-24 (#1326): play mode is Resume, Restart, Leave, sound and File a bug; no tickets or agent context.
   // Kevin, 2026-11-29 (#1618): File a bug is an icon between the pencil (Edit) and More.
+  // Kevin, 2026-11-29 (#1618): volume is not always on screen; Sound is a circle that opens it in a popover.
   // Saves and credits still wait in Settings, and Edit stays the way into the editor.
   it('shows only the play actions, with save slots and credits off the panel', async () => {
     const { list } = renderPaused({ onFileBug: vi.fn() });
@@ -67,8 +68,8 @@ describe('PlatformHud pause panel', () => {
     const names = within(panel)
       .getAllByRole('button')
       .map((button) => button.getAttribute('aria-label') ?? button.textContent);
-    expect(names).toEqual(['Resume', 'Restart', 'Leave', 'Mute', 'Settings', 'Edit', 'File a bug']);
-    expect(within(panel).getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
+    expect(names).toEqual(['Resume', 'Restart', 'Leave', 'Sound', 'Settings', 'Edit', 'File a bug']);
+    expect(within(panel).queryByRole('slider', { name: 'Volume' })).not.toBeInTheDocument();
     expect(within(panel).queryByRole('group', { name: 'Save slots' })).not.toBeInTheDocument();
   });
 
@@ -80,9 +81,21 @@ describe('PlatformHud pause panel', () => {
     expect(screen.getByRole('button', { name: 'Leave' })).not.toHaveClass('is-go');
   });
 
-  it('mutes and unmutes the game from the sound circle', () => {
+  it('opens the volume from the sound circle and closes it on a tap elsewhere', () => {
+    renderPaused();
+    const sound = screen.getByRole('button', { name: 'Sound' });
+
+    fireEvent.click(sound);
+    expect(sound).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Resume' }));
+    expect(screen.queryByRole('slider', { name: 'Volume' })).not.toBeInTheDocument();
+  });
+
+  it('mutes and unmutes the game from the sound popover', () => {
     const { frame } = renderPaused();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Sound' }));
     fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
 
     expect(frame.setSettings).toHaveBeenLastCalledWith(expect.objectContaining({ mute: true }));
@@ -93,6 +106,7 @@ describe('PlatformHud pause panel', () => {
 
   it('sets the game volume from the slider and unmutes when it is raised', () => {
     const { frame } = renderPaused();
+    fireEvent.click(screen.getByRole('button', { name: 'Sound' }));
     fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
 
     fireEvent.change(screen.getByRole('slider', { name: 'Volume' }), { target: { value: '40' } });

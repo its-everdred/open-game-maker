@@ -67,12 +67,12 @@ for (const viewport of viewports) {
     await expect.poll(() => fixtureMessages(page)).toContain('lifecycle.pause');
     // Kevin, 2026-11-18: the studio circles sprayed over the pause panel. Pause shows one panel and nothing on top.
     await expect(page.getByRole('group', { name: 'Menu' })).toBeHidden();
-    // Kevin, 2026-11-24 (#1326): Resume, Restart, Leave and sound; Settings, Edit, File a bug and More stay quiet circles.
-    for (const name of ['Resume', 'Restart', 'Leave', 'Mute', 'File a bug', 'Settings', 'Edit', 'More']) {
+    // Kevin, 2026-11-24 (#1326): Resume, Restart and Leave; Sound, Settings, Edit, File a bug and More stay quiet circles.
+    for (const name of ['Resume', 'Restart', 'Leave', 'Sound', 'File a bug', 'Settings', 'Edit', 'More']) {
       await expect(pauseDialog.getByRole('button', { name, exact: true })).toBeVisible();
     }
     await expect(pauseDialog).toBeInViewport({ ratio: 1 });
-    for (const name of ['Mute', 'Settings', 'Edit', 'File a bug', 'More']) {
+    for (const name of ['Sound', 'Settings', 'Edit', 'File a bug', 'More']) {
       const box = await pauseDialog.getByRole('button', { name, exact: true }).boundingBox();
       expect(box?.width).toBe(48);
       expect(box?.height).toBe(48);
@@ -91,10 +91,29 @@ for (const viewport of viewports) {
     expect(leave?.y).toBe(restart?.y);
     expect(Math.abs(leave!.width - restart!.width)).toBeLessThanOrEqual(1);
     expect(restart!.width + leave!.width).toBeGreaterThan(resume!.width * 0.9);
+    // Kevin, 2026-11-29 (#1618): the card is only as big as its rows, and the rows stack in one column in landscape too.
+    const card = await pauseDialog.boundingBox();
+    expect(restart!.y).toBeGreaterThan(resume!.y + resume!.height);
+    expect(edit!.y).toBeGreaterThan(restart!.y + restart!.height);
+    expect(card!.y + card!.height - (edit!.y + edit!.height)).toBeLessThanOrEqual(40);
+    expect(card!.height).toBeLessThan(viewport.height - 40);
+    await expect(pauseDialog.getByRole('slider', { name: 'Volume' })).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath(`menu-${viewport.width}x${viewport.height}.png`),
       timeout: 120_000,
     });
+    // Volume opens from the Sound circle in a popover, inside the card.
+    await pauseDialog.getByRole('button', { name: 'Sound', exact: true }).click();
+    const volume = pauseDialog.getByRole('slider', { name: 'Volume' });
+    await expect(volume).toBeInViewport({ ratio: 1 });
+    const volumeBox = await volume.boundingBox();
+    expect(volumeBox!.y).toBeGreaterThan(card!.y);
+    await page.screenshot({
+      path: testInfo.outputPath(`menu-sound-${viewport.width}x${viewport.height}.png`),
+      timeout: 120_000,
+    });
+    await pauseDialog.getByRole('heading', { name: 'Paused' }).click();
+    await expect(volume).toHaveCount(0);
 
     await pauseDialog.getByRole('button', { name: 'More' }).click();
     const more = page.getByRole('dialog', { name: 'More' });
