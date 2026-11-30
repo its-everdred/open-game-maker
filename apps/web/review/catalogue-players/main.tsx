@@ -24,6 +24,7 @@ if (source && kind === 'animation' && clip)
   story = (
     <AnimationPreview
       source={source}
+      rigSource={query.get('rig') ?? undefined}
       license={license}
       clips={[{ name: clip, duration_s: Number(query.get('duration')) || 1 }]}
     />

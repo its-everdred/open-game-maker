@@ -38,6 +38,30 @@
   color: var(--ogm-ground-night);
   font: 800 12px/1 var(--ogm-font-body);
 }
+.ogm-animation-rig {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  padding: 4px;
+  display: flex;
+  gap: 2px;
+  border-radius: 999px;
+}
+.ogm-animation-rig .ogm-glass-button {
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  background: transparent;
+}
+.ogm-animation-rig .ogm-glass-button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ogm-role-working) 24%, transparent);
+}
+.ogm-animation-rig img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
 .ogm-animation-controls {
   padding: 10px;
   display: flex;

@@ -392,3 +392,42 @@ it('serves a separate reference-only clip preview only while its source can be c
   rmSync(source);
   expect((await app.request(`${base}/media/clip-thumb-0`, { headers: asUser('u_media') })).status).toBe(404);
 });
+
+it('serves a clip thumbnail from a valid indexed card without exposing its library path', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-valid-clip-'));
+  roots.push(root);
+  cpSync(fixture, root, { recursive: true });
+  const pack = join(root, 'packs', 'kenney-mini-dungeon');
+  const cardPath = join(pack, 'cards', 'character-orc.card.json');
+  const card = JSON.parse(readFileSync(cardPath, 'utf8'));
+  card.rig.clips[0].thumb = 'packs/kenney-mini-dungeon/thumbnails/idle.png';
+  writeFileSync(cardPath, JSON.stringify(card));
+  writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
+  const thumb = join(pack, 'thumbnails', 'idle.png');
+  mkdirSync(dirname(thumb), { recursive: true });
+  writeFileSync(thumb, Buffer.from([7, 8, 9]));
+  const index = await buildIndex(root);
+  expect(index.errors.some((error) => error.path.endsWith('character-orc.card.json'))).toBe(false);
+  await writeIndex(root, index);
+  const deps = makeDeps();
+  installUsers(deps, [
+    {
+      kind: 'user',
+      userId: 'u_media',
+      email: 'media@example.test',
+      displayName: 'Media',
+      familyId: null,
+      platformRole: 'none',
+      capability: 'creator',
+    },
+  ]);
+  const app = createApp(deps);
+  app.route(prefix, catalogRoutes({ assetsRoot: root }));
+  const base = `/api/catalog/assets/${encodeURIComponent(card.id)}`;
+  const detail = await app.request(base, { headers: asUser('u_media') });
+  const asset = (await detail.json()) as { clips: Array<{ thumb?: string }> };
+  expect(asset.clips[0]?.thumb).toBe(`${base}/media/clip-thumb-0`);
+  const response = await app.request(asset.clips[0]!.thumb!, { headers: asUser('u_media') });
+  expect(response.status).toBe(200);
+  expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([7, 8, 9]);
+});

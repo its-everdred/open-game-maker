@@ -2,7 +2,7 @@
 
 Run the web Vite development server and open `/review/catalogue-players/` with query parameters identifying a real, accessible catalogue media URL. The preview entries use the same exported Glass components as the application; no asset files are embedded here.
 
-- Animation: `kind=animation`, `source`, `clip`, and `duration`.
+- Animation: `kind=animation`, `source`, `clip`, `duration`, and optionally `rig` for a compatible hero model.
 - Audio: `kind=audio`, `source`, and optionally `second` for A/B.
 - Model: `kind=model` and `source`.
 - Map: `kind=map` and a high-resolution image `source`.

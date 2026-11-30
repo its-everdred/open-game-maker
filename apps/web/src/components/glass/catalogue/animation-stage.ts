@@ -18,6 +18,25 @@ function disposeRig(rig: THREE.Object3D): void {
   textures.forEach((texture) => texture.dispose());
 }
 
+/** Clips with named tracks can be reused only when the target contains those nodes. */
+export function assertCompatibleClip(target: THREE.Object3D, clip: THREE.AnimationClip): void {
+  const names = new Set<string>();
+  target.traverse((object) => names.add(object.name));
+  for (const track of clip.tracks) {
+    const binding = THREE.PropertyBinding.parseTrackName(track.name);
+    if (binding.objectName === 'bones') {
+      const owner = (
+        binding.nodeName ? THREE.PropertyBinding.findNode(target, binding.nodeName) : target
+      ) as THREE.SkinnedMesh | null;
+      if (!owner?.skeleton?.getBoneByName(binding.objectIndex))
+        throw new Error(`Target rig is missing animation node: ${binding.objectIndex}`);
+      continue;
+    }
+    const node = binding.nodeName;
+    if (node && !names.has(node)) throw new Error(`Target rig is missing animation node: ${node}`);
+  }
+}
+
 /** One independently posed view of a loaded rig. The caller owns the shared playhead. */
 export class AnimationStage {
   private readonly renderer: THREE.WebGLRenderer;
@@ -52,20 +71,42 @@ export class AnimationStage {
     this.scene.add(light);
   }
 
-  async load(url: string, clipName?: string): Promise<void> {
+  async load(url: string, clipName?: string, rigSource?: string): Promise<void> {
     const generation = ++this.generation;
-    const gltf = await new GLTFLoader().loadAsync(url);
+    const loader = new GLTFLoader();
+    const gltf = await loader.loadAsync(url);
+    let target = gltf.scene;
+    if (rigSource && rigSource !== url) {
+      try {
+        target = (await loader.loadAsync(rigSource)).scene;
+      } catch (error) {
+        disposeRig(gltf.scene);
+        throw error;
+      }
+    }
     if (this.disposed || generation !== this.generation) {
       disposeRig(gltf.scene);
+      if (target !== gltf.scene) disposeRig(target);
       return;
     }
     const clip = clipName === undefined ? undefined : gltf.animations.find((item) => item.name === clipName);
     if (clipName !== undefined && !clip) {
       disposeRig(gltf.scene);
+      if (target !== gltf.scene) disposeRig(target);
       throw new Error(`Animation clip not found: ${clipName}`);
     }
+    if (clip && target !== gltf.scene) {
+      try {
+        assertCompatibleClip(target, clip);
+      } catch (error) {
+        disposeRig(gltf.scene);
+        disposeRig(target);
+        throw error;
+      }
+    }
+    if (target !== gltf.scene) disposeRig(gltf.scene);
     this.releaseRig();
-    this.rig = gltf.scene;
+    this.rig = target;
     this.scene.add(this.rig);
     if (clip) {
       this.mixer = new THREE.AnimationMixer(this.rig);
