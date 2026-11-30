@@ -90,7 +90,7 @@ it('stops reading when another tab disables read-aloud', () => {
   reader.dispose();
 });
 
-it('continues another reader after the current reader is disposed', () => {
+it('continues another reader after the current reader is disposed', async () => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
   saveVoicePreferences({ talkLive: true, readReplies: true });
   const first = createReplyReader(0);
@@ -102,8 +102,25 @@ it('continues another reader after the current reader is disposed', () => {
   const firstHandle = vi.mocked(speak).mock.results[0]!.value;
   first.dispose();
   expect(firstHandle.cancel).toHaveBeenCalled();
+  await Promise.resolve();
   expect(speak).toHaveBeenCalledTimes(2);
   expect(speak).toHaveBeenLastCalledWith('Second', expect.any(Object));
+  second.dispose();
+});
+
+it('does not start another queued reply while live voice stops all readers', async () => {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  saveVoicePreferences({ talkLive: true, readReplies: true });
+  const first = createReplyReader(0);
+  const second = createReplyReader(0);
+  const message = { actor: 'agent', kind: 'text', at: new Date(2000).toISOString() } as StreamedChatMessage;
+  first.push({ ...message, id: 'stop-a', text: 'First' });
+  second.push({ ...message, id: 'stop-b', text: 'Second' });
+  const release = beginLiveVoice();
+  await Promise.resolve();
+  expect(speak).toHaveBeenCalledTimes(1);
+  release();
+  first.dispose();
   second.dispose();
 });
 

@@ -31,3 +31,25 @@ it('persists sound and text settings for the game host', () => {
   expect(changed).toHaveBeenCalled();
   window.removeEventListener('ogm:player-settings', changed);
 });
+
+it('preserves settings changed elsewhere when adjusting a control', () => {
+  render(
+    <MemoryRouter initialEntries={['/settings']}>
+      <SettingsScreen />
+    </MemoryRouter>,
+  );
+  localStorage.setItem('ogm.settings', JSON.stringify({ ...loadSettings(), mute: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'L' }));
+  expect(loadSettings()).toMatchObject({ mute: true, textScale: 1.5 });
+});
+
+it('refreshes displayed controls when another tab changes settings', () => {
+  render(
+    <MemoryRouter initialEntries={['/settings']}>
+      <SettingsScreen />
+    </MemoryRouter>,
+  );
+  localStorage.setItem('ogm.settings', JSON.stringify({ ...loadSettings(), musicVolume: 0.25 }));
+  fireEvent(window, new StorageEvent('storage', { key: 'ogm.settings' }));
+  expect(screen.getByRole('slider', { name: 'Music' })).toHaveValue('0.25');
+});

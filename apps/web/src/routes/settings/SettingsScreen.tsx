@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import type { PlayerSettings } from '@ogm/contracts/browser';
 
@@ -19,7 +19,23 @@ export function SettingsScreen() {
   const navigate = useNavigate();
   const [settings, setSettings] = useState(loadSettings);
   const voice = useVoicePreferences();
-  const update = (patch: Partial<PlayerSettings>) => setSettings(saveSettings({ ...settings, ...patch }));
+  const update = (patch: Partial<PlayerSettings>) => {
+    let latest = settings;
+    try {
+      if (localStorage.getItem('ogm.settings') !== null) latest = loadSettings();
+    } catch {
+      // Keep this screen's in-memory settings when storage is unavailable.
+    }
+    setSettings(saveSettings({ ...latest, ...patch }));
+  };
+
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === 'ogm.settings' || event.key === null) setSettings(loadSettings());
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
 
   if (location.pathname.replace(/\/$/, '') === '/settings/energy') return <Outlet />;
 

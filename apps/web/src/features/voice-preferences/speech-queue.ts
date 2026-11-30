@@ -37,5 +37,5 @@ export function cancelSpeech(owner: symbol) {
   const playback = current;
   current = undefined;
   playback.handle?.cancel();
-  next();
+  queueMicrotask(next);
 }
