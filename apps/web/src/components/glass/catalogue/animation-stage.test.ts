@@ -7,7 +7,9 @@ it('renders a marked mannequin in a neutral finish without touching other rigs',
   const heroMaterial = new THREE.MeshStandardMaterial({ color: '#cc2211' });
   const mannequin = new THREE.Mesh(new THREE.BoxGeometry(), mannequinMaterial);
   const hero = new THREE.Mesh(new THREE.BoxGeometry(), heroMaterial);
+  document.documentElement.style.setProperty('--catalogue-mannequin', '#82796c');
   neutralizeMannequin(mannequin);
+  document.documentElement.style.removeProperty('--catalogue-mannequin');
   expect(mannequinMaterial.color.getHexString()).toBe('82796c');
   expect(hero.material.color.getHexString()).toBe('cc2211');
 });

@@ -63,7 +63,7 @@
   height: 22px;
   padding: 0 7px;
   border-radius: 11px;
-  background: rgba(15, 14, 22, 0.78);
+  background: var(--catalogue-dark-overlay);
   font: 800 11px/1 var(--ogm-font-body);
 }
 .ogm-audio-heading small {

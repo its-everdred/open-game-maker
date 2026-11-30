@@ -18,7 +18,7 @@
   height: 330px;
   overflow: hidden;
   border-radius: 24px;
-  background: #707780;
+  background: var(--catalogue-animation-background);
 }
 .compare .ogm-animation-stage {
   height: 290px;
@@ -142,7 +142,7 @@
   min-height: 40px;
   min-width: 40px;
   padding: 0 12px;
-  background: rgba(242, 234, 214, 0.08);
+  background: var(--catalogue-control-fill);
   color: var(--ogm-ink-ink);
   font: 700 14px/1 var(--ogm-font-body);
 }
@@ -158,11 +158,7 @@
 }
 .ogm-animation-controls .ogm-glass-slider {
   height: 44px;
-  --ogm-component-slider-track: linear-gradient(
-    to right,
-    var(--ogm-role-working) 0 var(--ogm-slider-fill),
-    var(--ogm-component-progress-track) var(--ogm-slider-fill) 100%
-  );
+  --ogm-component-slider-track: var(--catalogue-slider-track);
 }
 .ogm-animation-controls .ogm-glass-slider::-webkit-slider-thumb {
   width: 20px;

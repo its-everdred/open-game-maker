@@ -9,7 +9,7 @@
   height: 420px;
   overflow: hidden;
   border-radius: 24px;
-  background: radial-gradient(90% 70% at 50% 45%, #3b3747, #1b1922);
+  background: var(--catalogue-model-background);
 }
 .ogm-model-stage canvas {
   display: block;
@@ -37,11 +37,7 @@
 }
 .ogm-model-controls .ogm-glass-slider {
   height: 44px;
-  --ogm-component-slider-track: linear-gradient(
-    to right,
-    var(--ogm-role-working) 0 var(--ogm-slider-fill),
-    var(--ogm-component-progress-track) var(--ogm-slider-fill) 100%
-  );
+  --ogm-component-slider-track: var(--catalogue-slider-track);
 }
 .ogm-model-controls .ogm-glass-slider::-webkit-slider-thumb {
   width: 20px;
@@ -72,8 +68,8 @@
   height: 40px;
   translate: -50% 0;
   border-radius: 50%;
-  border: 2px solid rgba(116, 200, 237, 0.55);
-  background: radial-gradient(closest-side, rgba(116, 200, 237, 0.18), transparent);
+  border: 2px solid var(--catalogue-model-ring);
+  background: var(--catalogue-model-glow);
   pointer-events: none;
 }
 .ogm-model-related {
@@ -86,9 +82,9 @@
   width: 72px;
   height: 72px;
   padding: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--catalogue-model-tile-border);
   border-radius: 16px;
-  background: rgba(20, 19, 29, 0.82);
+  background: var(--catalogue-model-tile-fill);
 }
 .ogm-model-related button[aria-pressed='true'] {
   outline: 3px solid var(--ogm-role-working);

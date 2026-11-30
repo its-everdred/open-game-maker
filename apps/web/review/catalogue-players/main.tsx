@@ -9,6 +9,7 @@ import {
   SheetPreview,
   type LicenceKind,
 } from '../../src/components/glass';
+import '../../src/tokens.css';
 import '../../src/glass-tokens.css';
 import '../../src/components/glass/glass.css';
 

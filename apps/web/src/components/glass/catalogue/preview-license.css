@@ -7,7 +7,7 @@
   display: inline-flex;
   align-items: center;
   border-radius: 11px;
-  background: rgba(15, 14, 22, 0.78);
+  background: var(--catalogue-dark-overlay);
   color: var(--ogm-ink-ink);
   font: 800 11px/1 var(--ogm-font-body);
 }

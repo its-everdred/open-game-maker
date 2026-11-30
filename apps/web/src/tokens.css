@@ -1,4 +1,21 @@
 :root {
+  /* Catalogue detail artwork and player controls. */
+  --catalogue-mannequin: #82796c;
+  --catalogue-animation-background: #707780;
+  --catalogue-control-fill: rgba(242, 234, 214, 0.08);
+  --catalogue-dark-overlay: rgba(15, 14, 22, 0.78);
+  --catalogue-overlay-fade: linear-gradient(rgba(15, 14, 22, 0.78), transparent);
+  --catalogue-model-background: radial-gradient(90% 70% at 50% 45%, #3b3747, #1b1922);
+  --catalogue-model-ring: rgba(116, 200, 237, 0.55);
+  --catalogue-model-glow: radial-gradient(closest-side, rgba(116, 200, 237, 0.18), transparent);
+  --catalogue-model-tile-border: rgba(255, 255, 255, 0.1);
+  --catalogue-model-tile-fill: rgba(20, 19, 29, 0.82);
+  --catalogue-background:
+    radial-gradient(165px circle at 10% 10%, var(--ogm-glow-1), transparent),
+    radial-gradient(165px circle at 92% 16%, var(--ogm-glow-2), transparent),
+    radial-gradient(165px circle at 30% 92%, var(--ogm-glow-3), transparent),
+    radial-gradient(165px circle at 88% 86%, var(--ogm-glow-4), transparent), var(--ogm-ground-night);
+
   /* Glass access artboard palette. */
   --access-art-1: linear-gradient(
     180deg,
@@ -241,6 +258,16 @@
   --map-select: #ffc43a;
   --map-select-fill: rgb(255 196 58 / 0.35);
   --map-glass: rgb(28 21 40 / 0.88);
+}
+
+/* Resolve the slider fill on the input where its current value is defined. */
+.ogm-animation-controls .ogm-glass-slider,
+.ogm-model-controls .ogm-glass-slider {
+  --catalogue-slider-track: linear-gradient(
+    to right,
+    var(--ogm-role-working) 0 var(--ogm-slider-fill),
+    var(--ogm-component-progress-track) var(--ogm-slider-fill) 100%
+  );
 }
 
 * {

@@ -24,7 +24,10 @@ export function neutralizeMannequin(rig: THREE.Object3D): void {
     if (!(object instanceof THREE.Mesh)) return;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) {
-      if ('color' in material && material.color instanceof THREE.Color) material.color.set('#82796c');
+      if ('color' in material && material.color instanceof THREE.Color)
+        material.color.set(
+          getComputedStyle(document.documentElement).getPropertyValue('--catalogue-mannequin').trim() || 'gray',
+        );
     }
   });
 }
