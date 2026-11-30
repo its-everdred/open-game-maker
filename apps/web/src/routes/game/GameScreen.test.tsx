@@ -61,6 +61,7 @@ vi.mock('../../lib/api/capability', () => ({
 const host = vi.hoisted(() => {
   const controller = {
     applyDesign: vi.fn(),
+    editorAction: vi.fn(),
     back: vi.fn(),
     camera: vi.fn(),
     dispose: vi.fn(),
@@ -1107,6 +1108,89 @@ describe('GameScreen', () => {
     });
     expect(await screen.findByText(/Last autosave/)).toBeVisible();
   });
+
+  it('opens declared developer panels and dispatches actions in edit mode', async () => {
+    host.mountGameFrame.mockImplementationOnce(() => host.controller);
+    editorApi.getDesignSnapshot.mockResolvedValue({
+      rev: 4,
+      buildId: 'build',
+      doc: { schemaVersion: 1, globals: { 'hero.speed': 4 }, entities: {} },
+    });
+    editorApi.getBuildDesign.mockResolvedValue({
+      rev: 0,
+      buildId: 'build',
+      doc: { schemaVersion: 1, globals: { 'hero.speed': 1 }, entities: {} },
+    });
+    renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled(), { timeout: 10000 });
+    act(() => {
+      host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
+        bridgeState: 'ready',
+        dropped: 0,
+        manifest: {
+          id: 'cellar',
+          sdk: '^1',
+          title: 'Goblin Cellar',
+          inputs: { actions: {} },
+          presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+          view: 'main',
+          dimension: '2d',
+          capabilities: [],
+          palette: { categories: [], items: [] },
+          tools: [],
+          gizmos: {},
+          saves: false,
+          overrides: { aliases: {}, retired: [] },
+          controls: [
+            {
+              id: 'hero.speed',
+              label: 'Speed',
+              scope: 'global',
+              path: '/globals/hero.speed',
+              widget: { kind: 'slider', min: 0, max: 10 },
+              default: 1,
+            },
+          ],
+          editorPanels: [
+            { id: 'arena', controls: ['hero.speed'], actions: [{ id: 'enemy.clear', label: 'Clear all' }] },
+          ],
+        },
+      });
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Arena' }, { timeout: 5000 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    expect(host.controller.setMode).toHaveBeenCalledWith('edit');
+    expect(host.controller.editorAction).toHaveBeenCalledWith('enemy.clear');
+    const actionOrder = host.controller.editorAction.mock.invocationCallOrder.at(-1)!;
+    const modeCalls = host.controller.setMode.mock.calls;
+    const modeOrders = host.controller.setMode.mock.invocationCallOrder;
+    const before =
+      modeOrders
+        .map((order, index) => ({ order, index }))
+        .filter(({ order }) => order < actionOrder)
+        .at(-1)?.index ?? -1;
+    const after = modeOrders.findIndex((order) => order > actionOrder);
+    expect(modeCalls[before]).toEqual(['edit']);
+    expect(modeCalls[after]).toEqual(['play']);
+    fireEvent.click(screen.getByRole('button', { name: 'Save as default' }));
+    await waitFor(() =>
+      expect(fallbackAdmission.admitJob).toHaveBeenCalledWith(
+        expect.objectContaining({
+          plan: expect.objectContaining({ summary: expect.stringContaining('hero.speed') }),
+        }),
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
+    await waitFor(() =>
+      expect(editorApi.postTransaction).toHaveBeenCalledWith(
+        'game',
+        expect.anything(),
+        expect.objectContaining({
+          commands: [expect.objectContaining({ op: 'reset', control: 'hero.speed' })],
+        }),
+      ),
+    );
+  }, 15000);
 
   it('renders manifest palette controls only in edit mode', async () => {
     host.mountGameFrame.mockImplementationOnce(() => host.controller);

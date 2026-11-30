@@ -36,7 +36,7 @@ export type Widget =
   | { kind: 'toggle' }
   | { kind: 'choice'; options: { value: string; label: string; icon?: string }[] }
   | { kind: 'color'; palette?: string[] }
-  | { kind: 'count'; min: number; max: number; semantics: 'param' | 'instances' }
+  | { kind: 'count'; min: number; max: number; semantics: 'param' | 'instances'; prefab?: string }
   | { kind: 'text'; maxLength: number }
   | { kind: 'place'; prefab: string }
   | { kind: 'path' }
@@ -65,6 +65,7 @@ export const widgetSchema: z.ZodType<Widget> = z.lazy(() =>
       min: z.number().int(),
       max: z.number().int(),
       semantics: z.enum(['param', 'instances']),
+      prefab: z.string().min(1).max(200).optional(),
     }),
     z.looseObject({ kind: z.literal('text'), maxLength: z.number().int().positive() }),
     z.looseObject({ kind: z.literal('place'), prefab: z.string().min(1) }),
@@ -111,7 +112,23 @@ export const SCENARIO_NAME = /^[a-z0-9][a-z0-9_-]{0,63}(?:\/[a-z0-9][a-z0-9_-]{0
 export const scenarioNameSchema = z.string().regex(SCENARIO_NAME);
 
 /** A4 §6 `core.manifest` fields plus the B7 §3 minimum additions. */
+/** A game-declared editor action runs transiently and never enters its design document. */
+export const editorActionSchema = z.looseObject({
+  id: z.string().max(64).regex(CONTROL_ID_PATTERN),
+  label,
+  group: z.string().max(200).optional(),
+});
+export type EditorAction = z.infer<typeof editorActionSchema>;
+
+export const editorPanelSchema = z.looseObject({
+  id: z.enum(['map', 'arena', 'visuals', 'characters', 'tuning', 'audio']),
+  controls: z.array(z.string().regex(CONTROL_ID_PATTERN)).max(100),
+  actions: z.array(editorActionSchema).max(100).optional(),
+});
+
 export const gameManifestSchema = z.looseObject({
+  /** Optional game-declared developer panels; unsupported panels stay hidden. */
+  editorPanels: z.array(editorPanelSchema).max(6).optional(),
   id: z.string().min(1).max(64),
   /** Semver range of the SDK the game targets. */
   sdk: z.string().min(1).max(64),
@@ -307,6 +324,8 @@ export interface GameInstance<D, S> {
   pause(): void;
   resume(): void;
   dispose(): void;
+  /** Run a declared transient editor action in edit mode. */
+  editorAction?(id: string): void;
   /** Deterministic given `next` (E04-15). */
   applyDesign(next: D, patches: Patch[]): 'live' | 'restart-scene';
   /** Also the `renderGameToText` source (A9 §3.1). */

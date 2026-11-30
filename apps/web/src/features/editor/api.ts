@@ -235,6 +235,21 @@ export async function postTransaction(
   }
 }
 
+export type InstanceResetRequest = {
+  baseRev: number;
+  leaseToken: number;
+  sessionId: string;
+  groups: { controlId: string; prefab: string; entityIds: string[] }[];
+  resets: Extract<EditorCommand, { op: 'reset' }>[];
+};
+export function resetInstanceCount(
+  gameId: string,
+  branch: string,
+  body: InstanceResetRequest,
+): Promise<{ transaction: Transaction; doc: DesignDoc; inverseCommands: EditorCommand[] }> {
+  return api(branchPath(gameId, branch, '/editor/instance-count/reset'), { method: 'POST', json: body });
+}
+
 export function openTransactionStream(gameId: string, branch: string, after: number): EventSource {
   return sse(`${branchPath(gameId, branch, '/transactions')}?after=${encodeURIComponent(String(after))}`);
 }

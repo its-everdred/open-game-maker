@@ -175,3 +175,78 @@ describe('editor session', () => {
     expect(applyDesign).toHaveBeenCalledOnce();
   });
 });
+
+it('records a server structural reset for undo and redo with its inverse commands', async () => {
+  const extraId = 'e_01BX5ZZKBKACTAV9WEVGEMMVS0';
+  const before = doc();
+  before.entities[extraId] = { ...before.entities[entityId]!, id: extraId, origin: 'creator' };
+  const after = doc();
+  const reset = { op: 'invoke' as const, command: 'entity.reset', args: { entityId: extraId } };
+  const restore = {
+    op: 'invoke' as const,
+    command: 'entity.create',
+    args: { entityId: extraId, prefab: 'skeleton', parent: 'crypt', props: before.entities[extraId]!.props },
+  };
+  const transaction: Transaction = {
+    id: 'tx_01ARZ3NDEKTSV4RRFFQ69G5FAV',
+    gameId: 'g_01ARZ3NDEKTSV4RRFFQ69G5FAV',
+    branchId: 'b_01ARZ3NDEKTSV4RRFFQ69G5FAV',
+    rev: 5,
+    baseRev: 4,
+    leaseToken: 8,
+    actor: 'u_01ARZ3NDEKTSV4RRFFQ69G5FAV',
+    kind: 'manual',
+    label: 'Reverted instances',
+    baseBuildId: buildId,
+    commands: [reset],
+    patches: [{ op: 'remove', path: ['entities', extraId] }],
+    inverse: [{ op: 'add', path: ['entities', extraId], value: before.entities[extraId] }],
+    createdAt: '2026-11-01T12:00:00.000Z',
+  };
+  let rev = 5;
+  const post = vi.fn(async (body: TransactionBody) => {
+    void body;
+    return { ok: true as const, rev: ++rev };
+  });
+  const store = createEditorSession({
+    sessionId: 'session-a',
+    leaseToken: 8,
+    snapshot: { rev: 4, buildId, doc: before },
+    api: {
+      postTransaction: post,
+      getSnapshot: async () => snapshot(),
+      resetInstances: async () => ({ transaction, doc: after, inverseCommands: [restore] }),
+    },
+  });
+  await store
+    .getState()
+    .resetInstances({ groups: [{ controlId: 'enemy.count', prefab: 'skeleton', entityIds: [extraId] }], resets: [] });
+  expect(store.getState().doc.entities[extraId]).toBeUndefined();
+  await store.getState().undo();
+  expect(post.mock.calls[0]![0].commands).toEqual([restore]);
+  expect(store.getState().doc.entities[extraId]).toEqual(before.entities[extraId]);
+  await store.getState().redo();
+  expect(post.mock.calls[1]![0].commands).toEqual([reset]);
+  expect(store.getState().doc.entities[extraId]).toBeUndefined();
+});
+
+it('undoes a reset with a set command so the override folds again', async () => {
+  const initial = snapshot(4, 4);
+  const { store, postTransaction } = setup(
+    [
+      { ok: true, rev: 5 },
+      { ok: true, rev: 6 },
+    ],
+    initial,
+  );
+  store.setState({ doc: initial.doc });
+  const reset = createIntent(initial.doc, [{ op: 'reset', control: 'enemy.speed', targets: [entityId] }], 'Revert', {
+    baseValues: { [`enemy.speed@${entityId}`]: 1 },
+  });
+  await store.getState().submit(reset);
+  await store.getState().undo();
+  expect(postTransaction.mock.calls[1]![0].commands).toEqual([
+    { op: 'set', control: 'enemy.speed', targets: [entityId], value: 4 },
+  ]);
+  expect(store.getState().doc.entities[entityId]!.props['enemy.speed']).toBe(4);
+});

@@ -6,7 +6,14 @@ import {
   type Patch,
   type Pose,
 } from '@ogm/contracts/browser';
-import { apply, makeTransaction, toPointer, validatePatches } from '@ogm/design-log/browser';
+import {
+  apply,
+  canonical,
+  makeTransaction,
+  toPointer,
+  validatePatches,
+  type TransactionMeta,
+} from '@ogm/design-log/browser';
 
 import type { TransactionBody } from './api';
 
@@ -14,6 +21,10 @@ const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 export type EditorIntent = {
   label: string;
+  baseValues?: TransactionMeta['baseValues'];
+  inverseCommands?: EditorCommand[];
+  strictBefore?: DesignDoc;
+  strictBuildId?: string;
   commands: EditorCommand[];
   patches: Patch[];
   inverse: Patch[];
@@ -34,14 +45,31 @@ export class InvalidEditorIntentError extends Error {
   }
 }
 
-export function createIntent(doc: DesignDoc, commands: readonly EditorCommand[], label: string): EditorIntent {
+export function createIntent(
+  doc: DesignDoc,
+  commands: readonly EditorCommand[],
+  label: string,
+  meta: TransactionMeta = {},
+): EditorIntent {
   if (commands.some((command) => command.op === 'invoke')) {
     throw new InvalidEditorIntentError('invoke commands require an explicit entity intent');
   }
-  const draft = makeTransaction(doc, commands);
+  const draft = makeTransaction(doc, commands, meta);
+  const inverseCommands = commands.flatMap((command): EditorCommand[] => {
+    if (command.op !== 'reset') return [];
+    const targets = command.targets === 'global' ? ['global' as const] : command.targets;
+    return targets.flatMap((target): EditorCommand[] => {
+      const value = target === 'global' ? doc.globals[command.control] : doc.entities[target]?.props[command.control];
+      return value === undefined
+        ? []
+        : [{ op: 'set', control: command.control, targets: target === 'global' ? 'global' : [target], value }];
+    });
+  });
   validateIntentPatches(draft.patches, draft.inverse);
   return {
     label,
+    baseValues: meta.baseValues,
+    inverseCommands,
     commands: [...commands],
     patches: draft.patches,
     inverse: draft.inverse,
@@ -167,6 +195,10 @@ export function coalesceIntents(intents: readonly EditorIntent[], label: string)
   validateIntentPatches(patches, inverse);
   return {
     label,
+    baseValues: intents.some((intent) => intent.baseValues !== undefined)
+      ? Object.assign({}, ...intents.map((intent) => intent.baseValues ?? {}))
+      : undefined,
+    inverseCommands: intents.flatMap((intent) => intent.inverseCommands ?? []).reverse(),
     commands: intents.flatMap((intent) => intent.commands),
     patches,
     inverse,
@@ -175,10 +207,15 @@ export function coalesceIntents(intents: readonly EditorIntent[], label: string)
 }
 
 export function replayIntent(intent: EditorIntent, doc: DesignDoc): EditorIntent {
+  if (intent.strictBefore) {
+    if (canonical(intent.strictBefore) !== canonical(doc))
+      throw new InvalidEditorIntentError('The design changed. Review the reset and try again.');
+    return { ...intent, doc: apply(doc, intent.patches) };
+  }
   const replayed: EditorIntent[] = [];
   let current = doc;
   for (const command of intent.commands) {
-    const next = replayCommand(current, command, intent.label);
+    const next = replayCommand(current, command, intent.label, { baseValues: intent.baseValues });
     replayed.push(next);
     current = next.doc;
   }
@@ -225,8 +262,8 @@ export function createStableId(prefix = '', now = Date.now(), random?: Uint8Arra
   return `${prefix}${timeChars.join('')}${randomChars.join('')}`;
 }
 
-function replayCommand(doc: DesignDoc, command: EditorCommand, label: string): EditorIntent {
-  if (command.op !== 'invoke') return createIntent(doc, [command], label);
+function replayCommand(doc: DesignDoc, command: EditorCommand, label: string, meta: TransactionMeta): EditorIntent {
+  if (command.op !== 'invoke') return createIntent(doc, [command], label, meta);
   const args = asRecord(command.args);
   if (command.command === 'entity.create') {
     const entityId = stringArg(args, 'entityId');

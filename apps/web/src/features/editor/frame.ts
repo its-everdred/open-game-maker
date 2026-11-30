@@ -64,6 +64,7 @@ export type GameFrameController = {
   setMode(mode: 'play' | 'edit'): void;
   setSettings(settings: PlayerSettings): void;
   applyDesign(rev: number, doc: DesignDoc, patches: readonly Patch[]): void;
+  editorAction?(id: string): void;
   pick(x: number, y: number): void;
   pickAt(x: number, y: number): Promise<TargetRef[]>;
   project(x: number, y: number, prefab?: string): Promise<[number, number, number] | null>;
@@ -468,6 +469,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     setSettings: (settings) => frame.setSettings(settings),
     applyDesign: (rev, doc, patches) => {
       frame.send('design.apply', { rev, doc, patches: [...patches] });
+    },
+    editorAction: (id) => {
+      frame.send('editor.action', { id });
     },
     pick: (x, y) => {
       frame.send('editor.pick', { x, y });

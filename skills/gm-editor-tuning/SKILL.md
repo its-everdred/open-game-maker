@@ -18,6 +18,16 @@ knob; use `gm docs pattern` to recover that card rather than inventing a wider r
 Adapters consume those game-owned values and `manifest.controls` as inputs when needed. Adapters never declare
 controls, own ranges, choose defaults, or hide a gameplay constant inside set-specific code.
 
+## Curate the developer panel
+
+For each gameplay or visual change, update the game's declared controls and `manifest.editorPanels` so the creator can
+adjust the important values while playing. Put each control ID in the relevant declared panel, group related controls,
+give prefab instance-count controls a `prefab` so they remain available when empty,
+and declare transient test actions with stable IDs and labels in that panel's `actions`. Implement the matching
+`GameInstance.editorAction` hook; actions must not write to the design document. Expose only picks the game supports,
+including camera controls only when the game actually supports them. Retire stale controls and actions as features
+change; do not keep adding obsolete knobs. Test declared actions and live controls in the game.
+
 ## Apply editor changes
 
 `GameInstance.applyDesign` receives the complete next design plus its patches. Read changed tunables from `next`,

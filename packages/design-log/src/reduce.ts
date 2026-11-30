@@ -79,6 +79,7 @@ function recordEntityOverride(
   baseDoc: DesignDoc,
   tx: Transaction,
   command: Extract<EditorCommand, { op: 'invoke' }>,
+  beforeDelete: Map<string, EntityOverride | undefined>,
 ): void {
   if (command.command === 'entity.create') {
     const args = asRecord(command.args);
@@ -106,8 +107,16 @@ function recordEntityOverride(
       typeof args?.entityId === 'string' ? [args.entityId] : command.targets === undefined ? [] : command.targets;
     if (entityIds.length === 0) throw new InvalidEntityCommandError(command.command);
     for (const entityId of entityIds) {
+      beforeDelete.set(entityId, entityOps[entityId]);
       entityOps[entityId] = { kind: 'delete', entityId, txId: tx.id };
     }
+  } else if (command.command === 'entity.reset') {
+    const args = asRecord(command.args);
+    if (typeof args?.entityId !== 'string') throw new InvalidEntityCommandError(command.command);
+    const previous = beforeDelete.get(args.entityId);
+    if (baseDoc.entities[args.entityId] && previous) entityOps[args.entityId] = previous;
+    else delete entityOps[args.entityId];
+    beforeDelete.delete(args.entityId);
   } else if (command.command === 'entity.transform') {
     const args = asRecord(command.args);
     if (typeof args?.entityId !== 'string' || asRecord(args.pose) === undefined) return;
@@ -183,6 +192,7 @@ function recordSceneryUndo(entityOps: Record<string, EntityOverride>, tx: Transa
 export function reduce(input: ReduceInput): WorkingSet {
   const entries = {} as Record<OverrideKey, OverrideEntry>;
   const entityOps: Record<string, EntityOverride> = {};
+  const beforeDelete = new Map<string, EntityOverride | undefined>();
   const txs = [...input.txs].sort((left, right) => left.rev - right.rev);
   let previousRevision: number | undefined;
 
@@ -215,8 +225,17 @@ export function reduce(input: ReduceInput): WorkingSet {
         if (command.command === 'build.switch') {
           clearRecord(entries);
           clearRecord(entityOps);
+          beforeDelete.clear();
         } else {
-          recordEntityOverride(entityOps, transactionBase, tx, command);
+          recordEntityOverride(entityOps, transactionBase, tx, command, beforeDelete);
+          if (command.command === 'entity.reset') {
+            const args = asRecord(command.args);
+            const entityId = typeof args?.entityId === 'string' ? args.entityId : undefined;
+            if (entityId && !transactionBase.entities[entityId]) {
+              for (const key of Object.keys(entries))
+                if (key.endsWith(`@${entityId}`)) delete entries[key as OverrideKey];
+            }
+          }
         }
       } else {
         recordOverride(entries, transactionBase, tx, command);

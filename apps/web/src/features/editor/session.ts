@@ -1,8 +1,9 @@
-import type { DesignDoc, Patch, Transaction } from '@ogm/contracts/browser';
-import { apply } from '@ogm/design-log/browser';
+import type { DesignDoc, EditorCommand, Patch, Transaction } from '@ogm/contracts/browser';
+import { apply, canonical } from '@ogm/design-log/browser';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { ApiError } from '../../lib/api/client';
 
-import type { DesignSnapshot, TransactionBody, TransactionPostResult } from './api';
+import type { DesignSnapshot, InstanceResetRequest, TransactionBody, TransactionPostResult } from './api';
 import {
   coalesceIntents,
   replayIntent,
@@ -26,6 +27,7 @@ export type EditorSessionState = {
   error?: string;
   submit(intent: EditorIntent): Promise<void>;
   commitStroke(intents: readonly EditorIntent[], label: string): Promise<void>;
+  resetInstances(input: Omit<InstanceResetRequest, 'baseRev' | 'leaseToken' | 'sessionId'>): Promise<void>;
   undo(): Promise<void>;
   redo(): Promise<void>;
   receive(transaction: Transaction): void;
@@ -37,6 +39,9 @@ export type EditorSessionState = {
 type SessionApi = {
   postTransaction(body: TransactionBody): Promise<TransactionPostResult>;
   getSnapshot(): Promise<DesignSnapshot>;
+  resetInstances?(
+    input: InstanceResetRequest,
+  ): Promise<{ transaction: Transaction; doc: DesignDoc; inverseCommands: EditorCommand[] }>;
 };
 
 export type EditorSessionOptions = {
@@ -72,17 +77,78 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     tool: 'select',
     submit: (intent) => enqueue(() => persist(intent, { kind: 'normal' })),
     commitStroke: (intents, label) => enqueue(() => persist(coalesceIntents(intents, label), { kind: 'normal' })),
+    resetInstances: (input) =>
+      enqueue(async () => {
+        const before = get();
+        if (before.readOnly || before.saved !== 'saved' || !options.api.resetInstances) return;
+        set({ saved: 'saving', error: undefined });
+        try {
+          const result = await options.api.resetInstances({
+            ...input,
+            baseRev: before.headRev,
+            leaseToken: options.leaseToken,
+            sessionId: options.sessionId,
+          });
+          const now = get();
+          if (now.headRev !== before.headRev && now.headRev !== result.transaction.rev)
+            throw new Error('The design changed. Review it and try again.');
+          const intent: EditorIntent = {
+            label: result.transaction.label,
+            commands: result.transaction.commands,
+            inverseCommands: result.inverseCommands,
+            patches: result.transaction.patches,
+            inverse: result.transaction.inverse,
+            doc: result.doc,
+            strictBefore: before.doc,
+            strictBuildId: before.buildId,
+          };
+          set({ doc: result.doc, headRev: result.transaction.rev, saved: 'saved', error: undefined });
+          recordSuccess(intent, { kind: 'normal' });
+          options.applyDesign?.(result.doc, result.transaction.patches, result.transaction.rev);
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 423) {
+            await becomeReadOnly();
+            return;
+          }
+          try {
+            const snapshot = await options.api.getSnapshot();
+            set({
+              doc: snapshot.doc,
+              headRev: snapshot.rev,
+              buildId: snapshot.buildId,
+              saved: 'not-saved',
+              error: error instanceof Error ? error.message : 'Could not revert instances.',
+            });
+            options.applyDesign?.(snapshot.doc, [], snapshot.rev);
+          } catch {
+            set({ saved: 'not-saved', error: 'Could not refresh the design after reverting instances.' });
+          }
+        }
+      }),
     undo: () =>
       enqueue(async () => {
         const entry = history.at(-1);
         if (entry === undefined || get().readOnly) return;
+        if (
+          entry.strictBefore &&
+          (get().buildId !== entry.strictBuildId || canonical(get().doc) !== canonical(entry.doc))
+        ) {
+          set({ saved: 'not-saved', error: 'The design changed. Review it before undoing.' });
+          return;
+        }
         await persist(inverseIntent(entry, get().doc), { kind: 'undo', entry });
       }),
     redo: () =>
       enqueue(async () => {
         const entry = redoHistory.at(-1);
         if (entry === undefined || get().readOnly) return;
-        await persist(replayIntent(entry, get().doc), { kind: 'redo', entry });
+        try {
+          if (entry.strictBefore && get().buildId !== entry.strictBuildId)
+            throw new Error('The build changed. Review it before redoing.');
+          await persist(replayIntent(entry, get().doc), { kind: 'redo', entry });
+        } catch (error) {
+          set({ saved: 'not-saved', error: error instanceof Error ? error.message : 'Could not redo.' });
+        }
       }),
     receive: (transaction) => {
       const state = get();
@@ -146,6 +212,18 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             saved: 'not-saved',
             error: error instanceof Error ? error.message : 'Could not refresh the design',
           });
+          return;
+        }
+        if (initialIntent.strictBefore || (initialIntent.baseValues && snapshot.buildId !== context.baseBuildId)) {
+          pending = undefined;
+          store.setState({
+            doc: snapshot.doc,
+            headRev: snapshot.rev,
+            buildId: snapshot.buildId,
+            saved: 'not-saved',
+            error: 'The build changed. Review the new defaults and try again.',
+          });
+          options.applyDesign?.(snapshot.doc, [], snapshot.rev);
           return;
         }
         intent = replayIntent(initialIntent, snapshot.doc);
@@ -228,7 +306,10 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
 function inverseIntent(intent: EditorIntent, doc: DesignDoc): EditorIntent {
   return {
     label: `Undo ${intent.label}`,
-    commands: [],
+    commands: intent.inverseCommands ?? [],
+    inverseCommands: intent.commands,
+    strictBefore: intent.strictBefore ? doc : undefined,
+    strictBuildId: intent.strictBuildId,
     patches: intent.inverse,
     inverse: intent.patches,
     doc: apply(doc, intent.inverse),

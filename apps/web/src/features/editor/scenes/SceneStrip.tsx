@@ -13,11 +13,15 @@ export function SceneStrip({
   gameId,
   build,
   scenarios,
+  panelOpen,
+  hideToggle = false,
 }: {
   gameId: string;
   /** The running build; its scenarios are only offered while it runs. */
   build?: string;
   scenarios?: readonly string[];
+  panelOpen?: boolean;
+  hideToggle?: boolean;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   /** `fixture` shows the sample scenes. */
@@ -42,6 +46,9 @@ export function SceneStrip({
   const scenes = [...loaded, ...scenarioCards(declared.build === build ? declared.names : [], loaded)];
   /** The chips start hidden behind the map button (Kevin, #1191). */
   const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (panelOpen !== undefined) setShown(panelOpen);
+  }, [panelOpen]);
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let current = true;
@@ -58,18 +65,20 @@ export function SceneStrip({
       ?.querySelector('[aria-pressed="true"]')
       ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
   }, [open?.id]);
-  if (scenes.length === 0) return null;
+  if (scenes.length === 0 && !panelOpen) return null;
   return (
     <div className="scene-strip-layer">
-      <button
-        className="scene-strip-toggle"
-        type="button"
-        aria-label="Scenes"
-        aria-pressed={shown}
-        onClick={() => setShown((value) => !value)}
-      >
-        <Icon name="map" />
-      </button>
+      {!hideToggle && (
+        <button
+          className="scene-strip-toggle"
+          type="button"
+          aria-label="Scenes"
+          aria-pressed={shown}
+          onClick={() => setShown((value) => !value)}
+        >
+          <Icon name="map" />
+        </button>
+      )}
       <div
         ref={strip}
         className={shown ? 'scene-strip' : 'scene-strip is-hidden'}

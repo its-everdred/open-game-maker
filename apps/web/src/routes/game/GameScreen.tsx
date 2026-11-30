@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useMatch, useNavigate, useParams, useSearchParams } from 'react-router';
 
-import type { CreateJobRequest, Entity, ReapplyReport } from '@ogm/contracts/browser';
+import type { CreateJobRequest, EditorCommand, Entity, ReapplyReport } from '@ogm/contracts/browser';
 
 import type { OgmHost } from '../../app/testHook';
 import { useGameMenu, useGameMenuControls } from '../../app/GameMenu';
@@ -26,6 +26,7 @@ import {
   type DesignSnapshot,
 } from '../../features/editor/api';
 import { EditorChrome } from '../../features/editor/EditorChrome';
+import { defaultSaveInstruction } from '../../features/editor/default-save';
 import { SceneStrip } from '../../features/editor/scenes/SceneStrip';
 import { Hd2dPanel } from '../../features/editor/hd2d/Hd2dPanel';
 import type { Hd2dDoc } from '../../features/editor/hd2d/controls';
@@ -223,6 +224,7 @@ export function GameScreen() {
   roomIdRef.current = roomId;
   const [canvasOptions, setCanvasOptions] = useState<{ prefab?: string; snap: SnapPrefs }>();
   const [editorPlaying, setEditorPlaying] = useState(true);
+  const [panelMapOpen, setPanelMapOpen] = useState(false);
   const { jobs, ...conversation } = useEditConversation(gameId, jobBranch, canEdit);
   useEffect(() => setEditorPlaying(true), [gameId, mode]);
   const fallbackInFlight = useRef(false);
@@ -247,6 +249,17 @@ export function GameScreen() {
   const linkedSnapshot = otherBuild ? linkedDesign.data : undefined;
   /* The build the frame runs: saves, away state, extras and thumbnails belong to it, not to the branch head. */
   const runningBuildId = linkedSnapshot?.buildId ?? activeSnapshot?.buildId;
+  const shippedDesign = useQuery({
+    queryKey: ['build-design', gameId, runningBuildId],
+    queryFn: () => getBuildDesign(gameId, runningBuildId!),
+    enabled:
+      mode === 'edit' &&
+      !!frameState.manifest?.editorPanels?.length &&
+      gameId !== '' &&
+      !!runningBuildId &&
+      runningBuildId !== NO_BUILD_ID,
+    retry: false,
+  });
   const previews = useQuery({
     queryKey: ['editor-previews', gameId],
     queryFn: () => getEditorPreviews(gameId),
@@ -1030,7 +1043,16 @@ export function GameScreen() {
   const gameStage = (
     <div className="game-stage-area" data-edit-frame={mode === 'edit' ? '' : undefined}>
       {mode === 'edit' && (
-        <SceneStrip gameId={gameId} build={runningBuildId} scenarios={frameState.manifest?.scenarios} />
+        <SceneStrip
+          gameId={gameId}
+          build={runningBuildId}
+          scenarios={frameState.manifest?.scenarios}
+          panelOpen={frameState.manifest?.editorPanels?.some((panel) => panel.id === 'map') ? panelMapOpen : undefined}
+          hideToggle={
+            !!frameState.manifest?.editorPanels?.some((panel) => panel.id === 'map') &&
+            !!(activePreview ? previewDesign.data?.doc : shippedDesign.data?.doc)
+          }
+        />
       )}
       {mode === 'edit' && !mapOpen && (
         <Hd2dPanel report={frameState.hd2d} apply={frameController?.applyHd2d} onSave={saveLighting} />
@@ -1208,7 +1230,8 @@ export function GameScreen() {
     !!frameState.manifest?.palette?.items.length ||
     !!frameState.manifest?.palette?.categories.length ||
     !!frameState.manifest?.tools?.length ||
-    !!declaredControls?.length;
+    !!declaredControls?.length ||
+    !!frameState.manifest?.editorPanels?.length;
   const editorChrome =
     mode === 'edit' &&
     hasEditor &&
@@ -1221,6 +1244,43 @@ export function GameScreen() {
         sceneryAssets={scenerySource.data?.assets}
         buildPinnedAssets={!!paletteBuildId && !activePreview && !!scenerySource.data}
         session={sessionView}
+        defaults={activePreview ? previewDesign.data?.doc : shippedDesign.data?.doc}
+        onPanelAction={(id) => {
+          frameRef.current?.setMode('edit');
+          frameRef.current?.editorAction?.(id);
+          if (editorPlaying) frameRef.current?.setMode('play');
+        }}
+        onPanelRevert={(changes) => {
+          const state = sessionStore.getState();
+          const commands = changes.flatMap(({ resets }) => resets);
+          const structural = changes.flatMap(({ structural }) => (structural ? [structural] : []));
+          const uniqueGroups = structural.filter(
+            (group, index) => structural.findIndex((other) => other.prefab === group.prefab) === index,
+          );
+          if (uniqueGroups.length > 0) {
+            const resets = commands.filter(
+              (command): command is Extract<EditorCommand, { op: 'reset' }> => command.op === 'reset',
+            );
+            void state.resetInstances({ groups: uniqueGroups, resets });
+            return;
+          }
+          if (commands.length)
+            void state.submit(
+              createIntent(state.doc, commands, 'Reverted tuning', {
+                baseValues: Object.assign({}, ...changes.map(({ baseValues }) => baseValues)),
+              }),
+            );
+        }}
+        onPanelSave={(changes) => {
+          try {
+            const instruction = defaultSaveInstruction(changes, sessionStore.getState().headRev);
+            submitEditRequest(
+              editJobRequest({ gameId, branchId: jobBranch }, instruction, 'now', `edit:${crypto.randomUUID()}`),
+            );
+          } catch (error) {
+            pushToast(error instanceof Error ? error.message : 'Could not save these changes.');
+          }
+        }}
         onSelection={(ids) => frameRef.current?.select(ids)}
         onRequestLight={noBuild && !sidePreview ? requestLight : undefined}
         onCommand={(command) => {
@@ -1316,6 +1376,13 @@ export function GameScreen() {
       ) : null}
       <GameEditWorkspace
         editing={mode === 'edit'}
+        onPanelMap={() => setPanelMapOpen((value) => !value)}
+        onPanelMapClose={() => setPanelMapOpen(false)}
+        panelChat={
+          !!editorChrome &&
+          !!frameState.manifest?.editorPanels?.length &&
+          !!(activePreview ? previewDesign.data?.doc : shippedDesign.data?.doc)
+        }
         game={gameStage}
         conversation={{
           gameId,

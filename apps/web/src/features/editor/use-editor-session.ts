@@ -6,6 +6,7 @@ import {
   heartbeatLease,
   NO_BUILD_ID,
   postTransaction,
+  resetInstanceCount,
   releaseLease,
   type DesignSnapshot,
   type ScenerySource,
@@ -192,6 +193,7 @@ function createSession(
       postTransaction: (body) =>
         previewOnly ? Promise.resolve({ ok: true as const, rev: ++previewRev }) : postTransaction(gameId, branch, body),
       getSnapshot: () => getDesignSnapshot(gameId, branch),
+      resetInstances: previewOnly ? undefined : (body) => resetInstanceCount(gameId, branch, body),
     },
     applyDesign: (doc, patches, rev) => frameRef.current?.applyDesign(rev, doc, patches),
   });

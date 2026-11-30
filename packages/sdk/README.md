@@ -255,3 +255,11 @@ quality down to off. The `gm-vfx` skill covers authoring effects by script and t
 ### Host Back button
 
 Games declare the shared Back control with `host.back?.set({ enabled: true, label: 'Back' })` and register its action with `host.back?.on(() => ...)`. Disable it when the current screen cannot go back; call the returned unsubscribe function when the handler is no longer needed. The host draws the control, so games should not draw a duplicate. `host.capabilities.has('host.back')` identifies embedding surfaces that support this contract. Deploy the supporting host before deploying a game that relies on it; an older host cannot display or invoke Back.
+
+### Editor developer panels
+
+A game may declare `editorPanels` in its manifest to expose supported editor picks. Each panel names
+`ControlDecl` IDs and optional transient actions (`id`, `label`, and optional `group`). Implement
+`GameInstance.editorAction(id)` to handle those action IDs. The host sends actions only to an editor, and the SDK
+accepts only actions declared by the running game while it is in edit mode. Actions affect the running session; use
+`applyDesign` for persisted values. Omit unsupported panels and camera controls.

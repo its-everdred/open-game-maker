@@ -76,7 +76,7 @@ async function loadManifest(source: BaseDocSource, gameId: string, buildId: stri
   }
 }
 
-function effectiveTransactions(chain: ReturnType<typeof readChain>): Transaction[] {
+export function effectiveTransactions(chain: ReturnType<typeof readChain>): Transaction[] {
   const leaf = chain.at(-1)?.branch;
   if (!leaf) return [];
   let revision = 0;
