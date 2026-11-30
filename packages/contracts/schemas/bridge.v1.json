@@ -3240,6 +3240,10 @@
                       ],
                       "additionalProperties": {}
                     },
+                    "loadingMusic": {
+                      "type": "string",
+                      "pattern": "^media\\/[a-zA-Z0-9_-]+\\.mp3$"
+                    },
                     "hostOrigin": {
                       "type": "string",
                       "format": "uri",

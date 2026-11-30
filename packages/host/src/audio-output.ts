@@ -59,7 +59,7 @@ function mirror(port: MessagePort, output: HostAudioOutputOptions): () => void {
   const outs = new Map<number, GainNode>();
   const buffers = new Map<number, Promise<AudioBuffer | null>>();
   const sources = new Set<AudioScheduledSourceNode>();
-  let ended: number[] = [];
+  const ended: number[] = [];
   let started = false;
   let closed = false;
 
