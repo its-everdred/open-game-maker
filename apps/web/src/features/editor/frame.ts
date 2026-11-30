@@ -15,6 +15,8 @@ import type {
 } from '@ogm/contracts/browser';
 import { hostToGameSchema, SDK_PROTOCOL } from '@ogm/contracts/browser';
 
+import { ctx as appAudio } from '../../lib/sound/context';
+
 type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSettings' | 'restoreSave'> & {
   bridge: Pick<GameFrame['bridge'], 'dropped'>;
   /** Optional so a test double need not answer diagnostics; `netInfo()` reports `undefined` when it cannot ask. */
@@ -276,6 +278,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
       capabilities: options.hostBack ? ['host.back'] : [],
+      ...(hostOwnsGameAudio() ? { audioOutput: { context: appAudio, destination: appAudio.destination } } : {}),
       role: () => 'owner',
       /*
        * The handshake waits for the game's entry module to download and run. Over Funnel from a busy host that took
@@ -575,4 +578,23 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       frame.dispose();
     },
   };
+}
+
+/*
+ * On iPhone and iPad a game frame's own Web Audio stayed silent while the app's sounds played (#1636), so there the app
+ * plays the game's sound itself. `?hostAudio=1|0` forces it on or off and is remembered on that device. The games host's
+ * OGM_GAMES_AUDIO_OUTPUT=false turns the hand-off off everywhere without a deploy.
+ */
+function hostOwnsGameAudio(): boolean {
+  let forced = new URLSearchParams(window.location.search).get('hostAudio');
+  try {
+    if (forced === '1' || forced === '0') localStorage.setItem('ogm.hostAudio', forced);
+    else forced = localStorage.getItem('ogm.hostAudio');
+  } catch {
+    /* private mode: the query still applies to this visit */
+  }
+  if (forced === '1' || forced === '0') return forced === '1';
+  return (
+    /iP(?:hone|ad|od)/u.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
 }

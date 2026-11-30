@@ -683,23 +683,25 @@ its display variants, images slowed to a phone's pace) lands, so a card that bla
 image and what it did, with `cards-check.json` and a still under `assets-local/review/app/cards-check/`.
 
 `ops/bin/ogm-qa-game-play` is a diagnostic replay of each published game's latest tested build
-(#1272). For each game it runs `gm qa play-check <game id> <build id>`: production's app shell at 390×844, signed in as
+(#1272). For each game it runs `gm qa play-check <game id> <build id>`: production's app shell at 390×844 and 844×390, signed in as
 the QA creator (`qa.env`), waits for the bridge handshake and the game's `load.frame`, takes the game's first tap path
 from its hosted `manifest.json` (the first mode's `tap`, else `playArea.tap`), and makes one input: a drag on the
 host's move stick, else a key bound to `move.right`, else a swipe. It fails when the bridge is not ready, the shell
 shows Try again, no first frame arrives, a tap never appears, the frame is blank, or the input changes the frame no
-more than waiting does. A missing tap path or an uncaught page error fails. A swipe that moves nothing is reported as
-unchecked instead, unless the host should have drawn the game's declared `move` stick. One game plays at a time, in the capture slot, and
+more than waiting does. A missing or empty tap path is unchecked. Games that start in play can declare
+`playArea.directToPlay: true`; they must still pass the frame and input checks. An uncaught page error fails. A swipe
+that moves nothing is reported as unchecked instead, unless the host should have drawn the game's declared `move`
+stick. One game plays at a time, in the capture slot, and
 each play has a load-adjusted wall-time budget capped at 340 s; capture-slot waiting is capped at 90 s. Published JSON fetches retry transient failures and report their final cause. A boot timeout is inconclusive. A game that fails is played once more and fails only when both plays fail: a loaded host
 can miss one boot, a broken game misses both.
 
 The QA account cannot read another family's private game, so the check answers that game's own API routes from its
 published build (`design/design.json`) and absorbs its writes; the shell, auth, the rest of the API and the games host
 are production's. Stills (`play.png`, `ingame.png`, `input.png`, `end.png`) and `play-check.json` (verdict, bridge
-trace, page errors) land in `assets-local/review/app/play-check/<build>/`.
+trace, page errors) land in `assets-local/review/app/play-check/<build>/`, with per-orientation evidence in `phone/` and `phone-landscape/`.
 
 `ogm-qa-review-hook` plays the build just published after every publish (`--game <slug> --build <id>`; `gm publish`
-allows the hook 20 minutes for review and replay, and queues game health), and every game after a deploy that touches the boot path
+allows the hook 150 minutes for review and replay, and queues game health), and every game after a deploy that touches the boot path
 (`apps/web/src/{routes/game,features/editor,features/room}/`, `apps/web` build files,
 `packages/{contracts,host,iframe-bridge,sdk}/`, `services/games-host/`, `services/api/src/{games,builds}/`). A game that
 fails appends one `qa-game-play failed` line to the attention file with its failures, the bridge messages it got, the

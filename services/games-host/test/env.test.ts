@@ -25,8 +25,11 @@ describe('games-host environment', () => {
       workerScript: defaultWorkerScript,
       releaseGate: false,
       requireGameGrants: true,
+      audioOutput: true,
       apiInternalUrl: 'http://127.0.0.1:4300',
     });
+    // The iPhone audio hand-off's deploy-free off switch (#1636).
+    expect(loadGamesHostEnv({ ...validEnvironment, OGM_GAMES_AUDIO_OUTPUT: 'false' }).audioOutput).toBe(false);
   });
 
   it('uses the existing API port when the games environment has no API URL', () => {

@@ -4,6 +4,7 @@ import { schema } from '@ogm/db';
 import { expect, it } from 'vitest';
 
 import { INTERNAL_TOKEN, installUsers, makeApp, makeDeps } from '../helpers.js';
+import { validGrant } from '../../src/artifacts/grants.js';
 
 const now = '2026-11-01T00:00:00.000Z';
 
@@ -56,6 +57,22 @@ it('lists every game but QA and delisted ones with its card media, only for the 
       createdAt: now,
     })
     .run();
+  deps.db
+    .insert(schema.builds)
+    .values({
+      id: 'build1',
+      gameId: 'g_art',
+      branchId: 'b1',
+      gitSha: 'abc',
+      sdkVersion: '1',
+      saveSchemaVersion: 1,
+      achievementCatalogHash: 'hash',
+      status: 'tested',
+      artifact: 'present',
+      artifactPath: 'build1',
+      createdAt: now,
+    })
+    .run();
   const build = join(deps.config.gamesRoot, 'g_art', 'build1');
   mkdirSync(join(build, 'media'), { recursive: true });
   for (const file of ['thumbnail.png', 'logo.png']) writeFileSync(join(build, 'media', file), file);
@@ -67,9 +84,13 @@ it('lists every game but QA and delisted ones with its card media, only for the 
   expect(response.headers.get('cache-control')).toBe('no-store');
   const { games } = (await response.json()) as { games: Array<Record<string, unknown>> };
   expect(games.map((item) => item.id).sort()).toEqual(['g_art', 'g_plain']);
-  expect(games.find((item) => item.id === 'g_art')).toMatchObject({
-    title: 'g_art',
-    coverUrl: 'https://games.example.test/g/g_art/build1/media/thumbnail.png',
-    logoUrl: 'https://games.example.test/g/g_art/build1/media/logo.png',
-  });
+  const art = games.find((item) => item.id === 'g_art')!;
+  const cover = new URL(art.coverUrl as string);
+  const logo = new URL(art.logoUrl as string);
+  expect(cover.pathname).toMatch(/^\/d\/g_art\/build1\/[^/]+\/media\/thumbnail\.png$/u);
+  expect(logo.pathname).toBe(cover.pathname.replace('thumbnail.png', 'logo.png'));
+  expect(cover.href).not.toContain(INTERNAL_TOKEN);
+  const grant = cover.pathname.split('/')[4]!;
+  expect(await validGrant(deps, grant, 'g_art', 'build1')).toBe(true);
+  expect(await validGrant(deps, grant, 'g_art', 'other')).toBe(false);
 });

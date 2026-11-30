@@ -1029,6 +1029,7 @@ export function GameScreen() {
           <LoadingLayer
             key={`${linkedSnapshot?.buildId ?? activePreview?.accessId ?? activeSnapshot?.buildId ?? 'pending'}-${frameAttempt}`}
             game={game.data ?? listedGame ?? { familyId: '', title: '' }}
+            metadataReady={!!(game.data ?? listedGame) || game.isError}
             load={frameState.load}
             firstFrame={frameState.firstFrame}
           />
