@@ -128,6 +128,8 @@ export type MountGameFrameOptions = {
   onRoomMessage?(envelope: Envelope<string, unknown>): void;
   onLoadDone?(measurement: GameLoadDone): void;
   onLoadStalled?(measurement: GameLoadMeasurement): void;
+  /** The app plays the game's sound (iPhone, iPad) and the game has just started its first sound. */
+  onAudioStart?(): void;
 };
 
 export function mountGameFrame(options: MountGameFrameOptions): GameFrameController {
@@ -278,7 +280,15 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
       capabilities: options.hostBack ? ['host.back'] : [],
-      ...(hostOwnsGameAudio() ? { audioOutput: { context: appAudio, destination: appAudio.destination } } : {}),
+      ...(hostOwnsGameAudio()
+        ? {
+            audioOutput: {
+              context: appAudio,
+              destination: appAudio.destination,
+              ...(options.onAudioStart ? { onStart: options.onAudioStart } : {}),
+            },
+          }
+        : {}),
       role: () => 'owner',
       /*
        * The handshake waits for the game's entry module to download and run. Over Funnel from a busy host that took
@@ -585,7 +595,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
  * plays the game's sound itself. `?hostAudio=1|0` forces it on or off and is remembered on that device. The games host's
  * OGM_GAMES_AUDIO_OUTPUT=false turns the hand-off off everywhere without a deploy.
  */
-function hostOwnsGameAudio(): boolean {
+export function hostOwnsGameAudio(): boolean {
   let forced = new URLSearchParams(window.location.search).get('hostAudio');
   try {
     if (forced === '1' || forced === '0') localStorage.setItem('ogm.hostAudio', forced);

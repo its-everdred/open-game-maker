@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { OgmHost } from '../../app/testHook';
@@ -23,6 +23,7 @@ type MockMountOptions = {
   onState?(state: MockFrameState): void;
   onLoadDone?(measurement: { ms: number; fetchedBytes: number; cachedBytes: number }): void;
   onLoadStalled?(measurement: { ms: number; fetchedBytes: number; cachedBytes: number }): void;
+  onAudioStart?(): void;
   params?: Record<string, string>;
 };
 
@@ -83,6 +84,7 @@ const host = vi.hoisted(() => {
   };
   return {
     controller,
+    hostOwnsGameAudio: vi.fn(() => false),
     mountGameFrame: vi.fn((options?: MockMountOptions) => {
       void options;
       return controller;
@@ -110,6 +112,11 @@ vi.mock('../games/useBranches', () => ({ useBranches: () => ({ data: branchList.
 vi.mock('../../features/editor/frame', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../features/editor/frame')>()),
   ...host,
+}));
+const music = vi.hoisted(() => ({ set: vi.fn() }));
+vi.mock('../../lib/sound', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/sound')>()),
+  set: music.set,
 }));
 const preview = vi.hoisted(() => ({ mountSceneryPreview: vi.fn() }));
 vi.mock('../../features/editor/scenery-preview', () => preview);
@@ -236,6 +243,8 @@ beforeEach(() => {
     close: vi.fn(),
   });
   host.controller.state.mockReturnValue({ bridgeState: 'connecting', dropped: 0 });
+  host.hostOwnsGameAudio.mockReturnValue(false);
+  music.set.mockClear();
 });
 
 afterEach(() => {
@@ -1199,4 +1208,75 @@ it('shows the host Back action only while the game enables it', async () => {
     }),
   );
   expect(screen.queryByRole('button', { name: 'Choose mode' })).toBeNull();
+});
+
+// #1668: music plays while a game loads, so the wait is never silent, then hands over to the game's own sound with a
+// crossfade rather than a cut. Where the app plays the game's sound (iPhone) it waits for the game's first sound.
+describe('loading music', () => {
+  const shown = {
+    bridgeState: 'ready' as const,
+    dropped: 0,
+    firstFrame: true,
+    load: { phase: 'ready' as const, loaded: 1, total: 1, done: true },
+  };
+  const lastCall = () => music.set.mock.calls.at(-1);
+
+  it("plays the game's loading track while it loads and fades out when the game is on screen", async () => {
+    editorApi.getGame.mockResolvedValue({
+      id: 'game',
+      title: 'Goblin Cellar',
+      ownerId: 'owner',
+      canEdit: true,
+      loadingMusicUrl: 'https://games.example.test/g/game/b1/media/cellar.mp3',
+    });
+    renderGame();
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(lastCall()).toEqual([
+        'loading',
+        expect.any(Number),
+        'https://games.example.test/g/game/b1/media/cellar.mp3',
+      ]),
+    );
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.(shown));
+    await waitFor(() => expect(lastCall()?.[0]).toBe('off'));
+    expect(lastCall()?.[1]).toBeGreaterThan(0);
+  });
+
+  it("crossfades into the game's first sound where the app plays it, not merely when the game is drawn", async () => {
+    host.hostOwnsGameAudio.mockReturnValue(true);
+    renderGame();
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    await waitFor(() => expect(lastCall()).toEqual(['loading', expect.any(Number), null]));
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.(shown));
+    expect(lastCall()?.[0]).toBe('loading');
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onAudioStart?.());
+    await waitFor(() => expect(lastCall()?.[0]).toBe('off'));
+  });
+
+  it('plays the loading music again for the next game opened without leaving the screen', async () => {
+    host.hostOwnsGameAudio.mockReturnValue(true);
+    function OpenOther() {
+      const navigate = useNavigate();
+      return <button type="button" aria-label="Open other" onClick={() => navigate('/g/other')} />;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/g/game']}>
+          <GameMenuProvider>
+            <OpenOther />
+            <Routes>
+              <Route path="/g/:gameId" element={<GameScreen />} />
+            </Routes>
+          </GameMenuProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(1));
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onAudioStart?.());
+    await waitFor(() => expect(lastCall()?.[0]).toBe('off'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open other' }));
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(lastCall()?.[0]).toBe('loading'));
+  });
 });

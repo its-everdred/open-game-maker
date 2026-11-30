@@ -40,6 +40,8 @@ export type GameSummary = {
   slotImages?: Partial<Record<SlotId, Partial<Record<ViewportId, DisplayImage>>>>;
   loadingUrls?: { portrait: string; landscape: string };
   loadingImages?: { portrait: DisplayImage; landscape: DisplayImage };
+  /** The game's own loading track; without one the app plays its title music while the game loads. */
+  loadingMusicUrl?: string;
   coverUrl?: string | null;
   trailerUrl?: string | null;
   publishedReleaseId?: string | null;
