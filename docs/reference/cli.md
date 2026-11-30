@@ -669,7 +669,7 @@ gm packs tag --kind audio --only drive-barbarian-chiptune --workers 4 --json
 ```text
 gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>] [--pov <id>] [--use <use>]
                  [--pack <id>] [--style <id>] [--license <id>] [--rights <category>] [--ai-generated]
-                 [--directions <count>] [--exclude-ai-generated]
+                 [--directions <count>] [--exclude-ai-generated] [--allowed]
 ```
 
 Catalogue searches accept `--kind sprite`, `sheet`, `model`, `animation`, `map`, `tile`, `effect`, `music`, `sfx`,
@@ -692,6 +692,20 @@ the typed `generation: { "method": "ai", "tool": "..." }` object.
 Measured audio cards are searchable before model tagging and their text rows show `measured [low-confidence]`.
 `--exclude-ai-generated` removes every card with that typed marker. A game whose **AI-generated assets** setting is off
 applies the same filter automatically, and `gm assets use` refuses a flagged asset in that game.
+
+`--allowed` restricts results to the current game's allowlist, before applying the result limit.
+
+## Choose allowed assets
+
+```text
+gm assets allow <id...> [--added-by <name>] [--note <text>]
+gm assets allow --remove <id...>
+gm assets allow --list [--json]
+```
+
+Run these from a game workspace. The commands read or update `docs/<slug>/assets.allow.json`, the same versioned list
+used by the app. Additions must exist in the catalogue and respect the game's AI-generated asset setting. The
+allowlist records permitted choices; `assets.lock.json` separately records assets actually used by the game.
 
 ## Reference and vendor game assets
 

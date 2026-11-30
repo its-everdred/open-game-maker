@@ -53,7 +53,13 @@ export function allowlistRoutes(
       if (!result.ok || !result.allowlist) return c.json({ error: 'allowlist_unavailable' }, 502);
       return c.json({
         ...result,
-        assets: result.allowlist.assets.map((entry) => ({ ...entry, asset: assetById(indexValue, entry.id) ?? null })),
+        assets: result.allowlist.assets.map((entry) => {
+          const asset = assetById(indexValue, entry.id);
+          return {
+            ...entry,
+            asset: asset ? { ...asset, usedIn: asset.usedIn.filter((place) => place.game === game.slug) } : null,
+          };
+        }),
       });
     })
     .post('/games/:gameId/assets/allowlist', async (c) => {

@@ -1,0 +1,206 @@
+.allowlist-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  background: #0f0e16;
+  color: #f2ead6;
+  --ink: #f2ead6;
+  --muted: #c4beb0;
+  --body: 'Nunito', system-ui, sans-serif;
+  --display: 'Fredoka', sans-serif;
+}
+.allowlist-screen * {
+  box-sizing: border-box;
+}
+.allowlist-screen .gb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border: 1px solid;
+  border-color: rgba(255, 255, 255, 0.3) rgba(0, 0, 0, 0.42);
+  border-radius: 999px;
+  background: rgba(40, 36, 52, 0.62);
+  color: var(--ink);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(16px) saturate(1.3);
+  font: 700 14px/1 var(--body);
+  white-space: nowrap;
+}
+.allowlist-screen .gb.round {
+  width: 44px;
+  padding: 0;
+}
+.allowlist-screen .gb.lg {
+  width: 56px;
+  height: 56px;
+}
+.allowlist-screen .gb.acc {
+  background: #74c8ed;
+  color: #0f1a22;
+}
+.allowlist-screen .gb.on {
+  background: color-mix(in srgb, #74c8ed 26%, rgba(40, 36, 52, 0.62));
+  color: #fff;
+}
+.allowlist-screen .gf {
+  border-radius: 24px;
+  border: 1px solid;
+  border-color: rgba(255, 255, 255, 0.3) rgba(0, 0, 0, 0.42);
+  background: rgba(28, 25, 38, 0.72);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(22px) saturate(1.3);
+}
+.allowlist-screen .glows {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.allowlist-screen .glows i {
+  position: absolute;
+  width: 330px;
+  height: 330px;
+  border-radius: 50%;
+  translate: -50% -50%;
+  filter: blur(8px);
+}
+.allowlist-screen .glows i:nth-child(1) {
+  top: 10%;
+  left: 10%;
+  background: radial-gradient(closest-side, rgb(214 93 14 / 0.34), rgb(214 93 14 / 0.13) 55%, transparent);
+}
+.allowlist-screen .glows i:nth-child(2) {
+  top: 16%;
+  left: 92%;
+  background: radial-gradient(closest-side, rgb(177 98 134 / 0.32), rgb(177 98 134 / 0.13) 55%, transparent);
+}
+.allowlist-screen .glows i:nth-child(3) {
+  top: 92%;
+  left: 30%;
+  background: radial-gradient(closest-side, rgb(69 133 136 / 0.36), rgb(69 133 136 / 0.14) 55%, transparent);
+}
+.allowlist-screen .glows i:nth-child(4) {
+  top: 86%;
+  left: 88%;
+  background: radial-gradient(closest-side, rgb(215 153 33 / 0.22), rgb(215 153 33 / 0.08) 55%, transparent);
+}
+.allowlist-head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 72px;
+  padding: 14px 14px 0;
+}
+.allowlist-head h1 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 24px/1.1 var(--display);
+  margin: 0;
+}
+.allowlist-screen .corner {
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  background: #74c8ed;
+  color: #0f1a22;
+}
+.allowlist-tabs,
+.allowlist-filters {
+  position: absolute;
+  left: 14px;
+  right: 0;
+  top: 80px;
+}
+.allowlist-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.allowlist-filters .catalogue-search {
+  margin-right: 14px;
+}
+.allowlist-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+.allowlist-kind-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+.allowlist-kind-tabs .catalogue-chip {
+  flex: none;
+}
+.allowlist-tiles {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 138px;
+  bottom: 0;
+  overflow: auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  display: grid;
+  gap: 10px;
+}
+.allowlist-tiles.is-adding {
+  top: 212px;
+}
+.allowlist-add {
+  position: absolute !important;
+  right: 18px;
+  bottom: 280px;
+  border-radius: 50%;
+  padding: 0;
+  font-size: 26px !important;
+}
+.allowlist-add-selected {
+  position: absolute !important;
+  left: 50%;
+  bottom: 26px;
+  translate: -50% 0;
+  height: 56px !important;
+  padding: 0 26px !important;
+  font: 600 20px var(--display) !important;
+}
+.allowlist-detail {
+  position: absolute !important;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  height: 252px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+}
+.allowlist-detail h2 {
+  font: 600 18px var(--display);
+  margin: 0;
+}
+.allowlist-detail .catalogue-used {
+  position: static;
+  align-self: flex-end;
+}
+.allowlist-detail .row {
+  min-height: 48px;
+  padding: 6px 10px;
+  border-radius: 14px;
+}

@@ -1,0 +1,282 @@
+import { useState } from 'react';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
+
+import { AssetTile, CatalogueChip, CatalogueIcon, CatalogueSearch, UsedInBadge } from '../../../components/glass';
+import { useGameMenu } from '../../../app/GameMenu';
+import { getGame } from '../../../features/editor/api';
+import { api } from '../../../lib/api/client';
+import { useSession } from '../../../lib/api/session';
+import { assetLicence } from '../../catalogue/CatalogueScreen';
+import { previewUrl, type Asset } from '../../catalogue/api';
+import './allowlist.css';
+
+type CatalogueAsset = Omit<Asset, 'usedIn'> & {
+  style?: string | null;
+  usedIn: { game: string; file: string; line: number }[];
+};
+const kinds = [
+  ['sprite', 'Sprites'],
+  ['model', 'Models'],
+  ['animation', 'Animations'],
+  ['map', 'Maps'],
+  ['effect', 'Effects'],
+  ['music', 'Music'],
+  ['sfx', 'SFX'],
+  ['voice', 'Voices'],
+  ['ui-kit', 'UI'],
+] as const;
+type Entry = { id: string; asset: CatalogueAsset | null };
+type AllowlistResult = { assets: Entry[] };
+type CatalogResult = {
+  assets: CatalogueAsset[];
+  nextCursor: string | null;
+  facets: { license: Record<string, number> };
+};
+
+async function catalogue(
+  query: string,
+  kind: string,
+  style: string | undefined,
+  license: string,
+  allowAi: boolean,
+  cursor?: string,
+): Promise<CatalogResult> {
+  const params = new URLSearchParams({ q: query, kind, limit: '100' });
+  if (style) params.set('style', style);
+  if (license) params.set('license', license);
+  if (!allowAi) params.set('aiGenerated', 'false');
+  if (cursor) params.set('cursor', cursor);
+  const response = await fetch(`/api/catalog/assets?${params}`, { credentials: 'include' });
+  if (!response.ok) throw new Error('catalogue unavailable');
+  return response.json() as Promise<CatalogResult>;
+}
+
+export function AllowlistScreen() {
+  const { gameId = '' } = useParams();
+  const [params] = useSearchParams();
+  const adding = params.get('add') === '1';
+  const navigate = useNavigate();
+  const userId = useSession().data?.user.id;
+  const { setOpen } = useGameMenu();
+  const queryClient = useQueryClient();
+  const path = `/games/${encodeURIComponent(gameId)}/assets/allowlist`;
+  const gamePath = `/g/${encodeURIComponent(gameId)}`;
+  const [kind, setKind] = useState('sprite');
+  const [query, setQuery] = useState('');
+  const [styleOnly, setStyleOnly] = useState(true);
+  const [license, setLicense] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [detail, setDetail] = useState<string>();
+  const game = useQuery({ queryKey: ['allowlist-game', gameId, userId], queryFn: () => getGame(gameId) });
+  const list = useQuery({ queryKey: ['allowlist', gameId, userId], queryFn: () => api<AllowlistResult>(path) });
+  const library = useQuery({
+    queryKey: ['editor-library', gameId, userId],
+    queryFn: () => api<{ set?: string }>(`/games/${encodeURIComponent(gameId)}/editor/library`),
+    enabled: adding,
+  });
+  const families = useQuery({
+    queryKey: ['catalogue-style-families'],
+    queryFn: async () => {
+      const response = await fetch('/api/catalog/style-families', { credentials: 'include' });
+      if (!response.ok) throw new Error('styles unavailable');
+      return response.json() as Promise<{ id: string; sets: { id: string }[] }[]>;
+    },
+    enabled: adding,
+  });
+  const gameStyle = families.data?.find((family) => family.sets.some((set) => set.id === library.data?.set))?.id;
+  const search = useInfiniteQuery({
+    queryKey: [
+      'catalogue-allow',
+      query,
+      kind,
+      styleOnly ? gameStyle : undefined,
+      license,
+      game.data?.allowAiGeneratedAssets,
+    ],
+    queryFn: ({ pageParam }) =>
+      catalogue(
+        query,
+        kind,
+        styleOnly ? gameStyle : undefined,
+        license,
+        game.data?.allowAiGeneratedAssets === true,
+        pageParam,
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: adding && !game.isPending && !library.isPending && !families.isPending,
+  });
+  const save = useMutation({
+    mutationFn: () => api(path, { method: 'POST', json: { ids: selected } }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['allowlist', gameId] });
+      setSelected([]);
+      navigate(`${gamePath}/assets`);
+    },
+  });
+  const entries = list.data?.assets ?? [];
+  const allowed = new Set(entries.map((entry) => entry.id));
+  const assets = adding
+    ? (search.data?.pages.flatMap((page) => page.assets) ?? [])
+    : entries
+        .flatMap((entry) => (entry.asset ? [entry.asset] : []))
+        .filter(
+          (asset) => asset.kind === kind || (kind === 'sprite' && (asset.kind === 'sheet' || asset.kind === 'tile')),
+        );
+  const chosen = assets.find((asset) => asset.id === detail) ?? (!adding ? assets[0] : undefined);
+  const title = game.data?.title ?? '';
+  return (
+    <section className="cat allowlist-screen">
+      <div className="glows" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
+      <header className="allowlist-head">
+        <button
+          type="button"
+          className="gb round"
+          aria-label={adding ? 'Close' : 'Back'}
+          onClick={() => navigate(adding ? `${gamePath}/assets` : '/all')}
+        >
+          <CatalogueIcon size={20} name="back" />
+        </button>
+        <h1>{adding ? `Add to ${title}` : title}</h1>
+        {!adding && (
+          <button type="button" className="gb round" aria-label="Menu" onClick={() => setOpen(true)}>
+            <CatalogueIcon size={20} name="menu" />
+          </button>
+        )}
+      </header>
+      {adding ? (
+        <div className="allowlist-filters">
+          <CatalogueSearch value={query} onChange={setQuery} />
+          <div className="allowlist-chips">
+            <button
+              type="button"
+              className={`gb${styleOnly && gameStyle ? ' on' : ''}`}
+              aria-pressed={styleOnly && !!gameStyle}
+              disabled={!gameStyle}
+              onClick={() => setStyleOnly(!styleOnly)}
+            >
+              <CatalogueIcon size={16} name="check" />
+              {title} style
+            </button>
+            <select className="gb" aria-label="Type" value={kind} onChange={(event) => setKind(event.target.value)}>
+              {kinds.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select
+              className="gb"
+              aria-label="Licence"
+              value={license}
+              onChange={(event) => setLicense(event.target.value)}
+            >
+              <option value="">Licence</option>
+              {Object.keys(search.data?.pages[0]?.facets.license ?? {}).map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      ) : (
+        <div className="allowlist-tabs">
+          <div className="allowlist-kind-tabs" aria-label="Type">
+            {kinds.map(([value, label]) => (
+              <CatalogueChip key={value} selected={kind === value} onClick={() => setKind(value)}>
+                <CatalogueIcon name={value} />
+                {label}
+              </CatalogueChip>
+            ))}
+          </div>
+        </div>
+      )}
+      <div
+        className={`tiles allowlist-tiles${adding ? ' is-adding' : ''}`}
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          if (
+            adding &&
+            search.hasNextPage &&
+            !search.isFetchingNextPage &&
+            el.scrollTop + el.clientHeight >= el.scrollHeight - 160
+          )
+            void search.fetchNextPage();
+        }}
+      >
+        {assets.map((asset) => (
+          <AssetTile
+            key={asset.id}
+            title={asset.title}
+            pack={asset.pack.title}
+            kind={asset.kind}
+            image={previewUrl(asset)}
+            licence={assetLicence(asset)}
+            aiGenerated={asset.aiGenerated}
+            usedInCount={asset.usedIn.length}
+            usedInUnit="place"
+            selected={adding ? selected.includes(asset.id) : chosen?.id === asset.id}
+            disabled={adding && allowed.has(asset.id)}
+            selectionMarker={
+              adding
+                ? allowed.has(asset.id)
+                  ? 'allowed'
+                  : selected.includes(asset.id)
+                    ? 'selected'
+                    : 'empty'
+                : undefined
+            }
+            onClick={() =>
+              adding
+                ? setSelected((items) =>
+                    items.includes(asset.id) ? items.filter((id) => id !== asset.id) : [...items, asset.id],
+                  )
+                : setDetail(asset.id)
+            }
+          />
+        ))}
+      </div>
+      {!adding && chosen && (
+        <section className="gf allowlist-detail" aria-label={`${chosen.title} is used in`}>
+          <h2>{chosen.title}</h2>
+          <UsedInBadge count={chosen.usedIn.length} unit="place" />
+          {chosen.usedIn.map((place, index) => (
+            <div className="row" key={`${place.file}:${place.line}:${index}`}>
+              {place.file}
+            </div>
+          ))}
+        </section>
+      )}
+      {adding ? (
+        <button
+          type="button"
+          className="gb acc allowlist-add-selected"
+          disabled={!selected.length || save.isPending}
+          onClick={() => save.mutate()}
+        >
+          <CatalogueIcon size={22} name="plus" />
+          {selected.length}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="gb lg acc allowlist-add"
+          aria-label="Add from the catalogue"
+          onClick={() => navigate(`${gamePath}/assets?add=1`)}
+        >
+          <CatalogueIcon size={26} name="plus" />
+        </button>
+      )}
+      {(list.isError || game.isError || search.isError || save.isError) && (
+        <p role="alert">Couldn’t load assets. Try again.</p>
+      )}
+    </section>
+  );
+}

@@ -23,10 +23,14 @@ export function LicenceBadge({ kind }: { kind: LicenceKind }) {
   );
 }
 
-export function UsedInBadge({ count }: { count: number }) {
+export function UsedInBadge({ count, unit = 'game' }: { count: number; unit?: 'game' | 'place' }) {
   if (count <= 0) return null;
   return (
-    <span className="catalogue-used" aria-label={`Used in ${count} ${count === 1 ? 'game' : 'games'}`}>
+    <span
+      className={`catalogue-used${unit === 'place' ? ' is-place' : ''}`}
+      aria-label={`Used in ${count} ${unit}${count === 1 ? '' : 's'}`}
+    >
+      {unit === 'place' && <CatalogueIcon name="layers" size={12} />}
       {count}
     </span>
   );
@@ -40,6 +44,8 @@ export function AssetTile({
   licence,
   aiGenerated,
   usedInCount,
+  usedInUnit,
+  selectionMarker,
   selected,
   ...button
 }: {
@@ -50,6 +56,8 @@ export function AssetTile({
   licence: LicenceKind;
   aiGenerated?: boolean;
   usedInCount?: number;
+  usedInUnit?: 'game' | 'place';
+  selectionMarker?: 'allowed' | 'selected' | 'empty';
   selected?: boolean;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
@@ -57,6 +65,7 @@ export function AssetTile({
       type="button"
       {...button}
       className={`catalogue-tile${selected ? ' is-selected' : ''}`}
+      data-kind={kind ?? undefined}
       aria-pressed={selected}
       aria-label={withAiGeneratedLabel(`${title}, ${pack}`, aiGenerated)}
     >
@@ -72,7 +81,21 @@ export function AssetTile({
         )}
         <LicenceBadge kind={licence} />
         {aiGenerated && <AiBadge />}
-        {usedInCount !== undefined && <UsedInBadge count={usedInCount} />}
+        {usedInCount !== undefined && <UsedInBadge count={usedInCount} unit={usedInUnit} />}
+        {selectionMarker && (
+          <span
+            className={`catalogue-selection is-${selectionMarker}`}
+            aria-label={
+              selectionMarker === 'allowed'
+                ? 'Already allowed'
+                : selectionMarker === 'selected'
+                  ? 'Selected'
+                  : undefined
+            }
+          >
+            {selectionMarker !== 'empty' && <CatalogueIcon name="check" size={16} />}
+          </span>
+        )}
       </span>
       <span className="catalogue-name">{title}</span>
       <span className="catalogue-pack">{pack}</span>
@@ -83,13 +106,19 @@ export function AssetTile({
 export function CatalogueChip({
   children,
   selected,
+  className,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   selected?: boolean;
   children: ReactNode;
 }) {
   return (
-    <button type="button" {...props} className="catalogue-chip" aria-pressed={selected}>
+    <button
+      type="button"
+      {...props}
+      className={`catalogue-chip${className ? ` ${className}` : ''}`}
+      aria-pressed={selected}
+    >
       {children}
     </button>
   );

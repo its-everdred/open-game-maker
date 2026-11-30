@@ -11,6 +11,10 @@
   width: 100%;
   cursor: pointer;
 }
+.catalogue-tile:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .catalogue-image {
   position: relative;
   display: block;
@@ -27,6 +31,11 @@
   height: 100%;
   object-fit: cover;
   display: block;
+}
+.catalogue-tile[data-kind='sprite'] .catalogue-image img {
+  object-fit: contain;
+  image-rendering: pixelated;
+  padding: 12%;
 }
 .catalogue-name,
 .catalogue-pack {
@@ -141,6 +150,32 @@
   color: var(--ogm-role-working);
   border: 1px solid var(--ogm-component-button-edge);
   font: 800 12px/1 var(--ogm-font-body);
+}
+.catalogue-used.is-place {
+  gap: 4px;
+  background: var(--ogm-role-working);
+  color: #0f1a22;
+  border: 0;
+}
+.catalogue-selection {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  background: var(--ogm-role-working);
+  color: #0f1a22;
+}
+.catalogue-selection.is-allowed {
+  background: rgba(15, 14, 22, 0.78);
+  color: var(--ogm-role-working);
+}
+.catalogue-selection.is-empty {
+  border: 2px solid rgba(242, 234, 214, 0.7);
+  background: rgba(15, 14, 22, 0.4);
 }
 .catalogue-image .ai-badge {
   left: 6px;

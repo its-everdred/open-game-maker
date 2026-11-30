@@ -56,7 +56,15 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
       createdAt: now,
     })
     .run();
-  const asset = { id: 'asset-a', title: 'A', kind: 'sprite', usedIn: [{ game: 'sample', file: 'src/a.ts', line: 1 }] };
+  const asset = {
+    id: 'asset-a',
+    title: 'A',
+    kind: 'sprite',
+    usedIn: [
+      { game: 'sample', file: 'src/a.ts', line: 1 },
+      { game: 'other', file: 'src/b.ts', line: 2 },
+    ],
+  };
   const index = {
     assets: [asset, { ...asset, id: 'generated', aiGenerated: true }],
     packs: [],
@@ -94,5 +102,5 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
     removals: [],
   });
   const listed = await app.request(url, { headers: asUser(creator) });
-  expect(await listed.json()).toMatchObject({ assets: [{ id: 'asset-a', asset: { usedIn: asset.usedIn } }] });
+  expect(await listed.json()).toMatchObject({ assets: [{ id: 'asset-a', asset: { usedIn: [asset.usedIn[0]] } }] });
 });
