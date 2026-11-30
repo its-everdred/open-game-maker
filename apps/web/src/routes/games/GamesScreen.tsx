@@ -99,6 +99,14 @@ export function GamesScreen() {
   useEffect(() => () => stopTrailers(), []);
   useEffect(() => () => scrollSettling.current?.finish(), []);
   useEffect(() => stopOtherTrailers(selected?.trailerUrl), [selected?.trailerUrl]);
+  useLayoutEffect(() => {
+    if (!selectedId) return;
+    return () => {
+      scrollSettling.current?.finish();
+      scrollSettling.current = null;
+      window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+    };
+  }, [selectedId]);
 
   const branch = branches.find((item) => item.name === 'main') ?? branches[0];
   const canOpen = Boolean(

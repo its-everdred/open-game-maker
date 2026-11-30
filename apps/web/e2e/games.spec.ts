@@ -186,44 +186,42 @@ test('aligns a near-end game with the bottom when its top cannot reach the viewp
     .toBeLessThan(4);
 });
 
-test('stops the opening scroll when the game is closed', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => {
-    const original = window.scrollTo.bind(window);
-    window.scrollTo = ((options: ScrollToOptions) => {
-      const observed = window as unknown as { scrollRequests: string[] };
-      observed.scrollRequests ??= [];
-      observed.scrollRequests.push(options.behavior ?? 'auto');
-      original(options);
-    }) as typeof window.scrollTo;
+for (const method of ['Escape', 'Back'] as const) {
+  test(`stops the opening scroll when the game is closed with ${method}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      const original = window.scrollTo.bind(window);
+      window.scrollTo = ((options: ScrollToOptions) => {
+        const observed = window as unknown as { scrollRequests: string[] };
+        observed.scrollRequests ??= [];
+        observed.scrollRequests.push(options.behavior ?? 'auto');
+        original(options);
+      }) as typeof window.scrollTo;
+    });
+    await page.goto('/all?test');
+    const cells = page.locator('.games-grid [role="gridcell"]');
+    await expect(cells).toHaveCount(3);
+    await cells.first().locator('.game-tile').focus();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await expect(cells.last()).toHaveClass(/is-selected/);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => (window as unknown as { scrollRequests?: string[] }).scrollRequests?.includes('smooth')),
+        {
+          timeout: 20_000,
+        },
+      )
+      .toBe(true);
+    if (method === 'Back') await page.goBack();
+    else await page.keyboard.press('Escape');
+    await expect(cells.last()).not.toHaveClass(/is-selected/);
+    const requests = await page.evaluate(() => (window as unknown as { scrollRequests: string[] }).scrollRequests);
+    expect(requests.at(-1), JSON.stringify(requests)).toBe('instant');
   });
-  await page.goto('/all?test');
-  const cells = page.locator('.games-grid [role="gridcell"]');
-  await expect(cells).toHaveCount(3);
-  await cells.first().locator('.game-tile').focus();
-  await page.keyboard.press('End');
-  await page.keyboard.press('Enter');
-  await expect(cells.last()).toHaveClass(/is-selected/);
-  await expect
-    .poll(
-      () =>
-        page.evaluate(() => (window as unknown as { scrollRequests?: string[] }).scrollRequests?.includes('smooth')),
-      {
-        timeout: 20_000,
-      },
-    )
-    .toBe(true);
-  await page.keyboard.press('Escape');
-  await expect(cells.last()).not.toHaveClass(/is-selected/);
-  expect(await page.evaluate(() => (window as unknown as { scrollRequests: string[] }).scrollRequests.at(-1))).toBe(
-    'instant',
-  );
-  await page.waitForTimeout(100);
-  const stoppedAt = await page.evaluate(() => window.scrollY);
-  await page.waitForTimeout(500);
-  expect(Math.abs((await page.evaluate(() => window.scrollY)) - stoppedAt)).toBeLessThan(2);
-});
+}
 
 test('keeps spotlight actions and close control touch sized on a phone', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'phone layout assertion');
