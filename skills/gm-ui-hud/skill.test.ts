@@ -60,6 +60,7 @@ const sdkExports = {
     validatePlacement: 1,
     setSelection: 1,
     setCamera: 1,
+    editorAction: 1,
     net: 1,
     qa: 1,
   } satisfies Record<keyof GameInstance<unknown, unknown>, 1>,
