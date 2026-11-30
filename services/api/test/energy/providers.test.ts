@@ -151,6 +151,10 @@ describe('aiur capacity readings', () => {
       spentMicroUsd: 1_250_000,
       capMicroUsd: 5_000_000,
     });
+    const monthly = energySource({ db: worked().db, zone: ZONE, capacity, readings })
+      .snapshot(NOW)
+      .resources.find(({ id }) => id === 'openrouter/limit/monthly');
+    expect(monthly).toMatchObject({ used: null, limit: 40, basis: 'reported', state: 'last_resort' });
   });
 });
 
@@ -254,6 +258,38 @@ describe('provider readings', () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
     await readings.read(new Date(at.getTime() + 60_000));
     expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+
+  it('shares one capacity fetch between readings and the snapshot capacity read', async () => {
+    const fetcher = vi.fn(live);
+    const readings = providerReadings({
+      aiur: { baseUrl: 'http://127.0.0.1:4999', token: 't' },
+      elevenLabsKey: () => null,
+      falLedger: ledger(),
+      falCapUsd: 9,
+      fetcher,
+    });
+    const [values, view] = await Promise.all([readings.read(at), readings.capacity!(at)]);
+    expect(values.find(({ id }) => id === 'claude:default')?.usedPercent).toBe(73);
+    expect(view).not.toBeNull();
+    expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/capacity'))).toHaveLength(1);
+  });
+
+  it('falls back to valid usage readings when the capacity response has malformed nested data', async () => {
+    const fetcher = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/capacity')) return respond({ ...capacity, sources: [{}] });
+      return live(input);
+    });
+    const readings = await providerReadings({
+      aiur: { baseUrl: 'http://127.0.0.1:4999', token: 't' },
+      elevenLabsKey: () => null,
+      falLedger: ledger(),
+      falCapUsd: 9,
+      fetcher,
+    }).read(at);
+    expect(readings.find(({ id }) => id === 'claude:seven_day')).toMatchObject({ usedPercent: 53, basis: 'reported' });
+    expect(fetcher.mock.calls.filter(([url]) => String(url).includes('/usage/'))).toHaveLength(3);
   });
 
   it('turns a refusal, a timeout or a missing key into unknown instead of hanging or reading 0', async () => {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import type { EnergyBasis, EnergyResource } from '@ogm/contracts';
-import type { CapacityView } from '@ogm/aiur-client';
+import { CapacityViewSchema, type CapacityView } from '@ogm/aiur-client';
 
 import { safeMicro, usdToMicro } from '../budget/micro.js';
 
@@ -68,17 +68,18 @@ export function providerReadings(deps: ProviderReadingsDeps): ProviderReadings {
   const ttl = deps.ttlMs ?? TTL_MS;
   let cached: { at: number; readings: Promise<ProviderReading[]> } | null = null;
   let capacityCached: { at: number; view: Promise<CapacityView | null> } | null = null;
+  const getCapacity = (now: Date) => {
+    if (capacityCached && now.getTime() - capacityCached.at < ttl) return capacityCached.view;
+    capacityCached = { at: now.getTime(), view: readCapacity(deps, now) };
+    return capacityCached.view;
+  };
   return {
     read(now) {
       if (cached && now.getTime() - cached.at < ttl) return cached.readings;
-      cached = { at: now.getTime(), readings: readAll(deps, now) };
+      cached = { at: now.getTime(), readings: readAll(deps, now, getCapacity(now)) };
       return cached.readings;
     },
-    capacity(now) {
-      if (capacityCached && now.getTime() - capacityCached.at < ttl) return capacityCached.view;
-      capacityCached = { at: now.getTime(), view: readCapacity(deps, now) };
-      return capacityCached.view;
-    },
+    capacity: getCapacity,
   };
 }
 
@@ -99,7 +100,11 @@ async function readCapacity(deps: ProviderReadingsDeps, now: Date): Promise<Capa
   }
 }
 
-async function readAll(deps: ProviderReadingsDeps, now: Date): Promise<ProviderReading[]> {
+async function readAll(
+  deps: ProviderReadingsDeps,
+  now: Date,
+  capacityResult: Promise<CapacityView | null>,
+): Promise<ProviderReading[]> {
   const fetcher = deps.fetcher ?? fetch;
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
   const getJson = async (url: string, headers: Record<string, string>): Promise<unknown> => {
@@ -107,10 +112,7 @@ async function readAll(deps: ProviderReadingsDeps, now: Date): Promise<ProviderR
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.json();
   };
-  const [capacity, elevenLabs] = await Promise.all([
-    readCapacity(deps, now),
-    readElevenLabs(deps.elevenLabsKey(), getJson),
-  ]);
+  const [capacity, elevenLabs] = await Promise.all([capacityResult, readElevenLabs(deps.elevenLabsKey(), getJson)]);
   // Once capacity is available, it is authoritative for the coding sources. Preserve the old raw-meter path only
   // while the aiur deployment has not yet rolled out the capacity endpoint.
   let aiur: ProviderReading[];
@@ -204,14 +206,8 @@ const CAPACITY_STATES: Record<string, EnergyResource['state']> = {
 };
 
 function capacityView(body: unknown): CapacityView | null {
-  if (!isObject(body) || body.contract !== 'aiur.capacity' || body.contract_version !== 1 || !isObject(body.energy))
-    return null;
-  const energy = body.energy;
-  if (typeof energy.state !== 'string' || !['available', 'last_resort', 'exhausted', 'unknown'].includes(energy.state))
-    return null;
-  if (energy.level !== null && (typeof energy.level !== 'number' || !Number.isFinite(energy.level))) return null;
-  if (!Array.isArray(body.sources) || !Array.isArray(body.limits)) return null;
-  return body as unknown as CapacityView;
+  const result = CapacityViewSchema.safeParse(body);
+  return result.success ? result.data : null;
 }
 
 const dollarsToMicro = (value: number | null): number | null => {

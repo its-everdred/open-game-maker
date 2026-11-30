@@ -142,7 +142,10 @@ function fromReading(reading: ProviderReading, now: Date): EnergyResource {
     );
   }
   // aiur.usage reports no OpenRouter window, only whether it has a reading; its balance needs aiur.capacity.
-  if (reading.kind === 'prepaid_balance' || (reading.provider === 'openrouter' && reading.usedPercent === null)) {
+  if (
+    reading.kind === 'prepaid_balance' ||
+    (reading.kind !== 'cap' && reading.provider === 'openrouter' && reading.usedPercent === null)
+  ) {
     return build(
       {
         ...common,
