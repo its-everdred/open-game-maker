@@ -104,3 +104,29 @@ it('starts a newly chosen comparison track after it decodes', async () => {
   await waitFor(() => expect(calls.play).toHaveBeenCalledOnce());
   expect(calls.select).toHaveBeenCalledWith(1);
 });
+
+it('keeps the primary track playable when the comparison cannot load', async () => {
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      decodeAudioData = vi.fn().mockResolvedValue({ duration: 10 });
+      close = vi.fn().mockResolvedValue(undefined);
+    },
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => ({ ok: url !== '/b', arrayBuffer: async () => new ArrayBuffer(1) })),
+  );
+  render(
+    <AudioPreview
+      tracks={[
+        { url: '/a', title: 'A', pack: 'Pack', license: 'CC0' },
+        { url: '/b', title: 'B', pack: 'Pack', license: 'CC0' },
+      ]}
+    />,
+  );
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled());
+  expect(screen.getByRole('button', { name: 'Switch A and B at the same time' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+  await waitFor(() => expect(calls.play).toHaveBeenCalledOnce());
+});

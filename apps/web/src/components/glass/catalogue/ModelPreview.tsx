@@ -46,19 +46,26 @@ export function ModelPreview({
     view.setZoom(zoomRef.current);
     let live = true;
     setError(false);
-    const model = () => (resources?.length ? view.load(source, undefined, undefined, resources) : view.load(source));
+    const model = () =>
+      !live
+        ? Promise.resolve()
+        : resources?.length
+          ? view.load(source, undefined, undefined, resources)
+          : view.load(source);
     const ready = (idle ? view.load(idle.source, idle.name, source).catch(model) : model()).catch(() => {
       if (live) setError(true);
     });
     let previous: number | undefined;
+    let elapsed = 0;
     let frame = 0;
     let lastUpdate = 0;
     const draw = (time: number) => {
       if (previous !== undefined && turning.current)
         angle.current = (angle.current + (time - previous) * 0.0003) % (2 * Math.PI);
+      if (previous !== undefined) elapsed += (time - previous) / 1000;
       previous = time;
       view.setRotation(angle.current);
-      view.render(0, false);
+      view.render(elapsed, true);
       if (time - lastUpdate >= 100) {
         setRotation((angle.current * 180) / Math.PI);
         lastUpdate = time;
@@ -67,9 +74,10 @@ export function ModelPreview({
     };
     const releaseCapture = installCapture(async (seconds) => {
       await ready;
+      if (!live) return;
       const radians = (seconds * 0.3) % (2 * Math.PI);
       view.setRotation(radians);
-      view.render(0, false);
+      view.render(seconds, true);
       setRotation((radians * 180) / Math.PI);
     });
     if (!releaseCapture) frame = requestAnimationFrame(draw);

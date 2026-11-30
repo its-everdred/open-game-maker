@@ -232,24 +232,27 @@ it('does not use external media references', async () => {
   expect(await screen.findByText('Preview unavailable')).toBeInTheDocument();
 });
 
-it.each(['sprite', 'sheet', 'tile'])('uses indexed %s frames when the catalogue exposes a sheet', async (kind) => {
-  const sprite = {
-    ...item('sprite', kind),
-    previews: {
-      sheet: '/api/catalog/assets/sprite/media/sheet',
-      specimen: '/api/catalog/assets/sprite/media/specimen',
-      thumb: 'https://example.com/unsafe.png',
-    },
-    sprite: {
-      sheet: { frame_w: 16, frame_h: 32, cols: 2, rows: 1 },
-      animations: [{ name: 'walk', frames: [1, 0], fps: 8 }],
-    },
-  };
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => new Response(JSON.stringify(sprite))),
-  );
-  mount('sprite');
-  expect(await screen.findByText('Frames: 1, 0')).toBeInTheDocument();
-  expect(screen.getByText('Stills: /api/catalog/assets/sprite/media/specimen')).toBeInTheDocument();
-});
+it.each(['sprite', 'sheet', 'tile', 'effect'])(
+  'uses indexed %s frames when the catalogue exposes a sheet',
+  async (kind) => {
+    const sprite = {
+      ...item('sprite', kind),
+      previews: {
+        sheet: '/api/catalog/assets/sprite/media/sheet',
+        specimen: '/api/catalog/assets/sprite/media/specimen',
+        thumb: 'https://example.com/unsafe.png',
+      },
+      sprite: {
+        sheet: { frame_w: 16, frame_h: 32, cols: 2, rows: 1 },
+        animations: [{ name: 'walk', frames: [1, 0], fps: 8 }],
+      },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(sprite))),
+    );
+    mount('sprite');
+    expect(await screen.findByText('Frames: 1, 0')).toBeInTheDocument();
+    expect(screen.getByText('Stills: /api/catalog/assets/sprite/media/specimen')).toBeInTheDocument();
+  },
+);

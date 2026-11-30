@@ -131,3 +131,30 @@ it('releases already started sources if starting the other track fails', async (
   expect(stopped).toHaveBeenCalledTimes(2);
   expect(disconnected).toHaveBeenCalledTimes(2);
 });
+
+it('finishes the current pass after disabling loop and does not restart on an end seek', async () => {
+  const starts = vi.fn();
+  const context = {
+    currentTime: 0,
+    destination: {},
+    resume: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn(),
+    createBufferSource: () => ({
+      buffer: null,
+      loop: false,
+      connect: (gain: unknown) => gain,
+      start: starts,
+      stop: vi.fn(),
+      disconnect: vi.fn(),
+    }),
+    createGain: () => ({ gain: { value: 0, setValueAtTime: vi.fn() }, connect: vi.fn(), disconnect: vi.fn() }),
+  };
+  const engine = new AudioPreviewEngine(context as unknown as AudioContext, [{ duration: 4 }] as AudioBuffer[]);
+  await engine.play();
+  context.currentTime = 5;
+  engine.setLoop(false);
+  expect(engine.position).toBe(1);
+  await engine.seek(4);
+  expect(starts).toHaveBeenCalledTimes(1);
+  expect(engine.position).toBe(4);
+});

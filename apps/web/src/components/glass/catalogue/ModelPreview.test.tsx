@@ -36,9 +36,11 @@ it('turns a model, lets the user stop it and disposes its renderer', () => {
     callback(2000);
   });
   expect(calls.setRotation).toHaveBeenLastCalledWith(0.3);
+  expect(calls.render).toHaveBeenLastCalledWith(1, true);
   fireEvent.click(screen.getByRole('button', { name: 'Turntable on' }));
   act(() => callback(3000));
   expect(calls.setRotation).toHaveBeenLastCalledWith(0.3);
+  expect(calls.render).toHaveBeenLastCalledWith(2, true);
   fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
   expect(calls.setZoom).toHaveBeenCalledWith(1.5);
   view.unmount();
@@ -69,4 +71,22 @@ it('falls back to the model when the idle library is incompatible', async () => 
   render(<ModelPreview source="/knight.glb" title="Knight" idle={{ source: '/idle.glb', name: 'Idle_A' }} />);
   await waitFor(() => expect(calls.load).toHaveBeenCalledWith('/knight.glb'));
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('does not start the fallback model after the preview is removed', async () => {
+  let rejectLoad!: (reason: Error) => void;
+  calls.load.mockImplementationOnce(
+    () =>
+      new Promise<void>((_resolve, reject) => {
+        rejectLoad = reject;
+      }),
+  );
+  const view = render(
+    <ModelPreview source="/knight.glb" title="Knight" idle={{ source: '/idle.glb', name: 'Idle_A' }} />,
+  );
+  view.unmount();
+  await act(async () => {
+    rejectLoad(new Error('incompatible'));
+  });
+  expect(calls.load).toHaveBeenCalledTimes(1);
 });

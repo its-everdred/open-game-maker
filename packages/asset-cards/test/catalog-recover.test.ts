@@ -18,7 +18,7 @@ it('recovers compatible fields from an older card only after validating its pare
     card.legacy_metadata = true;
     parent.describe.style_family = 'pixel-art';
     card.describe.style_family = 'flat-cartoon';
-    card.anim = { rig: { skin_mesh: 'Mannequin' }, clips: [{ name: 'Walk', duration_s: 1 }] };
+    card.anim = { rig: { skin_mesh: 'Mannequin' }, clips: [{ name: 'Walk', duration_s: 1, thumb: '../unsafe.png' }] };
     card.sprite = {
       sheet: { frame_w: 16, frame_h: 16, cols: 2, rows: 1 },
       animations: [{ name: 'walk', frames: [1, 0], fps: 6, files: ['private.png'] }],

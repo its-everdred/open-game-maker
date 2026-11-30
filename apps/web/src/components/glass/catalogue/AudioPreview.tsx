@@ -54,15 +54,20 @@ export function AudioPreview({
     setSelected(0);
     setLoop(true);
     setTime(0);
-    Promise.all(
+    Promise.allSettled(
       urls.split('\n').map(async (url) => {
         const response = await fetch(url, { signal: controller.signal });
         if (!response.ok) throw new Error('Audio unavailable');
         return context.decodeAudioData(await response.arrayBuffer());
       }),
     )
-      .then(async (decoded) => {
+      .then(async (results) => {
         if (!live) return;
+        const first = results[0];
+        if (!first || first.status === 'rejected') throw new Error('Audio unavailable');
+        const second = results[1];
+        const decoded = [first.value, ...(second?.status === 'fulfilled' ? [second.value] : [])];
+        if (second?.status === 'rejected') setError(true);
         engine.current = new AudioPreviewEngine(context, decoded);
         setBuffers(decoded);
         if (autoPlay && decoded.length > 1) {
@@ -92,7 +97,7 @@ export function AudioPreview({
       if (engine.current) {
         const position = engine.current.position;
         setTime(position);
-        if (!loop && buffers.length && position >= Math.max(...buffers.map((buffer) => buffer.duration))) {
+        if (!loop && buffers.length && position >= (buffers[selected]?.duration ?? 0)) {
           engine.current.pause();
           setPlaying(false);
           return;
@@ -102,7 +107,7 @@ export function AudioPreview({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, loop, buffers]);
+  }, [playing, loop, buffers, selected]);
 
   const toggle = async () => {
     const current = engine.current;
@@ -180,6 +185,7 @@ export function AudioPreview({
                         setError(true);
                       }
                     });
+                  if (!loop && next >= (buffers[selected]?.duration ?? 0)) setPlaying(false);
                   setTime(next);
                 }}
               />
@@ -199,6 +205,7 @@ export function AudioPreview({
           disabled={!buffers.length}
           onClick={() => {
             engine.current?.setLoop(!loop);
+            setTime(engine.current?.position ?? time);
             setLoop(!loop);
           }}
         >
@@ -210,7 +217,7 @@ export function AudioPreview({
         {tracks.length > 1 && (
           <GlassButton
             aria-label="Switch A and B at the same time"
-            disabled={!buffers.length}
+            disabled={buffers.length < 2}
             onClick={() => {
               const next = selected === 0 ? 1 : 0;
               engine.current?.select(next);

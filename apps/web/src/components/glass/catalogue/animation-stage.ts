@@ -123,12 +123,17 @@ export class AnimationStage {
     rigSource?: string,
     resources: readonly { path: string; url: string }[] = [],
   ): Promise<void> {
+    if (this.disposed) return;
     const generation = ++this.generation;
     const manager = new THREE.LoadingManager();
     manager.setURLModifier(resourceResolver(url, rigSource, resources));
     const loader = new GLTFLoader(manager);
     const gltf = await loader.loadAsync(url);
     let target = gltf.scene;
+    if (this.disposed || generation !== this.generation) {
+      disposeRig(gltf.scene);
+      return;
+    }
     if (rigSource && rigSource !== url) {
       try {
         target = (await loader.loadAsync(rigSource)).scene;

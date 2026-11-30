@@ -84,7 +84,8 @@ export class AudioPreviewEngine {
     const playing = this.desiredPlaying;
     this.stopSources();
     this.offset = Math.max(0, seconds);
-    if (playing) await this.play();
+    if (playing && (this.looping || this.offset < this.buffers[this.selected]!.duration)) await this.play();
+    else if (playing) this.desiredPlaying = false;
   }
 
   select(index: number): void {
@@ -95,6 +96,10 @@ export class AudioPreviewEngine {
   }
 
   setLoop(loop: boolean): void {
+    if (this.looping && !loop) {
+      this.offset = this.position % this.buffers[this.selected]!.duration;
+      if (this.playing) this.startedAt = this.context.currentTime;
+    }
     this.looping = loop;
     this.sources.forEach((source) => {
       source.loop = loop;

@@ -73,7 +73,7 @@ const cardSchema = z.object({
           name: z.string(),
           duration_s: z.number().nonnegative(),
           loop: z.boolean().optional(),
-          thumb: path.optional(),
+          thumb: path.optional().catch(undefined),
           canonical: z.string().optional().catch(undefined),
         }),
       ),

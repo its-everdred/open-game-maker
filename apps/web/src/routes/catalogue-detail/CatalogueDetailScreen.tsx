@@ -174,7 +174,7 @@ export function CatalogueDetailScreen() {
       />
     );
   else if (
-    ['sprite', 'sheet', 'tile'].includes(kind) &&
+    ['sprite', 'sheet', 'tile', 'effect'].includes(kind) &&
     catalogueMediaUrl(item.previews.sheet) &&
     sheet &&
     animation &&
