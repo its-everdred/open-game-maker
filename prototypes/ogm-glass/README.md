@@ -47,6 +47,18 @@ Design runtime. Unlike the archived prototypes beside it, this one is the live U
   48 kbps cuts of owned pack audio, not committed: pages load them from
   `assets-local/review/design-ogm-glass/music/`. The full inventory (162 groups, 2,566 tracks) and the scripts that built
   it and these pages are beside them (`music-inventory.json`, `tools/`).
+- **Sound step, round 2 (2026-11-30, core #1693, awaiting re-review):** Kevin asked for album art (a colourful
+  gradient where there is none), sort and filters by artist, genre and type, and sound effects as a second type he can
+  like or dislike. The step is now "Sound": music and sound effects, every row with play, like and dislike. Covers come
+  from the pack's own image (the Abstraction bundle covers, Kenney and other pack icons), else a track's embedded
+  cover, else a two-hue gradient seeded from the artist and pack name. `NgSoundA` (list by artist, Type
+  segment, Artist and Genre dropdowns, sort button; `NgSoundAEffects` is the same list on Effects) carries round 1's
+  artist-then-genre list forward; `NgSoundB` is the album-cover grid the filters allow (sorted by artist, the open album
+  shows its 3 tracks under its row); `NgSoundFilters` is the sort and filter sheet. Each has a landscape board except
+  the sheet. Same canvas, page "Round 2" (version 1796069114-caa0); `music2.css` extends `music.css`. The inventory
+  (`audio-inventory.json`: 162 music and 2,146 sound-effect groups, 14,278 files, 3 previews per group, effects whole up
+  to 30 s; Sonniss libraries grouped by publisher and library across the GDC zips) is in
+  `assets-local/review/design-ogm-glass/music/`, with `previews/` and `art/`.
 
 ## Use it
 
