@@ -73,7 +73,7 @@ export type TransactionBody = {
 };
 
 export type TransactionPostResult =
-  | { ok: true; rev: number }
+  | { ok: true; rev: number; inverseCommands?: EditorCommand[] }
   | { ok: false; kind: 'conflict'; headRev: number }
   | { ok: false; kind: 'lease-lost'; holder: string }
   | { ok: false; kind: 'retryable'; message: string }
@@ -217,10 +217,14 @@ export async function postTransaction(
   }
 
   try {
-    return await api<{ rev: number }>(branchPath(gameId, branch, '/transactions'), {
+    return await api<{ rev: number; inverseCommands?: EditorCommand[] }>(branchPath(gameId, branch, '/transactions'), {
       method: 'POST',
       json: body,
-    }).then(({ rev }) => ({ ok: true as const, rev }));
+    }).then(({ rev, inverseCommands }) => ({
+      ok: true as const,
+      rev,
+      ...(inverseCommands ? { inverseCommands } : {}),
+    }));
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) {
       return { ok: false, kind: 'conflict', headRev: numberField(error.body, 'headRev') };

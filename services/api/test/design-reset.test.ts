@@ -4,7 +4,7 @@ import { schema } from '@ogm/db';
 import type { DesignDoc, Transaction } from '@ogm/contracts';
 import { describe, expect, it } from 'vitest';
 import { fold, reduce } from '@ogm/design-log';
-import { ensureMainBranch, readChain } from '../src/design/store.js';
+import { ensureMainBranch, insertBranch, readChain } from '../src/design/store.js';
 import { effectiveTransactions } from '../src/design/reapply.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
 
@@ -175,6 +175,122 @@ async function setup(badInverse = false) {
 }
 
 describe('instance count reset', () => {
+  it('returns authoritative inverse commands for repeated sets and an absent override', async () => {
+    const { app, deps, url, headers, lease } = await setup();
+    const result = await app.request(`${url}/transactions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        baseRev: 4,
+        leaseToken: lease.token,
+        sessionId: 'browser',
+        kind: 'manual',
+        label: 'Tune',
+        baseBuildId: ids.build,
+        commands: [
+          { op: 'set', control: 'hero.speed', targets: 'global', value: 1 },
+          { op: 'set', control: 'hero.speed', targets: 'global', value: 2 },
+          { op: 'set', control: 'enemy.speed', targets: [ids.added], value: 2 },
+        ],
+        patches: [
+          { op: 'replace', path: ['globals', 'hero.speed'], value: 2 },
+          { op: 'replace', path: ['entities', ids.added, 'props', 'enemy.speed'], value: 2 },
+        ],
+        inverse: [
+          { op: 'replace', path: ['globals', 'hero.speed'], value: 5 },
+          { op: 'replace', path: ['entities', ids.added, 'props', 'enemy.speed'], value: 2 },
+        ],
+      }),
+    });
+    expect(result.status, JSON.stringify(deps.lines)).toBe(200);
+    const payload = (await result.json()) as { inverseCommands: unknown[] };
+    expect(payload.inverseCommands).toEqual([
+      { op: 'reset', control: 'enemy.speed', targets: [ids.added] },
+      { op: 'set', control: 'hero.speed', targets: 'global', value: 1 },
+      { op: 'set', control: 'hero.speed', targets: 'global', value: 5 },
+    ]);
+  });
+  it('checks a fork reset at its local revision before allowing undo after a transform', async () => {
+    const { app, deps, branch, headers } = await setup();
+    const child = insertBranch(deps.sqlite, {
+      id: 'br_01K8Z6Y7X8P9Q0R1S2T3V4W5X8',
+      gameId: ids.game,
+      name: 'fork',
+      gitRef: 'refs/heads/fork',
+      forkPoint: { parentBranchId: branch.id, parentRev: 4, gitSha: null },
+      headRev: 0,
+      latestBuildId: ids.build,
+      status: 'active',
+      createdBy: ids.user,
+      createdAt: now,
+    });
+    const url = `/api/v1/games/${ids.game}/branches/${child.id}`;
+    const lease = (await (
+      await app.request(`${url}/lease`, { method: 'POST', headers, body: JSON.stringify({ sessionId: 'browser' }) })
+    ).json()) as { token: number };
+    const reset = await app.request(`${url}/editor/instance-count/reset`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        baseRev: 0,
+        leaseToken: lease.token,
+        sessionId: 'browser',
+        groups: [{ controlId: 'enemy.count', prefab: 'skeleton', entityIds: [ids.shipped, ids.added] }],
+      }),
+    });
+    expect(reset.status, JSON.stringify(deps.lines)).toBe(200);
+    const payload = (await reset.json()) as { transaction: Transaction; inverseCommands: unknown[] };
+    const transform = await app.request(`${url}/transactions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        baseRev: 1,
+        leaseToken: lease.token,
+        sessionId: 'browser',
+        kind: 'manual',
+        label: 'Move',
+        baseBuildId: ids.build,
+        commands: [{ op: 'invoke', command: 'entity.transform', args: { entityId: ids.shipped, pose: { x: 1 } } }],
+        patches: [{ op: 'add', path: ['entities', ids.shipped, 'props', 'pose'], value: { x: 1 } }],
+        inverse: [{ op: 'remove', path: ['entities', ids.shipped, 'props', 'pose'] }],
+      }),
+    });
+    expect(transform.status).toBe(200);
+    const undo = async (baseRev: number) =>
+      app.request(`${url}/transactions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          baseRev,
+          leaseToken: lease.token,
+          sessionId: 'browser',
+          kind: 'manual',
+          label: 'Undo reset',
+          baseBuildId: ids.build,
+          commands: payload.inverseCommands,
+          patches: payload.transaction.inverse,
+          inverse: payload.transaction.patches,
+        }),
+      });
+    expect((await undo(2)).status).toBe(422);
+    const undoTransform = await app.request(`${url}/transactions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        baseRev: 2,
+        leaseToken: lease.token,
+        sessionId: 'browser',
+        kind: 'manual',
+        label: 'Undo move',
+        baseBuildId: ids.build,
+        commands: [],
+        patches: [{ op: 'remove', path: ['entities', ids.shipped, 'props', 'pose'] }],
+        inverse: [{ op: 'add', path: ['entities', ids.shipped, 'props', 'pose'], value: { x: 1 } }],
+      }),
+    });
+    expect(undoTransform.status).toBe(200);
+    expect((await undo(3)).status, JSON.stringify(deps.lines)).toBe(200);
+  });
   it('undo restores override history when a removed entity is also reset', async () => {
     const { app, deps, branch, url, headers, lease } = await setup();
     const change = await app.request(`${url}/transactions`, {

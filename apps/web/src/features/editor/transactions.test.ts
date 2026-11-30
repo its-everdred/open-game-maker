@@ -190,3 +190,10 @@ it('replays a reset using the shipped value and preserves its inverse', () => {
   next.entities[entityId]!.props['enemy.speed'] = 7;
   expect(fold(next, working).doc.entities[entityId]!.props['enemy.speed']).toBe(7);
 });
+
+it('records local inverse commands in reverse order for repeated scalar writes', () => {
+  const doc = baseDoc();
+  const edits = [speed(4), speed(7)];
+  const result = createIntent(doc, edits, 'Tune speed');
+  expect(result.inverseCommands).toEqual([speed(4), speed(1)]);
+});

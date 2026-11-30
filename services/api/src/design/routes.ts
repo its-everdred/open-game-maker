@@ -37,11 +37,13 @@ import {
   effectiveTransactions,
 } from './reapply.js';
 import { snapshotAt } from './snapshot.js';
+import { inverseCommandsForControls } from './inverse-commands.js';
 import { publishedSnapshot } from './published-snapshot.js';
 import {
   appendTransaction,
   BranchArchived,
   BranchNotFound,
+  findTransaction,
   readTransactions,
   readChain,
   resolveBranch,
@@ -219,7 +221,8 @@ async function validateTransaction(
     try {
       const base = await runtime.source.load(branch.gameId, branch.latestBuildId);
       const index = txs.findIndex((tx) => tx.id === previous.id);
-      if (index < 0 || previous.branchId !== branch.id || previous.baseBuildId !== branch.latestBuildId)
+      const local = findTransaction(deps.sqlite, previous.id);
+      if (index < 0 || !local || local.branchId !== branch.id || local.baseBuildId !== branch.latestBuildId)
         throw new HttpError(422, 'invalid_entity_restore');
       const input = { gameId: branch.gameId, branchId: branch.id, buildId: branch.latestBuildId, baseDoc: base };
       const before = reduce({ ...input, txs: txs.slice(0, index) });
@@ -248,7 +251,7 @@ async function validateTransaction(
       });
       const normalized = (working: typeof before) => canonical(JSON.parse(JSON.stringify(state(working))));
       const [resetDoc, currentDoc] = await Promise.all([
-        snapshotAt(deps.sqlite, runtime.source, branch.id, previous.rev),
+        snapshotAt(deps.sqlite, runtime.source, branch.id, local.rev),
         snapshotAt(deps.sqlite, runtime.source, branch.id, branch.headRev),
       ]);
       if (
@@ -395,6 +398,18 @@ const routes = new Hono<ApiBindings>()
     validateBodyPath(body, gameId, branch.id, routeParam(c, 'branch'));
     const runtime = getDesignRuntime(deps);
     await validateTransaction(deps, runtime, branch, body);
+    let inverseCommands;
+    if (branch.latestBuildId && body.commands.length && body.commands.every((command) => command.op !== 'invoke')) {
+      const baseDoc = await runtime.source.load(gameId, branch.latestBuildId);
+      const prior = reduce({
+        gameId,
+        branchId: branch.id,
+        buildId: branch.latestBuildId,
+        baseDoc,
+        txs: effectiveTransactions(readChain(deps.sqlite, branch.id)),
+      });
+      inverseCommands = inverseCommandsForControls(body.commands, prior);
+    }
 
     try {
       const transaction = appendTransaction(deps.sqlite, {
@@ -412,7 +427,7 @@ const routes = new Hono<ApiBindings>()
         sessionId: body.sessionId,
       });
       runtime.stream.publish(branch.id, transaction);
-      return c.json({ rev: transaction.rev });
+      return c.json({ rev: transaction.rev, ...(inverseCommands ? { inverseCommands } : {}) });
     } catch (error) {
       if (error instanceof StaleBaseRev) return c.json({ headRev: error.headRev }, 409);
       if (error instanceof LeaseMismatch) return c.json({ holder: 'other-session' }, 423);

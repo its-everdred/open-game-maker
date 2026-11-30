@@ -102,6 +102,12 @@ describe('editor API classifications', () => {
     );
   });
 
+  it('preserves the server-provided inverse for undo', async () => {
+    const inverseCommands = [{ op: 'reset', control: 'hero.speed', targets: 'global' }];
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(200, { rev: 5, inverseCommands })));
+    await expect(postTransaction(gameId, 'main', body())).resolves.toEqual({ ok: true, rev: 5, inverseCommands });
+  });
+
   it('reports 409 as a conflict with the authoritative head revision', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(409, { headRev: 9 })));
 

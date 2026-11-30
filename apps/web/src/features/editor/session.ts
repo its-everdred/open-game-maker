@@ -148,10 +148,17 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         const entry = history.at(-1);
         if (entry === undefined || get().readOnly) return;
         if (
-          entry.strictBefore &&
-          (get().buildId !== entry.strictBuildId || canonical(get().doc) !== canonical(entry.doc))
+          (entry.strictBuildId !== undefined && get().buildId !== entry.strictBuildId) ||
+          canonical(get().doc) !== canonical(entry.doc)
         ) {
-          set({ saved: 'not-saved', error: 'The design changed. Review it before undoing.' });
+          history = [];
+          redoHistory = [];
+          set({
+            saved: options.ephemeral ? 'not-saved' : 'saved',
+            canUndo: false,
+            canRedo: false,
+            error: 'The design changed. Review it before undoing.',
+          });
           return;
         }
         await persist(inverseIntent(entry, get().doc), { kind: 'undo', entry });
@@ -161,7 +168,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         const entry = redoHistory.at(-1);
         if (entry === undefined || get().readOnly) return;
         try {
-          if (entry.strictBefore && get().buildId !== entry.strictBuildId)
+          if (entry.strictBuildId !== undefined && get().buildId !== entry.strictBuildId)
             throw new Error('The build changed. Review it before redoing.');
           await persist(replayIntent(entry, get().doc), { kind: 'redo', entry });
         } catch (error) {
@@ -214,7 +221,20 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
       const result = await options.api.postTransaction(body);
       if (result.ok) {
         pending = undefined;
-        recordSuccess(intent, mode);
+        if (result.inverseCommands !== undefined) intent = { ...intent, inverseCommands: result.inverseCommands };
+        // Old servers cannot describe prior override presence. Never offer an undo that would silently keep an override.
+        if (
+          !options.ephemeral &&
+          mode.kind !== 'undo' &&
+          result.inverseCommands === undefined &&
+          intent.commands.some((command) => command.op === 'set' || command.op === 'reset')
+        ) {
+          history = [];
+          redoHistory = [];
+          store.setState({ canUndo: false, canRedo: false });
+        } else {
+          recordSuccess(intent, mode);
+        }
         store.setState({ headRev: result.rev, saved: options.ephemeral ? 'not-saved' : 'saved', error: undefined });
         options.applyDesign?.(store.getState().doc, [], result.rev);
         return;
@@ -230,6 +250,40 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
             saved: 'not-saved',
             error: error instanceof Error ? error.message : 'Could not refresh the design',
           });
+          return;
+        }
+        // A transport failure may mean the previous POST committed even though its reply was lost.
+        // Replaying it after a conflict would invent a new inverse and make undo restore the wrong state.
+        if (transportRetries > 0) {
+          pending = undefined;
+          history = [];
+          redoHistory = [];
+          store.setState({
+            doc: snapshot.doc,
+            headRev: snapshot.rev,
+            buildId: snapshot.buildId,
+            saved: options.ephemeral ? 'not-saved' : 'saved',
+            canUndo: false,
+            canRedo: false,
+            error: 'The previous change could not be confirmed. Review the current design before editing again.',
+          });
+          options.applyDesign?.(snapshot.doc, [], snapshot.rev);
+          return;
+        }
+        if (mode.kind !== 'normal') {
+          pending = undefined;
+          history = [];
+          redoHistory = [];
+          store.setState({
+            doc: snapshot.doc,
+            headRev: snapshot.rev,
+            buildId: snapshot.buildId,
+            saved: options.ephemeral ? 'not-saved' : 'saved',
+            canUndo: false,
+            canRedo: false,
+            error: 'The design changed. Review it before retrying undo or redo.',
+          });
+          options.applyDesign?.(snapshot.doc, [], snapshot.rev);
           return;
         }
         if (initialIntent.strictBefore || (initialIntent.baseValues && snapshot.buildId !== context.baseBuildId)) {
@@ -278,14 +332,14 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
 
   function recordSuccess(intent: EditorIntent, mode: HistoryMode): void {
     if (mode.kind === 'normal') {
-      history = [...history, intent];
+      history = [...history, { ...intent, strictBuildId: store.getState().buildId }];
       redoHistory = [];
     } else if (mode.kind === 'undo') {
       history = history.slice(0, -1);
       redoHistory = [...redoHistory, mode.entry];
     } else {
       redoHistory = redoHistory.slice(0, -1);
-      history = [...history, intent];
+      history = [...history, { ...intent, strictBuildId: store.getState().buildId }];
     }
     store.setState({ canUndo: history.length > 0, canRedo: redoHistory.length > 0 });
   }

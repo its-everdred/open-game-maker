@@ -55,16 +55,23 @@ export function createIntent(
     throw new InvalidEditorIntentError('invoke commands require an explicit entity intent');
   }
   const draft = makeTransaction(doc, commands, meta);
-  const inverseCommands = commands.flatMap((command): EditorCommand[] => {
-    if (command.op !== 'reset') return [];
+  // This local inverse also supports ephemeral previews. Persistent sessions replace it with the server's
+  // authoritative inverse, which knows whether an effective value came from an override or the build.
+  let before = doc;
+  const inverseCommands: EditorCommand[] = [];
+  for (const command of commands) {
+    if (command.op === 'invoke') continue;
     const targets = command.targets === 'global' ? ['global' as const] : command.targets;
-    return targets.flatMap((target): EditorCommand[] => {
-      const value = target === 'global' ? doc.globals[command.control] : doc.entities[target]?.props[command.control];
+    const inverses = targets.map((target): EditorCommand => {
+      const value =
+        target === 'global' ? before.globals[command.control] : before.entities[target]?.props[command.control];
       return value === undefined
-        ? []
-        : [{ op: 'set', control: command.control, targets: target === 'global' ? 'global' : [target], value }];
+        ? { op: 'reset', control: command.control, targets: target === 'global' ? 'global' : [target] }
+        : { op: 'set', control: command.control, targets: target === 'global' ? 'global' : [target], value };
     });
-  });
+    inverseCommands.unshift(...inverses);
+    before = makeTransaction(before, [command], meta).doc;
+  }
   validateIntentPatches(draft.patches, draft.inverse);
   return {
     label,
