@@ -5,17 +5,17 @@ description: Lay out the game's own HUD and screens around the host's platform H
 
 # Game Maker UI and HUD
 
+For design and implementation of screens or reusable UI, follow `gm-design-source` for the exported source and shared components.
+
 ## Two HUDs
 
-The host owns the platform HUD: pause, saves, settings (sound and music volume, controls, text size, reduced motion), achievement
-toasts, and leaving the game. Never draw, restyle, cover, or duplicate it. The game owns only what the game knows:
+The host owns the platform HUD: pause, saves, settings (sound and music volume, controls, text size, reduced motion), achievement toasts, and leaving the game. Never draw, restyle, cover, or duplicate it. The game owns only what the game knows:
 score, health, timer, objective, inventory, prompts, and its title, won, and lost screens. Pause is the host's: the SDK
-stops the clock and calls `GameInstance.pause`, then `GameInstance.resume`; the game draws no pause menu of its own.
+stops the clock and calls `GameInstance.pause`, then `GameInstance.resume`; the game draws no pause menu of its own. Never hide, remove, or move functional menu, pause, or back controls as a visual fix without the creator's explicit request or a decision card.
 
 ## One model per player
 
-Derive the HUD from game state as a `HudModel` per player: a flat record of strings, numbers, and booleans. Every
-game implements `MultiplayerHooks.hud`; a single-player game returns player 0's model, and in multiplayer each model
+Derive the HUD from game state as a `HudModel` per player: a flat record of strings, numbers, and booleans. Every game implements `MultiplayerHooks.hud`; a single-player game returns player 0's model, and in multiplayer each model
 leaves out every other player's private fields. Render the HUD from that model each frame, not from scattered
 gameplay calls, so the same model drives the screen, tests, and spectators. Keep HUD text in the design doc's strings.
 
@@ -29,8 +29,8 @@ anchor elements to corners and edges, never to absolute pixels of one device. Re
 including rotation.
 
 Budget the HUD to at most 25% of the screen and keep the centre clear for play. The host's Pause button sits in its play
-bar outside the game, so the top corners are the game's; on touch screens the host's overlay fills the lower-left
-and lower-right corners. Put status top-left, score top-centre, and prompts bottom-centre. Hide what does
+bar outside the game. The host's Back and Menu occupy the top-left and top-right; leave those corners clear. On touch
+screens the host's overlay fills the lower-left and lower-right corners. Put score top-centre and prompts bottom-centre. Hide what does
 not matter in the current state.
 
 On phones the host's on-screen buttons must never cover important content. Keep a 140 × 200 CSS px zone clear in each

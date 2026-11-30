@@ -96,8 +96,10 @@ function fieldsOf(card: ResolvedCard): [number, string[]][] {
  * so `Rig_Medium` needs both `rig` and `medium`.
  */
 export function score(card: ResolvedCard, words: string[]): number {
-  const fields = fieldsOf(card);
-  const queryTokens = words.flatMap(tokens);
+  return scoreFields(fieldsOf(card), words.flatMap(tokens));
+}
+
+function scoreFields(fields: [number, string[]][], queryTokens: string[]): number {
   if (queryTokens.length === 0) return 0;
   let total = 0;
   for (const word of queryTokens) {
@@ -134,7 +136,13 @@ export function passes(index: CardIndex, card: ResolvedCard, q: SearchQuery): bo
   const candidates = q.kind ? kinds.filter((kind) => kind === q.kind) : kinds.length > 0 ? kinds : [undefined];
   if (candidates.length === 0) return false;
   if (!candidates.some((kind) => statusAllowed(kind, card.status, q.includeDraft))) return false;
-  if (q.subkind && card.card_type === 'asset' && card.subkind !== q.subkind) return false;
+  if (
+    q.subkind &&
+    card.card_type === 'asset' &&
+    card.subkind !== q.subkind &&
+    !card.subkind?.startsWith(`${q.subkind}/`)
+  )
+    return false;
 
   if (q.family && card.resolved.style_family !== q.family) return false;
   if (q.moods?.length) {
@@ -189,6 +197,41 @@ function characterTier(card: ResolvedCard, words: string[], animatedRigs: Set<st
   if (!names(card, words)) return 0;
   const animated = (card.rig?.clips ?? []).length > 0 || rigIdsOf(card).some((id) => animatedRigs.has(id));
   return card.kind === 'model' && animated ? 2 : 1;
+}
+
+/** Shared relevance components for callers that page results from more than one source. */
+export type PreparedSearchRank = {
+  tier: number;
+  names: Set<string>;
+  fields: [number, string[]][];
+  collection: number;
+  status: number;
+};
+
+export function prepareSearchRank(card: ResolvedCard, animatedRigs: Set<string>): PreparedSearchRank {
+  const describe = card.describe ?? {};
+  const character = card.card_type === 'asset' && (card.subkind === 'character' || card.subkind === 'creature');
+  const names = new Set(
+    character ? [card.title, card.id, ...(describe.objects ?? []), ...(describe.roles ?? [])].flatMap(tokens) : [],
+  );
+  const animated = (card.rig?.clips ?? []).length > 0 || rigIdsOf(card).some((id) => animatedRigs.has(id));
+  return {
+    tier: character ? (card.kind === 'model' && animated ? 2 : 1) : 0,
+    names,
+    fields: fieldsOf(card),
+    collection: Number(card.card_type === 'collection'),
+    status: STATUS_RANK[card.status],
+  };
+}
+
+export function preparedSearchRank(prepared: PreparedSearchRank, words: string[]) {
+  const queryTokens = words.flatMap(tokens);
+  return {
+    tier: queryTokens.length && queryTokens.every((word) => prepared.names.has(word)) ? prepared.tier : 0,
+    score: words.length ? scoreFields(prepared.fields, queryTokens) : 0,
+    collection: prepared.collection,
+    status: prepared.status,
+  };
 }
 
 export function search(index: CardIndex, q: SearchQuery): ResolvedCard[] {

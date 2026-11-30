@@ -21,7 +21,8 @@ Order: **installed packs → free online packs → variants of what we have → 
 Use anything in the library. The moment the game's code names an asset, record it: `gm assets use <id>` (an asset you
 made: `gm assets register <path>`). That writes the game's asset list (`assets.lock.json`: id, licence, set) and its
 credits; the build ships only listed assets and fails naming any id the code uses that the list lacks. Before a
-release, run `gm assets unused` (entries the code no longer names) and say in your report why each one stays.
+release, run `gm assets unused` (entries the code no longer names) and say in your report why each one stays. Before
+swapping or dropping an asset, `gm assets used-in <id>` lists every file and line that names it.
 Register optional match assets with `--phase lazy:<group>` so they load only when needed.
 Each match bundle has its own lazy-group budget. Trim an over-budget boot set instead of waiting. Register every kept
 agent-made or derived asset in the blob store as you go with `gm assets register <path> --made-by-agent`, and push the
@@ -45,7 +46,6 @@ set preview; the client displays only the pre-rendered files.
 ## Fetch a pack (tier 2)
 
 Finding and previewing new packs before any download: `gm-pack-scout`.
-
 
 1. **Licence first**, on the author's official page and on each model's own page. CC0 or the creator's explicit OK.
 2. Download into its own folder under `~/Downloads/<source>/<pack>/` with the fetchers (standard library, resumable):
@@ -80,8 +80,11 @@ When a game needs a pack asset at angles or rotations the pack doesn't ship (fre
 Fences, walls, buildings, paths and dressing in a SmallScaleInt scene come from the adapter's assemblers
 (`edgeRun`, `building`, `path`, `scatter`, written out with `assemblyMap`; `@gm/pack-smallscaleint` README). Never place
 structural pieces one sprite at a time or hard-code a facing-to-edge table in a game: a missing kind or style goes into
-the adapter as a measured fact with a test, so every game gets it. Gate posts, steps and non-stone buildings are not
-bound yet: leave that gap visible in the round and file the adapter work rather than hand-placing sprites.
+the adapter as a measured fact with a test, so every game gets it. For an inspected `yMax` fence opening, pass Stone
+A14 facing E at scale 0.4 to `edgeRun` for vertex-aligned posts; source-mask contact is measured, while in-game depth
+and traversal remain unverified. Stone and timber buildings have provisional two-row gables; actor occlusion and
+traversal need game verification. Other post styles, gate orientations and steps are not bound yet.
+Leave those gaps visible rather than hand-placing sprites.
 
 ## Sound
 

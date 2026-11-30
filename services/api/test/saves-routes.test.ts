@@ -1,3 +1,4 @@
+import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { savesPath } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { describe, expect, it } from 'vitest';
@@ -48,6 +49,7 @@ async function setup() {
       createdAt: now,
     })
     .run();
+  setPlayerCatalogue(deps.db, [ids.game]);
   return makeApp(deps);
 }
 

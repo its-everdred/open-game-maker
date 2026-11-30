@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+
+const envDir = process.env.OGM_ENV_DIR || join(homedir(), '.config/ogm/env');
+let hook = '';
+try {
+  hook = readFileSync(join(envDir, 'qa-hook.env'), 'utf8');
+} catch {}
+const configuredHolds = /^OGM_QA_HEALTH_HOLDS=(.*)$/mu.exec(hook)?.[1]?.replace(/^"(.*)"$/u, '$1') ?? '';
+const holds = (process.env.OGM_QA_HEALTH_HOLDS ?? configuredHolds).split(/[\s,]+/u).filter(Boolean);
+if (holds.some((hold) => !/^[A-Za-z0-9_-]+$/u.test(hold))) throw new Error('invalid health hold');
+const values = Object.fromEntries(
+  readFileSync(join(envDir, 'api.env'), 'utf8')
+    .split(/\r?\n/u)
+    .flatMap((line) => {
+      const match = /^([A-Z][A-Z0-9_]*)=(.*)$/u.exec(line);
+      return match ? [[match[1], match[2].replace(/^"(.*)"$/u, '$1')]] : [];
+    }),
+);
+const { OGM_INTERNAL_TOKEN: token, OGM_API_PORT: port, OGM_APP_ORIGIN: origin, OGM_DATA_DIR: data } = values;
+if (!token || !port || !origin || !data)
+  throw new Error('api.env needs internal token, API port, app origin and data directory');
+if (!/^\d{1,5}$/u.test(port) || Number(port) > 65535) throw new Error('invalid API port');
+const host = new URL(origin).hostname;
+const db = new DatabaseSync(join(data, 'ogm.sqlite3'), { readOnly: true });
+let games;
+try {
+  games = db
+    .prepare(
+      "select id, slug from games where delisted_at is null and release_state = 'released' and (slug is null or slug not like 'qa-%') order by id",
+    )
+    .all();
+} finally {
+  db.close();
+}
+mkdirSync(envDir, { recursive: true, mode: 0o700 });
+async function save(role, gameId) {
+  if (gameId && !/^[A-Za-z0-9_-]+$/u.test(gameId)) throw new Error('invalid game identifier');
+  const suffix = gameId ? `-${createHash('sha256').update(gameId).digest('hex').slice(0, 20)}` : '';
+  const email = `qa-health-${role}${suffix}@${host}`;
+  const response = await fetch(`http://127.0.0.1:${port}/internal/qa/health-session`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(30_000),
+    headers: { 'content-type': 'application/json', 'x-ogm-internal': token },
+    body: JSON.stringify({ email, role, ...(gameId ? { gameId } : {}) }),
+  });
+  if (!response.ok) throw new Error(`health session ${role} failed (HTTP ${response.status})`);
+  const session = await response.json();
+  const name = role === 'qa' ? 'owner' : role;
+  const path = join(envDir, `qa-health-${name}${gameId ? `-${gameId}` : ''}.env`);
+  const tmp = `${path}.tmp-${process.pid}`;
+  const body = `OGM_QA_SESSION_COOKIE_NAME=${session.cookie.name}\nOGM_QA_SESSION_COOKIE=${session.cookie.value}\nOGM_QA_SESSION_EXPIRES=${session.expiresAt}\n`;
+  writeFileSync(tmp, body, { mode: 0o600 });
+  chmodSync(tmp, 0o600);
+  renameSync(tmp, path);
+  console.log(`Provisioned ${name}${gameId ? ` for ${gameId}` : ''}`);
+}
+let failed = false;
+async function attempt(role, gameId) {
+  try {
+    await save(role, gameId);
+  } catch (error) {
+    failed = true;
+    const status = /\(HTTP \d{3}\)/u.exec(error instanceof Error ? error.message : '')?.[0] ?? '(request failed)';
+    console.error(`Could not provision ${role}${gameId ? ` for ${gameId}` : ''} ${status}`);
+  }
+}
+await attempt('qa');
+await attempt('player');
+for (const game of games) {
+  if (holds.includes(game.id) || (game.slug && holds.includes(game.slug))) continue;
+  await attempt('family', game.id);
+}
+if (failed) process.exitCode = 1;

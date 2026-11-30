@@ -1,3 +1,4 @@
+import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -23,6 +24,7 @@ const blobs = {
     unit: 'ogm-aiur@open-games.service',
     envFile: '/srv/config/ogm-aiur@open-games.env',
   },
+  repoVisibility: 'public',
 };
 
 const gameRow = (deps: Awaited<ReturnType<typeof seededApp>>['deps'], slug: string) =>
@@ -95,6 +97,7 @@ describe('registering a game whose repository already exists', () => {
     });
     expect(registered.status).toBe(201);
 
+    setPlayerCatalogue(deps.db, [gameRow(deps, 'blobs')!.id]);
     const picker = await app.request('/api/v1/games', { headers: asUser(X.player.userId) });
     expect(picker.status).toBe(200);
     const { games } = (await picker.json()) as { games: { slug: string; title: string }[] };
@@ -103,6 +106,18 @@ describe('registering a game whose repository already exists', () => {
     const play = await app.request('/api/v1/games/resolve/blobs', { headers: asUser(X.player.userId) });
     expect(play.status).toBe(200);
     expect((await play.json()) as { game: { title: string } }).toMatchObject({ game: { title: 'Blobs' } });
+  });
+
+  // The publish rights check trusts the row's repository visibility, so a registration that does not name it is
+  // refused instead of recording a private repository as public (#1568).
+  it('refuses a registration that does not say whether the repository is private', async () => {
+    const { call, deps } = await seededApp();
+    const unnamed: Partial<typeof blobs> = { ...blobs };
+    delete unnamed.repoVisibility;
+    const response = await call(X.admin, 'POST', '/games/import', unnamed);
+    expect(response.status).toBe(400);
+    expect(gameRow(deps, 'blobs')).toBeUndefined();
+    expect(daemonRow(deps, 'blobs')).toBeUndefined();
   });
 
   it('refuses a path that is not the game folder under games/', async () => {

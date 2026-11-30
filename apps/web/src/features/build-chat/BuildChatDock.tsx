@@ -91,7 +91,9 @@ export function BuildChatDock() {
                   selected.aiurIssueNumber === null ? null : String(selected.aiurIssueNumber),
                 )}
                 title={selected.plan.title}
-                onAnswer={(detail) => void answerJobCommand(detail.job_id, detail.command_id, detail.option_id)}
+                onAnswer={(detail) =>
+                  void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review)
+                }
               >
                 {chat}
               </AiurConversation>

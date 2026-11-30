@@ -2,8 +2,7 @@ import { createHash } from 'node:crypto';
 
 import type { InstructRequest, InstructResponse, VoiceTarget } from '@ogm/contracts';
 import { schema } from '@ogm/db';
-import type { Actor } from '@ogm/policy';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
 import type { AppDeps } from '../app/types.js';
 import { getChatRuntime } from '../build-chat/routes.js';
@@ -18,6 +17,7 @@ import {
   targetKey,
 } from './briefing-push.js';
 import { gameDrafts } from '../new-game/drafts.js';
+import { voiceActor } from './access.js';
 
 type Delivery = { promise: Promise<InstructResponse>; expiresAt: number };
 
@@ -54,7 +54,6 @@ async function deliverBuild(deps: AppDeps, request: InstructRequest): Promise<'d
   if (
     !row ||
     row.gameId !== target.game_id ||
-    row.creatorId !== target.creator_id ||
     row.aiurRepo === null ||
     row.aiurIssueNumber === null ||
     String(row.aiurIssueNumber) !== target.ticket
@@ -66,6 +65,7 @@ async function deliverBuild(deps: AppDeps, request: InstructRequest): Promise<'d
   if (getChatRow(deps.sqlite, chatId)) return 'delivered';
 
   const aiur = await deps.aiurClientForGame(row.gameId);
+  if (!voiceActor(deps.db, target)) throw new Error('voice access revoked');
   await aiur.message(target.ticket, request.text, request.idempotency_key);
   const { inserted } = insertChatRow(deps.sqlite, {
     id: chatId,
@@ -124,22 +124,8 @@ async function deliverScope(
     }
   }
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, target.game_id)).get();
-  const membership = game
-    ? deps.db
-        .select()
-        .from(schema.familyMembers)
-        .where(
-          and(eq(schema.familyMembers.familyId, game.familyId), eq(schema.familyMembers.userId, target.creator_id)),
-        )
-        .get()
-    : undefined;
-  if (!game || !membership) throw new Error('voice scope target is unavailable');
-  const actor: Actor = {
-    userId: target.creator_id,
-    familyId: game.familyId,
-    platformRole: 'none',
-    capability: membership.capability,
-  };
+  const actor = voiceActor(deps.db, target);
+  if (!game || !actor) throw new Error('voice scope target is unavailable');
   const title =
     draft.text
       .split(/\r?\n/)
@@ -155,6 +141,8 @@ async function deliverScope(
         events: deps.events,
         defaults: {
           dailyAllowanceMicroUsd: deps.config.defaultDailyAllowanceMicroUsd,
+          creatorJobLimit: deps.config.creatorJobLimit,
+          defaultAllowanceConfigured: deps.config.defaultDailyAllowanceConfigured,
           resetZone: deps.config.resetZoneDefault,
         },
       },
@@ -185,7 +173,11 @@ async function deliverScope(
     return draft.later && admitted.state === 'queued' ? 'queued_at_reset' : 'delivered';
   } catch (error) {
     if (!(error instanceof AdmissionRefused)) throw error;
-    const reset = localTime(error.body.resetsAt, deps.config.resetZoneDefault);
+    const time = localTime(error.body.resetsAt, deps.config.resetZoneDefault);
+    const reset =
+      error.body.window === 'week'
+        ? `${localDate(error.body.resetsAt, deps.config.resetZoneDefault)} at ${time}`
+        : time;
     setVoiceWaitingOn(target, refusalText(error.body, reset));
     return 'needs_choice';
   }
@@ -217,14 +209,26 @@ async function deliverEdit(
   return 'delivered';
 }
 
+function localDate(at: string, zone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: zone, month: 'short', day: 'numeric' }).format(new Date(at));
+  } catch {
+    return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(at));
+  }
+}
+
 const ENERGY_WINDOWS = { day: 'today', week: 'this week', month: 'this month' } as const;
 
 // An Energy block names its window and only the offers admission made (#598); the member allowance keeps its wording.
 function refusalText(body: AdmissionRefused['body'], reset: string): string {
+  if (body.reason === 'weekly_user')
+    return `The interim weekly job limit is exhausted: resets ${reset}, or ask an admin`;
   if (body.error !== 'energy_limit_reached')
     return `Doesn't fit today: trim, split, queue for ${reset}, or ask an admin`;
-  const left = `Needs more Energy than is left ${ENERGY_WINDOWS[body.window ?? 'day']}`;
-  return body.offers.includes('queue') ? `${left}: queue for ${reset}, or ask an admin` : `${left}: ask an admin`;
+  const left = `Exceeds the overall build budget ${ENERGY_WINDOWS[body.window ?? 'day']}`;
+  return body.offers.includes('queue')
+    ? `${left}: queue for ${reset}, or ask an admin`
+    : `${left}: resets ${reset}, or ask an admin`;
 }
 
 async function attempt(deps: AppDeps, request: InstructRequest): Promise<InstructResponse> {
@@ -248,6 +252,9 @@ async function attempt(deps: AppDeps, request: InstructRequest): Promise<Instruc
 }
 
 export async function deliverInstruction(deps: AppDeps, request: InstructRequest): Promise<InstructResponse> {
+  if (!voiceActor(deps.db, request.target)) {
+    return { delivery_id: receiptFor(request.target, request.idempotency_key), status: 'failed' };
+  }
   let cache = deliveries.get(deps);
   if (!cache) {
     cache = new Map();

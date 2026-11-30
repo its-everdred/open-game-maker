@@ -1,4 +1,27 @@
 export type { CardIndex, IndexError, ResolvedCard, Rights, SearchQuery } from './types.js';
+export { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js';
+export { catalogMedia, type CatalogMedia, type CatalogMediaRole } from './catalog-media.js';
+export { loadCatalog } from './catalog-load.js';
+export {
+  USED_IN_PATH,
+  readUsedIn,
+  usedInByAsset,
+  writeUsedIn,
+  type UsedInEntry,
+  type UsedInGame,
+  type UsedInIndex,
+} from './used-in.js';
+export {
+  buildCatalog,
+  searchCatalog,
+  searchCatalogPage,
+  toCatalogAsset,
+  type CatalogAsset,
+  type CatalogIndex,
+  type CatalogPack,
+  type CatalogPackInput,
+  type CatalogQuery,
+} from './catalog.js';
 export { fallbackEditorPalette } from './editor-palette.js';
 export { intersectRights, resolve } from './resolve.js';
 export {
@@ -12,7 +35,9 @@ export {
   writeIndex,
 } from './build.js';
 export { formatRow, info, kindsOf, passes, search, statusAllowed } from './search.js';
+export { CatalogCursorExpired, decodeCatalogCursor } from './catalog-cursor.js';
 export { facets } from './facets.js';
+export { fontFamilies, type FontFace, type FontFamily } from './fonts.js';
 export { SHEET_MAX, labelOf, writeSheet } from './sheet.js';
 export {
   COVERAGE_KEYS,
@@ -42,6 +67,7 @@ export {
 } from './families.js';
 export { coverageTable, recompute } from './families-coverage.js';
 export { LICENSES, licenseFor, type LicenseRow } from './licenses.js';
+export { PACK_TAGS_PATH, PackTagsSchema, loadPackTags, tagsOfPack, type PackTags } from './pack-tags.js';
 export {
   ATLAS_COLLECTION_ID,
   ATLAS_GENERATION,
@@ -59,6 +85,7 @@ export {
   materializeAtlasSprite,
   readAtlasRgba,
   searchAtlas,
+  searchAtlasPage,
   type AtlasDatabaseInput,
   type AtlasMaterialized,
   type AtlasRow,

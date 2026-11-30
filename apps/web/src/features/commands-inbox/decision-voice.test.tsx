@@ -1,9 +1,18 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 
 import type { VoiceClient, VoiceClientOptions } from '@ogm/voice-client';
 
-import { DecisionVoice, DUCKED_VOLUME, speakingClock, useDucking, type DecisionVoiceTarget } from './decision-voice';
+import {
+  DecisionVoice,
+  DecisionVoiceControl,
+  useDecisionVoice,
+  DUCKED_VOLUME,
+  speakingClock,
+  useDucking,
+  type DecisionVoiceTarget,
+} from './decision-voice';
 
 const target: DecisionVoiceTarget = {
   kind: 'build',
@@ -41,6 +50,45 @@ function fakeClient() {
 const oneSecond = btoa('\0'.repeat(32_000));
 
 describe('voice inside a decision', () => {
+  it('keeps the call alive when the control moves between review and saved views', async () => {
+    const { client } = fakeClient();
+    const create = vi.fn(() => client);
+    function Screen() {
+      const [saved, setSaved] = useState(false);
+      const controller = useDecisionVoice({
+        target,
+        onLive: vi.fn(),
+        onSpeaking: vi.fn(),
+        onHeard: vi.fn(),
+        probe: available,
+        createVoiceClient: create,
+      });
+      return (
+        <>
+          <button onClick={() => setSaved(!saved)}>Switch</button>
+          {saved ? (
+            <header>
+              <DecisionVoiceControl controller={controller} />
+            </header>
+          ) : (
+            <main>
+              <DecisionVoiceControl controller={controller} />
+            </main>
+          )}
+        </>
+      );
+    }
+    const view = render(<Screen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Talk about this decision' }));
+    await screen.findByRole('button', { name: 'End voice' });
+    fireEvent.click(screen.getByRole('button', { name: 'Switch' }));
+    expect(screen.getByRole('button', { name: 'End voice' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch' }));
+    expect(client.end).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledTimes(1);
+    view.unmount();
+    expect(client.end).toHaveBeenCalledTimes(1);
+  });
   // Kevin (#597): the voice agent gets the question, its options and the media context. The target names the decision,
   // which is what the API briefs the agent on first.
   it('opens a call about this decision and reports it live', async () => {

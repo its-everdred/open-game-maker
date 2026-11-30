@@ -14,6 +14,47 @@ function pointer(type: string, values: { pointerId: number; clientX: number; cli
 }
 
 describe('TouchOverlay', () => {
+  it('renders declared gameplay pairs and restores menu controls', () => {
+    const layer = document.createElement('div');
+    const onFrame = vi.fn();
+    const overlay = new TouchOverlay({
+      layer,
+      playerIndex: 0,
+      onFrame,
+      touch: 'stick',
+      coarsePointer: () => true,
+      inputs: {
+        actions: {
+          move: 'stick',
+          confirm: 'button',
+          back: 'button',
+          left: 'button',
+          right: 'button',
+          softDrop: 'button',
+          rotateCW: 'button',
+        },
+        touchGroups: { left: ['left', 'right'], right: ['softDrop', 'rotateCW'] },
+      },
+    });
+    expect([...layer.querySelectorAll('button')].map((button) => button.dataset.action)).toEqual([
+      'left',
+      'right',
+      'softDrop',
+      'rotateCW',
+    ]);
+    expect(layer.querySelector('[data-stick]')).toBeNull();
+    layer
+      .querySelector<HTMLButtonElement>('[data-action="left"]')!
+      .dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 0, clientY: 0 }));
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { left: true } }));
+    overlay.setLayout('menu');
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { left: false } }));
+    expect(layer.querySelector('[data-stick="move"]')).not.toBeNull();
+    overlay.setLayout('gameplay');
+    expect(layer.querySelectorAll('button')).toHaveLength(4);
+    overlay.dispose();
+  });
+
   it('renders a pass-through stick and accessible button targets', () => {
     const layer = document.createElement('div');
     document.body.append(layer);

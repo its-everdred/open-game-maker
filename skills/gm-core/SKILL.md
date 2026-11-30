@@ -6,15 +6,13 @@ description: Load first in every Game Maker build. Routes the work, keeps the br
 # Game Maker core
 
 ## The job
-Build the game in `gm scope`. The scope owns the WHAT: theme, art, names, palette, and mechanics. Templates, skills,
-pattern cards, and engine references are HOW. Never add a mechanic the scope does not list; suggest it in the build chat instead. Loading artwork: declare `loading.portrait` and `loading.landscape` PNG paths under `media/` in `gm.manifest.json`, with 9:16 (at least 1440×2560) and 16:9 (at least 2560×1440) art in `public/media/`. Also declare `images.loading` with `per-ratio` variants for phone-portrait, phone-landscape, tablet-portrait, tablet-landscape, and desktop, each matching its display ratio.
-Keep the subject in the centre 70%, the top 25% calm for the shell logo, and the bottom 20% calm for progress. Run `gm check`. For asynchronous startup, set `runtime.hooks.ready = false` before starting work and `true` only after the first frame renders.
+Build the game in `gm scope`. The scope owns the WHAT: theme, art, names, palette, and mechanics. Templates, skills, pattern cards, and engine references are HOW. Never add a mechanic the scope does not list; suggest it in the build chat instead. Loading artwork: declare `loading.portrait` and `loading.landscape` PNG paths under `media/` in `gm.manifest.json`, with 9:16 (at least 1440×2560) and 16:9 (at least 2560×1440) art in `public/media/`. Also declare `images.loading` with `per-ratio` variants for phone-portrait, phone-landscape, tablet-portrait, tablet-landscape, and desktop, each matching its display ratio.
+Keep the subject in the centre 70%, leave room for the centred shell logo, and keep the bottom 20% calm for progress. Run `gm check`. For asynchronous startup, set `runtime.hooks.ready = false` before starting work and `true` only after the first frame renders.
 
 Before coding, write a five-line plan and a short list titled "defaults I'd reach for." Drop each default or justify it against the scope. Templates are scaffolds, not game designs: do not inherit a theme, entity, HUD, name, or mechanic.
 Play spends no paid API unless `gm policy` says an admin turned it on (default off): bake LLM, voice and media at build time; never put a provider key in the game. Publishing refuses both.
 
 ## Keep the layers honest
-
 Pack facts go on asset cards or in the set adapter, never in the game. Call adapters for rendering, collision, and maps; keep gameplay in `src/features/`. If the second game on the same set would copy a rule unchanged, note it under `## Promote` for L2. If the second set or dimension reuses adapter code unchanged, propose L1. Until that evidence exists, write the rule once in L3 before promoting it. Pattern cards stay copyable guidance; an ejected adapter becomes game-owned L3 until its package can serve the game again.
 
 ## Choose assets before making them
@@ -28,8 +26,7 @@ Start from approved work: `gm context` lists what this game's earlier tickets go
 
 Keep one style family per game. Use `gm assets sheet` for visual choices and record why the chosen items fit.
 
-**Never re-offer a rejected option.** `design/feedback.json` is the creator's rejection ledger and each entry's rule
-holds: run `gm options check` before the creator sees options; record a new rejection with `gm options reject`. Give
+**Never re-offer a rejected option.** `design/feedback.json` is the creator's rejection ledger and each entry's rule holds: run `gm options check` before the creator sees options; record a new rejection with `gm options reject`. Give
 each option its provenance (`gm decide … --provenance <id>=@<file>.json`): the check reads its packs, assets, generator
 and build time, and a ledger-carrying game refuses an option nobody can check.
 
@@ -38,13 +35,12 @@ missing or unreadable, or a card's files will not load, stop asset work and tell
 workpad) the path and the error. Never present procedural stand-ins, primitives or placeholders as options for a
 creator's choice; a choice shown with stand-ins is not a choice.
 
-Set `IMPECCABLE_BIN="$HOME/.impeccable/bin/0.1.25/impeccable"` and `DO_NOT_TRACK=1` in the worker environment; if unavailable, the skill continues in degraded mode. For DOM/CSS UI (shell, menus, HUD overlays, review pages), load [impeccable](../vendor/impeccable/impeccable/SKILL.md) and use critique, audit, polish, layout, typeset or adapt; GM rules win: keep the prototype palette, avoid needless text, never stretch images or cover the board, and target Kevin’s concept. In-canvas art keeps its own skills; Catalog rolls and card images are allowed with tracking off; workers must not use live, generate, login or health, or re-enable tracking or update checks.
+Set `IMPECCABLE_BIN="$HOME/.impeccable/bin/0.1.25/impeccable"` and `DO_NOT_TRACK=1` in the worker environment; if unavailable, the skill continues in degraded mode. For DOM/CSS UI (shell, menus, HUD overlays, review pages), load [impeccable](../vendor/impeccable/impeccable/SKILL.md) and use critique, audit, polish, layout, typeset or adapt; GM rules win: keep the prototype palette, avoid needless text, never stretch images or cover the board, and target Kevin’s concept. Approved OGM UI: `prototypes/ogm-glass/` (open `index.html`); match it exactly. In-canvas art keeps its own skills; Catalog rolls and card images are allowed with tracking off; workers must not use live, generate, login or health, or re-enable tracking or update checks.
 
 ## Build loop
 
 **Ask, don't assume.** At any stage (prototype, failed review, spec gap), before deciding anything a player would notice, ask with `gm decide`: a 2-5 word `--topic`, options showing the thing itself (`--media` or `--playable`), and `--recommend` with a `--reason`. Related questions share a topic; `design/decisions.json` refuses repeats unless reopened with `--revisit`. At most three per edit beyond ticket inventory; new games follow gm-new-game-design. Engineering or operations questions never go to the creator: decide or tell the Executor. **You think of the decisions; the creator makes them.** `docs/<slug>/decisions.json` lists every product decision, and tickets name ids under `## Creator decisions`: at the start, raise each `open` one non-blocking, with media on every option and pack assets as a real lineup; build your recommendation and record the answer. Add discovered decisions to inventory first; never settle one silently.
-Deliver a playable build that changes what the creator can do or see only after prototype review is raised (play link, clip, works now, known limitations, what to weigh in on). Format and rules: `references/decision-inventory.md`.
-Build the choice. After every `gm run`, send exactly one still or clip with `gm chat post`, unasked. Done means
+Deliver a playable build that changes what the creator can do or see only after prototype review is raised (play link, clip, works now, known limitations, what to weigh in on). Format and rules: `references/decision-inventory.md`. Build the choice. After every `gm run`, send exactly one still or clip with `gm chat post`, unasked. Done means
 `gm check`, `gm test`, and `gm run` are green and the PR's checklist is answered from the evidence sheet; look first.
 
 For planned creator decisions, save the ticket body; run `gm decisions next --ticket <n> --body <ticket-body.md>` and
@@ -103,6 +99,8 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 | gm-genre-platformer | Building or tuning a platformer. |
 | gm-input | Adding input actions, buffering, rebinding, or accessibility. |
 | gm-ui-hud | Building menus, HUD, layout, or readable game text; includes the no-stretch image rule. |
+| gm-design-source | Designing or implementing UI from exported Claude Design source and shared components. |
+| gm-glass | Changing the Open Game Maker web shell, menus, editor chrome, or app screens. |
 | gm-audio | Adding or tuning music and sound effects. |
 | gm-multiplayer-ready | Structuring player state or building multiplayer. |
 | gm-image-mock | Any visual design review: step 1 is generated mocks of the player screen in the kit, before dioramas. |
@@ -118,3 +116,19 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 | vendor/phaser | Working in Phaser; load only the capability needed. |
 | vendor/threejs | Working in Three.js; load only the capability needed. |
 | vendor/gamedev | Needing a focused game-development reference; `.claude/skills/gm-core/references/roles.md` lists each role's picks. |
+
+Creator preferences are recorded in `preferences/`; use `gm prefs list` for applicable active entries and `gm prefs check` to find conflicts. When Kevin states a new preference, record his exact words and date in the registry with an automated check or a reason it requires review. Resolve a clear replacement with reciprocal supersession links; raise a creator decision for ambiguous conflicts with both quotes and dates, recommending the newest.
+
+<!-- preferences:start -->
+## Creator preferences
+
+Apply all-game entries and entries matching the ticket game, role or lane. Run `gm prefs check` when the registry changes.
+- [approved-design-parity](https://github.com/its-everdred/open-game-maker/issues/1395#issuecomment-7210724570) (2026-11-26, all; owner #1449; review only: Applies to OGM app UI built from an approved Claude Design canvas; the gm design parity check is owned by ticket 1449 and is not yet registered here.): “i care about replicating even the smallest details”
+- [context-accent-colour](https://github.com/its-everdred/open-game-maker/issues/1395#issuecomment-7230460916) (2026-11-27, all; owner #1449; review only: Review the chat blue and the single accent per context; automated token and parity checks are owned by ticket 1449.): “let's choose single blue for all chat elements. and generally let's try to limit UI elements to a single color within a given context.”
+- [controller-icons](https://github.com/its-everdred/open-game-maker/issues/1320) (2026-11-24, all; owner #1394; review only: Visual review must distinguish action icons from letters in rendered controls.): “controller buttons on screen should always use icons. not letters”
+- [controller-layer](https://github.com/its-everdred/open-game-maker/issues/1394) (2026-11-26, all; owner #1394; review only: The controller conformance rule is owned by ticket 1394 and is not yet registered here.): “games should never draw their own [controls], OGM should be the controller layer with a flexible way for games to dictate the controller buttons and layouts needed for that game.”
+- [image-distortion](https://github.com/its-everdred/open-game-maker/issues/837) (2026-11-17, all; owner #837; gm check: image-distortion): “i've seen agents stretch images a lot, how might we ensure and enforce that agents never stretch images and instead re-generate new ones as needed”
+- [pixel-finish](https://github.com/its-everdred/open-game-maker/issues/1338) (2026-11-24, role:visual; owner #1338; review only: The visual match to the original sprites requires comparing rendered art.): “the outfit screenshots do look fuzzy from our pixel art mask. the original sprites have sharper edges and sharper shade/color transitions. clear lines separating clothing from skin etc”
+- [preference-conflicts](https://github.com/its-everdred/open-game-maker/issues/1395#issuecomment-7189008304) (2026-11-26, all; owner #1395; review only: Whether an ambiguous conflict was presented to the creator requires reviewing the resulting decision.): “make sure if preferences ever conflict agent either takes the newest or surfaces conflict to me”
+- [preserve-functional-controls](https://github.com/its-everdred/open-game-maker/issues/1395#issuecomment-7232263471) (2026-11-28, all; owner #698; review only: The cited issue comment summarizes the preference; review changes to functional controls and the associated request or decision.): “agents never hide, remove or move functional controls (menu, pause, back) as part of a 'visual fix'. That needs Kevin's explicit request or a decision card.”
+<!-- preferences:end -->

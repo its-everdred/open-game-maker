@@ -1,18 +1,21 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 
 import { CreateJobRequest, Id, JobPlan, MicroUsd } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { authorize } from '@ogm/policy';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
-import { hasGameGrant, listGames as listVisibleGames } from '../games/games.js';
+import { getGameAccess, listGames as listVisibleGames } from '../games/games.js';
+import { authorizedGameById, isCurrentGameEditor } from '../games/authorize.js';
+import { isReviewAdmin } from '../games/review-admin.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
 import { AdmissionRefused, admit } from './admission.js';
+import { isEnergyProbe } from '../qa/energy-probe.js';
 import { createControlsRoutes, storedDaemonFor } from './controls.js';
 import { findJob, findJobRow, listJobs } from './repo.js';
 import { raiseCap } from './spend-cap.js';
@@ -27,38 +30,41 @@ const raiseBody = z.object({ amountMicroUsd: MicroUsd }).strict();
 function defaults(deps: AppDeps) {
   return {
     dailyAllowanceMicroUsd: deps.config.defaultDailyAllowanceMicroUsd,
+    creatorJobLimit: deps.config.creatorJobLimit,
+    defaultAllowanceConfigured: deps.config.defaultDailyAllowanceConfigured,
     resetZone: deps.config.resetZoneDefault,
   };
 }
 
-function gameFor(deps: AppDeps, gameId: string) {
-  const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
-  if (!game) throw new HttpError(404, 'game_not_found');
-  return game;
+// Review administrators may read any game's jobs; everyone else needs current edit rights on the game.
+function requireRead(c: Context<ApiBindings>, gameId: string) {
+  const principal = requirePrincipal(c, ['user']);
+  if (isReviewAdmin(c.get('deps'), principal)) return;
+  requireEdit(c, gameId);
 }
 
-function requireRead(deps: AppDeps, gameId: string, actor: ReturnType<typeof actorFromPrincipal>) {
-  const game = gameFor(deps, gameId);
-  requireAuthorization(
-    authorize(actor, 'game.play', {
-      familyId: game.familyId,
-      ownerId: game.ownerId,
-      visibility: game.visibility,
-      granted: hasGameGrant(deps.db, game.id, actor.userId),
-    }),
-  );
-  return game;
+function requireEdit(c: Context<ApiBindings>, gameId: string) {
+  const game = authorizedGameById(c, 'game.edit', gameId);
+  if (!isCurrentGameEditor(c.get('deps'), game, requirePrincipal(c, ['user']))) throw new HttpError(403, 'forbidden');
 }
 
 const routes = new Hono<ApiBindings>()
   .post('/jobs', async (c) => {
     const principal = requirePrincipal(c, ['user']);
     const body = await parseBody(c, CreateJobRequest);
+    if (body.kind === 'scope') throw new HttpError(403, 'scope_job_not_allowed');
     const deps = c.get('deps');
     try {
       return c.json(
         await admit(
-          { db: deps.db, sqlite: deps.sqlite, events: deps.events, defaults: defaults(deps) },
+          {
+            db: deps.db,
+            sqlite: deps.sqlite,
+            events: deps.events,
+            defaults: defaults(deps),
+            newGameDailyLimit: deps.config.testerNewGamesPerDay,
+            qaEnergyProbe: isEnergyProbe(c, principal.userId),
+          },
           body,
           actorFromPrincipal(principal),
         ),
@@ -73,39 +79,53 @@ const routes = new Hono<ApiBindings>()
     const principal = requirePrincipal(c, ['user']);
     const query = parseQuery(c, listQuery);
     const deps = c.get('deps');
-    const actor = actorFromPrincipal(principal);
     if ('gameId' in query) {
-      requireRead(deps, query.gameId, actor);
+      requireRead(c, query.gameId);
       return c.json({ jobs: listJobs(deps.db, query.gameId) });
     }
 
-    requireAuthorization(authorize(actor, 'game.play', { familyId: principal.familyId, visibility: 'listed' }));
-    const visibleGameIds = listVisibleGames(deps.db, principal.familyId, principal.userId).map((game) => game.id);
+    const admin = isReviewAdmin(deps, principal);
+    const games = admin
+      ? deps.db.select().from(schema.games).all()
+      : listVisibleGames(deps.db, principal.familyId, principal.userId);
+    const visibleGameIds = games
+      .filter(
+        (game) =>
+          admin ||
+          (authorize(actorFromPrincipal(principal), 'game.edit', {
+            familyId: game.familyId,
+            ownerId: game.ownerId,
+            visibility: game.visibility,
+            releaseState: game.releaseState,
+            gameAccess: getGameAccess(deps.db, game.id, principal.userId),
+          }).ok &&
+            isCurrentGameEditor(deps, game, principal)),
+      )
+      .map((game) => game.id);
     const jobs = listJobs(deps.db, visibleGameIds).filter((job) => !isTerminal(job.state));
     return c.json({ jobs });
   })
   .get('/jobs/:id', (c) => {
-    const principal = requirePrincipal(c, ['user']);
+    requirePrincipal(c, ['user']);
     const deps = c.get('deps');
     const row = findJobRow(deps.db, c.req.param('id'));
-    requireRead(deps, row.gameId, actorFromPrincipal(principal));
+    requireRead(c, row.gameId);
     return c.json(findJob(deps.db, row.id));
   })
   .patch('/jobs/:id', async (c) => {
-    const principal = requirePrincipal(c, ['user']);
+    requirePrincipal(c, ['user']);
     const deps = c.get('deps');
     const row = findJobRow(deps.db, c.req.param('id'));
-    const game = gameFor(deps, row.gameId);
-    requireAuthorization(
-      authorize(actorFromPrincipal(principal), 'game.edit', { familyId: game.familyId, ownerId: game.ownerId }),
-    );
-    if (row.state !== 'queued') throw new HttpError(409, 'job_not_queued');
+    requireEdit(c, row.gameId);
+    if (row.state !== 'queued' || (row.idempotencyKey ?? '').startsWith('planner:'))
+      throw new HttpError(409, 'job_not_queued');
     const { plan } = await parseBody(c, patchBody);
-    deps.db
+    const updated = deps.db
       .update(schema.jobs)
       .set({ plan: JSON.stringify(plan), updatedAt: new Date().toISOString() })
-      .where(eq(schema.jobs.id, row.id))
+      .where(and(eq(schema.jobs.id, row.id), eq(schema.jobs.state, 'queued')))
       .run();
+    if (updated.changes !== 1) throw new HttpError(409, 'job_not_queued');
     return c.json(findJob(deps.db, row.id));
   })
   .post('/jobs/:id/raise-cap', async (c) => {

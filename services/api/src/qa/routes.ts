@@ -9,19 +9,25 @@ import { parseBody } from '../app/validate.js';
 import { parseEmailList } from '../auth/access.js';
 import { authContextFor } from '../auth/routes.js';
 import { ensureQaAccount, mintQaSession } from './account.js';
+import { healthSession } from './health-account.js';
+import { activeEnergyProbe, beginEnergyProbe, endEnergyProbe } from './energy-probe.js';
 import { cardGames } from './cards.js';
 import { deleteTicketFixtures, seedTicketFixtures } from './tickets.js';
+import { deleteTicketChatFixtures, seedTicketChatFixture, ticketChatReport } from './ticket-chat.js';
 import { deleteReviewFixtures, reviewFixtureReport, seedReviewFixtures } from './fixtures.js';
 import { deleteVoiceFixtures, seedVoiceFixture, voiceFixtureReport } from './voice.js';
 import { deleteQaNewGame, listNewQaGames, newGameQaReport } from './unprovisioned-games.js';
 
 // The host's QA routes (#859): the QA creator account and its session (`ops/bin/ogm-qa-session`), and the fixtures a
-// prod review and voice E2Es (`gm qa review-e2e`, `gm qa voice-e2e`) seed, read back and delete on the QA game. Only the internal token reaches
+// prod review, voice and ticket chat checks (`gm qa review-e2e`, `gm qa voice-e2e`, `gm qa ticket-chat`) seed, read back and delete on the QA game. Only the internal token reaches
 // them; a user session never does.
 export const prefix = '/internal/qa';
 
 const RUN = /^[a-z0-9-]{1,40}$/u;
 const SessionBody = z.object({ email: z.string().email() }).strict();
+const HealthSessionBody = z
+  .object({ email: z.string().email(), role: z.enum(['qa', 'player', 'family']), gameId: z.string().optional() })
+  .strict();
 const Base64 = z.string().min(1).max(4_000_000);
 const RunBody = z.object({ run: z.string().regex(RUN) }).strict();
 const FenceBody = z.object({ owner: z.string().regex(RUN) }).strict();
@@ -49,6 +55,7 @@ const DeleteNewGameBody = z
   })
   .strict()
   .refine((body) => new Set(body.jobs).size === body.jobs.length);
+const ChatFixtureBody = z.object({ run: z.string().regex(RUN), still: Base64 }).strict();
 const FixturesBody = z
   .object({ run: z.string().regex(RUN), media: z.object({ still: Base64, clip: Base64, audio: Base64 }).strict() })
   .strict();
@@ -88,6 +95,22 @@ async function commitQa(
 }
 
 export default new Hono<ApiBindings>()
+  .get('/energy-budget', (c) => {
+    requireOperator(c);
+    c.header('cache-control', 'no-store');
+    return c.json({ active: activeEnergyProbe(c.get('deps').db) });
+  })
+  .post('/energy-budget/begin', (c) => {
+    requireOperator(c);
+    const active = beginEnergyProbe(c.get('deps').db);
+    return c.json({ id: active.id });
+  })
+  .post('/energy-budget/end', async (c) => {
+    requireOperator(c);
+    const body = await parseBody(c, z.object({ id: z.uuid() }).strict());
+    endEnergyProbe(c.get('deps').db, body.id);
+    return c.body(null, 204);
+  })
   .post('/create-fence/:id', async (c) => {
     requireOperator(c);
     const body = await parseBody(c, FenceBody);
@@ -114,7 +137,7 @@ export default new Hono<ApiBindings>()
   .get('/cards', async (c) => {
     requireOperator(c);
     c.header('cache-control', 'no-store');
-    return c.json({ games: await cardGames(c.get('deps')) });
+    return c.json({ games: await cardGames(c.get('deps'), c.req.raw.headers) });
   })
   .get('/new-games', (c) => {
     requireOperator(c);
@@ -162,6 +185,19 @@ export default new Hono<ApiBindings>()
     c.header('cache-control', 'no-store');
     return c.json({ userId: state.userId, email: state.email, gameId: state.gameId, ...session });
   })
+  .post('/health-session', async (c) => {
+    requireOperator(c);
+    const body = await parseBody(c, HealthSessionBody);
+    const deps = c.get('deps');
+    const auth = authContextFor(deps);
+    if (!auth) throw new HttpError(503, 'auth_unavailable');
+    const session = await healthSession(deps.db, auth.auth, {
+      ...body,
+      maintainers: parseEmailList(auth.env.OGM_MAINTAINER_EMAILS),
+    });
+    c.header('cache-control', 'no-store');
+    return c.json(session);
+  })
   .post('/review-fixtures', bodyLimit({ maxSize: 12_000_000 }), async (c) => {
     requireOperator(c);
     const body = await parseBody(c, FixturesBody);
@@ -206,6 +242,28 @@ export default new Hono<ApiBindings>()
   .delete('/ticket-fixtures/:run', (c) => {
     requireOperator(c);
     deleteTicketFixtures(c.get('deps'), run(c));
+    return c.json({ status: 'deleted' });
+  })
+  // The ticket chat check (#1417): seeded, read back for what reached the QA boundary, deleted.
+  .post('/ticket-chat-fixtures', bodyLimit({ maxSize: 6_000_000 }), async (c) => {
+    requireOperator(c);
+    const body = await parseBody(c, ChatFixtureBody);
+    const still = new Uint8Array(Buffer.from(body.still, 'base64'));
+    return c.json(await seedTicketChatFixture(c.get('deps'), body.run, still), 201);
+  })
+  .get('/ticket-chat-fixtures/:run', (c) => {
+    requireOperator(c);
+    c.header('cache-control', 'no-store');
+    return c.json(ticketChatReport(c.get('deps'), run(c)));
+  })
+  .delete('/ticket-chat-fixtures', (c) => {
+    requireOperator(c);
+    deleteTicketChatFixtures(c.get('deps'));
+    return c.json({ status: 'deleted' });
+  })
+  .delete('/ticket-chat-fixtures/:run', (c) => {
+    requireOperator(c);
+    deleteTicketChatFixtures(c.get('deps'), run(c));
     return c.json({ status: 'deleted' });
   })
   // The voice E2E's build chat (#879): seeded, read back for the stored transcript, deleted.

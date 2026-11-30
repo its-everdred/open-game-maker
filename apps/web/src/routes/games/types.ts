@@ -20,9 +20,15 @@ export type GameSummary = {
   ownerId: string;
   title: string;
   allowAiGeneratedAssets?: boolean;
+  demo?: boolean;
   /** The shareable `/play/<slug>` segment; null only for a game written before slugs existed. */
   slug?: string | null;
   visibility?: 'listed' | 'private';
+  releaseState?: 'released' | 'coming_soon';
+  canPlay?: boolean;
+  canEdit?: boolean;
+  canManageAccess?: boolean;
+  canManageRelease?: boolean;
   repoVisibility?: 'public' | 'private';
   repo: { owner: string; name: string; url?: string; visibility?: 'public' | 'private' } | null;
   createdAt: string;
@@ -34,6 +40,8 @@ export type GameSummary = {
   slotImages?: Partial<Record<SlotId, Partial<Record<ViewportId, DisplayImage>>>>;
   loadingUrls?: { portrait: string; landscape: string };
   loadingImages?: { portrait: DisplayImage; landscape: DisplayImage };
+  /** The game's own loading track; without one the app plays its title music while the game loads. */
+  loadingMusicUrl?: string;
   coverUrl?: string | null;
   trailerUrl?: string | null;
   publishedReleaseId?: string | null;

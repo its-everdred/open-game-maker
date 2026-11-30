@@ -71,6 +71,7 @@ export const AllowanceExceeded = z.object({
   error: z.enum(['allowance_exceeded', 'platform_cap_reached', 'energy_limit_reached']),
   remainingMicroUsd: MicroUsd,
   resetsAt: IsoTime,
+  reason: z.literal('weekly_user').optional(),
   offers: z.array(z.enum(['trim', 'split', 'queue', 'ask_admin'])),
   // energy_limit_reached: the instance Energy window the build doesn't fit (#598).
   window: z.enum(['day', 'week', 'month']).optional(),
@@ -104,6 +105,7 @@ export const Job = z.object({
   phase: z.enum(['brainstorm', 'plan', 'work', 'review']).optional(),
   progressPercent: z.number().int().min(0).max(100).optional(),
   openRequestCount: z.number().int().nonnegative().optional(),
+  position: z.number().int().positive().optional(),
 });
 // The words OGM-076/079 display verbatim; `paused` reads JOB_WAITING_FOR_ANSWER while aiur holds a decision.
 export const JOB_STAGE_WORDS = {

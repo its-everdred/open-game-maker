@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import type { Page } from 'playwright';
+import type { Frame, Page } from 'playwright';
 
 import { describeStep, fill, type ExpectStep, type Step } from './journey.js';
 import { frame, isBlank, isChanged, pixelStats } from './pixels.js';
@@ -34,16 +34,27 @@ export class Player {
   readonly label: string;
   private readonly touch: boolean;
   private readonly startedAt: number;
+  private readonly target: Page | Frame;
+  private readonly autoGameFrame: boolean;
 
   constructor(
     readonly page: Page,
     readonly outDir: string,
-    options: { label: string; touch: boolean; vars?: Record<string, string>; startedAt?: number },
+    options: {
+      label: string;
+      touch: boolean;
+      vars?: Record<string, string>;
+      startedAt?: number;
+      target?: Frame;
+      autoGameFrame?: boolean;
+    },
   ) {
     this.label = options.label;
     this.touch = options.touch;
     this.vars = options.vars ?? {};
     this.startedAt = options.startedAt ?? Date.now();
+    this.target = options.target ?? page;
+    this.autoGameFrame = options.autoGameFrame ?? false;
   }
 
   private point([fx, fy]: readonly [number, number]): { x: number; y: number } {
@@ -54,7 +65,9 @@ export class Player {
   private async locator(step: { text?: string; selector?: string }) {
     const deadline = Date.now() + 30_000;
     for (;;) {
-      for (const target of this.page.frames()) {
+      const game = await this.hostedGameFrame(Math.max(1, deadline - Date.now()));
+      const targets = game ? [game] : this.target === this.page ? this.page.frames() : [this.target];
+      for (const target of targets) {
         const locator =
           step.selector !== undefined
             ? target.locator(fill(step.selector, this.vars)).first()
@@ -63,6 +76,55 @@ export class Player {
       }
       if (Date.now() >= deadline) throw new Error(`Element not found: ${step.selector ?? step.text ?? ''}`);
       await this.page.waitForTimeout(POLL_MS);
+    }
+  }
+
+  private async hostedGameFrame(timeoutMs = 30_000): Promise<Frame | undefined> {
+    if (this.target !== this.page || !this.autoGameFrame) return undefined;
+    const url = new URL(this.page.url());
+    if (!/^\/g\/[^/]+\/?$/.test(url.pathname)) return undefined;
+    const element = await this.page.locator('iframe[title="Game"]').first().elementHandle({ timeout: timeoutMs });
+    const game = await element?.contentFrame();
+    if (!game) throw new Error('game frame is unavailable');
+    return game;
+  }
+
+  private async pixels(timeoutMs = 30_000): Promise<Buffer> {
+    const target = (await this.hostedGameFrame(timeoutMs)) ?? this.target;
+    if (target === this.page) return frame(this.page);
+    const element = await (target as Frame).frameElement();
+    const box = await element.boundingBox();
+    if (!box) throw new Error('game frame is not visible');
+    const border = await element.evaluate((node) => {
+      const style = getComputedStyle(node as Element);
+      return [style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth].map(
+        parseFloat,
+      );
+    });
+    const [left, top, right, bottom] = border;
+    const previous = await element.getAttribute('data-gm-qa-pixels');
+    await element.evaluate((node) => (node as Element).setAttribute('data-gm-qa-pixels', ''));
+    const style = await this.page.addStyleTag({
+      content: 'html * { visibility: hidden !important } iframe[data-gm-qa-pixels] { visibility: visible !important }',
+    });
+    try {
+      if (!(await style.evaluate((node) => Boolean((node as HTMLStyleElement).sheet))))
+        throw new Error('cannot isolate game frame pixels from shell overlays');
+      return await this.page.screenshot({
+        scale: 'css',
+        clip: {
+          x: box.x + left!,
+          y: box.y + top!,
+          width: box.width - left! - right!,
+          height: box.height - top! - bottom!,
+        },
+      });
+    } finally {
+      await style.evaluate((node) => (node as Element).remove());
+      await element.evaluate((node, value) => {
+        if (value === null) (node as Element).removeAttribute('data-gm-qa-pixels');
+        else (node as Element).setAttribute('data-gm-qa-pixels', value);
+      }, previous);
     }
   }
 
@@ -75,20 +137,23 @@ export class Player {
 
   /** Takes the frame a later `changed` expect compares against, for a page that waits on someone else's input. */
   async mark(): Promise<void> {
-    this.before = await frame(this.page);
+    this.before = await this.pixels();
   }
 
   /** Waits until the expect holds; throws with what was missing after `timeoutMs`. */
   async expect(step: ExpectStep): Promise<number> {
     const deadline = Date.now() + step.timeoutMs;
-    const before = step.pixels === 'changed' ? (this.before ?? (await frame(this.page))) : undefined;
+    const before = step.pixels === 'changed' ? (this.before ?? (await this.pixels(step.timeoutMs))) : undefined;
     if (step.pixels === 'changed') this.before = undefined;
     const text = step.text !== undefined ? fill(step.text, this.vars) : undefined;
     for (;;) {
       let missing = '';
       if (text !== undefined) {
+        const game = await this.hostedGameFrame(Math.max(1, deadline - Date.now()));
         const bodies = await Promise.all(
-          this.page.frames().map((target) => target.evaluate(() => document.body?.innerText ?? '').catch(() => '')),
+          (game ? [game] : this.target === this.page ? this.page.frames() : [this.target]).map((target) =>
+            target.evaluate(() => document.body?.innerText ?? '').catch(() => ''),
+          ),
         );
         if (!bodies.some((body) => body.includes(text))) missing = `text "${text}"`;
       }
@@ -111,7 +176,12 @@ export class Player {
         if (connected < step.roomClients) missing = `room with ${step.roomClients} connected clients`;
       }
       if (!missing && step.pixels) {
-        const stats = await pixelStats(this.page, await frame(this.page), before, step.region);
+        const stats = await pixelStats(
+          this.page,
+          await this.pixels(Math.max(1, deadline - Date.now())),
+          before,
+          step.region,
+        );
         if (step.pixels === 'nonblank' && isBlank(stats)) missing = 'non-blank pixels';
         if (step.pixels === 'changed' && !isChanged(stats)) missing = 'changed pixels';
       }
@@ -147,9 +217,10 @@ export class Player {
     const started = Date.now();
     const result: StepResult = { index, step: redactJoinTokens(describeStep(step)), ok: true, ms: 0 };
     try {
-      if (INPUT.has(step.do)) {
+      if (this.autoGameFrame && step.do === 'goto') this.before = undefined;
+      if (INPUT.has(step.do) && !(this.autoGameFrame && step.do === 'goto')) {
         this.firstInputAt ??= started;
-        this.before = await frame(this.page);
+        this.before = await this.pixels();
       }
       switch (step.do) {
         case 'goto':

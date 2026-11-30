@@ -61,10 +61,14 @@ function setup(platformRole: 'admin' | 'none' = 'none') {
   return deps;
 }
 
-async function createJob(app: Awaited<ReturnType<typeof makeApp>>['app'], overrides: Record<string, unknown> = {}) {
+async function createJob(
+  app: Awaited<ReturnType<typeof makeApp>>['app'],
+  overrides: Record<string, unknown> = {},
+  userId = ids.user,
+) {
   return app.request('/api/v1/jobs', {
     method: 'POST',
-    headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+    headers: { ...asUser(userId), 'content-type': 'application/json' },
     body: JSON.stringify({
       gameId: ids.game,
       branchId: 'main',
@@ -78,6 +82,214 @@ async function createJob(app: Awaited<ReturnType<typeof makeApp>>['app'], overri
 }
 
 describe('jobs routes', () => {
+  it('only exposes development jobs to editors, and hides delisted games across families', async () => {
+    const deps = setup();
+    const guest = {
+      kind: 'user' as const,
+      userId: 'guest',
+      familyId: 'other',
+      platformRole: 'none' as const,
+      capability: 'creator' as const,
+      email: 'guest@example.test',
+    };
+    installUsers(deps, [guest]);
+    const now = new Date();
+    deps.db
+      .insert(schema.user)
+      .values({
+        id: guest.userId,
+        email: guest.email,
+        name: 'Guest',
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    deps.db
+      .insert(schema.gameAccess)
+      .values({
+        gameId: ids.game,
+        email: guest.email,
+        access: 'play',
+        updatedBy: ids.user,
+        updatedAt: now.toISOString(),
+      })
+      .run();
+    const { app } = await makeApp(deps);
+    const created = await createJob(app);
+    expect(created.status).toBe(202);
+    const { jobId } = (await created.json()) as { jobId: string };
+    const headers = asUser(guest.userId);
+    expect((await app.request(`/api/v1/jobs?gameId=${ids.game}`, { headers })).status).toBe(404);
+    expect((await app.request(`/api/v1/jobs/${jobId}`, { headers })).status).toBe(404);
+    const active = await app.request('/api/v1/jobs?state=active', { headers });
+    expect(((await active.json()) as { jobs: unknown[] }).jobs).toEqual([]);
+    deps.db.update(schema.gameAccess).set({ access: 'edit' }).where(eq(schema.gameAccess.email, guest.email)).run();
+    expect((await app.request(`/api/v1/jobs/${jobId}`, { headers })).status).toBe(200);
+    deps.db.update(schema.games).set({ delistedAt: now.toISOString() }).where(eq(schema.games.id, ids.game)).run();
+    expect((await app.request(`/api/v1/jobs/${jobId}`, { headers })).status).toBe(404);
+  });
+
+  it('does not expose job queues or plans to players of a listed game', async () => {
+    const deps = setup();
+    const player = 'u_50000000-0000-4000-8000-000000000099';
+    deps.db.update(schema.games).set({ visibility: 'listed' }).where(eq(schema.games.id, ids.game)).run();
+    deps.db
+      .insert(schema.familyMembers)
+      .values({ familyId: ids.family, userId: player, role: 'member', capability: 'player', joinedAt: '2026-11-01' })
+      .run();
+    installUsers(deps, [
+      {
+        kind: 'user',
+        userId: player,
+        familyId: ids.family,
+        platformRole: 'none',
+        capability: 'player',
+        email: 'player@example.test',
+      },
+    ]);
+    const { app } = await makeApp(deps);
+    const created = await createJob(app);
+    const { jobId } = (await created.json()) as { jobId: string };
+    expect((await app.request(`/api/v1/jobs?gameId=${ids.game}`, { headers: asUser(player) })).status).toBe(403);
+    expect((await app.request(`/api/v1/jobs/${jobId}`, { headers: asUser(player) })).status).toBe(403);
+    expect(await (await app.request('/api/v1/jobs?state=active', { headers: asUser(player) })).json()).toEqual({
+      jobs: [],
+    });
+    deps.db
+      .update(schema.familyMembers)
+      .set({ capability: 'player' })
+      .where(eq(schema.familyMembers.userId, ids.user))
+      .run();
+    expect(
+      (
+        await app.request(`/api/v1/jobs/${jobId}`, {
+          method: 'PATCH',
+          headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+          body: '{}',
+        })
+      ).status,
+    ).toBe(403);
+  });
+  it('enforces the configured daily New Game limit through the public route', async () => {
+    const deps = setup();
+    deps.config.testerNewGamesPerDay = 1;
+    deps.db
+      .insert(schema.games)
+      .values({
+        id: ids.otherGame,
+        familyId: ids.family,
+        ownerId: ids.user,
+        title: 'Other',
+        visibility: 'private',
+        repoVisibility: 'private',
+        createdAt: '2020-01-01T00:00:00.000Z',
+      })
+      .run();
+    const { app } = await makeApp(deps);
+    expect((await createJob(app, { kind: 'new_game' })).status).toBe(202);
+    const refused = await createJob(app, { kind: 'new_game', gameId: ids.otherGame });
+    expect(refused.status).toBe(402);
+    expect(await refused.json()).toMatchObject({ error: 'energy_limit_reached', window: 'day' });
+  });
+
+  it('limits each creator independently while allowing a second creator to start', async () => {
+    const deps = setup();
+    const secondUser = 'u_50000000-0000-4000-8000-000000000002';
+    deps.db
+      .insert(schema.familyMembers)
+      .values({
+        familyId: ids.family,
+        userId: secondUser,
+        role: 'member',
+        capability: 'creator',
+        joinedAt: '2026-11-01T16:00:00.000Z',
+      })
+      .run();
+    deps.db
+      .insert(schema.games)
+      .values({
+        id: ids.otherGame,
+        familyId: ids.family,
+        ownerId: secondUser,
+        title: 'Other game',
+        visibility: 'private',
+        repoVisibility: 'private',
+        createdAt: '2026-11-01T16:00:00.000Z',
+      })
+      .run();
+    deps.db
+      .insert(schema.allowances)
+      .values([
+        { familyId: ids.family, userId: ids.user, dailyMicroUsd: 100_000_000 },
+        { familyId: ids.family, userId: secondUser, dailyMicroUsd: 100_000_000 },
+      ])
+      .run();
+    installUsers(deps, [
+      {
+        kind: 'user',
+        userId: secondUser,
+        familyId: ids.family,
+        platformRole: 'none',
+        capability: 'creator',
+        email: 'second@example.test',
+      },
+    ]);
+    const { app } = await makeApp(deps);
+
+    expect(await (await createJob(app)).json()).toMatchObject({ state: 'admitted' });
+    expect(await (await createJob(app, { gameId: ids.otherGame }, secondUser)).json()).toMatchObject({
+      state: 'admitted',
+    });
+    expect(await (await createJob(app)).json()).toMatchObject({ state: 'queued' });
+  });
+  it('does not admit a later request ahead of the creator’s ready queued job', async () => {
+    const deps = setup();
+    deps.db
+      .insert(schema.allowances)
+      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 100_000_000 })
+      .run();
+    const { app } = await makeApp(deps);
+    const first = (await (await createJob(app)).json()) as { jobId: string };
+    const older = (await (await createJob(app)).json()) as { state: string };
+    expect(older.state).toBe('queued');
+    deps.db.update(schema.jobs).set({ state: 'done' }).where(eq(schema.jobs.id, first.jobId)).run();
+    const later = (await (await createJob(app)).json()) as { state: string };
+    expect(later.state).toBe('queued');
+  });
+  it('honors a configured creator limit for direct admission', async () => {
+    const deps = setup();
+    deps.config.creatorJobLimit = 2;
+    deps.db
+      .insert(schema.allowances)
+      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 100_000_000 })
+      .run();
+    const { app } = await makeApp(deps);
+    expect(await (await createJob(app)).json()).toMatchObject({ state: 'admitted' });
+    expect(await (await createJob(app, { kind: 'new_game' })).json()).toMatchObject({ state: 'admitted' });
+    expect(await (await createJob(app)).json()).toMatchObject({ state: 'queued' });
+  });
+  it('queues a second job from the same creator even in a different slot', async () => {
+    const deps = setup();
+    deps.db
+      .insert(schema.allowances)
+      .values({ familyId: ids.family, userId: ids.user, dailyMicroUsd: 100_000_000 })
+      .run();
+    const { app } = await makeApp(deps);
+    const first = await createJob(app);
+    expect(await first.json()).toMatchObject({ state: 'admitted' });
+    const second = await createJob(app, { kind: 'new_game' });
+    const queued = (await second.json()) as { jobId: string };
+    expect(queued).toMatchObject({ state: 'queued', position: 1 });
+    const read = await app.request(`/api/v1/jobs/${queued.jobId}`, { headers: asUser(ids.user) });
+    expect(await read.json()).toMatchObject({ state: 'queued', position: 1 });
+  });
+  it('rejects arbitrary scope jobs on the public job route', async () => {
+    const { app } = await makeApp(setup());
+    const response = await createJob(app, { kind: 'scope' });
+    expect(response.status).toBe(403);
+  });
+
   it("serves the web app's game and active jobs query strings", async () => {
     const deps = setup();
     deps.db
@@ -248,6 +460,27 @@ describe('jobs routes', () => {
         .all()
         .map(({ kind }) => kind),
     ).toEqual(['reservation', 'release']);
+  });
+
+  it('does not edit a queued planner child after its issue has been staged', async () => {
+    const deps = setup();
+    const { app } = await makeApp(deps);
+    const created = await createJob(app, { start: 'at_reset' });
+    const { jobId } = (await created.json()) as { jobId: string };
+    deps.db
+      .update(schema.jobs)
+      .set({ idempotencyKey: 'planner:j_parent:starter', aiurIssueNumber: 42 })
+      .where(eq(schema.jobs.id, jobId))
+      .run();
+    const response = await app.request(`/api/v1/jobs/${jobId}`, {
+      method: 'PATCH',
+      headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+      body: JSON.stringify({ plan: { ...plan, title: 'Changed' } }),
+    });
+    expect(response.status).toBe(409);
+    expect(JSON.parse(deps.db.select().from(schema.jobs).where(eq(schema.jobs.id, jobId)).get()!.plan).title).toBe(
+      plan.title,
+    );
   });
 
   it('lets an admin raise a filed job cap through its daemon', async () => {

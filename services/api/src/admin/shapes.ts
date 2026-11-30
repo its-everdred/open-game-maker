@@ -124,6 +124,6 @@ export const RegisterGameBody = z
       })
       .strict(),
     visibility: z.enum(['listed', 'private']).optional(),
-    repoVisibility: z.enum(['public', 'private']).optional(),
+    repoVisibility: z.enum(['public', 'private']),
   })
   .strict();

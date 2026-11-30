@@ -146,6 +146,19 @@ describe('createAiurClient', () => {
     expect(fetchImpl.mock.calls[0]![1]?.signal).toBe(signal);
   });
 
+  it('sends message attachments in the body aiur writes into the worker inbox', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(fixture('message'), 202));
+    const image = { name: 'sky.webp', mime_type: 'image/webp', data: 'UklGRg==' };
+
+    await createAiurClient(daemon, fetchImpl).message('142', 'look', 'stable-id', undefined, [image]);
+
+    expect(JSON.parse(String(fetchImpl.mock.calls[0]![1]?.body))).toEqual({
+      text: 'look',
+      message_id: 'stable-id',
+      attachments: [image],
+    });
+  });
+
   it('sends stable rework keys and encodes the reason as data', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () =>
       jsonResponse({
@@ -204,6 +217,22 @@ describe('createAiurClient', () => {
       events: [{ body: 'marker', turn_id: 'turn-1' }],
       nextCursor: '7',
     });
+  });
+
+  it('retains transcript roles for safe conversation projection', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({
+        events: [
+          { type: 'message', role: 'assistant', body: 'Reply', turn_id: 'turn-1', timestamp: '2026-11-27T00:00:00Z' },
+          { type: 'message', role: 'tool', body: 'secret' },
+        ],
+        pagination: { next_cursor: null },
+      }),
+    );
+    expect((await createAiurClient(daemon, fetchImpl).ticketTranscript('42')).events).toEqual([
+      { body: 'Reply', turn_id: 'turn-1', role: 'assistant', timestamp: '2026-11-27T00:00:00Z' },
+      { body: 'secret', turn_id: null, role: 'tool' },
+    ]);
   });
 
   it('builds the exact allowlisted control expression and validates ids locally', async () => {
@@ -438,6 +467,14 @@ describe('createAiurClient', () => {
     expect(fetchImpl.mock.calls[0]![0]).toBe(
       'http://127.0.0.1:4000/api/v1/events?after=10&limit=100&topics=ticket.142.%23%2Cticket.143.%23',
     );
+  });
+
+  it('omits the cursor for a head read, so aiur starts at head_seq instead of replaying from 0', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(fixture('events-page')));
+
+    await createAiurClient(daemon, fetchImpl).events(undefined, 1, ['operator.notify.*']);
+
+    expect(fetchImpl.mock.calls[0]![0]).toBe('http://127.0.0.1:4000/api/v1/events?limit=1&topics=operator.notify.*');
   });
 
   it('covers every read, control, extension, and health route', async () => {

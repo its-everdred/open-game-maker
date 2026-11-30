@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import type { GameCommand } from '@ogm/contracts';
 
@@ -8,6 +9,7 @@ import { Icon } from '../../components/Icon';
 import { answerCommand } from './commands';
 import { markSent, saveDraft, useDeckDraft, useServerDrafts } from './drafts';
 import { answerOf, clipLength, deckCards, deckFinished, letterOf, mediaKindOf, withoutLinks } from './review';
+import { ReReviewCheckbox } from '../worker-builds/ReReviewCheckbox';
 import { PlayableCard } from './playable';
 import './review-deck.css';
 import './review-glass.css';
@@ -25,10 +27,12 @@ export function ReviewDeck({
   gameId,
   command,
   onAnswered,
+  voice,
 }: {
   gameId: string;
   command: GameCommand;
   onAnswered?(): void;
+  voice?: ReactNode;
 }) {
   useServerDrafts(gameId);
   const [state, dispatch] = useDeckDraft(command);
@@ -149,6 +153,22 @@ export function ReviewDeck({
               }}
             />
           )}
+        </div>
+        <div className="review-note-field">
+          <textarea
+            aria-label="Note (optional)"
+            disabled={state.sending || leaving !== null}
+            placeholder="Add a note"
+            value={state.note}
+            maxLength={1000}
+            onChange={(event) => dispatch({ type: 'set-note', text: event.target.value })}
+          />
+          <ReReviewCheckbox
+            checked={state.reReview}
+            disabled={state.sending || leaving !== null}
+            onChange={(checked) => dispatch({ type: 'set-re-review', checked })}
+          />
+          {voice}
         </div>
         <div className="review-deck-side">
           <div className="review-deck-actions">

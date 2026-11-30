@@ -267,6 +267,33 @@ describe('gm qa drive', () => {
 });
 
 describe('gm qa room', () => {
+  it('does not count a moving app shell as a changed game frame', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.route('http://app.test/**', (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: '<body style="margin:0;background:red"><iframe title="Game" style="width:200px;height:200px" src="http://game.test/d/game/build/private-grant/index.html"></iframe></body>',
+        }),
+      );
+      await page.route('http://game.test/**', (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: '<body style="margin:0;background:linear-gradient(black,white)"></body>',
+        }),
+      );
+      await page.goto('http://app.test/g/game');
+      const player = new Player(page, out(), { label: 'isolated', touch: false, autoGameFrame: true });
+      await player.mark();
+      await page.evaluate(() => {
+        document.body.style.background = 'blue';
+      });
+      const step = roomJourneySchema.shape.rejoin.parse({ do: 'expect', pixels: 'changed', timeoutMs: 100 });
+      expect((await player.run(step, 0)).ok).toBe(false);
+    } finally {
+      await page.close();
+    }
+  });
   const room = (overrides: Record<string, unknown> = {}) => ({
     ...roomJourneySchema.parse({
       name: 'room',

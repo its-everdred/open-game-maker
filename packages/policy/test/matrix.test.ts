@@ -60,23 +60,14 @@ const sameFamilyOther = {
     'admin.gameplay.set',
   ],
   creator: ['game.create', 'game.play', 'game.fork', 'member.invite', 'report.file'],
-  player: ['game.play', 'report.file'],
+  player: ['report.file'],
 } as const satisfies Record<ActorName, readonly Action[]>;
 
 const ownAllowed = {
   maintainer: ACTIONS,
   admin,
   creator: own,
-  player: [
-    'game.edit',
-    'game.publish',
-    'game.play',
-    'game.fork',
-    'job.cancel',
-    'job.edit',
-    'game.delist',
-    'report.file',
-  ],
+  player: ['report.file'],
 } as const satisfies Record<ActorName, readonly Action[]>;
 
 function resource(actor: Actor, action: Action, scope: Scope): Resource {

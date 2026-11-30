@@ -10,6 +10,7 @@ import { toUnits } from '../budget/units.js';
 import { parseCommandOptions } from '../job-commands/options.js';
 import { decisionFocus } from './decision-focus.js';
 import type { QuestionSession } from './question-session.js';
+import { voiceActor } from './access.js';
 
 export type { VoiceTarget } from '@ogm/contracts';
 
@@ -94,15 +95,34 @@ function budgetText(
   const large = [units(rows.large.p50MicroUsd), units(rows.large.p80MicroUsd)] as const;
   const huge = units(rows.huge.p50MicroUsd);
   const remainingUnits = units(status.remainingMicroUsd);
+  const weekly = status.weeklyJobs!;
+  const count = (value: number | null) => (value === null ? 'unlimited' : String(value));
+  let resetDate: string;
+  try {
+    resetDate = new Intl.DateTimeFormat('en-US', {
+      timeZone: deps.defaults.resetZone,
+      month: 'short',
+      day: 'numeric',
+    }).format(new Date(weekly.resetsAt));
+  } catch {
+    resetDate = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(
+      new Date(weekly.resetsAt),
+    );
+  }
+  const weeklyText = `Interim weekly limit remaining: ${count(weekly.newGames)} new games, ${count(weekly.edits)} edits. Resets ${resetDate} at ${localTime(weekly.resetsAt, deps.defaults.resetZone)}. `;
+  const dailyText = status.dailyLimitActive
+    ? `Remaining today: ${remainingUnits.toFixed(1)} ${unitLabel(settings.unitLabel, remainingUnits)} (${status.remainingPercent}%). Resets at ${localTime(status.resetsAt, settings.resetZone)}. `
+    : '';
   const remaining =
-    `Remaining today: ${remainingUnits.toFixed(1)} ${unitLabel(settings.unitLabel, remainingUnits)} ` +
-    `(${status.remainingPercent}%). Resets at ${localTime(status.resetsAt, settings.resetZone)}. ` +
+    weeklyText +
+    dailyText +
     `Free slots: ${status.freeSlots.new_game} new game${status.freeSlots.new_game === 1 ? '' : 's'}, ` +
     `${status.freeSlots.edit} edit${status.freeSlots.edit === 1 ? '' : 's'}. ` +
     `Queued: ${status.queued.length === 0 ? 'none' : status.queued.length}.`;
-  const sizes =
-    `Rough sizes: small ≈ ${range(...small)} ${unitLabel(settings.unitLabel, small[1])}, ` +
-    `medium ≈ ${range(...medium)}, large ≈ ${range(...large)}, huge ≈ ${huge}+ (low confidence).`;
+  const sizes = status.dailyLimitActive
+    ? `Rough sizes: small ≈ ${range(...small)} ${unitLabel(settings.unitLabel, small[1])}, ` +
+      `medium ≈ ${range(...medium)}, large ≈ ${range(...large)}, huge ≈ ${huge}+ (low confidence).`
+    : 'The interim limit counts each new game and each edit or fix.';
   return { remaining, sizes };
 }
 
@@ -116,7 +136,7 @@ export function jobFor(db: Db, target: VoiceTarget) {
       .from(schema.jobs)
       .where(
         and(
-          eq(schema.jobs.creatorId, target.creator_id),
+          target.job_id ? undefined : eq(schema.jobs.creatorId, target.creator_id),
           eq(schema.jobs.gameId, target.game_id),
           target.job_id ? eq(schema.jobs.id, target.job_id) : eq(schema.jobs.idempotencyKey, editAdmissionKey(target)),
         ),
@@ -236,7 +256,9 @@ const lastFailureLog = new Map<string, number>();
 export async function pushBriefing(deps: PushDeps, target: VoiceTarget): Promise<void> {
   const key = targetKey(target);
   try {
+    if (!voiceActor(deps.db, target)) return;
     const briefing = await buildBriefing(deps, target);
+    if (!voiceActor(deps.db, target)) return;
     const response = await (deps.fetch ?? fetch)(`${deps.url.replace(/\/$/, '')}/internal/briefing`, {
       method: 'POST',
       headers: { authorization: `Bearer ${deps.secret}`, 'content-type': 'application/json' },
