@@ -567,6 +567,7 @@ describe('StudioMenu', () => {
       'Minerals and Gas: Unknown',
       'Mute',
       'Report a problem',
+      'Settings',
       'Credits',
       'Sign out',
     ]);
@@ -636,6 +637,7 @@ describe('StudioMenu', () => {
     const view = renderMenu('/games');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
 
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
     expect(screen.getByRole('link', { name: 'Credits' })).toHaveAttribute('href', '/settings/credits');
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin');

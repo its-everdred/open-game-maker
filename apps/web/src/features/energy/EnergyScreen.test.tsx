@@ -75,6 +75,24 @@ function serve(role: 'admin' | 'none', view: EnergyView = baseView) {
 }
 
 describe('EnergyScreen', () => {
+  it('keeps Back available while resources load or fail', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new Error('offline'))),
+    );
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <EnergyScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText('Loading…')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeVisible();
+    expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent('Unavailable');
+    expect(screen.getByRole('button', { name: 'Back' })).toBeVisible();
+  });
+
   it('shows a player status and percentages, never dollars, and keeps unknown as unknown', async () => {
     serve('none');
     expect(await screen.findByRole('heading', { name: 'Minerals and Gas: Healthy' })).toBeVisible();
@@ -112,6 +130,18 @@ describe('EnergyScreen', () => {
   it('renders fractional reported usage without floating-point artifacts', async () => {
     serve('none', { ...baseView, sources: [{ ...sources[0]!, usedPercent: 94.8 }] });
     expect(await screen.findByText('5.2% left')).toBeVisible();
+  });
+
+  it('treats a stale provider percentage as unknown in the breakdown and ring', async () => {
+    const staleSource = { ...sources[0]!, usedPercent: 90, stale: true };
+    const view = { ...baseView, sources: [staleSource] };
+    serve('none', view);
+    await screen.findByRole('heading', { name: 'Minerals and Gas: Healthy' });
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toContainEqual(
+      expect.stringMatching(/^ClaudeUnknown/),
+    );
+    const { energyLeftPercent } = await import('./api');
+    expect(energyLeftPercent(view)).toBeNull();
   });
 
   // The limits form and costs moved to the admin dashboard (/admin/energy); settings shows an admin the player view.

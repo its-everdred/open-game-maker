@@ -6,6 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CreditsScreen } from './CreditsScreen';
 import { SettingsScreen } from './SettingsScreen';
 
+vi.mock('./SettingsAccount', () => ({ SettingsAccount: () => null }));
+vi.mock('../../features/energy/api', () => ({ useEnergy: () => ({ data: undefined }) }));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -66,7 +69,7 @@ describe('CreditsScreen', () => {
 
   it('links the settings screen to the credits route', () => {
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/settings']}>
         <SettingsScreen />
       </MemoryRouter>,
     );

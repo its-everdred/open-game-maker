@@ -154,6 +154,7 @@ export const hostToGameSchema = z
         volume: z.number().min(0).max(1),
         musicVolume: z.number().min(0).max(1).optional(),
         haptics: z.boolean().optional(),
+        touchSide: z.enum(['left', 'right']).optional(),
         gameOptions: z
           .record(z.string(), z.union([z.boolean(), z.string().describe('Text option value'), z.number()]))
           .optional(),

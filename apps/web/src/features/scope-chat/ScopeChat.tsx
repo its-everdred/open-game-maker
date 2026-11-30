@@ -166,6 +166,7 @@ export function ScopeChat({
         {refusal && !waitingForAdmin ? (
           <Offers
             offers={refusal.offers}
+            energyLimit={refusal.error === 'energy_limit_reached'}
             message={energyRefusalText(refusal.window, refusal.resetsAt, refusal.reason)}
             disabled={submitting}
             onChoose={(offer) => void choose(offer)}

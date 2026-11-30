@@ -34,6 +34,8 @@ export function saveSettings(settings: PlayerSettings, storage: Storage = localS
   } catch {
     // Device storage is optional; safe in-memory settings still reach the game.
   }
+  if (typeof window !== 'undefined')
+    window.dispatchEvent(new CustomEvent('ogm:player-settings', { detail: normalized }));
   return normalized;
 }
 
@@ -42,6 +44,7 @@ function normalizeSettings(value: Record<string, unknown>, fallback: PlayerSetti
     mute: typeof value.mute === 'boolean' ? value.mute : fallback.mute,
     volume: finiteBound(value.volume, 0, 1, fallback.volume),
     musicVolume: finiteBound(value.musicVolume, 0, 1, finiteBound(value.volume, 0, 1, fallback.musicVolume ?? 1)),
+    ...(value.touchSide === 'left' || value.touchSide === 'right' ? { touchSide: value.touchSide } : {}),
     haptics: typeof value.haptics === 'boolean' ? value.haptics : true,
     textScale: finiteBound(value.textScale, 0.75, 2, fallback.textScale),
     reduceMotion: typeof value.reduceMotion === 'boolean' ? value.reduceMotion : fallback.reduceMotion,

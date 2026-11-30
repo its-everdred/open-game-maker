@@ -271,6 +271,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     },
     setSettings: (value) => {
       haptics.setSettings(value);
+      overlay.setTouchSide(value.touchSide ?? 'right');
       settings.set(value);
     },
     dispose,

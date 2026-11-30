@@ -900,6 +900,13 @@
                 "haptics": {
                   "type": "boolean"
                 },
+                "touchSide": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "right"
+                  ]
+                },
                 "gameOptions": {
                   "type": "object",
                   "propertyNames": {

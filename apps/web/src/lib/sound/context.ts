@@ -26,9 +26,27 @@ let volume = Number(readStored(VOLUME_KEY) ?? 1);
 if (!Number.isFinite(volume)) volume = 1;
 
 export const master = node(ctx.destination, muted ? 0 : volume);
-export const musicBus = node(master, 0.5);
+const mix = readMix();
+export const musicBus = node(master, 0.5 * mix.music);
 export const trailerBus = node(master, 1);
-export const sfxBus = node(master, 0.6);
+export const sfxBus = node(master, 0.6 * mix.effects);
+
+function readMix(): { music: number; effects: number } {
+  try {
+    const value = JSON.parse(readStored('ogm.settings') ?? '{}') as { musicVolume?: unknown; volume?: unknown };
+    const bounded = (input: unknown) =>
+      typeof input === 'number' && Number.isFinite(input) ? Math.max(0, Math.min(1, input)) : 1;
+    return { music: bounded(value.musicVolume ?? value.volume), effects: bounded(value.volume) };
+  } catch {
+    return { music: 1, effects: 1 };
+  }
+}
+
+window.addEventListener('ogm:player-settings', (event) => {
+  const value = (event as CustomEvent<{ musicVolume?: number; volume: number }>).detail;
+  ramp(musicBus, 0.5 * (value.musicVolume ?? value.volume), 0.05);
+  ramp(sfxBus, 0.6 * value.volume, 0.05);
+});
 
 export type SoundStatus = 'off' | 'on' | 'tap';
 const listeners = new Set<(s: SoundStatus) => void>();

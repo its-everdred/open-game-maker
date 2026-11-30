@@ -51,6 +51,7 @@ export class TouchOverlay {
   private inputs: GameManifest['inputs'];
   private touch: TouchMode;
   private enabled = true;
+  private touchSide: 'left' | 'right' = 'right';
   private layout: ControlsLayout = 'gameplay';
   private loading = false;
   private outsideMenu: HTMLElement[] = [];
@@ -77,6 +78,13 @@ export class TouchOverlay {
     this.inputs = inputs;
     this.touch = touch;
     for (const action of Object.keys(this.actions)) delete this.actions[action];
+    this.render();
+  }
+
+  setTouchSide(side: 'left' | 'right'): void {
+    if (this.touchSide === side) return;
+    this.deactivate(true);
+    this.touchSide = side;
     this.render();
   }
 
@@ -134,8 +142,9 @@ export class TouchOverlay {
         groups[side].forEach((action, index) => {
           if (this.inputs.actions[action] !== 'button') return;
           const button = this.createButton(action, 0, EDGE, 2);
-          button.style.right = side === 'right' ? `${EDGE + (1 - index) * BUTTON_PITCH}px` : 'auto';
-          button.style.left = side === 'left' ? `${EDGE + index * BUTTON_PITCH}px` : 'auto';
+          const physicalSide = this.touchSide === 'left' ? (side === 'left' ? 'right' : 'left') : side;
+          button.style.right = physicalSide === 'right' ? `${EDGE + (1 - index) * BUTTON_PITCH}px` : 'auto';
+          button.style.left = physicalSide === 'left' ? `${EDGE + index * BUTTON_PITCH}px` : 'auto';
           layer.append(button);
         });
       }
@@ -171,8 +180,8 @@ export class TouchOverlay {
     stick.setAttribute('aria-label', actionLabel(action));
     Object.assign(stick.style, {
       position: 'absolute',
-      left: index === 0 ? `${EDGE}px` : 'auto',
-      right: index === 1 ? `${EDGE}px` : 'auto',
+      left: (index === 0) === (this.touchSide === 'right') ? `${EDGE}px` : 'auto',
+      right: (index === 1) === (this.touchSide === 'right') ? `${EDGE}px` : 'auto',
       bottom: `${EDGE}px`,
       width: `${STICK_SIZE}px`,
       height: `${STICK_SIZE}px`,
@@ -255,7 +264,8 @@ export class TouchOverlay {
     const inset = (64 - size) / 2;
     Object.assign(button.style, {
       position: 'absolute',
-      right: `${EDGE + (index % columns) * BUTTON_PITCH + inset}px`,
+      right: this.touchSide === 'right' ? `${EDGE + (index % columns) * BUTTON_PITCH + inset}px` : 'auto',
+      left: this.touchSide === 'left' ? `${EDGE + (index % columns) * BUTTON_PITCH + inset}px` : 'auto',
       bottom: `${base + Math.floor(index / columns) * BUTTON_PITCH + inset}px`,
       width: `${size}px`,
       height: `${size}px`,

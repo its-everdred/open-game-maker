@@ -88,6 +88,8 @@ export function energyRefusalText(
 export function energyLeftPercent(view: EnergyView | undefined): number | null {
   const used = (view?.sources ?? [])
     .filter(({ id }) => /^(claude|codex):/.test(id) || id === 'fal')
-    .flatMap(({ usedPercent }) => (usedPercent === null ? [] : [usedPercent]));
+    .flatMap(({ usedPercent, stale, basis }) =>
+      usedPercent === null || stale || basis === 'unknown' ? [] : [usedPercent],
+    );
   return used.length === 0 ? null : Math.round(100 - Math.max(...used));
 }

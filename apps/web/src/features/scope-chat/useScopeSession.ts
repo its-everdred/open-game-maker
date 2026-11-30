@@ -4,6 +4,7 @@ import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
 
 import { ApiError } from '../../lib/api/client';
 import { reduceMessages, type StreamedChatMessage } from '../build-chat/stream';
+import { createReplyReader } from '../voice-preferences/reply-reader';
 import { scopeTransport, type ScopeTransport } from './transport';
 
 export type ScopeTurn = { id: string; who: 'you' | 'builder'; text: string };
@@ -27,6 +28,7 @@ export function useScopeSession(
 
   useEffect(() => {
     let current = true;
+    const reader = createReplyReader();
     let refreshing = false;
     let stopStream: (() => void) | undefined;
     let poll: ReturnType<typeof setInterval> | undefined;
@@ -69,7 +71,10 @@ export function useScopeSession(
         setJobId(createdJobId);
         setStatus('open');
         stopStream = transport.subscribe(createdJobId, (message) => {
-          if (current) setMessages((existing) => reduceMessages(existing, message));
+          if (current) {
+            reader.push(message);
+            setMessages((existing) => reduceMessages(existing, message));
+          }
         });
         void refresh(createdSessionId).catch(handleError);
         poll = setInterval(() => void refresh(createdSessionId).catch(handleError), 2_000);
@@ -105,6 +110,7 @@ export function useScopeSession(
       current = false;
       clearInterval(poll);
       stopStream?.();
+      reader.dispose();
       if (sessionIdForCleanup && !retainDraft.current) {
         void transport.abandonSession(gameId, sessionIdForCleanup).catch(() => undefined);
       }

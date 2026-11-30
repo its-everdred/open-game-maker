@@ -7,6 +7,7 @@ import { queryClient } from '../../app/query';
 import { api } from '../../lib/api/client';
 import { admitJob, type AdmissionResult, type SupportedOffer } from '../scope-chat/admit';
 import { energyRefusalText } from '../energy/api';
+import { createReplyReader } from '../voice-preferences/reply-reader';
 import { Offers } from '../scope-chat/Offers';
 import { AllowanceStatus } from '../scope-chat/ScopeChat';
 import { Composer } from './Composer';
@@ -81,10 +82,16 @@ export function Chat({
   useEffect(() => {
     if (streamId === undefined) return;
     since.current = 0;
-    return subscribeChat(streamId, since.current, (message, sequence) => {
+    const reader = createReplyReader();
+    const unsubscribe = subscribeChat(streamId, since.current, (message, sequence) => {
       since.current = Math.max(since.current, sequence);
+      reader.push(message);
       setMessages((current) => reduceMessages(current, message));
     });
+    return () => {
+      unsubscribe();
+      reader.dispose();
+    };
   }, [streamId]);
 
   useEffect(() => {
@@ -204,6 +211,7 @@ export function Chat({
         {refusal && !waitingForAdmin ? (
           <Offers
             offers={refusal.offers}
+            energyLimit={refusal.error === 'energy_limit_reached'}
             message={energyRefusalText(refusal.window, refusal.resetsAt, refusal.reason)}
             disabled={submitting}
             onChoose={(offer) => void choose(offer)}

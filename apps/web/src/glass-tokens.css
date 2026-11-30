@@ -77,6 +77,7 @@
   --ogm-component-field-font: 600 16px var(--ogm-font-body);
   --ogm-component-label-font: 800 12px/1 var(--ogm-font-body);
   --ogm-component-row-radius: 18px;
+  --ogm-component-group-inner-radius: 4px;
   --ogm-component-status-radius: 12px;
   --ogm-component-bar-radius: 4px;
   --ogm-component-switch-radius: 16px;
@@ -118,6 +119,9 @@
   );
   --ogm-component-banner-pulse-shadow: 0 0 0 4px color-mix(in srgb, var(--ogm-role-agents) 30%, transparent);
   --ogm-component-overlay-z: 1000;
+  --ogm-component-account-avatar-fill: #a95bd1;
+  --ogm-component-screen-title-font: 700 26px/40px var(--ogm-font-display);
+  --ogm-component-resource-hero-font: 700 40px/1 var(--ogm-font-display);
   --ogm-component-sheet-title-font: 600 24px/1.15 var(--ogm-font-display);
   --ogm-component-sheet-enter-distance: 12px;
   --ogm-component-motion-hidden: 0;

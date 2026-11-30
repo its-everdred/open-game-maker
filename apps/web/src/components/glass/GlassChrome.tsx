@@ -130,19 +130,20 @@ export function GlassMenu({ label, className, ...props }: HTMLAttributes<HTMLDiv
 
 type ResourceMeterProps = HTMLAttributes<HTMLDivElement> & {
   resource: 'minerals' | 'gas';
-  value: number;
+  value: number | null;
   icon: ReactNode;
   detail: string;
 };
 export function GlassResourceMeter({ resource, value, icon, detail, className, ...props }: ResourceMeterProps) {
-  const percent = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+  const percent = value !== null && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
   const name = resource === 'minerals' ? 'Minerals' : 'Gas';
   return (
     <div
       {...props}
       className={classes(
         'ogm-glass-meter',
-        percent === 0 ? 'ogm-out' : percent <= 10 ? 'ogm-low' : undefined,
+        percent === null ? 'ogm-unknown' : undefined,
+        percent === 0 ? 'ogm-out' : percent !== null && percent <= 10 ? 'ogm-low' : undefined,
         className,
       )}
     >
@@ -151,9 +152,9 @@ export function GlassResourceMeter({ resource, value, icon, detail, className, .
           {icon}
         </span>
         <span>{name}</span>
-        <strong>{percent}%</strong>
+        <strong>{percent === null ? 'Unknown' : `${percent}%`}</strong>
       </div>
-      <GlassProgress label={`${name} remaining`} value={percent} tone={resource} />
+      {percent !== null && <GlassProgress label={`${name} remaining`} value={percent} tone={resource} />}
       <span className="ogm-meter-detail">{detail}</span>
     </div>
   );

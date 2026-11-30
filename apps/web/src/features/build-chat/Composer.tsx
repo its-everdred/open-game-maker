@@ -14,6 +14,8 @@ import type { VoiceTarget } from '@ogm/contracts';
 
 import { Icon } from '../../components/Icon';
 import { ApiError } from '../../lib/api/client';
+import { beginLiveVoice } from '../voice-preferences/live';
+import { useVoicePreferences } from '../voice-preferences/useVoicePreferences';
 import {
   addPastedText,
   addAttachments,
@@ -71,6 +73,8 @@ export function Composer({
   onPosted?: (message: StreamedChatMessage) => void;
   onFailed?: (messageId: string) => void;
 }) {
+  const { talkLive } = useVoicePreferences();
+  const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
   const targetKey = voiceTarget ? voiceTargetKey(voiceTarget) : undefined;
   const dictation = useMemo<DictationPort | undefined>(
     () =>
@@ -133,6 +137,8 @@ export function Composer({
   useEffect(
     () => () => {
       voiceClientRef.current?.end();
+      releaseLiveRef.current?.();
+      releaseLiveRef.current = undefined;
       voiceClientRef.current = undefined;
     },
     [targetKey],
@@ -192,20 +198,32 @@ export function Composer({
     }
   };
 
+  useEffect(() => {
+    if (!talkLive) {
+      voiceClientRef.current?.end();
+      releaseLiveRef.current?.();
+      releaseLiveRef.current = undefined;
+    }
+  }, [talkLive]);
+
   const startVoice = async () => {
-    if (!voice.available || !voiceTarget || voiceStartingRef.current) return;
+    if (!talkLive || !voice.available || !voiceTarget || voiceStartingRef.current) return;
     voiceStartingRef.current = true;
     setVoiceStarting(true);
     setNotice('Voice chat uses ElevenLabs conversational-AI credits.');
     setCaptions({ you: [], builder: [] });
     const client = createVoiceClient({ url: voice.url, token: voice.token, target: voiceTarget });
     voiceClientRef.current = client;
+    const releaseLive = beginLiveVoice();
+    releaseLiveRef.current = releaseLive;
     let ended = false;
     for (const type of ['transcript', 'agent_text', 'interrupted'] as const) {
       client.on(type, (frame) => setCaptions((current) => captionsReducer(current, frame)));
     }
     client.on('error', (frame) => setNotice(frame.message));
     client.on('ended', () => {
+      releaseLive();
+      if (releaseLiveRef.current === releaseLive) releaseLiveRef.current = undefined;
       ended = true;
       if (voiceClientRef.current !== client) return;
       voiceClientRef.current = undefined;
@@ -215,6 +233,8 @@ export function Composer({
       await client.startFromGesture();
       if (!ended && voiceClientRef.current === client) setVoiceClient(client);
     } catch {
+      releaseLive();
+      if (releaseLiveRef.current === releaseLive) releaseLiveRef.current = undefined;
       client.end();
       if (voiceClientRef.current === client) voiceClientRef.current = undefined;
     } finally {
@@ -337,7 +357,7 @@ export function Composer({
             <Icon name="mic" />
           </button>
         ) : null}
-        {voice.available ? (
+        {voice.available && talkLive ? (
           <button
             className="build-chat-voice-button tap-secondary"
             type="button"

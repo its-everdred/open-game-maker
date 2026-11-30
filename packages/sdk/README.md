@@ -20,6 +20,8 @@ coverage cannot discard a still-visible draw from an earlier frame.
 The host owns the settings menu. Subscribe with `host.settings.onChange` and pass the received settings to
 `audio.applySettings(settings)` so sound and music levels are applied independently. Existing builds that select only
 `mute` and `volume` must forward `musicVolume` too. Handle `textScale` and `reduceMotion` in the game UI.
+The optional `touchSide` setting selects the side for host-drawn touch buttons; the host mirrors the controls, so games
+should not reposition them themselves. Older hosts omit it.
 
 Games may declare `gameOptions` in their manifest, for example
 `[{ "id": "hints", "label": "Hints", "kind": "toggle", "default": true }]`. The host presents these options and sends their values
