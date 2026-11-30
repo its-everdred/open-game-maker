@@ -110,7 +110,7 @@ export async function pull(creatorId: string): Promise<void> {
       queued: page.queued,
       local: state.local.filter((message) => !listed(message, page)),
       after: Math.max(state.after, page.next_after),
-      loaded: true,
+      loaded: state.loaded || page.messages.length < PAGE_LIMIT || page.next_after <= after,
     }));
     if (page.messages.length < PAGE_LIMIT || page.next_after <= after) break;
   }

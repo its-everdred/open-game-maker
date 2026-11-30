@@ -4,6 +4,7 @@ import type { StreamedChatMessage } from '../build-chat/stream';
 import { beginLiveVoice } from './live';
 import { createReplyReader } from './reply-reader';
 import { saveVoicePreferences } from './settings';
+import { setStudioMuted } from '../../lib/sound/mute-state';
 
 vi.mock('@ogm/voice-client', () => ({ speak: vi.fn(() => ({ cancel: vi.fn() })) }));
 afterEach(() => {
@@ -133,4 +134,18 @@ it('cancels narration and suppresses new replies when studio sound is muted', ()
   reader.push({ ...message, id: 'mute-b', text: 'Second' });
   expect(speak).toHaveBeenCalledTimes(1);
   reader.dispose();
+});
+
+it('honours the in-memory studio mute for a reader opened without storage', () => {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  saveVoicePreferences({ talkLive: true, readReplies: true });
+  setStudioMuted(true);
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new Error('storage unavailable');
+  });
+  const reader = createReplyReader(0);
+  reader.push({ id: 'private-mode', actor: 'agent', kind: 'text', text: 'Silent', at: new Date(2000).toISOString() });
+  expect(speak).not.toHaveBeenCalled();
+  reader.dispose();
+  setStudioMuted(false);
 });

@@ -2,6 +2,7 @@
 // tap or key press; iOS only on touchend/pointerup, not pointerdown, and only keeps playing on the silent ringer with
 // navigator.audioSession.type = 'playback'.
 import { loadSettings } from '../../features/editor/hud/settings';
+import { isStudioMuted, setStudioMuted } from './mute-state';
 
 type AudioSessionNavigator = Navigator & { audioSession?: { type: string } };
 type AudioWindow = Window & { webkitAudioContext?: typeof AudioContext };
@@ -23,7 +24,7 @@ export function ramp(g: GainNode, v: number, s: number): void {
   g.gain.setTargetAtTime(v, ctx.currentTime, s / 4);
 }
 
-let muted = readStored(MUTE_KEY) === 'off';
+let muted = isStudioMuted();
 let volume = Number(readStored(VOLUME_KEY) ?? 1);
 if (!Number.isFinite(volume)) volume = 1;
 
@@ -78,7 +79,7 @@ export function unlock(): void {
 
 export function setMuted(m: boolean): void {
   muted = m;
-  window.dispatchEvent(new CustomEvent('ogm:studio-muted', { detail: m }));
+  setStudioMuted(m);
   ramp(master, m ? 0 : volume, 0.2);
   writeStored(MUTE_KEY, m ? 'off' : 'on');
   if (!m) unlock();

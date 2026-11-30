@@ -1,4 +1,5 @@
 import { loadSettings } from '../editor/hud/settings';
+import { isStudioMuted, setStudioMuted } from '../../lib/sound/mute-state';
 import type { StreamedChatMessage } from '../build-chat/stream';
 
 type ReplyMessage = Pick<StreamedChatMessage, 'id' | 'actor' | 'kind' | 'text' | 'at'>;
@@ -13,12 +14,7 @@ export function createReplyReader(startedAt = Date.now()) {
   const seen = new Set<string>();
   const owner = Symbol('reply reader');
   let stopped = false;
-  let studioMuted = false;
-  try {
-    studioMuted = localStorage.getItem('ogm.sound') === 'off';
-  } catch {
-    // Storage may be unavailable in private browsing.
-  }
+  let studioMuted = isStudioMuted();
   const allowed = () => {
     try {
       return (
@@ -40,7 +36,7 @@ export function createReplyReader(startedAt = Date.now()) {
     changed();
   };
   const storageChanged = (event: StorageEvent) => {
-    if (event.key === 'ogm.sound') studioMuted = event.newValue === 'off';
+    if (event.key === 'ogm.sound') setStudioMuted(event.newValue === 'off');
     changed();
   };
   window.addEventListener(changedEvent, changed);
