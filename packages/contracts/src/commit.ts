@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AssetAllowlist, AssetAllowlistEntry } from './assets-allowlist.js';
 
 const Visibility = z.enum(['public', 'private']);
 const Identifier = z.string().min(1);
@@ -43,6 +44,14 @@ export type BoundaryVerdict = z.infer<typeof BoundaryVerdict>;
  * registry id and the commit service resolves its folder from the API.
  */
 export const CommitOp = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('update_asset_allowlist'),
+      gameId: Identifier,
+      additions: z.array(AssetAllowlistEntry).max(100),
+      removals: z.array(Identifier).max(100),
+    })
+    .strict(),
   z
     .object({
       kind: z.literal('create_game'),
@@ -125,7 +134,7 @@ export const CommitOp = z.discriminatedUnion('kind', [
 export type CommitOp = z.infer<typeof CommitOp>;
 
 export const CommitResult = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), sha: z.string().min(1) }).strict(),
+  z.object({ ok: z.literal(true), sha: z.string().min(1), allowlist: AssetAllowlist.optional() }).strict(),
   z.object({ ok: z.literal(false), verdict: BoundaryVerdict }).strict(),
 ]);
 

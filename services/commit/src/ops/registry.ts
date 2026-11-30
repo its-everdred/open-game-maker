@@ -10,10 +10,13 @@ import { merge } from './merge.js';
 import { release } from './release.js';
 import { restoreGame } from './restore-game.js';
 import { setVisibility } from './set-visibility.js';
+import { updateAssetAllowlist } from './update-asset-allowlist.js';
 
 export async function executeOperation(op: CommitOp, context: OperationContext): Promise<CommitResult> {
   try {
     switch (op.kind) {
+      case 'update_asset_allowlist':
+        return await updateAssetAllowlist(op, context);
       case 'create_game':
         return await createGame(op, context);
       case 'fold_design':

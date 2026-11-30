@@ -146,6 +146,21 @@ describe('Pixel Art Atlas', () => {
     ).toBe(true);
   });
 
+  it('applies an allowlist before paging atlas results and counting facets', async () => {
+    const { root, index } = await atlasFixture();
+    const catalogue = buildCatalog(index, [{ id: 'angais-pixel-art-atlas' }]);
+    catalogue.atlas = { root, cards: index };
+    const id = 't1:angais-pixel-art-atlas/sprites/1@1.4m';
+    const result = searchCatalogPage(catalogue, { kind: 'sprite', allowedIds: [id] }, 1);
+    expect(result.assets.map((asset) => asset.id)).toEqual([id]);
+    expect(result.facets.kind.sprite).toBe(1);
+    expect(result.nextCursor).toBeNull();
+    expect(
+      searchCatalogPage(catalogue, { words: 'sword', allowedIds: [id] }, 10).assets.map((asset) => asset.id),
+    ).toEqual([id]);
+    expect(searchCatalogPage(catalogue, { kind: 'sprite', allowedIds: [] }, 10).assets).toEqual([]);
+  });
+
   it('interleaves atlas hits with many relevant ordinary cards across pages', async () => {
     const { root, index } = await atlasFixture();
     const original = index.cards.find((card) => card.id.includes('character-orc'))!;
