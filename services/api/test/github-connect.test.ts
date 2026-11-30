@@ -239,7 +239,7 @@ describe('create against the fake commit server', () => {
         if (request.method === 'GET' && request.url === '/internal/installations/4242') {
           response.end(JSON.stringify({ login: 'octocat' }));
         } else if (request.method === 'POST' && request.url === '/internal/commit') {
-          response.end(JSON.stringify({ ok: true, sha: 'repo-created' }));
+          response.end(JSON.stringify({ ok: true, sha: 'd'.repeat(40) }));
         } else {
           response.statusCode = 404;
           response.end(JSON.stringify({ error: 'installation_not_found' }));

@@ -4,6 +4,7 @@
 # Executor when a run fails. New Game runs for template, games API or commit-service changes and on the daily timer.
 # Deploys that touch a player's boot path (the shell, the bridge, the SDK, the games host, publishing) also play every
 # published game in the production shell (ops/bin/ogm-qa-game-play, #1272); a game publish plays that game.
+# Deploys that touch the ticket chat run its round trip as the QA creator (`gm qa ticket-chat`, #1417).
 # Every run also checks that paid APIs stay refused to games while the admin setting is off (ops/bin/ogm-qa-paid-apis).
 # The host's auto-update calls it right after a successful deploy with the commits it
 # deployed from and to.
@@ -100,6 +101,21 @@ elif [[ -f $attention_config ]]; then
   IFS= read -r attention < "$attention_config" || :
 fi
 
+game_health() {
+  local log="$qa_root/game-health.log" rc
+  local check=("${OGM_QA_GAME_HEALTH:-$repo/ops/bin/ogm-qa-game-health}" --repo "$repo")
+  [[ -z $attention ]] || check+=(--attention "$attention")
+  check+=("$@")
+  mkdir -p "$qa_root"
+  timeout --kill-after=30 "${OGM_QA_HEALTH_TIMEOUT_SEC:-0}" "${check[@]}" > "$log" 2>&1
+  rc=$?
+  if ((rc != 0)); then
+    worst=1
+    # The runner writes per-game P0s; this covers crashes and timeouts as well.
+    [[ -n $attention ]] && printf '%s P0 game health run failed (exit %s): %s\n' "$(date -u +%FT%TZ)" "$rc" "$log" >> "$attention"
+  fi
+}
+
 if ((publish_sweep)); then
   gm=${OGM_QA_GM:-node $repo/packages/gm-cli/dist/index.js}
   log_dir=$qa_root/game-publish
@@ -118,6 +134,10 @@ if ((publish_sweep)); then
 fi
 
 if ((${#game_publish[@]})); then
+  if ! "${OGM_QA_GAME_HEALTH_QUEUE:-$repo/ops/bin/ogm-qa-game-health-queue}" --repo "$repo" --game "$slug" --build "$build_id"; then
+    [[ -z $attention ]] || printf '%s P0 game health could not be queued after publishing %s\n' "$(date -u +%FT%TZ)" "$slug" >> "$attention"
+    worst=1
+  fi
   gm=${OGM_QA_GM:-node $repo/packages/gm-cli/dist/index.js}
   log_dir=$qa_root/game-publish
   mkdir -p "$log_dir"
@@ -142,7 +162,7 @@ if ((${#game_publish[@]})); then
   printf 'exit=%s qa-publish-review-check\n' "$rc"
   # Every published game must still serve its entry script (#1197: a build rewrite 404ed every game for a day).
   boot_log=$log_dir/$build_id.boot.log
-  ${OGM_QA_GAME_BOOT:-$repo/ops/bin/ogm-qa-game-boot} > "$boot_log" 2>&1
+  timeout --kill-after=30 600 ${OGM_QA_GAME_BOOT:-$repo/ops/bin/ogm-qa-game-boot} > "$boot_log" 2>&1
   boot_rc=$?
   if ((boot_rc != 0)); then
     worst=1
@@ -169,11 +189,17 @@ changed=$(git -C "$repo" diff --name-only "$have" "$want" 2> /dev/null) || {
   printf 'ogm-qa-review-hook: cannot diff %s..%s in %s\n' "$have" "$want" "$repo" >&2
   exit 64
 }
+# Run after every deploy, including changes outside the known boot-path list.
+game_health
 # The deck is more than the files named review: its swipe, Command cards and menu live beside them.
 review='^apps/web/src/(.*[Rr]eview|features/(worker-builds|commands-inbox)/|app/StudioMenu)'
 review+='|^services/api/src/(review-rounds|commands|previews|qa|worker-progress|blobs|blob-proxy)/'
 runs=()
 grep -qE "$review" <<< "$changed" && runs+=(review)
+# The ticket chat (#1417): its dialog and composer, the conversation and Command routes, the aiur client.
+ticket_chat='^apps/web/src/features/(worker-builds/|build-chat/(AiurComposer|attachments))'
+ticket_chat+='|^services/api/src/(worker-progress|qa|build-chat|commands)/|^packages/aiur-client/'
+grep -qE "$ticket_chat" <<< "$changed" && runs+=(ticket-chat)
 mapfile -t voice_paths < "$(dirname -- "${BASH_SOURCE[0]}")/../voice-paths"
 git -C "$repo" diff --quiet "$have" "$want" -- "${voice_paths[@]}" 2> /dev/null || runs+=(voice)
 new_game='^(templates/game-[^/]+/|packages/game-repo-template/|services/api/src/games/|services/commit/)'
@@ -193,7 +219,6 @@ gm=${OGM_QA_GM:-node $repo/packages/gm-cli/dist/index.js}
 session=${OGM_QA_SESSION_CMD:-$repo/ops/bin/ogm-qa-session}
 # A hung browser or call must not hold the hook (and the next deploy's check) forever; a timeout counts as a failure.
 limit=${OGM_QA_TIMEOUT_SEC:-3600}
-worst=0
 session_rc=
 for kind in "${runs[@]}"; do
   name=qa-$kind-e2e
@@ -202,6 +227,7 @@ for kind in "${runs[@]}"; do
   [[ $kind == game-play ]] && name=qa-game-play
   [[ $kind == paid-apis ]] && name=qa-paid-apis
   [[ $kind == executor-notify ]] && name=qa-executor-notify
+  [[ $kind == ticket-chat ]] && name=qa-ticket-chat
   stills=qa-e2e
   [[ $kind == voice ]] && stills=voice-e2e
   [[ $kind == new-game ]] && stills=new-game-e2e
@@ -210,6 +236,7 @@ for kind in "${runs[@]}"; do
   [[ $kind == game-boot ]] && logs=$qa_root/game-boot
   [[ $kind == game-play ]] && logs=$qa_root/game-play
   [[ $kind == paid-apis ]] && logs=$qa_root/paid-apis
+  [[ $kind == ticket-chat ]] && logs=$qa_root/ticket-chat
   mkdir -p "$logs"
   log=$logs/$sha.log
   : > "$log"
@@ -230,6 +257,8 @@ for kind in "${runs[@]}"; do
       timeout --kill-after=30 "$limit" "${play[@]}" >> "$log" 2>&1
     elif [[ $kind == game-boot ]]; then
       timeout --kill-after=30 "$limit" ${OGM_QA_GAME_BOOT:-$repo/ops/bin/ogm-qa-game-boot} >> "$log" 2>&1
+    elif [[ $kind == ticket-chat ]]; then
+      (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa ticket-chat) >> "$log" 2>&1
     elif [[ $kind == games-cache ]]; then
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa games-cache --game blobs --json) >> "$log" 2>&1
     else

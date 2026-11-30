@@ -21,6 +21,7 @@ import {
   type LoadSender,
   type PrepareResult,
 } from './cache.js';
+import { withOptionalLock } from './locks.js';
 import { AssetNotFound, AssetUnavailable } from './errors.js';
 import { createGltf, type GltfHandle } from '../three/gltf.js';
 
@@ -255,8 +256,7 @@ export class AssetLoader {
         if (failure?.status === 'rejected') throw failure.reason;
       };
       const locks = isPrivatePreviewUrl(this.#manifestUrl) ? undefined : globalThis.navigator?.locks;
-      if (locks) await locks.request(CACHE_LOCK_NAME, { mode: 'shared' }, fetchFiles);
-      else await fetchFiles();
+      await withOptionalLock(locks, CACHE_LOCK_NAME, { mode: 'shared' }, fetchFiles);
       if (this.#groupTokens.get(name) !== token) throw new Error(`Asset group load canceled: ${name}`);
     } finally {
       if (this.#groupTokens.get(name) !== token) for (const file of files) this.#releaseFile(file);

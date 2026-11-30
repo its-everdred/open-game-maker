@@ -26,7 +26,8 @@ const games = [
     tags: ['Versus', 'Cozy', 'Solo', 'Multiplayer'],
   },
 ].map((game, index) => ({
-  ownerId: 'u_1',
+  ownerId: 'u1',
+  canEdit: true,
   familyId: `f_${index}`,
   repo: null,
   coverUrl: 'https://example.test/cover.png',
@@ -91,7 +92,7 @@ for (const size of [
   }
 }
 
-test('RestoreBound leads with its genres and leaves other game thumbnails on a 390x844 phone', async ({
+test('RestoreBound leads with its genres and keeps the other games in list order on a 390x844 phone', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'each case sets its own viewport');
@@ -99,14 +100,11 @@ test('RestoreBound leads with its genres and leaves other game thumbnails on a 3
   await page.setViewportSize({ width: 390, height: 844 });
   await openDetail(page, 'g_restorebound');
   expect((await shownTags(page)).map(({ label }) => label).slice(0, 3)).toEqual(['Single player', 'RPG', 'Adventure']);
-  // Other games' thumbnails start in the first screen, below Play and Edit.
-  const edit = await page.getByRole('button', { name: 'Edit RestoreBound' }).boundingBox();
-  const shown = await page.evaluate(() =>
-    [...document.querySelectorAll('[role="gridcell"]:not(.is-selected) .game-tile')].map((tile) => {
-      const box = tile.getBoundingClientRect();
-      return Math.max(0, Math.min(box.bottom, innerHeight) - Math.max(box.top, 0));
-    }),
-  );
-  expect(edit!.y + edit!.height).toBeLessThan(844);
-  expect(Math.max(...shown)).toBeGreaterThanOrEqual(96);
+  await expect(page.getByRole('button', { name: 'Edit RestoreBound' })).toBeVisible();
+  const cells = page.locator('.games-grid [role="gridcell"]');
+  await expect(cells).toHaveCount(3);
+  const positions = await cells.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
+  expect(positions[0]).toBeLessThan(positions[1]!);
+  expect(positions[1]).toBeLessThan(positions[2]!);
+  await expect(cells.last()).toHaveClass(/is-selected/);
 });

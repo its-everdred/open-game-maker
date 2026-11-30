@@ -7,12 +7,13 @@ import type { GameSummary } from './types';
 
 type GamesResponse = GameSummary[] | { games: GameSummary[] };
 
-export function useGames() {
+export function useGames(role: 'creator' | 'player' | undefined) {
   const { data: session } = useSession();
   const userId = session?.user.id;
   return useQuery({
-    queryKey: ['games', userId],
-    initialData: () => readGames(userId),
+    queryKey: ['games', userId, role],
+    enabled: role !== undefined,
+    initialData: () => (role === 'creator' ? readGames(userId) : undefined),
     initialDataUpdatedAt: 0,
     queryFn: async ({ signal }) => {
       const games = unwrapGames(await api<GamesResponse>('/games', { signal }));

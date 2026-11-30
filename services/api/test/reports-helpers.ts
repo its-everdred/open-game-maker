@@ -1,6 +1,7 @@
 import { schema } from '@ogm/db';
 
 import { asUser, installUsers, makeApp, makeDeps } from './helpers.js';
+import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 
 export const ids = {
   family: 'f_70000000-0000-4000-8000-000000000001',
@@ -65,6 +66,14 @@ export async function reportsApp(input: { ownerDaily?: number } = {}) {
       })
       .run();
   }
+  deps.db
+    .insert(schema.gameEarlyAccess)
+    .values([
+      { gameId: ids.game, userId: ids.player },
+      { gameId: ids.otherGame, userId: ids.player },
+    ])
+    .run();
+  setPlayerCatalogue(deps.db, [ids.game, ids.otherGame]);
   if (input.ownerDaily !== undefined) {
     deps.db
       .insert(schema.allowances)

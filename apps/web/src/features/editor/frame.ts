@@ -15,6 +15,8 @@ import type {
 } from '@ogm/contracts/browser';
 import { hostToGameSchema, SDK_PROTOCOL } from '@ogm/contracts/browser';
 
+import { ctx as appAudio } from '../../lib/sound/context';
+
 type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSettings' | 'restoreSave'> & {
   bridge: Pick<GameFrame['bridge'], 'dropped'>;
   /** Optional so a test double need not answer diagnostics; `netInfo()` reports `undefined` when it cannot ask. */
@@ -44,13 +46,17 @@ export type GameFrameState = {
   load?: Pick<GameLoadProgress, 'phase' | 'loaded' | 'total'> & { done: boolean };
   /** The game's latest `host.pause.visible`; unset means visible, and a remount starts unset. */
   hostPauseVisible?: boolean;
+  back?: { enabled: boolean; label?: string };
   /** Unset until the game reports; a game without the SDK's HD-2D never does. */
   hd2d?: Hd2dReport;
 };
 
 /** The game hides the host Pause control only in play, while its bridge is up; any failure shows it again. */
-export function hidesHostPause(mode: 'play' | 'edit', state: Pick<GameFrameState, 'bridgeState' | 'hostPauseVisible'>) {
-  return mode === 'play' && state.bridgeState === 'ready' && state.hostPauseVisible === false;
+export function hidesHostPause(
+  mode: 'play' | 'edit',
+  state: Pick<GameFrameState, 'bridgeState' | 'hostPauseVisible' | 'back'>,
+) {
+  return mode === 'play' && state.bridgeState === 'ready' && state.hostPauseVisible === false && !state.back?.enabled;
 }
 
 export type GameFrameController = {
@@ -70,6 +76,8 @@ export type GameFrameController = {
   onScreen(
     callback: (position: { id: string; x: number; y: number } | { id: string; offscreen: true }) => void,
   ): () => void;
+  /** Send Back to a running game; static editor previews do not implement it. */
+  back?(): void;
   pause(): void;
   resume(): void;
   restoreSave(save: SaveData<unknown>): Promise<SaveData<unknown>>;
@@ -97,6 +105,11 @@ export type MountGameFrameOptions = {
   gameId: string;
   buildId: string;
   preview?: boolean;
+  live?: boolean;
+  liveVersion?: string;
+  /** The embedding surface renders and handles the shared Back button. */
+  hostBack?: boolean;
+  draftGrant?: string;
   mode: 'play' | 'edit';
   design: { rev: number; doc: DesignDoc };
   build?: 'draft' | 'test' | 'published';
@@ -115,6 +128,8 @@ export type MountGameFrameOptions = {
   onRoomMessage?(envelope: Envelope<string, unknown>): void;
   onLoadDone?(measurement: GameLoadDone): void;
   onLoadStalled?(measurement: GameLoadMeasurement): void;
+  /** The app plays the game's sound (iPhone, iPad) and the game has just started its first sound. */
+  onAudioStart?(): void;
 };
 
 export function mountGameFrame(options: MountGameFrameOptions): GameFrameController {
@@ -237,7 +252,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   const observeOrigin = (event: MessageEvent) => {
     if (event.origin === trustedOrigin) return;
     if (
-      options.preview &&
+      (options.preview || options.live || options.draftGrant) &&
       event.origin === 'null' &&
       event.source === options.container.querySelector('iframe')?.contentWindow
     )
@@ -255,12 +270,25 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       gameId: options.gameId,
       buildId: options.buildId,
       ...(options.preview ? { preview: true } : {}),
+      ...(options.live ? { live: true } : {}),
+      ...(options.liveVersion ? { liveVersion: options.liveVersion } : {}),
+      ...(options.draftGrant ? { draftGrant: options.draftGrant } : {}),
+
       build: options.build ?? 'draft',
       ...(options.params === undefined ? {} : { params: options.params }),
       mode: options.mode,
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
-      capabilities: [],
+      capabilities: options.hostBack ? ['host.back'] : [],
+      ...(hostOwnsGameAudio()
+        ? {
+            audioOutput: {
+              context: appAudio,
+              destination: appAudio.destination,
+              ...(options.onAudioStart ? { onStart: options.onAudioStart } : {}),
+            },
+          }
+        : {}),
       role: () => 'owner',
       /*
        * The handshake waits for the game's entry module to download and run. Over Funnel from a busy host that took
@@ -399,6 +427,11 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     current = { ...current, hostPauseVisible: visible };
     publish();
   });
+  const stopBack = frame.on('host.back', (back) => {
+    if (disposed) return;
+    current = { ...current, back };
+    publish();
+  });
   const stopHd2d = frame.on('hd2d.scene', (report) => {
     if (disposed) return;
     current = { ...current, hd2d: report };
@@ -456,6 +489,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         placementQueue.push({ prefab, pose, timeoutMs, resolve });
         sendNextPlacement();
       }),
+    back: () => frame.send('navigation.back', {}),
     onPicked: (callback) => frame.on('editor.picked', ({ targets }) => callback(targets)),
     onScreen: (callback) => frame.on('editor.screen', callback),
     pause: () => {
@@ -540,6 +574,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopStartupWrites();
       stopPlacement();
       stopHostPause();
+      stopBack();
       stopHd2d();
       for (const stop of stopRoomMessages) stop();
       if (activePlacement !== undefined) {
@@ -553,4 +588,23 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       frame.dispose();
     },
   };
+}
+
+/*
+ * On iPhone and iPad a game frame's own Web Audio stayed silent while the app's sounds played (#1636), so there the app
+ * plays the game's sound itself. `?hostAudio=1|0` forces it on or off and is remembered on that device. The games host's
+ * OGM_GAMES_AUDIO_OUTPUT=false turns the hand-off off everywhere without a deploy.
+ */
+export function hostOwnsGameAudio(): boolean {
+  let forced = new URLSearchParams(window.location.search).get('hostAudio');
+  try {
+    if (forced === '1' || forced === '0') localStorage.setItem('ogm.hostAudio', forced);
+    else forced = localStorage.getItem('ogm.hostAudio');
+  } catch {
+    /* private mode: the query still applies to this visit */
+  }
+  if (forced === '1' || forced === '0') return forced === '1';
+  return (
+    /iP(?:hone|ad|od)/u.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
 }

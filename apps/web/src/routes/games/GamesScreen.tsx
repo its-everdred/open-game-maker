@@ -1,8 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useMutation } from '@tanstack/react-query';
 
 import { registerTestApi } from '../../app/testHook';
+import { useAdminMe } from '../admin/api';
+import { useSession } from '../../lib/api/session';
 import { set as setMusic } from '../../lib/sound';
+import { api } from '../../lib/api/client';
 import { GameCell } from './GameCell';
 import {
   cancelGlides,
@@ -15,6 +19,7 @@ import {
   type TileRects,
 } from './flip';
 import { GameDetail } from './GameDetail';
+import { GameAccess } from './GameAccess';
 import { startTrailer, stopOtherTrailers, stopTrailers } from './trailerVideo';
 import { mergeShowcase } from './showcase';
 import { Tile } from './Tile';
@@ -30,20 +35,36 @@ import './games-responsive.css';
 
 // Cards a phone or a desktop row shows before scrolling: their art loads first.
 const FIRST_SCREEN = 4;
+const NO_GAMES: GameSummary[] = [];
 let gamesApiRegistered = false;
 const gamesTestSnapshot: { selected: string | null; tiles: string[] } = { selected: null, tiles: [] };
 
 export function GamesScreen() {
+  const [accessGame, setAccessGame] = useState<GameSummary | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const spotlightDismissed = isSpotlightDismissed(location.state);
 
-  const gamesQuery = useGames();
+  const { data: session } = useSession();
+  const me = useAdminMe(Boolean(session));
+  const role = me.attested !== false && me.data?.user?.id === session?.user?.id ? me.data?.capability : undefined;
+  const gamesQuery = useGames(role);
+  const canCreate =
+    Boolean(session?.user?.id) &&
+    me.attested !== false &&
+    me.data?.user?.id === session?.user?.id &&
+    me.data?.capability === 'creator';
+  const release = useMutation({
+    mutationFn: ({ gameId, releaseState }: { gameId: string; releaseState: 'released' | 'coming_soon' }) =>
+      api(`/games/${encodeURIComponent(gameId)}`, { method: 'PATCH', json: { releaseState } }),
+    onSuccess: () => gamesQuery.refetch(),
+  });
   const jobsQuery = useActiveJobs();
-  const realGames = gamesQuery.data ?? [];
-  const games = useMemo(() => mergeShowcase(gamesQuery.data ?? []), [gamesQuery.data]);
-  const jobs = jobsQuery.data ?? [];
+  const realGames =
+    role === 'player' && (gamesQuery.isFetching || gamesQuery.isError) ? NO_GAMES : (gamesQuery.data ?? NO_GAMES);
+  const games = useMemo(() => mergeShowcase(realGames), [realGames]);
+  const jobs = canCreate ? (jobsQuery.data ?? []) : [];
   const selectedId = searchParams.get('spotlight');
   const selected = games.find((game) => game.id === selectedId) ?? null;
   const goblin = realGames.find(
@@ -60,6 +81,7 @@ export function GamesScreen() {
   const pendingRects = useRef<TileRects | null>(null);
   const pendingFocusId = useRef<string | null>(null);
   const pendingCovers = useRef<Map<string, CoverRect> | null>(null);
+  const scrollSettling = useRef<{ id: string; key: string; finish(align?: boolean): void } | null>(null);
   const previousRects = useRef<TileRects>(new Map());
   const previousCovers = useRef(new Map<string, CoverRect>());
   const lastLayout = useRef<{ games: GameSummary[]; selectedId: string | null } | null>(null);
@@ -75,7 +97,16 @@ export function GamesScreen() {
     return () => setMusic('off');
   }, []);
   useEffect(() => () => stopTrailers(), []);
+  useEffect(() => () => scrollSettling.current?.finish(), []);
   useEffect(() => stopOtherTrailers(selected?.trailerUrl), [selected?.trailerUrl]);
+  useLayoutEffect(() => {
+    if (!selectedId) return;
+    return () => {
+      scrollSettling.current?.finish();
+      scrollSettling.current = null;
+      window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+    };
+  }, [selectedId]);
 
   const branch = branches.find((item) => item.name === 'main') ?? branches[0];
   const canOpen = Boolean(
@@ -96,11 +127,14 @@ export function GamesScreen() {
     const next = new URLSearchParams(searchParams);
     next.set('spotlight', game.id);
     // Commit selection before another key can close it using the previous location.
-    setSearchParams(next, { state: null, flushSync: true });
+    setSearchParams(next, { state: { scrollToSpotlight: game.id }, flushSync: true });
   };
 
   const close = () => {
     stopTrailers();
+    scrollSettling.current?.finish();
+    scrollSettling.current = null;
+    window.scrollTo({ top: window.scrollY, behavior: 'instant' });
     initialViewChosen.current = true;
     const returningTo = selected?.id;
     captureTransition();
@@ -112,7 +146,14 @@ export function GamesScreen() {
 
   const open = (index: number, mode: 'play' | 'edit' = 'play') => {
     const game = sortedGames[index];
-    if (!game || game.id !== selected?.id || !canOpen) return;
+    if (
+      !game ||
+      game.id !== selected?.id ||
+      !canOpen ||
+      game.canPlay === false ||
+      (mode === 'edit' && game.canEdit === false)
+    )
+      return;
     if (game.id.startsWith('showcase:') && game.showcase && game.showcase.id !== 'goblin-cellar') {
       navigate(`/g/showcase/${encodeURIComponent(game.showcase.id)}?mode=${mode}`);
       return;
@@ -161,7 +202,7 @@ export function GamesScreen() {
     const cell = [...gridRef.current.querySelectorAll<HTMLElement>('[data-game-id]')].find(
       (item) => item.dataset.gameId === pendingFocusId.current,
     );
-    cell?.querySelector<HTMLButtonElement>('.game-tile')?.focus();
+    cell?.querySelector<HTMLButtonElement>('.game-tile')?.focus({ preventScroll: true });
     pendingFocusId.current = null;
   }, [selectedId, gamesQuery.isPending]);
 
@@ -173,6 +214,26 @@ export function GamesScreen() {
       lastLayout.current = { games: sortedGames, selectedId };
       cancelGlides();
       fitExitingLayers(grid);
+      if (previousSelection !== selectedId) {
+        scrollSettling.current?.finish();
+        scrollSettling.current = null;
+      }
+      if (
+        selectedId &&
+        previousSelection !== selectedId &&
+        typeof location.state === 'object' &&
+        location.state !== null &&
+        (location.state as { scrollToSpotlight?: unknown }).scrollToSpotlight === selectedId
+      ) {
+        const cell = [...grid.querySelectorAll<HTMLElement>('[data-game-id]')].find(
+          (item) => item.dataset.gameId === selectedId,
+        );
+        if (cell) {
+          scrollToGame(cell);
+          if (!selectedId.startsWith('showcase:'))
+            scrollSettling.current = { id: selectedId, key: location.key, finish: settleGameScroll(cell) };
+        }
+      }
       const nextRects = measureTiles(grid);
       const before = pendingRects.current ?? previousRects.current;
       for (const id of new Set([selectedId, previousSelection])) {
@@ -189,7 +250,7 @@ export function GamesScreen() {
       previousRects.current = measureTiles(grid);
       previousCovers.current = measureCovers(grid);
     };
-  }, [sortedGames, selectedId, gamesQuery.isPending]);
+  }, [sortedGames, selectedId, gamesQuery.isPending, location.state]);
 
   useLayoutEffect(() => {
     gamesTestSnapshot.selected = selected?.id ?? null;
@@ -223,7 +284,9 @@ export function GamesScreen() {
             />
           )}
           {sortedGames.length === 0 ? (
-            <p className="games-empty">No games yet. Start with a new idea.</p>
+            <p className="games-empty">
+              {role === 'player' ? 'No games available yet.' : 'No games yet. Start with a new idea.'}
+            </p>
           ) : (
             <div className="games-floor">
               <TransitionGrid
@@ -231,7 +294,12 @@ export function GamesScreen() {
                 order={sortedGames}
                 selectedId={selectedId}
                 onSnapshot={captureTransition}
-                onKeyDown={nav.onKeyDown}
+                onKeyDown={(event) => {
+                  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+                    initialViewChosen.current = true;
+                  }
+                  nav.onKeyDown(event);
+                }}
               >
                 {sortedGames.map((game, index) => (
                   <GameCell
@@ -260,10 +328,27 @@ export function GamesScreen() {
                       game.id === selected?.id && selected ? (
                         <GameDetail
                           game={selected}
+                          initialContentKey={location.key}
+                          onInitialContentSettled={() => {
+                            if (scrollSettling.current?.id === game.id && scrollSettling.current.key === location.key) {
+                              scrollSettling.current.finish(true);
+                              scrollSettling.current = null;
+                            }
+                          }}
                           sharedCover
                           job={activeJobs.get(selected.id)}
                           onPlay={() => open(selectedIndex ?? -1, 'play')}
-                          onEdit={() => open(selectedIndex ?? -1, 'edit')}
+                          onEdit={canCreate && selected.canEdit ? () => open(selectedIndex ?? -1, 'edit') : undefined}
+                          onAccess={() => setAccessGame(selected)}
+                          onPublish={() => navigate(`/g/${encodeURIComponent(selected.id)}/releases`)}
+                          onVersions={() => navigate(`/g/${encodeURIComponent(selected.id)}/versions`)}
+                          onActivity={() =>
+                            navigate(`/g/${encodeURIComponent(selected.id)}`, { state: { openActivity: true } })
+                          }
+                          onRelease={() => release.mutate({ gameId: selected.id, releaseState: 'released' })}
+                          onComingSoon={() => release.mutate({ gameId: selected.id, releaseState: 'coming_soon' })}
+                          releasePending={release.isPending}
+                          releaseError={release.isError && release.variables?.gameId === selected.id}
                           onClose={close}
                         />
                       ) : null
@@ -276,7 +361,10 @@ export function GamesScreen() {
         </>
       )}
 
-      {!selected && (
+      {accessGame && (
+        <GameAccess gameId={accessGame.id} ownerId={accessGame.ownerId} onClose={() => setAccessGame(null)} />
+      )}
+      {!selected && canCreate && (
         <button type="button" className="tap-primary games-new" aria-label="New game" onClick={() => navigate('/new')}>
           <span className="plus" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="14" height="14">
@@ -287,6 +375,40 @@ export function GamesScreen() {
       )}
     </div>
   );
+}
+
+function settleGameScroll(cell: HTMLElement): (align?: boolean) => void {
+  if (typeof ResizeObserver === 'undefined') return () => {};
+  let height = cell.offsetHeight;
+  let active = true;
+  const observer = new ResizeObserver(() => {
+    if (cell.offsetHeight === height) return;
+    height = cell.offsetHeight;
+    scrollToGame(cell);
+  });
+  const finish = (align = false) => {
+    if (!active) return;
+    active = false;
+    observer.disconnect();
+    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) window.removeEventListener(type, stop, true);
+    if (align && cell.offsetHeight !== height) scrollToGame(cell);
+  };
+  const stop = () => finish();
+  for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) window.addEventListener(type, stop, true);
+  observer.observe(cell);
+  return finish;
+}
+
+function scrollToGame(cell: HTMLElement) {
+  const rect = cell.getBoundingClientRect();
+  const safeTop = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-t')) || 0;
+  const top = window.scrollY + rect.top - safeTop;
+  const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const bottom = window.scrollY + rect.bottom - window.innerHeight;
+  window.scrollTo({
+    top: Math.max(0, Math.min(maxScroll, cell.nextElementSibling && top <= maxScroll ? top : bottom)),
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
 }
 
 // The dismissal rides on the history entry so the few-games select view stays dismissed.

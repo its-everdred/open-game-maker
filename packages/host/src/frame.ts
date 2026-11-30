@@ -3,6 +3,7 @@ import { SDK_PROTOCOL, type GameToHost, type HostToGame } from '@ogm/contracts/b
 import type { GameManifest } from '@ogm/contracts/game';
 import type { RigInputMapping } from '@ogm/contracts/input';
 
+import { hostAudioOutput, type HostAudioOutputOptions } from './audio-output.js';
 import { HostBridge, type HostFailure, type Role } from './bridge.js';
 import { HapticsController } from './haptics.js';
 import { GamepadPoller } from './gamepad.js';
@@ -29,6 +30,10 @@ export interface GameFrameOptions {
   buildId: string;
   /** A scoped preview capability, served outside the published-build service worker scope. */
   preview?: boolean;
+  live?: boolean;
+  liveVersion?: string;
+  /** Revocable owner access to a draft build. */
+  draftGrant?: string;
   build: 'draft' | 'test' | 'published';
   /** Extra query parameters the game reads at boot, such as a review deck's scenario (`speed=slow`). */
   params?: Readonly<Record<string, string>>;
@@ -45,6 +50,10 @@ export interface GameFrameOptions {
   onEvent?: (kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown) => void;
   onLoad?: (event: GameLoadEvent) => void;
   onAudioRelay?: (payload: AudioRelayPayload) => void;
+  /** Play the game's sound on this AudioContext instead of inside the frame (#1636, #1668: on iPhone a game frame's own
+   * Web Audio cannot start without a tap inside it). The games host's injected audio-output script mirrors the game's
+   * audio graph here. */
+  audioOutput?: HostAudioOutputOptions;
   onRawKey?: (code: string, down: boolean) => void;
   onError?: (failure: HostFailure) => void;
   /** A non-fatal failure inside the game frame (uncaught error, CSP block, failed asset, lost WebGL context). */
@@ -79,6 +88,7 @@ export class HostError extends Error {
 }
 
 export function createGameFrame(options: GameFrameOptions): GameFrame {
+  const isPreview = !!(options.preview || options.live || options.draftGrant);
   let gamesOrigin: URL;
   let appOrigin: URL;
   try {
@@ -98,19 +108,34 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   iframe.title = 'Game';
   iframe.setAttribute(
     'sandbox',
-    options.preview ? 'allow-scripts allow-pointer-lock' : 'allow-scripts allow-same-origin allow-pointer-lock',
+    isPreview ? 'allow-scripts allow-pointer-lock' : 'allow-scripts allow-same-origin allow-pointer-lock',
   );
-  iframe.setAttribute('allow', 'autoplay; fullscreen; gamepad');
+  /* '*', not the default (the src origin): the games host sandboxes /d/, /p/ and /l/ documents by CSP, so they have an
+   * opaque origin that matches no listed origin. WebKit then refused getGamepads() inside the frame ("Third-party iframes
+   * are not allowed to call getGamepads()", a SecurityError thrown by the game) on every iPhone (2026-11-29). */
+  iframe.setAttribute('allow', 'autoplay *; fullscreen *; gamepad *');
   iframe.setAttribute('referrerpolicy', 'origin');
   Object.assign(iframe.style, { border: '0', width: '100%', height: '100%', display: 'block' });
-  const path = `/${options.preview ? 'p' : 'g'}/${encodeURIComponent(options.gameId)}/${encodeURIComponent(options.buildId)}/index.html`;
+  const prefix = options.live ? 'l' : isPreview ? 'p' : 'g';
+  const suffix = options.live
+    ? options.liveVersion
+      ? `${encodeURIComponent(options.liveVersion)}/index.html`
+      : ''
+    : 'index.html';
+  const path = options.draftGrant
+    ? `/d/${encodeURIComponent(options.gameId)}/${encodeURIComponent(options.buildId)}/${encodeURIComponent(options.draftGrant)}/index.html`
+    : `/${prefix}/${encodeURIComponent(options.gameId)}/${encodeURIComponent(options.buildId)}/${suffix}`;
   const source = new URL(path, gamesOrigin.origin);
   /* The host's own parameters are set after, so a scenario can never change the build or the protocol. */
   for (const [key, value] of Object.entries(options.params ?? {})) source.searchParams.set(key, value);
   source.searchParams.set('build', options.build);
   source.searchParams.set('protocol', String(SDK_PROTOCOL));
   source.searchParams.set('frameObserver', '2');
+  /* The frame's audio-output script mirrors the game's audio only with this flag, and the port only comes with it. */
+  if (options.audioOutput) source.searchParams.set('audioOutput', 'host');
+  else source.searchParams.delete('audioOutput');
   iframe.src = source.href;
+  const stopAudioOutput = options.audioOutput ? hostAudioOutput(iframe, options.audioOutput) : () => {};
   const layer = document.createElement('div');
   wrapper.append(iframe, layer);
   options.container.append(wrapper);
@@ -121,7 +146,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     if (
       !iframe.contentWindow ||
       event.source !== iframe.contentWindow ||
-      event.origin !== (options.preview ? 'null' : gamesOrigin.origin)
+      event.origin !== (isPreview ? 'null' : gamesOrigin.origin)
     )
       return;
     if (typeof event.data !== 'object' || event.data === null || event.data.type !== 'ogm.frame.ready.v2') return;
@@ -141,6 +166,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     if (disposed) return;
     disposed = true;
     window.removeEventListener('message', observeFirstFrame);
+    stopAudioOutput();
     gamepads.stop();
     overlay.dispose();
     viewport.dispose();
@@ -150,7 +176,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   const bridge = new HostBridge({
     iframe,
     origin: gamesOrigin.origin,
-    ...(options.preview ? { opaqueOrigin: true } : {}),
+    ...(isPreview ? { opaqueOrigin: true } : {}),
     role: options.role,
     readyTimeoutMs: options.readyTimeoutMs,
     onFatal: dispose,
@@ -164,7 +190,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
       tier: options.tier,
     },
   });
-  if (options.preview) {
+  if (isPreview) {
     let loaded = false;
     iframe.addEventListener('load', () => {
       if (!loaded) {

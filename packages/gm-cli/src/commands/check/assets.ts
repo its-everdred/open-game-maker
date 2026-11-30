@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 
 import { cardById, loadIndex } from '@ogm/asset-cards';
-import type { BoundaryVerdict } from '@ogm/contracts';
+import { cachePlanSchema, type BoundaryVerdict } from '@ogm/contracts';
 
 import { EXIT, type GmCommand } from '../../command.js';
 import { repoVisibility, requireAssetsRoot } from '../../context.js';
@@ -21,6 +21,50 @@ async function assetFiles(cwd: string): Promise<string[]> {
     .filter((entry) => entry.isFile())
     .map((entry) => relative(cwd, join(entry.parentPath, entry.name)).replaceAll(sep, '/'))
     .sort();
+}
+
+/**
+ * A built release (`--artifact`) ships its locked assets content-addressed under `a/`, and `assets/cache-plan.json` names
+ * the asset ids each one was built from. Everything else in a build (code chunks, wasm, gm's own JSON) is bundler
+ * output, not a licensed asset. Every shipped asset must be in the plan and every id it came from must be locked.
+ */
+async function shippedRefusals(cwd: string, locked: ReadonlySet<string>): Promise<Refusal[]> {
+  const refuse = (id: string, path: string, detail: string): Refusal => ({
+    code: 'rights',
+    rule: 'unknown-id',
+    id,
+    path,
+    detail,
+  });
+  const planPath = join(cwd, 'assets', 'cache-plan.json');
+  const planned = new Map<string, string[]>();
+  if (existsSync(planPath)) {
+    let plan;
+    try {
+      plan = cachePlanSchema.parse(JSON.parse(await readFile(planPath, 'utf8')) as unknown);
+    } catch (error) {
+      return [
+        refuse('assets/cache-plan.json', 'assets/cache-plan.json', `invalid cache plan: ${(error as Error).message}`),
+      ];
+    }
+    for (const entry of plan.entries) {
+      const name = /(?:^|\/)a\/([^/]+)$/.exec(entry.url)?.[1];
+      if (name) planned.set(name, [...(planned.get(name) ?? []), ...(entry.ids ?? [])]);
+    }
+  }
+  const shipped = existsSync(join(cwd, 'a'))
+    ? (await readdir(join(cwd, 'a'))).map((name) => name.replace(/\.br$/, ''))
+    : [];
+  const refusals: Refusal[] = [];
+  for (const name of [...new Set([...shipped, ...planned.keys()])].sort()) {
+    const path = `a/${name}`;
+    const ids = planned.get(name) ?? [];
+    if (ids.length === 0) refusals.push(refuse(path, path, 'shipped asset names no asset in the build cache plan'));
+    for (const id of new Set(ids)) {
+      if (!locked.has(id)) refusals.push(refuse(id, path, 'shipped asset is not represented in assets.lock.json'));
+    }
+  }
+  return refusals;
 }
 
 /** Every asset id the game's code names must be on its list: the list is what the build ships. */
@@ -47,15 +91,23 @@ function printRefusals(ctx: Parameters<GmCommand['run']>[0], refusals: Refusal[]
 export const command: GmCommand = {
   name: 'check assets',
   summary: 'verify asset files, lock integrity, publish rights, and that the code uses only listed assets',
-  usage: '[--publish] [--repo-visibility public|private] [--json]',
+  usage: '[--publish] [--artifact] [--repo-visibility public|private] [--json]',
   example: 'check assets --publish --repo-visibility public',
   flags: {
     publish: { type: 'boolean', default: false, help: 'apply publish-time rights rules' },
     'repo-visibility': { type: 'string', help: 'public or private repository visibility' },
+    artifact: {
+      type: 'boolean',
+      default: false,
+      help: "check a built release (its assets.lock.json and a/ files) instead of a game's source",
+    },
   },
   async run(ctx, _args, flags) {
-    const files = await assetFiles(ctx.cwd);
-    const references = await scanReferences(ctx.cwd);
+    const artifact = flags.artifact === true;
+    const files = artifact ? [] : await assetFiles(ctx.cwd);
+    const references: References = artifact
+      ? { ids: new Map(), sites: new Map(), patterns: [], sources: [] }
+      : await scanReferences(ctx.cwd);
     let lock;
     try {
       lock = await readLock(ctx.cwd);
@@ -81,6 +133,7 @@ export const command: GmCommand = {
         detail: 'file is not represented in assets.lock.json',
       }));
       refusals.push(...unlistedRefusals([], references));
+      if (artifact) refusals.push(...(await shippedRefusals(ctx.cwd, new Set())));
       if (refusals.length === 0 && !ctx.json) ctx.out('no assets');
       printRefusals(ctx, refusals, ctx.json);
       ctx.emit('assets.check', { publish: flags.publish === true, violations: refusals.length });
@@ -94,7 +147,8 @@ export const command: GmCommand = {
     const publish = flags.publish === true;
     const currentVisibility = await repoVisibility(ctx.cwd, flags['repo-visibility']);
     /* `gm build assets` resolves files itself so a missing one fails only that asset; it passes `skipFiles`. */
-    const checkFiles = flags.skipFiles !== true;
+    /* A built release holds the processed files under a/, not the lock's sources; shippedRefusals covers them. */
+    const checkFiles = flags.skipFiles !== true && !artifact;
     const allowAiGenerated = await allowsAiGeneratedAssets(ctx);
     const refusals: Refusal[] = [];
     for (const entry of lock.assets) {
@@ -156,6 +210,7 @@ export const command: GmCommand = {
         references,
       ),
     );
+    if (artifact) refusals.push(...(await shippedRefusals(ctx.cwd, new Set(lock.assets.map((entry) => entry.id)))));
     printRefusals(ctx, refusals, ctx.json);
     ctx.emit('assets.check', { publish, violations: refusals.length });
     return refusals.length === 0 ? EXIT.ok : EXIT.failed;

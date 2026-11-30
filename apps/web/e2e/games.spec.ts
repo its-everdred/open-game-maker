@@ -4,12 +4,10 @@ import { expect, test } from '@playwright/test';
 
 import { installAuthRoutes } from './fixtures/auth-routes';
 import { mockGamesRoutes } from './fixtures/games-routes';
+import { commandFixture } from '../src/features/commands-inbox/fixtures';
 
 test.setTimeout(90_000);
 test.use({ reducedMotion: 'reduce' });
-
-type GamesTestApi = { selected(): string | null; tiles(): string[] };
-type GamesWindow = Window & { __ogmHost?: { get(name: string): object | undefined } };
 
 test.beforeEach(async ({ page }) => {
   await installAuthRoutes(page, { signedIn: true });
@@ -20,12 +18,14 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const count of [0, 1]) {
-  test(`keeps the prototype games in the grid with ${count} real games`, async ({ page }, testInfo) => {
+  test(`shows only ${count} real games in the grid`, async ({ page }, testInfo) => {
     await page.goto(`/all?test&games=${count}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.games-spotlight')).toHaveCount(count);
+    if (count === 1) expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    if (count === 1) await page.getByRole('button', { name: 'Close game' }).click();
     await expect(page.getByRole('button', { name: 'New game' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Mossy Leap:/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Goblin Cellar:/ })).toBeVisible();
-    await expect(page.locator('.games-spotlight')).toHaveCount(0);
+    await expect(page.locator('.game-tile')).toHaveCount(count);
+    await expect(page.getByRole('button', { name: /^Mossy Leap:/ })).toHaveCount(0);
     await testInfo.attach(`${testInfo.project.name}-${count}-games`, {
       body: await capture(page),
       contentType: 'image/png',
@@ -37,7 +37,7 @@ test('places the games grid behind the floating controls', async ({ page }, test
   await page.setViewportSize(
     testInfo.project.name === 'phone' ? { width: 390, height: 844 } : { width: 1180, height: 820 },
   );
-  await page.goto('/all?test&games=0', { waitUntil: 'domcontentloaded' });
+  await page.goto('/all?test', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.games-spotlight')).toHaveCount(0);
   await expect
     .poll(async () => {
@@ -58,27 +58,49 @@ async function capture(page: import('@playwright/test').Page): Promise<Buffer> {
   }
 }
 
-test('browses three real game tiles with the keyboard', async ({ page }) => {
+test('keeps keyboard navigation when the initial jobs request finishes late', async ({ page }) => {
+  let releaseJobs!: () => void;
+  const jobsReady = new Promise<void>((resolve) => {
+    releaseJobs = resolve;
+  });
+  await page.route('**/api/v1/jobs?state=active', async (route) => {
+    await jobsReady;
+    const fixture = JSON.parse(readFileSync(new URL('./fixtures/games.json', import.meta.url), 'utf8')) as {
+      jobs: unknown[];
+    };
+    await route.fulfill({ json: { jobs: fixture.jobs } });
+  });
   await page.goto('/all?test');
-
   const tiles = page.locator('.game-tile');
-  await expect(tiles).toHaveCount(8);
-  await expect(tiles.getByText('Building 40%')).toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate(() => ((window as GamesWindow).__ogmHost?.get('games') as GamesTestApi | undefined)?.tiles()),
-    )
-    .toContain('g_2');
-  const ids = await page.evaluate(() => ((window as GamesWindow).__ogmHost?.get('games') as GamesTestApi).tiles());
-
+  await expect(tiles).toHaveCount(3);
   await tiles.first().focus();
   await page.keyboard.press('ArrowRight');
+  await expect(tiles.nth(1)).toBeFocused();
+  const response = page.waitForResponse('**/api/v1/jobs?state=active');
+  releaseJobs();
+  await response;
+  await expect(tiles.getByText('Building 40%')).toBeVisible();
+  await expect(page.locator('.games-spotlight')).toHaveCount(0);
+  await expect(tiles.nth(1)).toBeFocused();
+});
+
+test('browses three real game tiles with the keyboard', async ({ page }) => {
+  await page.goto('/all?test&spotlight=g_1');
+
+  const tiles = page.locator('.game-tile');
+  await expect(tiles).toHaveCount(3, { timeout: 30_000 });
+  await expect(tiles.getByText('Building 40%')).toBeVisible();
+  const cells = page.getByRole('gridcell');
+  const nextId = await cells.nth(1).getAttribute('data-game-id');
+  expect(nextId).toBeTruthy();
+
+  await page.getByRole('button', { name: 'Close game' }).click();
+  await expect(page.locator('.games-spotlight')).toHaveCount(0);
+  await tiles.first().focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tiles.nth(1)).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect
-    .poll(() =>
-      page.evaluate(() => ((window as GamesWindow).__ogmHost?.get('games') as GamesTestApi | undefined)?.selected()),
-    )
-    .toBe(ids[1]);
+  await expect.poll(() => new URL(page.url()).searchParams.get('spotlight')).toBe(nextId);
 
   await page.keyboard.press('Escape');
   await expect.poll(() => page.url()).not.toContain('spotlight');
@@ -87,8 +109,138 @@ test('browses three real game tiles with the keyboard', async ({ page }) => {
   await page.waitForTimeout(200);
   expect(page.url()).not.toContain('spotlight');
   await expect(page.locator('.games-spotlight')).toHaveCount(0);
-  await expect(tiles).toHaveCount(8);
+  await expect(tiles).toHaveCount(3);
 });
+
+test('opens a game at its position in the phone library', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/all?test');
+  const cells = page.locator('.games-grid [role="gridcell"]');
+  await expect(cells).toHaveCount(3);
+  const order = await cells.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-game-id')));
+  await cells.first().locator('.game-tile').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(cells.nth(1)).toHaveClass(/is-selected/);
+  expect(
+    await cells.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-game-id'))),
+  ).toEqual(order);
+  const boxes = await Promise.all([cells.nth(0).boundingBox(), cells.nth(1).boundingBox()]);
+  expect(boxes[0]!.y).toBeLessThan(boxes[1]!.y);
+  await expect.poll(async () => (await cells.nth(1).boundingBox())?.y).toBeCloseTo(0, 0);
+  await expect(page.getByRole('button', { name: 'Close game' })).toBeFocused();
+});
+
+test('aligns the last game with the bottom of the phone viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/all?test');
+  const cells = page.locator('.games-grid [role="gridcell"]');
+  await expect(cells).toHaveCount(3);
+  await cells.first().locator('.game-tile').focus();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await expect(cells.last()).toHaveClass(/is-selected/);
+  await expect
+    .poll(
+      async () => {
+        const box = await cells.last().boundingBox();
+        return box ? Math.abs(box.y + box.height - 844) : Infinity;
+      },
+      { timeout: 20_000 },
+    )
+    .toBeLessThan(2);
+});
+
+test('keeps the last game aligned when its initial content grows', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let release!: () => void;
+  const responseReady = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/v1/games/*/commands', async (route) => {
+    await responseReady;
+    await route.fulfill({ json: { commands: [commandFixture({ options: [{ id: 'yes', label: 'Yes' }] })] } });
+  });
+  await page.goto('/all?test');
+  const cells = page.locator('.games-grid [role="gridcell"]');
+  await expect(cells).toHaveCount(3);
+  await cells.first().locator('.game-tile').focus();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await expect(cells.last()).toHaveClass(/is-selected/);
+  release();
+  await expect(cells.last().getByText('Which gate should the courtyard use?')).toBeVisible({ timeout: 30_000 });
+  await expect
+    .poll(
+      async () => {
+        const box = await cells.last().boundingBox();
+        return box ? Math.abs(box.y + box.height - 844) : Infinity;
+      },
+      { timeout: 20_000 },
+    )
+    .toBeLessThan(4);
+});
+
+test('aligns a near-end game with the bottom when its top cannot reach the viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/all?test');
+  await page.addStyleTag({
+    content:
+      '.games-floor, .games-screen { padding-bottom: 0 } .games-grid::before { content: ""; height: 900px } .games-grid > :last-child { height: 1px; overflow: hidden } .games-spotlight { height: 250px; overflow: hidden }',
+  });
+  const cells = page.locator('.games-grid [role="gridcell"]');
+  await expect(cells).toHaveCount(3);
+  await cells.first().locator('.game-tile').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(cells.nth(1)).toHaveClass(/is-selected/);
+  await expect
+    .poll(
+      async () => {
+        const box = await cells.nth(1).boundingBox();
+        return box ? Math.abs(box.y + box.height - 844) : Infinity;
+      },
+      { timeout: 20_000 },
+    )
+    .toBeLessThan(4);
+});
+
+for (const method of ['Escape', 'Back'] as const) {
+  test(`stops the opening scroll when the game is closed with ${method}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      const original = window.scrollTo.bind(window);
+      window.scrollTo = ((options: ScrollToOptions) => {
+        const observed = window as unknown as { scrollRequests: string[] };
+        observed.scrollRequests ??= [];
+        observed.scrollRequests.push(options.behavior ?? 'auto');
+        original(options);
+      }) as typeof window.scrollTo;
+    });
+    await page.goto('/all?test');
+    const cells = page.locator('.games-grid [role="gridcell"]');
+    await expect(cells).toHaveCount(3);
+    await cells.first().locator('.game-tile').focus();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await expect(cells.last()).toHaveClass(/is-selected/);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => (window as unknown as { scrollRequests?: string[] }).scrollRequests?.includes('smooth')),
+        {
+          timeout: 20_000,
+        },
+      )
+      .toBe(true);
+    if (method === 'Back') await page.goBack();
+    else await page.keyboard.press('Escape');
+    await expect(cells.last()).not.toHaveClass(/is-selected/);
+    const requests = await page.evaluate(() => (window as unknown as { scrollRequests: string[] }).scrollRequests);
+    expect(requests.at(-1), JSON.stringify(requests)).toBe('instant');
+  });
+}
 
 test('keeps spotlight actions and close control touch sized on a phone', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'phone layout assertion');

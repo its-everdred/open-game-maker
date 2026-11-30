@@ -21,17 +21,26 @@ import { PatchTooLargeError, validatePatches } from '@ogm/design-log/browser';
 import { api, ApiError, apiFetch, sse } from '../../lib/api/client';
 import { createStableId } from './transactions';
 
+export function requestDraftGrant(gameId: string, buildId: string): Promise<{ grant: string }> {
+  return api('/artifacts/grant', { method: 'POST', json: { gameId, buildId } });
+}
+
 export type GameMetadata = {
   id: string;
   familyId: string;
   ownerId: string;
+  canEdit?: boolean;
+  canManageRelease?: boolean;
+  releaseState?: 'released' | 'coming_soon';
   title: string;
   visibility: 'listed' | 'private';
   repoVisibility: 'public' | 'private';
   allowAiGeneratedAssets: boolean;
+  demo?: boolean;
   logoUrl?: string;
   coverUrl?: string;
   loadingUrls?: { portrait: string; landscape: string };
+  loadingMusicUrl?: string;
   loadingImages?: {
     portrait: import('../../routes/games/types').DisplayImage;
     landscape: import('../../routes/games/types').DisplayImage;

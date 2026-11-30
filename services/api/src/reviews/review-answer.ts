@@ -50,6 +50,7 @@ export function reviewPayload(review: CommandReview, advance?: CommandAdvance): 
       })),
     ],
     ...(review.notes === undefined ? {} : { notes: review.notes }),
+    ...(review.reReview === undefined ? {} : { reReview: review.reReview }),
     ...(advance === undefined ? {} : { advance }),
   };
   return JSON.stringify(payload);

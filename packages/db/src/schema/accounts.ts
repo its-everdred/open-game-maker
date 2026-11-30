@@ -49,6 +49,9 @@ export const games = sqliteTable(
     // The shareable URL segment. Unique per instance, nullable only for rows written before slugs existed.
     slug: text('slug'),
     visibility: text('visibility', { enum: ['listed', 'private'] }).notNull(),
+    releaseState: text('release_state', { enum: ['released', 'coming_soon'] })
+      .notNull()
+      .default('released'),
     githubOwner: text('github_owner'),
     githubRepo: text('github_repo'),
     // The game's folder inside the instance repository (`games/<slug>`), fixed for the life of the game so renaming
@@ -61,6 +64,7 @@ export const games = sqliteTable(
     forkedFromReleaseId: text('forked_from_release_id'),
     forkable: integer('forkable', { mode: 'boolean' }).notNull().default(true),
     allowAiGeneratedAssets: integer('allow_ai_generated_assets', { mode: 'boolean' }).notNull().default(true),
+    demo: integer('demo', { mode: 'boolean' }).notNull().default(false),
     createdAt: createdAt(),
     delistedAt: text('delisted_at'),
   },
@@ -148,4 +152,46 @@ export const gameGrants = sqliteTable(
       .references(() => invitations.id),
   },
   (table) => [primaryKey({ columns: [table.gameId, table.userId] }), index('game_grants_user_index').on(table.userId)],
+);
+
+// Owner-managed access is separate from invitation grants, so an explicit Hide can override an older invite.
+export const gameAccess = sqliteTable(
+  'game_access',
+  {
+    gameId: text('game_id')
+      .notNull()
+      .references(() => games.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    access: text('access', { enum: ['hide', 'play', 'edit'] }).notNull(),
+    updatedBy: text('updated_by').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.gameId, table.email] }),
+    index('game_access_email_index').on(table.email),
+    check('game_access_access_check', sql`${table.access} IN ('hide', 'play', 'edit')`),
+  ],
+);
+
+export const gameAccessAudit = sqliteTable('game_access_audit', {
+  id: text('id').primaryKey(),
+  gameId: text('game_id')
+    .notNull()
+    .references(() => games.id, { onDelete: 'cascade' }),
+  email: text('email').notNull(),
+  previousAccess: text('previous_access', { enum: ['hide', 'play', 'edit'] }),
+  access: text('access', { enum: ['hide', 'play', 'edit'] }).notNull(),
+  actorId: text('actor_id').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
+export const gameEarlyAccess = sqliteTable(
+  'game_early_access',
+  {
+    gameId: text('game_id')
+      .notNull()
+      .references(() => games.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.gameId, table.userId] })],
 );

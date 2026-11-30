@@ -26,7 +26,7 @@ export type RepoProvisioner = {
     slug: string;
     visibility: 'public' | 'private';
     repository?: { owner: string; name: string };
-  }): Promise<{ owner: string; repo: string; url: string; path: string }>;
+  }): Promise<{ owner: string; repo: string; url: string; path: string; sha: string }>;
 };
 export type DraftScopeAssistant = {
   create(input: { draftId: string; choices: import('@ogm/contracts').ScopeChoices }): Promise<{
@@ -65,14 +65,21 @@ export interface ChatJobDirectory {
 export type AiurClientResolver = (
   daemonSlug: string,
 ) =>
-  | Pick<AiurClient, 'message' | 'progress' | 'decisions' | 'decision' | 'decide'>
+  | (Pick<AiurClient, 'message' | 'progress' | 'decisions' | 'decision' | 'decide'> &
+      Partial<Pick<AiurClient, 'answerAsCreator'>>)
   | null
-  | Promise<Pick<AiurClient, 'message' | 'progress' | 'decisions' | 'decision' | 'decide'> | null>;
+  | Promise<
+      | (Pick<AiurClient, 'message' | 'progress' | 'decisions' | 'decision' | 'decide'> &
+          Partial<Pick<AiurClient, 'answerAsCreator'>>)
+      | null
+    >;
 export type UserDirectory = {
   emailForUser(userId: string): Promise<string | null>;
   userIdForEmail(email: string): Promise<string | null>;
 };
 export interface IssueStateWriter {
+  close?(repo: string, issue: number): Promise<void>;
+  findByMarkers?(repo: string, jobId: string, key: string): Promise<{ number: number } | null>;
   setStateLabel(repo: string, issue: number, state: 'cancelled', prefix?: string): Promise<void>;
 }
 
@@ -119,8 +126,9 @@ export interface Registry {
         ticket: string,
         slugs: string[],
         owned: boolean,
-      ) => Promise<{ text: string }[]>)
+      ) => Promise<{ text: string; at?: string }[]>)
     | null;
+  plannerBaseVerifier: import('../previews/planner-base.js').PlannerBaseVerifier | null;
   issueStateWriter: IssueStateWriter | null;
   // Swaps a ticket's `phase:`/`model:` labels when the creator approves its rung from a review card (#1124).
   fidelityWriter: Pick<import('../review-rounds/issues.js').ReviewIssues, 'setFidelity'> | null;
@@ -150,6 +158,7 @@ export function createRegistry(): Registry {
     trackerTicket: null,
     reviewEpisode: null,
     ticketConversation: null,
+    plannerBaseVerifier: null,
     issueStateWriter: null,
     fidelityWriter: null,
     energyReadings: null,

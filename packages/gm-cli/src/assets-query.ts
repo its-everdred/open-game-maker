@@ -35,6 +35,25 @@ export const FILTER_FLAGS: FlagSpec = {
   collection: { type: 'string', help: 'only this collection id' },
 };
 
+export const CATALOG_FILTER_FLAGS: FlagSpec = {
+  pack: { type: 'string', help: 'catalogue pack id (ordinary catalogue search)' },
+  style: { type: 'string', help: 'catalogue style family (ordinary catalogue search)' },
+  license: { type: 'string', help: 'catalogue licence id (ordinary catalogue search)' },
+  'ai-generated': { type: 'boolean', default: false, help: 'only AI-generated catalogue assets' },
+};
+
+export const CARD_KIND_ALIASES: Record<string, { kind: string; subkind?: string }> = {
+  animation: { kind: 'anim' },
+  map: { kind: 'inspiration', subkind: 'map' },
+  tile: { kind: 'sprite', subkind: 'tile' },
+  sheet: { kind: 'sprite', subkind: 'sheet' },
+  effect: { kind: 'vfx' },
+  music: { kind: 'audio', subkind: 'music' },
+  sfx: { kind: 'audio', subkind: 'sfx' },
+  voice: { kind: 'audio', subkind: 'voice' },
+  'ui-kit': { kind: 'ui' },
+};
+
 /** The values of a repeatable string flag, refusing a value the card schema could never hold. */
 function vocabulary<T extends string>(name: string, values: unknown, allowed: readonly T[], command: string): T[] {
   const raw = values === undefined ? [] : Array.isArray(values) ? values : [values];

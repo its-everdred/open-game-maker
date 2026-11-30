@@ -114,13 +114,6 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
     align-items: start;
   }
-
-  .game-menu-body.is-play {
-    grid-template-areas: 'a b';
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-    padding-bottom: 16px;
-  }
 }
 
 .game-menu-sec {
@@ -481,6 +474,14 @@
   font: 600 20px var(--display) !important;
 }
 
+/* Restart and Leave split one row 50/50 (Kevin, 2026-11-29, ticket 1618). */
+.game-menu-pair {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
 .game-menu-big.is-go {
   min-height: 68px;
   border-color: color-mix(in srgb, white 55%, transparent);
@@ -701,4 +702,29 @@
   .game-menu-typing i {
     animation: none;
   }
+}
+
+.game-menu-switch {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  margin-left: auto;
+  border-radius: 999px;
+  background: var(--surface-raised);
+}
+.game-menu-switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink);
+  content: '';
+}
+.game-menu-mi[aria-checked='true'] .game-menu-switch {
+  background: var(--aqua-b);
+}
+.game-menu-mi[aria-checked='true'] .game-menu-switch::after {
+  transform: translateX(18px);
 }

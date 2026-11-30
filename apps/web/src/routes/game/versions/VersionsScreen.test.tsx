@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { VersionBranch } from './rules';
 import { VersionsScreen } from './VersionsScreen';
+import { VersionRow } from './VersionRow';
 
 const branch = (id: string, overrides: Partial<VersionBranch> = {}): VersionBranch => ({
   id,
@@ -27,6 +28,23 @@ afterEach(() => {
 });
 
 describe('VersionsScreen', () => {
+  it('keeps version mutations disabled for a read-only viewer', () => {
+    render(
+      <VersionRow
+        branch={branch('blue')}
+        current={false}
+        mainBranchId="main"
+        readOnly
+        onOpen={vi.fn()}
+        onArchive={vi.fn()}
+        onMerge={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Play blue' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Edit blue' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Archive blue' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Bring blue into main' })).toBeDisabled();
+  });
   it('disables creation at five active versions and enables it when another row is archived', async () => {
     const branches = ['main', 'one', 'two', 'three', 'four'].map((id) => branch(id));
     stubVersionApi(branches);

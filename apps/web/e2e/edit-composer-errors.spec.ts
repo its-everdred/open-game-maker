@@ -20,7 +20,7 @@ test('the edit page names a blocked microphone, a refused voice token and a fail
   const alert = page.locator('.edit-workspace-chat [role="alert"]');
 
   await composer.getByRole('button', { name: 'Dictate' }).click();
-  await composer.getByRole('button', { name: 'Stop dictation' }).click();
+  await composer.getByRole('button', { name: 'Stop and send' }).click();
   await expect(alert).toHaveText(/^Microphone blocked\..*Safari.*\(dictation: mic_denied\)$/);
   await page.screenshot({ path: testInfo.outputPath('edit-mic-denied.png') });
   await expect
@@ -52,7 +52,9 @@ async function openEditChat(page: Page): Promise<unknown[]> {
   // Registered after installGameApi, so these win over its catch-all.
   await page.route('**/api/v1/me/commands**', (route) => json(route, { commands: [], sessions: [] }));
   await page.route('**/api/v1/me/core-commands', (route) => json(route, { commands: [], targets: [] }));
-  await page.route('**/api/v1/me', (route) => json(route, { platformRole: 'none' }));
+  await page.route('**/api/v1/me', (route) =>
+    json(route, { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' }),
+  );
   await page.route('**/api/v1/me/executor/thread', (route) => json(route, {}, 403));
   await page.route('**/api/v1/energy', (route) =>
     json(route, { level: 'limited', preference: 'balanced', windows: [], services: [] }),

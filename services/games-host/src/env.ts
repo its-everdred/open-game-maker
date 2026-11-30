@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { cwd, env as processEnvironment } from 'node:process';
 import { fileURLToPath } from 'node:url';
 
@@ -14,15 +16,52 @@ export interface GamesHostEnv {
   port: number;
   root: string;
   workerScript: string;
+  apiInternalUrl?: string;
+  releaseGate: boolean;
+  requireGameGrants: boolean;
+  audioOutput: boolean;
+  gamesOrigin?: string;
 }
 
 export function loadGamesHostEnv(environment: NodeJS.ProcessEnv = processEnvironment): GamesHostEnv {
-  const { OGM_GAMES_SW: configuredWorkerScript } = loadEnv(
+  const {
+    OGM_GAMES_SW: configuredWorkerScript,
+    OGM_API_INTERNAL_URL: configuredApiInternalUrl,
+    OGM_ARTIFACT_RELEASE_GATE: releaseGate,
+    OGM_REQUIRE_GAME_GRANTS: requireGameGrants,
+    OGM_GAMES_AUDIO_OUTPUT: audioOutput,
+    OGM_GAMES_ORIGIN: configuredGamesOrigin,
+  } = loadEnv(
     'games',
-    { OGM_GAMES_SW: { kind: 'path', required: false } },
+    {
+      OGM_GAMES_SW: { kind: 'path', required: false },
+      OGM_API_INTERNAL_URL: { kind: 'string', required: false },
+      OGM_ARTIFACT_RELEASE_GATE: { kind: 'bool', required: false },
+      OGM_REQUIRE_GAME_GRANTS: { kind: 'bool', required: false },
+      OGM_GAMES_AUDIO_OUTPUT: { kind: 'bool', required: false },
+      OGM_GAMES_ORIGIN: { kind: 'string', required: false },
+    },
     environment,
   );
+  const apiInternalUrl = configuredApiInternalUrl ?? localApiOrigin(environment);
   const host = environment.OGM_GAMES_BIND ?? GAMES_HOST;
+  if (requireGameGrants === false) {
+    throw new Error('OGM_REQUIRE_GAME_GRANTS cannot be disabled on the games host');
+  }
+  if (apiInternalUrl) {
+    const parsed = new URL(apiInternalUrl);
+    if (
+      parsed.protocol !== 'http:' ||
+      parsed.hostname !== '127.0.0.1' ||
+      parsed.pathname !== '/' ||
+      parsed.search ||
+      parsed.hash ||
+      parsed.username ||
+      parsed.password
+    )
+      throw new Error('OGM_API_INTERNAL_URL must be a loopback HTTP origin');
+  }
+  if (!apiInternalUrl) throw new Error('OGM_API_INTERNAL_URL or a valid OGM_API_PORT in api.env is required');
   if (host !== GAMES_HOST) {
     throw new Error(`OGM_GAMES_BIND must be ${GAMES_HOST}`);
   }
@@ -42,7 +81,25 @@ export function loadGamesHostEnv(environment: NodeJS.ProcessEnv = processEnviron
     port,
     root: resolve(required(environment, 'OGM_GAMES_ROOT')),
     workerScript: configuredWorkerScript ? resolve(configuredWorkerScript) : DEFAULT_WORKER_SCRIPT,
+    ...(apiInternalUrl ? { apiInternalUrl } : {}),
+    releaseGate: releaseGate === true,
+    requireGameGrants: true,
+    audioOutput: audioOutput !== false,
+    ...(configuredGamesOrigin ? { gamesOrigin: new URL(configuredGamesOrigin).origin } : {}),
   };
+}
+
+// Existing installations store the API port in api.env rather than games.env. Read only that value.
+function localApiOrigin(environment: NodeJS.ProcessEnv): string | undefined {
+  const directory = environment.OGM_ENV_DIR || join(homedir(), '.config', 'ogm', 'env');
+  try {
+    const content = readFileSync(join(directory, 'api.env'), 'utf8');
+    const port = Array.from(content.matchAll(/^\s*OGM_API_PORT\s*=\s*["']?(\d+)["']?\s*$/gmu)).at(-1)?.[1];
+    const value = Number(port);
+    return port && Number.isSafeInteger(value) && value > 0 && value <= 65535 ? `http://127.0.0.1:${value}` : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function readGitVersion(repositoryDirectory: string = cwd()): string {

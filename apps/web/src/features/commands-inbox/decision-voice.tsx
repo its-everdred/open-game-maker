@@ -17,7 +17,17 @@ export type DecisionVoiceTarget = Extract<VoiceTarget, { kind: 'build' | 'questi
 // volume once the agent's queued speech has played out.
 export const DUCKED_VOLUME = 0.2;
 
-export function DecisionVoice({
+type DecisionVoiceProps = {
+  target: DecisionVoiceTarget | undefined;
+  onLive(live: boolean): void;
+  onSpeaking(speaking: boolean): void;
+  onHeard(): void;
+  autoStart?: boolean;
+  probe?: (target: VoiceTarget) => Promise<VoiceAvailability>;
+  createVoiceClient?: (options: VoiceClientOptions) => VoiceClient;
+};
+
+export function useDecisionVoice({
   target,
   onLive,
   onSpeaking,
@@ -25,17 +35,7 @@ export function DecisionVoice({
   autoStart = false,
   probe = probeVoice,
   createVoiceClient = (options) => new VoiceClient(options),
-}: {
-  target: DecisionVoiceTarget;
-  onLive(live: boolean): void;
-  onSpeaking(speaking: boolean): void;
-  // A final turn from either side: the agent may have just saved a spoken choice, so the screen rereads the Commands.
-  onHeard(): void;
-  // Start the call as soon as voice is available: opening a question session is the press that starts it.
-  autoStart?: boolean;
-  probe?: (target: VoiceTarget) => Promise<VoiceAvailability>;
-  createVoiceClient?: (options: VoiceClientOptions) => VoiceClient;
-}) {
+}: DecisionVoiceProps) {
   const [client, setClient] = useState<VoiceClient>();
   const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState('');
@@ -49,6 +49,10 @@ export function DecisionVoice({
   const targetKey = JSON.stringify(target);
   useEffect(() => {
     let current = true;
+    if (!targetKey) {
+      setAvailable(false);
+      return;
+    }
     probe(JSON.parse(targetKey) as DecisionVoiceTarget).then(
       (voice) => {
         if (current) setAvailable(voice.available);
@@ -83,7 +87,7 @@ export function DecisionVoice({
   };
 
   const start = async () => {
-    if (starting || clientRef.current) return;
+    if (!target || starting || clientRef.current) return;
     setStarting(true);
     setNotice('');
     try {
@@ -135,7 +139,26 @@ export function DecisionVoice({
   });
 
   const live = client !== undefined;
-  if (!available && !live) return null;
+  return {
+    target,
+    available,
+    live,
+    starting,
+    notice,
+    toggle: () => {
+      if (client) {
+        client.end();
+        stop(client);
+      } else {
+        void start();
+      }
+    },
+  };
+}
+
+export function DecisionVoiceControl({ controller }: { controller: ReturnType<typeof useDecisionVoice> }) {
+  const { target, available, live, starting, notice, toggle } = controller;
+  if ((!available && !live) || !target) return null;
   return (
     <>
       <button
@@ -145,14 +168,7 @@ export function DecisionVoice({
         aria-pressed={live}
         className={`review-screen-voice tap-secondary${live ? ' is-live' : ''}`}
         disabled={starting}
-        onClick={() => {
-          if (client) {
-            client.end();
-            stop(client);
-          } else {
-            void start();
-          }
-        }}
+        onClick={toggle}
         type="button"
       >
         <Icon name="mic" />
@@ -164,6 +180,11 @@ export function DecisionVoice({
       )}
     </>
   );
+}
+
+export function DecisionVoice(props: DecisionVoiceProps) {
+  const controller = useDecisionVoice(props);
+  return <DecisionVoiceControl controller={controller} />;
 }
 
 const PCM_RATES: Record<string, number> = { pcm_16000: 16_000, pcm_24000: 24_000, pcm_44100: 44_100 };

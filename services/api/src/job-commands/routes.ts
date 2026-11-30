@@ -6,6 +6,7 @@ import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import { authorizedChatJob } from '../build-chat/authorization.js';
 import { findCommand, parseCommand } from '../build-chat/store.js';
+import { requirePrincipal } from '../app/principal.js';
 import { HttpError } from '../app/errors.js';
 import { answerCommand, type AnswerOutcome } from './answer.js';
 import { commandBudget } from './budget.js';
@@ -64,25 +65,34 @@ export function answerResponse(c: Context<ApiBindings>, outcome: AnswerOutcome) 
 
 export default new Hono<ApiBindings>()
   .get('/:jobId/commands/budget', async (c) => {
-    const job = await authorizedChatJob(c, 'game.edit', true);
+    const job = await authorizedChatJob(c);
     return c.json(commandBudget(c.get('deps').sqlite, job.jobId, job.kind));
   })
   .post('/:jobId/commands/:commandId/answer', async (c) => {
-    const job = await authorizedChatJob(c, 'job.create', true);
+    const job = await authorizedChatJob(c);
     const deps = c.get('deps');
     if (!allowAnswer(commandRuntime(deps), job.jobId)) throw new HttpError(429, 'rate_limited');
     const { option_id, review } = await parseBody(c, AnswerBody);
+    const creatorId = review ? requirePrincipal(c, ['user']).userId : undefined;
     const row = findCommand(deps.sqlite, job.jobId, c.req.param('commandId'));
     if (!row) throw new HttpError(404, 'command_not_found');
     return answerResponse(
       c,
-      await answerCommand({ deps, job, row, optionId: option_id, source: 'player', ...(review ? { review } : {}) }),
+      await answerCommand({
+        deps,
+        job,
+        row,
+        optionId: option_id,
+        source: 'player',
+        creatorId,
+        ...(review ? { review } : {}),
+      }),
     );
   })
   // Skipping a question takes the recommendation, which is an answer like any other: dependent tickets unblock and the
   // decision history records that the player delegated rather than chose.
   .post('/:jobId/commands/:commandId/skip', async (c) => {
-    const job = await authorizedChatJob(c, 'job.create', true);
+    const job = await authorizedChatJob(c);
     const deps = c.get('deps');
     if (!allowAnswer(commandRuntime(deps), job.jobId)) throw new HttpError(429, 'rate_limited');
     const row = findCommand(deps.sqlite, job.jobId, c.req.param('commandId'));
