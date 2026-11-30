@@ -1,0 +1,207 @@
+/*
+ * Two-origin check for host-owned game audio (#1668): an iPhone game frame's own AudioContext never starts without a tap
+ * inside the frame, so its sound must reach the app's context with no tap there. The game page here is CSP-sandboxed on
+ * another origin, like a games-host draft, and its real AudioContext is held suspended the way iOS holds it. The app
+ * page is tapped once (the title-screen tap). Pass means: the frame's context reports 'running' with no tap in the frame,
+ * its real context stayed suspended, the app's context received signal, and the game heard its short sound end.
+ *
+ * Run (audio output off on this host):
+ *   PULSE_SERVER=unix:/nonexistent PIPEWIRE_REMOTE=none pnpm --filter @gm/host exec tsx test/audio-mirror/check.ts
+ * Headless WebKit on Linux does not enforce the iOS gesture rule, so this checks the mirror, not Safari's policy.
+ */
+import { createServer, type Server } from 'node:http';
+import { fileURLToPath } from 'node:url';
+
+import { build } from 'esbuild';
+import { chromium, webkit, type BrowserType } from '@playwright/test';
+
+import { AUDIO_OUTPUT } from '../../../../services/games-host/src/audio-output.js';
+
+const APP = 'http://127.0.0.1:5311';
+const GAME = 'http://localhost:5312';
+
+const hostBundle = (
+  await build({
+    entryPoints: [fileURLToPath(new URL('../../src/audio-output.ts', import.meta.url))],
+    bundle: true,
+    format: 'esm',
+    write: false,
+  })
+).outputFiles[0]!.text;
+
+/* Stand-in for iOS: the frame's real context can never resume, whatever the game does. */
+const HOLD_SUSPENDED = `(() => {
+  const realState = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state').get;
+  window.__realState = (context) => realState.call(context);
+  AudioContext.prototype.resume = () => Promise.reject(new DOMException('needs a tap in this frame', 'NotAllowedError'));
+})();`;
+
+/* An SDK-shaped game: master -> destination, a music bus with setTargetAtTime, a decoded looping track and a synth
+ * buffer (zzfx-style createBuffer), all started without any tap in the frame. */
+const GAME_SCRIPT = `(async () => {
+  const context = new AudioContext();
+  window.__context = context;
+  context.resume().catch(() => {});
+  const master = context.createGain();
+  master.connect(context.destination);
+  const music = context.createGain();
+  music.gain.value = 0;
+  music.connect(master);
+  const wav = (() => {
+    const rate = 22050, length = rate, data = new DataView(new ArrayBuffer(44 + length * 2));
+    const text = (at, value) => [...value].forEach((c, i) => data.setUint8(at + i, c.charCodeAt(0)));
+    text(0, 'RIFF'); data.setUint32(4, 36 + length * 2, true); text(8, 'WAVEfmt ');
+    data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, 1, true);
+    data.setUint32(24, rate, true); data.setUint32(28, rate * 2, true); data.setUint16(32, 2, true);
+    data.setUint16(34, 16, true); text(36, 'data'); data.setUint32(40, length * 2, true);
+    for (let i = 0; i < length; i++) data.setInt16(44 + i * 2, Math.sin(i / 8) * 12000, true);
+    return data.buffer;
+  })();
+  const track = await context.decodeAudioData(wav);
+  const loop = context.createBufferSource();
+  loop.buffer = track;
+  loop.loop = true;
+  loop.connect(music);
+  loop.start(0);
+  music.gain.setTargetAtTime(0.8, context.currentTime, 0.05);
+  const blip = context.createBuffer(1, 4410, 44100);
+  blip.getChannelData(0).forEach((_, i, data) => { data[i] = Math.sin(i / 4) * 0.5; });
+  const sfx = context.createBufferSource();
+  sfx.buffer = blip;
+  sfx.connect(master);
+  sfx.onended = () => { window.__ended = true; };
+  sfx.start(context.currentTime + 0.3);
+})();`;
+
+/* The real SDK: its unlock must see 'running' and its music and zzfx must reach the app. */
+const sdkBundle = (
+  await build({
+    stdin: {
+      contents: `import { createAudio } from './src/audio/index.ts';
+        const audio = createAudio({ rng: Math.random, resolveUrl: (id) => '${GAME}/' + id + '.wav' });
+        window.__context = audio.context;
+        window.__status = () => audio.status();
+        audio.music('track', { fade: 0.05 });
+        setTimeout(() => audio.zzfx([1, 0, 440, 0, 0.3]), 300);`,
+      resolveDir: fileURLToPath(new URL('../../../sdk/', import.meta.url)),
+      loader: 'ts',
+    },
+    bundle: true,
+    format: 'iife',
+    external: ['tone'],
+    write: false,
+  })
+).outputFiles[0]!.text;
+
+const gamePage = (script: string) =>
+  `<!doctype html><script>${HOLD_SUSPENDED}</script><script src="/shim.js"></script><script>${script}</script>`;
+
+/* One second of a 22.05 kHz sine as 16-bit PCM WAV. */
+const wav = (() => {
+  const rate = 22_050;
+  const data = Buffer.alloc(44 + rate * 2);
+  data.write('RIFF', 0);
+  data.writeUInt32LE(36 + rate * 2, 4);
+  data.write('WAVEfmt ', 8);
+  data.writeUInt32LE(16, 16);
+  data.writeUInt16LE(1, 20);
+  data.writeUInt16LE(1, 22);
+  data.writeUInt32LE(rate, 24);
+  data.writeUInt32LE(rate * 2, 28);
+  data.writeUInt16LE(2, 32);
+  data.writeUInt16LE(16, 34);
+  data.write('data', 36);
+  data.writeUInt32LE(rate * 2, 40);
+  for (let i = 0; i < rate; i++) data.writeInt16LE(Math.round(Math.sin(i / 8) * 12_000), 44 + i * 2);
+  return data;
+})();
+
+const APP_HTML = `<!doctype html><body><button id="tap">tap</button><script type="module">
+${hostBundle}
+const context = new AudioContext();
+const analyser = context.createAnalyser();
+analyser.connect(context.destination);
+window.__appContext = context;
+window.__peak = 0;
+window.__started = false;
+document.getElementById('tap').addEventListener('click', () => {
+  context.resume();
+  const iframe = document.createElement('iframe');
+  hostAudioOutput(iframe, { context, destination: analyser, onStart: () => { window.__started = true; } });
+  iframe.src = '${GAME}/' + location.hash.slice(1) + '.html?audioOutput=host';
+  document.body.append(iframe);
+  const samples = new Float32Array(analyser.fftSize);
+  setInterval(() => {
+    analyser.getFloatTimeDomainData(samples);
+    for (const value of samples) window.__peak = Math.max(window.__peak, Math.abs(value));
+  }, 20);
+});
+</script>`;
+
+const serve = (port: number, routes: Record<string, [string | Buffer, string, Record<string, string>?]>) =>
+  new Promise<Server>((resolve) => {
+    const server = createServer((request, response) => {
+      const route = routes[new URL(request.url ?? '/', 'http://x').pathname];
+      if (!route) return response.writeHead(404).end();
+      response.writeHead(200, { 'content-type': route[1], ...route[2] }).end(route[0]);
+    });
+    server.listen(port, () => resolve(server));
+  });
+
+const servers = await Promise.all([
+  serve(5311, { '/': [APP_HTML, 'text/html'] }),
+  serve(5312, {
+    '/graph.html': [gamePage(GAME_SCRIPT), 'text/html', { 'content-security-policy': 'sandbox allow-scripts' }],
+    '/sdk.html': [gamePage(sdkBundle), 'text/html', { 'content-security-policy': 'sandbox allow-scripts' }],
+    '/track.wav': [wav, 'audio/wav', { 'access-control-allow-origin': '*' }],
+    '/shim.js': [AUDIO_OUTPUT, 'text/javascript'],
+  }),
+]);
+
+let failed = false;
+const engines: Array<[string, BrowserType, string[]]> = [
+  ['chromium', chromium, ['--autoplay-policy=user-gesture-required']],
+  ['webkit', webkit, []],
+];
+for (const [engineName, engine, args] of engines)
+  for (const game of ['graph', 'sdk']) {
+    const name = `${engineName} ${game}`;
+    const browser = await engine.launch({ args });
+    try {
+      const page = await browser.newPage();
+      await page.goto(`${APP}/#${game}`);
+      await page.click('#tap');
+      await page
+        .waitForFunction(() => (window as unknown as { __started: boolean }).__started, null, { timeout: 5_000 })
+        .catch(() => undefined);
+      await page.waitForTimeout(800);
+      const frame = page.frames().find((candidate) => candidate.url().startsWith(GAME))!;
+      const result = {
+        appState: await page.evaluate(() => (window as unknown as { __appContext: AudioContext }).__appContext.state),
+        appPeak: await page.evaluate(() => (window as unknown as { __peak: number }).__peak),
+        started: await page.evaluate(() => (window as unknown as { __started: boolean }).__started),
+        frameState: await frame.evaluate(() => (window as unknown as { __context: AudioContext }).__context.state),
+        frameRealState: await frame.evaluate(() => {
+          const w = window as unknown as { __context: AudioContext; __realState: (c: AudioContext) => string };
+          return w.__realState(w.__context);
+        }),
+        frameTime: await frame.evaluate(() => (window as unknown as { __context: AudioContext }).__context.currentTime),
+        ended: await frame.evaluate(() => (window as unknown as { __ended?: boolean }).__ended === true),
+        sdkStatus: await frame.evaluate(() => (window as unknown as { __status?: () => string }).__status?.()),
+      };
+      const pass =
+        result.appState === 'running' &&
+        result.frameState === 'running' &&
+        result.frameRealState !== 'running' &&
+        result.appPeak > 0.1 &&
+        result.started &&
+        (game === 'sdk' ? result.sdkStatus === 'on' : result.ended) &&
+        result.frameTime > 0;
+      console.log(`${pass ? 'PASS' : 'FAIL'} ${name}`, JSON.stringify(result));
+      failed ||= !pass;
+    } finally {
+      await browser.close();
+    }
+  }
+for (const server of servers) server.close();
+process.exit(failed ? 1 : 0);

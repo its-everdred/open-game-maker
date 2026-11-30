@@ -3,6 +3,7 @@ import { SDK_PROTOCOL, type GameToHost, type HostToGame } from '@ogm/contracts/b
 import type { GameManifest } from '@ogm/contracts/game';
 import type { RigInputMapping } from '@ogm/contracts/input';
 
+import { hostAudioOutput, type HostAudioOutputOptions } from './audio-output.js';
 import { HostBridge, type HostFailure, type Role } from './bridge.js';
 import { HapticsController } from './haptics.js';
 import { GamepadPoller } from './gamepad.js';
@@ -49,9 +50,10 @@ export interface GameFrameOptions {
   onEvent?: (kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown) => void;
   onLoad?: (event: GameLoadEvent) => void;
   onAudioRelay?: (payload: AudioRelayPayload) => void;
-  /** Play the game's sound on this AudioContext instead of inside the frame (#1636: iPhone games were silent while the
-   * app's own sounds played). The games host's injected audio-output script streams the frame's output here. */
-  audioOutput?: { context: AudioContext; destination: AudioNode };
+  /** Play the game's sound on this AudioContext instead of inside the frame (#1636, #1668: on iPhone a game frame's own
+   * Web Audio cannot start without a tap inside it). The games host's injected audio-output script mirrors the game's
+   * audio graph here. */
+  audioOutput?: HostAudioOutputOptions;
   onRawKey?: (code: string, down: boolean) => void;
   onError?: (failure: HostFailure) => void;
   /** A non-fatal failure inside the game frame (uncaught error, CSP block, failed asset, lost WebGL context). */
@@ -129,6 +131,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   source.searchParams.set('build', options.build);
   source.searchParams.set('protocol', String(SDK_PROTOCOL));
   source.searchParams.set('frameObserver', '2');
+  if (options.audioOutput) source.searchParams.set('audioOutput', 'host');
   iframe.src = source.href;
   const stopAudioOutput = options.audioOutput ? hostAudioOutput(iframe, options.audioOutput) : () => {};
   const layer = document.createElement('div');
@@ -269,48 +272,5 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
       settings.set(value);
     },
     dispose,
-  };
-}
-
-/* Each load of the game document gets a fresh port; the frame's injected script streams its audio output over it. */
-export function hostAudioOutput(
-  iframe: HTMLIFrameElement,
-  output: { context: AudioContext; destination: AudioNode },
-): () => void {
-  let channel: MessageChannel | null = null;
-  let next = 0;
-  const play = (event: MessageEvent) => {
-    const { sampleRate, left, right } = (event.data ?? {}) as {
-      sampleRate?: unknown;
-      left?: unknown;
-      right?: unknown;
-    };
-    if (typeof sampleRate !== 'number' || !(left instanceof Float32Array) || !(right instanceof Float32Array)) return;
-    if (left.length === 0 || left.length !== right.length || sampleRate < 8_000 || sampleRate > 192_000) return;
-    const { context, destination } = output;
-    const buffer = context.createBuffer(2, left.length, sampleRate);
-    /* Structured-cloned from the frame, so never shared memory. */
-    buffer.copyToChannel(left as Float32Array<ArrayBuffer>, 0);
-    buffer.copyToChannel(right as Float32Array<ArrayBuffer>, 1);
-    const now = context.currentTime;
-    /* Keep a short lead; after a gap or a stall, start again just ahead of now rather than drift behind or pile up. */
-    if (next < now + 0.02 || next > now + 0.35) next = now + 0.06;
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.connect(destination);
-    source.start(next);
-    next += buffer.duration;
-  };
-  const connect = () => {
-    channel?.port1.close();
-    channel = new MessageChannel();
-    channel.port1.onmessage = play;
-    iframe.contentWindow?.postMessage({ ogmAudioOutput: 'host' }, '*', [channel.port2]);
-  };
-  iframe.addEventListener('load', connect);
-  return () => {
-    iframe.removeEventListener('load', connect);
-    channel?.port1.close();
-    channel = null;
   };
 }
