@@ -26,13 +26,14 @@ kit and any approved design. For a screen already covered by a design or library
 ## Make the options
 
 1. **Read the direction, then pick the real assets.** The creator's concept art, logo, spec and feedback ledger set the
-   mood; the kit's set card gives the game's genre and camera. Pick the pack assets this scene uses first
+   mood; the kit's set card gives the game's genre and camera. For a pack-based game scene, pick the pack assets first
    (`gm assets search`: buildings, props, tiles, the high-res class sprites for characters) and attach them to every
-   generation. Logo-derived screens (title, loading, end screen, thumbnail) follow the logo: its viewpoint (a
+   generation. For covered UI, attach the approved artboards and component stills from its design or library instead. Logo-derived screens (title, loading, end screen, thumbnail) follow the logo: its viewpoint (a
    first-person door, never an isometric background behind it), its rocks, and the logo attached as a reference.
    Write the direction into each prompt in plain words.
-2. **Four options that differ greatly.** Different environment, palette, board or play-area treatment, HUD shape, and
-   character staging. Never four tints of one scene.
+2. **Choose what varies.** For a new visual direction, make four options that differ greatly in environment, palette,
+   board or play-area treatment, HUD shape and character staging; never four tints of one scene. For covered UI,
+   preserve the approved palette, layout and components, and vary only an open decision; do not invent a new direction.
 3. **The player's screen, nothing else.** Each mock is one in-game frame as the player sees it, from the game's real
    camera: playfield, HUD (score, next, timers), characters, effects at a key moment (a clear, a hit, a win). No
    off-camera, wide, orbit or debug views. Phone portrait first, then phone landscape, tablet and desktop (the aspect set above).
@@ -70,7 +71,7 @@ Always run `python3 <this skill>/scripts/request-mock.py --prompt-file <file> --
 [--aspect 9:16]`. For a pack-based mock, the broker refuses an image without 2+ refs under `assets-local/packs/` or `assets-local/sets/` (or
 the game logo from `assets-local/review/<slug>/` for a logo-derived screen) and says why. For a UI mock covered by
 an approved design, attach its artboards and component stills as references; use the game’s `ui_library` pointer
-from `gm context` or OGM’s approved UI kit to find them. The broker must refuse a covered UI mock without a design
+from `gm context` or OGM’s approved `docs/design/ogm-glass/` and component kit to find them. The broker must refuse a covered UI mock without a design
 reference. If those stills cannot be reached, report the missing source instead of sending an unrelated reference.
 The host's mock broker writes the image into `<dir>`; the script waits and prints the paths. You never hold a provider
 key. Mark outputs as AI-generated. Keep each prompt self-contained: the screen, the moment, the palette, the HUD.

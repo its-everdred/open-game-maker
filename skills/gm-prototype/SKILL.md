@@ -18,11 +18,15 @@ or player-facing choice needs no visual mock or prototype: implement and verify 
 
 For a screen, first inspect the approved design and component library. For a game, run `gm context` and follow the
 `ui_library` pointer in `design/design.json`; read the library and the game's approved UI decisions. For OGM's own UI,
-start from its approved design and component kit. Check whether the approved design covers this particular screen.
+start from `docs/design/ogm-glass/`, `prototypes/ogm-glass/` and its approved component kit. Check whether the
+approved design covers this particular screen.
 When it does, choose one path yourself and record the design, coverage and path in the workpad:
 
-1. Skip the mock and route the ticket to `phase:prototype` through the normal phase mechanism. Build from the existing
-   components and review one faithful prototype with a play link and stills. Where `gm check` uses a review ledger,
+1. Skip the mock and use `phase:prototype` / `model:medium`. For a new ticket, file it at that rung. If an existing
+   or automatically filed ticket is still at `phase:mock`, record the coverage and choice, then ask the Executor to
+   use the tracker phase writer to set `phase:prototype` / `model:medium` and re-dispatch it. This is a routing action,
+   not a creator decision: do not fabricate a mock approval. Keep independent work moving while it is corrected.
+   Build from the existing components and review one faithful prototype with a play link and stills. Where `gm check` uses a review ledger,
    record the existing creator-approved screen target and its actual approval rung in `review/decisions.json`; do
    not invent an approval to pass the gate.
 2. Stay at `phase:mock` and attach the approved artboards and component stills to every image request, so the mock

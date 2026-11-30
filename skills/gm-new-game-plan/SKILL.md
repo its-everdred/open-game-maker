@@ -62,10 +62,15 @@ children are filed and queued for dispatch. Do not wait for those children to me
 
 ### Label tickets when filing
 
-Every child ticket must carry a lane and its current prototype rung when filed. Visual and other creative work
+Every child ticket must carry a lane. A ticket using the fidelity ladder also carries its current prototype rung when
+filed; backend-only work without a visual or player-facing choice uses its normal execution state with no `phase:*`
+label. If automatic filing assigns a visual rung anyway, have the Executor remove that `phase:*` label through
+the tracker and re-dispatch without changing `agent:*` state by hand. Visual and other creative work
 (towns, settings, screens, HUD, menus, title/loading/end screens, logos and thumbnails) normally starts with
 `lane:creative phase:mock`; sprite rebuilds and variations use `lane:clone`. Keep the `phase:*` label in sync with the
 deliverable. For a screen already covered by an approved design or library, follow the two paths in `gm-prototype`;
+file a direct component prototype as `phase:prototype` / `model:medium`. If automated filing overrides the selected
+rung, have the Executor correct the phase and effort through the tracker phase writer without inventing an approval;
 backend-only work without a visual choice does not need a visual rung. Otherwise a creative prototype follows the
 creator-approved mock.
 

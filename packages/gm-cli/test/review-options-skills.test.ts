@@ -39,10 +39,14 @@ it('chooses the review structure from approved design coverage and the work', ()
   expect(prototype).toContain('`ui_library` pointer in `design/design.json`');
   expect(prototype).toContain('Skip the mock');
   expect(prototype).toContain('Stay at `phase:mock`');
+  expect(prototype).toContain('do not fabricate a mock approval');
   expect(prototype).toContain('attach the approved artboards and component stills');
   expect(prototype).toContain(
     'Backend-only work with no visual or player-facing choice needs no visual mock or prototype',
   );
   const mock = read('skills/gm-image-mock/SKILL.md');
   expect(mock).toContain('broker must refuse a covered UI mock without a design reference');
+  expect(mock).toContain('preserve the approved palette, layout and components');
+  const plan = read('skills/gm-new-game-plan/SKILL.md');
+  expect(plan).toContain('remove that `phase:*` label');
 });
