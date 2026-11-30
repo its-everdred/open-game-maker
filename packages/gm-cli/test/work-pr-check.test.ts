@@ -96,7 +96,7 @@ it('checks direct ticket PR overlap when the linked ticket has no feature label'
   mkdirSync(bin);
   writeFileSync(
     join(bin, 'gh'),
-    `#!/bin/sh\ncase "$2$3" in\n  *issues/10/comments*) echo '{"body":"**Overlap review**\\n\\nBefore dispatch for #10: Build.","author_association":"OWNER","created_at":"2026-11-29T00:00:00Z"}' ;;\n  *issues/10) echo '{"number":10,"labels":[]}' ;;\n  *pulls/22/files*) echo '"src/session-search.ts"' ;;\n  *pulls/22) echo '{"changed_files":1}' ;;\n  *pulls?*) echo '{"number":22,"state":"open","body":"Refs #10","head":{"ref":"feature/session-search"}}' ;;\n  *) exit 1 ;;\nesac\n`,
+    `#!/bin/sh\ncase "$2$3" in\n  *issues/10/comments*) printf '%s\\n' '{"body":"**Overlap review**\\n\\nBefore dispatch for #10: Build.","author_association":"OWNER","created_at":"2026-11-29T00:00:00Z"}' ;;\n  *issues/10) echo '{"number":10,"labels":[]}' ;;\n  *pulls/22/files*) echo '"src/session-search.ts"' ;;\n  *pulls/22) echo '{"changed_files":1}' ;;\n  *pulls?*) echo '{"number":22,"state":"open","body":"Refs #10","head":{"ref":"feature/session-search"}}' ;;\n  *) exit 1 ;;\nesac\n`,
   );
   chmodSync(join(bin, 'gh'), 0o755);
   const errors: string[] = [];
