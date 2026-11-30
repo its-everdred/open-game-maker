@@ -26,6 +26,7 @@ import { createOutboxRelay } from './outbox-relay.js';
 import { createProgressPoller } from './progress-poller.js';
 import {
   insertChatRow,
+  latestSequence,
   listSince,
   newMessageId,
   shownInChat,
@@ -175,7 +176,11 @@ function chatStream(c: Context<ApiBindings>, job: ChatJob, since: number) {
     const finished = new Promise<void>((resolve) => {
       finish = resolve;
     });
+    stream.onAbort(finish);
     let cursor = since;
+    const watermark = latestSequence(deps.sqlite, job.jobId);
+    await stream.write(`event: replay-boundary\ndata: ${watermark}\n\n`);
+    if (stream.aborted) return;
     let chain = Promise.resolve();
     // Serial: each pass drains every row past the cursor, so wake-ups never reorder or repeat rows.
     const pump = () => {
@@ -209,7 +214,6 @@ function chatStream(c: Context<ApiBindings>, job: ChatJob, since: number) {
     };
 
     const unsubscribe = runtime.hub.subscribe(job.jobId, pump);
-    stream.onAbort(finish);
     const keepalive = setInterval(() => {
       chain = chain
         .then(async () => {

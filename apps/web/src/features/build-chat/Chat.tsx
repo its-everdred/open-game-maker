@@ -82,10 +82,10 @@ export function Chat({
   useEffect(() => {
     if (streamId === undefined) return;
     since.current = 0;
-    const reader = createReplyReader();
-    const unsubscribe = subscribeChat(streamId, since.current, (message, sequence) => {
+    const reader = createReplyReader(0);
+    const unsubscribe = subscribeChat(streamId, since.current, (message, sequence, live) => {
       since.current = Math.max(since.current, sequence);
-      reader.push(message);
+      if (live) reader.push(message);
       setMessages((current) => reduceMessages(current, message));
     });
     return () => {

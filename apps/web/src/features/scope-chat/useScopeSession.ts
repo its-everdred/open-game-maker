@@ -28,7 +28,7 @@ export function useScopeSession(
 
   useEffect(() => {
     let current = true;
-    const reader = createReplyReader();
+    const reader = createReplyReader(0);
     let refreshing = false;
     let stopStream: (() => void) | undefined;
     let poll: ReturnType<typeof setInterval> | undefined;
@@ -70,9 +70,9 @@ export function useScopeSession(
         setSessionId(createdSessionId);
         setJobId(createdJobId);
         setStatus('open');
-        stopStream = transport.subscribe(createdJobId, (message) => {
+        stopStream = transport.subscribe(createdJobId, (message, live) => {
           if (current) {
-            reader.push(message);
+            if (live) reader.push(message);
             setMessages((existing) => reduceMessages(existing, message));
           }
         });

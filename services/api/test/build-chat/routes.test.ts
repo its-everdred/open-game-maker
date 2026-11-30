@@ -17,13 +17,14 @@ function sse(response: Response) {
   let buffer = '';
   const field = (block: string, name: string) => new RegExp(`^${name}: ?(.*)$`, 'm').exec(block)?.[1] ?? '';
   return {
-    async next(): Promise<Frame> {
+    async next(includeBoundary = false): Promise<Frame> {
       for (;;) {
         const end = buffer.indexOf('\n\n');
         if (end !== -1) {
           const block = buffer.slice(0, end);
           buffer = buffer.slice(end + 2);
           if (block.startsWith(':')) continue;
+          if (!includeBoundary && field(block, 'event') === 'replay-boundary') continue;
           return {
             id: field(block, 'id'),
             event: field(block, 'event'),
@@ -216,6 +217,7 @@ describe('build chat routes', () => {
     expect(response.headers.get('content-type')).toContain('text/event-stream');
     const stream = sse(response);
     try {
+      expect(await stream.next(true)).toEqual({ id: '', event: 'replay-boundary', data: 3 });
       expect(await stream.next()).toEqual({
         id: '3',
         event: 'message',
@@ -239,6 +241,16 @@ describe('build chat routes', () => {
       insertChatRow(deps.sqlite, { jobId: JOB_ID, actor: 'agent', kind: 'text', text });
     const response = await app.request(url(), { headers: { ...as('owner'), 'last-event-id': '1' } });
     expect((await readFrames(response, 1)).map((frame) => frame.data.text)).toEqual(['two']);
+  });
+
+  it('releases stream capacity when a client cancels immediately', async () => {
+    const { app, deps } = await makeChatApp();
+    for (let index = 0; index < 12; index++) {
+      const response = await app.request(url(), { headers: as('owner') });
+      expect(response.status).toBe(200);
+      await response.body!.cancel();
+    }
+    expect(getChatRuntime(deps).hub.canSubscribe(JOB_ID)).toBe(true);
   });
 
   it('ends an open stream when the caller loses creator access', async () => {

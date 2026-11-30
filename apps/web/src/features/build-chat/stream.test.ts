@@ -49,25 +49,49 @@ describe('chat stream state', () => {
     expect(makeEventSource).toHaveBeenNthCalledWith(3, chatStreamUrl('j_1', 3));
     stop();
   });
+
+  it('distinguishes replay from new replies using the server boundary, including after reconnect', () => {
+    vi.useFakeTimers();
+    const sources: FakeEventSource[] = [];
+    const received = vi.fn();
+    const stop = subscribeChat('j_1', 0, received, (url) => {
+      const source = new FakeEventSource(url);
+      sources.push(source);
+      return source as unknown as EventSource;
+    });
+    sources[0]!.boundary(4);
+    sources[0]!.message(message('old', 'History'), '4');
+    sources[0]!.message(message('new', 'Fresh'), '5');
+    sources[0]!.onerror?.(new Event('error'));
+    vi.advanceTimersByTime(1000);
+    sources[1]!.boundary(6);
+    sources[1]!.message(message('during-disconnect', 'Fresh too'), '6');
+    expect(received.mock.calls.map((call) => call[2])).toEqual([false, true, true]);
+    stop();
+  });
 });
 
 class FakeEventSource {
   onopen: ((event: Event) => void) | null = null;
   onerror: ((event: Event) => void) | null = null;
   readonly close = vi.fn();
-  private listener?: (event: Event) => void;
+  private listeners = new Map<string, (event: Event) => void>();
 
   constructor(readonly url: string) {}
 
-  addEventListener(_type: string, listener: EventListenerOrEventListenerObject) {
-    this.listener = typeof listener === 'function' ? listener : (event) => listener.handleEvent(event);
+  addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+    this.listeners.set(type, typeof listener === 'function' ? listener : (event) => listener.handleEvent(event));
+  }
+
+  boundary(sequence: number) {
+    this.listeners.get('replay-boundary')?.(new MessageEvent('replay-boundary', { data: String(sequence) }));
   }
 
   message(value: StreamedChatMessage, lastEventId: string) {
-    this.listener?.(new MessageEvent('message', { data: JSON.stringify(value), lastEventId }));
+    this.listeners.get('message')?.(new MessageEvent('message', { data: JSON.stringify(value), lastEventId }));
   }
 
   messageRaw(data: string, lastEventId: string) {
-    this.listener?.(new MessageEvent('message', { data, lastEventId }));
+    this.listeners.get('message')?.(new MessageEvent('message', { data, lastEventId }));
   }
 }
