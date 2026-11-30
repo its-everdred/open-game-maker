@@ -34,7 +34,7 @@ for p in $(pgrep -f 'vite.*preview|http.server' 2>/dev/null); do t=$(ps -o etime
 
 # 6. Tickets that errored repeatedly (same symptom recurring = unfixed root cause).
 for r in open-game-maker open-games; do gh issue list -R its-everdred/$r --label agent:error --state open --json number -q '.[].number' 2>/dev/null | while read -r i; do
-  c=$(gh issue view $i -R its-everdred/$r --json comments -q '[.comments[]|select(.body|test("no-op turn limit|orphaned in-progress claim"))]|length' 2>/dev/null); [ "${c:-0}" -ge 2 ] && echo "REPEAT-ERROR $r#$i $c no-op/orphan events"; done; done
+  c=$(gh issue view $i -R its-everdred/$r --json comments -q "[.comments[]|select(.createdAt >= \"$(date -u -d '-24 hours' +%FT%TZ)\" and (.body|test(\"no-op turn limit|orphaned in-progress claim\")))]|length" 2>/dev/null); [ "${c:-0}" -ge 2 ] && echo "REPEAT-ERROR $r#$i $c no-op/orphan events"; done; done
 # 7. Post-deploy checks failing (prod broken). Any failure in the window is P0 (11-28: no game served for 75 min after a gate merged).
 [ -n "$S" ] && [ -f "$S/aiur-replies.md" ] && { since=$(date -u -d "-$H hours" +%FT%H:%M); f=$(grep -E 'qa-game-play failed|cards-check|card check' "$S/aiur-replies.md" | awk -v s="$since" '$1>=s' | wc -l); [ "$f" -gt 0 ] && echo "P0-POSTDEPLOY $f post-deploy check failures in ${H}h (aiur-replies.md)"; }
 # 8. Choppy review media: GIFs Kevin sees under 20 fps (11-28: PC GIFs were 8 fps after the "30 fps" fix, unseen for a day).
@@ -49,6 +49,6 @@ find "$REV" -path '*-auto/*/run.log' -mmin -$M 2>/dev/null | xargs -r grep -h '^
 ROOT=$(cd "$(dirname "$0")/../.." && pwd); m=$(find "$ROOT/docs/meta" -name '*.md' -newermt '-90 minutes' 2>/dev/null | head -1); [ -z "$m" ] && echo "META-STALE no docs/meta pass in 90 min: restart MI_ALWAYS=1 listen.sh and run the owed pass"
 # 13. Nothing new reached Kevin's review page in 4 h (11-28: 0-4 cards from 16:30Z to 23:30Z; nobody noticed until he asked).
 d=$(python3 "$ROOT/scripts/meta/review-loop-metric.py" --hours 4 2>/dev/null | grep -oE 'REVIEW_LOOP hours=4 n=[0-9]+' | grep -oE 'n=[0-9]+$'); [ "$d" = "n=0" ] && echo "REVIEW-DROUGHT no Kevin-facing round raised in 4 h: find which lane stopped producing (publishes, daemons, Executor-decided picks without cards)"
-# 12. Worker questions routed to the Executor and unanswered 30+ min (11-30: four sat 70 min to 4 days; passes read only "Needs you").
-for r in "$HOME/games/open-game-maker-2000" "$HOME/games/open-games"; do (cd "$r" && AIUR_CONTROL_RPC_TIMEOUT_SECONDS=90 aiur-main commands --filter open </dev/null 2>/dev/null | awk -v r="${r##*/}" '/^dec_/ && /With Executor/ {for(i=1;i<=NF;i++) if($i ~ /^[0-9]+s$/){s=$i+0; if(s>=1800) print "EXECUTOR-QUESTION " r " " $1 " " int(s/60) "m (answer: comment + message + executor-moot)"; break}}'); done
+# 12. Worker questions routed to the Executor or Kevin (11-30: #1639 sat 24 h on a Needs-you re-ask) and unanswered 30+ min (11-30: four sat 70 min to 4 days; passes read only "Needs you").
+for r in "$HOME/games/open-game-maker-2000" "$HOME/games/open-games"; do (cd "$r" && AIUR_CONTROL_RPC_TIMEOUT_SECONDS=90 aiur-main commands --filter open </dev/null 2>/dev/null | awk -v r="${r##*/}" '/^dec_/ && /With Executor|Needs you/ {k=(/Needs you/?"KEVIN-QUESTION":"EXECUTOR-QUESTION"); for(i=1;i<=NF;i++) if($i ~ /^[0-9]+s$/){s=$i+0; if(s>=(k=="KEVIN-QUESTION"?3600:1800)) print k " " r " " $1 " " int(s/60) "m (Executor: answer from his standing words or a card, else pick page; never leave blocking)"; break}}'); done
 exit 0
