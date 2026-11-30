@@ -36,6 +36,17 @@ Design runtime. Unlike the archived prototypes beside it, this one is the live U
   UnifrakturMaguntia, Pirata One: none). `NgFontsFilter` shows Serif applied on Game text with Spectral in italic.
   These were edited in the exports here, not on the canvas: carry them to the canvas before the next refresh, or a
   refresh drops them.
+- **Music step (2026-11-30, awaiting review):** step 9 of 10, after Fonts, before the interview: the creator picks the
+  game's music from every owned soundtrack (Sidetrax, Abstraction, Kenney, the Barbarian chiptune pack, and the 20
+  Pixabay playlists), grouped by artist and genre, 3 tracks shown per group, each with a 30 s play preview, and each
+  Pixabay track and playlist linking to its Pixabay page. Three options, each phone portrait plus landscape:
+  `NgMusicA` (artist tabs, then genre chips, then packs), `NgMusicB` (genre tiles first, then that genre by artist),
+  `NgMusicC` (Title / Explore / Battle slots on the game's cover, list by artist then genre). Source canvas:
+  <https://claude.ai/artifact/KKvZv8qykGXej9kqHf5mjh> (version 1796055625-b90f; a separate canvas, because the OGM Glass
+  canvas is not shared with the login that made it). `music.css` holds its page-scoped classes. Previews are 30 s mono
+  48 kbps cuts of owned pack audio, not committed: pages load them from
+  `assets-local/review/design-ogm-glass/music/`. The full inventory (162 groups, 2,566 tracks) and the scripts that built
+  it and these pages are beside them (`music-inventory.json`, `tools/`).
 
 ## Use it
 
