@@ -36,12 +36,13 @@ it('sends the same playhead to both views and releases them on unmount', () => {
     { name: 'Attack', duration_s: 2 },
     { name: 'Roll', duration_s: 1, source: '/other.glb' },
   ];
-  const view = render(<AnimationPreview source="/rig.glb" clips={clips} />);
+  const view = render(<AnimationPreview source="/rig.glb" rigSource="/hero.glb" clips={clips} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Game hero rig' }));
   fireEvent.click(screen.getByRole('button', { name: 'Compare two' }));
   const pair = stages.instances.slice(-2);
   expect(pair.map((stage) => stage.load.mock.calls[0])).toEqual([
-    ['/rig.glb', 'Attack'],
-    ['/other.glb', 'Roll'],
+    ['/rig.glb', 'Attack', '/hero.glb'],
+    ['/other.glb', 'Roll', '/hero.glb'],
   ]);
   act(() => {
     callback(1000);

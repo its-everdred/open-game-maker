@@ -1,6 +1,7 @@
 import { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js';
 import { ATLAS_COLLECTION_ID, ATLAS_PACK, ATLAS_VERSION, isAtlasSpriteId, searchAtlasPage } from './atlas.js';
 import { catalogMedia, type CatalogMedia } from './catalog-media.js';
+import { clipMedia } from './catalog-clip-media.js';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -203,7 +204,20 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       !primary.path.split(/[\\/]/).includes('..')
         ? `packs/${pack.id}/${version}/extracted/${primary.path}`
         : undefined;
-    recovered.set(card.id, { rights: card.resolved.rights, previews: card.previews ?? {}, sourcePath });
+    const clipPreviews = clipMedia(
+      card.id,
+      pack.id,
+      card.anim?.clips ?? card.rig?.clips ?? [],
+      card.resolved.rights.uses,
+      sourcePath,
+    );
+    asset.clips = clipPreviews.clips;
+    recovered.set(card.id, {
+      rights: card.resolved.rights,
+      previews: card.previews ?? {},
+      sourcePath,
+      clipThumbs: clipPreviews.paths,
+    });
   }
   const result = {
     packs: [...packs.values()].sort((a, b) => a.id.localeCompare(b.id)),

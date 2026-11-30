@@ -7,10 +7,10 @@ import './preview-license.css';
 import './animation-preview.css';
 
 type Clip = { name: string; duration_s: number; thumb?: string; source?: string };
-type Props = { source: string; clips: readonly Clip[]; license?: string };
+type Props = { source: string; clips: readonly Clip[]; license?: string; rigSource?: string; rigThumbnail?: string };
 
 /** Plays one rigged model in one or two synchronized views. */
-export function AnimationPreview({ source, clips, license }: Props) {
+export function AnimationPreview({ source, clips, license, rigSource, rigThumbnail }: Props) {
   const first = useRef<HTMLCanvasElement>(null);
   const second = useRef<HTMLCanvasElement>(null);
   const clock = useRef(new PlaybackClock());
@@ -18,6 +18,7 @@ export function AnimationPreview({ source, clips, license }: Props) {
   const [selected, setSelected] = useState(0);
   const [other, setOther] = useState(1);
   const [compare, setCompare] = useState(false);
+  const [useHero, setUseHero] = useState(false);
   const [playing, setPlaying] = useState(true);
   const [loop, setLoop] = useState(true);
   const [rate, setRate] = useState(1);
@@ -29,6 +30,7 @@ export function AnimationPreview({ source, clips, license }: Props) {
   const secondaryName = secondary?.name;
   const activeSource = active?.source ?? source;
   const secondarySource = secondary?.source ?? source;
+  const activeRig = useHero ? rigSource : undefined;
 
   useEffect(() => {
     clock.current.seek(0);
@@ -51,9 +53,11 @@ export function AnimationPreview({ source, clips, license }: Props) {
     let live = true;
     setError(false);
     Promise.all(
-      stages.map((stage, index) =>
-        stage.load(index === 0 ? activeSource : secondarySource, (index === 0 ? activeName : secondaryName)!),
-      ),
+      stages.map((stage, index) => {
+        const clipSource = index === 0 ? activeSource : secondarySource;
+        const name = (index === 0 ? activeName : secondaryName)!;
+        return activeRig ? stage.load(clipSource, name, activeRig) : stage.load(clipSource, name);
+      }),
     ).catch(() => {
       if (live) setError(true);
     });
@@ -74,7 +78,7 @@ export function AnimationPreview({ source, clips, license }: Props) {
       cancelAnimationFrame(frame);
       stages.forEach((stage) => stage.dispose());
     };
-  }, [activeSource, secondarySource, activeName, secondaryName, compare]);
+  }, [activeSource, secondarySource, activeName, secondaryName, compare, activeRig]);
 
   if (!active) return null;
   const duration = active.duration_s > 0 ? active.duration_s : 1;
@@ -86,6 +90,41 @@ export function AnimationPreview({ source, clips, license }: Props) {
           <canvas ref={first} aria-label={active.name} />
           {compare && <span className="ogm-animation-badge">A</span>}
           {!compare && license && <span className="ogm-preview-license">{license}</span>}
+          {!compare && rigSource && (
+            <GlassPane className="ogm-animation-rig" role="group" aria-label="Rig">
+              <GlassButton embedded aria-label="Mannequin" aria-pressed={!useHero} onClick={() => setUseHero(false)}>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 21a8 8 0 0 1 16 0" />
+                </svg>
+              </GlassButton>
+              <GlassButton embedded aria-label="Game hero rig" aria-pressed={useHero} onClick={() => setUseHero(true)}>
+                {rigThumbnail ? (
+                  <img src={rigThumbnail} alt="" />
+                ) : (
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 2l4 4-1 5-3 2-3-2-1-5zM4 22l2-6 6-3 6 3 2 6" />
+                  </svg>
+                )}
+              </GlassButton>
+            </GlassPane>
+          )}
         </div>
         {compare && (
           <div className="ogm-animation-stage">

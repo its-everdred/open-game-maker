@@ -5,6 +5,7 @@ import { effectiveRights, rightsAgree, validateCardRights } from '@ogm/contracts
 import { z } from 'zod';
 
 import { catalogKind } from './catalog-kind.js';
+import { clipMedia } from './catalog-clip-media.js';
 import { catalogMediaRefs, type CatalogMediaRole } from './catalog-media.js';
 import { addCatalogCounts, registerRecoveredSearch, type CatalogAsset, type CatalogIndex } from './catalog.js';
 import { STYLE_FAMILY_IDS } from './families.js';
@@ -165,9 +166,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
       const primary = card.source?.files.find((file) => file.role === 'primary');
       const sourcePath = primary ? join('packs', pack.id, version, 'extracted', primary.path) : undefined;
       const previews = card.previews ?? {};
-      const clipThumbs = (card.anim?.clips ?? []).map((clip) =>
-        clip.thumb?.startsWith(`packs/${pack.id}/`) ? clip.thumb : undefined,
-      );
+      const clipPreviews = clipMedia(card.id, pack.id, card.anim?.clips ?? [], rights.uses, sourcePath);
       const asset: CatalogAsset = {
         id: card.id,
         title: card.title,
@@ -180,14 +179,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         tags: [],
         previews: catalogMediaRefs(card.id, previews, !!sourcePath && rights.uses.includes('in-game')),
         usedIn: [],
-        clips: (card.anim?.clips ?? []).map(({ name, duration_s, loop }, index) => ({
-          name,
-          duration_s,
-          ...(loop === undefined ? {} : { loop }),
-          ...(clipThumbs[index] && rights.uses.length && (rights.uses.includes('in-game') || sourcePath)
-            ? { thumb: `/api/catalog/assets/${encodeURIComponent(card.id)}/media/clip-thumb-${index}` }
-            : {}),
-        })),
+        clips: clipPreviews.clips,
       };
       registerRecoveredSearch(
         asset,
@@ -201,7 +193,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         ].join(' '),
       );
       catalogue.assets.push(asset);
-      catalogue.recovered.set(card.id, { rights, previews, sourcePath, clipThumbs });
+      catalogue.recovered.set(card.id, { rights, previews, sourcePath, clipThumbs: clipPreviews.paths });
       known.add(card.id);
     } catch {
       /* Invalid or missing inputs are omitted rather than widening rights. */
