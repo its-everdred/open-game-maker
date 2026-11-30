@@ -20,14 +20,21 @@ it('refuses an unreadable review clip before upload', async () => {
       category: 'gameplay',
       ticket: '42',
       sha: 'a'.repeat(40),
-      media: [{ kind: 'clip', ref: 'file:clip.mp4' }],
+      question: 'How does it play?',
+      media: [
+        { kind: 'clip', ref: 'file:clip.mp4', hasAudio: false },
+        { kind: 'build', ref: 'live', scenario: 'yard' },
+      ],
     }),
   );
   const result = await gm(['review', 'post', file], { cwd: root });
-  expect(result.err.join(' ')).toContain('review clip is unreadable');
-});
+  expect(result.err.join(' ')).toContain('review clip failed validation');
+}, 120_000);
 
-it.skipIf(spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0)(
+it.skipIf(
+  spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0 ||
+    spawnSync('ffprobe', ['-version'], { stdio: 'ignore' }).status !== 0,
+)(
   'rejects flat video and accepts motion for upload (requires ffmpeg)',
   async () => {
     const root = tempDir('gm-review-video-');
@@ -43,10 +50,14 @@ it.skipIf(spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0)(
         category: 'gameplay',
         ticket: '42',
         sha: 'a'.repeat(40),
-        media: [{ kind: 'clip', ref: 'file:clip.mp4' }],
+        question: 'How does it play?',
+        media: [
+          { kind: 'clip', ref: 'file:clip.mp4', hasAudio: false },
+          { kind: 'build', ref: 'live', scenario: 'yard' },
+        ],
       }),
     );
-    const generate = (source: string) =>
+    const generate = (source: string, seconds = '2') =>
       execFileSync('ffmpeg', [
         '-loglevel',
         'error',
@@ -56,7 +67,7 @@ it.skipIf(spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0)(
         '-i',
         source,
         '-t',
-        '2',
+        seconds,
         '-c:v',
         'libx264',
         '-pix_fmt',
@@ -67,7 +78,12 @@ it.skipIf(spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0)(
     expect((await gm(['review', 'post', file], { cwd: root })).err.join(' ')).toContain('mostly flat colour');
     generate('testsrc2=s=64x64:r=10');
     expect((await gm(['review', 'post', file], { cwd: root })).err.join(' ')).not.toContain(
-      'review clip is unreadable',
+      'review clip failed validation',
+    );
+    generate('testsrc2=s=64x64:r=10', '21');
+    expect((await gm(['review', 'post', file], { cwd: root })).err.join(' ')).toContain('exceeds 20 seconds');
+    expect((await gm(['review', 'post', file, '--allow-long-clip'], { cwd: root })).err.join(' ')).not.toContain(
+      'review clip failed validation',
     );
   },
   120_000,

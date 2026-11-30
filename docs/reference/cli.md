@@ -62,7 +62,7 @@ request; the creator's verdict and optional note go back to that ticket. The gam
 ## Post a review round
 
 ```text
-gm review post <submission.json>
+gm review post <submission.json> [--allow-long-clip]
 ```
 
 In a configured worker workspace, the submission uses that ticket's scoped relay credential.
@@ -85,8 +85,10 @@ of later phases when approval creates their tickets. Gameplay submissions need
 a `build` reference from `gm preview` and a `question`. Every `build` item names the `scenario` it reviews, one of
 the game's `GameModule.scenarios`; `gm review post` refuses a build item without one, because the review card plays the
 build from that moment. Sound submissions after mock need a `clip` reference to a
-stored MP4 containing video and audio, with `hasAudio: true`; sound mocks can also use an audio file. Art stills and clips use stored
-blob hashes as `ref`; media entries use `kind` and `ref`.
+MP4 containing video and audio, with `hasAudio: true`; sound mocks can also use an audio file. Clip refs must use
+`file:` paths inside the workspace so their opening can be checked before upload. Clips are limited to 20 seconds;
+use `--allow-long-clip` only when the ticket asks for more. Media entries use `kind` and `ref`.
+Clip validation requires `ffmpeg` and `ffprobe` on the worker.
 To compare against a concept, include one still with `role: "target"` alongside the submitted work. The review shows
 the target and work side by side.
 

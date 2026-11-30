@@ -96,7 +96,17 @@ export function encodeReviewClip(webm: string, out: string, startS: number, bina
 }
 
 /** Reject recordings whose opening is mostly one flat colour. */
-export function validateReviewClip(path: string, binary = 'ffmpeg'): void {
+export function validateReviewClip(path: string, binary = 'ffmpeg', allowLong = false): void {
+  if (!allowLong) {
+    const duration = Number(
+      execFileSync(
+        'ffprobe',
+        ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', path],
+        { encoding: 'utf8', timeout: FFMPEG_TIMEOUT_MS },
+      ).trim(),
+    );
+    if (!Number.isFinite(duration) || duration > 20.08) throw new Error('review clip exceeds 20 seconds');
+  }
   const pixels = execFileSync(
     binary,
     ['-loglevel', 'error', '-i', path, '-t', '2', '-vf', 'fps=5,scale=32:32,format=gray', '-f', 'rawvideo', 'pipe:1'],

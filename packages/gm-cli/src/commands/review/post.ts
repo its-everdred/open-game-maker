@@ -14,9 +14,15 @@ import { buildComposites } from '../../review-composites.js';
 export const command: GmCommand = {
   name: 'review post',
   summary: 'post a review round from a JSON submission',
-  usage: '<submission.json>',
-  flags: {},
-  async run(ctx, args) {
+  usage: '<submission.json> [--allow-long-clip]',
+  flags: {
+    'allow-long-clip': {
+      type: 'boolean',
+      default: false,
+      help: 'allow a clip over 20 seconds when the ticket requests it',
+    },
+  },
+  async run(ctx, args, flags) {
     if (args.length !== 1) throw new UsageError('provide a submission JSON file', 'gm help review post');
     let input: unknown;
     try {
@@ -112,9 +118,11 @@ export const command: GmCommand = {
         throw new CommandError('invalid review media size');
       if (media.kind === 'clip') {
         try {
-          validateReviewClip(path);
-        } catch {
-          throw new CommandError('review clip is unreadable or its opening is mostly flat colour');
+          validateReviewClip(path, 'ffmpeg', flags['allow-long-clip'] === true);
+        } catch (error) {
+          throw new CommandError(
+            `review clip failed validation: ${error instanceof Error ? error.message : String(error)}`,
+          );
         }
       }
       const bytes = readFileSync(path);
