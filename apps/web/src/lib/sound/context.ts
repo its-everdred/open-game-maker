@@ -1,6 +1,8 @@
 // One Web Audio context for the whole app (a port of prototypes/studio-v0/sound.js). Browsers only start audio after a
 // tap or key press; iOS only on touchend/pointerup, not pointerdown, and only keeps playing on the silent ringer with
 // navigator.audioSession.type = 'playback'.
+import { loadSettings } from '../../features/editor/hud/settings';
+
 type AudioSessionNavigator = Navigator & { audioSession?: { type: string } };
 type AudioWindow = Window & { webkitAudioContext?: typeof AudioContext };
 
@@ -33,10 +35,8 @@ export const sfxBus = node(master, 0.6 * mix.effects);
 
 function readMix(): { music: number; effects: number } {
   try {
-    const value = JSON.parse(readStored('ogm.settings') ?? '{}') as { musicVolume?: unknown; volume?: unknown };
-    const bounded = (input: unknown) =>
-      typeof input === 'number' && Number.isFinite(input) ? Math.max(0, Math.min(1, input)) : 1;
-    return { music: bounded(value.musicVolume ?? value.volume), effects: bounded(value.volume) };
+    const value = loadSettings();
+    return { music: value.musicVolume ?? value.volume, effects: value.volume };
   } catch {
     return { music: 1, effects: 1 };
   }
@@ -78,6 +78,7 @@ export function unlock(): void {
 
 export function setMuted(m: boolean): void {
   muted = m;
+  window.dispatchEvent(new CustomEvent('ogm:studio-muted', { detail: m }));
   ramp(master, m ? 0 : volume, 0.2);
   writeStored(MUTE_KEY, m ? 'off' : 'on');
   if (!m) unlock();

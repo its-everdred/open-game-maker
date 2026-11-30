@@ -88,3 +88,49 @@ it('stops reading when another tab disables read-aloud', () => {
   expect(handle.cancel).toHaveBeenCalled();
   reader.dispose();
 });
+
+it('continues another reader after the current reader is disposed', () => {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  saveVoicePreferences({ talkLive: true, readReplies: true });
+  const first = createReplyReader(0);
+  const second = createReplyReader(0);
+  const message = { actor: 'agent', kind: 'text', at: new Date(2000).toISOString() } as StreamedChatMessage;
+  first.push({ ...message, id: 'owner-a', text: 'First' });
+  second.push({ ...message, id: 'owner-b', text: 'Second' });
+  expect(speak).toHaveBeenCalledTimes(1);
+  const firstHandle = vi.mocked(speak).mock.results[0]!.value;
+  first.dispose();
+  expect(firstHandle.cancel).toHaveBeenCalled();
+  expect(speak).toHaveBeenCalledTimes(2);
+  expect(speak).toHaveBeenLastCalledWith('Second', expect.any(Object));
+  second.dispose();
+});
+
+it('does not interrupt the active reader when a queued reader closes', () => {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  saveVoicePreferences({ talkLive: true, readReplies: true });
+  const first = createReplyReader(0);
+  const second = createReplyReader(0);
+  const message = { actor: 'agent', kind: 'text', at: new Date(2000).toISOString() } as StreamedChatMessage;
+  first.push({ ...message, id: 'active-owner', text: 'First' });
+  second.push({ ...message, id: 'queued-owner', text: 'Second' });
+  const firstHandle = vi.mocked(speak).mock.results[0]!.value;
+  second.dispose();
+  expect(firstHandle.cancel).not.toHaveBeenCalled();
+  first.dispose();
+  expect(speak).toHaveBeenCalledTimes(1);
+});
+
+it('cancels narration and suppresses new replies when studio sound is muted', () => {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  saveVoicePreferences({ talkLive: true, readReplies: true });
+  const reader = createReplyReader(0);
+  const message = { actor: 'agent', kind: 'text', at: new Date(2000).toISOString() } as StreamedChatMessage;
+  reader.push({ ...message, id: 'mute-a', text: 'First' });
+  const handle = vi.mocked(speak).mock.results[0]!.value;
+  window.dispatchEvent(new CustomEvent('ogm:studio-muted', { detail: true }));
+  expect(handle.cancel).toHaveBeenCalled();
+  reader.push({ ...message, id: 'mute-b', text: 'Second' });
+  expect(speak).toHaveBeenCalledTimes(1);
+  reader.dispose();
+});
