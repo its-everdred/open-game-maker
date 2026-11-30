@@ -27,7 +27,11 @@ it('selects a catalogue asset and commits it to the game allowlist', async () =>
     if (url.endsWith('/editor/library')) return Response.json({ set: 'pixel-set' });
     if (url === '/api/catalog/style-families') return Response.json([{ id: 'pixel', sets: [{ id: 'pixel-set' }] }]);
     if (url.startsWith('/api/catalog/assets'))
-      return Response.json({ assets: [asset], nextCursor: null, facets: { license: {} } });
+      return Response.json({
+        assets: [{ ...asset, id: 'collection', title: 'Collection', cardType: 'collection' }, asset],
+        nextCursor: null,
+        facets: { license: {} },
+      });
     if (url.endsWith('/assets/allowlist')) return Response.json({ assets: [] });
     if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
     return new Response(null, { status: 404 });
@@ -46,6 +50,7 @@ it('selects a catalogue asset and commits it to the game allowlist', async () =>
     </QueryClientProvider>,
   );
   fireEvent.click(await screen.findByRole('button', { name: 'Knight, Pack' }, { timeout: 30_000 }));
+  expect(screen.queryByRole('button', { name: 'Collection, Pack' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '1' }));
   await waitFor(() =>
     expect(fetcher).toHaveBeenCalledWith(

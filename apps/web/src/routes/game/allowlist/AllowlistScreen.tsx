@@ -13,6 +13,7 @@ import './allowlist.css';
 
 type CatalogueAsset = Omit<Asset, 'usedIn'> & {
   style?: string | null;
+  cardType?: 'collection';
   usedIn: { game: string; file: string; line: number }[];
 };
 const kinds = [
@@ -118,7 +119,7 @@ export function AllowlistScreen() {
   const entries = list.data?.assets ?? [];
   const allowed = new Set(entries.map((entry) => entry.id));
   const assets = adding
-    ? (search.data?.pages.flatMap((page) => page.assets) ?? [])
+    ? (search.data?.pages.flatMap((page) => page.assets.filter((asset) => asset.cardType !== 'collection')) ?? [])
     : entries
         .flatMap((entry) => (entry.asset ? [entry.asset] : []))
         .filter(
@@ -223,7 +224,7 @@ export function AllowlistScreen() {
             usedInCount={asset.usedIn.length}
             usedInUnit="place"
             selected={adding ? selected.includes(asset.id) : chosen?.id === asset.id}
-            disabled={adding && allowed.has(asset.id)}
+            disabled={adding && (allowed.has(asset.id) || (selected.length >= 100 && !selected.includes(asset.id)))}
             selectionMarker={
               adding
                 ? allowed.has(asset.id)
