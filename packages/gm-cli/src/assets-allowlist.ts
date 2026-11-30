@@ -1,5 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import { AssetAllowlist, serializeAssetAllowlist, type AssetAllowlist as List } from '@ogm/contracts';
@@ -51,5 +61,26 @@ export function writeAllowlist(file: string, list: List): void {
     renameSync(temporary, file);
   } finally {
     rmSync(temporary, { force: true });
+  }
+}
+
+/** Refuse concurrent writers rather than silently losing a selection. */
+export function withAllowlistLock<T>(file: string, work: () => T): T {
+  mkdirSync(dirname(file), { recursive: true });
+  const lock = `${file}.lock`;
+  let handle: number;
+  try {
+    handle = openSync(lock, 'wx');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new CommandError(`another write holds ${lock}; retry, or remove it if no gm assets allow is running`);
+    }
+    throw error;
+  }
+  try {
+    closeSync(handle);
+    return work();
+  } finally {
+    rmSync(lock, { force: true });
   }
 }

@@ -1,14 +1,13 @@
-import { cardById, toCatalogAsset, type CatalogIndex } from '@ogm/asset-cards';
-import { loadEnv } from '@ogm/config';
+import { cardById, isAtlasSpriteId, toCatalogAsset, type CatalogIndex } from '@ogm/asset-cards';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
-import { catalogCache } from '../catalog/cache.js';
+import { productionCatalog } from '../catalog/production.js';
 import { authorizedGame, isCurrentGameEditor } from '../games/authorize.js';
-import { HttpCommitClient, type CommitClient } from '../releases/commit-client.js';
+import { CommitUnavailable, HttpCommitClient, type CommitClient } from '../releases/commit-client.js';
 
 export const prefix = '/api/v1';
 const change = z
@@ -21,10 +20,16 @@ const change = z
 function assetById(index: CatalogIndex, id: string) {
   const found = index.assets.find((asset) => asset.id === id);
   if (found) return found;
-  if (!index.atlas) return undefined;
+  if (!index.atlas || !isAtlasSpriteId(id)) return undefined;
   const card = cardById(index.atlas.root, index.atlas.cards, id);
   const pack = index.packs.find((entry) => entry.id === 'angais-pixel-art-atlas');
-  return card && pack
+  const collection = card?.collection ? index.atlas.cards.collections[card.collection] : undefined;
+  return card &&
+    pack &&
+    card.status !== 'quarantined' &&
+    card.status !== 'rejected' &&
+    collection?.status !== 'quarantined' &&
+    collection?.status !== 'rejected'
     ? {
         ...toCatalogAsset(card, 'sprite', pack, index.atlas.cards.collections[card.collection ?? '']),
         usedIn: index.usedIn?.get(id) ?? [],
@@ -44,12 +49,18 @@ export function allowlistRoutes(
       const deps = c.get('deps');
       const client =
         commitFor?.(deps) ?? new HttpCommitClient(deps.config.commitInternalUrl, deps.config.commitServiceToken);
-      const result = await client.execute({
-        kind: 'update_asset_allowlist',
-        gameId: game.id,
-        additions: [],
-        removals: [],
-      });
+      const result = await client
+        .execute({
+          kind: 'update_asset_allowlist',
+          gameId: game.id,
+          additions: [],
+          removals: [],
+        })
+        .catch((error: unknown) => {
+          if (error instanceof CommitUnavailable) return null;
+          throw error;
+        });
+      if (!result) return c.json({ error: 'commit_unavailable' }, 502);
       if (!result.ok || !result.allowlist) return c.json({ error: 'allowlist_unavailable' }, 502);
       return c.json({
         ...result,
@@ -79,16 +90,25 @@ export function allowlistRoutes(
       const deps = c.get('deps');
       const client =
         commitFor?.(deps) ?? new HttpCommitClient(deps.config.commitInternalUrl, deps.config.commitServiceToken);
-      const result = await client.execute({
-        kind: 'update_asset_allowlist',
-        gameId: game.id,
-        additions: body.ids.map((id) => ({ id, addedBy: principal.userId, ...(body.note ? { note: body.note } : {}) })),
-        removals: [],
-      });
+      const result = await client
+        .execute({
+          kind: 'update_asset_allowlist',
+          gameId: game.id,
+          additions: body.ids.map((id) => ({
+            id,
+            addedBy: principal.userId,
+            ...(body.note ? { note: body.note } : {}),
+          })),
+          removals: [],
+        })
+        .catch((error: unknown) => {
+          if (error instanceof CommitUnavailable) return null;
+          throw error;
+        });
+      if (!result) return c.json({ error: 'commit_unavailable' }, 502);
       if (!result.ok) return c.json(result, 403);
       return c.json(result);
     });
 }
 
-const env = loadEnv('api', { OGM_ASSETS_ROOT: { kind: 'path', required: false } });
-export default allowlistRoutes(catalogCache(env.OGM_ASSETS_ROOT));
+export default allowlistRoutes(productionCatalog);

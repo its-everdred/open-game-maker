@@ -6,6 +6,30 @@ import type { OperationContext } from '../src/ops/context.js';
 import { GitHubRequestError } from '../src/github-request.js';
 
 describe('update asset allowlist', () => {
+  it('does not write a tree when the boundary gate denies the change', async () => {
+    const request = vi.fn(async (route: string) => {
+      if (route.includes('/git/ref/')) return { data: { object: { sha: 'base' } } };
+      if (route.includes('/contents/')) throw new GitHubRequestError('missing', 404);
+      throw new Error(`unexpected write ${route}`);
+    });
+    const context = {
+      repos: { resolve: async () => ({ owner: 'owner', name: 'repo', visibility: 'private', path: 'games/sample' }) },
+      app: { forOwner: async () => ({ request }), identity: async () => ({ name: 'bot', email: 'bot@example.test' }) },
+      gate: { evaluate: async () => ({ allowed: false, reasons: [{ code: 'secret', detail: 'blocked' }] }) },
+    } as unknown as OperationContext;
+    const result = await updateAssetAllowlist(
+      {
+        kind: 'update_asset_allowlist',
+        gameId: 'game',
+        additions: [{ id: 'asset-a', addedBy: 'creator' }],
+        removals: [],
+      },
+      context,
+    );
+    expect(result.ok).toBe(false);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
   it('commits only the game allowlist and returns its shared shape', async () => {
     const calls: Array<{ route: string; args: Record<string, unknown> }> = [];
     const request = vi.fn(async (route: string, args: Record<string, unknown> = {}) => {

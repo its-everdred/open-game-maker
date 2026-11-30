@@ -59,6 +59,17 @@ describe('gm assets allow', () => {
     expect(readFileSync(file, 'utf8')).toBe('{invalid');
   });
 
+  it('rejects quarantined and rejected cards even when their ids are known', async () => {
+    for (const status of ['quarantined', 'rejected']) {
+      const { game } = gameWorkspace();
+      const root = preparedLibrary();
+      const cardFile = join(root, 'packs/kenney-mini-dungeon/cards/character-orc.card.json');
+      const card = JSON.parse(readFileSync(cardFile, 'utf8')) as Record<string, unknown>;
+      writeFileSync(cardFile, JSON.stringify({ ...card, status }));
+      expect((await gm(['assets', 'allow', ORC], { cwd: game, env: { OGM_ASSETS_ROOT: root } })).code).not.toBe(0);
+    }
+  });
+
   it('limits search to the allowlist', async () => {
     const { game } = gameWorkspace();
     const env = { OGM_ASSETS_ROOT: preparedLibrary() };
@@ -79,5 +90,14 @@ describe('gm assets allow', () => {
     symlinkSync(target, file);
     expect((await gm(['assets', 'allow', 'asset-a'], { cwd: game })).code).not.toBe(0);
     expect(readFileSync(target, 'utf8')).toBe('untouched');
+  });
+
+  it('refuses a concurrent write instead of replacing its result', async () => {
+    const { game, file } = gameWorkspace();
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, '{"version":1,"assets":[]}');
+    writeFileSync(`${file}.lock`, '');
+    expect((await gm(['assets', 'allow', '--remove', ORC], { cwd: game })).code).not.toBe(0);
+    expect(readFileSync(file, 'utf8')).toBe('{"version":1,"assets":[]}');
   });
 });

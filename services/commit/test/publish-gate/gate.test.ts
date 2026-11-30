@@ -197,6 +197,22 @@ describe('RealBoundaryGate', () => {
     expect(verdict).toMatchObject({ allowed: false, reasons: [expect.objectContaining({ code: 'secret' })] });
   });
 
+  it('checks inline allowlist content against the diff rules', async () => {
+    const request = fakeRequest((call) => {
+      if (call.route.endsWith('/contents/{path}')) return encoded(JSON.stringify(lock()));
+      throw new Error(`unexpected route ${call.route}`);
+    }).request;
+    const gate = new RealBoundaryGate(dependencies(request));
+    const verdict = await gate.evaluate({
+      kind: 'update_asset_allowlist',
+      gameId: 'game-1',
+      repository,
+      sha: 'base-sha',
+      files: [{ path: 'docs/sample/assets.allow.json', content: 'ghp_abcdefghijklmnopqrstuvwxyz123456' }],
+    });
+    expect(verdict).toMatchObject({ allowed: false, reasons: [expect.objectContaining({ code: 'secret' })] });
+  });
+
   it('fails closed without leaking an I/O error message', async () => {
     const gate = new RealBoundaryGate({
       ...dependencies(fakeRequest(() => ({})).request),

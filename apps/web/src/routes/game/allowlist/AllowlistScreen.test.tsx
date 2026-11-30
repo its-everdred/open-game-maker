@@ -9,6 +9,10 @@ import { AllowlistScreen } from './AllowlistScreen';
 afterEach(() => vi.unstubAllGlobals());
 
 it('selects a catalogue asset and commits it to the game allowlist', async () => {
+  let finishPost!: (response: Response) => void;
+  const postResponse = new Promise<Response>((resolve) => {
+    finishPost = resolve;
+  });
   const asset = {
     id: 'asset-a',
     title: 'Knight',
@@ -23,15 +27,17 @@ it('selects a catalogue asset and commits it to the game allowlist', async () =>
   };
   const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
-    if (init?.method === 'POST') return Response.json({ ok: true, sha: 'commit' });
+    if (init?.method === 'POST') return postResponse;
     if (url.endsWith('/editor/library')) return Response.json({ set: 'pixel-set' });
     if (url === '/api/catalog/style-families') return Response.json([{ id: 'pixel', sets: [{ id: 'pixel-set' }] }]);
-    if (url.startsWith('/api/catalog/assets'))
+    if (url.startsWith('/api/catalog/assets')) {
+      const nextPage = url.includes('cursor=next');
       return Response.json({
-        assets: [{ ...asset, id: 'collection', title: 'Collection', cardType: 'collection' }, asset],
-        nextCursor: null,
+        assets: nextPage ? [asset] : [{ ...asset, id: 'collection', title: 'Collection', cardType: 'collection' }],
+        nextCursor: nextPage ? null : 'next',
         facets: { license: {} },
       });
+    }
     if (url.endsWith('/assets/allowlist')) return Response.json({ assets: [] });
     if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
     return new Response(null, { status: 404 });
@@ -51,13 +57,22 @@ it('selects a catalogue asset and commits it to the game allowlist', async () =>
   );
   fireEvent.click(await screen.findByRole('button', { name: 'Knight, Pack' }, { timeout: 30_000 }));
   expect(screen.queryByRole('button', { name: 'Collection, Pack' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add from the catalogue' }));
+  expect(await screen.findByRole('button', { name: 'Add 0 to Sample' })).toBeDisabled();
+  fireEvent.click(await screen.findByRole('button', { name: 'Knight, Pack' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add 1 to Sample' }));
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: 'Knight, Pack' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
+  });
   await waitFor(() =>
     expect(fetcher).toHaveBeenCalledWith(
       '/api/v1/games/game/assets/allowlist',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ ids: ['asset-a'] }) }),
     ),
   );
+  finishPost(Response.json({ ok: true, sha: 'commit' }));
 });
 
 it('shows allowed sprite sheets under the Sprites tab', async () => {

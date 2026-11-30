@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { AssetTile, CatalogueChip, CatalogueIcon, CatalogueSearch, UsedInBadge } from '../../../components/glass';
 import { useGameMenu } from '../../../app/GameMenu';
 import { getGame } from '../../../features/editor/api';
-import { api } from '../../../lib/api/client';
+import { api, ApiError } from '../../../lib/api/client';
 import { useSession } from '../../../lib/api/session';
 import { assetLicence } from '../../catalogue/CatalogueScreen';
 import { previewUrl, type Asset } from '../../catalogue/api';
@@ -49,7 +49,7 @@ async function catalogue(
   if (!allowAi) params.set('aiGenerated', 'false');
   if (cursor) params.set('cursor', cursor);
   const response = await fetch(`/api/catalog/assets?${params}`, { credentials: 'include' });
-  if (!response.ok) throw new Error('catalogue unavailable');
+  if (!response.ok) throw new ApiError(response.status, 'catalogue unavailable');
   return response.json() as Promise<CatalogResult>;
 }
 
@@ -69,6 +69,13 @@ export function AllowlistScreen() {
   const [license, setLicense] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [detail, setDetail] = useState<string>();
+  const tiles = useRef<HTMLDivElement>(null);
+  const cursorRecovery = useRef(false);
+  const activePicker = useRef({ adding, gameId });
+  activePicker.current = { adding, gameId };
+  useEffect(() => {
+    if (!adding) setSelected([]);
+  }, [adding]);
   const game = useQuery({ queryKey: ['allowlist-game', gameId, userId], queryFn: () => getGame(gameId) });
   const list = useQuery({ queryKey: ['allowlist', gameId, userId], queryFn: () => api<AllowlistResult>(path) });
   const library = useQuery({
@@ -86,8 +93,8 @@ export function AllowlistScreen() {
     enabled: adding,
   });
   const gameStyle = families.data?.find((family) => family.sets.some((set) => set.id === library.data?.set))?.id;
-  const search = useInfiniteQuery({
-    queryKey: [
+  const searchKey = useMemo(
+    () => [
       'catalogue-allow',
       query,
       kind,
@@ -95,6 +102,13 @@ export function AllowlistScreen() {
       license,
       game.data?.allowAiGeneratedAssets,
     ],
+    [query, kind, styleOnly, gameStyle, license, game.data?.allowAiGeneratedAssets],
+  );
+  useEffect(() => {
+    cursorRecovery.current = false;
+  }, [searchKey]);
+  const search = useInfiniteQuery({
+    queryKey: searchKey,
     queryFn: ({ pageParam }) =>
       catalogue(
         query,
@@ -108,12 +122,34 @@ export function AllowlistScreen() {
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: adding && !game.isPending && !library.isPending && !families.isPending,
   });
+  useEffect(() => {
+    const element = tiles.current;
+    if (
+      adding &&
+      element &&
+      search.hasNextPage &&
+      !search.isFetching &&
+      !search.isFetchNextPageError &&
+      element.scrollHeight <= element.clientHeight
+    ) {
+      void search.fetchNextPage();
+    }
+  }, [adding, search.data, search.hasNextPage, search.isFetching, search.isFetchNextPageError, search.fetchNextPage]);
+  useEffect(() => {
+    if (
+      search.isFetchNextPageError &&
+      search.error instanceof ApiError &&
+      search.error.status === 409 &&
+      !cursorRecovery.current
+    ) {
+      cursorRecovery.current = true;
+      void queryClient.resetQueries({ queryKey: searchKey, exact: true });
+    }
+  }, [search.isFetchNextPageError, search.error, queryClient, searchKey]);
   const save = useMutation({
     mutationFn: () => api(path, { method: 'POST', json: { ids: selected } }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['allowlist', gameId] });
-      setSelected([]);
-      navigate(`${gamePath}/assets`);
     },
   });
   const entries = list.data?.assets ?? [];
@@ -140,7 +176,8 @@ export function AllowlistScreen() {
           type="button"
           className="gb round"
           aria-label={adding ? 'Close' : 'Back'}
-          onClick={() => navigate(adding ? `${gamePath}/assets` : '/all')}
+          disabled={adding && save.isPending}
+          onClick={() => navigate(adding ? `${gamePath}/assets` : gamePath)}
         >
           <CatalogueIcon size={20} name="back" />
         </button>
@@ -200,6 +237,7 @@ export function AllowlistScreen() {
         </div>
       )}
       <div
+        ref={tiles}
         className={`tiles allowlist-tiles${adding ? ' is-adding' : ''}`}
         onScroll={(event) => {
           const el = event.currentTarget;
@@ -221,10 +259,13 @@ export function AllowlistScreen() {
             image={previewUrl(asset)}
             licence={assetLicence(asset)}
             aiGenerated={asset.aiGenerated}
-            usedInCount={asset.usedIn.length}
-            usedInUnit="place"
+            usedInCount={adding ? new Set(asset.usedIn.map((place) => place.game)).size : asset.usedIn.length}
+            usedInUnit={adding ? 'game' : 'place'}
             selected={adding ? selected.includes(asset.id) : chosen?.id === asset.id}
-            disabled={adding && (allowed.has(asset.id) || (selected.length >= 100 && !selected.includes(asset.id)))}
+            disabled={
+              adding &&
+              (save.isPending || allowed.has(asset.id) || (selected.length >= 100 && !selected.includes(asset.id)))
+            }
             selectionMarker={
               adding
                 ? allowed.has(asset.id)
@@ -259,8 +300,18 @@ export function AllowlistScreen() {
         <button
           type="button"
           className="gb acc allowlist-add-selected"
+          aria-label={`Add ${selected.length} to ${title}`}
           disabled={!selected.length || save.isPending}
-          onClick={() => save.mutate()}
+          onClick={() =>
+            save.mutate(undefined, {
+              onSuccess: () => {
+                if (activePicker.current.adding && activePicker.current.gameId === gameId) {
+                  setSelected([]);
+                  navigate(`${gamePath}/assets`);
+                }
+              },
+            })
+          }
         >
           <CatalogueIcon size={22} name="plus" />
           {selected.length}

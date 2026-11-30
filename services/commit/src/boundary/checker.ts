@@ -3,6 +3,7 @@ import type { BoundaryApi } from './api-client.js';
 import type { BlocklistLoader } from './blocklist.js';
 import { BoundaryCheckPoster } from './check-run.js';
 import { evaluateDiff } from './evaluate.js';
+import { isGameAllowlistPath } from './allowlist-path.js';
 import { buildDiffInput, pullChangedFiles } from './inputs.js';
 import type { BoundaryCheckRequest } from './poller.js';
 
@@ -14,7 +15,12 @@ export function gameForChangedFiles(
   games: { gameId: string; path: string }[],
 ): { gameId: string; path: string } | null {
   const owners = games.filter((game) =>
-    changed.every((file) => file.filename === game.path || file.filename.startsWith(`${game.path}/`)),
+    changed.every(
+      (file) =>
+        file.filename === game.path ||
+        file.filename.startsWith(`${game.path}/`) ||
+        isGameAllowlistPath(file.filename, game.path),
+    ),
   );
   return owners.length === 1 ? (owners[0] ?? null) : null;
 }

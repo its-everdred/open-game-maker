@@ -4,6 +4,7 @@ import type { CatalogIndex } from '@ogm/asset-cards';
 
 import { createApp } from '../src/app/app.js';
 import { allowlistRoutes, prefix } from '../src/asset-allowlist/routes.js';
+import { CommitUnavailable } from '../src/releases/commit-client.js';
 import { asUser, installUsers, makeDeps } from './helpers.js';
 
 const family = 'f_01K8Z6Y7X8P9Q0R1S2T3V4W5X6';
@@ -103,4 +104,8 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
   });
   const listed = await app.request(url, { headers: asUser(creator) });
   expect(await listed.json()).toMatchObject({ assets: [{ id: 'asset-a', asset: { usedIn: [asset.usedIn[0]] } }] });
+  execute.mockRejectedValueOnce(new CommitUnavailable('offline'));
+  expect((await app.request(url, { headers: asUser(creator) })).status).toBe(502);
+  execute.mockRejectedValueOnce(new CommitUnavailable('offline'));
+  expect((await post(creator, ['asset-a'])).status).toBe(502);
 });

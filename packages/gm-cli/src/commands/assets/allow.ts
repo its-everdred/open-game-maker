@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { cardById, loadCatalog, loadIndex } from '@ogm/asset-cards';
 import { updateAssetAllowlist } from '@ogm/contracts';
 
-import { allowlistPath, readAllowlist, writeAllowlist } from '../../assets-allowlist.js';
+import { allowlistPath, readAllowlist, withAllowlistLock, writeAllowlist } from '../../assets-allowlist.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
 import { allowsAiGeneratedAssets } from '../../game-settings.js';
@@ -21,12 +21,11 @@ export const command: GmCommand = {
   },
   async run(ctx, args, flags) {
     const file = allowlistPath(ctx.cwd);
-    const list = readAllowlist(file);
     if (flags.list === true) {
       if (args.length || flags.remove === true || flags.note !== undefined) {
         throw new UsageError('--list cannot be combined with changes', 'gm assets allow --list');
       }
-      for (const entry of list.assets) {
+      for (const entry of readAllowlist(file).assets) {
         if (ctx.json) printJson(ctx, entry);
         else ctx.out(`${entry.id}  ${entry.addedBy}${entry.note ? `  ${entry.note}` : ''}`);
       }
@@ -47,7 +46,16 @@ export const command: GmCommand = {
       for (const id of args) {
         const asset = catalog?.assets.find((item) => item.id === id && item.cardType !== 'collection');
         const card = asset ? undefined : cardById(root, index, id);
-        if (!asset && (!card || card.card_type !== 'asset')) {
+        const collection = card?.collection ? index.collections[card.collection] : undefined;
+        if (
+          !asset &&
+          (!card ||
+            card.card_type !== 'asset' ||
+            card.status === 'quarantined' ||
+            card.status === 'rejected' ||
+            collection?.status === 'quarantined' ||
+            collection?.status === 'rejected')
+        ) {
           throw new UsageError(`unknown asset id ${id}`, 'gm assets search <words>');
         }
         if (!allowAi && (asset?.aiGenerated || card?.generation?.method === 'ai')) {
@@ -55,12 +63,14 @@ export const command: GmCommand = {
         }
       }
     }
-    const next = updateAssetAllowlist(
-      list,
-      flags.remove === true ? [] : args.map((id) => ({ id, addedBy, ...(note ? { note } : {}) })),
-      flags.remove === true ? args : [],
-    );
-    writeAllowlist(file, next);
+    withAllowlistLock(file, () => {
+      const next = updateAssetAllowlist(
+        readAllowlist(allowlistPath(ctx.cwd)),
+        flags.remove === true ? [] : args.map((id) => ({ id, addedBy, ...(note ? { note } : {}) })),
+        flags.remove === true ? args : [],
+      );
+      writeAllowlist(file, next);
+    });
     return EXIT.ok;
   },
 };
