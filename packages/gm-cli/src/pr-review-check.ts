@@ -24,6 +24,14 @@ export function checkPrReview(cwd: string, bodyFile: string, base: string, workB
     problems.push(`cannot compare PR changes with base ${base}`);
   }
   problems.push(...relatedWorkProblems(body, changed));
+  const codeReviewSection = markdownSection(body, 'Review');
+  if (!codeReviewSection?.trim()) problems.push('PR needs a non-empty ## Review section');
+  else if (
+    !/^Personas:\s*\S/im.test(codeReviewSection) ||
+    !/^Blocking findings:\s*\S/im.test(codeReviewSection) ||
+    !/^Non-blocking findings:\s*\S/im.test(codeReviewSection)
+  )
+    problems.push('## Review needs Personas:, Blocking findings:, and Non-blocking findings:');
   if (workBundle) {
     try {
       const bundle: unknown = JSON.parse(readFileSync(resolve(cwd, workBundle), 'utf8'));
