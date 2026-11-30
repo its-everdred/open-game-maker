@@ -1,0 +1,68 @@
+/* Adapted from CatModel.html. */
+.ogm-model-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ogm-model-stage {
+  position: relative;
+  height: 420px;
+  overflow: hidden;
+  border-radius: 24px;
+  background: radial-gradient(90% 70% at 50% 45%, #3b3747, #1b1922);
+}
+.ogm-model-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ogm-model-zoom {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+}
+.ogm-model-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+}
+.ogm-model-controls input {
+  flex: 1;
+  min-width: 0;
+}
+.ogm-model-controls .ogm-glass-slider {
+  --ogm-component-slider-track: linear-gradient(
+    to right,
+    var(--ogm-role-working) 0 var(--ogm-slider-fill),
+    var(--ogm-component-progress-track) var(--ogm-slider-fill) 100%
+  );
+}
+.ogm-model-zoom .ogm-glass-button,
+.ogm-model-controls .ogm-glass-button {
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  background: transparent;
+}
+.ogm-model-controls .ogm-glass-button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ogm-role-working) 24%, transparent);
+}
+.ogm-model-stage::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 128px;
+  width: 200px;
+  height: 40px;
+  translate: -50% 0;
+  border-radius: 50%;
+  border: 2px solid rgba(116, 200, 237, 0.55);
+  background: radial-gradient(closest-side, rgba(116, 200, 237, 0.18), transparent);
+  pointer-events: none;
+}

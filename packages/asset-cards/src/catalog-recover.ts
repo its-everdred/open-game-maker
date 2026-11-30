@@ -45,7 +45,12 @@ const cardSchema = z.object({
   anim: z
     .object({
       clips: z.array(
-        z.object({ name: z.string(), duration_s: z.number().nonnegative(), loop: z.boolean().optional() }),
+        z.object({
+          name: z.string(),
+          duration_s: z.number().nonnegative(),
+          loop: z.boolean().optional(),
+          thumb: path.optional(),
+        }),
       ),
     })
     .optional(),
@@ -64,6 +69,7 @@ const collectionSchema = z.object({
 export type RecoveredMedia = {
   rights: Omit<Rights, 'uses'> & { uses: string[] };
   previews: Partial<Record<Exclude<CatalogMediaRole, 'source'>, string>>;
+  clipThumbs?: (string | undefined)[];
   sourcePath?: string;
 };
 
@@ -159,6 +165,9 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
       const primary = card.source?.files.find((file) => file.role === 'primary');
       const sourcePath = primary ? join('packs', pack.id, version, 'extracted', primary.path) : undefined;
       const previews = card.previews ?? {};
+      const clipThumbs = (card.anim?.clips ?? []).map((clip) =>
+        clip.thumb?.startsWith(`packs/${pack.id}/`) ? clip.thumb : undefined,
+      );
       const asset: CatalogAsset = {
         id: card.id,
         title: card.title,
@@ -171,7 +180,14 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         tags: [],
         previews: catalogMediaRefs(card.id, previews, !!sourcePath && rights.uses.includes('in-game')),
         usedIn: [],
-        clips: card.anim?.clips ?? [],
+        clips: (card.anim?.clips ?? []).map(({ name, duration_s, loop }, index) => ({
+          name,
+          duration_s,
+          ...(loop === undefined ? {} : { loop }),
+          ...(clipThumbs[index] && rights.uses.length && (rights.uses.includes('in-game') || sourcePath)
+            ? { thumb: `/api/catalog/assets/${encodeURIComponent(card.id)}/media/clip-thumb-${index}` }
+            : {}),
+        })),
       };
       registerRecoveredSearch(
         asset,
@@ -185,7 +201,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         ].join(' '),
       );
       catalogue.assets.push(asset);
-      catalogue.recovered.set(card.id, { rights, previews, sourcePath });
+      catalogue.recovered.set(card.id, { rights, previews, sourcePath, clipThumbs });
       known.add(card.id);
     } catch {
       /* Invalid or missing inputs are omitted rather than widening rights. */
