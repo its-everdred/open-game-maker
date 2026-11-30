@@ -17,14 +17,6 @@ The SDK's capture listeners call `GmAudio.unlock()` from the first `pointerup` o
 playback type, and start a silent buffer. Do not add another unlock path. Use `GmAudio.status()` when the game must
 show that sound still needs a tap; the SDK also handles interrupted or hidden contexts.
 
-On iPhone and iPad the app plays the game's sound itself: the games host mirrors this graph to the app's AudioContext,
-so the player's title-screen tap covers every game. Build every node through the context's `create*()` methods (the
-SDK does); nodes made with `new GainNode(context)`, script processors, worklets and media elements stay silent there.
-
-The app plays loading music while the game loads and crossfades into the game's first sound. To give the game its own
-track, declare `"loadingMusic": "media/<name>.mp3"` in `gm.manifest.json` with the file in `public/media/`; without
-one the app plays its title music.
-
 ## Direction first
 
 Read the game's audio direction before you search. The creation choices carry `choices.audio` (`style` and `mood`, plus
@@ -70,7 +62,8 @@ build report shows the measured bytes and rejects values above those ceilings.
 
 When the host requests iOS audio fallback, enable `GmAudio.relay(true)`. Samples and loops then leave through the
 `audio.relay` bridge while local output is muted; disable relay to return to the same SDK graph. Do not post bridge
-messages yourself.
+messages yourself. On iPhone and iPad the host mirrors this graph, so build nodes only with the context's `create*()`
+methods; set `loadingMusic` in `gm.manifest.json` for a loading track.
 
 ## Verify the mix
 
@@ -83,6 +76,5 @@ unless an operator actually listened on that hardware.
 
 ## Reference
 
-Open `vendor/gamedev/audio-design` for mix and variation practice, and `vendor/phaser/audio-and-sound` only for
-engine facts. The SDK graph wins when a vendor reference suggests a separate context, mixer, unlock path, or asset
-loader.
+Open `vendor/gamedev/audio-design` for mix and variation practice, and `vendor/phaser/audio-and-sound` only for engine
+facts. The SDK graph wins when a vendor reference suggests a separate context, mixer, unlock path, or asset loader.
