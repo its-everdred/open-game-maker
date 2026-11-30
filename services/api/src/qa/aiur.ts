@@ -24,6 +24,9 @@ export function createQaAiurClient(db: Db, blobStore: () => BlobStore): AiurClie
   };
   return {
     baseUrl: 'qa://aiur',
+    async capacity() {
+      return unsupported();
+    },
     async decisions() {
       return readQaState(db)?.decisions ?? [];
     },

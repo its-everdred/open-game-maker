@@ -107,6 +107,11 @@ export const EnergyResource = z
     origin: EnergyOrigin,
     editable: z.boolean(),
     state: EnergyResourceState,
+    reason: z.string().nullable().optional(),
+    detail: z.string().nullable().optional(),
+    openHolds: z.number().int().nonnegative().optional(),
+    reservePercent: Percent.optional(),
+    projectedPercent: Percent.optional(),
   })
   .strict();
 

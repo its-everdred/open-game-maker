@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AiurContractError,
   CancelResultSchema,
+  CapacityViewSchema,
   ControlResultSchema,
   EventPageSchema,
   ResetRecordSchema,
@@ -25,6 +26,8 @@ describe('aiur response schemas', () => {
     ['usage', TicketUsageSchema],
     ['progress', TicketProgressSchema],
     ['accounts', UsageAccountsSchema],
+    ['capacity', CapacityViewSchema],
+    ['capacity-unknown', CapacityViewSchema],
     ['issue', IssueEntrySchema],
     ['state', StateSchema],
     ['control', ControlResultSchema],

@@ -17,6 +17,20 @@ function usedPercent(used: number | null, limit: number | null): number | null {
 // The tightest known limit decides the status, provider readings included (an unknown or stale reading has no
 // share and decides nothing); with no known limit it is unknown, not healthy.
 export function energyLevel(snapshot: EnergySnapshot): EnergyLevel {
+  if (snapshot.capacity) {
+    const capacityLevel = snapshot.capacity.energy.level;
+    const capacityLeft = capacityLevel === null ? null : Math.min(1, Math.max(0, capacityLevel));
+    const instanceLeft = snapshot.resources
+      .filter(({ id }) => /^instance\/(day|week|month)$/.test(id))
+      .map((resource) => (resource.left === null || resource.limit === null ? null : resource.left / resource.limit))
+      .filter((left): left is number => left !== null);
+    const left = [...(capacityLeft === null ? [] : [capacityLeft]), ...instanceLeft];
+    if (snapshot.capacity.energy.state === 'exhausted' || left.some((value) => value <= 0)) return 'critical';
+    if (left.length === 0) return 'unknown';
+    const tightest = Math.min(...left);
+    if (tightest <= 0) return 'critical';
+    return tightest < LIMITED_BELOW ? 'limited' : 'healthy';
+  }
   const left = snapshot.readings
     .filter(({ id }) => /^(claude|codex):/.test(id) || id === 'fal')
     .flatMap(({ usedPercent }) => (usedPercent === null ? [] : [1 - usedPercent / 100]));
@@ -43,15 +57,17 @@ export function playerView(snapshot: EnergySnapshot, preference: EnergyPreferenc
         snapshot.readings.find((reading) => reading.service === service)?.usedPercent ??
         null,
     })),
-    sources: snapshot.readings.map(({ id, label, usedPercent, resetsAt, basis, observedAt, stale }) => ({
-      id,
-      label,
-      usedPercent,
-      resetsAt,
-      basis,
-      observedAt,
-      stale,
-    })),
+    sources: snapshot.readings
+      .filter(({ kind }) => kind !== 'cap')
+      .map(({ id, label, usedPercent, resetsAt, basis, observedAt, stale }) => ({
+        id,
+        label,
+        usedPercent,
+        resetsAt,
+        basis,
+        observedAt,
+        stale,
+      })),
   };
 }
 

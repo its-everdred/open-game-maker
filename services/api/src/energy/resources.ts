@@ -37,7 +37,12 @@ export type ResourceInputs = {
 };
 
 type Fields = Omit<EnergyResource, 'left' | 'ageMs' | 'state' | 'range' | 'account'> &
-  Partial<Pick<EnergyResource, 'range' | 'account'>>;
+  Partial<
+    Pick<
+      EnergyResource,
+      'range' | 'account' | 'state' | 'reason' | 'detail' | 'openHolds' | 'reservePercent' | 'projectedPercent'
+    >
+  >;
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
@@ -45,7 +50,14 @@ function build(fields: Fields, now: Date): EnergyResource {
   const { used, limit } = fields;
   const left = used !== null && limit !== null ? round(Math.max(0, limit - used)) : null;
   const ageMs = fields.observedAt === null ? null : Math.max(0, now.getTime() - Date.parse(fields.observedAt));
-  return { account: null, range: null, ...fields, left, ageMs, state: stateOf({ ...fields, left }) };
+  return {
+    account: null,
+    range: null,
+    ...fields,
+    left,
+    ageMs,
+    state: fields.state ?? stateOf({ ...fields, left }),
+  };
 }
 
 function stateOf({ used, limit, left, basis }: Pick<EnergyResource, 'used' | 'limit' | 'left' | 'basis'>) {
@@ -80,8 +92,20 @@ function fromReading(reading: ProviderReading, now: Date): EnergyResource {
     basis: reading.basis,
     resetsAt: reading.resetsAt,
     observedAt: reading.observedAt,
-    freshness: freshness(reading),
+    freshness: reading.capacityFreshness === 'partial' ? 'fresh' : freshness(reading),
   };
+  const capacityFields = reading.capacityState
+    ? {
+        state: reading.capacityState,
+        account: reading.account ?? null,
+        reason: reading.reason ?? null,
+        detail: reading.detail ?? null,
+        ...(reading.openHolds === undefined ? {} : { openHolds: reading.openHolds }),
+        ...(reading.reservePercent === undefined ? {} : { reservePercent: reading.reservePercent }),
+        ...(reading.projectedPercent === undefined ? {} : { projectedPercent: reading.projectedPercent }),
+      }
+    : {};
+  const origin = reading.capacityFreshness ? 'aiur.capacity' : 'aiur.usage';
   if (reading.provider === 'fal') {
     const usd = (micro: number | null) => (micro === null ? null : micro / MICRO_PER_USD);
     return build(
@@ -95,6 +119,7 @@ function fromReading(reading: ProviderReading, now: Date): EnergyResource {
         limit: usd(reading.capMicroUsd),
         origin: 'ogm.ledger',
         editable: false,
+        ...capacityFields,
       },
       now,
     );
@@ -111,23 +136,25 @@ function fromReading(reading: ProviderReading, now: Date): EnergyResource {
         limit: reading.amount?.limit ?? null,
         origin: 'provider',
         editable: false,
+        ...capacityFields,
       },
       now,
     );
   }
   // aiur.usage reports no OpenRouter window, only whether it has a reading; its balance needs aiur.capacity.
-  if (reading.provider === 'openrouter' && reading.usedPercent === null) {
+  if (reading.kind === 'prepaid_balance' || (reading.provider === 'openrouter' && reading.usedPercent === null)) {
     return build(
       {
         ...common,
-        id: 'openrouter/balance',
+        id: reading.capacityFreshness ? `${reading.provider}/balance` : 'openrouter/balance',
         kind: 'prepaid_balance',
         serves: ['coding'],
         unit: 'usd',
-        used: null,
-        limit: null,
-        origin: 'aiur.usage',
+        used: reading.spentMicroUsd === null ? null : reading.spentMicroUsd / MICRO_PER_USD,
+        limit: reading.capMicroUsd === null ? null : reading.capMicroUsd / MICRO_PER_USD,
+        origin,
         editable: false,
+        ...capacityFields,
       },
       now,
     );
@@ -135,13 +162,25 @@ function fromReading(reading: ProviderReading, now: Date): EnergyResource {
   return build(
     {
       ...common,
-      kind: 'subscription_window',
-      serves: ['coding'],
-      unit: 'percent',
-      used: reading.usedPercent,
-      limit: 100,
-      origin: 'aiur.usage',
+      id:
+        reading.kind === 'cap'
+          ? reading.id.includes('/limit/')
+            ? reading.id
+            : reading.id.replace(':', '/')
+          : `${reading.provider}/${windowKey(reading)}`,
+      kind: reading.kind,
+      serves: reading.service ? [reading.service] : ['coding'],
+      unit: reading.kind === 'cap' ? 'usd' : 'percent',
+      used:
+        reading.kind === 'cap'
+          ? reading.spentMicroUsd === null
+            ? null
+            : reading.spentMicroUsd / MICRO_PER_USD
+          : reading.usedPercent,
+      limit: reading.kind === 'cap' ? (reading.capMicroUsd === null ? null : reading.capMicroUsd / MICRO_PER_USD) : 100,
+      origin,
       editable: false,
+      ...capacityFields,
     },
     now,
   );

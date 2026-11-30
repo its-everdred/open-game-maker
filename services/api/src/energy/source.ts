@@ -5,7 +5,8 @@ import { and, gte, lte } from 'drizzle-orm';
 import { netCharges } from '../budget/allowance.js';
 import { dayKey, nextReset } from '../budget/reset.js';
 import { netlifyDeploysSince } from './netlify.js';
-import type { ProviderReading, ProviderReadings } from './providers.js';
+import { aiurCapacityReadings, type ProviderReading, type ProviderReadings } from './providers.js';
+import type { CapacityView } from '@ogm/aiur-client';
 import { energyCaps, energyResources, type EnergyCaps } from './resources.js';
 import { recordSamples } from './samples.js';
 import { readCaps, readLimits } from './store.js';
@@ -21,6 +22,7 @@ export type EnergySnapshot = {
   capValues: EnergyCaps;
   // Provider readings (#1217): subscription windows, the fal ledger and ElevenLabs.
   readings: ProviderReading[];
+  capacity: CapacityView | null;
 };
 
 // Where Energy comes from. The local source below is the first implementation; Aiur's resource-policy view
@@ -29,9 +31,13 @@ export interface ResourcePolicySource {
   snapshot(now: Date): EnergySnapshot;
 }
 
+function capacityReadings(capacity: CapacityView): ProviderReading[] {
+  return aiurCapacityReadings(capacity);
+}
+
 // What Game Maker already knows: its own build ledger and the limits an admin entered, plus the provider readings
 // fetched ahead of the snapshot. It does not meter voice or images in dollars, so those stay unknown.
-export function localSource(deps: EnergySourceDeps): ResourcePolicySource {
+export function localSource(deps: EnergySourceDeps & { capacity?: CapacityView | null }): ResourcePolicySource {
   return {
     snapshot(now) {
       const today = dayKey(now, deps.zone);
@@ -45,6 +51,12 @@ export function localSource(deps: EnergySourceDeps): ResourcePolicySource {
         month: startOfDay(nextMonthStart(today), now, deps.zone),
       };
       const falCapMicroUsd = readings.find((reading) => reading.provider === 'fal')?.capMicroUsd ?? null;
+      const effectiveReadings = deps.capacity
+        ? [
+            ...readings.filter((reading) => !['claude', 'codex', 'openrouter'].includes(reading.provider)),
+            ...capacityReadings(deps.capacity),
+          ]
+        : readings;
       return {
         limits,
         usage: { ...usage, voice: null, images: null },
@@ -53,7 +65,7 @@ export function localSource(deps: EnergySourceDeps): ResourcePolicySource {
           limits,
           usage,
           resetsAt,
-          readings,
+          readings: effectiveReadings,
           caps: capValues,
           netlifyDeploys: deps.netlifyLog
             ? netlifyDeploysSince(deps.netlifyLog, new Date(monthStart(today, deps.zone)))
@@ -62,7 +74,8 @@ export function localSource(deps: EnergySourceDeps): ResourcePolicySource {
         }),
         caps: energyCaps(capValues, falCapMicroUsd),
         capValues,
-        readings,
+        readings: effectiveReadings,
+        capacity: deps.capacity ?? null,
       };
     },
   };
@@ -109,7 +122,13 @@ function ledgerUsage(db: Db, now: Date, zone: string): Record<EnergyWindowName, 
   };
 }
 
-export type EnergySourceDeps = { db: Db; zone: string; readings?: ProviderReading[]; netlifyLog?: string | null };
+export type EnergySourceDeps = {
+  db: Db;
+  zone: string;
+  readings?: ProviderReading[];
+  netlifyLog?: string | null;
+  capacity?: CapacityView | null;
+};
 
 // The snapshot the routes and job bundles show: provider readings (cached, time-boxed) fetched first.
 export async function readEnergySnapshot(
@@ -119,7 +138,14 @@ export async function readEnergySnapshot(
   now: Date,
 ): Promise<EnergySnapshot> {
   const readings = (await deps.readings?.read(now)) ?? [];
-  const snapshot = energySource({ db: deps.db, zone: deps.zone, readings, netlifyLog: deps.netlifyLog }).snapshot(now);
+  const capacity = (await deps.readings?.capacity?.(now)) ?? null;
+  const snapshot = energySource({
+    db: deps.db,
+    zone: deps.zone,
+    readings,
+    capacity,
+    netlifyLog: deps.netlifyLog,
+  }).snapshot(now);
   recordSamples(deps.db, snapshot.resources, now);
   return snapshot;
 }

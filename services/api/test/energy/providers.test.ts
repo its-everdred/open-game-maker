@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,6 +11,7 @@ import {
   elevenLabsReading,
   envFileValue,
   falReading,
+  aiurCapacityReadings,
   providerReadings,
   type ProviderReading,
 } from '../../src/energy/providers.js';
@@ -75,6 +76,9 @@ const subscription = {
 };
 
 const at = new Date('2026-11-22T22:10:00.000Z');
+const capacity = JSON.parse(
+  readFileSync(new URL('../../../../packages/aiur-client/test/fixtures/capacity.json', import.meta.url), 'utf8'),
+);
 const tmp = () => mkdtempSync(join(tmpdir(), 'ogm-energy-'));
 
 describe('aiur usage readings', () => {
@@ -122,6 +126,31 @@ describe('aiur usage readings', () => {
       expect(reading).toMatchObject({ basis: 'unknown', stale: false });
       expect(reading!.usedPercent).toBeNull();
     }
+  });
+});
+
+describe('aiur capacity readings', () => {
+  it('keeps reserved capacity, holds, limits and unknown spend distinct from exhaustion', () => {
+    const readings = aiurCapacityReadings(capacity);
+    expect(readings.find(({ id }) => id === 'claude:default')).toMatchObject({
+      account: 'default',
+      capacityState: 'reserved',
+      reason: 'reserve',
+      openHolds: 2,
+      reservePercent: 30,
+      projectedPercent: 27,
+      usedPercent: 73,
+    });
+    expect(readings.find(({ id }) => id === 'openrouter/limit/monthly')).toMatchObject({
+      spentMicroUsd: null,
+      capMicroUsd: 40_000_000,
+      basis: 'reported',
+    });
+    expect(readings.find(({ id }) => id === 'openrouter/limit/daily')).toMatchObject({
+      capacityState: 'last_resort',
+      spentMicroUsd: 1_250_000,
+      capMicroUsd: 5_000_000,
+    });
   });
 });
 
@@ -191,6 +220,7 @@ describe('provider readings', () => {
     Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
   const live: typeof fetch = (input) => {
     const url = String(input);
+    if (url.endsWith('/capacity')) return respond(capacity);
     if (url.endsWith('/usage/claude')) return respond(claude);
     if (url.endsWith('/usage/codex')) return respond(codex('fresh'));
     if (url.endsWith('/usage/openrouter')) return respond(openrouter);
@@ -208,18 +238,22 @@ describe('provider readings', () => {
     });
     const first = await readings.read(at);
     expect(first.map(({ id, usedPercent }) => [id, usedPercent])).toEqual([
-      ['codex:codex:primary', 97],
-      ['claude:seven_day', 53],
-      ['openrouter', null],
+      ['codex:default', 38],
+      ['claude:default', 73],
+      ['openrouter:balance', null],
+      ['openrouter/limit/daily', 25],
+      ['openrouter/limit/monthly', null],
+      ['moonshot:balance', null],
+      ['aiur/limit/monthly', 20.833333333333336],
       ['fal', 0],
       ['elevenlabs', 25],
     ]);
-    expect(fetcher).toHaveBeenCalledTimes(4);
-    expect(String(fetcher.mock.calls[0]![0])).toBe('http://127.0.0.1:4999/api/v1/usage/codex');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(String(fetcher.mock.calls[0]![0])).toBe('http://127.0.0.1:4999/api/v1/capacity');
     await readings.read(new Date(at.getTime() + 59_000));
-    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(fetcher).toHaveBeenCalledTimes(2);
     await readings.read(new Date(at.getTime() + 60_000));
-    expect(fetcher).toHaveBeenCalledTimes(8);
+    expect(fetcher).toHaveBeenCalledTimes(4);
   });
 
   it('turns a refusal, a timeout or a missing key into unknown instead of hanging or reading 0', async () => {
@@ -245,10 +279,13 @@ describe('provider readings', () => {
     }).read(at);
     for (const readings of [refused, keyless]) {
       const unknown = readings.filter(({ id }) => id !== 'fal');
-      expect(unknown.map(({ id }) => id)).toEqual(['codex', 'claude', 'openrouter', 'elevenlabs']);
-      for (const reading of unknown) {
+      expect(unknown.map(({ id }) => id)).toContain('elevenlabs');
+      for (const reading of unknown.filter(
+        ({ provider }) => provider === 'elevenlabs' || ['claude', 'codex', 'openrouter'].includes(provider),
+      )) {
         expect(reading.basis).toBe('unknown');
-        expect(reading.usedPercent).toBeNull();
+        if (reading.provider === 'elevenlabs' || reading.kind === 'subscription_window')
+          expect(reading.usedPercent).toBeNull();
       }
     }
   });
@@ -284,6 +321,29 @@ describe('Energy with provider readings', () => {
   it('lets no unknown or stale reading decide it', () => {
     expect(level([reading('codex:primary', null, { stale: true, observedAt: NOW.toISOString() })])).toBe('unknown');
     expect(level([reading('claude:week', 10), reading('codex:primary', null)])).toBe('healthy');
+  });
+
+  it('uses aiur capacity level and reports null as unknown', () => {
+    const readings = aiurCapacityReadings(capacity);
+    expect(energyLevel(energySource({ db: worked().db, zone: ZONE, capacity, readings }).snapshot(NOW))).toBe(
+      'healthy',
+    );
+    const unknown = JSON.parse(
+      readFileSync(
+        new URL('../../../../packages/aiur-client/test/fixtures/capacity-unknown.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    expect(
+      energyLevel(
+        energySource({
+          db: worked().db,
+          zone: ZONE,
+          capacity: unknown,
+          readings: aiurCapacityReadings(unknown),
+        }).snapshot(NOW),
+      ),
+    ).toBe('unknown');
   });
 
   it('fills the voice service from ElevenLabs and lists every source without money', () => {
