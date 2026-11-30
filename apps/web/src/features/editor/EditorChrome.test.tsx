@@ -286,3 +286,49 @@ describe('EditorChrome', () => {
     expect(seen).toEqual(['skeleton']);
   });
 });
+
+it('lets an ephemeral preview revert locally while disabling persistent save', () => {
+  const revert = vi.fn();
+  const tuning = {
+    ...manifest,
+    controls: [
+      {
+        id: 'hero.speed',
+        label: 'Speed',
+        scope: 'global',
+        path: '/globals/hero.speed',
+        widget: { kind: 'slider', min: 0, max: 10 },
+        default: 1,
+      },
+    ],
+    editorPanels: [{ id: 'tuning', controls: ['hero.speed'] }],
+  } as GameManifest;
+  render(
+    <EditorChrome
+      gameId="game"
+      manifest={tuning}
+      session={{
+        ...session,
+        ephemeral: true,
+        saved: 'not-saved',
+        doc: { schemaVersion: 1, globals: { 'hero.speed': 4 }, entities: {} },
+      }}
+      defaults={{ schemaVersion: 1, globals: { 'hero.speed': 1 }, entities: {} }}
+      onPanelAction={vi.fn()}
+      onPanelRevert={revert}
+      onPanelSave={vi.fn()}
+      onCommand={vi.fn()}
+      onTool={vi.fn()}
+      onUndo={vi.fn()}
+      onRedo={vi.fn()}
+      onDelete={vi.fn()}
+      onDuplicate={vi.fn()}
+      onInstanceCount={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Tuning' }));
+  expect(screen.getByRole('button', { name: 'Save as default' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Revert' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
+  expect(revert).toHaveBeenCalledOnce();
+});

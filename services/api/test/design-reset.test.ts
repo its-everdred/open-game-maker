@@ -175,6 +175,164 @@ async function setup(badInverse = false) {
 }
 
 describe('instance count reset', () => {
+  it('undo restores override history when a removed entity is also reset', async () => {
+    const { app, deps, branch, url, headers, lease } = await setup();
+    const change = await app.request(`${url}/transactions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        baseRev: 4,
+        leaseToken: lease.token,
+        sessionId: 'browser',
+        kind: 'manual',
+        label: 'Change speed',
+        baseBuildId: ids.build,
+        commands: [{ op: 'set', control: 'enemy.speed', targets: [ids.added], value: 4 }],
+        patches: [{ op: 'replace', path: ['entities', ids.added, 'props', 'enemy.speed'], value: 4 }],
+        inverse: [{ op: 'replace', path: ['entities', ids.added, 'props', 'enemy.speed'], value: 2 }],
+      }),
+    });
+    expect(change.status, JSON.stringify(deps.lines)).toBe(200);
+    const working = () =>
+      reduce({
+        gameId: ids.game,
+        branchId: branch.id,
+        buildId: ids.build,
+        baseDoc: base,
+        txs: effectiveTransactions(readChain(deps.sqlite, branch.id)),
+      });
+    const original = working().entries[`enemy.speed@${ids.added}`];
+    expect(original?.value).toBe(4);
+    const reverted = await app.request(`${url}/editor/instance-count/reset`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        baseRev: 5,
+        leaseToken: lease.token,
+        sessionId: 'browser',
+        groups: [{ controlId: 'enemy.count', prefab: 'skeleton', entityIds: [ids.shipped, ids.added] }],
+        resets: [{ op: 'reset', control: 'enemy.speed', targets: [ids.added] }],
+      }),
+    });
+    expect(reverted.status, JSON.stringify(deps.lines)).toBe(200);
+    const payload = (await reverted.json()) as { transaction: Transaction; inverseCommands: unknown[] };
+    const forged = await app.request(`${url}/transactions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        baseRev: 6,
+        leaseToken: lease.token,
+        sessionId: 'browser',
+        kind: 'manual',
+        label: 'Forged undo',
+        baseBuildId: ids.build,
+        commands: [{ op: 'invoke', command: 'entity.restore', args: { entityId: ids.added, resetToken: 'unrelated' } }],
+        patches: payload.transaction.inverse,
+        inverse: payload.transaction.patches,
+      }),
+    });
+    expect(forged.status).toBe(422);
+    const extra = await app.request(`${url}/transactions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        baseRev: 6,
+        leaseToken: lease.token,
+        sessionId: 'browser',
+        kind: 'manual',
+        label: 'Forged undo',
+        baseBuildId: ids.build,
+        commands: [...payload.inverseCommands, { op: 'set', control: 'hero.speed', targets: 'global', value: 9 }],
+        patches: payload.transaction.inverse,
+        inverse: payload.transaction.patches,
+      }),
+    });
+    expect(extra.status).toBe(422);
+    const edit = await app.request(`${url}/transactions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        baseRev: 6,
+        leaseToken: lease.token,
+        sessionId: 'browser',
+        kind: 'manual',
+        label: 'Edit',
+        baseBuildId: ids.build,
+        commands: [{ op: 'set', control: 'hero.speed', targets: 'global', value: 7 }],
+        patches: [{ op: 'replace', path: ['globals', 'hero.speed'], value: 7 }],
+        inverse: [{ op: 'replace', path: ['globals', 'hero.speed'], value: 5 }],
+      }),
+    });
+    expect(edit.status).toBe(200);
+    const unsafe = await app.request(`${url}/transactions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        baseRev: 7,
+        leaseToken: lease.token,
+        sessionId: 'browser',
+        kind: 'manual',
+        label: 'Undo',
+        baseBuildId: ids.build,
+        commands: payload.inverseCommands,
+        patches: payload.transaction.inverse,
+        inverse: payload.transaction.patches,
+      }),
+    });
+    expect(unsafe.status).toBe(422);
+    const undoEdit = await app.request(`${url}/transactions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        baseRev: 7,
+        leaseToken: lease.token,
+        sessionId: 'browser',
+        kind: 'manual',
+        label: 'Undo edit',
+        baseBuildId: ids.build,
+        commands: [{ op: 'set', control: 'hero.speed', targets: 'global', value: 5 }],
+        patches: [{ op: 'replace', path: ['globals', 'hero.speed'], value: 5 }],
+        inverse: [{ op: 'replace', path: ['globals', 'hero.speed'], value: 7 }],
+      }),
+    });
+    expect(undoEdit.status).toBe(200);
+    const undo = await app.request(`${url}/transactions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        baseRev: 8,
+        leaseToken: lease.token,
+        sessionId: 'browser',
+        kind: 'manual',
+        label: 'Undo',
+        baseBuildId: ids.build,
+        commands: payload.inverseCommands,
+        patches: payload.transaction.inverse,
+        inverse: payload.transaction.patches,
+      }),
+    });
+    expect(undo.status, JSON.stringify(deps.lines)).toBe(200);
+    expect(working().entries[`enemy.speed@${ids.added}`]).toEqual(original);
+    expect(fold(base, working()).doc.entities[ids.added]?.props['enemy.speed']).toBe(4);
+    const laterReset = await app.request(`${url}/transactions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        baseRev: 9,
+        leaseToken: lease.token,
+        sessionId: 'browser',
+        kind: 'manual',
+        label: 'Reset speed',
+        baseBuildId: ids.build,
+        commands: [{ op: 'reset', control: 'enemy.speed', targets: [ids.added] }],
+        patches: [{ op: 'replace', path: ['entities', ids.added, 'props', 'enemy.speed'], value: 2 }],
+        inverse: [{ op: 'replace', path: ['entities', ids.added, 'props', 'enemy.speed'], value: 4 }],
+      }),
+    });
+    expect(laterReset.status, JSON.stringify(deps.lines)).toBe(200);
+    expect(working().entries[`enemy.speed@${ids.added}`]).toBeUndefined();
+    expect(fold(base, working()).doc.entities[ids.added]?.props['enemy.speed']).toBe(2);
+  });
   it('resets multiple prefab groups in one transaction', async () => {
     const { app, deps, branch, url, headers, lease } = await setup();
     const bat = { ...added, id: ids.added2, prefab: 'bat' };
@@ -240,7 +398,7 @@ describe('instance count reset', () => {
     expect(payload.inverseCommands).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ op: 'set', control: 'hero.speed', value: 5 }),
-        expect.objectContaining({ op: 'invoke', command: 'entity.create' }),
+        expect.objectContaining({ op: 'invoke', command: 'entity.restore' }),
         expect.objectContaining({ op: 'invoke', command: 'entity.delete' }),
       ]),
     );

@@ -22,3 +22,19 @@ it('collapses without losing controls and calls the supplied save and revert han
   expect(revert).toHaveBeenCalledOnce();
   expect(save).toHaveBeenCalledOnce();
 });
+
+it('shows a reset error while allowing the creator to retry', () => {
+  const revert = vi.fn();
+  render(
+    <DevPanel
+      title="Tuning"
+      changed={1}
+      onSave={vi.fn()}
+      onRevert={revert}
+      error="Membership changed. Review and try again."
+    />,
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent('Membership changed. Review and try again.');
+  fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
+  expect(revert).toHaveBeenCalledOnce();
+});

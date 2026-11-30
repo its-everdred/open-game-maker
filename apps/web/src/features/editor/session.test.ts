@@ -250,3 +250,97 @@ it('undoes a reset with a set command so the override folds again', async () => 
   ]);
   expect(store.getState().doc.entities[entityId]!.props['enemy.speed']).toBe(4);
 });
+
+it('reverts preview membership and scalar values locally, with undo and redo', async () => {
+  const extraId = 'e_01BX5ZZKBKACTAV9WEVGEMMVS0';
+  const base = doc(1);
+  const post = vi.fn(async (body: TransactionBody) => ({ ok: true as const, rev: body.baseRev + 1 }));
+  const applyDesign = vi.fn();
+  const store = createEditorSession({
+    sessionId: 'preview',
+    leaseToken: 0,
+    snapshot: { rev: 4, buildId, doc: base },
+    ephemeral: true,
+    api: { postTransaction: post, getSnapshot: async () => snapshot() },
+    applyDesign,
+  });
+  const { createEntityIntent } = await import('./transactions');
+  const extra = { ...base.entities[entityId]!, id: extraId, origin: 'creator' as const };
+  await store.getState().submit(createEntityIntent(store.getState().doc, extra, 'Add skeleton'));
+  await store.getState().submit(intent(store.getState().doc, 4));
+  await store.getState().resetInstances({
+    groups: [{ controlId: 'enemy.count', prefab: 'skeleton', entityIds: [extraId] }],
+    resets: [{ op: 'reset', control: 'enemy.speed', targets: [entityId] }],
+  });
+  expect(store.getState().doc).toEqual(base);
+  expect(store.getState().saved).toBe('not-saved');
+  expect(applyDesign).toHaveBeenLastCalledWith(base, [], 7);
+  await store.getState().undo();
+  expect(store.getState().doc.entities[extraId]).toEqual(extra);
+  expect(store.getState().doc.entities[entityId]!.props['enemy.speed']).toBe(4);
+  await store.getState().redo();
+  expect(store.getState().doc).toEqual(base);
+});
+
+it('restores a removed preview entity without losing edits made before deletion', async () => {
+  const base = doc(1);
+  const store = createEditorSession({
+    sessionId: 'preview',
+    leaseToken: 0,
+    snapshot: { rev: 4, buildId, doc: base },
+    ephemeral: true,
+    api: {
+      postTransaction: async (body) => ({ ok: true, rev: body.baseRev + 1 }),
+      getSnapshot: async () => snapshot(),
+    },
+  });
+  const { deleteEntityIntent } = await import('./transactions');
+  await store.getState().submit(intent(store.getState().doc, 4));
+  await store.getState().submit(deleteEntityIntent(store.getState().doc, entityId, 'Remove skeleton'));
+  await store
+    .getState()
+    .resetInstances({ groups: [{ controlId: 'enemy.count', prefab: 'skeleton', entityIds: [entityId] }], resets: [] });
+  expect(store.getState().doc.entities[entityId]!.props['enemy.speed']).toBe(4);
+});
+
+it('recovers from a failed server reset and permits retry after refreshing the snapshot', async () => {
+  const authoritative = snapshot(8, 3);
+  const resetInstances = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('Membership changed'))
+    .mockResolvedValueOnce({
+      transaction: { rev: 9, label: 'Reset', commands: [], patches: [], inverse: [] },
+      doc: authoritative.doc,
+      inverseCommands: [],
+    });
+  const store = createEditorSession({
+    sessionId: 'session',
+    leaseToken: 8,
+    snapshot: snapshot(),
+    api: { postTransaction: vi.fn(), getSnapshot: async () => authoritative, resetInstances },
+  });
+  const request = { groups: [{ controlId: 'enemy.count', prefab: 'skeleton', entityIds: [entityId] }], resets: [] };
+  await store.getState().resetInstances(request);
+  expect(store.getState()).toMatchObject({ saved: 'saved', headRev: 8, error: 'Membership changed', canUndo: false });
+  await store.getState().resetInstances(request);
+  expect(resetInstances).toHaveBeenCalledTimes(2);
+  expect(store.getState()).toMatchObject({ saved: 'saved', headRev: 9, error: undefined });
+});
+
+it('rejects a stale preview membership reset without changing the local design', async () => {
+  const base = snapshot();
+  const post = vi.fn(async () => ({ ok: true as const, rev: 5 }));
+  const store = createEditorSession({
+    sessionId: 'preview',
+    leaseToken: 0,
+    snapshot: base,
+    ephemeral: true,
+    api: { postTransaction: post, getSnapshot: async () => base },
+  });
+  await store
+    .getState()
+    .resetInstances({ groups: [{ controlId: 'enemy.count', prefab: 'skeleton', entityIds: [entityId] }], resets: [] });
+  expect(post).not.toHaveBeenCalled();
+  expect(store.getState().doc).toEqual(base.doc);
+  expect(store.getState().error).toMatch(/membership changed/i);
+});

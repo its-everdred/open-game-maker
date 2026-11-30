@@ -160,7 +160,13 @@ export function EditorChrome({
               shipped={defaults}
               selectedIds={session.selection}
               readOnly={session.readOnly}
-              saving={session.saved !== 'saved'}
+              saving={
+                session.saved === 'saving' ||
+                session.saved === 'retrying' ||
+                (!session.ephemeral && session.saved !== 'saved')
+              }
+              saveDisabled={session.ephemeral}
+              error={session.error}
               onCommand={onCommand}
               onInstanceCount={onInstanceCount}
               onAction={onPanelAction}

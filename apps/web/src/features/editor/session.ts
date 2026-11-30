@@ -2,6 +2,7 @@ import type { DesignDoc, EditorCommand, Patch, Transaction } from '@ogm/contract
 import { apply, canonical } from '@ogm/design-log/browser';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { ApiError } from '../../lib/api/client';
+import { previewInstanceReset } from './preview-instance-reset';
 
 import type { DesignSnapshot, InstanceResetRequest, TransactionBody, TransactionPostResult } from './api';
 import {
@@ -20,6 +21,7 @@ export type EditorSessionState = {
   buildId: string;
   saved: SavedState;
   readOnly: boolean;
+  ephemeral: boolean;
   canUndo: boolean;
   canRedo: boolean;
   selection: string[];
@@ -71,6 +73,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     buildId: options.snapshot.buildId,
     saved: options.ephemeral ? 'not-saved' : 'saved',
     readOnly: false,
+    ephemeral: !!options.ephemeral,
     canUndo: false,
     canRedo: false,
     selection: [],
@@ -80,7 +83,18 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     resetInstances: (input) =>
       enqueue(async () => {
         const before = get();
-        if (before.readOnly || before.saved !== 'saved' || !options.api.resetInstances) return;
+        if (before.readOnly || before.saved === 'saving' || before.saved === 'retrying') return;
+        if (options.ephemeral) {
+          try {
+            await persist(previewInstanceReset(before.doc, options.snapshot.doc, input, history, before.buildId), {
+              kind: 'normal',
+            });
+          } catch (error) {
+            set({ saved: 'not-saved', error: error instanceof Error ? error.message : 'Could not revert instances.' });
+          }
+          return;
+        }
+        if (before.saved !== 'saved' || !options.api.resetInstances) return;
         set({ saved: 'saving', error: undefined });
         try {
           const result = await options.api.resetInstances({
@@ -112,11 +126,15 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
           }
           try {
             const snapshot = await options.api.getSnapshot();
+            history = [];
+            redoHistory = [];
             set({
               doc: snapshot.doc,
               headRev: snapshot.rev,
               buildId: snapshot.buildId,
-              saved: 'not-saved',
+              saved: 'saved',
+              canUndo: false,
+              canRedo: false,
               error: error instanceof Error ? error.message : 'Could not revert instances.',
             });
             options.applyDesign?.(snapshot.doc, [], snapshot.rev);

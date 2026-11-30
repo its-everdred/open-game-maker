@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
@@ -124,10 +125,11 @@ const routes = new Hono<ApiBindings>().post(
     const chain = readChain(deps.sqlite, branch.id);
     const txs = effectiveTransactions(chain);
     const prior = reduce({ gameId: game.id, branchId: branch.id, buildId: branch.latestBuildId, baseDoc: base, txs });
+    const resetToken = randomUUID();
     const membershipCommands: EditorCommand[] = entityIds.map((entityId) => ({
       op: 'invoke',
       command: 'entity.reset',
-      args: { entityId },
+      args: { entityId, resetToken },
     }));
     if (!txs.length) throw new HttpError(409, 'membership_changed');
     const synthetic = {
@@ -163,8 +165,8 @@ const routes = new Hono<ApiBindings>().post(
         inverse.unshift({ op: 'add', path: ['entities', id], value: oldEntity });
         inverseCommands.unshift({
           op: 'invoke',
-          command: 'entity.create',
-          args: { entityId: id, prefab: oldEntity.prefab, parent: oldEntity.level, props: oldEntity.props },
+          command: 'entity.restore',
+          args: { entityId: id, resetToken },
         });
       } else if (!oldEntity && nextEntity) {
         const removal = [...txs]
@@ -193,11 +195,25 @@ const routes = new Hono<ApiBindings>().post(
       } else throw new HttpError(409, 'membership_changed');
     }
     const interim = apply(head.doc, patches);
-    const checked = validateCommands(controls, interim, body.resets);
+    const removed = new Set(entityIds.filter((id) => head.doc.entities[id] && !interim.entities[id]));
+    const activeResets: typeof body.resets = [];
+    const removedResets: typeof body.resets = [];
+    for (const item of body.resets) {
+      if (item.targets === 'global') activeResets.push(item);
+      else {
+        const active = item.targets.filter((target) => !removed.has(target));
+        const gone = item.targets.filter((target) => removed.has(target));
+        if (active.length) activeResets.push({ ...item, targets: active });
+        if (gone.length) removedResets.push({ ...item, targets: gone });
+      }
+    }
+    const removedChecked = validateCommands(controls, head.doc, removedResets);
+    if (!removedChecked.ok) throw new HttpError(422, 'invalid_transaction', undefined, removedChecked.errors);
+    const checked = validateCommands(controls, interim, activeResets);
     if (!checked.ok) throw new HttpError(422, 'invalid_transaction', undefined, checked.errors);
     const baseValues: Record<string, unknown> = {};
     const resetKeys = new Set<string>();
-    for (const item of body.resets)
+    for (const item of activeResets)
       for (const target of item.targets === 'global' ? ['global'] : item.targets) {
         const key = `${item.control}@${target}`;
         if (resetKeys.has(key)) throw new HttpError(422, 'duplicate_reset');
@@ -224,7 +240,7 @@ const routes = new Hono<ApiBindings>().post(
             : { op: 'reset', control: item.control, targets: target === 'global' ? 'global' : [target] },
         );
       }
-    const valueDraft = makeTransaction(interim, body.resets, { baseValues });
+    const valueDraft = makeTransaction(interim, activeResets, { baseValues });
     patches.push(...valueDraft.patches);
     inverse.unshift(...valueDraft.inverse);
     try {
@@ -246,7 +262,7 @@ const routes = new Hono<ApiBindings>().post(
         kind: 'manual',
         label: 'Reverted tuning',
         baseBuildId: branch.latestBuildId,
-        commands: [...membershipCommands, ...body.resets],
+        commands: [...membershipCommands, ...activeResets],
         patches,
         inverse,
       });

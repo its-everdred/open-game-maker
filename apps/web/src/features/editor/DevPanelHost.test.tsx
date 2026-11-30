@@ -236,3 +236,90 @@ it('keeps an empty declared instance group available after reload', () => {
     expect.objectContaining({ structural: { controlId: 'enemy.count', prefab: 'skeleton', entityIds: [entity.id] } }),
   ]);
 });
+
+it('keeps edits to other instances in the panel badge and footer after selection changes', () => {
+  const revert = vi.fn();
+  const save = vi.fn();
+  const control = {
+    id: 'enemy.fast',
+    label: 'Fast',
+    scope: 'instance' as const,
+    path: '/props/enemy.fast',
+    widget: { kind: 'toggle' as const },
+    default: false,
+  };
+  const first = {
+    id: 'e_01BX5ZZKBKACTAV9WEVGEMMVRZ',
+    prefab: 'skeleton',
+    level: 'crypt',
+    origin: 'build' as const,
+    props: { 'enemy.fast': true },
+  };
+  const second = { ...first, id: 'e_01BX5ZZKBKACTAV9WEVGEMMVS0', prefab: 'goblin', props: { 'enemy.fast': false } };
+  const props = {
+    panels: [{ id: 'characters' as const, controls: [control.id] }],
+    controls: [control],
+    doc: { schemaVersion: 1, globals: {}, entities: { [first.id]: first, [second.id]: second } },
+    shipped: {
+      schemaVersion: 1,
+      globals: {},
+      entities: { [first.id]: { ...first, props: { 'enemy.fast': false } }, [second.id]: second },
+    },
+    readOnly: false,
+    onCommand: vi.fn(),
+    onAction: vi.fn(),
+    onRevert: revert,
+    onSave: save,
+  };
+  const view = render(<DevPanelHost {...props} selectedIds={[first.id]} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Characters' }));
+  view.rerender(<DevPanelHost {...props} selectedIds={[second.id]} />);
+  expect(screen.getByLabelText('1 changed')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Reset Fast' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Save as default' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
+  const expected = [expect.objectContaining({ resets: [{ op: 'reset', control: control.id, targets: [first.id] }] })];
+  expect(save).toHaveBeenCalledWith(expected);
+  expect(revert).toHaveBeenCalledWith(expected);
+});
+
+it('retains changed prefab counts when the selected prefab changes', () => {
+  const revert = vi.fn();
+  const control = {
+    id: 'enemy.count',
+    label: 'Count',
+    scope: 'prefab' as const,
+    path: '/props/enemy.count',
+    widget: { kind: 'count' as const, min: 0, max: 10, semantics: 'instances' as const },
+    default: 0,
+  };
+  const first = {
+    id: 'e_01BX5ZZKBKACTAV9WEVGEMMVRZ',
+    prefab: 'skeleton',
+    level: 'crypt',
+    origin: 'build' as const,
+    props: {},
+  };
+  const second = { ...first, id: 'e_01BX5ZZKBKACTAV9WEVGEMMVS0', prefab: 'goblin' };
+  const extra = { ...first, id: 'e_01BX5ZZKBKACTAV9WEVGEMMVS1', origin: 'creator' as const };
+  render(
+    <DevPanelHost
+      panels={[{ id: 'characters', controls: [control.id] }]}
+      controls={[control]}
+      doc={{ schemaVersion: 1, globals: {}, entities: { [first.id]: first, [second.id]: second, [extra.id]: extra } }}
+      shipped={{ schemaVersion: 1, globals: {}, entities: { [first.id]: first, [second.id]: second } }}
+      selectedIds={[second.id]}
+      readOnly={false}
+      onCommand={vi.fn()}
+      onAction={vi.fn()}
+      onRevert={revert}
+      onSave={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Characters' }));
+  expect(screen.getByLabelText('1 changed')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
+  expect(revert).toHaveBeenCalledWith([
+    expect.objectContaining({ structural: { controlId: control.id, prefab: 'skeleton', entityIds: [extra.id] } }),
+  ]);
+});

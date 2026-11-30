@@ -10,10 +10,21 @@ type DevPanelProps = {
   onRevert(): void;
   onSave(): void;
   saving?: boolean;
+  saveDisabled?: boolean;
+  error?: string;
 };
 
 /** The shared frame for a game-declared editor panel. */
-export function DevPanel({ title, changed, children, onRevert, onSave, saving = false }: DevPanelProps) {
+export function DevPanel({
+  title,
+  changed,
+  children,
+  onRevert,
+  onSave,
+  saving = false,
+  saveDisabled = false,
+  error,
+}: DevPanelProps) {
   const [expanded, setExpanded] = useState(true);
   const bodyId = useId();
   return (
@@ -37,12 +48,15 @@ export function DevPanel({ title, changed, children, onRevert, onSave, saving = 
         </GlassOrb>
       </header>
       <div id={bodyId} className="dev-panel-content" hidden={!expanded}>
-        <div className="dev-panel-body">{children}</div>
+        <div className="dev-panel-body">
+          {error ? <p role="alert">{error}</p> : null}
+          {children}
+        </div>
         <footer className="dev-panel-footer">
           <GlassButton tone="ghost" size="sm" onClick={onRevert} disabled={changed === 0 || saving}>
             Revert
           </GlassButton>
-          <GlassButton tone="go" size="sm" onClick={onSave} disabled={changed === 0 || saving}>
+          <GlassButton tone="go" size="sm" onClick={onSave} disabled={changed === 0 || saving || saveDisabled}>
             Save as default
           </GlassButton>
         </footer>

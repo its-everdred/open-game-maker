@@ -12,7 +12,7 @@ import {
   type Principal,
   type Transaction,
 } from '@ogm/contracts';
-import { fold, PatchTooLargeError, validateCommands, validatePatches } from '@ogm/design-log';
+import { canonical, fold, PatchTooLargeError, reduce, validateCommands, validatePatches } from '@ogm/design-log';
 import { schema } from '@ogm/db';
 import { authorize } from '@ogm/policy';
 import { and, eq } from 'drizzle-orm';
@@ -34,6 +34,7 @@ import {
   getReport,
   ManifestInvalid,
   switchBranchBuild,
+  effectiveTransactions,
 } from './reapply.js';
 import { snapshotAt } from './snapshot.js';
 import { publishedSnapshot } from './published-snapshot.js';
@@ -42,6 +43,7 @@ import {
   BranchArchived,
   BranchNotFound,
   readTransactions,
+  readChain,
   resolveBranch,
   StaleBaseRev,
 } from './store.js';
@@ -177,6 +179,89 @@ async function validateTransaction(
   }
 
   if (branch.latestBuildId === null || body.commands.length === 0) return;
+  const restores = body.commands.filter((command) => command.op === 'invoke' && command.command === 'entity.restore');
+  if (restores.length) {
+    const txs = effectiveTransactions(readChain(deps.sqlite, branch.id));
+    const previous = [...txs]
+      .reverse()
+      .find((tx) =>
+        tx.commands.some(
+          (command) =>
+            command.op === 'invoke' &&
+            command.command === 'entity.reset' &&
+            JSON.stringify(command.args) === JSON.stringify(restores[0]?.args),
+        ),
+      );
+    const matches =
+      previous &&
+      new Set(restores.map((restore) => JSON.stringify(restore.args))).size === restores.length &&
+      canonical(body.patches) === canonical(previous.inverse) &&
+      canonical(body.inverse) === canonical(previous.patches) &&
+      restores.every((restore) =>
+        previous.commands.some(
+          (command) =>
+            command.op === 'invoke' &&
+            command.command === 'entity.reset' &&
+            typeof command.args === 'object' &&
+            command.args !== null &&
+            typeof (command.args as Record<string, unknown>).resetToken === 'string' &&
+            JSON.stringify(command.args) === JSON.stringify(restore.args) &&
+            previous.inverse.some(
+              (patch) =>
+                patch.op === 'add' &&
+                patch.path.length === 2 &&
+                patch.path[0] === 'entities' &&
+                patch.path[1] === (command.args as Record<string, unknown>).entityId,
+            ),
+        ),
+      );
+    if (!matches) throw new HttpError(422, 'invalid_entity_restore');
+    try {
+      const base = await runtime.source.load(branch.gameId, branch.latestBuildId);
+      const index = txs.findIndex((tx) => tx.id === previous.id);
+      if (index < 0 || previous.branchId !== branch.id || previous.baseBuildId !== branch.latestBuildId)
+        throw new HttpError(422, 'invalid_entity_restore');
+      const input = { gameId: branch.gameId, branchId: branch.id, buildId: branch.latestBuildId, baseDoc: base };
+      const before = reduce({ ...input, txs: txs.slice(0, index) });
+      const resetState = reduce({ ...input, txs: txs.slice(0, index + 1) });
+      const currentState = reduce({ ...input, txs });
+      const after = reduce({
+        ...input,
+        txs: [
+          ...txs,
+          {
+            ...previous,
+            rev: (txs.at(-1)?.rev ?? 0) + 1,
+            commands: body.commands,
+            patches: body.patches,
+            inverse: body.inverse,
+          },
+        ],
+      });
+      const state = (working: typeof before) => ({
+        entries: Object.fromEntries(
+          Object.entries(working.entries).map(([key, { txId: _txId, rev: _rev, ...entry }]) => [key, entry]),
+        ),
+        entityOps: Object.fromEntries(
+          Object.entries(working.entityOps).map(([key, { txId: _txId, ...entity }]) => [key, entity]),
+        ),
+      });
+      const normalized = (working: typeof before) => canonical(JSON.parse(JSON.stringify(state(working))));
+      const [resetDoc, currentDoc] = await Promise.all([
+        snapshotAt(deps.sqlite, runtime.source, branch.id, previous.rev),
+        snapshotAt(deps.sqlite, runtime.source, branch.id, branch.headRev),
+      ]);
+      if (
+        normalized(resetState) !== normalized(currentState) ||
+        canonical(resetDoc.doc) !== canonical(currentDoc.doc) ||
+        normalized(before) !== normalized(after)
+      )
+        throw new HttpError(422, 'invalid_entity_restore');
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      throw new HttpError(422, 'invalid_entity_restore');
+    }
+  }
   const { doc } = await snapshotAt(deps.sqlite, runtime.source, branch.id, branch.headRev);
   const manifest = await runtime.source.manifest(branch.gameId, branch.latestBuildId);
   const controlsResult = z.array(controlDeclSchema).safeParse((manifest as Record<string, unknown>).controls ?? []);
