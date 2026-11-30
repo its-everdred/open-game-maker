@@ -179,6 +179,7 @@ const routes = new Hono<ApiBindings>()
     // The invite re-checks the address, so a resend can never mail someone the list does not hold.
     const existingRole = roleForEmail(deps.db, address);
     if (existingRole === null) throw new HttpError(404, 'user_not_found');
+    if (existingRole === 'qa') throw new HttpError(403, 'qa_read_only');
     if (body.gameId) requireFamilyGame(deps, actor.familyId, body.gameId);
     await sendInvite(deps, actor, address, existingRole, body.gameId);
     return c.json({ invited: address });

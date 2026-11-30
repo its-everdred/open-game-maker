@@ -97,13 +97,14 @@ vi.mock('../../features/editor/api', () => editorApi);
 const session = vi.hoisted(() => ({
   userId: 'owner',
   capability: 'creator' as 'creator' | 'player',
+  platformRole: 'none' as 'none' | 'qa',
   attested: true,
 }));
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: session.userId } } }) }));
 vi.mock('../admin/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../admin/api')>()),
   useAdminMe: () => ({
-    data: { user: { id: session.userId }, capability: session.capability, platformRole: 'none' },
+    data: { user: { id: session.userId }, capability: session.capability, platformRole: session.platformRole },
     attested: session.attested,
   }),
 }));
@@ -201,6 +202,7 @@ beforeEach(() => {
   preview.mountSceneryPreview.mockReturnValue(host.controller);
   useDock.getState().reset();
   session.userId = 'owner';
+  session.platformRole = 'none';
   session.capability = 'creator';
   session.attested = true;
   editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: true });
@@ -258,6 +260,25 @@ function mockPublishedBuild() {
 }
 
 describe('GameScreen', () => {
+  it('lets QA load the owner draft while keeping edit mode unavailable', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchSpy);
+    session.userId = 'qa';
+    session.platformRole = 'qa';
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: false });
+    const { container } = renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(editorApi.getDesignSnapshot).toHaveBeenCalledWith('game', 'main'));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/games/game/play', expect.anything()));
+    expect(container.querySelector('.edit-workspace-chat')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+  it('lets QA open the versions screen without edit access', async () => {
+    session.userId = 'qa';
+    session.platformRole = 'qa';
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: false });
+    renderGame('/g/game/versions');
+    expect(await screen.findByText('Versions', {}, { timeout: 5_000 })).toBeVisible();
+  }, 15_000);
   it('does not reuse another account’s cached edit access', async () => {
     session.userId = 'other';
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -30,17 +30,23 @@ if [[ $role == player && $device == iphone && ${FAIL:-} == 1 ]]; then
   printf '{"failures":["bridge error"]}\n' > "$out/health-check.json"
   exit 1
 fi
-printf '{"failures":[]}\n' > "$out/health-check.json"
+actual=$role
+[[ $role != owner ]] || actual=qa
+printf '{"failures":[],"actualRole":"%s"}\n' "$actual" > "$out/health-check.json"
 GM
 chmod +x "$scratch/gm"
 mkdir -p "$scratch/env"
 export OGM_QA_GM=$scratch/gm CALLS=$scratch/calls OGM_ENV_DIR=$scratch/env
 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --attention "$scratch/attention" > "$scratch/out"
 assert_eq 12 "$(wc -l < "$scratch/calls")" 'every role and browser is checked, including games with no slug'
-assert_grep 'blobs owner/iphone: ok' "$scratch/out"
-assert_grep 'blobs family/android: ok' "$scratch/out"
+assert_grep 'blobs owner/iphone: ok (session role: qa)' "$scratch/out"
+assert_grep 'blobs family/android: ok (session role: family)' "$scratch/out"
 assert_grep 'g2 family/android: ok' "$scratch/out"
 assert_grep 'qa health-check g1 b1' "$scratch/calls"
+: > "$scratch/calls"
+OGM_QA_HEALTH_HOLDS=blobs "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --build absent --attention "$scratch/attention" > "$scratch/out"
+assert_grep 'blobs: health check skipped (on hold)' "$scratch/out"
+[[ ! -s "$scratch/calls" ]] || fail 'held game must not launch a check'
 : > "$scratch/calls"
 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --build b1 --attention "$scratch/attention" > "$scratch/out"
 assert_eq 6 "$(wc -l < "$scratch/calls")" 'a publish checks only the selected game'
@@ -54,7 +60,7 @@ FAIL=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/
 rc=$?
 set -e
 assert_eq 1 "$rc" 'one broken role and browser fails the run'
-assert_grep 'P0 game health failed: blobs player/iphone: bridge error; evidence' "$scratch/attention"
+assert_grep 'P0 game health failed: blobs player/iphone: bridge error; session role: unknown; evidence' "$scratch/attention"
 assert_grep 'exit=1 qa-game-health' "$scratch/out"
 set +e
 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/missing" --attention "$scratch/attention" > "$scratch/out"

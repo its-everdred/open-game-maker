@@ -20,7 +20,7 @@ export type Principal =
       userId: string;
       displayName: string;
       familyId: string;
-      platformRole: 'maintainer' | 'admin' | 'none';
+      platformRole: 'maintainer' | 'admin' | 'qa' | 'none';
       capability: 'creator' | 'player';
     }
   | { kind: 'job'; jobId: string; gameId: string; familyId: string }

@@ -38,6 +38,11 @@ export function principalMiddleware(): MiddlewareHandler<ApiBindings> {
     }
 
     c.set('principal', principal ?? { kind: 'anonymous' });
+    if (principal?.kind === 'user' && principal.platformRole === 'qa') {
+      const read = c.req.method === 'GET' || c.req.method === 'HEAD' || c.req.method === 'OPTIONS';
+      const grant = c.req.method === 'POST' && c.req.path === '/api/v1/artifacts/grant';
+      if (!read && !grant) throw new HttpError(403, 'qa_read_only');
+    }
     await next();
     if (principal?.kind === 'user') {
       c.header('x-ogm-user-id', principal.userId);

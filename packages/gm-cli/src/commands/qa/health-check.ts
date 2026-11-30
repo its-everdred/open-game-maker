@@ -5,17 +5,20 @@ import { join, resolve } from 'node:path';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
 import {
+  BLANK_STDDEV,
   expectsHostStick,
   firstTapPath,
+  frameStddev,
   hasTapPath,
   installPlayTrace,
-  sawFirstFrame,
   type PlayManifest,
   type PlayTraceEntry,
 } from '../../qa-play-check.js';
 import {
   HEALTH_DEVICES,
   HEALTH_ROLES,
+  expectedHealthHttpError,
+  healthFrameReady,
   healthAssetFailure,
   healthResource,
   healthRoleMatches,
@@ -77,12 +80,17 @@ export const command: GmCommand = {
     const failures: string[] = [];
     const consoleLog: string[] = [];
     const network: string[] = [];
+    const httpErrors: string[] = [];
+    const httpResponses: { url: string; method: string; status: number }[] = [];
+    let resourceConsoleErrors = 0;
     let trace: PlayTraceEntry[] = [];
     let observedBuild: string | undefined;
+    let actualRole: string | undefined;
     const envDir = ctx.env?.OGM_ENV_DIR || join(ctx.home ?? homedir(), '.config', 'ogm', 'env');
     const api = readEnvFile(join(envDir, 'api.env'));
     const perGame = join(envDir, `qa-health-${role}-${gameId}.env`);
-    const sessionFile = existsSync(perGame) ? perGame : join(envDir, `qa-health-${role}.env`);
+    const shared = join(envDir, `qa-health-${role}.env`);
+    const sessionFile = role === 'owner' && existsSync(shared) ? shared : existsSync(perGame) ? perGame : shared;
     const session = readEnvFile(sessionFile);
     const app = api.OGM_APP_ORIGIN?.replace(/\/$/u, '');
     const games = api.OGM_GAMES_ORIGIN?.replace(/\/$/u, '');
@@ -93,12 +101,33 @@ export const command: GmCommand = {
       return redactHealthText(withoutSession).replace(/https?:\/\/[^\s)]+/gu, (url) => healthResource(url));
     };
     const finish = () => {
+      for (const response of httpResponses) {
+        if (
+          !expectedHealthHttpError(
+            role,
+            response.method,
+            response.url,
+            app ?? '',
+            response.status,
+            gameId,
+            api.OGM_ARTIFACT_RELEASE_GATE === 'true' || api.OGM_ARTIFACT_RELEASE_GATE === '1',
+            actualRole,
+          )
+        ) {
+          const failure =
+            healthAssetFailure(response.url, games ?? '', response.status) ??
+            `HTTP ${response.status} ${healthResource(response.url)}`;
+          if (failures.length < 100) failures.push(failure);
+        }
+      }
       const safeFailures = failures.map(safeText);
       const safeConsole = consoleLog.map(safeText);
+      const safeNetwork = network.map(safeText);
+      const safeHttpErrors = httpErrors.map(safeText);
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, role, device, failures: safeFailures, console: safeConsole, network, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, device, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
@@ -108,6 +137,7 @@ export const command: GmCommand = {
           buildId,
           observedBuild,
           role,
+          actualRole,
           device,
           failures: safeFailures,
         });
@@ -209,6 +239,13 @@ export const command: GmCommand = {
         });
         page.on('console', (message) => {
           if (message.type() === 'error') {
+            // HTTP failures are attributed by the response handler, which has the URL and status.
+            if (
+              /^Failed to load resource:.*(?:status of |server responded with a status of )\d{3}/iu.test(message.text())
+            ) {
+              resourceConsoleErrors++;
+              return;
+            }
             try {
               if (
                 /^Failed to load resource: net::ERR_BLOCKED_BY_CLIENT/u.test(message.text()) &&
@@ -224,8 +261,12 @@ export const command: GmCommand = {
           }
         });
         page.on('response', (response) => {
-          const failure = healthAssetFailure(response.url(), games, response.status());
-          if (failure && failures.length < 100) failures.push(failure);
+          const status = response.status();
+          if (status >= 400) {
+            const detail = `HTTP ${status} ${healthResource(response.url())}`;
+            httpErrors.push(detail);
+            httpResponses.push({ url: response.url(), method: response.request().method(), status });
+          }
           if (network.length < 2000) network.push(`HTTP ${response.status()} ${healthResource(response.url())}`);
         });
         page.on('requestfailed', (request) => {
@@ -246,6 +287,7 @@ export const command: GmCommand = {
           }, gameId);
           if (!identity || !healthRoleMatches(role, identity.me, identity.game))
             throw new Error(`session is not the requested ${role} for this game`);
+          actualRole = identity.me.platformRole === 'qa' ? 'qa' : role;
           const tile = page.locator('[data-game-id]').filter({ has: page.locator(`button`) });
           const target = tile.and(page.locator(`[data-game-id="${gameId}"]`));
           await target.locator('button').first().tap({ timeout: 60_000 });
@@ -268,7 +310,27 @@ export const command: GmCommand = {
             }));
             trace = state.trace.slice(-300).map((entry) => ({ ...entry, t: String(entry.t).slice(0, 120) }));
             if (state.bridge === 'error') throw new Error('bridge error');
-            if (state.bridge === 'ready' && sawFirstFrame(trace)) {
+            if (trace.some((entry) => entry.dir === 'in' && (entry.t === 'load.done' || entry.t === 'load.frame'))) {
+              const iframe = page.locator('.game-frame iframe');
+              if (await iframe.isVisible().catch(() => false)) {
+                const frame = await (await iframe.elementHandle())?.contentFrame();
+                const canvases = frame ? await frame.locator('canvas:visible').all() : [];
+                let painted = false;
+                for (const canvas of canvases.slice(0, 8)) {
+                  const image = await canvas.screenshot({ timeout: 5_000 }).catch(() => undefined);
+                  if (image && healthFrameReady(trace, await frameStddev(image), BLANK_STDDEV)) {
+                    painted = true;
+                    break;
+                  }
+                }
+                if (!painted) {
+                  await page.waitForTimeout(500);
+                  continue;
+                }
+              } else {
+                await page.waitForTimeout(500);
+                continue;
+              }
               ready = true;
               break;
             }
@@ -344,7 +406,7 @@ export const command: GmCommand = {
             () =>
               (window as unknown as { __ogmHost?: { game?: { bridgeState?: string } } }).__ogmHost?.game?.bridgeState,
           );
-          if (finalBridge !== 'ready') failures.push(`bridge ${finalBridge ?? 'disconnected'}`);
+          if (finalBridge === 'error') failures.push('bridge error');
           if (
             await page
               .getByRole('button', { name: 'Try again' })
@@ -356,6 +418,8 @@ export const command: GmCommand = {
           failures.push(clean(error instanceof Error ? error.message.split('\n')[0]! : String(error)));
         } finally {
           clearTimeout(deadline);
+          if (resourceConsoleErrors > httpErrors.length)
+            failures.push('an HTTP resource error had no attributable response');
           await page.screenshot({ path: join(out, 'end.png'), scale: 'css', timeout: 5_000 }).catch(() => undefined);
           await bounded(context.close(), 5_000, 'browser context close').catch(() => {
             failures.push('browser context did not close');

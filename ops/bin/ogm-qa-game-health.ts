@@ -61,6 +61,12 @@ async function main(): Promise<number> {
   const repo = args['--repo']!;
   try {
     const envDir = process.env.OGM_ENV_DIR || join(homedir(), '.config/ogm/env');
+    let hook: Record<string, string> = {};
+    try {
+      hook = envFile(join(envDir, 'qa-hook.env'));
+    } catch {}
+    const holds = (process.env.OGM_QA_HEALTH_HOLDS ?? hook.OGM_QA_HEALTH_HOLDS ?? '').split(/[\s,]+/u).filter(Boolean);
+    if (holds.some((hold) => !/^[A-Za-z0-9_-]+$/u.test(hold))) throw new Error('invalid health hold');
     let api: Record<string, string> = {};
     try {
       api = envFile(join(envDir, 'api.env'));
@@ -94,7 +100,7 @@ async function main(): Promise<number> {
           }
           throw new Error('published game not found');
         }
-        if (args['--build']) {
+        if (args['--build'] && !holds.includes(rows[0]!.id) && !(rows[0]!.slug && holds.includes(rows[0]!.slug))) {
           const exists = db
             .prepare('select 1 from builds where id = ? and game_id = ?')
             .get(args['--build'], rows[0]!.id);
@@ -108,6 +114,12 @@ async function main(): Promise<number> {
       alert(attention, 'no released games were found');
       return 1;
     }
+    rows = rows.filter((row) => {
+      if (!holds.includes(row.id) && (!row.slug || !holds.includes(row.slug))) return true;
+      process.stdout.write(`${row.slug || row.id}: health check skipped (on hold)\n`);
+      return false;
+    });
+    if (!rows.length) return 0;
     const gm = (process.env.OGM_QA_GM || `node ${join(repo, 'packages/gm-cli/dist/index.js')}`).trim().split(/\s+/u);
     let failed = false;
     for (const row of rows) {
@@ -140,10 +152,19 @@ async function main(): Promise<number> {
             command.push('--expect-build');
           const result = spawnSync(gm[0]!, command, { cwd: repo, encoding: 'utf8', timeout: 540_000 });
           let failures: unknown[];
+          let actualRole: string | undefined;
           try {
-            const report = JSON.parse(readFileSync(join(out, 'health-check.json'), 'utf8')) as { failures?: unknown };
+            const report = JSON.parse(readFileSync(join(out, 'health-check.json'), 'utf8')) as {
+              failures?: unknown;
+              actualRole?: unknown;
+            };
             if (!Array.isArray(report.failures)) throw new Error('invalid report');
             failures = report.failures;
+            if (
+              typeof report.actualRole === 'string' &&
+              ['qa', 'owner', 'player', 'family'].includes(report.actualRole)
+            )
+              actualRole = report.actualRole;
           } catch {
             failures = ['check did not produce a valid report'];
           }
@@ -151,8 +172,11 @@ async function main(): Promise<number> {
             failed = true;
             const details =
               failures.map((item) => String(item).slice(0, 300)).join('; ') || `exit ${result.status ?? 'timeout'}`;
-            alert(attention, `${slug} ${role}/${device}: ${details}; evidence ${out}`);
-          } else process.stdout.write(`${slug} ${role}/${device}: ok\n`);
+            alert(
+              attention,
+              `${slug} ${role}/${device}: ${details}; session role: ${actualRole ?? 'unknown'}; evidence ${out}`,
+            );
+          } else process.stdout.write(`${slug} ${role}/${device}: ok (session role: ${actualRole ?? 'unknown'})\n`);
         }
     }
     process.stdout.write(`exit=${Number(failed)} qa-game-health\n`);

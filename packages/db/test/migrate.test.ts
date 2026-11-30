@@ -81,6 +81,7 @@ describe('migrate', () => {
         '20261129091600_game_demo.sql',
         '20261129110626_review_rereview.sql',
         '20261129193832_game_health_events.sql',
+        '20261130053708_public_lady_ursula.sql',
       ],
     });
     expect(migrate({ sqlite })).toEqual({ applied: [] });

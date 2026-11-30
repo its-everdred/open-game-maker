@@ -20,7 +20,7 @@ export type AdminMe = {
     role: 'owner' | 'admin' | 'member';
     capability: 'creator' | 'player';
   } | null;
-  platformRole: 'maintainer' | 'admin' | 'none';
+  platformRole: 'maintainer' | 'admin' | 'qa' | 'none';
   capability: 'creator' | 'player';
 };
 

@@ -144,7 +144,8 @@ export function GameScreen() {
   const canEdit = canCreate && verified && game.isFetchedAfterMount && !game.isError && game.data?.canEdit === true;
   const isAdmin =
     canCreate && verified && (me.data?.platformRole === 'admin' || me.data?.platformRole === 'maintainer');
-  const linkedBuild = canEdit || isAdmin ? requestedBuild : undefined;
+  const canInspect = canEdit || isAdmin || (verified && me.data?.platformRole === 'qa');
+  const linkedBuild = canInspect ? requestedBuild : undefined;
   const accessPending =
     Boolean(sessionPending) ||
     (Boolean(session?.user?.id) && account.isPending) ||
@@ -181,9 +182,16 @@ export function GameScreen() {
     return () => controller.abort();
   }, [gameId, isGameRoute, loadedGameId, mode, queryClient]);
   const design = useQuery({
-    queryKey: ['design', gameId, branch, session?.user?.id, canEdit, isAdmin],
+    queryKey: [
+      'design',
+      gameId,
+      branch,
+      session?.user?.id,
+      canEdit,
+      isAdmin || (verified && me.data?.platformRole === 'qa'),
+    ],
     queryFn: async () => {
-      if (canEdit || isAdmin) return getDesignSnapshot(gameId, branch);
+      if (canInspect) return getDesignSnapshot(gameId, branch);
       const release = await getOptionalPublished(gameId);
       if (!release.available) return { ...(await getDesignSnapshot(gameId, 'main')), legacy: true };
       if (!release.modified || !release.value.buildId) throw new Error('not_published');
@@ -329,7 +337,7 @@ export function GameScreen() {
   const previewSource = noBuild && !activePreview && !activeStage ? scenerySource.data : undefined;
   const previewSourceError = noBuild && !activePreview && !activeStage && scenerySource.isError;
   const build =
-    (!canEdit && !isAdmin && !('legacy' in (design.data ?? {})) && design.data?.buildId === runningBuildId) ||
+    (!canInspect && !('legacy' in (design.data ?? {})) && design.data?.buildId === runningBuildId) ||
     (publishedBuildId !== undefined && publishedBuildId === runningBuildId)
       ? 'published'
       : 'draft';
@@ -797,6 +805,7 @@ export function GameScreen() {
       buildId: runningBuildId,
       mode,
       canEdit,
+      canViewVersions: verified && me.data?.platformRole === 'qa',
       authorityMode: frameState.manifest?.net?.authority,
       onNavigate: closeMenu,
       onRoomCreated: activateRoom,
@@ -809,6 +818,8 @@ export function GameScreen() {
       activateRoom,
       branch,
       canEdit,
+      verified,
+      me.data?.platformRole,
       closeMenu,
       frameState.manifest?.net?.authority,
       gameId,
@@ -1346,7 +1357,7 @@ export function GameScreen() {
           }}
         />
       ) : null}
-      {canEdit ? <Outlet /> : null}
+      {canEdit || (verified && me.data?.platformRole === 'qa') ? <Outlet context={{ readOnly: !canEdit }} /> : null}
     </section>
   );
 }
