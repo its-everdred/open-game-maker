@@ -34,3 +34,4 @@ export { AudioPreview } from './catalogue/AudioPreview';
 export { MapPreview } from './catalogue/MapPreview';
 export { ModelPreview } from './catalogue/ModelPreview';
 export { SheetPreview } from './catalogue/SheetPreview';
+export { GlassAssetFlag } from './GlassAssetFlag';
