@@ -11,18 +11,30 @@ type Props = {
   rows: number;
   frames: number;
   fps: number;
+  frameIndices?: readonly number[];
   frameAspect?: number;
   screenshots?: readonly string[];
 };
 /** Playback for a uniformly gridded sheet, plus its stills. */
-export function SheetPreview({ source, title, columns, rows, frames, fps, frameAspect = 1, screenshots = [] }: Props) {
+export function SheetPreview({
+  source,
+  title,
+  columns,
+  rows,
+  frames,
+  fps,
+  frameIndices,
+  frameAspect = 1,
+  screenshots = [],
+}: Props) {
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [lightbox, setLightbox] = useState<number | null>(null);
-  const count = Math.max(1, Math.min(Math.floor(frames) || 1, Math.max(1, columns * rows)));
+  const count = frameIndices?.length || Math.max(1, Math.min(Math.floor(frames) || 1, Math.max(1, columns * rows)));
   const cols = Math.max(1, Math.floor(columns) || 1);
   const rowCount = Math.max(1, Math.floor(rows) || 1);
-  const current = frame % count;
+  const index = frame % count;
+  const current = frameIndices?.[index] ?? index;
   useEffect(() => {
     setFrame(0);
   }, [source]);

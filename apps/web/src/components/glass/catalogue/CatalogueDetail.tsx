@@ -13,7 +13,7 @@ export function CatalogueDetail({
   title: string;
   subtitle?: string;
   onBack(): void;
-  onFlag(): void;
+  onFlag?(): void;
   children: ReactNode;
 }) {
   return (
@@ -38,7 +38,7 @@ export function CatalogueDetail({
           <h1>{title}</h1>
           {subtitle && <p>{subtitle}</p>}
         </div>
-        <GlassButton aria-label="Useful for a game" onClick={onFlag}>
+        <GlassButton aria-label="Useful for a game" onClick={onFlag} disabled={!onFlag}>
           <svg
             viewBox="0 0 24 24"
             width="20"

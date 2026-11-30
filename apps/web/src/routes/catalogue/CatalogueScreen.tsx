@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { ApiError } from '../../lib/api/client';
 import {
   AssetTile,
@@ -44,6 +44,7 @@ export function assetLicence(asset: Asset): LicenceKind {
 }
 
 export function CatalogueScreen() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<Filters>(empty);
   const [search, setSearch] = useState('');
@@ -224,7 +225,7 @@ export function CatalogueScreen() {
                     aiGenerated={asset.aiGenerated}
                     usedInCount={new Set(asset.usedIn.map((entry) => entry.game)).size}
                     selected={selectedId === asset.id}
-                    onClick={() => setSelectedId(asset.id)}
+                    onClick={() => navigate(`/all/catalogue/asset/${encodeURIComponent(asset.id)}`)}
                   />
                 ))}
               </div>

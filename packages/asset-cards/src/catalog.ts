@@ -54,6 +54,10 @@ export type CatalogAsset = {
   previews: CatalogMedia;
   usedIn: UsedInEntry[];
   clips: { name: string; duration_s: number; loop?: boolean; thumb?: string }[];
+  sprite?: {
+    sheet: { frame_w: number; frame_h: number; cols: number; rows: number; spacing_px?: number; margin_px?: number };
+    animations: { name: string; frames: number[]; fps?: number }[];
+  };
 };
 export type CatalogIndex = {
   assets: CatalogAsset[];
@@ -297,6 +301,18 @@ export function toCatalogAsset(
       duration_s,
       ...(loop === undefined ? {} : { loop }),
     })),
+    ...(card.sprite?.sheet
+      ? {
+          sprite: {
+            sheet: { ...card.sprite.sheet },
+            animations: (card.sprite.animations ?? []).map(({ name, frames, fps }) => ({
+              name,
+              frames,
+              ...(fps === undefined ? {} : { fps }),
+            })),
+          },
+        }
+      : {}),
   };
   if (card.generated && card.resolved.set) generatedSets.set(asset, card.resolved.set);
   const describe = card.describe;

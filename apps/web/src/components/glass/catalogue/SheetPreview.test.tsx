@@ -26,3 +26,14 @@ it('plays sheet frames and opens a screenshot in a lightbox', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Open screenshot 1' }));
   expect(within(screen.getByRole('dialog')).getByRole('img', { name: 'Flame' })).toBeVisible();
 });
+
+it('plays the card frame sequence rather than assuming consecutive frames', () => {
+  vi.useFakeTimers();
+  render(
+    <SheetPreview source="/sheet.png" title="Walk" columns={3} rows={1} frames={3} fps={2} frameIndices={[2, 0, 2]} />,
+  );
+  const frame = screen.getByRole('img', { name: 'Walk' });
+  expect(frame).toHaveStyle({ backgroundPosition: '100% 0%' });
+  act(() => vi.advanceTimersByTime(500));
+  expect(frame).toHaveStyle({ backgroundPosition: '0% 0%' });
+});

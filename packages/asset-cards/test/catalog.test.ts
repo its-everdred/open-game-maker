@@ -4,6 +4,21 @@ import { buildCatalog, buildIndex, searchCatalog, searchCatalogPage } from '../s
 import { FIXTURE } from './helpers.js';
 
 describe('asset catalogue projection', () => {
+  it('projects sprite playback facts without publishing source file paths', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;
+    card.sprite = {
+      drawn_view: 'side',
+      sheet: { frame_w: 16, frame_h: 32, cols: 2, rows: 1 },
+      animations: [{ name: 'walk', frames: [1, 0], fps: 4, files: ['private.png'] }],
+    };
+    const asset = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]).assets.find((entry) => entry.id === card.id)!;
+    expect(asset.sprite).toEqual({
+      sheet: { frame_w: 16, frame_h: 32, cols: 2, rows: 1 },
+      animations: [{ name: 'walk', frames: [1, 0], fps: 4 }],
+    });
+    expect(JSON.stringify(asset.sprite)).not.toContain('private.png');
+  });
   it('keeps every catalogued pack, maps cards, and searches by facets and rights', async () => {
     const cards = await buildIndex(FIXTURE);
     const index = buildCatalog(cards, [

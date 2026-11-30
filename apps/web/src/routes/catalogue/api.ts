@@ -22,7 +22,20 @@ export type Asset = {
   rights: { uses: string[]; attribution: string | null };
   aiGenerated: boolean;
   usedIn: { game: string }[];
-  previews: { thumb?: string; specimen?: string; diorama?: string; sheet?: string };
+  previews: {
+    thumb?: string;
+    specimen?: string;
+    diorama?: string;
+    sheet?: string;
+    source?: string;
+    clip?: string;
+    loop?: string;
+  };
+  clips?: { name: string; duration_s: number; thumb?: string }[];
+  sprite?: {
+    sheet: { frame_w: number; frame_h: number; cols: number; rows: number; spacing_px?: number; margin_px?: number };
+    animations: { name: string; frames: number[]; fps?: number }[];
+  };
 };
 export type Facets = Record<string, Record<string, number>>;
 export type Page = { assets: Asset[]; facets: Facets; nextCursor: string | null };
@@ -39,7 +52,20 @@ export function cataloguePacks(signal?: AbortSignal): Promise<{ packs: { id: str
   return catalogRequest('/packs', signal);
 }
 
+export function catalogueAsset(id: string, signal?: AbortSignal): Promise<Asset> {
+  return catalogRequest(`/assets/${encodeURIComponent(id)}`, signal);
+}
+
+export function catalogueMediaUrl(path?: string): string | undefined {
+  if (!path?.startsWith('/api/catalog/') || path.includes('\\')) return undefined;
+  try {
+    return new URL(path, 'https://catalogue.invalid').pathname.startsWith('/api/catalog/') ? path : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function previewUrl(asset: Asset): string | undefined {
   const path = asset.previews.thumb ?? asset.previews.specimen ?? asset.previews.diorama ?? asset.previews.sheet;
-  return path?.startsWith('/api/catalog/') ? path : undefined;
+  return catalogueMediaUrl(path);
 }
