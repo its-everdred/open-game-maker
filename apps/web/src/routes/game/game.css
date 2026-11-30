@@ -417,6 +417,15 @@
   z-index: 20;
 }
 
+/* Play has no top bar (issue 688): a failed game fills the screen, and the pause menu stays a modal over it (issue 1618). */
+.game-screen.is-playing > .screen-error {
+  inset: 0;
+}
+
+.game-screen.is-playing .game-stage:has(> .platform-hud .platform-pause-shade) {
+  z-index: 21;
+}
+
 .platform-hud,
 .platform-pause-shade {
   position: absolute;
