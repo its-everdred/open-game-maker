@@ -131,7 +131,9 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   source.searchParams.set('build', options.build);
   source.searchParams.set('protocol', String(SDK_PROTOCOL));
   source.searchParams.set('frameObserver', '2');
+  /* The frame's audio-output script mirrors the game's audio only with this flag, and the port only comes with it. */
   if (options.audioOutput) source.searchParams.set('audioOutput', 'host');
+  else source.searchParams.delete('audioOutput');
   iframe.src = source.href;
   const stopAudioOutput = options.audioOutput ? hostAudioOutput(iframe, options.audioOutput) : () => {};
   const layer = document.createElement('div');

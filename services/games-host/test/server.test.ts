@@ -266,17 +266,19 @@ describe('games-host server', () => {
     expect(await ordinary.text()).not.toContain('__ogm_frame_observer_v2.js');
   });
 
-  // #1636: iPhone games were silent while the app's sounds played; the host plays the game's output itself. The shim
-  // must load before the game creates its AudioContext, or its first connections bypass the hand-off.
+  // #1636, #1668: an iPhone game frame's own audio cannot start without a tap in the frame; the host plays the game's
+  // audio graph itself. The shim must load before the game creates its AudioContext, or its first nodes are never
+  // mirrored, and it must stay inert unless the host asked for the audio (Android and desktop play their own).
   it('installs the audio output hand-off before game scripts with the frame observer', async () => {
     await writeFile(join(build, 'index.html'), '<!doctype html><script src="game.js"></script>');
     const html = await (await app().request('/g/demo/b1/index.html?frameObserver=2')).text();
-    expect(html.indexOf('__ogm_audio_output_v1.js')).toBeGreaterThan(-1);
-    expect(html.indexOf('__ogm_audio_output_v1.js')).toBeLessThan(html.indexOf('game.js'));
-    const shim = await app().request('/g/demo/b1/__ogm_audio_output_v1.js');
+    expect(html.indexOf('__ogm_audio_output_v2.js')).toBeGreaterThan(-1);
+    expect(html.indexOf('__ogm_audio_output_v2.js')).toBeLessThan(html.indexOf('game.js'));
+    const shim = await app().request('/g/demo/b1/__ogm_audio_output_v2.js');
     expect(shim.headers.get('content-type')).toContain('text/javascript');
     const source = await shim.text();
     expect(source).toContain("ogmAudioOutput !== 'host'");
+    expect(source).toContain("get('audioOutput') !== 'host') return;");
     expect(() => new Function(source)).not.toThrow();
   });
 
@@ -293,7 +295,7 @@ describe('games-host server', () => {
     });
     const html = await (await off.request('/g/demo/b1/index.html?frameObserver=2')).text();
     expect(html).toContain('__ogm_frame_observer_v2.js');
-    expect(html).not.toContain('__ogm_audio_output_v1.js');
+    expect(html).not.toContain('__ogm_audio_output_v2.js');
   });
 
   it('redirects a build root without a trailing slash so relative URLs stay inside the build', async () => {
