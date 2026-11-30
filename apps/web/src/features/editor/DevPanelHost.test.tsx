@@ -323,3 +323,132 @@ it('retains changed prefab counts when the selected prefab changes', () => {
     expect.objectContaining({ structural: { controlId: control.id, prefab: 'skeleton', entityIds: [extra.id] } }),
   ]);
 });
+
+it('uses the creation baseline when resetting a creator-added entity property', () => {
+  const revert = vi.fn();
+  const control = {
+    id: 'enemy.fast',
+    label: 'Fast',
+    scope: 'instance' as const,
+    path: '/props/enemy.fast',
+    widget: { kind: 'toggle' as const },
+    default: false,
+  };
+  const entity = {
+    id: 'e_01BX5ZZKBKACTAV9WEVGEMMVRZ',
+    prefab: 'skeleton',
+    level: 'crypt',
+    origin: 'creator' as const,
+    props: { 'enemy.fast': false },
+  };
+  const shipped = { schemaVersion: 1 as const, globals: {}, entities: {} };
+  render(
+    <DevPanelHost
+      panels={[{ id: 'characters', controls: [control.id] }]}
+      controls={[control]}
+      doc={{ ...shipped, entities: { [entity.id]: entity } }}
+      shipped={shipped}
+      propertyBaseline={{ ...shipped, entities: { [entity.id]: { ...entity, props: { 'enemy.fast': true } } } }}
+      selectedIds={[entity.id]}
+      readOnly={false}
+      onCommand={vi.fn()}
+      onAction={vi.fn()}
+      onRevert={revert}
+      onSave={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Characters' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Reset Fast' }));
+  expect(revert).toHaveBeenCalledWith([
+    expect.objectContaining({
+      baseValues: { [`enemy.fast@${entity.id}`]: true },
+    }),
+  ]);
+});
+
+it('offers to revert an explicit override equal to its baseline', () => {
+  const revert = vi.fn();
+  const control = {
+    id: 'hero.speed',
+    label: 'Speed',
+    scope: 'global' as const,
+    path: '/globals/hero.speed',
+    widget: { kind: 'slider' as const, min: 0, max: 10 },
+    default: 1,
+  };
+  const doc = { schemaVersion: 1 as const, globals: { 'hero.speed': 1 }, entities: {} };
+  render(
+    <DevPanelHost
+      panels={[{ id: 'tuning', controls: [control.id] }]}
+      controls={[control]}
+      doc={doc}
+      shipped={doc}
+      overrideKeys={['hero.speed@global']}
+      selectedIds={[]}
+      readOnly={false}
+      onCommand={vi.fn()}
+      onAction={vi.fn()}
+      onRevert={revert}
+      onSave={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Tuning' }));
+  expect(screen.getByLabelText('1 changed')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
+  expect(revert).toHaveBeenCalledWith([
+    expect.objectContaining({ resets: [expect.objectContaining({ op: 'reset' })] }),
+  ]);
+});
+
+it('compares scenery depth with the baseline pose while keeping the raw reset value', () => {
+  const revert = vi.fn();
+  const control = {
+    id: 'scenery.depth',
+    label: 'Depth',
+    scope: 'instance' as const,
+    path: '/props/scenery.depth',
+    widget: { kind: 'slider' as const, min: 0, max: 10 },
+    default: 0,
+  };
+  const entity = {
+    id: 'e_01BX5ZZKBKACTAV9WEVGEMMVRZ',
+    prefab: 'scenery:tree',
+    level: 'crypt',
+    origin: 'build' as const,
+    props: { pose: { position: [0, 0, 3] } },
+  };
+  const base = { schemaVersion: 1 as const, globals: {}, entities: { [entity.id]: entity } };
+  const props = {
+    panels: [{ id: 'visuals', controls: [control.id] }],
+    controls: [control],
+    shipped: base,
+    selectedIds: [entity.id],
+    readOnly: false,
+    onCommand: vi.fn(),
+    onAction: vi.fn(),
+    onRevert: revert,
+    onSave: vi.fn(),
+  };
+  const { rerender } = render(<DevPanelHost {...props} doc={base} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Visuals' }));
+  expect(screen.queryByLabelText('1 changed')).not.toBeInTheDocument();
+  rerender(
+    <DevPanelHost
+      {...props}
+      doc={{
+        ...base,
+        entities: {
+          [entity.id]: {
+            ...entity,
+            props: { ...entity.props, 'scenery.depth': 5 },
+          },
+        },
+      }}
+    />,
+  );
+  expect(screen.getByLabelText('1 changed')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
+  expect(revert).toHaveBeenCalledWith([
+    expect.objectContaining({ baseValues: { [`scenery.depth@${entity.id}`]: undefined } }),
+  ]);
+});

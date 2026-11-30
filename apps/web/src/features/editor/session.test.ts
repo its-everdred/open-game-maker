@@ -545,3 +545,35 @@ it('does not undo an edit after the build changes even when the effective docume
   expect(store.getState()).toMatchObject({ canUndo: false, error: expect.stringContaining('before undoing') });
   expect(store.getState().doc.entities[entityId]!.props['enemy.speed']).toBe(4);
 });
+
+it('retains creator creation defaults for preview property resets', async () => {
+  const extraId = 'e_01BX5ZZKBKACTAV9WEVGEMMVS0';
+  const base = doc();
+  const store = createEditorSession({
+    sessionId: 'preview',
+    leaseToken: 0,
+    snapshot: { rev: 4, buildId, doc: base },
+    ephemeral: true,
+    api: { postTransaction: async () => ({ ok: true, rev: 5 }), getSnapshot: async () => snapshot() },
+  });
+  const { createEntityIntent } = await import('./transactions');
+  const extra = { ...base.entities[entityId]!, id: extraId, origin: 'creator' as const, props: { 'enemy.speed': 2 } };
+  await store.getState().submit(createEntityIntent(store.getState().doc, extra, 'Add skeleton'));
+  await store
+    .getState()
+    .submit(
+      createIntent(
+        store.getState().doc,
+        [{ op: 'set', control: 'enemy.speed', targets: [extraId], value: 4 }],
+        'Change speed',
+      ),
+    );
+  const original = store.getState().previewBaseline?.entities[extraId]?.props['enemy.speed'];
+  expect(original).toBe(2);
+  await store.getState().submit(
+    createIntent(store.getState().doc, [{ op: 'reset', control: 'enemy.speed', targets: [extraId] }], 'Revert', {
+      baseValues: { [`enemy.speed@${extraId}`]: original },
+    }),
+  );
+  expect(store.getState().doc.entities[extraId]?.props['enemy.speed']).toBe(2);
+});

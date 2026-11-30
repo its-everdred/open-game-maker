@@ -10,6 +10,7 @@ type ResetInput = Omit<InstanceResetRequest, 'baseRev' | 'leaseToken' | 'session
 export function previewInstanceReset(
   doc: DesignDoc,
   baseline: DesignDoc,
+  propertyBaseline: DesignDoc,
   input: ResetInput,
   history: readonly EditorIntent[],
   buildId: string,
@@ -76,7 +77,9 @@ export function previewInstanceReset(
       const key = `${reset.control}@${target}`;
       if (Object.hasOwn(baseValues, key)) throw new InvalidEditorIntentError('Duplicate control reset.');
       baseValues[key] =
-        target === 'global' ? baseline.globals[reset.control] : baseline.entities[target]?.props[reset.control];
+        target === 'global'
+          ? propertyBaseline.globals[reset.control]
+          : propertyBaseline.entities[target]?.props[reset.control];
     }
   }
   const values = createIntent(interim, resets, 'Reverted tuning', { baseValues });

@@ -396,6 +396,7 @@ const routes = new Hono<ApiBindings>()
     }
     const branch = branchFor(c, gameId);
     validateBodyPath(body, gameId, branch.id, routeParam(c, 'branch'));
+    if (branch.headRev !== body.baseRev) return c.json({ headRev: branch.headRev }, 409);
     const runtime = getDesignRuntime(deps);
     await validateTransaction(deps, runtime, branch, body);
     let inverseCommands;

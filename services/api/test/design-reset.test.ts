@@ -1,9 +1,9 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { schema } from '@ogm/db';
-import type { DesignDoc, Transaction } from '@ogm/contracts';
+import type { DesignDoc, GameManifest, Transaction } from '@ogm/contracts';
 import { describe, expect, it } from 'vitest';
-import { fold, reduce } from '@ogm/design-log';
+import { fold, reapply, reduce } from '@ogm/design-log';
 import { ensureMainBranch, insertBranch, readChain } from '../src/design/store.js';
 import { effectiveTransactions } from '../src/design/reapply.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
@@ -175,6 +175,99 @@ async function setup(badInverse = false) {
 }
 
 describe('instance count reset', () => {
+  it('reports an override returned to its baseline and clears its reapply conflict on reset', async () => {
+    const { app, deps, branch, url, headers, lease } = await setup();
+    const write = async (baseRev: number, commands: unknown[], value: number, old: number) =>
+      app.request(`${url}/transactions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          baseRev,
+          leaseToken: lease.token,
+          sessionId: 'browser',
+          kind: 'manual',
+          label: 'Tune',
+          baseBuildId: ids.build,
+          commands,
+          patches: [{ op: 'replace', path: ['globals', 'hero.speed'], value }],
+          inverse: [{ op: 'replace', path: ['globals', 'hero.speed'], value: old }],
+        }),
+      });
+    expect(
+      (
+        await write(
+          4,
+          [
+            { op: 'set', control: 'hero.speed', targets: 'global', value: 2 },
+            { op: 'set', control: 'hero.speed', targets: 'global', value: 1 },
+          ],
+          1,
+          5,
+        )
+      ).status,
+    ).toBe(200);
+    const readBaseline = async () =>
+      (await (await app.request(`${url}/editor/baseline`, { headers })).json()) as { overrides: string[] };
+    expect((await readBaseline()).overrides).toContain('hero.speed@global');
+    const manifest = JSON.parse(
+      readFileSync(join(deps.config.gamesRoot, ids.game, ids.build, 'manifest.json'), 'utf8'),
+    ) as GameManifest;
+    const newer = { ...base, globals: { 'hero.speed': 3 } };
+    const report = () =>
+      reapply({
+        from: { buildId: ids.build, baseDoc: base, manifest },
+        to: { buildId: ids.build, baseDoc: newer, manifest },
+        targetControls: [],
+        workingSet: reduce({
+          gameId: ids.game,
+          branchId: branch.id,
+          buildId: ids.build,
+          baseDoc: base,
+          txs: effectiveTransactions(readChain(deps.sqlite, branch.id)),
+        }),
+      }).report;
+    expect(report().conflicts).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'hero.speed@global' })]));
+    expect((await write(5, [{ op: 'reset', control: 'hero.speed', targets: 'global' }], 1, 1)).status).toBe(200);
+    expect((await readBaseline()).overrides).not.toContain('hero.speed@global');
+    expect(report().conflicts).toEqual([]);
+  });
+  it('returns the creator entity baseline so a property reset matches the folded working set', async () => {
+    const { app, deps, branch, url, headers, lease } = await setup();
+    const post = async (baseRev: number, command: unknown, value: number, inverse: number) =>
+      app.request(`${url}/transactions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          baseRev,
+          leaseToken: lease.token,
+          sessionId: 'browser',
+          kind: 'manual',
+          label: 'Tune',
+          baseBuildId: ids.build,
+          commands: [command],
+          patches: [{ op: 'replace', path: ['entities', ids.added, 'props', 'enemy.speed'], value }],
+          inverse: [{ op: 'replace', path: ['entities', ids.added, 'props', 'enemy.speed'], value: inverse }],
+        }),
+      });
+    expect((await post(4, { op: 'set', control: 'enemy.speed', targets: [ids.added], value: 4 }, 4, 2)).status).toBe(
+      200,
+    );
+    const baseline = await app.request(`${url}/editor/baseline`, { headers });
+    expect(baseline.status).toBe(200);
+    const data = (await baseline.json()) as { rev: number; doc: DesignDoc };
+    expect(data.rev).toBe(5);
+    expect(data.doc.entities[ids.added]?.props['enemy.speed']).toBe(2);
+    expect((await post(5, { op: 'reset', control: 'enemy.speed', targets: [ids.added] }, 2, 4)).status).toBe(200);
+    const working = reduce({
+      gameId: ids.game,
+      branchId: branch.id,
+      buildId: ids.build,
+      baseDoc: base,
+      txs: effectiveTransactions(readChain(deps.sqlite, branch.id)),
+    });
+    expect(fold(base, working).doc.entities[ids.added]?.props['enemy.speed']).toBe(2);
+    expect(working.entries[`enemy.speed@${ids.added}`]).toBeUndefined();
+  });
   it('returns authoritative inverse commands for repeated sets and an absent override', async () => {
     const { app, deps, url, headers, lease } = await setup();
     const result = await app.request(`${url}/transactions`, {

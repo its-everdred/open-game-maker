@@ -22,6 +22,7 @@ export type EditorSessionState = {
   saved: SavedState;
   readOnly: boolean;
   ephemeral: boolean;
+  previewBaseline?: DesignDoc;
   canUndo: boolean;
   canRedo: boolean;
   selection: string[];
@@ -74,6 +75,7 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
     saved: options.ephemeral ? 'not-saved' : 'saved',
     readOnly: false,
     ephemeral: !!options.ephemeral,
+    previewBaseline: options.ephemeral ? structuredClone(options.snapshot.doc) : undefined,
     canUndo: false,
     canRedo: false,
     selection: [],
@@ -86,9 +88,19 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
         if (before.readOnly || before.saved === 'saving' || before.saved === 'retrying') return;
         if (options.ephemeral) {
           try {
-            await persist(previewInstanceReset(before.doc, options.snapshot.doc, input, history, before.buildId), {
-              kind: 'normal',
-            });
+            await persist(
+              previewInstanceReset(
+                before.doc,
+                options.snapshot.doc,
+                before.previewBaseline ?? options.snapshot.doc,
+                input,
+                history,
+                before.buildId,
+              ),
+              {
+                kind: 'normal',
+              },
+            );
           } catch (error) {
             set({ saved: 'not-saved', error: error instanceof Error ? error.message : 'Could not revert instances.' });
           }
@@ -331,6 +343,42 @@ export function createEditorSession(options: EditorSessionOptions): StoreApi<Edi
   }
 
   function recordSuccess(intent: EditorIntent, mode: HistoryMode): void {
+    if (options.ephemeral) {
+      const baseline = store.getState().previewBaseline;
+      if (baseline) {
+        const entities = { ...baseline.entities };
+        let changed = false;
+        for (const command of intent.commands) {
+          if (
+            command.op !== 'invoke' ||
+            command.command !== 'entity.create' ||
+            !command.args ||
+            typeof command.args !== 'object'
+          )
+            continue;
+          const args = command.args as Record<string, unknown>;
+          if (
+            typeof args.entityId !== 'string' ||
+            typeof args.prefab !== 'string' ||
+            typeof args.parent !== 'string' ||
+            !args.props ||
+            typeof args.props !== 'object' ||
+            Array.isArray(args.props) ||
+            entities[args.entityId]
+          )
+            continue;
+          entities[args.entityId] = {
+            id: args.entityId,
+            prefab: args.prefab,
+            level: args.parent,
+            origin: 'creator',
+            props: structuredClone(args.props as Record<string, unknown>),
+          };
+          changed = true;
+        }
+        if (changed) store.setState({ previewBaseline: { ...baseline, entities } });
+      }
+    }
     if (mode.kind === 'normal') {
       history = [...history, { ...intent, strictBuildId: store.getState().buildId }];
       redoHistory = [];

@@ -1,3 +1,4 @@
+import { applicableOverrideKeys, useEditorBaseline } from '../../features/editor/useEditorBaseline';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useMatch, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -720,6 +721,20 @@ export function GameScreen() {
     setAdopted,
   });
 
+  const propertyBaseline = useEditorBaseline(
+    gameId,
+    branch,
+    sessionView?.headRev,
+    mode === 'edit' &&
+      !!frameState.manifest?.editorPanels?.length &&
+      !!sessionView &&
+      !sessionView.ephemeral &&
+      !sessionView.readOnly,
+  );
+  const baselineReady =
+    !!sessionView &&
+    (sessionView.ephemeral || sessionView.readOnly || propertyBaseline.data?.rev === sessionView.headRev);
+
   const testState: GameTestState = {
     bridgeState: frameState.bridgeState,
     headRev: room.snapshot?.lastRev ?? sessionView?.headRev ?? activeSnapshot?.rev ?? 0,
@@ -1245,6 +1260,14 @@ export function GameScreen() {
         buildPinnedAssets={!!paletteBuildId && !activePreview && !!scenerySource.data}
         session={sessionView}
         defaults={activePreview ? previewDesign.data?.doc : shippedDesign.data?.doc}
+        propertyDefaults={sessionView.ephemeral ? sessionView.previewBaseline : propertyBaseline.data?.doc}
+        overrideKeys={applicableOverrideKeys(sessionView.ephemeral, baselineReady, propertyBaseline.data?.overrides)}
+        baselineReady={baselineReady}
+        baselineError={
+          !sessionView.ephemeral && !sessionView.readOnly && propertyBaseline.isError
+            ? 'Could not load editor defaults. Try reopening the editor.'
+            : undefined
+        }
         onPanelAction={(id) => {
           frameRef.current?.setMode('edit');
           frameRef.current?.editorAction?.(id);

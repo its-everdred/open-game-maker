@@ -13,6 +13,7 @@ export type PanelChange = {
   context: ControlContext;
   resets: EditorCommand[];
   baseValues: Record<string, unknown>;
+  effectiveBaseValues?: Record<string, unknown>;
   structural?: { controlId: string; prefab: string; entityIds: string[] };
   values: { targets: 'global' | string[]; value: unknown }[];
 };
@@ -21,6 +22,8 @@ type Props = {
   controls: readonly ControlDecl[];
   doc: DesignDoc;
   shipped: DesignDoc;
+  propertyBaseline?: DesignDoc;
+  overrideKeys?: string[];
   selectedIds: readonly string[];
   readOnly: boolean;
   saving?: boolean;
@@ -47,6 +50,8 @@ export function DevPanelHost({
   controls,
   doc,
   shipped,
+  propertyBaseline = shipped,
+  overrideKeys = [],
   selectedIds,
   readOnly,
   saving = false,
@@ -100,7 +105,7 @@ export function DevPanelHost({
           ? lastEntity.current
           : fallback),
     );
-    if (selectedContext) active.push(makePanelChange(control, selectedContext, doc, shipped));
+    if (selectedContext) active.push(makePanelChange(control, selectedContext, doc, shipped, propertyBaseline));
 
     if (structuralCount) {
       const byPrefab = new Map<string, (typeof entities)[number]>();
@@ -109,14 +114,14 @@ export function DevPanelHost({
       }
       for (const entity of byPrefab.values()) {
         const context = controlContext(control, doc, entity);
-        if (context) changes.push(makePanelChange(control, context, doc, shipped));
+        if (context) changes.push(makePanelChange(control, context, doc, shipped, propertyBaseline));
       }
     } else if (control.scope === 'global') {
-      if (selectedContext) changes.push(makePanelChange(control, selectedContext, doc, shipped));
+      if (selectedContext) changes.push(makePanelChange(control, selectedContext, doc, shipped, propertyBaseline));
     } else if (control.scope === 'instance') {
       for (const entity of entities) {
         const context = controlContext(control, doc, entity);
-        if (context) changes.push(makePanelChange(control, context, doc, shipped));
+        if (context) changes.push(makePanelChange(control, context, doc, shipped, propertyBaseline));
       }
     } else if (control.scope === 'prefab') {
       const seen = new Set<string>();
@@ -124,15 +129,15 @@ export function DevPanelHost({
         if (seen.has(entity.prefab)) continue;
         seen.add(entity.prefab);
         const context = controlContext(control, doc, entity);
-        if (context) changes.push(makePanelChange(control, context, doc, shipped));
+        if (context) changes.push(makePanelChange(control, context, doc, shipped, propertyBaseline));
       }
     } else if (entities[0]) {
       const context = controlContext(control, doc, entities[0]);
-      if (context) changes.push(makePanelChange(control, context, doc, shipped));
+      if (context) changes.push(makePanelChange(control, context, doc, shipped, propertyBaseline));
     }
   }
-  const changed = changes.filter(isPanelChange);
-  const selectedChanged = active.filter(isPanelChange);
+  const changed = changes.filter((change) => isPanelChange(change, overrideKeys));
+  const selectedChanged = active.filter((change) => isPanelChange(change, overrideKeys));
   const actionGroups = new Map<string, NonNullable<Panel['actions']>>();
   const seenActions = new Set<string>();
   for (const action of panel?.actions ?? []) {
@@ -216,7 +221,7 @@ export function DevPanelHost({
           onRevert={() => onRevert(changed)}
           onSave={() => onSave(changed)}
         >
-          <fieldset className="dev-panel-fields" disabled={readOnly}>
+          <fieldset className="dev-panel-fields" disabled={readOnly || saving}>
             <DevPanelControls
               contexts={active.map(({ context }) => context)}
               changedIds={new Set(selectedChanged.map(({ context }) => context.control.id))}
@@ -252,6 +257,7 @@ function makePanelChange(
   context: ControlContext,
   doc: DesignDoc,
   shipped: DesignDoc,
+  propertyBaseline: DesignDoc,
 ): PanelChange {
   if (
     control.widget.kind === 'count' &&
@@ -284,19 +290,30 @@ function makePanelChange(
     return { targets: id === 'global' ? ('global' as const) : [id], value: current ? current.value : control.default };
   });
   const baseValues: Record<string, unknown> = {};
+  const effectiveBaseValues: Record<string, unknown> = {};
   const resets: EditorCommand[] = targets.map((id) => {
     baseValues[`${control.id}@${id}`] =
-      id === 'global' ? shipped.globals[control.id] : shipped.entities[id]?.props[control.id];
+      id === 'global' ? propertyBaseline.globals[control.id] : propertyBaseline.entities[id]?.props[control.id];
+    const baselineContext =
+      id === 'global'
+        ? controlContext(control, propertyBaseline, undefined)
+        : controlContext({ ...control, scope: 'instance' }, propertyBaseline, propertyBaseline.entities[id]);
+    effectiveBaseValues[`${control.id}@${id}`] = baselineContext?.value ?? control.default;
     return { op: 'reset', control: control.id, targets: id === 'global' ? 'global' : [id] };
   });
-  return { context, values, resets, baseValues };
+  return { context, values, resets, baseValues, effectiveBaseValues };
 }
 
-function isPanelChange({ context, values, baseValues, structural }: PanelChange): boolean {
+function isPanelChange(
+  { context, values, baseValues, effectiveBaseValues, structural }: PanelChange,
+  overrideKeys: string[],
+): boolean {
   if (structural) return structural.entityIds.length > 0;
   if (context.control.widget.kind === 'count' && context.control.widget.semantics === 'instances') return false;
   return values.some((value) => {
-    const base = baseValues[`${context.control.id}@${value.targets === 'global' ? 'global' : value.targets[0]}`];
+    const key = `${context.control.id}@${value.targets === 'global' ? 'global' : value.targets[0]}`;
+    if (overrideKeys.includes(key)) return true;
+    const base = effectiveBaseValues?.[key] ?? baseValues[key];
     return JSON.stringify(value.value) !== JSON.stringify(base === undefined ? context.control.default : base);
   });
 }

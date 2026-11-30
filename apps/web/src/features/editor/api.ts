@@ -107,6 +107,14 @@ export async function getDesignSnapshot(gameId: string, branch: string): Promise
   return { ...snapshot, buildId: snapshot.buildId ?? NO_BUILD_ID };
 }
 
+/** Shipped values plus creator-created entity baselines, at the current branch revision. */
+export function getEditorBaseline(
+  gameId: string,
+  branch: string,
+): Promise<{ rev: number; doc: DesignDoc; overrides: string[] }> {
+  return api(branchPath(gameId, branch, '/editor/baseline'));
+}
+
 /** One build's own design, for a link that names the build to play rather than the branch head. */
 export function getBuildDesign(gameId: string, buildId: string): Promise<DesignSnapshot> {
   return api(`/games/${segment(gameId)}/builds/${segment(buildId)}/design`);

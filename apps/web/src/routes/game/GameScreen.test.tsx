@@ -31,6 +31,7 @@ const editorApi = vi.hoisted(() => ({
   NO_BUILD_ID: 'build_00000000000000000000000000',
   acquireLease: vi.fn(),
   getBuildDesign: vi.fn(),
+  getEditorBaseline: vi.fn(),
   getDesignSnapshot: vi.fn(),
   getGame: vi.fn(),
   getFallbackPalette: vi.fn(),
@@ -215,6 +216,7 @@ beforeEach(() => {
   editorApi.getPreviewDesign.mockResolvedValue({ rev: 0, doc: { schemaVersion: 1, globals: {}, entities: {} } });
   fallbackAdmission.admitJob.mockResolvedValue({ kind: 'accepted', jobId: 'job' });
   editorApi.getOptionalPublished.mockResolvedValue({ available: false });
+  editorApi.getEditorBaseline.mockResolvedValue({ rev: 4, doc: { schemaVersion: 1, globals: {}, entities: {} } });
   editorApi.getBuildDesign.mockResolvedValue({
     rev: 0,
     buildId: 'build',

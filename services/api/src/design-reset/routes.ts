@@ -57,9 +57,46 @@ const bodySchema = z
   })
   .strict();
 
-const routes = new Hono<ApiBindings>().post(
-  '/games/:gameId/branches/:branch/editor/instance-count/reset',
-  async (c) => {
+const routes = new Hono<ApiBindings>()
+  .get('/games/:gameId/branches/:branch/editor/baseline', async (c) => {
+    requirePrincipal(c, ['user']);
+    const game = authorizedGame(c, 'game.edit');
+    const deps = c.get('deps');
+    const branchName = c.req.param('branch');
+    if (!branchName) throw new HttpError(400, 'invalid_request');
+    let branch;
+    try {
+      branch = resolveBranch(deps.sqlite, game.id, branchName);
+    } catch (error) {
+      if (error instanceof BranchNotFound) throw new HttpError(404, 'branch_not_found');
+      throw error;
+    }
+    if (!branch.latestBuildId) throw new HttpError(409, 'build_required');
+    const base = await getDesignRuntime(deps).source.load(game.id, branch.latestBuildId);
+    const current = resolveBranch(deps.sqlite, game.id, branchName);
+    if (current.headRev !== branch.headRev || current.latestBuildId !== branch.latestBuildId)
+      return c.json({ headRev: current.headRev }, 409);
+    const working = reduce({
+      gameId: game.id,
+      branchId: branch.id,
+      buildId: branch.latestBuildId,
+      baseDoc: base,
+      txs: effectiveTransactions(readChain(deps.sqlite, branch.id)),
+    });
+    const doc = structuredClone(base);
+    for (const operation of Object.values(working.entityOps)) {
+      if (operation.kind !== 'create' || base.entities[operation.entityId]) continue;
+      doc.entities[operation.entityId] = {
+        id: operation.entityId,
+        prefab: operation.prefab,
+        level: operation.parent,
+        origin: 'creator',
+        props: structuredClone(operation.props),
+      };
+    }
+    return c.json({ rev: branch.headRev, doc, overrides: Object.keys(working.entries).sort() });
+  })
+  .post('/games/:gameId/branches/:branch/editor/instance-count/reset', async (c) => {
     const principal = requirePrincipal(c, ['user']);
     const game = authorizedGame(c, 'game.edit');
     const body = await parseBody(c, bodySchema);
@@ -218,7 +255,15 @@ const routes = new Hono<ApiBindings>().post(
         const key = `${item.control}@${target}`;
         if (resetKeys.has(key)) throw new HttpError(422, 'duplicate_reset');
         resetKeys.add(key);
-        baseValues[key] = target === 'global' ? base.globals[item.control] : base.entities[target]?.props[item.control];
+        const operation = prior.entityOps[target];
+        baseValues[key] =
+          target === 'global'
+            ? base.globals[item.control]
+            : base.entities[target]
+              ? base.entities[target].props[item.control]
+              : operation?.kind === 'create'
+                ? operation.props[item.control]
+                : undefined;
         const entry = prior.entries[key as OverrideKey];
         const current =
           target === 'global' ? interim.globals[item.control] : interim.entities[target]?.props[item.control];
@@ -274,6 +319,5 @@ const routes = new Hono<ApiBindings>().post(
       if (error instanceof BranchArchived) throw new HttpError(409, 'branch_archived');
       throw error;
     }
-  },
-);
+  });
 export default routes;

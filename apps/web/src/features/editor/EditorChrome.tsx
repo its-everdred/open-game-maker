@@ -29,6 +29,10 @@ type EditorChromeProps = {
   sceneryAssets?: readonly { id: string; sha256: string; url: string }[];
   buildPinnedAssets?: boolean;
   defaults?: DesignDoc;
+  propertyDefaults?: DesignDoc;
+  baselineReady?: boolean;
+  overrideKeys?: string[];
+  baselineError?: string;
   onPanelAction?(id: string): void;
   onPanelRevert?(changes: readonly PanelChange[]): void;
   onPanelSave?(changes: readonly PanelChange[]): void;
@@ -52,6 +56,10 @@ export function EditorChrome({
   buildPinnedAssets,
   onCommand,
   defaults,
+  propertyDefaults,
+  baselineReady = true,
+  overrideKeys,
+  baselineError,
   onPanelAction,
   onPanelRevert,
   onPanelSave,
@@ -158,15 +166,18 @@ export function EditorChrome({
               controls={allControls}
               doc={session.doc}
               shipped={defaults}
+              propertyBaseline={propertyDefaults ?? defaults}
+              overrideKeys={overrideKeys}
               selectedIds={session.selection}
               readOnly={session.readOnly}
               saving={
+                !baselineReady ||
                 session.saved === 'saving' ||
                 session.saved === 'retrying' ||
                 (!session.ephemeral && session.saved !== 'saved')
               }
               saveDisabled={session.ephemeral}
-              error={session.error}
+              error={session.error ?? baselineError}
               onCommand={onCommand}
               onInstanceCount={onInstanceCount}
               onAction={onPanelAction}
