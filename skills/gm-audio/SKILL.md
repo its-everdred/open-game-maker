@@ -17,6 +17,14 @@ The SDK's capture listeners call `GmAudio.unlock()` from the first `pointerup` o
 playback type, and start a silent buffer. Do not add another unlock path. Use `GmAudio.status()` when the game must
 show that sound still needs a tap; the SDK also handles interrupted or hidden contexts.
 
+On iPhone and iPad the app plays the game's sound itself: the games host mirrors this graph to the app's AudioContext,
+so the player's title-screen tap covers every game. Build every node through the context's `create*()` methods (the
+SDK does); nodes made with `new GainNode(context)`, script processors, worklets and media elements stay silent there.
+
+The app plays loading music while the game loads and crossfades into the game's first sound. To give the game its own
+track, declare `"loadingMusic": "media/<name>.mp3"` in `gm.manifest.json` with the file in `public/media/`; without
+one the app plays its title music.
+
 ## Direction first
 
 Read the game's audio direction before you search. The creation choices carry `choices.audio` (`style` and `mood`, plus
