@@ -141,6 +141,20 @@ function setup(cachePlan: CachePlan, cacheStorage = new MemoryCacheStorage()): T
 }
 
 describe('prepare asset cache', () => {
+  it('boots and streams in an opaque origin outside private preview URLs', async () => {
+    const ready = entry('a', 4);
+    const stream = entry('b', 3, 'stream');
+    const context = setup(plan([ready, stream]));
+    vi.spyOn(context.locks, 'request').mockRejectedValue(new DOMException('denied', 'SecurityError'));
+    const result = await prepare(
+      { plan: 'https://game.test/live/game/assets/cache-plan.json', tier: 'desktop', send: context.send },
+      context,
+    );
+    expect(result?.fetchedFiles).toBe(1);
+    await vi.waitFor(() => expect(context.requestOrder.some((url) => url.includes(stream.url))).toBe(true));
+    expect(context.messages.some((message) => message.t === 'load.done')).toBe(true);
+  });
+
   it('fetches private preview assets without writing the shared cache or ledger', async () => {
     const ready = { ...entry('a', 4), url: '../a/a.webp' };
     const stream = { ...entry('b', 3, 'stream'), url: '../a/b.mp3' };

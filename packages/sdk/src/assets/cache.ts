@@ -1,3 +1,5 @@
+import { withOptionalLock } from './locks.js';
+
 import { cachePlanSchema, type CachePlan, type CachePlanEntry, type Tier } from '@ogm/contracts/assets';
 import type { GameToHost } from '@ogm/contracts/bridge';
 import { openDB, type DBSchema } from 'idb';
@@ -160,7 +162,7 @@ export async function prepare(
   };
 
   const locks = privatePreview ? undefined : (dependencies.locks ?? defaultLockManager());
-  const result = await (locks ? locks.request(CACHE_LOCK_NAME, { mode: 'shared' }, run) : run());
+  const result = await withOptionalLock(locks, CACHE_LOCK_NAME, { mode: 'shared' }, run);
   const stream = () =>
     fetchPhase(
       selected.filter((entry) => entry.phase === 'stream'),
@@ -170,7 +172,7 @@ export async function prepare(
       dependencies,
       privatePreview,
     );
-  void (locks ? locks.request(CACHE_LOCK_NAME, { mode: 'shared' }, stream) : stream()).catch(() => undefined);
+  void withOptionalLock(locks, CACHE_LOCK_NAME, { mode: 'shared' }, stream).catch(() => undefined);
   return result;
 }
 
