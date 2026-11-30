@@ -17,7 +17,7 @@ n=0; ex=""; for f in $(find "$REV" -name run.log -mmin -$M 2>/dev/null); do
 [ $n -gt 0 ] && echo "CAPTURE-FAILED $n runs with no images in ${H}h:$(echo $ex | tr ' ' '\n' | head -5 | tr '\n' ' ') cause: $(grep -h -m1 -E 'Error|exit=1' $(find "$REV" -name run.log -mmin -$M) 2>/dev/null | sort | uniq -c | sort -rn | head -1 | cut -c1-140)"
 
 # 2. Repeated host-step failures.
-grep -h "exit=1" "$E"/host-steps.log 2>/dev/null | tail -500 | sed -E 's/[0-9a-f]{7,}//g; s/#[0-9]+//g' | sort | uniq -c | sort -rn | awk '$1>=3' | head -3 | sed 's/^ */HOST-STEP-REPEAT x/'
+awk -v c="$(date -u -d '24 hours ago' +%FT%TZ)" '/^20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]T/{t=$1} /exit=1/ && t>=c' "$E"/host-steps.log 2>/dev/null | sed -E 's/[0-9a-f]{7,}//g; s/#[0-9]+//g' | sort | uniq -c | sort -rn | awk '$1>=3' | head -3 | sed 's/^ */HOST-STEP-REPEAT x/'
 
 # 3. Loops whose log went quiet (a dead loop stops everything downstream).
 for l in host-steps.log auto-update.log; do  # automerge.log only logs events; check its pid instead
