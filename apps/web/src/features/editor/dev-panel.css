@@ -120,7 +120,7 @@
   min-height: 44px;
   padding: 4px 10px 4px 14px;
   border-radius: 14px;
-  background: rgba(57, 54, 67, 0.45);
+  background: var(--ogm-component-tag-fill);
 }
 .dev-control > span {
   flex: 1;
@@ -132,8 +132,8 @@
   min-width: 0;
 }
 .dev-control.is-changed {
-  background: rgba(255, 191, 50, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(255, 191, 50, 0.45);
+  background: color-mix(in srgb, var(--yellow-b) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--yellow-b) 45%, transparent);
 }
 .dev-control.is-changed::before {
   position: absolute;
