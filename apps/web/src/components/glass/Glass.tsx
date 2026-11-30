@@ -1,5 +1,6 @@
 import type {
   ButtonHTMLAttributes,
+  ComponentPropsWithRef,
   HTMLAttributes,
   InputHTMLAttributes,
   ReactNode,
@@ -13,7 +14,7 @@ type Tone = 'glass' | 'go' | 'create' | 'warn' | 'info' | 'danger' | 'ghost' | '
 type Size = 'sm' | 'md' | 'lg';
 const classes = (...items: (string | undefined | false)[]) => items.filter(Boolean).join(' ');
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = ComponentPropsWithRef<'button'> & {
   tone?: Tone;
   size?: Size;
   block?: boolean;

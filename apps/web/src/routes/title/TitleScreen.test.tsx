@@ -64,6 +64,11 @@ describe('title screen', () => {
     session.data = undefined;
   });
 
+  it('uses the approved glossy green Start control', () => {
+    renderTitle();
+    expect(screen.getByRole('button', { name: 'Start' })).toHaveClass('ogm-glass-button', 'ogm-tone-go', 'ogm-size-lg');
+  }, 30_000);
+
   it('stops title music when leaving and starts it again on return', () => {
     const view = renderTitle();
     expect(setSound).toHaveBeenLastCalledWith('title');
