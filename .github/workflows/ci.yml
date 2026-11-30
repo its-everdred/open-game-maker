@@ -3,6 +3,7 @@ name: ci
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   push:
     branches: [main]
   merge_group:
@@ -10,6 +11,8 @@ on:
 
 permissions:
   contents: read
+  issues: read
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -94,6 +97,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -107,6 +112,15 @@ jobs:
       - run: pnpm --filter '!ogm' --filter '!@ogm/voice-host' -r --if-present run typecheck
       - run: pnpm --filter '!ogm' --filter '!@ogm/voice-host' -r --if-present run test
       - run: pnpm --filter '!ogm' --filter '!@ogm/voice-host' -r --if-present run build
+      - name: Related-work PR check
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          node -e 'const fs = require("node:fs"); const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")); fs.writeFileSync(`${process.env.RUNNER_TEMP}/pr-body.md`, event.pull_request.body ?? "")'
+          pnpm --filter @ogm/gm-cli exec node dist/index.js work pr-check --body "$RUNNER_TEMP/pr-body.md" --base "$PR_BASE" --pr "$PR_NUMBER" --json
       - name: Core package publish dry run
         run: node packages/core-release/dist/bin.js publish --root . --dry-run
       - run: node .github/scripts/smoke-workspace.mjs

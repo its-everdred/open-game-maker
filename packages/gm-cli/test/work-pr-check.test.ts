@@ -48,10 +48,14 @@ it('fails a same-feature overlap until the body names the PR it extends', async 
   await expect(command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).rejects.toThrow(
     'expected 2, received 1',
   );
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho \'{"number":10,"labels":[]}\'\n');
+  writeFileSync(
+    join(bin, 'gh'),
+    `#!/bin/sh\ncase "$2$3" in\n  *issues/10/comments*) exit 0 ;;\n  *issues/10) echo '{"number":10,"labels":[]}' ;;\n  *pulls?*) exit 0 ;;\n  *) exit 1 ;;\nesac\n`,
+  );
   errors.length = 0;
   expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(1);
-  expect(errors.join('\n')).toContain('No feature label is projected');
+  expect(errors.join('\n')).toContain('No trusted overlap-review note for #10');
+  expect(errors.join('\n')).toContain('No feature label is projected on linked ticket #10');
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "GitHub unavailable" >&2\nexit 1\n');
   await expect(command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).rejects.toThrow(
     'gh failed: GitHub unavailable',
@@ -72,5 +76,45 @@ it('exempts a documentation-only PR without reading GitHub', async () => {
   git('commit', '-qm', 'docs');
   writeFileSync(join(root, 'pr.md'), '');
   const ctx = { cwd: root, env: { PATH: process.env.PATH }, json: false, err() {}, out() {} } as GmContext;
+  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(0);
+});
+
+it('checks direct ticket PR overlap when the linked ticket has no feature label', async () => {
+  const root = tempDir('gm-pr-unfeatured-');
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-C', root, '-c', 'user.name=test', '-c', 'user.email=test@example.test', ...args]);
+  git('init', '-q');
+  writeFileSync(join(root, 'README.md'), 'base');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src', 'session-search.ts'), 'export {};');
+  git('add', '-A');
+  git('commit', '-qm', 'session search');
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, 'gh'),
+    `#!/bin/sh\ncase "$2$3" in\n  *issues/10/comments*) echo '{"body":"**Overlap review**\\n\\nBefore dispatch for #10: Build.","author_association":"OWNER","created_at":"2026-11-29T00:00:00Z"}' ;;\n  *issues/10) echo '{"number":10,"labels":[]}' ;;\n  *pulls/22/files*) echo '"src/session-search.ts"' ;;\n  *pulls/22) echo '{"changed_files":1}' ;;\n  *pulls?*) echo '{"number":22,"state":"open","body":"Refs #10","head":{"ref":"feature/session-search"}}' ;;\n  *) exit 1 ;;\nesac\n`,
+  );
+  chmodSync(join(bin, 'gh'), 0o755);
+  const errors: string[] = [];
+  const ctx = {
+    cwd: root,
+    env: { PATH: `${bin}:${process.env.PATH}` },
+    json: false,
+    err: (line: string) => errors.push(line),
+  } as GmContext;
+  writeFileSync(join(root, 'pr.md'), 'Closes #10\n\n## Related work\nReused: none\nOverlap: none\nVerdict: build\n');
+
+  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(1);
+  expect(errors.join('\n')).toContain('overlapping PR #22');
+  expect(errors.join('\n')).toContain('No feature label is projected on linked ticket #10');
+  writeFileSync(
+    join(root, 'pr.md'),
+    'Closes #10\n\n## Related work\nReused: none\nOverlap: extends #22\nVerdict: build\n',
+  );
+  errors.length = 0;
   expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(0);
 });

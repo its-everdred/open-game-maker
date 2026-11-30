@@ -39,6 +39,8 @@ Set `IMPECCABLE_BIN="$HOME/.impeccable/bin/0.1.25/impeccable"` and `DO_NOT_TRACK
 
 ## Build loop
 
+Before building any core or game ticket, run `gm work search <ticket topic>` from the relevant repository. Read its matching tickets, open/recent PRs and tracked package, service, and skill paths; reuse or extend a fit, and record why none apply in the workpad. If the search finds no Aiur feature, use the ticket and path matches too; do not treat that as an empty result.
+
 **Ask, don't assume.** At any stage (prototype, failed review, spec gap), before deciding anything a player would notice, ask with `gm decide`: a 2-5 word `--topic`, options showing the thing itself (`--media` or `--playable`), and `--recommend` with a `--reason`. Related questions share a topic; `design/decisions.json` refuses repeats unless reopened with `--revisit`. At most three per edit beyond ticket inventory; new games follow gm-new-game-design. Engineering or operations questions never go to the creator: decide or tell the Executor. **You think of the decisions; the creator makes them.** `docs/<slug>/decisions.json` lists every product decision, and tickets name ids under `## Creator decisions`: at the start, raise each `open` one non-blocking, with media on every option and pack assets as a real lineup; build your recommendation and record the answer. Add discovered decisions to inventory first; never settle one silently.
 Deliver a playable build that changes what the creator can do or see only after prototype review is raised (play link, clip, works now, known limitations, what to weigh in on). Format and rules: `references/decision-inventory.md`.
 Build the choice. After every `gm run`, send exactly one still or clip with `gm chat post`, unasked. Done means

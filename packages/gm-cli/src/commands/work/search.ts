@@ -12,7 +12,16 @@ import { preferencesDirectory } from '../prefs/list.js';
 
 type Feature = { key: string; label: string };
 type Detail = { feature: Feature; members: { id: number; epic: string }[]; also: number[] };
-type Issue = { number: number; title: string; state: string; body: string; pull_request?: unknown; updated_at: string };
+type Issue = {
+  number: number;
+  title: string;
+  state: string;
+  body: string;
+  assignee?: { login: string } | null;
+  assignees?: { login: string }[];
+  pull_request?: unknown;
+  updated_at: string;
+};
 type Pull = {
   number: number;
   title: string;
@@ -124,12 +133,12 @@ export const command: GmCommand = {
       : allDetails.filter((detail) =>
           [...detail.members.map((member) => member.id), ...detail.also].some((id) => matchingIds.has(id)),
         );
-    if (!details.length)
-      throw new CommandError(`no aiur feature matches ${query}; inspect aiur feature show and use its key`);
     const members = new Set(
       details.flatMap((detail) => [...detail.members.map((member) => member.id), ...detail.also]),
     );
+    const workIds = new Set([...members, ...matchingIds]);
     const issues = allIssues.filter((issue) => members.has(issue.number));
+    const ticketMatches = allIssues.filter((issue) => matchingIds.has(issue.number));
     const missingMembers = [...members].filter((id) => !issues.some((issue) => issue.number === id));
     const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
     const pulls = (
@@ -147,7 +156,7 @@ export const command: GmCommand = {
       .filter((pull) => {
         return (
           (pull.state === 'open' || Date.parse(pull.updated_at) >= cutoff) &&
-          matchesWorkTicket(pull.body ?? '', pull.head.ref, members)
+          matchesWorkTicket(pull.body ?? '', pull.head.ref, workIds)
         );
       });
     const pullsWithFiles: (Pull & { files: string[] })[] = [];
@@ -169,7 +178,7 @@ export const command: GmCommand = {
     const paths = pathMatches.slice(0, ctx.limit).map((item) => item.path);
     const branches = (await run(ctx, 'git', ['-C', root, 'ls-remote', '--heads', 'origin']))
       .split('\n')
-      .filter((line) => [...members].some((number) => new RegExp(`(?:^|/)${number}(?:-|$)`).test(line)));
+      .filter((line) => [...workIds].some((number) => new RegExp(`(?:^|/)${number}(?:-|$)`).test(line)));
     const assets = ctx.assetsRoot
       ? search(await loadIndex(ctx.assetsRoot), { words: [...words], use: 'in-game', limit: ctx.limit })
       : null;
@@ -177,6 +186,10 @@ export const command: GmCommand = {
       query,
       features: details,
       issues,
+      ticketMatches: ticketMatches.map((issue) => ({
+        ...issue,
+        owner: issue.assignee?.login ?? (issue.assignees?.map(({ login }) => login).join(', ') || null),
+      })),
       pulls: pullsWithFiles,
       branches,
       decisions: readDecisions(root, words),
