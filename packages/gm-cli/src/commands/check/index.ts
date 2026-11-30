@@ -19,9 +19,7 @@ import { recipeSchema } from '../../sprite-forge.js';
 
 function ticketLabels(body: string): Set<string> {
   return new Set(
-    [...body.matchAll(/(?:^|\s)(lane:[a-z-]+|phase:[a-z-]+|design:[a-z-]+)(?=\s|$)/gim)].map((match) =>
-      match[1]!.toLowerCase(),
-    ),
+    [...body.matchAll(/(?:^|\s)(lane:[a-z-]+|phase:[a-z-]+)(?=\s|$)/gim)].map((match) => match[1]!.toLowerCase()),
   );
 }
 
@@ -39,17 +37,15 @@ function mockRecord(path: string, cwd: string): MockRecord | null {
   }
 }
 
-function mockReferenceProblems(changed: string[], cwd: string, ogmGlass: boolean): string[] {
+function mockReferenceProblems(changed: string[], cwd: string): string[] {
   const records = changed.flatMap((path) => {
     const record = mockRecord(path, cwd);
     return record ? [{ path, record }] : [];
   });
   const images = changed.filter((path) => /\.(?:png|jpe?g|webp)$/i.test(path));
   const problems: string[] = [];
-  if ((images.length > 0 || ogmGlass) && records.length === 0)
-    problems.push(
-      `phase:mock images need a changed request-mock image record with ${ogmGlass ? 'design' : 'pack'} refs`,
-    );
+  if (images.length > 0 && records.length === 0)
+    problems.push('phase:mock images need a changed request-mock image record with pack refs');
 
   const recordedImages = new Set<string>();
   for (const { path, record } of records) {
@@ -60,16 +56,7 @@ function mockReferenceProblems(changed: string[], cwd: string, ogmGlass: boolean
     const logoRef = refs.some((ref) => /(?:^|\/)(?:logo\/|[^/]*logo[^/]*\.(?:png|jpe?g|webp)$)/i.test(ref));
     const logoScreen =
       typeof record.prompt === 'string' && /\b(title|loading|end(?: screen)?|thumbnail)\b/i.test(record.prompt);
-    const designRef = refs.some(
-      (ref) =>
-        /^(?:docs\/design\/ogm-glass|tests\/design-baselines\/ogm-glass|assets-local\/review\/design-ogm-glass)\/.+\.(?:png|jpe?g|webp)$/i.test(
-          ref,
-        ) &&
-        !ref.split('/').includes('..') &&
-        existsSync(join(cwd, ref)),
-    );
-    if (ogmGlass && !designRef) problems.push(`${path} needs an approved OGM glass design image reference`);
-    if (!ogmGlass && packRefs.length < 2 && !(refs.length === 1 && logoRef && logoScreen))
+    if (packRefs.length < 2 && !(refs.length === 1 && logoRef && logoScreen))
       problems.push(
         `${path} needs at least two assets-local/packs or assets-local/sets refs (or the game logo for a title/loading/end/thumbnail mock)`,
       );
@@ -87,86 +74,10 @@ function mockReferenceProblems(changed: string[], cwd: string, ogmGlass: boolean
   return problems;
 }
 
-function coveredGlassScreen(
-  cwd: string,
-  base: string,
-  ticket: string | undefined,
-  screen: string | undefined,
-): boolean {
-  if (!ticket || !screen || !/^[A-Za-z0-9_-]+$/.test(screen)) return false;
-  try {
-    const readScreens = (ref: string) =>
-      execFileSync('git', ['show', `${ref}:docs/design/ogm-glass/screens.md`], { cwd, encoding: 'utf8' }).split('\n');
-    const coversArtboard = (line: string) => line.startsWith('|') && line.includes(`#artboard-${screen})`);
-    const approved = readScreens(base).some(coversArtboard);
-    const ticketPattern = new RegExp(`(?:^|\\D)#${ticket}(?!\\d)`);
-    const assigned = readScreens('HEAD').some((line) => {
-      if (!coversArtboard(line)) return false;
-      const columns = line.split('|');
-      return columns.length >= 7 && ticketPattern.test(columns[5] ?? '');
-    });
-    return approved && assigned;
-  } catch {
-    return false;
-  }
-}
-
-/** Read a ticket's labels when the checkout has a GitHub remote. */
-export function ticketDesignFromIssue(
-  cwd: string,
-  ticket: string,
-  run: typeof execFileSync = execFileSync,
-): { design?: string; error?: string } {
-  let remote: string;
-  try {
-    remote = String(
-      run('git', ['remote', 'get-url', 'origin'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
-    );
-  } catch {
-    return {};
-  }
-  if (!/github\.com[:/][^/]+\/open-game-maker(?:\.git)?\s*$/i.test(remote)) return {};
-  try {
-    const result = String(
-      run('gh', ['issue', 'view', ticket, '--json', 'labels'], { cwd, encoding: 'utf8', timeout: 15000 }),
-    );
-    const value: unknown = JSON.parse(result);
-    if (!value || typeof value !== 'object' || !Array.isArray((value as { labels?: unknown }).labels))
-      throw new Error('invalid labels');
-    const labels = (value as { labels: { name?: unknown }[] }).labels;
-    return labels.some((label) => label?.name === 'design:ogm-glass') ? { design: 'ogm-glass' } : {};
-  } catch {
-    return {
-      error: `cannot read design labels for ticket #${ticket}; pass --design ogm-glass or --design none for the known ticket design`,
-    };
-  }
-}
-
-function ticketGate(
-  cwd: string,
-  body: string,
-  base: string,
-  lane?: string,
-  phase?: string,
-  design?: string,
-  screen?: string,
-): string[] {
+function ticketGate(cwd: string, body: string, base: string, lane?: string, phase?: string): string[] {
   const labels = ticketLabels(body);
   if (lane) labels.add(`lane:${lane}`);
   if (phase) labels.add(`phase:${phase}`);
-  if (design && design !== 'none') labels.add(`design:${design}`);
-  const ticketNumber = /\b(?:closes|refs|fixes|resolves)\s+#(\d+)/i.exec(body)?.[1];
-  if (
-    !design &&
-    !labels.has('design:ogm-glass') &&
-    ticketNumber &&
-    labels.has('lane:creative') &&
-    (labels.has('phase:mock') || labels.has('phase:prototype'))
-  ) {
-    const issue = ticketDesignFromIssue(cwd, ticketNumber);
-    if (issue.error) return [issue.error];
-    if (issue.design) labels.add(`design:${issue.design}`);
-  }
   if (!labels.has('lane:creative') && !labels.has('lane:clone')) return [];
   const problems: string[] = [];
   let changed: string[];
@@ -181,12 +92,13 @@ function ticketGate(
   if (effectiveLabels.has('lane:creative') && effectiveLabels.has('phase:mock')) {
     const source = changed.filter((path) => /^(?:games\/[^/]+\/src|src)\//.test(path));
     if (source.length) problems.push(`phase:mock may not change game source: ${source.join(', ')}`);
-    problems.push(...mockReferenceProblems(changed, cwd, effectiveLabels.has('design:ogm-glass')));
+    problems.push(...mockReferenceProblems(changed, cwd));
   }
   if (
     effectiveLabels.has('lane:creative') &&
     (effectiveLabels.has('phase:prototype') || effectiveLabels.has('phase:build'))
   ) {
+    const ticketNumber = /\b(?:closes|refs|fixes|resolves)\s+#(\d+)/i.exec(body)?.[1];
     let game = cwd;
     let root = cwd;
     try {
@@ -228,14 +140,7 @@ function ticketGate(
       }
     }
     const recorded = hasApprovedScreen || hasTicketDecision;
-    if (
-      !recorded &&
-      !(
-        effectiveLabels.has('phase:prototype') &&
-        effectiveLabels.has('design:ogm-glass') &&
-        coveredGlassScreen(cwd, base, ticketNumber, screen)
-      )
-    )
+    if (!recorded)
       problems.push(
         `lane:creative ${effectiveLabels.has('phase:build') ? 'phase:build needs an approved prototype' : 'phase:prototype needs an approved mock'} recorded in review/decisions.json or docs/<slug>/decisions.json`,
       );
@@ -299,19 +204,13 @@ export async function runSelected(ctx: GmContext, checks: RunL0Options): Promise
 export const command: GmCommand = {
   name: 'check',
   summary: 'run deterministic static, hook, and asset gates',
-  usage:
-    '[--body <file>] [--base <ref>] [--lane <creative|clone>] [--phase <mock|prototype|build|polish>] [--design ogm-glass|none] [--design-screen <artboard>] [--json]',
+  usage: '[--body <file>] [--base <ref>] [--lane <creative|clone>] [--phase <mock|prototype|build|polish>] [--json]',
   example: 'check',
   flags: {
     body: { type: 'string', help: 'pull request body markdown for ticket PR gates' },
     base: { type: 'string', help: 'base ref for changed-file detection (default origin/main)' },
     lane: { type: 'string', help: 'ticket lane for ticket PR gates: creative or clone' },
     phase: { type: 'string', help: 'current look rung: mock, prototype, build, or polish' },
-    design: {
-      type: 'string',
-      help: 'approved design from ticket label: ogm-glass, or none for a known non-glass ticket',
-    },
-    'design-screen': { type: 'string', help: 'covered glass artboard identifier' },
   },
   async run(ctx, args, flags) {
     if (args.length > 0) throw new UsageError(`unexpected argument ${args[0]}`, 'gm help check');
@@ -321,10 +220,6 @@ export const command: GmCommand = {
     const lane = flags.lane as string | undefined;
     if (lane !== undefined && !['creative', 'clone'].includes(lane))
       throw new UsageError(`invalid ticket lane "${lane}"`, 'use --lane creative|clone');
-    const design = flags.design as string | undefined;
-    if (design !== undefined && !['ogm-glass', 'none'].includes(design))
-      throw new UsageError(`invalid approved design "${design}"`, 'use --design ogm-glass|none');
-    const screen = flags['design-screen'] as string | undefined;
     const verify = await import('@ogm/gm-verify');
     const gate = verify.runL0(ctx.cwd);
 
@@ -356,8 +251,6 @@ export const command: GmCommand = {
               typeof flags.base === 'string' ? flags.base : 'origin/main',
               lane,
               phase,
-              design,
-              screen,
             ),
           ]
         : [];
