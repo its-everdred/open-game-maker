@@ -25,3 +25,5 @@ export {
 export { GlassDialog } from './GlassDialog';
 export { GlassField, GlassSegmented, GlassSlider } from './GlassForms';
 export { GlassChoice, GlassCover, GlassOption } from './GlassMedia';
+
+export { GlassAssetFlag } from './GlassAssetFlag';

@@ -1,0 +1,167 @@
+/* Ported from CatFlag.html and catalogue.css. */
+.ogm-asset-flag {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: 400px;
+  border: 1px solid;
+  border-color: rgba(255, 255, 255, 0.3) rgba(0, 0, 0, 0.42);
+  border-radius: 28px 28px 0 0;
+  padding: 12px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+  background: rgba(28, 25, 38, 0.72);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(22px) saturate(1.4);
+  color: #f2ead6;
+  font-family: Nunito, sans-serif;
+}
+.ogm-asset-flag-handle {
+  align-self: center;
+  width: 44px;
+  height: 5px;
+  flex: none;
+  border-radius: 3px;
+  background: rgba(242, 234, 214, 0.35);
+}
+.ogm-asset-flag-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ogm-asset-flag-header > img {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.ogm-asset-flag-heading {
+  flex: 1;
+  min-width: 0;
+}
+.ogm-asset-flag-title {
+  font:
+    600 18px/1.2 Fredoka,
+    sans-serif;
+}
+.ogm-asset-flag-pack {
+  font:
+    600 13px/1.35 Nunito,
+    sans-serif;
+  color: rgba(242, 234, 214, 0.65);
+}
+.ogm-asset-flag-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+}
+.ogm-asset-flag-games {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ogm-asset-flag-game {
+  position: relative;
+  aspect-ratio: 4/3;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #000;
+  color: #f2ead6;
+  opacity: 0.75;
+}
+.ogm-asset-flag-game[aria-pressed='true'] {
+  opacity: 1;
+  box-shadow: 0 0 0 3px #74c8ed;
+}
+.ogm-asset-flag-game > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ogm-asset-flag-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(11, 10, 7, 0.92), rgba(11, 10, 7, 0.35) 38%, transparent 62%);
+}
+.ogm-asset-flag-name {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  font:
+    700 14px/1.05 Fredoka,
+    sans-serif;
+  text-align: left;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+.ogm-asset-flag-check {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: #74c8ed;
+  color: #0f1a22;
+}
+.ogm-asset-flag-check svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+}
+.ogm-asset-flag-composer {
+  padding: 12px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid;
+  border-color: rgba(255, 255, 255, 0.3) rgba(0, 0, 0, 0.42);
+  border-radius: 24px;
+  background: rgba(15, 14, 22, 0.55);
+}
+.ogm-asset-flag-composer textarea {
+  min-height: 96px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  resize: vertical;
+  background: transparent;
+  color: inherit;
+  font:
+    600 16px/1.4 Nunito,
+    sans-serif;
+}
+.ogm-asset-flag-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ogm-asset-flag-actions > span {
+  flex: 1;
+}
+.ogm-asset-flag-attach {
+  background: rgba(242, 234, 214, 0.08);
+}
+.ogm-asset-flag-send {
+  background: #74c8ed;
+  color: #0f1a22;
+}
+.ogm-asset-flag-send:disabled {
+  opacity: 0.5;
+}
