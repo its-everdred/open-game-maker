@@ -70,6 +70,9 @@ export function createApp(options: GamesHostOptions): Hono {
     /* /a/ too: a sandboxed draft frame has an opaque origin, and a game that builds a shared-blob URL at runtime
      * (Goblin Cellar's asset manifest) fetches it cross-origin from there. */
     if (/^\/a\//u.test(new URL(context.req.url).pathname)) context.res.headers.set('Access-Control-Allow-Origin', '*');
+    /* A game's loading track: the app fetches and plays it on its own AudioContext while the game loads (#1668). */
+    if (/^\/g\/[^/]+\/[^/]+\/media\/[a-zA-Z0-9_-]+\.mp3$/u.test(new URL(context.req.url).pathname))
+      context.res.headers.set('Access-Control-Allow-Origin', '*');
     if (/^\/(?:p|d|l)\/|^\/diag\/audio\/sandboxed\.html$/u.test(new URL(context.req.url).pathname)) {
       context.res.headers.set('Access-Control-Allow-Origin', '*');
       const policy = context.res.headers.get('Content-Security-Policy');

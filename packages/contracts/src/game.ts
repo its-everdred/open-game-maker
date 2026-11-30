@@ -135,6 +135,11 @@ export const gameManifestSchema = z.looseObject({
       landscape: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.png$/u),
     })
     .optional(),
+  /** Build-relative track the app plays while this game loads; without one it plays its title music. */
+  loadingMusic: z
+    .string()
+    .regex(/^media\/[a-zA-Z0-9_-]+\.mp3$/u)
+    .optional(),
   /** Optional build-time pin for the one HTTP(S) host origin allowed to frame this game. */
   hostOrigin: z
     .string()

@@ -197,6 +197,20 @@ describe('games-host server', () => {
     expect(response.headers.get('access-control-allow-origin')).toBe('*');
   });
 
+  // #1668: the app fetches a game's loading track and plays it on its own AudioContext, which needs CORS; nothing else
+  // in a published build becomes readable from other origins.
+  it("lets the app read a published game's loading track, and only that", async () => {
+    await mkdir(join(build, 'media'), { recursive: true });
+    await writeFile(join(build, 'media', 'cellar.mp3'), 'mp3');
+    const track = await app().request('/g/demo/b1/media/cellar.mp3', {
+      headers: { Origin: 'https://app.example.test' },
+    });
+    expect(track.status).toBe(200);
+    expect(track.headers.get('access-control-allow-origin')).toBe('*');
+    const script = await app().request('/g/demo/b1/game.js', { headers: { Origin: 'https://app.example.test' } });
+    expect(script.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
   it('streams a complete build with the game header contract', async () => {
     const response = await app().request('/g/demo/b1/');
 

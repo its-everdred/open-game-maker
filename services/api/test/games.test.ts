@@ -441,6 +441,48 @@ describe('games routes', () => {
     expect(events).toContainEqual({ event: 'starter-build-failed', gameId: id, error: 'starter_template_unknown' });
   });
 
+  // #1668: the app plays a game's own loading track while it loads. A path that is not a shipped mp3 under media/
+  // must not reach the app, which would otherwise fetch it and fall back only after a failed request.
+  it("lists a game's loading track from its build manifest only when the file ships", async () => {
+    const deps = makeDeps();
+    seedFamily(deps);
+    deps.registry.repoProvisioner = new NullRepoProvisioner();
+    const { app } = await makeApp(deps);
+    const created = await createGame(app);
+    const { id } = (await created.json()) as { id: string };
+    const outbox = () =>
+      deps.sqlite.prepare('SELECT text FROM mail_outbox ORDER BY created_at').all() as { text: string }[];
+    const { session } = await signIn(app, outbox, 'kevin@example.com');
+    const owner = deps.db.select().from(schema.user).where(eq(schema.user.email, 'kevin@example.com')).get()!;
+    deps.db.update(schema.games).set({ ownerId: owner.id }).where(eq(schema.games.id, id)).run();
+    deps.db
+      .insert(schema.familyMembers)
+      .values({ familyId, userId: owner.id, role: 'member', capability: 'creator', joinedAt: now })
+      .run();
+    installUsers(deps, [{ ...creator, userId: owner.id, email: owner.email }]);
+    const ownerHeaders = { ...asUser(owner.id), cookie: session };
+    deps.db.update(schema.branches).set({ latestBuildId: 'build1' }).where(eq(schema.branches.gameId, id)).run();
+    const directory = join(deps.config.gamesRoot, id, 'build1');
+    mkdirSync(join(directory, 'media'), { recursive: true });
+    writeFileSync(join(directory, '.complete'), '');
+    // A display sidecar written before loading music existed: the build's manifest still supplies the track.
+    writeFileSync(join(directory, '.ogm-display.json'), JSON.stringify({ description: 'Cellar', tags: ['Cozy'] }));
+    const list = async () =>
+      (
+        (await (await app.request('/api/v1/games', { headers: ownerHeaders })).json()) as {
+          games: Array<Record<string, unknown>>;
+        }
+      ).games[0]!;
+    writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ loadingMusic: 'media/cellar.mp3' }));
+    expect(await list()).not.toHaveProperty('loadingMusicUrl');
+    writeFileSync(join(directory, 'media', 'cellar.mp3'), 'mp3');
+    expect((await list()).loadingMusicUrl).toMatch(
+      new RegExp(`^https://games\\.example\\.test/d/${id}/build1/[A-Za-z0-9_-]{44,2048}/media/cellar\\.mp3$`),
+    );
+    writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ loadingMusic: '../secret.mp3' }));
+    expect(await list()).not.toHaveProperty('loadingMusicUrl');
+  });
+
   it('lists media from the current complete main build', async () => {
     const deps = makeDeps();
     seedFamily(deps);

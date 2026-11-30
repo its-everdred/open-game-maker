@@ -15,11 +15,13 @@ class MissingAssetError extends Error {}
 const licensedMusic = new Set([MUSIC.title.file, MUSIC.menu.file]);
 let missingLicensedMusicLogged = false;
 
+/** A name is a file in public/art/<dir>; a full URL (a game's own loading track) is fetched as it is. */
 export function load(dir: 'music' | 'sfx', name: string): Promise<AudioBuffer | null> {
-  const key = `${dir}/${name}`;
+  const url = /^https?:\/\//u.test(name);
+  const key = url ? name : `${dir}/${name}`;
   let file = files.get(key);
   if (!file) {
-    file = fetch(`/art/${key}.mp3`)
+    file = fetch(url ? name : `/art/${key}.mp3`)
       .then((r) => {
         if (!r.ok || !r.headers.get('content-type')?.toLowerCase().startsWith('audio/')) {
           throw new MissingAssetError();
@@ -66,7 +68,9 @@ let track: Track | null = null;
 const introDone = new Set<string>(); // tracks whose intro has played: coming back to them starts at the loop
 
 let generation = 0;
-async function playMusic(def: (typeof MUSIC)['title'] | null, fade: number, request: number): Promise<void> {
+type MusicDef = { file: string; loop: [number, number] | null; fallback: string };
+
+async function playMusic(def: MusicDef | null, fade: number, request: number): Promise<void> {
   const name = def?.file;
   if (track?.name === name) return;
   if (!def || !name) {
@@ -95,9 +99,12 @@ async function playMusic(def: (typeof MUSIC)['title'] | null, fade: number, requ
   if (previous) end(previous, fade);
 }
 
-let want: 'title' | 'menu' | 'off' = 'off';
-export function set(next: 'title' | 'menu' | 'off', fade = 1.6): void {
+let want: 'title' | 'menu' | 'loading' | 'off' = 'off';
+let loadingTrack: string | null = null;
+/** `loading` plays a game's own loading track (a URL), or the title music when it has none. */
+export function set(next: 'title' | 'menu' | 'loading' | 'off', fade = 1.6, track: string | null = null): void {
   want = next;
+  loadingTrack = next === 'loading' ? track : null;
   const request = ++generation;
   if (ctx.state !== 'running' && next !== 'off') return;
   // Route cleanup and the next screen's effect run together; don't fade between them.
@@ -106,7 +113,13 @@ export function set(next: 'title' | 'menu' | 'off', fade = 1.6): void {
       if (generation === request) void playMusic(null, fade, request);
     });
   } else {
-    void playMusic(MUSIC[next], fade, request);
+    void playMusic(
+      next === 'loading' && loadingTrack
+        ? { file: loadingTrack, loop: null, fallback: MUSIC.title.file }
+        : MUSIC[next === 'loading' ? 'title' : next],
+      fade,
+      request,
+    );
   }
 }
 
@@ -123,6 +136,6 @@ export function cue(name: string, vol = 0.6): void {
 
 // what should be playing is applied again whenever the browser lets audio run
 ctx.addEventListener('statechange', () => {
-  if (ctx.state === 'running') set(want, 0.8);
+  if (ctx.state === 'running') set(want, 0.8, loadingTrack);
   notify();
 });
