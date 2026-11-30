@@ -1,10 +1,16 @@
 /* Adapted from the shared header and content offsets in the catalogue artboards. */
 .ogm-catalogue-detail {
   position: relative;
-  min-height: 100%;
+  min-height: 100dvh;
   color: var(--ogm-ink-ink);
+  background:
+    radial-gradient(165px circle at 10% 10%, var(--ogm-glow-1), transparent),
+    radial-gradient(165px circle at 92% 16%, var(--ogm-glow-2), transparent),
+    radial-gradient(165px circle at 30% 92%, var(--ogm-glow-3), transparent),
+    radial-gradient(165px circle at 88% 86%, var(--ogm-glow-4), transparent), var(--ogm-ground-night);
 }
 .ogm-catalogue-detail-header {
+  box-sizing: border-box;
   height: 72px;
   padding: 14px 14px 0;
   display: flex;
@@ -42,7 +48,14 @@
   position: absolute;
   z-index: 1;
   inset: 0 0 auto;
+  height: 72px;
+}
+.ogm-catalogue-detail-overlay .ogm-catalogue-detail-header::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
   height: 96px;
+  z-index: -1;
   background: linear-gradient(rgba(15, 14, 22, 0.78), transparent);
 }
 .ogm-catalogue-detail-overlay .ogm-catalogue-detail-content {
@@ -50,4 +63,11 @@
 }
 .ogm-catalogue-detail-overlay .ogm-map-preview {
   min-height: 100dvh;
+}
+@media (min-width: 800px) {
+  .ogm-catalogue-detail:not(.ogm-catalogue-detail-overlay) .ogm-catalogue-detail-header,
+  .ogm-catalogue-detail:not(.ogm-catalogue-detail-overlay) .ogm-catalogue-detail-content {
+    max-width: 720px;
+    margin-inline: auto;
+  }
 }

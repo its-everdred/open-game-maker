@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ModelPreview } from './ModelPreview';
 
@@ -57,4 +57,16 @@ it('opens the selected related model', () => {
   );
   fireEvent.click(screen.getByRole('button', { name: 'Mage' }));
   expect(select).toHaveBeenCalledWith('mage');
+});
+
+it('loads a compatible idle animation onto the selected model', () => {
+  render(<ModelPreview source="/knight.glb" title="Knight" idle={{ source: '/idle.glb', name: 'Idle_A' }} />);
+  expect(calls.load).toHaveBeenCalledWith('/idle.glb', 'Idle_A', '/knight.glb');
+});
+
+it('falls back to the model when the idle library is incompatible', async () => {
+  calls.load.mockRejectedValueOnce(new Error('incompatible')).mockResolvedValue(undefined);
+  render(<ModelPreview source="/knight.glb" title="Knight" idle={{ source: '/idle.glb', name: 'Idle_A' }} />);
+  await waitFor(() => expect(calls.load).toHaveBeenCalledWith('/knight.glb'));
+  expect(screen.queryByRole('alert')).toBeNull();
 });

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useMemo, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   AnimationPreview,
   AudioPreview,
@@ -11,6 +11,7 @@ import {
 } from '../../components/glass';
 import { assetLicence } from '../catalogue/CatalogueScreen';
 import { catalogueAsset, catalogueMediaUrl, cataloguePage, previewUrl, type Asset } from '../catalogue/api';
+import { gameRigSource } from './game-rig';
 
 const audioKinds = new Set(['music', 'sfx', 'voice']);
 const emptyFilters = { q: '', kind: '', style: '', pack: '', license: '', rights: '' };
@@ -21,13 +22,23 @@ function audioSource(asset: Asset): string | undefined {
 
 export function CatalogueDetailScreen() {
   const { assetId = '' } = useParams();
+  const [search] = useSearchParams();
+  const rigId = search.get('rig') ?? '';
   const navigate = useNavigate();
+  const [compareAsset, setCompareAsset] = useState<string>();
+  const comparing = compareAsset === assetId;
+  const [audioChoice, setAudioChoice] = useState<{
+    assetId: string;
+    kind: 'music' | 'sfx' | 'voice';
+    selected?: string;
+  }>();
   const asset = useQuery({
     queryKey: ['catalogue-asset', assetId],
     queryFn: ({ signal }) => catalogueAsset(assetId, signal),
     enabled: !!assetId,
   });
   const kind = asset.data?.kind ?? '';
+  const audioKind = audioChoice?.assetId === assetId ? audioChoice.kind : kind;
   const resources = useMemo(
     () =>
       (asset.data?.sourceResources ?? []).flatMap((entry) => {
@@ -37,31 +48,72 @@ export function CatalogueDetailScreen() {
     [asset.data?.sourceResources],
   );
   const alternatives = useQuery({
-    queryKey: ['catalogue-audio-alternatives', kind],
-    queryFn: ({ signal }) => cataloguePage({ ...emptyFilters, kind }, null, signal),
+    queryKey: ['catalogue-audio-alternatives', audioKind],
+    queryFn: ({ signal }) => cataloguePage({ ...emptyFilters, kind: audioKind }, null, signal),
     enabled: audioKinds.has(kind),
   });
   const models = useQuery({
     queryKey: ['catalogue-related-models', asset.data?.pack.id],
     queryFn: ({ signal }) => cataloguePage({ ...emptyFilters, kind: 'model', pack: asset.data!.pack.id }, null, signal),
-    enabled: kind === 'model' && !!asset.data,
+    enabled: (kind === 'model' || (kind === 'animation' && !!asset.data?.targetRigId)) && !!asset.data,
   });
+  const animations = useQuery({
+    queryKey: ['catalogue-related-animations', asset.data?.pack.id],
+    queryFn: ({ signal }) =>
+      cataloguePage({ ...emptyFilters, kind: 'animation', pack: asset.data!.pack.id }, null, signal),
+    enabled: kind === 'model' && !!asset.data?.rigId,
+  });
+  const gameRig = useQuery({
+    queryKey: ['catalogue-asset', rigId],
+    queryFn: ({ signal }) => catalogueAsset(rigId, signal),
+    enabled: kind === 'animation' && !!rigId,
+  });
+  const idle = useMemo(() => {
+    if (!asset.data?.rigId || resources.length) return undefined;
+    for (const entry of animations.data?.assets ?? []) {
+      if (entry.targetRigId !== asset.data.rigId) continue;
+      const source = catalogueMediaUrl(entry.previews.source);
+      const clip = entry.clips?.find((candidate) => candidate.canonical === 'idle');
+      if (source && clip) return { source, name: clip.name };
+    }
+    return undefined;
+  }, [asset.data?.rigId, animations.data?.assets, resources]);
   if (asset.isPending) return <p>Loading…</p>;
   if (!asset.data) return <p role="alert">Could not load the asset.</p>;
   const item = asset.data;
   const license = assetLicence(item);
   const source = catalogueMediaUrl(item.previews.source);
   const image = catalogueMediaUrl(item.previews.sheet) ?? previewUrl(item);
-  const audio = audioSource(item);
-  const alternative = alternatives.data?.assets.find((other) => other.id !== item.id && audioSource(other));
+  const availableAudio = (alternatives.data?.assets ?? []).filter((entry) => audioSource(entry));
+  const firstAudio = audioKind === kind && audioSource(item) ? item : availableAudio[0];
+  const requestedAudio =
+    audioChoice?.assetId === assetId && audioChoice.kind === audioKind ? audioChoice.selected : undefined;
+  const alternative =
+    availableAudio.find((entry) => entry.id === requestedAudio && entry.id !== firstAudio?.id) ??
+    availableAudio.find((entry) => entry.id !== firstAudio?.id);
   const track = (entry: Asset) => ({
     url: audioSource(entry)!,
     title: entry.title,
     pack: entry.pack.title,
     license: assetLicence(entry),
+    duration: entry.durationSeconds,
   });
   const clips = (item.clips ?? []).map((clip) => ({ ...clip, thumb: catalogueMediaUrl(clip.thumb) }));
+  const rig = gameRig.data;
+  const rigSource = gameRigSource(rig);
+  const standIn =
+    kind === 'animation' && item.targetRigId
+      ? (models.data?.assets ?? []).find((entry) => entry.rigId === item.targetRigId && gameRigSource(entry))
+      : undefined;
   const sheet = item.sprite?.sheet;
+  const screenshots = [
+    ...new Set(
+      [item.previews.specimen, item.previews.diorama, item.previews.thumb].flatMap((path) => {
+        const url = catalogueMediaUrl(path);
+        return url ? [url] : [];
+      }),
+    ),
+  ];
   const animation = item.sprite?.animations.find(
     (entry) =>
       entry.fps &&
@@ -73,7 +125,20 @@ export function CatalogueDetailScreen() {
   );
   let player = image ? <img src={image} alt={item.title} /> : <p>Preview unavailable</p>;
   if (kind === 'animation' && source && clips.length)
-    player = <AnimationPreview source={source} clips={clips} license={license} resources={resources} />;
+    player = (
+      <AnimationPreview
+        key={item.id}
+        source={source}
+        clips={clips}
+        license={license}
+        resources={resources}
+        rigSource={rigSource}
+        defaultRigSource={gameRigSource(standIn)}
+        mannequin={item.mannequin}
+        onCompareChange={(enabled) => setCompareAsset(enabled ? assetId : undefined)}
+        rigThumbnail={rig ? previewUrl(rig) : undefined}
+      />
+    );
   else if (kind === 'model' && source)
     player = (
       <ModelPreview
@@ -81,6 +146,7 @@ export function CatalogueDetailScreen() {
         title={item.title}
         license={license}
         resources={resources}
+        idle={idle}
         related={[item, ...(models.data?.assets ?? []).filter((entry) => entry.id !== item.id)].map((entry) => ({
           id: entry.id,
           title: entry.title,
@@ -92,15 +158,26 @@ export function CatalogueDetailScreen() {
     );
   else if (kind === 'map' && (source || image))
     player = <MapPreview source={(source ?? image)!} title={item.title} pack={item.pack.title} license={license} />;
-  else if (audioKinds.has(kind) && audio)
-    player = <AudioPreview tracks={alternative ? [track(item), track(alternative)] : [track(item)]} />;
+  else if (audioKinds.has(kind))
+    player = (
+      <AudioPreview
+        tracks={firstAudio ? (alternative ? [track(firstAudio), track(alternative)] : [track(firstAudio)]) : []}
+        kind={audioKind as 'music' | 'sfx' | 'voice'}
+        onKindChange={(next) => setAudioChoice({ assetId, kind: next })}
+        candidates={availableAudio.map(track)}
+        onChoose={(chosen) => {
+          const selected = availableAudio.find((entry) => audioSource(entry) === chosen.url);
+          if (selected)
+            setAudioChoice({ assetId, kind: audioKind as 'music' | 'sfx' | 'voice', selected: selected.id });
+        }}
+        autoPlay={!!requestedAudio}
+      />
+    );
   else if (
-    kind === 'sprite' &&
+    ['sprite', 'sheet', 'tile'].includes(kind) &&
     catalogueMediaUrl(item.previews.sheet) &&
     sheet &&
     animation &&
-    !sheet.spacing_px &&
-    !sheet.margin_px &&
     sheet.frame_w > 0 &&
     sheet.frame_h > 0 &&
     sheet.cols > 0 &&
@@ -116,14 +193,25 @@ export function CatalogueDetailScreen() {
         frameIndices={animation.frames}
         fps={animation.fps!}
         frameAspect={sheet.frame_w / sheet.frame_h}
+        frameWidth={sheet.frame_w}
+        frameHeight={sheet.frame_h}
+        spacing={sheet.spacing_px}
+        margin={sheet.margin_px}
+        screenshots={screenshots}
       />
     );
   return (
     <CatalogueDetail
-      title={item.title}
-      subtitle={kind === 'map' ? undefined : item.pack.title}
+      title={
+        comparing
+          ? 'Compare'
+          : audioKinds.has(kind)
+            ? ({ music: 'Music', sfx: 'SFX', voice: 'Voices' } as const)[audioKind as 'music' | 'sfx' | 'voice']
+            : item.title
+      }
+      subtitle={kind === 'map' || comparing || audioKinds.has(kind) ? undefined : item.pack.title}
       overlay={kind === 'map'}
-      onBack={() => navigate('/all/catalogue')}
+      onBack={() => navigate(`/all/catalogue${rigId ? `?rig=${encodeURIComponent(rigId)}` : ''}`)}
     >
       {player}
     </CatalogueDetail>

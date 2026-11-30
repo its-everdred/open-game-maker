@@ -18,6 +18,17 @@ function disposeRig(rig: THREE.Object3D): void {
   textures.forEach((texture) => texture.dispose());
 }
 
+/** Use the neutral mannequin finish while preserving the source model and game-hero materials. */
+export function neutralizeMannequin(rig: THREE.Object3D): void {
+  rig.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of materials) {
+      if ('color' in material && material.color instanceof THREE.Color) material.color.set('#82796c');
+    }
+  });
+}
+
 /** Clips with named tracks can be reused only when the target contains those nodes. */
 export function assertCompatibleClip(target: THREE.Object3D, clip: THREE.AnimationClip): void {
   const names = new Set<string>();
@@ -68,6 +79,7 @@ export class AnimationStage {
   private height = 0;
   private center = new THREE.Vector3();
   private size = new THREE.Vector3(1, 1, 1);
+  private floor?: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
 
   private releaseRig(): void {
     this.mixer?.stopAllAction();
@@ -83,6 +95,9 @@ export class AnimationStage {
     private readonly canvas: HTMLCanvasElement,
     private readonly framing = 1.3,
     private readonly verticalOffset = 0,
+    private readonly cameraElevation = 0.08,
+    ground = false,
+    private readonly neutralMannequin = false,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -90,6 +105,16 @@ export class AnimationStage {
     const light = new THREE.DirectionalLight(0xffffff, 2);
     light.position.set(3, 5, 4);
     this.scene.add(light);
+    if (ground) {
+      this.floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.MeshBasicMaterial({ color: 0x41494d, side: THREE.DoubleSide }),
+      );
+      this.floor.rotation.x = -Math.PI / 2;
+      this.floor.rotation.z = Math.PI / 4;
+      this.floor.visible = false;
+      this.scene.add(this.floor);
+    }
   }
 
   async load(
@@ -133,6 +158,7 @@ export class AnimationStage {
       }
     }
     if (target !== gltf.scene) disposeRig(gltf.scene);
+    if (this.neutralMannequin && target === gltf.scene) neutralizeMannequin(target);
     this.releaseRig();
     this.rig = target;
     this.scene.add(this.rig);
@@ -151,6 +177,11 @@ export class AnimationStage {
     this.center = bounds.getCenter(new THREE.Vector3());
     this.size = bounds.getSize(new THREE.Vector3());
     const height = Math.max(this.size.x, this.size.y, this.size.z, 0.1);
+    if (this.floor) {
+      this.floor.position.set(this.center.x, bounds.min.y - height * 0.01, this.center.z);
+      this.floor.scale.set(height * 5, height * 5, 1);
+      this.floor.visible = true;
+    }
     this.camera.near = height / 100;
     this.camera.far = height * 100;
     this.frameCamera();
@@ -174,7 +205,9 @@ export class AnimationStage {
       0.1,
     );
     const target = this.center.clone().add(new THREE.Vector3(0, this.size.y * this.verticalOffset, 0));
-    this.camera.position.copy(target).add(new THREE.Vector3(0, this.size.y * 0.08, distance * this.framing));
+    this.camera.position
+      .copy(target)
+      .add(new THREE.Vector3(0, this.size.y * this.cameraElevation, distance * this.framing));
     this.camera.lookAt(target);
     this.camera.updateProjectionMatrix();
   }
@@ -200,7 +233,8 @@ export class AnimationStage {
   dispose(): void {
     this.disposed = true;
     this.releaseRig();
+    this.floor?.geometry.dispose();
+    this.floor?.material.dispose();
     this.renderer.dispose();
-    this.renderer.forceContextLoss();
   }
 }

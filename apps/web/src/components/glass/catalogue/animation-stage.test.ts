@@ -1,6 +1,16 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
-import { assertCompatibleClip, resourceResolver } from './animation-stage';
+import { assertCompatibleClip, neutralizeMannequin, resourceResolver } from './animation-stage';
+
+it('renders a marked mannequin in a neutral finish without touching other rigs', () => {
+  const mannequinMaterial = new THREE.MeshStandardMaterial({ color: '#ff9900' });
+  const heroMaterial = new THREE.MeshStandardMaterial({ color: '#cc2211' });
+  const mannequin = new THREE.Mesh(new THREE.BoxGeometry(), mannequinMaterial);
+  const hero = new THREE.Mesh(new THREE.BoxGeometry(), heroMaterial);
+  neutralizeMannequin(mannequin);
+  expect(mannequinMaterial.color.getHexString()).toBe('82796c');
+  expect(hero.material.color.getHexString()).toBe('cc2211');
+});
 
 it('resolves declared glTF buffers while blocking other network resources', () => {
   const resolve = resourceResolver('/api/catalog/assets/ship/media/source', undefined, [

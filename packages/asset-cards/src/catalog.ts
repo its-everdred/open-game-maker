@@ -54,7 +54,11 @@ export type CatalogAsset = {
   tags: string[];
   previews: CatalogMedia;
   usedIn: UsedInEntry[];
-  clips: { name: string; duration_s: number; loop?: boolean; thumb?: string }[];
+  clips: { name: string; duration_s: number; loop?: boolean; thumb?: string; canonical?: string }[];
+  rigId?: string;
+  targetRigId?: string;
+  mannequin?: boolean;
+  durationSeconds?: number;
   sourceResources?: { path: string; url: string }[];
   sprite?: {
     sheet: { frame_w: number; frame_h: number; cols: number; rows: number; spacing_px?: number; margin_px?: number };
@@ -306,6 +310,9 @@ export function toCatalogAsset(
       duration_s,
       ...(loop === undefined ? {} : { loop }),
     })),
+    ...(card.rig?.rig_id ? { rigId: card.rig.rig_id } : {}),
+    ...(card.anim?.target_rig_id ? { targetRigId: card.anim.target_rig_id } : {}),
+    ...(card.audio?.duration_s === undefined ? {} : { durationSeconds: card.audio.duration_s }),
     ...(card.sprite?.sheet
       ? {
           sprite: {

@@ -31,7 +31,11 @@ export type Asset = {
     clip?: string;
     loop?: string;
   };
-  clips?: { name: string; duration_s: number; thumb?: string }[];
+  clips?: { name: string; duration_s: number; thumb?: string; canonical?: string }[];
+  rigId?: string;
+  targetRigId?: string;
+  mannequin?: boolean;
+  durationSeconds?: number;
   sourceResources?: { path: string; url: string }[];
   sprite?: {
     sheet: { frame_w: number; frame_h: number; cols: number; rows: number; spacing_px?: number; margin_px?: number };

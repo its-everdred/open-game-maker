@@ -19,6 +19,17 @@ describe('asset catalogue projection', () => {
     });
     expect(JSON.stringify(asset.sprite)).not.toContain('private.png');
   });
+
+  it('projects compatible rig identifiers and canonical clip roles', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;
+    card.rig = { rig_type: 'humanoid', rig_id: 'rig:89200673d97d', joint_count: 23, clips: [] };
+    card.anim = { target_rig_id: 'rig:89200673d97d', clips: [{ name: 'Idle_A', duration_s: 1, canonical: 'idle' }] };
+    const asset = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]).assets.find((entry) => entry.id === card.id)!;
+    expect(asset.rigId).toBe('rig:89200673d97d');
+    expect(asset.targetRigId).toBe(asset.rigId);
+    expect(asset.clips[0]).toMatchObject({ name: 'Idle_A', canonical: 'idle' });
+  });
   it('keeps every catalogued pack, maps cards, and searches by facets and rights', async () => {
     const cards = await buildIndex(FIXTURE);
     const index = buildCatalog(cards, [
@@ -38,6 +49,7 @@ describe('asset catalogue projection', () => {
     expect(searchCatalog(index, { words: 'orc', kind: 'music' })).toEqual([]);
     expect(searchCatalog(index, { words: 'orc', use: 'not-a-use' })).toEqual([]);
     expect(index.assets.some((asset) => asset.kind === 'music')).toBe(true);
+    expect(index.assets.find((asset) => asset.id.includes('infinite-descent'))?.durationSeconds).toBe(12);
   });
 
   it('does not count the same broad and detailed collection totals twice', async () => {

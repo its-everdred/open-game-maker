@@ -36,11 +36,21 @@
   min-width: 0;
 }
 .ogm-model-controls .ogm-glass-slider {
+  height: 44px;
   --ogm-component-slider-track: linear-gradient(
     to right,
     var(--ogm-role-working) 0 var(--ogm-slider-fill),
     var(--ogm-component-progress-track) var(--ogm-slider-fill) 100%
   );
+}
+.ogm-model-controls .ogm-glass-slider::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: calc((var(--ogm-component-slider-track-height) - 20px) / 2);
+}
+.ogm-model-controls .ogm-glass-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
 }
 .ogm-model-zoom .ogm-glass-button,
 .ogm-model-controls .ogm-glass-button {

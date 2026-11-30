@@ -44,14 +44,37 @@ const cardSchema = z.object({
   previews: preview,
   source: z.object({ files: z.array(z.object({ path, role: z.string() })) }).optional(),
   generation: z.object({ method: z.literal('ai') }).optional(),
+  rig: z.object({ rig_id: z.string().optional() }).optional().catch(undefined),
+  audio: z.object({ duration_s: z.number().nonnegative() }).optional().catch(undefined),
+  sprite: z
+    .object({
+      sheet: z
+        .object({
+          frame_w: z.number().int(),
+          frame_h: z.number().int(),
+          cols: z.number().int(),
+          rows: z.number().int(),
+          spacing_px: z.number().int().nonnegative().optional(),
+          margin_px: z.number().int().nonnegative().optional(),
+        })
+        .optional(),
+      animations: z
+        .array(z.object({ name: z.string(), frames: z.array(z.number().int()), fps: z.number().optional() }))
+        .optional(),
+    })
+    .optional()
+    .catch(undefined),
   anim: z
     .object({
+      target_rig_id: z.string().optional().catch(undefined),
+      rig: z.object({ skin_mesh: z.string().optional() }).optional().catch(undefined),
       clips: z.array(
         z.object({
           name: z.string(),
           duration_s: z.number().nonnegative(),
           loop: z.boolean().optional(),
           thumb: path.optional(),
+          canonical: z.string().optional().catch(undefined),
         }),
       ),
     })
@@ -183,7 +206,14 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         previews: catalogMediaRefs(card.id, previews, !!sourcePath && rights.uses.includes('in-game')),
         usedIn: [],
         clips: clipPreviews.clips,
+        ...(card.rig?.rig_id ? { rigId: card.rig.rig_id } : {}),
+        ...(card.anim?.target_rig_id ? { targetRigId: card.anim.target_rig_id } : {}),
+        ...(card.anim?.rig?.skin_mesh?.toLowerCase() === 'mannequin' ? { mannequin: true } : {}),
+        ...(card.audio?.duration_s === undefined ? {} : { durationSeconds: card.audio.duration_s }),
         ...(sourceResources.resources.length ? { sourceResources: sourceResources.resources } : {}),
+        ...(card.sprite?.sheet
+          ? { sprite: { sheet: card.sprite.sheet, animations: card.sprite.animations ?? [] } }
+          : {}),
       };
       registerRecoveredSearch(
         asset,

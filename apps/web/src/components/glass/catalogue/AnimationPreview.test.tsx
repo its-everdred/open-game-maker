@@ -23,6 +23,27 @@ vi.mock('./animation-stage', () => ({
 afterEach(() => {
   vi.unstubAllGlobals();
   stages.instances.length = 0;
+  window.history.replaceState({}, '', '/');
+});
+
+it('renders the requested settled animation frame in capture mode', async () => {
+  window.history.replaceState({}, '', '/?capture');
+  const raf = vi.fn();
+  vi.stubGlobal('requestAnimationFrame', raf);
+  const view = render(<AnimationPreview source="/rig.glb" clips={[{ name: 'Attack', duration_s: 2 }]} />);
+  const target = window as typeof window & { __frame: (seconds: number) => Promise<void> };
+  await act(async () => target.__frame(0.75));
+  expect(stages.instances[0]!.render).toHaveBeenCalledWith(0.75, true);
+  expect(raf).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+it('uses the supplied compatible stand-in as the default animation model', () => {
+  const view = render(
+    <AnimationPreview source="/motions.glb" defaultRigSource="/knight.glb" clips={[{ name: 'Walk', duration_s: 1 }]} />,
+  );
+  expect(stages.instances[0]!.load).toHaveBeenCalledWith('/motions.glb', 'Walk', '/knight.glb');
+  view.unmount();
 });
 
 it('sends the same playhead to both views and releases them on unmount', () => {
@@ -36,9 +57,13 @@ it('sends the same playhead to both views and releases them on unmount', () => {
     { name: 'Attack', duration_s: 2 },
     { name: 'Roll', duration_s: 1, source: '/other.glb' },
   ];
-  const view = render(<AnimationPreview source="/rig.glb" rigSource="/hero.glb" clips={clips} />);
+  const compareChange = vi.fn();
+  const view = render(
+    <AnimationPreview source="/rig.glb" rigSource="/hero.glb" clips={clips} onCompareChange={compareChange} />,
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Game hero rig' }));
   fireEvent.click(screen.getByRole('button', { name: 'Compare two' }));
+  expect(compareChange).toHaveBeenCalledWith(true);
   const pair = stages.instances.slice(-2);
   expect(pair.map((stage) => stage.load.mock.calls[0])).toEqual([
     ['/rig.glb', 'Attack', '/hero.glb'],

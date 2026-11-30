@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GlassButton, GlassPane } from '../Glass';
 import { GlassSlider } from '../GlassForms';
 import { AnimationStage } from './animation-stage';
+import { installCapture } from './capture';
 import { PlaybackClock } from './playback-clock';
 import './preview-license.css';
 import './animation-preview.css';
@@ -12,12 +13,25 @@ type Props = {
   clips: readonly Clip[];
   license?: string;
   rigSource?: string;
+  defaultRigSource?: string;
+  mannequin?: boolean;
+  onCompareChange?(compare: boolean): void;
   rigThumbnail?: string;
   resources?: readonly { path: string; url: string }[];
 };
 
 /** Plays one rigged model in one or two synchronized views. */
-export function AnimationPreview({ source, clips, license, rigSource, rigThumbnail, resources }: Props) {
+export function AnimationPreview({
+  source,
+  clips,
+  license,
+  rigSource,
+  defaultRigSource,
+  mannequin,
+  onCompareChange,
+  rigThumbnail,
+  resources,
+}: Props) {
   const first = useRef<HTMLCanvasElement>(null);
   const second = useRef<HTMLCanvasElement>(null);
   const clock = useRef(new PlaybackClock());
@@ -37,7 +51,7 @@ export function AnimationPreview({ source, clips, license, rigSource, rigThumbna
   const secondaryName = secondary?.name;
   const activeSource = active?.source ?? source;
   const secondarySource = secondary?.source ?? source;
-  const activeRig = useHero ? rigSource : undefined;
+  const activeRig = useHero ? rigSource : defaultRigSource;
 
   useEffect(() => {
     clock.current.seek(0);
@@ -50,8 +64,9 @@ export function AnimationPreview({ source, clips, license, rigSource, rigThumbna
     if (!first.current || !activeName) return;
     const stages: AnimationStage[] = [];
     try {
-      stages.push(new AnimationStage(first.current));
-      if (compare && second.current && secondaryName) stages.push(new AnimationStage(second.current));
+      stages.push(new AnimationStage(first.current, compare ? 0.9 : 1.3, 0, 0.7, true, !!mannequin && !activeRig));
+      if (compare && second.current && secondaryName)
+        stages.push(new AnimationStage(second.current, 0.9, 0, 0.7, true, !!mannequin && !activeRig));
     } catch {
       stages.forEach((stage) => stage.dispose());
       setError(true);
@@ -59,7 +74,7 @@ export function AnimationPreview({ source, clips, license, rigSource, rigThumbna
     }
     let live = true;
     setError(false);
-    Promise.all(
+    const ready = Promise.all(
       stages.map((stage, index) => {
         const clipSource = index === 0 ? activeSource : secondarySource;
         const name = (index === 0 ? activeName : secondaryName)!;
@@ -83,13 +98,19 @@ export function AnimationPreview({ source, clips, license, rigSource, rigThumbna
       }
       frame = requestAnimationFrame(draw);
     };
-    frame = requestAnimationFrame(draw);
+    const releaseCapture = installCapture(async (seconds) => {
+      await ready;
+      stages.forEach((stage) => stage.render(seconds, loopRef.current));
+      setTime(seconds);
+    });
+    if (!releaseCapture) frame = requestAnimationFrame(draw);
     return () => {
       live = false;
+      releaseCapture?.();
       cancelAnimationFrame(frame);
       stages.forEach((stage) => stage.dispose());
     };
-  }, [activeSource, secondarySource, activeName, secondaryName, compare, activeRig, resources, source]);
+  }, [activeSource, secondarySource, activeName, secondaryName, compare, activeRig, resources, source, mannequin]);
 
   if (!active) return null;
   const duration = active.duration_s > 0 ? active.duration_s : 1;
@@ -221,7 +242,10 @@ export function AnimationPreview({ source, clips, license, rigSource, rigThumbna
               className="ogm-animation-compare"
               aria-label={compare ? 'Close compare' : 'Compare two'}
               aria-pressed={compare}
-              onClick={() => setCompare(!compare)}
+              onClick={() => {
+                setCompare(!compare);
+                onCompareChange?.(!compare);
+              }}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -251,7 +275,13 @@ export function AnimationPreview({ source, clips, license, rigSource, rigThumbna
             onClick={() => (compare ? setOther(index) : setSelected(index))}
           >
             {clip.thumb && <img src={clip.thumb} alt="" />}
-            <span className="ogm-animation-clip-name">{clip.name}</span>
+            <span className="ogm-animation-clip-name">
+              {clip.name
+                .replaceAll('_', ' ')
+                .replace(/(\s)([A-Z])/g, (_, space: string, letter: string) => space + letter.toLowerCase())}
+            </span>
+            {compare && selected === index && <span className="ogm-animation-clip-badge">A</span>}
+            {compare && other === index && <span className="ogm-animation-clip-badge">B</span>}
             <span className="ogm-animation-time">{clip.duration_s.toFixed(1)} s</span>
           </button>
         ))}

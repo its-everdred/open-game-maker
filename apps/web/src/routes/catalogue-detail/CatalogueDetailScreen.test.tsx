@@ -8,11 +8,58 @@ vi.mock('../../components/glass', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../components/glass')>();
   return {
     ...actual,
-    ModelPreview: ({ source }: { source: string }) => <div>Model source: {source}</div>,
-    AudioPreview: ({ tracks }: { tracks: { title: string }[] }) => (
-      <div>Tracks: {tracks.map((t) => t.title).join(', ')}</div>
+    AnimationPreview: ({
+      rigSource,
+      defaultRigSource,
+      onCompareChange,
+    }: {
+      rigSource?: string;
+      defaultRigSource?: string;
+      onCompareChange?(value: boolean): void;
+    }) => (
+      <div>
+        <span>Rig: {rigSource ?? 'none'}</span>
+        <span>Stand-in: {defaultRigSource ?? 'none'}</span>
+        <button type="button" onClick={() => onCompareChange?.(true)}>
+          Compare two
+        </button>
+      </div>
     ),
-    SheetPreview: ({ frameIndices }: { frameIndices: number[] }) => <div>Frames: {frameIndices.join(', ')}</div>,
+    ModelPreview: ({ source, idle }: { source: string; idle?: { name: string } }) => (
+      <div>
+        Model source: {source}
+        {idle && <span>Idle: {idle.name}</span>}
+      </div>
+    ),
+    AudioPreview: ({
+      tracks,
+      candidates,
+      onChoose,
+      onKindChange,
+    }: {
+      tracks: { title: string }[];
+      candidates: { title: string; url: string }[];
+      onChoose(track: { title: string; url: string }): void;
+      onKindChange(kind: 'sfx'): void;
+    }) => (
+      <div>
+        <span>Tracks: {tracks.map((t) => t.title).join(', ')}</span>
+        <button type="button" onClick={() => onKindChange('sfx')}>
+          SFX
+        </button>
+        {candidates.map((candidate) => (
+          <button key={candidate.url} type="button" onClick={() => onChoose(candidate)}>
+            {candidate.title}
+          </button>
+        ))}
+      </div>
+    ),
+    SheetPreview: ({ frameIndices, screenshots }: { frameIndices: number[]; screenshots: string[] }) => (
+      <div>
+        <span>Frames: {frameIndices.join(', ')}</span>
+        <span>Stills: {screenshots.join(', ')}</span>
+      </div>
+    ),
   };
 });
 
@@ -67,6 +114,68 @@ it('preserves a catalogue id containing slashes when requesting its detail', asy
   );
 });
 
+it('selects an idle clip only when the model and animation rig ids match', async () => {
+  const model = { ...item('knight', 'model'), rigId: 'rig:shared' };
+  const wrong = {
+    ...item('wrong', 'animation'),
+    targetRigId: 'rig:other',
+    clips: [{ name: 'Wrong', canonical: 'idle', duration_s: 1 }],
+  };
+  const right = {
+    ...item('right', 'animation'),
+    targetRigId: 'rig:shared',
+    clips: [{ name: 'Idle_A', canonical: 'idle', duration_s: 1 }],
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async (url: string) =>
+        new Response(
+          JSON.stringify(
+            url.includes('kind=animation')
+              ? { assets: [wrong, right], facets: {}, nextCursor: null }
+              : url.includes('?')
+                ? { assets: [model], facets: {}, nextCursor: null }
+                : model,
+          ),
+        ),
+    ),
+  );
+  mount('knight');
+  expect(await screen.findByText('Idle: Idle_A')).toBeInTheDocument();
+});
+
+it('loads an explicitly supplied game rig through the catalogue before offering it', async () => {
+  const animation = { ...item('motion', 'animation'), clips: [{ name: 'Walk', duration_s: 1 }] };
+  const rig = item('hero', 'model');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/hero') ? rig : animation))),
+  );
+  mount('motion?rig=hero');
+  expect(await screen.findByText('Rig: /api/catalog/assets/hero/media/source')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Compare two' }));
+  expect(screen.getByRole('heading', { name: 'Compare' })).toBeVisible();
+});
+
+it('uses a compatible model when an animation library has no model of its own', async () => {
+  const animation = {
+    ...item('motion', 'animation'),
+    targetRigId: 'rig:shared',
+    clips: [{ name: 'Walk', duration_s: 1 }],
+  };
+  const model = { ...item('knight', 'model'), rigId: 'rig:shared' };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async (url: string) =>
+        new Response(JSON.stringify(url.includes('?') ? { assets: [model], facets: {}, nextCursor: null } : animation)),
+    ),
+  );
+  mount('motion');
+  expect(await screen.findByText('Stand-in: /api/catalog/assets/knight/media/source')).toBeInTheDocument();
+});
+
 it('compares audio with another accessible catalogue track', async () => {
   vi.stubGlobal(
     'fetch',
@@ -85,6 +194,33 @@ it('compares audio with another accessible catalogue track', async () => {
   expect(await screen.findByText('Tracks: first, second')).toBeInTheDocument();
 });
 
+it('chooses another comparison track and can switch audio category', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async (url: string) =>
+        new Response(
+          JSON.stringify(
+            url.includes('kind=sfx')
+              ? { assets: [item('effect', 'sfx')], facets: {}, nextCursor: null }
+              : url.includes('?')
+                ? {
+                    assets: [item('first', 'music'), item('second', 'music'), item('third', 'music')],
+                    facets: {},
+                    nextCursor: null,
+                  }
+                : item('first', 'music'),
+          ),
+        ),
+    ),
+  );
+  mount('first');
+  fireEvent.click(await screen.findByRole('button', { name: 'third' }));
+  expect(await screen.findByText('Tracks: first, third')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'SFX' }));
+  expect(await screen.findByText('Tracks: effect')).toBeInTheDocument();
+});
+
 it('does not use external media references', async () => {
   const bad = item('bad', 'model');
   bad.previews.source = 'https://example.com/model.glb';
@@ -96,10 +232,14 @@ it('does not use external media references', async () => {
   expect(await screen.findByText('Preview unavailable')).toBeInTheDocument();
 });
 
-it('uses indexed sprite frames when the catalogue exposes a sheet', async () => {
+it.each(['sprite', 'sheet', 'tile'])('uses indexed %s frames when the catalogue exposes a sheet', async (kind) => {
   const sprite = {
-    ...item('sprite', 'sprite'),
-    previews: { sheet: '/api/catalog/assets/sprite/media/sheet' },
+    ...item('sprite', kind),
+    previews: {
+      sheet: '/api/catalog/assets/sprite/media/sheet',
+      specimen: '/api/catalog/assets/sprite/media/specimen',
+      thumb: 'https://example.com/unsafe.png',
+    },
     sprite: {
       sheet: { frame_w: 16, frame_h: 32, cols: 2, rows: 1 },
       animations: [{ name: 'walk', frames: [1, 0], fps: 8 }],
@@ -111,4 +251,5 @@ it('uses indexed sprite frames when the catalogue exposes a sheet', async () => 
   );
   mount('sprite');
   expect(await screen.findByText('Frames: 1, 0')).toBeInTheDocument();
+  expect(screen.getByText('Stills: /api/catalog/assets/sprite/media/specimen')).toBeInTheDocument();
 });

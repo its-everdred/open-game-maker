@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GlassButton, GlassPane } from '../Glass';
 import { GlassSlider } from '../GlassForms';
 import { AnimationStage } from './animation-stage';
+import { installCapture } from './capture';
 import { PreviewIcon } from './PreviewIcon';
 import './preview-license.css';
 import './model-preview.css';
@@ -11,6 +12,7 @@ export function ModelPreview({
   title,
   license,
   resources,
+  idle,
   related = [],
   onSelect,
 }: {
@@ -18,6 +20,7 @@ export function ModelPreview({
   title: string;
   license?: string;
   resources?: readonly { path: string; url: string }[];
+  idle?: { source: string; name: string };
   related?: readonly { id: string; title: string; image?: string; selected?: boolean }[];
   onSelect?(id: string): void;
 }) {
@@ -34,7 +37,7 @@ export function ModelPreview({
     if (!canvas.current) return;
     let view: AnimationStage;
     try {
-      view = new AnimationStage(canvas.current, 2.1, -0.2);
+      view = new AnimationStage(canvas.current, 2.1, -0.2, 0.5);
     } catch {
       setError(true);
       return;
@@ -43,7 +46,8 @@ export function ModelPreview({
     view.setZoom(zoomRef.current);
     let live = true;
     setError(false);
-    void (resources?.length ? view.load(source, undefined, undefined, resources) : view.load(source)).catch(() => {
+    const model = () => (resources?.length ? view.load(source, undefined, undefined, resources) : view.load(source));
+    const ready = (idle ? view.load(idle.source, idle.name, source).catch(model) : model()).catch(() => {
       if (live) setError(true);
     });
     let previous: number | undefined;
@@ -61,14 +65,22 @@ export function ModelPreview({
       }
       frame = requestAnimationFrame(draw);
     };
-    frame = requestAnimationFrame(draw);
+    const releaseCapture = installCapture(async (seconds) => {
+      await ready;
+      const radians = (seconds * 0.3) % (2 * Math.PI);
+      view.setRotation(radians);
+      view.render(0, false);
+      setRotation((radians * 180) / Math.PI);
+    });
+    if (!releaseCapture) frame = requestAnimationFrame(draw);
     return () => {
       live = false;
+      releaseCapture?.();
       cancelAnimationFrame(frame);
       view.dispose();
       stage.current = null;
     };
-  }, [source, resources]);
+  }, [source, resources, idle]);
   const changeZoom = (next: number) => {
     const bounded = Math.max(1, Math.min(3, next));
     zoomRef.current = bounded;

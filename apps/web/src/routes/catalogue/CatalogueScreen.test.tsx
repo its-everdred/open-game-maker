@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CatalogueScreen, assetLicence } from './CatalogueScreen';
 import type { Asset } from './api';
@@ -8,6 +8,39 @@ import type { Asset } from './api';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('catalogue screen', () => {
+  it('carries the selected game rig into an asset detail', async () => {
+    const asset = {
+      id: 'motion',
+      title: 'Motion',
+      kind: 'animation',
+      pack: { id: 'pack', title: 'Pack' },
+      license: 'CC0',
+      rights: { uses: ['in-game'], attribution: null },
+      aiGenerated: false,
+      usedIn: [],
+      previews: {},
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ assets: [asset], facets: {}, nextCursor: null, packs: [] }))),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    function Destination() {
+      return <p>{useLocation().search}</p>;
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/all/catalogue?rig=hero%2Fknight']}>
+          <Routes>
+            <Route path="/all/catalogue" element={<CatalogueScreen />} />
+            <Route path="/all/catalogue/asset/:assetId" element={<Destination />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Motion, Pack' }, { timeout: 30_000 }));
+    expect(screen.getByText('?rig=hero%2Fknight')).toBeInTheDocument();
+  }, 60_000);
   it('opens the selected asset detail', async () => {
     const asset = {
       id: 'pack/sword',

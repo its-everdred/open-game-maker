@@ -1,11 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GlassButton, GlassPane } from '../Glass';
+import { CatalogueIcon } from '../CatalogueIcon';
 import { AudioPreviewEngine, waveform } from './audio-preview-engine';
 import { PreviewIcon } from './PreviewIcon';
 import './audio-preview.css';
 
-type Track = { url: string; title: string; pack: string; license: string };
-export function AudioPreview({ tracks }: { tracks: readonly [Track] | readonly [Track, Track] }) {
+type Track = { url: string; title: string; pack: string; license: string; duration?: number };
+export function AudioPreview({
+  tracks,
+  kind,
+  onKindChange,
+  candidates = [],
+  onChoose,
+  autoPlay = false,
+}: {
+  tracks: readonly [] | readonly [Track] | readonly [Track, Track];
+  kind?: 'music' | 'sfx' | 'voice';
+  onKindChange?(kind: 'music' | 'sfx' | 'voice'): void;
+  candidates?: readonly Track[];
+  onChoose?(track: Track): void;
+  autoPlay?: boolean;
+}) {
   const engine = useRef<AudioPreviewEngine | null>(null);
   const [buffers, setBuffers] = useState<readonly AudioBuffer[]>([]);
   const [playing, setPlaying] = useState(false);
@@ -17,7 +32,13 @@ export function AudioPreview({ tracks }: { tracks: readonly [Track] | readonly [
   const peaks = useMemo(() => buffers.map((buffer) => waveform(buffer)), [buffers]);
 
   useEffect(() => {
-    if (!urls) return;
+    if (!urls) {
+      setBuffers([]);
+      setPlaying(false);
+      setSelected(0);
+      setTime(0);
+      return;
+    }
     let context: AudioContext;
     try {
       context = new AudioContext();
@@ -40,10 +61,17 @@ export function AudioPreview({ tracks }: { tracks: readonly [Track] | readonly [
         return context.decodeAudioData(await response.arrayBuffer());
       }),
     )
-      .then((decoded) => {
+      .then(async (decoded) => {
         if (!live) return;
         engine.current = new AudioPreviewEngine(context, decoded);
         setBuffers(decoded);
+        if (autoPlay && decoded.length > 1) {
+          const current = engine.current;
+          current.select(1);
+          setSelected(1);
+          await current.play();
+          if (live && engine.current === current) setPlaying(true);
+        }
       })
       .catch(() => {
         if (live) setError(true);
@@ -55,7 +83,7 @@ export function AudioPreview({ tracks }: { tracks: readonly [Track] | readonly [
       else void context.close().catch(() => {});
       engine.current = null;
     };
-  }, [urls]);
+  }, [urls, autoPlay]);
 
   useEffect(() => {
     if (!playing) return;
@@ -93,6 +121,22 @@ export function AudioPreview({ tracks }: { tracks: readonly [Track] | readonly [
   };
   return (
     <div className="ogm-audio-preview">
+      {kind && onKindChange && (
+        <div className="ogm-audio-tabs" role="group" aria-label="Audio type">
+          {(
+            [
+              ['music', 'Music'],
+              ['sfx', 'SFX'],
+              ['voice', 'Voices'],
+            ] as const
+          ).map(([value, label]) => (
+            <GlassButton key={value} aria-pressed={kind === value} onClick={() => onKindChange(value)}>
+              <CatalogueIcon name={value} />
+              {label}
+            </GlassButton>
+          ))}
+        </div>
+      )}
       {tracks.map((track, index) => {
         const buffer = buffers[index];
         const duration = buffer?.duration ?? 0;
@@ -177,6 +221,27 @@ export function AudioPreview({ tracks }: { tracks: readonly [Track] | readonly [
           </GlassButton>
         )}
       </div>
+      {onChoose && (
+        <div className="ogm-audio-list">
+          {candidates
+            .filter((candidate) => !tracks.some((track) => track.url === candidate.url))
+            .map((candidate) => (
+              <div className="ogm-audio-list-row" key={candidate.url}>
+                <GlassButton aria-label={`Play ${candidate.title}`} onClick={() => onChoose(candidate)}>
+                  <PreviewIcon name="play" />
+                </GlassButton>
+                <div>
+                  <strong>{candidate.title}</strong>
+                  <small>{candidate.pack}</small>
+                </div>
+                <span className="ogm-audio-license">{candidate.license}</span>
+                {candidate.duration !== undefined && Number.isFinite(candidate.duration) && candidate.duration >= 0 && (
+                  <span className="ogm-audio-times">{formatTime(candidate.duration)}</span>
+                )}
+              </div>
+            ))}
+        </div>
+      )}
     </div>
   );
 }

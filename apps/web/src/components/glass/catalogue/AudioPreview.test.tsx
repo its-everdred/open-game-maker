@@ -54,3 +54,53 @@ it('plays, switches and scrubs the decoded tracks', async () => {
   view.unmount();
   expect(calls.dispose).toHaveBeenCalledOnce();
 });
+
+it('lets the user choose an audio type and a different comparison track', () => {
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      decodeAudioData = vi.fn().mockResolvedValue({ duration: 10 });
+      close = vi.fn().mockResolvedValue(undefined);
+    },
+  );
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => new ArrayBuffer(1) }));
+  const type = vi.fn();
+  const choose = vi.fn();
+  const third = { url: '/c', title: 'Third song', pack: 'Pack', license: 'CC0', duration: 65 };
+  render(
+    <AudioPreview
+      tracks={[{ url: '/a', title: 'First', pack: 'Pack', license: 'CC0' }]}
+      kind="music"
+      onKindChange={type}
+      candidates={[third]}
+      onChoose={choose}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'SFX' }));
+  expect(type).toHaveBeenCalledWith('sfx');
+  fireEvent.click(screen.getByRole('button', { name: 'Play Third song' }));
+  expect(choose).toHaveBeenCalledWith(third);
+  expect(screen.getByText('1:05')).toBeVisible();
+});
+
+it('starts a newly chosen comparison track after it decodes', async () => {
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      decodeAudioData = vi.fn().mockResolvedValue({ duration: 10 });
+      close = vi.fn().mockResolvedValue(undefined);
+    },
+  );
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => new ArrayBuffer(1) }));
+  render(
+    <AudioPreview
+      tracks={[
+        { url: '/a', title: 'A', pack: 'Pack', license: 'CC0' },
+        { url: '/b', title: 'B', pack: 'Pack', license: 'CC0' },
+      ]}
+      autoPlay
+    />,
+  );
+  await waitFor(() => expect(calls.play).toHaveBeenCalledOnce());
+  expect(calls.select).toHaveBeenCalledWith(1);
+});

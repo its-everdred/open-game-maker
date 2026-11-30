@@ -18,6 +18,11 @@ it('recovers compatible fields from an older card only after validating its pare
     card.legacy_metadata = true;
     parent.describe.style_family = 'pixel-art';
     card.describe.style_family = 'flat-cartoon';
+    card.anim = { rig: { skin_mesh: 'Mannequin' }, clips: [{ name: 'Walk', duration_s: 1 }] };
+    card.sprite = {
+      sheet: { frame_w: 16, frame_h: 16, cols: 2, rows: 1 },
+      animations: [{ name: 'walk', frames: [1, 0], fps: 6, files: ['private.png'] }],
+    };
     writeFileSync(collectionPath, JSON.stringify(parent));
     writeFileSync(cardPath, JSON.stringify(card));
     writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
@@ -26,6 +31,11 @@ it('recovers compatible fields from an older card only after validating its pare
     expect(recovered?.rights.uses).toContain('in-game');
     expect(recovered?.style).toBe('flat-cartoon');
     expect(recovered?.previews.source).toContain('/media/source');
+    expect(recovered?.mannequin).toBe(true);
+    expect(recovered?.sprite).toEqual({
+      sheet: { frame_w: 16, frame_h: 16, cols: 2, rows: 1 },
+      animations: [{ name: 'walk', frames: [1, 0], fps: 6 }],
+    });
     expect(index.recovered.has(card.id)).toBe(true);
 
     parent.rights.basis = [];

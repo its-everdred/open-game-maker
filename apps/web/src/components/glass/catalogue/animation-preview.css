@@ -18,10 +18,18 @@
   height: 330px;
   overflow: hidden;
   border-radius: 24px;
-  background: radial-gradient(120% 90% at 50% 30%, #3a3e48, #1d1f26);
+  background: #707780;
 }
 .compare .ogm-animation-stage {
   height: 290px;
+}
+.compare .ogm-animation-stage:nth-child(2)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--ogm-role-working);
+  border-radius: inherit;
+  pointer-events: none;
 }
 .ogm-animation-stage canvas {
   width: 100%;
@@ -123,6 +131,13 @@
   flex: 1;
   min-width: 0;
 }
+.ogm-animation-clip-badge {
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: var(--ogm-role-working);
+  color: var(--ogm-ground-night);
+  font: 800 12px/1 var(--ogm-font-body);
+}
 .ogm-animation-controls .ogm-glass-button.ogm-embedded {
   min-height: 40px;
   min-width: 40px;
@@ -142,9 +157,19 @@
   color: var(--ogm-ground-night);
 }
 .ogm-animation-controls .ogm-glass-slider {
+  height: 44px;
   --ogm-component-slider-track: linear-gradient(
     to right,
     var(--ogm-role-working) 0 var(--ogm-slider-fill),
     var(--ogm-component-progress-track) var(--ogm-slider-fill) 100%
   );
+}
+.ogm-animation-controls .ogm-glass-slider::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: calc((var(--ogm-component-slider-track-height) - 20px) / 2);
+}
+.ogm-animation-controls .ogm-glass-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
 }
