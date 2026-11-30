@@ -160,6 +160,27 @@ describe('host-owned game audio', () => {
     expect(onStart).not.toHaveBeenCalled();
   });
 
+  it('signals a sound scheduled for later only when it plays, so the loading music keeps playing until then', async () => {
+    vi.useFakeTimers();
+    try {
+      const { onStart } = loadedGame();
+      send(
+        ['context', 1],
+        ['node', 2, 1, 'createBufferSource', []],
+        ['pcm', 3, 22_050, [new Float32Array(22_050)]],
+        ['set', 2, 'buffer', { buffer: 3 }],
+        ['connect', 2, { destination: 1 }, []],
+        ['call', 2, 'start', [14]],
+      );
+      await vi.advanceTimersByTimeAsync(1_900);
+      expect(onStart).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(onStart).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reports each ended source back to the frame, which fires its onended', async () => {
     const { app } = loadedGame();
     send(['context', 1], ['node', 2, 1, 'createBufferSource', []], ['call', 2, 'start', []]);
@@ -175,6 +196,7 @@ describe('host-owned game audio', () => {
       ['node', 2, 1, 'close', []],
       ['node', 3, 1, 'createMediaElementSource', []],
       ['node', 4, 1, 'createBufferSource', []],
+      ['connect', 4, { destination: 1 }, []],
       ['call', 4, 'disconnect', []],
       ['call', 4, 'connect', []],
       ['set', 4, 'onended', 'alert(1)'],
@@ -186,6 +208,8 @@ describe('host-owned game audio', () => {
     // A media element source becomes a pass-through gain; the frame's elements never reach the app.
     expect(app.made.map((made) => made.constructor.name)).toEqual(['FakeGain', 'FakeGain', 'FakeBufferSource']);
     const source = app.made[2] as FakeBufferSource;
+    expect(source.connections).toEqual([app.made[0]]);
+    expect(Object.getPrototypeOf(source)).toBe(FakeBufferSource.prototype);
     expect(typeof source.onended).toBe('function');
     expect(typeof source.start).toBe('function');
     expect('missing' in source).toBe(false);

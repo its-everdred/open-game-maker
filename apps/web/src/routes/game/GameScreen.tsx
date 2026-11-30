@@ -258,10 +258,10 @@ export function GameScreen() {
   const waitingForPreview =
     noBuild && (previews.isPending || (candidatePreview !== undefined && previewDesign.isPending));
   const activePreview = candidatePreview && previewDesign.data ? candidatePreview : undefined;
-  useLayoutEffect(
-    () => setFrameState(initialFrameState),
-    [gameId, branch, activeSnapshot, linkedSnapshot, activePreview?.accessId, frameAttempt],
-  );
+  useLayoutEffect(() => {
+    setFrameState(initialFrameState);
+    setAudioStartedAttempt(null);
+  }, [gameId, branch, activeSnapshot, linkedSnapshot, activePreview?.accessId, frameAttempt]);
   /*
    * A frame that never said hello gets one silent reload before "Try again": on a busy host or a slow link the entry
    * module can outlast the ready timeout once (Dusk Helm, 2026-11-24), and the second load mostly comes from cache.

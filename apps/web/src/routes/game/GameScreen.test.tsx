@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { OgmHost } from '../../app/testHook';
@@ -1252,5 +1252,31 @@ describe('loading music', () => {
     expect(lastCall()?.[0]).toBe('loading');
     act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onAudioStart?.());
     await waitFor(() => expect(lastCall()?.[0]).toBe('off'));
+  });
+
+  it('plays the loading music again for the next game opened without leaving the screen', async () => {
+    host.hostOwnsGameAudio.mockReturnValue(true);
+    function OpenOther() {
+      const navigate = useNavigate();
+      return <button type="button" aria-label="Open other" onClick={() => navigate('/g/other')} />;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/g/game']}>
+          <GameMenuProvider>
+            <OpenOther />
+            <Routes>
+              <Route path="/g/:gameId" element={<GameScreen />} />
+            </Routes>
+          </GameMenuProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(1));
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onAudioStart?.());
+    await waitFor(() => expect(lastCall()?.[0]).toBe('off'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open other' }));
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(lastCall()?.[0]).toBe('loading'));
   });
 });

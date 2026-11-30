@@ -60,6 +60,7 @@ function mirror(port: MessagePort, output: HostAudioOutputOptions): () => void {
   const buffers = new Map<number, Promise<AudioBuffer | null>>();
   const sources = new Set<AudioScheduledSourceNode>();
   const ended: number[] = [];
+  const startsAt = new WeakMap<AudioNode, number>();
   let started = false;
   let closed = false;
 
@@ -96,6 +97,15 @@ function mirror(port: MessagePort, output: HostAudioOutputOptions): () => void {
     if (started) return;
     const buffer = source instanceof AudioBufferSourceNode ? source.buffer : null;
     if (source instanceof AudioBufferSourceNode && (!buffer || buffer.duration <= 0.05)) return;
+    /* A sound scheduled for later signals when it plays, so the loading music does not fade into silence. */
+    const wait = (startsAt.get(source) ?? 0) - context.currentTime;
+    if (wait > 0.05) {
+      setTimeout(() => {
+        startsAt.delete(source);
+        if (!closed && sources.has(source as AudioScheduledSourceNode)) signal(source);
+      }, wait * 1000);
+      return;
+    }
     started = true;
     output.onStart?.();
   };
@@ -168,6 +178,7 @@ function mirror(port: MessagePort, output: HostAudioOutputOptions): () => void {
       }
       if (name === 'start' && owner instanceof AudioScheduledSourceNode) {
         sources.add(owner);
+        if (Array.isArray(args) && typeof args[0] === 'number') startsAt.set(owner, args[0]);
         signal(owner);
       }
     } else if (kind === 'param') {
