@@ -14,6 +14,7 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.spec.ts',
   fullyParallel: true,
+  reporter: [['list'], ['./e2e/support/setup-reporter.ts']],
   // Context setup shares the test timeout and can be slow on CI runners.
   timeout: 60_000,
   use: {
