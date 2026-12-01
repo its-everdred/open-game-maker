@@ -76,6 +76,7 @@ This directory: `~/.aiur/repo/its-everdred/open-game-maker-2000/executor/` (scri
 |---|---|
 | `scripts/meta/ticket-ledger.py` (stuck-ticket list) | aiur ledger + `ticket.*.stalled` events, aiur-team/aiur#8394 |
 | `executor/ship-on-green.sh` + `ogm-ship-on-green.timer` (merge core PRs on green) | aiur `merge_policy` merge on green, aiur-team/aiur#8394 |
+| `executor/unstick.py` + `ogm-unstick.timer` (10 min: rework error/ci-red, ready clean drafts, nudge idle human-review, fresh thread on no-op loops, log orphaned claims and other STUCK tickets) | aiur ledger/auto-recovery, aiur-team/aiur#8394 |
 | command-listener | aiur Executor wake on new Commands |
 | release pin, build and swap | `aiur upgrade --pin` |
 | fresh-thread, retry | aiur |
