@@ -30,8 +30,19 @@ def running(repo):
         return set()
 
 
+def skips(repo):
+    """Why the dispatcher passed over each ticket (2026-12-01: four role:ui asks sat 6 h as design_required while
+    passes read them as capacity)."""
+    import os, re
+    r = subprocess.run(['aiur-main', 'status'], cwd=os.path.expanduser(CHECKOUT[repo]), stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=120, env={**os.environ, 'AIUR_CONTROL_RPC_TIMEOUT_SECONDS': '90'})
+    line = next((l for l in r.stdout.splitlines() if l.startswith('DISPATCH 20')), '')
+    return dict(re.findall(r'(\d+) \(([a-z_:]+)\)', line))
+
+
 for repo in REPOS:
     live = running(repo)
+    skip = skips(repo)
     out = subprocess.run(['gh', 'issue', 'list', '-R', repo, '--state', 'open', '--limit', '300', '--search', 'label:agent:queued',
                           '--json', 'number,title,labels,updatedAt'], capture_output=True, text=True, timeout=120)
     if out.returncode:
@@ -65,5 +76,6 @@ for repo in REPOS:
                 continue
         if age >= LIMITS[state]:
             short = 'core' if repo.endswith('open-game-maker') else 'og'
-            print(f"STUCK {short}#{it['number']} {state} {int(age)}m idle: {it['title'][:70]}")
+            why = f" [dispatch skips: {skip[str(it['number'])]}]" if str(it['number']) in skip else ''
+            print(f"STUCK {short}#{it['number']} {state} {int(age)}m idle{why}: {it['title'][:70]}")
 sys.exit(0)
