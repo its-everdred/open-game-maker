@@ -298,6 +298,17 @@ describe('loading music', () => {
     expect(ctx.sources.at(-1)!.start).toHaveBeenCalled();
   });
 
+  it('plays a loading track served through the app media proxy', async () => {
+    window.history.replaceState(null, '', '/g/cellar');
+    const { sound, ctx } = await loadSound();
+    const path = '/api/v1/artifacts/media/d/cellar/b1/media/cellar.mp3';
+    sound.unlock();
+    sound.set('loading', 0, path);
+    await flush();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([path]);
+    expect(ctx.sources.at(-1)!.start).toHaveBeenCalled();
+  });
+
   it('plays the title music, loop points and all, for a game without its own track', async () => {
     window.history.replaceState(null, '', '/g/blobs');
     const { sound, ctx } = await loadSound();

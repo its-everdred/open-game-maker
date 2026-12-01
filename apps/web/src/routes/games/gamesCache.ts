@@ -1,7 +1,7 @@
 import type { GameSummary } from './types';
 import { preloadDisplayImage } from './DisplayImage';
 
-const prefix = 'ogm.games.v1.';
+const prefix = 'ogm.games.v2.';
 
 export function readGames(userId: string | undefined): GameSummary[] | undefined {
   if (!userId) return undefined;

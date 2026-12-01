@@ -580,7 +580,7 @@ describe('GamesScreen', () => {
 
   it('shows the saved library immediately while refreshing it', async () => {
     session.userId = 'user-1';
-    localStorage.setItem('ogm.games.v1.user-1', JSON.stringify(games));
+    localStorage.setItem('ogm.games.v2.user-1', JSON.stringify(games));
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       if (String(input).endsWith('/api/v1/games')) return new Promise<Response>(() => {});
       return json({ jobs });
@@ -596,7 +596,7 @@ describe('GamesScreen', () => {
   it('does not show a cached creator library while a Player catalogue is loading', () => {
     session.capability = 'player';
     session.userId = 'user-1';
-    localStorage.setItem('ogm.games.v1.user-1', JSON.stringify(games));
+    localStorage.setItem('ogm.games.v2.user-1', JSON.stringify(games));
     vi.mocked(fetch).mockImplementation(async () => new Promise<Response>(() => {}));
     renderGames();
     expect(screen.getByRole('progressbar', { name: 'Loading' })).toBeInTheDocument();

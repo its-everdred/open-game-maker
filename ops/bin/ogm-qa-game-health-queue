@@ -20,9 +20,9 @@ if ! "${OGM_SYSTEMCTL:-systemctl}" --user start --no-block ogm-qa-game-health.se
   attention=${OGM_QA_ATTENTION:-}
   if [[ -z $attention && -f $root/attention-path ]]; then IFS= read -r attention < "$root/attention-path" || :; fi
   if [[ -n $attention ]]; then
-    printf '%s P0 game health worker could not start; request retained\n' "$(date -u +%FT%TZ)" >> "$attention" || exit 1
+    printf '%s Game health incomplete: worker could not start; request retained\n' "$(date -u +%FT%TZ)" >> "$attention" || exit 1
   else
-    printf 'P0 game health: Executor attention unavailable; request retained\n' >&2
+    printf 'Game health incomplete: Executor attention unavailable; request retained\n' >&2
   fi
   exit 1
 fi
