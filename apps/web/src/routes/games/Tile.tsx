@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import records from './showcase-data.json';
 import { Icon } from '../../components/Icon';
 import { Pill } from '../../components/Pill';
+import { GlassTag } from '../../components/glass';
 import { Cover } from './Cover';
 import { gameGenres, genreIcon, type GameSummary, type JobView } from './types';
 
@@ -18,6 +19,7 @@ const playerTags = new Set([
 type TileProps = {
   game: GameSummary;
   sharedCover?: boolean;
+  compact?: boolean;
   /** On the first screen: its art loads first. */
   eager?: boolean;
   job?: JobView;
@@ -27,10 +29,16 @@ type TileProps = {
   onFocus(): void;
 };
 
-export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCover, eager }: TileProps) {
+export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCover, eager, compact }: TileProps) {
   const unavailable = game.creationStatus === 'creating' || game.creationStatus === 'failed';
   const comingSoon = game.releaseState === 'coming_soon';
   const statusLabel = game.creationStatus === 'creating' ? 'Creating' : 'Setup failed';
+  const badgeLabel = [
+    unavailable ? (game.creationStatus === 'creating' ? 'Creating…' : 'Setup failed') : null,
+    job && jobLabel(job),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const accessibleName = comingSoon
     ? `${game.title}: Coming Soon`
     : unavailable
@@ -53,11 +61,16 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
       >
         <span className="game-cover">
           {game.demo && <Pill className="game-demo-pill">Demo</Pill>}
+          {compact && game.visibility === 'private' && (
+            <GlassTag className="home-private-badge">
+              <Icon name="home-private" />
+              Private
+            </GlassTag>
+          )}
           {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
-          {job && <span className="game-building-chip">{jobLabel(job)}</span>}
-          {unavailable && (
-            <span className="game-building-chip">
-              {game.creationStatus === 'creating' ? 'Creating…' : 'Setup failed'}
+          {badgeLabel && (
+            <span className="game-building-chip" title={badgeLabel}>
+              {badgeLabel}
             </span>
           )}
           {comingSoon ? (
@@ -65,7 +78,7 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
           ) : (
             game.showcase.badge && <span className="game-new-badge">{game.showcase.badge}</span>
           )}
-          {game.logoUrl && (
+          {!compact && game.logoUrl && (
             <DisplayImage
               className="game-logo"
               src={game.logoUrl}
@@ -76,8 +89,14 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
             />
           )}
           <span className="game-tile-meta">
-            {!game.logoUrl && (
-              <strong style={{ fontFamily: `'${game.showcase.font}', var(--display)`, color: game.showcase.color }}>
+            {(compact || !game.logoUrl) && (
+              <strong
+                style={
+                  compact
+                    ? undefined
+                    : { fontFamily: `'${game.showcase.font}', var(--display)`, color: game.showcase.color }
+                }
+              >
                 {game.title}
               </strong>
             )}
@@ -120,11 +139,16 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
     >
       <span className="game-cover">
         {game.demo && <Pill className="game-demo-pill">Demo</Pill>}
+        {compact && game.visibility === 'private' && (
+          <GlassTag className="home-private-badge">
+            <Icon name="home-private" />
+            Private
+          </GlassTag>
+        )}
         {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
-        {job && <span className="game-building-chip">{jobLabel(job)}</span>}
-        {unavailable && (
-          <span className="game-building-chip">
-            {game.creationStatus === 'creating' ? 'Creating…' : 'Setup failed'}
+        {badgeLabel && (
+          <span className="game-building-chip" title={badgeLabel}>
+            {badgeLabel}
           </span>
         )}
         {comingSoon ? (
@@ -132,7 +156,7 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
         ) : (
           !game.publishedReleaseId && <span className="game-new-badge">New</span>
         )}
-        {game.logoUrl && (
+        {!compact && game.logoUrl && (
           <DisplayImage
             className="game-logo"
             src={game.logoUrl}
@@ -143,7 +167,7 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
           />
         )}
         <span className="game-tile-meta">
-          {!game.logoUrl && <strong>{game.title}</strong>}
+          {(compact || !game.logoUrl) && <strong>{game.title}</strong>}
           {tags.length > 0 && (
             <span className="game-tag-icons" aria-label={tags.join(', ')}>
               {tags.map((tag) => (

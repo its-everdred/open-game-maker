@@ -4,6 +4,19 @@ import { buildCatalog, buildIndex, searchCatalog, searchCatalogPage } from '../s
 import { FIXTURE } from './helpers.js';
 
 describe('asset catalogue projection', () => {
+  it('returns font metadata and rights when searching owned fonts', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const card = cards.cards.find((item) => item.id.includes('character-orc'))!;
+    card.kind = 'ui';
+    card.subkind = 'font';
+    card.font = { family: 'Example', style: 'Regular', glyph_ranges: [], formats: ['ttf'] };
+    const index = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    const font = searchCatalog(index, { kind: 'font', use: 'in-game' }).find((item) => item.id === card.id);
+    expect(font?.font).toEqual(card.font);
+    expect(font?.rights).toMatchObject(card.resolved.rights);
+    expect(searchCatalog(index, { kind: 'font', words: 'Example' }).map((item) => item.id)).toContain(card.id);
+  });
+
   it('keeps every catalogued pack, maps cards, and searches by facets and rights', async () => {
     const cards = await buildIndex(FIXTURE);
     const index = buildCatalog(cards, [

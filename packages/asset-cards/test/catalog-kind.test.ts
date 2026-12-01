@@ -16,6 +16,8 @@ describe('catalogue kind mapping', () => {
     ['audio/ambience', '', 'sfx'],
     ['audio', 'voice', 'voice'],
     ['ui', '', 'ui-kit'],
+    ['ui', 'font', 'font'],
+    ['ui/font', '', 'font'],
   ])('maps %s / %s to %s', (kind, subkind, expected) => {
     expect(catalogKind(kind, subkind)).toBe(expected);
   });

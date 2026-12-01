@@ -124,6 +124,51 @@ it('serves a recovered card only when its original rights are valid', async () =
   expect((await app.request(url, { headers: asUser('u_media') })).status).toBe(404);
 });
 
+it('lists and serves an owned recovered font only to a signed-in user', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-font-route-'));
+  roots.push(root);
+  cpSync(fixture, root, { recursive: true });
+  const pack = join(root, 'packs', 'kenney-mini-dungeon');
+  const cardPath = join(pack, 'cards', 'character-orc.card.json');
+  const card = JSON.parse(readFileSync(cardPath, 'utf8'));
+  card.legacy_metadata = true;
+  card.kind = 'ui';
+  card.subkind = 'font';
+  card.font = { family: 'Example Font', style: 'Regular', glyph_ranges: [], formats: ['ttf'] };
+  card.source.files[0].path = 'example.ttf';
+  writeFileSync(cardPath, JSON.stringify(card));
+  writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
+  const source = join(pack, '2.0', 'extracted', 'example.ttf');
+  mkdirSync(dirname(source), { recursive: true });
+  writeFileSync(source, 'font bytes');
+  const deps = makeDeps();
+  installUsers(deps, [
+    {
+      kind: 'user',
+      userId: 'u_media',
+      email: 'media@example.test',
+      displayName: 'Media',
+      familyId: null,
+      platformRole: 'none',
+      capability: 'creator',
+    },
+  ]);
+  const app = createApp(deps);
+  app.route(prefix, catalogRoutes({ assetsRoot: root }));
+  const url = `/api/catalog/assets/${encodeURIComponent(card.id)}/media/source`;
+  expect((await app.request(url)).status).toBe(401);
+  const headers = asUser('u_media');
+  const response = await app.request('/api/catalog/assets?kind=font&q=Example', { headers });
+  const body = (await response.json()) as { assets: Array<{ id: string; font?: { family: string } }> };
+  expect(body.assets).toContainEqual(
+    expect.objectContaining({ id: card.id, font: expect.objectContaining({ family: 'Example Font' }) }),
+  );
+  const media = await app.request(url, { headers });
+  expect(media.status).toBe(200);
+  expect(media.headers.get('content-type')).toContain('font/ttf');
+  expect(await media.text()).toBe('font bytes');
+});
+
 it('denies original image bytes for a reference-only uncarded asset', async () => {
   const root = mkdtempSync(join(tmpdir(), 'catalog-reference-media-'));
   roots.push(root);

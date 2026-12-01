@@ -11,6 +11,7 @@ export const CATALOG_KINDS = [
   'sfx',
   'voice',
   'ui-kit',
+  'font',
 ] as const;
 
 export type CatalogKind = (typeof CATALOG_KINDS)[number];
@@ -41,8 +42,12 @@ export function catalogKind(kind: string, subkind = ''): CatalogKind | undefined
     case 'effect':
       return 'effect';
     case 'ui':
+      if (detail === 'font' || detail.startsWith('font/')) return 'font';
+      return 'ui-kit';
     case 'ui-kit':
       return 'ui-kit';
+    case 'font':
+      return 'font';
     case 'audio':
       if (detail === 'music' || detail.startsWith('music/')) return 'music';
       if (detail === 'sfx' || detail.startsWith('sfx/')) return 'sfx';

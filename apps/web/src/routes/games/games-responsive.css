@@ -92,12 +92,6 @@
     top: 76px;
   }
 
-  .games-new {
-    right: max(16px, calc(var(--safe-r) + 16px));
-    left: auto;
-    transform: none;
-  }
-
   .games-new:hover {
     transform: translateY(-3px);
   }
@@ -211,15 +205,6 @@
   .games-close {
     top: calc(var(--safe-t) + 76px);
   }
-
-  .games-new {
-    right: max(16px, calc(var(--safe-r) + 16px));
-    bottom: max(24px, calc(var(--safe-b) + 16px));
-    left: auto;
-    padding: 0;
-    font-size: 15px;
-    transform: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -256,5 +241,82 @@
   .showcase-tile:hover .showcase-tile-row,
   .showcase-tile:focus-visible .showcase-tile-row {
     opacity: 1;
+  }
+}
+
+.games-sheet-status {
+  display: none;
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  .games-spotlight {
+    display: block;
+    min-height: 100svh;
+    padding: 330px 18px 26px;
+    overflow: hidden;
+  }
+  .games-spotlight-media,
+  .games-spotlight-media[data-splat='true'] {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 470px;
+    max-height: none;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+    clip-path: none;
+  }
+  .games-spotlight-media .game-cover::after {
+    background: var(--ogm-component-sheet-cover-fade);
+  }
+  .games-spotlight-copy {
+    position: relative;
+    z-index: 2;
+    gap: 16px;
+  }
+  .games-spotlight h1 {
+    padding: 0;
+    font: var(--ogm-component-sheet-title-font);
+    text-shadow: var(--ogm-component-cover-name-shadow);
+  }
+  .games-spotlight h1::after {
+    display: none;
+  }
+  .games-sheet-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .games-detail-tags {
+    grid-template-columns: repeat(auto-fill, 40px);
+    gap: 0 14px;
+  }
+  .games-detail-tags li {
+    gap: 4px;
+  }
+  .games-detail-tags li > span {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--ogm-radius-md);
+  }
+  .games-spotlight-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .games-owner-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  .games-version-stat {
+    display: none;
+  }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  .games-sheet-status .icon,
+  .games-sheet-status svg {
+    width: 16px;
+    height: 16px;
   }
 }

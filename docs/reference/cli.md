@@ -673,7 +673,7 @@ gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>]
 ```
 
 Catalogue searches accept `--kind sprite`, `sheet`, `model`, `animation`, `map`, `tile`, `effect`, `music`, `sfx`,
-`voice`, or `ui-kit`. Searches use the same index and result order as the signed-in catalogue API; inside a game repo the lock's family and
+`voice`, `ui-kit`, or `font`. Searches use the same index and result order as the signed-in catalogue API; inside a game repo the lock's family and
 sets filter those results. The default use remains `in-game`. A file-only entry represents an unclaimed pack file without an asset card and exposes its
 verified rights and preview in JSON. File-only entries need an asset card before `gm assets info`, `why`, or `use` can resolve
 them. Specialist card filters retain their existing restrictions.

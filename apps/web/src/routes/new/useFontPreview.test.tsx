@@ -1,0 +1,68 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+
+import { useFontPreview } from './useFontPreview';
+
+const originalFonts = Object.getOwnPropertyDescriptor(document, 'fonts');
+afterEach(() => {
+  vi.unstubAllGlobals();
+  if (originalFonts) Object.defineProperty(document, 'fonts', originalFonts);
+  else Reflect.deleteProperty(document, 'fonts');
+});
+
+it('loads an owned face for preview and removes it when the choice changes', async () => {
+  const add = vi.fn();
+  const remove = vi.fn();
+  const loaded: { family: string; source: ArrayBuffer; load: () => Promise<unknown> }[] = [];
+  class Face {
+    family: string;
+    source: ArrayBuffer;
+    constructor(family: string, source: ArrayBuffer) {
+      this.family = family;
+      this.source = source;
+      loaded.push(this);
+    }
+    load() {
+      return Promise.resolve(this);
+    }
+  }
+  vi.stubGlobal('FontFace', Face);
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { add, delete: remove } });
+  const fetcher = vi.fn().mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1, 2]))));
+  vi.stubGlobal('fetch', fetcher);
+  const { result, rerender, unmount } = renderHook(({ url }) => useFontPreview(url), {
+    initialProps: { url: '/api/catalog/assets/one/media/source' },
+  });
+  await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+  expect(result.current).toBe(loaded[0]?.family);
+  expect(fetcher).toHaveBeenCalledWith(
+    '/api/catalog/assets/one/media/source',
+    expect.objectContaining({ credentials: 'include' }),
+  );
+  expect(add).toHaveBeenCalledWith(loaded[0]);
+  rerender({ url: '/api/catalog/assets/two/media/source' });
+  await waitFor(() => expect(add).toHaveBeenCalledTimes(2));
+  expect(remove).toHaveBeenCalledWith(loaded[0]);
+  unmount();
+  expect(remove).toHaveBeenCalledWith(loaded[1]);
+});
+
+it('does not install a font when its request completes after unmount', async () => {
+  let finish!: (response: Response) => void;
+  const add = vi.fn();
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { add, delete: vi.fn() } });
+  vi.stubGlobal('FontFace', class {});
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    ),
+  );
+  const { unmount } = renderHook(() => useFontPreview('/api/catalog/assets/one/media/source'));
+  unmount();
+  await act(async () => finish(new Response(new Uint8Array([1]))));
+  expect(add).not.toHaveBeenCalled();
+});

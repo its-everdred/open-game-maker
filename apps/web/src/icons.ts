@@ -8,6 +8,8 @@ const line = (body: string) =>
 
 /** A 24-unit line icon drawn on the 256 grid (16 / 10.667 keeps the stroke weight). */
 const mock = (body: string) => line(`<g transform="scale(10.667)" stroke-width="1.5">${body}</g>`);
+const newGame = (body: string) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
 const duo = (fill: string, body: string) =>
   svg(
@@ -15,6 +17,32 @@ const duo = (fill: string, body: string) =>
   );
 
 export const ICONS: Record<string, string> = {
+  'home-activity-next': newGame('<path d="M9 5l7 7-7 7"/>'),
+  'sheet-published': newGame(
+    '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
+  ),
+  'home-private': newGame('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  'ng-shooter': newGame(
+    '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  ),
+  'ng-adventure': newGame('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5z"/>'),
+  'ng-rpg': newGame('<path d="M14.5 4 20 9.5 9.5 20H4v-5.5zM12 7l5 5"/>'),
+  'ng-sports': newGame('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>'),
+  'ng-racing': newGame('<path d="M5 21V4h12l-2 4 2 4H5"/>'),
+  'ng-strategy': newGame(
+    '<circle cx="6" cy="18" r="2"/><path d="M4 4l4 4M8 4 4 8M15 15l5 5M20 15l-5 5M8 18h4a4 4 0 0 0 4-4V8"/>',
+  ),
+  'ng-puzzle': newGame('<path d="M9 4h6v4h4v6h-4v6H9v-6H5V8h4z"/>'),
+  'ng-battle': newGame('<path d="M5 19 19 5M5 5l14 14"/>'),
+  'ng-platformer': newGame('<circle cx="14" cy="5" r="2"/><path d="M5 20l4-6 3 2 2-5 5 3M9 14l-2-3 5-3"/>'),
+  'ng-sim': newGame('<path d="M4 11 12 4l8 7v9H4zM10 20v-5h4v5"/>'),
+  'ng-roguelike': newGame(
+    '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01"/>',
+  ),
+  'ng-craft': newGame('<path d="M14 4l6 6-3 3-6-6zM11 7 4 20M14 13l-2 2"/>'),
+  'ng-tcg': newGame('<rect x="3" y="6" width="11" height="15" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v13"/>'),
+  'ng-rhythm': newGame('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'),
+  'ng-other': newGame('<path d="M12 5v14M5 12h14"/>'),
   menu: line('<path d="M40 72h176M40 128h176M40 184h176"/>'),
   games: line(
     '<rect x="40" y="40" width="72" height="72" rx="12"/><rect x="144" y="40" width="72" height="72" rx="12"/><rect x="40" y="144" width="72" height="72" rx="12"/><rect x="144" y="144" width="72" height="72" rx="12"/>',

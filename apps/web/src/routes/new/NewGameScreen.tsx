@@ -1,12 +1,13 @@
 import { api } from '../../lib/api/client';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import type { AgreedScope } from '@ogm/contracts';
+import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
 import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 
 import { registerTestApi } from '../../app/testHook';
 import { ScopeChat } from '../../features/scope-chat';
 import { AudioStyleStep } from './AudioStyleStep';
+import { FontsStep } from './FontsStep';
 import { styleChoices, useAudioStyles, useCatalog } from './catalog';
 import { OptionTile } from './OptionTile';
 import { OtherTile } from './OtherTile';
@@ -49,7 +50,7 @@ const STEP_COLORS: Record<ChoiceKey, string> = {
   view: 'var(--yellow-b)',
 };
 
-const PROTOTYPE_STEPS: StepKey[] = ['genre', 'vibe', 'family', 'world', 'players', 'talk'];
+const PROTOTYPE_STEPS: StepKey[] = ['genre', 'vibe', 'family', 'world', 'players', 'fonts', 'talk'];
 
 const testState: { step: StepKey; picks: NewGameChoices; sessionId?: string } = {
   step: 'genre',
@@ -61,6 +62,7 @@ export function NewGameScreen() {
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
   const [choices, setChoices] = useState<NewGameChoices>({});
+  const [fonts, setFonts] = useState<NonNullable<ScopeChoices['fonts']>>({});
   const [limitFeedback, setLimitFeedback] = useState(0);
   const [allowAiGeneratedAssets, setAllowAiGeneratedAssets] = useState(true);
   const ensureGame = useCreateGame();
@@ -183,7 +185,9 @@ export function NewGameScreen() {
   }, [audio.isLoading, audioFamilies.length, go, step]);
 
   const current =
-    step === 'talk' ? undefined : stepDefinition(step, families, selectedFamily?.views, choices.genre?.picks);
+    step === 'talk' || step === 'fonts'
+      ? undefined
+      : stepDefinition(step, families, selectedFamily?.views, choices.genre?.picks);
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
   const count = selected ? selected.picks.length + (selected.other ? 1 : 0) : 0;
 
@@ -195,7 +199,7 @@ export function NewGameScreen() {
             Back
           </button>
         </div>
-        <h1>{step === 'talk' ? 'Talk it through' : current?.title}</h1>
+        <h1>{step === 'talk' ? 'Talk it through' : step === 'fonts' ? 'Fonts' : current?.title}</h1>
         <div className="new-dots" role="img" aria-label={`Step ${stepIndex + 1} of ${PROTOTYPE_STEPS.length}`}>
           {PROTOTYPE_STEPS.map((key, index) => (
             <i className={index < stepIndex ? 'done' : index === stepIndex ? 'now' : ''} key={key} />
@@ -211,12 +215,28 @@ export function NewGameScreen() {
         {step === 'talk' ? (
           <TalkStep
             choices={choices}
+            fonts={fonts}
             familyViews={selectedFamily?.views}
             allowAiGeneratedAssets={allowAiGeneratedAssets}
             onFinish={finish}
             onSession={(sessionId) => {
               testState.sessionId = sessionId;
             }}
+          />
+        ) : step === 'fonts' ? (
+          <FontsStep
+            title={
+              [choiceLabels('vibe', choices.vibe)[0], choiceLabels('genre', choices.genre)[0]]
+                .filter(Boolean)
+                .join(' ') || 'New game'
+            }
+            subtitle={
+              [...choiceLabels('genre', choices.genre), ...choiceLabels('world', choices.world)].join(', ') ||
+              'Your game'
+            }
+            background={selectedFamily?.packs.find((pack) => pack.thumbnailUrl)?.thumbnailUrl}
+            value={fonts}
+            onChange={setFonts}
           />
         ) : (
           <>
@@ -307,10 +327,10 @@ export function NewGameScreen() {
             className="new-next tap-primary"
             type="button"
             onClick={() =>
-              go(step === 'sound' ? 'world' : step === 'view' ? 'talk' : (PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk'))
+              go(step === 'sound' ? 'world' : step === 'view' ? 'fonts' : (PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk'))
             }
           >
-            {count ? 'Next' : 'Skip'}
+            {count || (step === 'fonts' && (fonts.title || fonts.gameText)) ? 'Next' : 'Skip'}
           </button>
         </footer>
       ) : null}
@@ -333,7 +353,7 @@ function validStep(value: string | null): StepKey {
 }
 
 function stepDefinition(
-  step: Exclude<StepKey, 'talk'>,
+  step: Exclude<StepKey, 'fonts' | 'talk'>,
   families: { id: string; label: string }[],
   familyViews: string[] | undefined,
   genres: string[] | undefined,
@@ -363,12 +383,14 @@ function stepDefinition(
 
 function TalkStep({
   choices,
+  fonts,
   familyViews,
   allowAiGeneratedAssets,
   onFinish,
   onSession,
 }: {
   choices: NewGameChoices;
+  fonts: NonNullable<ScopeChoices['fonts']>;
   familyViews?: string[];
   allowAiGeneratedAssets: boolean;
   onFinish(input: {
@@ -411,7 +433,7 @@ function TalkStep({
       </div>
       <ScopeChat
         gameId="new-draft"
-        choices={scopeChoicesFrom(choices, familyViews)}
+        choices={scopeChoicesFrom(choices, familyViews, Object.keys(fonts).length ? fonts : undefined)}
         allowAiGeneratedAssets={allowAiGeneratedAssets}
         onFinish={onFinish}
         onSession={onSession}

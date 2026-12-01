@@ -114,9 +114,8 @@
   gap: 12px;
 }
 
-.games-spotlight-actions button,
+.games-spotlight-actions button:not(.ogm-glass-button),
 .games-close,
-.games-new,
 .games-retry button {
   border: 1.5px solid transparent;
   color: var(--dark);
@@ -135,18 +134,11 @@
     box-shadow 0.3s var(--games-ease);
 }
 
-.games-play,
-.games-new {
-  background: var(--action-primary);
-  color: var(--action-primary-text);
-  box-shadow: var(--pop-sm);
+.games-spotlight-actions .ogm-glass-button:not(:disabled) {
+  box-shadow: var(--ogm-component-action-shadow);
 }
-
-.games-spotlight-actions .games-edit {
-  border-color: var(--border);
-  background: var(--yellow-b);
-  color: var(--dark);
-  box-shadow: var(--pop-sm);
+.games-spotlight-actions .ogm-glass-button {
+  font: var(--ogm-component-game-sheet-action-font);
 }
 
 .games-spotlight-actions button:disabled {
@@ -529,26 +521,19 @@
 .games-new {
   position: fixed;
   z-index: 20;
-  right: max(16px, calc(var(--safe-r) + 16px));
-  bottom: max(24px, calc(var(--safe-b) + 16px));
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  min-width: 0;
-  padding: 0;
-  align-items: center;
-  background: var(--yellow-b);
-  border-radius: 999px;
-  font-size: 18px;
-  box-shadow: none;
+  right: max(18px, calc(var(--safe-r) + 18px));
+  bottom: max(26px, calc(var(--safe-b) + 26px));
   transition: transform 0.5s var(--games-ease);
+}
+
+.games-new.ogm-glass-orb {
+  box-shadow: var(--ogm-component-action-shadow);
 }
 
 .games-new .plus {
   display: grid;
-  width: 16px;
-  height: 1em;
+  width: 28px;
+  height: 28px;
   flex: none;
   place-items: center;
   color: inherit;
@@ -807,13 +792,6 @@
 /* Building cards lift their metadata above the bottom chip. */
 .game-cover:has(.game-building-chip) .game-logo {
   height: max(0px, calc(100% - 90px));
-}
-
-.games-edit .icon {
-  display: inline-block;
-  width: 22px;
-  height: 22px;
-  vertical-align: middle;
 }
 
 .games-loading {

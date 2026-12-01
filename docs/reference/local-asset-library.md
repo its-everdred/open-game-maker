@@ -10,7 +10,7 @@ session; audio and model sources support byte ranges. The catalogue reads the lo
 copy their files.
 Search results can include collection cards, marked `cardType: "collection"`, with their covered kinds in `kinds` and
 `kind: null` when none are classified;
-facet counts count individual assets.
+facet counts count individual assets. Font cards use `kind=font` and include their measured font metadata and effective rights.
 Use the returned `nextCursor` as an opaque value for the next page of the same search. A cursor from another search, or
 one issued before the catalogue was rebuilt, returns `409` with `restart: true`: fetch the first page again.
 

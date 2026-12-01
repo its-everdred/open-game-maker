@@ -88,6 +88,12 @@
   gap: 16px;
 }
 
+.new-glass-option .ogm-option-icon,
+.new-glass-option .ogm-option-icon svg {
+  width: 30px;
+  height: 30px;
+}
+
 .new-game-screen .new-option {
   min-height: 150px;
   padding: 14px 10px;

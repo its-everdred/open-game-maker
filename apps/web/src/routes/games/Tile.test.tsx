@@ -130,6 +130,31 @@ it('shows retained uncertain creates as failed setup instead of a dead game tile
   expect(screen.getByRole('button', { name: 'Castle Game: Setup failed' })).toBeDisabled();
 });
 
+it('keeps creation and job status together without overlapping badges', () => {
+  const game = {
+    id: 'g',
+    familyId: 'f',
+    ownerId: 'o',
+    repo: null,
+    title: 'Game',
+    createdAt: '',
+    creationStatus: 'creating' as const,
+  };
+  const job = {
+    id: 'j',
+    gameId: 'g',
+    kind: 'new_game' as const,
+    state: 'running' as const,
+    friendlyState: 'Building',
+    progressPercent: 40,
+  };
+  const { container } = render(
+    <Tile game={game} job={job} compact selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />,
+  );
+  expect(container.querySelectorAll('.game-building-chip')).toHaveLength(1);
+  expect(screen.getByText('Creating… · Building 40%')).toHaveAttribute('title', 'Creating… · Building 40%');
+});
+
 // #1312: a refreshed list pointed a card at a new build's logo and the card blanked until it loaded.
 it('keeps a card logo on screen while a refreshed list changes it, and loads first-screen art first', () => {
   const game = { id: 'g', familyId: 'f', ownerId: 'o', repo: null, title: 'Dusk Helm', createdAt: '' };
@@ -160,4 +185,24 @@ it('shows a Demo pill only for flagged games, including showcase tiles', () => {
   expect(screen.getByRole('button', { name: 'Game, Demo' })).toBeInTheDocument();
   rerender(<Tile game={{ ...curatedFixtures()[0]!, demo: true }} {...props} />);
   expect(screen.getByText('Demo')).toBeVisible();
+});
+
+it('shows the title and privacy on a compact Home card even when the game has a logo', () => {
+  const game = {
+    id: 'g',
+    familyId: 'f',
+    ownerId: 'o',
+    repo: null,
+    title: 'Hidden Grove',
+    createdAt: '',
+    visibility: 'private' as const,
+    logoUrl: '/logo.png',
+  };
+  const { container } = render(
+    <Tile game={game} compact selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />,
+  );
+  expect(screen.getByText('Hidden Grove')).toBeVisible();
+  expect(screen.getByText('Private')).toBeVisible();
+  expect(container.querySelector('.home-private-badge svg')).not.toBeNull();
+  expect(container.querySelector('.game-logo')).toBeNull();
 });

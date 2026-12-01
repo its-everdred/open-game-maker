@@ -52,6 +52,7 @@ export type CatalogAsset = {
   previews: CatalogMedia;
   usedIn: UsedInEntry[];
   clips: { name: string; duration_s: number; loop?: boolean }[];
+  font?: ResolvedCard['font'];
 };
 export type CatalogIndex = {
   assets: CatalogAsset[];
@@ -277,6 +278,7 @@ export function toCatalogAsset(
     ],
     previews,
     usedIn: [],
+    ...(card.font ? { font: card.font } : {}),
     clips: [...(card.anim?.clips ?? card.rig?.clips ?? [])].map(({ name, duration_s, loop }) => ({
       name,
       duration_s,
@@ -298,6 +300,9 @@ export function toCatalogAsset(
       ...(card.resolved.settings ?? []),
       card.kind,
       card.subkind,
+      card.font?.family,
+      card.font?.style,
+      ...(card.font?.categories ?? []),
       ...(card.source?.files ?? []).map((file) => file.path),
       ...(card.sprite?.animations ?? []).map((animation) => animation.name),
       ...(card.rig?.clips ?? []).flatMap((clip) => [clip.name, clip.canonical]),

@@ -26,7 +26,12 @@ export function useGridNav(options: GridNavOptions) {
   // Arriving focuses the selected tile without scrolling to it: on a short screen the scroll carried the spotlight's
   // title and first decision off the top (#629). Moving between tiles afterwards still scrolls them into view.
   const arrived = useRef(false);
+  const previousSelection = useRef(options.selectedIndex);
   useEffect(() => {
+    const selectionChanged = previousSelection.current !== options.selectedIndex;
+    previousSelection.current = options.selectedIndex;
+    // The spotlight owns focus as it opens; the old grid index can be stale until state catches up.
+    if (selectionChanged && options.selectedIndex !== null) return;
     if (focused === options.selectedIndex) return;
     const cell = options.containerRef?.current?.querySelectorAll<HTMLElement>('[role=gridcell]')[focused];
     const tile = cell?.querySelector<HTMLButtonElement>('.game-tile');

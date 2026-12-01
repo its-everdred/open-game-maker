@@ -39,7 +39,7 @@ test('phone multi-pick announces capacity and shows the prototype limit', async 
   const overflowFeedback = await sports.evaluate(async (button) => {
     button.click();
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    const selected = Array.from(document.querySelectorAll<HTMLButtonElement>('.new-option[aria-pressed="true"]'));
+    const selected = Array.from(document.querySelectorAll<HTMLButtonElement>('.new-glass-option[aria-pressed="true"]'));
 
     return {
       rejectedPressed: button.getAttribute('aria-pressed'),
@@ -119,6 +119,8 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Next');
   await selectOption(page, page.getByRole('button', { name: 'Solo' }), 'players', 'single');
   await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
+  await activate(page, 'Skip');
 
   await expect(page.getByText('“Moonlit”')).toBeVisible();
   await expect(page.getByText('Three small islands will make a good first version.')).toBeVisible();

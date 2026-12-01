@@ -3,6 +3,7 @@ import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, relative } from 'node:path';
 
 import { z } from 'zod';
+import { measureFont } from '@ogm/asset-measure/font';
 
 import { ATLAS_PACK } from './atlas.js';
 import type { CatalogKind } from './catalog-kind.js';
@@ -172,6 +173,24 @@ export async function indexUncardedPacks(
             continue;
           const kind = fileKind(local, input);
           if (!kind) continue;
+          let font: Awaited<ReturnType<typeof measureFont>> | undefined;
+          if (kind === 'font' && rights.uses.includes('in-game')) {
+            try {
+              const [info, resolved] = await Promise.all([lstat(file), realpath(file)]);
+              const insideExtracted = relative(extractedPath, resolved);
+              if (
+                !info.isFile() ||
+                info.isSymbolicLink() ||
+                isAbsolute(insideExtracted) ||
+                insideExtracted.startsWith('..')
+              )
+                continue;
+              font = await measureFont(resolved);
+            } catch {
+              // An unreadable font has no trustworthy family or style to offer in the picker.
+              continue;
+            }
+          }
           const sourcePath = join('packs', input.id, input.version, 'extracted', local);
           const id = `t1:${input.id}/file-${createHash('sha256').update(local).digest('hex').slice(0, 24)}@${input.version}`;
           const image = ['.png', '.webp', '.jpg', '.jpeg', '.gif'].includes(extname(local).toLowerCase());
@@ -206,8 +225,9 @@ export async function indexUncardedPacks(
             previews: catalogMediaRefs(id, previews, rights.uses.includes('in-game')),
             usedIn: [],
             clips: [],
+            ...(font ? { font } : {}),
           };
-          registerSearchText(asset, local);
+          registerSearchText(asset, [local, font?.family, font?.style, ...(font?.categories ?? [])].join(' '));
           catalogue.assets.push(asset);
           catalogue.recovered.set(id, { rights, previews, sourcePath });
           discovered[kind] = (discovered[kind] ?? 0) + 1;
@@ -227,6 +247,7 @@ export async function indexUncardedPacks(
 function fileKind(file: string, pack: CatalogPackInput): CatalogKind | undefined {
   const ext = extname(file).toLowerCase();
   const hints = `${pack.id} ${pack.title ?? ''} ${file}`.toLowerCase();
+  if (['.ttf', '.otf'].includes(ext)) return 'font';
   if (['.mp3', '.ogg', '.wav', '.flac', '.m4a'].includes(ext)) {
     if (/\b(voice|voices|voiceover|dialogue|vocal)\b/.test(hints)) return 'voice';
     return /\b(music|track|soundtrack|song|jingle)\b/.test(hints) ? 'music' : 'sfx';

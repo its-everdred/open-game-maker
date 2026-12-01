@@ -28,6 +28,23 @@ const preview = z
   .optional();
 const status = z.enum(['draft', 'measured', 'tagged', 'reviewed', 'quarantined', 'rejected']);
 const describe = z.object({ style_family: z.enum([...STYLE_FAMILY_IDS, 'photoreal', 'any']).optional() }).optional();
+const font = z.object({
+  family: z.string(),
+  style: z.string(),
+  weight: z.number().optional(),
+  weight_range: z.tuple([z.number(), z.number()]).optional(),
+  italic: z.boolean().optional(),
+  categories: z
+    .array(z.enum(['pixel', 'handwritten', 'serif', 'sans', 'display', 'monospace', 'blackletter', 'condensed']))
+    .optional(),
+  glyph_ranges: z.array(
+    z.enum(['basic-latin', 'latin-1', 'latin-ext-a', 'latin-ext-b', 'greek', 'cyrillic', 'symbols', 'cjk']),
+  ),
+  glyph_count: z.number().optional(),
+  monospace: z.boolean().optional(),
+  pixel_font_px: z.number().nullable().optional(),
+  formats: z.array(z.enum(['ttf', 'otf', 'woff', 'woff2', 'bmfont'])),
+});
 const cardSchema = z.object({
   id: z.string(),
   title: z.string().min(1),
@@ -42,6 +59,7 @@ const cardSchema = z.object({
   previews: preview,
   source: z.object({ files: z.array(z.object({ path, role: z.string() })) }).optional(),
   generation: z.object({ method: z.literal('ai') }).optional(),
+  font: font.optional(),
   anim: z
     .object({
       clips: z.array(
@@ -171,6 +189,7 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         tags: [],
         previews: catalogMediaRefs(card.id, previews, !!sourcePath && rights.uses.includes('in-game')),
         usedIn: [],
+        ...(card.font ? { font: card.font } : {}),
         clips: card.anim?.clips ?? [],
       };
       registerRecoveredSearch(
@@ -180,6 +199,9 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         [
           card.kind,
           card.subkind,
+          card.font?.family,
+          card.font?.style,
+          ...(card.font?.categories ?? []),
           ...(card.source?.files ?? []).map((file) => file.path),
           ...(card.anim?.clips ?? []).map((clip) => clip.name),
         ].join(' '),
