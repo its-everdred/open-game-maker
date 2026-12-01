@@ -39,6 +39,18 @@ set to the Executor as an asset blocker.
 Use the set adapter for tiles, props, collision, terrain, and dimensions. A layout from a tabletop dungeon may become a
 3D dungeon, a platform route, or a top-down room graph; only its abstract spatial relationships carry over.
 
+## Natural environment default
+
+Apply [natural environments](https://github.com/its-everdred/open-game-maker/blob/main/preferences/natural-environments.json) to every setting. Use the made smooth-transition
+ground tiles for ground, grass and paths, blending their boundaries. For SmallScaleInt use the registered dual-grid 16 terrain sheets
+(core #1204) with `TerrainMap` / `renderTerrain` in `@gm/pack-smallscaleint`; see its README and the Dusk Helm
+`src/features/terrain/ground.ts` integration for terrain ordering and seam closure. Match the forest-path scene's detail: dress paths
+with lush foliage and bushes. For wooded edges, scatter varied tree species at the playable edge and thicken them into a
+dense, irregular barrier; fill all visible off-map space with mixed dense clusters and sparser scatter. Collision still
+keeps players inside the map. Avoid straight tree lines. Place stones as natural clusters and scatter, not square grids.
+Search other tilesets for better stones, then other installed packs; if using 3D rocks in pixel art, apply the pixel shader.
+Keep the chosen visual style and rights requirements.
+
 ## First-map gate
 
 The scaffold's **first map** is not done until a test build generates it from a selected inspiration graph and the

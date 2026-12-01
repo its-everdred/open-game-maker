@@ -35,6 +35,7 @@ export interface AppDeps {
     artifactReleaseGate?: boolean;
     requireGameGrants?: boolean;
     vapidKeyFile: string;
+    assetWatchToken?: string;
     vapidSubject: string;
     // Build chat: the relay starts only with a workspaces root; the progress poller only with a period.
     builderWorkspacesRoot?: string;
