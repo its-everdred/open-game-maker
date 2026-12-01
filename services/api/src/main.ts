@@ -112,6 +112,7 @@ const deps: AppDeps = {
     artifactReleaseGate: env.OGM_ARTIFACT_RELEASE_GATE === true,
     requireGameGrants: env.OGM_REQUIRE_GAME_GRANTS !== false,
     vapidKeyFile: env.OGM_VAPID_KEY_FILE,
+    assetWatchToken: env.OGM_ASSET_WATCH_TOKEN,
     vapidSubject: `mailto:${env.OGM_VAPID_SUBJECT}`,
     builderWorkspacesRoot: env.OGM_BUILDER_WORKSPACES_ROOT,
     chatPollMs: env.OGM_CHAT_POLL_MS,

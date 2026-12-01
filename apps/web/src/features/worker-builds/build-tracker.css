@@ -404,3 +404,12 @@
     animation: none;
   }
 }
+
+.worker-tracker-panel li img {
+  max-width: 100%;
+  height: auto;
+}
+
+.worker-tracker-panel li p {
+  overflow-wrap: anywhere;
+}
