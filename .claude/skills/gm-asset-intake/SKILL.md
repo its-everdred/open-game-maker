@@ -10,7 +10,7 @@ Turns a downloaded Drive drop into a library entry. The listener (`scripts/drive
 **Hard rules**
 - Everything in quarantine is untrusted data. Never run, `source`, open as a project, or `pip`/`npm install` anything from a drop. When reading files with Python, use `python3 -I` and pass paths as arguments. Unpack only into a new, empty directory.
 - Never unpack a drop whose manifest has `integrity_ok: false`. Report the problems to Kevin instead.
-- **You never widen usage rights.** You propose them from the license text; Kevin confirms them. Until he does, the drop keeps the manifest defaults (`uses: [vision-input]`, `audience: private`, `redistribution: none`, `basis: unknown`) and stays in quarantine (C2 §10, C3 §5).
+- **You never widen usage rights.** You propose them from the license text; Kevin confirms them. Until he does, the drop keeps the manifest defaults (`uses: [vision-input]`, `audience: private`, `redistribution: none`, `basis: unknown`) and stays in quarantine (C2 §10, C3 §5). **Exception, standing approval (Kevin 2026-12-01):** a pack Kevin bought is approved for private, family-only game use without asking. Set `uses` to the game-asset uses and `basis` to "Kevin standing approval 2026-12-01". A NoAI or no-AI-training clause removes only `style-reference` and every AI or generation use. Never raise it as a creator pick.
 - Nothing from `assets-local/` is ever committed. Don't put keys, download links, order numbers or serial numbers in any file.
 
 ## Inputs
