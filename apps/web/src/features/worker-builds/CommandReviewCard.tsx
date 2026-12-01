@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { CommandAdvance, CommandOption, FidelityPhase } from '@ogm/contracts';
 import { commandPath, commandSource, ticketStatePath, type ReviewCommand } from './review-command';
-import { api } from '../../lib/api/client';
+import { api, ApiError } from '../../lib/api/client';
 import { queryClient } from '../../app/query';
 import { creatorCommandsQueryKey, gameCommandsQueryKey } from '../commands-inbox/commands';
 import { letterOf, mediaKindOf, withoutLinks } from '../commands-inbox/review';
@@ -89,7 +89,7 @@ export function CommandReviewCard({
   const [selectedOption, setSelectedOption] = useState(command.options[0]?.id ?? '');
   const [sending, setSending] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string>();
   const [advanceFailed, setAdvanceFailed] = useState(false);
   const [zoom, setZoom] = useState<{ url: string; label: string }>();
   const [picking, setPicking] = useState<{ id: string; label: string; version: number }>();
@@ -102,7 +102,7 @@ export function CommandReviewCard({
     setVotes({});
     setReasons({});
     setPicking(undefined);
-    setError(false);
+    setError(undefined);
   }, [command.version]);
   const selected = command.options.find((option) => option.id === selectedOption) ?? command.options[0];
   useEffect(() => {
@@ -130,7 +130,7 @@ export function CommandReviewCard({
     advance?: CommandAdvance,
   ) => {
     setSending(true);
-    setError(false);
+    setError(undefined);
     try {
       const result = await api<{ advanced?: boolean }>(
         commandPath(command, `/${encodeURIComponent(command.decision_id)}/answer`),
@@ -153,8 +153,30 @@ export function CommandReviewCard({
       setSaved(true);
       setPicking(undefined);
       onAnswered(advance ? { ...review, advance } : review);
-    } catch {
-      setError(true);
+    } catch (error) {
+      const body = error instanceof ApiError ? error.body : null;
+      const held =
+        body &&
+        typeof body === 'object' &&
+        'error' in body &&
+        (body.error === 'review_ticket_held' ||
+          (body.error &&
+            typeof body.error === 'object' &&
+            'code' in body.error &&
+            body.error.code === 'review_ticket_held'));
+      const ledgerPending =
+        body && typeof body === 'object' && 'error' in body && body.error === 'review_ledger_pending';
+      if (ledgerPending) {
+        setSaved(true);
+        setPicking(undefined);
+      }
+      setError(
+        held
+          ? 'This ticket is on hold. Its review can advance after the hold is lifted.'
+          : ledgerPending
+            ? 'Answer saved. The review is still being recorded; you do not need to send it again.'
+            : 'That answer did not send. Try again.',
+      );
     } finally {
       setSending(false);
     }
@@ -420,7 +442,7 @@ export function CommandReviewCard({
                         type="button"
                         disabled={sending || saved}
                         onClick={() => {
-                          setError(false);
+                          setError(undefined);
                           setPicking({
                             id: option.id,
                             label: `Pick ${letterOf(command.options, option.id)}: ${withoutLinks(option.label)}`,
@@ -480,8 +502,8 @@ export function CommandReviewCard({
           {('source' in command ? coreState.data?.state : ticketState) ?? 'updating'}
         </p>
       )}
-      {error && <p role="alert">That answer did not send. Try again.</p>}
-      {advanceFailed && <p role="alert">Answer sent, but the ticket did not move to the next phase.</p>}
+      {error && <p role="alert">{error}</p>}
+      {advanceFailed && <p role="alert">Answer saved. The phase advance is pending and will retry automatically.</p>}
       {!readOnly && picking && picking.version === command.version && (
         <div onKeyDown={(event) => event.stopPropagation()}>
           <Dialog
@@ -504,7 +526,7 @@ export function CommandReviewCard({
               </label>
               <ReReviewCheckbox checked={reReview} disabled={sending} onChange={setReReview} />
             </div>
-            {error && <p role="alert">That answer did not send. Try again.</p>}
+            {error && <p role="alert">{error}</p>}
             <div className="review-deck-reason-actions">
               <button
                 type="button"
