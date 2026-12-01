@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import { CommandsInbox } from '../../features/commands-inbox/CommandsInbox';
 import { openConversation } from '../../features/build-chat/conversation';
 import { Icon } from '../../components/Icon';
+import { GlassButton, GlassTag } from '../../components/glass';
 import { Cover } from './Cover';
 import { DisplayImage } from './DisplayImage';
 import { Ambient } from './Ambient';
@@ -159,6 +160,17 @@ export function GameDetail({
       </button>
       <div className="games-spotlight-copy">
         <h1>{game.title}</h1>
+        {(game.publishedReleaseId || stats.version) && (
+          <div className="games-sheet-status">
+            {game.publishedReleaseId && (
+              <GlassTag>
+                <Icon name="sheet-published" />
+                Published
+              </GlassTag>
+            )}
+            {stats.version && <GlassTag>v{stats.version}</GlassTag>}
+          </div>
+        )}
         {description && <p className="games-tagline">{description}</p>}
         {job && <p className="games-spotlight-job">{jobLabel(job)}</p>}
         {!game.id.startsWith('showcase:') && (
@@ -217,7 +229,7 @@ export function GameDetail({
               </div>
             )}
             {stats.version && (
-              <div>
+              <div className="games-version-stat">
                 <dt>Version</dt>
                 <dd>v{stats.version}</dd>
               </div>
@@ -231,19 +243,26 @@ export function GameDetail({
           </dl>
         )}
         <div className={`games-spotlight-actions${game.canManageAccess ? ' games-owner-primary' : ''}`}>
-          <button
-            type="button"
-            className="tap-primary games-play"
+          <GlassButton
+            tone="go"
+            size="lg"
+            className="games-play"
             aria-label={`Play ${game.title}`}
             onClick={onPlay}
             disabled={game.canPlay === false}
           >
-            {game.canManageAccess ? 'Play' : '▶'}
-          </button>
+            Play
+          </GlassButton>
           {onEdit && game.canEdit !== false && (
-            <button type="button" className="tap-primary games-edit" aria-label={`Edit ${game.title}`} onClick={onEdit}>
-              {game.canManageAccess ? 'Edit' : <Icon name="pencil" />}
-            </button>
+            <GlassButton
+              tone="create"
+              size="lg"
+              className="games-edit"
+              aria-label={`Edit ${game.title}`}
+              onClick={onEdit}
+            >
+              Edit
+            </GlassButton>
           )}
           {game.releaseState === 'coming_soon' && game.canManageRelease && onRelease && (
             <button type="button" className="tap-secondary" onClick={onRelease} disabled={releasePending}>

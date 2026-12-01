@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { detailOf, GameDetail } from './GameDetail';
@@ -165,7 +165,7 @@ describe('game detail', () => {
     expect(screen.getByText('Puzzle')).toBeVisible();
     expect(screen.queryByText('Dungeon')).toBeNull();
     expect(screen.getByText('42')).toBeVisible();
-    expect(screen.getByText('v9.0')).toBeVisible();
+    expect(within(screen.getByText('Version').parentElement!).getByText('v9.0')).toBeVisible();
   });
 
   it('does not present showcase placeholder stats as a real game’s measured data', () => {
@@ -200,16 +200,18 @@ describe('game detail', () => {
     expect(container.querySelector('.game-logo')).toBeNull();
   });
 
-  it('shows a published game its description, tag chips, stats and icon-only buttons', () => {
+  it('shows a published game its description, tag chips, stats and Glass actions', () => {
     detail(blobs);
     expect(screen.getByText('Match colour blobs and drop blocks in a forest duel.')).toBeVisible();
     const tags = screen.getByRole('list', { name: 'Tags' });
     expect([...tags.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['Puzzle', 'Versus', 'Cozy']);
     expect(tags.querySelectorAll('svg')).toHaveLength(3);
-    expect(screen.getByText('v2.1.0')).toBeVisible();
+    expect(within(screen.getByText('Version').parentElement!).getByText('v2.1.0')).toBeVisible();
     expect(screen.getByText('31.4k')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Play Blobs' })).toHaveTextContent('▶');
-    expect(screen.getByRole('button', { name: 'Edit Blobs' }).querySelector('svg')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Play Blobs' })).toHaveClass('ogm-glass-button', 'ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Play Blobs' })).toHaveTextContent('Play');
+    expect(screen.getByRole('button', { name: 'Edit Blobs' })).toHaveClass('ogm-glass-button', 'ogm-tone-create');
+    expect(screen.getByRole('button', { name: 'Edit Blobs' })).toHaveTextContent('Edit');
   });
 
   it('orders player tags first and uses the group icon for multiplayer', () => {
@@ -367,4 +369,11 @@ it('offers owner actions that call the supplied destinations', () => {
   }
   expect(screen.getByRole('button', { name: 'Play Blobs' })).toHaveTextContent('Play');
   expect(screen.getByRole('button', { name: 'Edit Blobs' })).toHaveTextContent('Edit');
+});
+
+it('shows a published status only when a release exists', () => {
+  const view = detail({ ...blobs, publishedReleaseId: 'release-1' });
+  expect(screen.getByText('Published')).toBeInTheDocument();
+  view.rerender(<GameDetail game={{ ...blobs, publishedReleaseId: null }} onPlay={vi.fn()} onClose={vi.fn()} />);
+  expect(screen.queryByText('Published')).toBeNull();
 });

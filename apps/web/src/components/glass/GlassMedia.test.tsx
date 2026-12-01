@@ -2,6 +2,12 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { GlassChoice, GlassCover, GlassOption } from './GlassMedia';
 
+it('offers the catalogue material on a choice without changing its accessible state', () => {
+  render(<GlassOption label="Adventure" icon="◆" selected accent="info" material="catalogue" />);
+  expect(screen.getByRole('button', { name: 'Adventure' })).toHaveClass('ogm-option-catalogue', 'ogm-tone-info');
+  expect(screen.getByRole('button', { name: 'Adventure' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 it('exposes the selected state and suppresses disabled activation', () => {
   const onClick = vi.fn();
   const { rerender } = render(

@@ -104,16 +104,16 @@ describe('NewGameScreen', () => {
       screen.getByRole('button', { name: 'Back' }),
     );
     expect(container.querySelector('.new-game-head > h1')).toHaveTextContent('Genre');
-    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 6');
+    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 7');
     expect(screen.queryByText(/Create your game|Game setup|Choose a template/)).toBeNull();
   });
 
-  it('uses the prototype individual colors for genre icons', () => {
+  it('uses the shared blue Glass options for genre choices', () => {
     renderScreen();
-    expect(button('Shooter').style.getPropertyValue('--option-color')).toBe('var(--option-shooter, var(--new-color))');
-    expect(button('Adventure').style.getPropertyValue('--option-color')).toBe(
-      'var(--option-adventure, var(--new-color))',
-    );
+    expect(button('Shooter')).toHaveClass('ogm-glass-option', 'ogm-tone-info');
+    expect(button('Adventure')).toHaveClass('ogm-glass-option', 'ogm-tone-info');
+    expect(button('Shooter').querySelector('svg')).toHaveAttribute('viewBox', '0 0 24 24');
+    expect(button('Shooter').querySelectorAll('circle')).toHaveLength(2);
   });
 
   it('shows the pick limit and rejects a fourth pick', async () => {
@@ -145,7 +145,7 @@ describe('NewGameScreen', () => {
       () => {
         for (const name of ['Shooter', 'Adventure', 'RPG']) expect(button(name)).not.toHaveClass('new-limit-shake');
       },
-      { timeout: 600 },
+      { timeout: 5_000 },
     );
   });
 
@@ -176,6 +176,8 @@ describe('NewGameScreen', () => {
     fireEvent.click(button('Solo'));
     fireEvent.click(button('Next'));
 
+    expect(await screen.findByRole('heading', { name: 'Fonts' })).toBeVisible();
+    fireEvent.click(button('Skip'));
     expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();
   });
 

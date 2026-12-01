@@ -33,6 +33,10 @@ const MIME: Record<string, string> = {
   '.bin': 'application/octet-stream',
   '.fbx': 'application/octet-stream',
   '.obj': 'text/plain',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
 };
 const PREVIEWS = new Set(['thumb', 'sheet', 'waveform', 'clip', 'specimen', 'diorama', 'loop']);
 

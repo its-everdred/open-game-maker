@@ -32,6 +32,7 @@ export async function installNewRoutes(page: Page): Promise<NewRouteState> {
   // The creation flow asks for the Sound step's tiles on every screen. No montage is rendered in this fixture, so the
   // API offers none and the flow skips the step; answer the request so it never falls through to the dev proxy.
   await page.route('**/api/catalog/audio-styles', (route) => json(route, { families: [] }));
+  await page.route('**/api/catalog/assets?kind=font*', (route) => json(route, { assets: [], nextCursor: null }));
   await page.route('**/e2e/*', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('.mp4'))

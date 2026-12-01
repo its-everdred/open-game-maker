@@ -8,6 +8,7 @@ import { useSession } from '../../lib/api/session';
 import { set as setMusic } from '../../lib/sound';
 import { api } from '../../lib/api/client';
 import { GameCell } from './GameCell';
+import { GlassOrb } from '../../components/glass';
 import {
   cancelGlides,
   fitExitingLayers,
@@ -19,6 +20,9 @@ import {
   type TileRects,
 } from './flip';
 import { GameDetail } from './GameDetail';
+import { HomeHero } from './HomeHero';
+import { HomeActivity } from './HomeActivity';
+import { HomeLandscape } from './HomeLandscape';
 import { GameAccess } from './GameAccess';
 import { startTrailer, stopOtherTrailers, stopTrailers } from './trailerVideo';
 import { mergeShowcase } from './showcase';
@@ -78,6 +82,9 @@ export function GamesScreen() {
   const branchesQuery = useBranches(target?.id ?? null);
   const branches = branchesQuery.data ?? [];
   const gridRef = useRef<HTMLDivElement>(null);
+  const heroRef = useRef<HTMLDivElement>(null);
+  const phoneLayout = usePhoneLayout();
+  const landscapeLayout = useLandscapeLayout();
   const pendingRects = useRef<TileRects | null>(null);
   const pendingFocusId = useRef<string | null>(null);
   const pendingCovers = useRef<Map<string, CoverRect> | null>(null);
@@ -88,6 +95,10 @@ export function GamesScreen() {
   const activeJobs = useMemo(() => indexActiveJobs(jobs), [jobs]);
   const sortedGames = useMemo(() => sortGames(games, activeJobs), [games, activeJobs]);
   const selectedIndex = selected ? sortedGames.findIndex((game) => game.id === selected.id) : null;
+  const showHero = phoneLayout && !selected && sortedGames.length > 0;
+  const showLandscape = landscapeLayout && !phoneLayout && !selected && sortedGames.length > 0;
+  const showDesktop = !phoneLayout && !landscapeLayout && !selected && sortedGames.length > 0;
+  const visibleGames = useMemo(() => (showHero ? sortedGames.slice(1) : sortedGames), [showHero, sortedGames]);
   const gridCapacity = useGridCapacity(gridRef, sortedGames.length > 0);
   const initialViewChosen = useRef(false);
   const fitsThumbnailRow = gridCapacity !== null && sortedGames.length <= gridCapacity;
@@ -164,18 +175,37 @@ export function GamesScreen() {
     navigate(`/g/${encodeURIComponent(target.id)}?${version}mode=${mode}`);
   };
 
+  const openHero = (game: GameSummary, mode: 'play' | 'edit') => {
+    if (game.canPlay === false || (mode === 'edit' && game.canEdit === false)) return;
+    if (game.id.startsWith('showcase:') && game.showcase && game.showcase.id !== 'goblin-cellar') {
+      navigate(`/g/showcase/${encodeURIComponent(game.showcase.id)}?mode=${mode}`);
+      return;
+    }
+    const actual = game.id.startsWith('showcase:') ? goblin : game;
+    if (actual) navigate(`/g/${encodeURIComponent(actual.id)}?mode=${mode}`);
+  };
+
   const nav = useGridNav({
-    count: sortedGames.length,
+    count: visibleGames.length,
     selectedIndex,
     columns: () => measureGridColumns(gridRef.current),
-    onSelect: select,
-    onOpen: open,
+    onSelect: (index) => select(index + (showHero ? 1 : 0)),
+    onOpen: (index) => open(index + (showHero ? 1 : 0)),
     onClose: close,
     containerRef: gridRef,
   });
 
   useEffect(() => {
-    if (initialViewChosen.current || gamesQuery.isPending || gamesQuery.isFetching || jobsQuery.isPending) return;
+    if (
+      phoneLayout ||
+      landscapeLayout ||
+      showDesktop ||
+      initialViewChosen.current ||
+      gamesQuery.isPending ||
+      gamesQuery.isFetching ||
+      jobsQuery.isPending
+    )
+      return;
     if (sortedGames.length === 0) return;
     if (gridCapacity === null) return;
 
@@ -186,6 +216,9 @@ export function GamesScreen() {
     setSearchParams(next, { replace: true });
   }, [
     fitsThumbnailRow,
+    phoneLayout,
+    landscapeLayout,
+    showDesktop,
     gamesQuery.isPending,
     gamesQuery.isFetching,
     gridCapacity,
@@ -199,12 +232,17 @@ export function GamesScreen() {
 
   useEffect(() => {
     if (!pendingFocusId.current || selectedId || !gridRef.current) return;
+    if (showHero && pendingFocusId.current === sortedGames[0]?.id) {
+      heroRef.current?.querySelector<HTMLButtonElement>('.home-hero-open')?.focus({ preventScroll: true });
+      pendingFocusId.current = null;
+      return;
+    }
     const cell = [...gridRef.current.querySelectorAll<HTMLElement>('[data-game-id]')].find(
       (item) => item.dataset.gameId === pendingFocusId.current,
     );
     cell?.querySelector<HTMLButtonElement>('.game-tile')?.focus({ preventScroll: true });
     pendingFocusId.current = null;
-  }, [selectedId, gamesQuery.isPending]);
+  }, [selectedId, gamesQuery.isPending, showHero, sortedGames]);
 
   useLayoutEffect(() => {
     const grid = gridRef.current;
@@ -288,10 +326,38 @@ export function GamesScreen() {
               {role === 'player' ? 'No games available yet.' : 'No games yet. Start with a new idea.'}
             </p>
           ) : (
-            <div className="games-floor">
+            <div
+              className={`games-floor${showHero ? ' games-floor-home' : ''}${showLandscape ? ' games-floor-landscape' : ''}${showDesktop ? ' games-floor-desktop' : ''}`}
+            >
+              {(showHero || showLandscape || showDesktop) && (
+                <HomeActivity
+                  games={realGames}
+                  jobs={jobs}
+                  onOpen={(gameId) => navigate(`/g/${encodeURIComponent(gameId)}`, { state: { openActivity: true } })}
+                />
+              )}
+              {showHero && sortedGames[0] && (
+                <div ref={heroRef} className="games-home-hero">
+                  <HomeHero
+                    game={sortedGames[0]}
+                    onOpen={() => select(0)}
+                    onPlay={() => openHero(sortedGames[0]!, 'play')}
+                    onEdit={canCreate && sortedGames[0].canEdit ? () => openHero(sortedGames[0]!, 'edit') : undefined}
+                  />
+                </div>
+              )}
+              {(showLandscape || showDesktop) && sortedGames[0] && (
+                <HomeLandscape
+                  game={sortedGames[0]}
+                  desktop={showDesktop}
+                  onPlay={() => openHero(sortedGames[0]!, 'play')}
+                  onEdit={canCreate && sortedGames[0].canEdit ? () => openHero(sortedGames[0]!, 'edit') : undefined}
+                />
+              )}
+              {showHero && visibleGames.length > 0 && <h2 className="games-home-heading">Yours</h2>}
               <TransitionGrid
                 gridRef={gridRef}
-                order={sortedGames}
+                order={visibleGames}
                 selectedId={selectedId}
                 onSnapshot={captureTransition}
                 onKeyDown={(event) => {
@@ -301,7 +367,7 @@ export function GamesScreen() {
                   nav.onKeyDown(event);
                 }}
               >
-                {sortedGames.map((game, index) => (
+                {visibleGames.map((game, index) => (
                   <GameCell
                     key={game.id}
                     game={game}
@@ -312,6 +378,7 @@ export function GamesScreen() {
                         <Tile
                           game={game}
                           sharedCover
+                          compact={showHero || showLandscape || showDesktop}
                           eager={index < FIRST_SCREEN}
                           job={activeJobs.get(game.id)}
                           selected={false}
@@ -319,7 +386,7 @@ export function GamesScreen() {
                           onFocus={() => nav.focusAt(index)}
                           onClick={() => {
                             nav.focusAt(index);
-                            select(index);
+                            select(index + (showHero ? 1 : 0));
                           }}
                         />
                       </>
@@ -365,13 +432,13 @@ export function GamesScreen() {
         <GameAccess gameId={accessGame.id} ownerId={accessGame.ownerId} onClose={() => setAccessGame(null)} />
       )}
       {!selected && canCreate && (
-        <button type="button" className="tap-primary games-new" aria-label="New game" onClick={() => navigate('/new')}>
+        <GlassOrb size="fab" tone="create" className="games-new" aria-label="New game" onClick={() => navigate('/new')}>
           <span className="plus" aria-hidden="true">
-            <svg viewBox="0 0 16 16" width="14" height="14">
-              <path d="M8 2.5v11M2.5 8h11" stroke="currentColor" strokeWidth="3" strokeLinecap="round" fill="none" />
+            <svg viewBox="0 0 24 24" width="28" height="28">
+              <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" fill="none" />
             </svg>
           </span>
-        </button>
+        </GlassOrb>
       )}
     </div>
   );
@@ -443,4 +510,25 @@ function RetryLine({ onRetry }: { onRetry(): void }) {
       </button>
     </p>
   );
+}
+
+function usePhoneLayout(): boolean {
+  const [phone, setPhone] = useState(() => window.matchMedia('(max-width: 600px)').matches);
+  useEffect(() => {
+    const update = () => setPhone(window.matchMedia('(max-width: 600px)').matches);
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  return phone;
+}
+
+function useLandscapeLayout(): boolean {
+  const query = '(orientation: landscape) and (max-height: 600px)';
+  const [landscape, setLandscape] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const update = () => setLandscape(window.matchMedia(query).matches);
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  return landscape;
 }

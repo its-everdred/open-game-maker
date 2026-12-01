@@ -45,6 +45,28 @@ async function fingerprint(root: string, current: CatalogIndex): Promise<string>
       )
       .sort();
     hash.update(`${directory}\0${names.join('\n')}\n`);
+    // Font metadata is measured from the file itself, so replacing a file in place must invalidate it too.
+    const fonts = entries
+      .filter((entry) => entry.isFile() && /\.(?:ttf|otf)$/i.test(entry.name))
+      .map((entry) => join(entry.parentPath, entry.name))
+      .sort();
+    for (let offset = 0; offset < fonts.length; offset += 32) {
+      const slice = fonts.slice(offset, offset + 32);
+      const info = await Promise.all(
+        slice.map((file) =>
+          lstat(file).catch((error: NodeJS.ErrnoException) => {
+            if (error.code === 'ENOENT') return undefined;
+            throw error;
+          }),
+        ),
+      );
+      for (let at = 0; at < slice.length; at++) {
+        const value = info[at];
+        hash.update(
+          `${relative(base, slice[at]!)}\0${value?.mtimeMs ?? 'missing'}\0${value?.ctimeMs ?? 0}\0${value?.size ?? 0}\n`,
+        );
+      }
+    }
   }
   return hash.digest('hex');
 }

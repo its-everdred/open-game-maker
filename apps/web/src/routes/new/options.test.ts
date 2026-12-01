@@ -37,6 +37,12 @@ describe('new game options', () => {
     expect(scopeChoicesFrom({ view: { picks: ['iso'] } }, ['follow']).pov).toBe('iso');
   });
 
+  it('carries the selected fonts into the scope choices', () => {
+    const fonts = { title: { assetId: 't1:fonts/title@1', bold: true, italic: false } };
+    expect(scopeChoicesFrom({}, [], fonts).fonts).toEqual(fonts);
+    expect(scopeChoicesFrom({}).fonts).toBeUndefined();
+  });
+
   it('serializes multi-picks and Other text into the landed scope contract', () => {
     expect(
       scopeChoicesFrom({

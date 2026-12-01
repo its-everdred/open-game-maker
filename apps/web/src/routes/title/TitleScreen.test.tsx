@@ -64,6 +64,11 @@ describe('title screen', () => {
     session.data = undefined;
   });
 
+  it('shows the recolored default logo', () => {
+    renderTitle();
+    expect(screen.getByRole('img', { name: 'Open Game Maker 2000' })).toHaveAttribute('src', '/brand/logo.webp');
+  });
+
   it('uses the approved glossy green Start control', () => {
     renderTitle();
     expect(screen.getByRole('button', { name: 'Start' })).toHaveClass('ogm-glass-button', 'ogm-tone-go', 'ogm-size-lg');

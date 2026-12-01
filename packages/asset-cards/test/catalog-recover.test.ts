@@ -66,3 +66,22 @@ it('does not expose draft audio recovered from an older card in ordinary search'
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it('retains measured font metadata when a compatible older card is recovered', async () => {
+  const root = libraryCopy();
+  try {
+    const path = join(root, 'packs', 'kenney-mini-dungeon', 'cards', 'character-orc.card.json');
+    const card = JSON.parse(readFileSync(path, 'utf8'));
+    card.legacy_metadata = true;
+    card.kind = 'ui';
+    card.subkind = 'font';
+    card.font = { family: 'Example Font', style: 'Regular', glyph_ranges: [], formats: ['ttf'] };
+    writeFileSync(path, JSON.stringify(card));
+    writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
+    const index = await loadCatalog(root);
+    const font = searchCatalog(index, { kind: 'font', words: 'Example Font' }).find((item) => item.id === card.id);
+    expect(font?.font).toEqual(card.font);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

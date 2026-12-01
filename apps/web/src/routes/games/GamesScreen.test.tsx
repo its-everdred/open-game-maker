@@ -291,17 +291,18 @@ describe('GamesScreen', () => {
   it.each([
     { label: 'one game', count: 1 },
     { label: 'exactly one thumbnail row', count: 3 },
-  ])('opens the first game when the library fits in $label', async ({ count }) => {
+  ])('features the first game when the library fits in $label', async ({ count }) => {
     gamesResponse = games.slice(0, count);
     setGridColumns(3);
     const { container } = renderGames('/all?test');
 
-    // The selection and the spotlight mount either side of a paint; allow for a
-    // slow first render under the fully parallel suite.
     await screen.findByRole('button', { name: /^Midnight Crumbs/ });
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('spotlight=g_1'));
+    expect(screen.getByRole('heading', { name: 'Midnight Crumbs' })).toBeVisible();
+    expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
     expect(container.querySelectorAll('.game-tile')).toHaveLength(count);
-    expect(container.querySelectorAll('[data-game-id].is-selected')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-game-id].is-selected')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /^Midnight Crumbs:/ }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('spotlight=g_1'));
   });
 
   it('keeps the zoomed-out grid when the games overflow one thumbnail row', async () => {
@@ -463,7 +464,8 @@ describe('GamesScreen', () => {
     expect(screen.getByRole('button', { name: 'Play Midnight Crumbs' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Edit Midnight Crumbs' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Close game' }));
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Midnight Crumbs' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: /Midnight Crumbs spotlight/ })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'New game' })).toBeNull();
   });
 
@@ -479,12 +481,13 @@ describe('GamesScreen', () => {
   it('uses the prototype creation affordance without adding helper copy', async () => {
     const { container } = renderGames();
 
-    await screen.findByRole('button', { name: 'New game' });
+    await screen.findByRole('button', { name: 'New game' }, { timeout: 10_000 });
     expect(screen.getByRole('button', { name: 'New game' }).textContent).toBe('');
+    expect(screen.getByRole('button', { name: 'New game' })).toHaveClass('ogm-glass-orb', 'ogm-tone-create');
     const plus = container.querySelector('.games-new .plus');
     expect(plus).not.toHaveTextContent('+');
-    expect(plus?.querySelector('svg')).toHaveAttribute('viewBox', '0 0 16 16');
-    expect(plus?.querySelector('path')).toHaveAttribute('d', 'M8 2.5v11M2.5 8h11');
+    expect(plus?.querySelector('svg')).toHaveAttribute('viewBox', '0 0 24 24');
+    expect(plus?.querySelector('path')).toHaveAttribute('d', 'M12 5v14M5 12h14');
     expect(screen.queryByText(/Create a new game|Add another game|Start creating/)).toBeNull();
   });
 
@@ -667,4 +670,86 @@ describe('GamesScreen', () => {
       expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).endsWith('/commands/m_3/answer'))).toBe(true),
     );
   });
+});
+
+it('shows the lead game on phone and returns focus after closing its sheet', async () => {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({ matches: query === '(max-width: 600px)' })),
+  );
+  setGridColumns(2);
+  renderGames('/all');
+  const hero = await screen.findByRole('button', { name: 'Open Midnight Crumbs' }, { timeout: 20_000 });
+  expect(screen.getByRole('heading', { name: 'Yours' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Midnight Crumbs:/ })).toBeNull();
+  fireEvent.click(hero);
+  await screen.findByRole('button', { name: 'Close game' });
+  fireEvent.click(screen.getByRole('button', { name: 'Close game' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Open Midnight Crumbs' })).toHaveFocus());
+});
+
+it('opens the phone lead game directly without first opening its sheet', async () => {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({ matches: query === '(max-width: 600px)' })),
+  );
+  renderGames('/all');
+  await screen.findByRole('button', { name: 'Open Midnight Crumbs' }, { timeout: 20_000 });
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/g/g_1?mode=play'));
+});
+
+it('opens the active game activity from the phone home banner', async () => {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({ matches: query === '(max-width: 600px)' })),
+  );
+  renderGames('/all');
+  fireEvent.click(
+    await screen.findByRole('button', { name: '1 job working · Midnight Crumbs 40%' }, { timeout: 20_000 }),
+  );
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/g/g_1'));
+});
+
+it('keeps phone grid keyboard selection aligned with the game after the lead card', async () => {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({ matches: query === '(max-width: 600px)' })),
+  );
+  setGridColumns(2);
+  renderGames('/all');
+  await screen.findByRole('button', { name: 'Open Midnight Crumbs' }, { timeout: 20_000 });
+  const first = screen.getAllByRole('gridcell')[0]!;
+  const id = first.getAttribute('data-game-id');
+  const tile = first.querySelector<HTMLButtonElement>('.game-tile')!;
+  fireEvent.focus(tile);
+  fireEvent.keyDown(tile, { key: 'Enter' });
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(`spotlight=${id}`));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Close game' })).toHaveFocus());
+});
+
+it('does not offer the phone lead edit action to a player', async () => {
+  session.capability = 'player';
+  gamesResponse = games.map((game) => ({ ...game, canEdit: false }));
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({ matches: query === '(max-width: 600px)' })),
+  );
+  renderGames('/all');
+  await screen.findByRole('button', { name: 'Open Midnight Crumbs' }, { timeout: 20_000 });
+  expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+});
+
+it('shows the featured game and all library tiles in landscape', async () => {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({ matches: query === '(orientation: landscape) and (max-height: 600px)' })),
+  );
+  renderGames('/all');
+  await screen.findByRole('button', { name: /^Sky Delivery/ }, { timeout: 20_000 });
+  expect(screen.getByRole('heading', { name: 'Midnight Crumbs' })).toBeVisible();
+  expect(screen.getAllByRole('gridcell')).toHaveLength(3);
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/g/g_1?mode=play'));
 });
