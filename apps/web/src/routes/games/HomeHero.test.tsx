@@ -24,7 +24,7 @@ it('opens the game sheet while its play and edit actions remain independent', ()
   expect(open).toHaveBeenCalledTimes(1);
   expect(play).toHaveBeenCalledTimes(1);
   expect(edit).toHaveBeenCalledTimes(1);
-  expect(screen.getByText('My game')).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'My game' })).toBeVisible();
 });
 
 it('does not offer actions unavailable to the player', () => {

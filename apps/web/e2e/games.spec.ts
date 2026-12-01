@@ -410,7 +410,9 @@ test('keeps tile badges in the bottom band', async ({ page }) => {
   ]) {
     await page.setViewportSize(size);
     await page.evaluate(() => window.scrollTo(0, 0));
-    const firstTile = (await page.locator('[role="gridcell"]').first().boundingBox())!;
+    const firstCell = page.locator('[role="gridcell"]').first();
+    await expect(firstCell).toBeVisible();
+    const firstTile = (await firstCell.boundingBox())!;
     await page.evaluate((distance) => window.scrollTo(0, distance), firstTile.height * 0.18);
     await expect
       .poll(

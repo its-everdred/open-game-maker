@@ -4,7 +4,7 @@ import { mockGamesRoutes } from './fixtures/games-routes';
 
 test.setTimeout(90_000);
 
-test('shows the selected cover as ambient art and stops its motion when requested', async ({ page }) => {
+test('shows the selected cover as ambient art and stops its motion when requested', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await installAuthRoutes(page, { signedIn: true });
   await mockGamesRoutes(page);
@@ -26,7 +26,12 @@ test('shows the selected cover as ambient art and stops its motion when requeste
     }),
   );
   await page.goto('/all?test', { waitUntil: 'domcontentloaded' });
-  await page.locator('[data-game-id="g_1"] .game-tile').evaluate((element: HTMLElement) => element.click());
+  const openGame = async () => {
+    const hero = page.getByRole('button', { name: 'Open Midnight Crumbs' });
+    const tile = page.locator('[data-game-id="g_1"] .game-tile');
+    await hero.or(tile).first().click();
+  };
+  await openGame();
   const ambient = page.locator('[data-game-id="g_1"] .showcase-ambient');
   await expect(ambient).toBeVisible();
   await expect(ambient.locator('img')).toHaveAttribute('src', 'https://example.test/cover.png');
@@ -48,8 +53,12 @@ test('shows the selected cover as ambient art and stops its motion when requeste
   });
   expect(continuous).toBe(true);
   await page.getByRole('button', { name: 'Close game' }).evaluate((element: HTMLElement) => element.click());
-  await expect(page.locator('[data-game-id="g_1"] .game-cell-exiting')).toHaveCount(1);
-  await page.locator('[data-game-id="g_1"] .game-tile').evaluate((element: HTMLElement) => element.click());
+  if (testInfo.project.name === 'phone') {
+    await expect(page.getByRole('button', { name: 'Open Midnight Crumbs' })).toBeVisible();
+  } else {
+    await expect(page.locator('[data-game-id="g_1"] .game-cell-exiting')).toHaveCount(1);
+  }
+  await openGame();
   await expect(ambient).toHaveCSS('animation-name', 'ambient-drift');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByRole('button', { name: 'Close game' }).click();

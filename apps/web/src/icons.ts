@@ -8,8 +8,7 @@ const line = (body: string) =>
 
 /** A 24-unit line icon drawn on the 256 grid (16 / 10.667 keeps the stroke weight). */
 const mock = (body: string) => line(`<g transform="scale(10.667)" stroke-width="1.5">${body}</g>`);
-const newGame = (body: string) =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const newGame = (body: string) => line(`<g transform="scale(10.667)" stroke-width="2">${body}</g>`);
 
 const duo = (fill: string, body: string) =>
   svg(

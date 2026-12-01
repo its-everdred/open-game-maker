@@ -30,7 +30,7 @@ export function HomeHero({
         onClick={onOpen}
       />
       <div className="home-hero-meta">
-        <strong>{game.title}</strong>
+        <h2>{game.title}</h2>
         <div className="home-hero-actions">
           {available && game.canPlay !== false && onPlay && (
             <GlassButton tone="go" size="sm" onClick={onPlay}>

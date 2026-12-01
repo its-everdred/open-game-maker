@@ -34,7 +34,8 @@
   gap: 10px;
   pointer-events: none;
 }
-.home-hero-meta strong {
+.home-hero-meta h2 {
+  margin: 0;
   color: var(--ogm-ink-ink);
   font: var(--ogm-component-home-hero-font);
   text-shadow: var(--ogm-component-cover-name-shadow);
