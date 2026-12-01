@@ -62,9 +62,11 @@ for repo in REPOS:
         state = min(states, key=lambda s: LIMITS[s])
         # Idle since the state label was applied, not since the last update: a comment (ours or a sweeper's) moved
         # updatedAt while the ticket stayed put, which hid it from this list (2026-12-01).
-        ev = subprocess.run(['gh', 'api', f"repos/{repo}/issues/{it['number']}/events?per_page=100",
-                             '-q', f'[.[]|select(.event=="labeled" and .label.name=="{state}")|.created_at]|last'],
-                            capture_output=True, text=True, timeout=60).stdout.strip()
+        # --paginate: busy tickets have more than 100 events, and the first page held an old label (og#1205 read 514 min, really 20).
+        ev = subprocess.run(['gh', 'api', '--paginate', f"repos/{repo}/issues/{it['number']}/events?per_page=100",
+                             '-q', f'.[]|select(.event=="labeled" and .label.name=="{state}")|.created_at'],
+                            capture_output=True, text=True, timeout=120).stdout.strip().splitlines()
+        ev = ev[-1] if ev else ''
         since = ev if ev and ev != 'null' else it['updatedAt']
         age = (now - datetime.fromisoformat(since.replace('Z', '+00:00'))).total_seconds() / 60
         if age >= LIMITS[state] and state in ('agent:todo', 'agent:rework', 'agent:blocked'):
