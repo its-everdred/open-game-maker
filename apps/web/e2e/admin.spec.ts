@@ -117,6 +117,8 @@ test('persists confirmed admin changes, retries failures, and refetches their vi
   const requests = await installAdminRoutes(page);
 
   await page.goto('/admin/invites?test');
+  await expect(page.getByRole('heading', { name: 'Invitations' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: /Friends can receive play invites/ })).toHaveCount(0);
   await page.getByLabel('Email').fill('new-member@example.com');
   await activate(page.getByRole('button', { name: 'Create invite' }));
   requests.failInviteCreates = true;
@@ -245,8 +247,7 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
         kind: 'member' as const,
         email: payload.email,
         capability: payload.capability,
-        // Relative to now so a fresh invite reads as pending whenever CI runs.
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        expiresAt: '2099-12-01T00:00:00.000Z',
         acceptedAt: null,
         revokedAt: null,
         createdAt: '2026-11-01T00:00:00.000Z',

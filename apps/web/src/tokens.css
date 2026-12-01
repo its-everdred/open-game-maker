@@ -58,6 +58,15 @@
   --access-art-51: rgba(242, 234, 214, 0.08);
   --access-art-52: rgba(116, 200, 237, 0.26);
 
+  --catalogue-on-blue: #0f1a22;
+  --catalogue-white: #fff;
+  --catalogue-border-light: rgba(255, 255, 255, 0.3);
+  --catalogue-control-fill: rgba(40, 36, 52, 0.62);
+  --catalogue-panel-fill: rgba(28, 25, 38, 0.72);
+  --catalogue-marker-fill: rgba(15, 14, 22, 0.78);
+  --catalogue-marker-border: rgba(242, 234, 214, 0.7);
+  --catalogue-marker-empty: rgba(15, 14, 22, 0.4);
+
   color-scheme: dark;
   --surface-page: #0f0e16;
   --surface-deep: #1d1b16;
