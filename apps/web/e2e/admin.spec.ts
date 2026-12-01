@@ -245,7 +245,8 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
         kind: 'member' as const,
         email: payload.email,
         capability: payload.capability,
-        expiresAt: '2026-12-01T00:00:00.000Z',
+        // Relative to now so a fresh invite reads as pending whenever CI runs.
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
         acceptedAt: null,
         revokedAt: null,
         createdAt: '2026-11-01T00:00:00.000Z',
