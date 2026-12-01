@@ -108,3 +108,5 @@ export {
   type MapIndex,
 } from './maps.js';
 export { editorLibrary, packLabel, tagOf, type LibrarySource } from './library.js';
+
+export { CATALOG_RIGHTS, matchesCatalogRights, type CatalogRightsFilter } from './catalog-rights.js';

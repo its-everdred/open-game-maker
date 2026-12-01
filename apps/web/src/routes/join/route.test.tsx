@@ -39,6 +39,7 @@ function renderJoin(path = '/join/invite-token') {
       <Routes>
         <Route path="/join/:inviteToken" element={<JoinScreen />} />
         <Route path="/signin" element={<Location />} />
+        <Route path="/" element={<Location />} />
         <Route path="/g/:gameId" element={<Location />} />
       </Routes>
     </MemoryRouter>,
@@ -88,6 +89,12 @@ describe('JoinScreen', () => {
     });
     renderJoin('/join/invite-token?test');
     await screen.findByText('/g/game-1?v=branch-1&room=room-1&test=');
+  });
+
+  it('continues to the app after accepting a family invitation', async () => {
+    mockedApi.mockResolvedValue({ kind: 'member', familyId: 'family' });
+    renderJoin();
+    await screen.findByText('/');
   });
 
   it('sends an unauthenticated visitor to sign in with the join path preserved', async () => {

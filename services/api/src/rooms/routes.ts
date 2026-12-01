@@ -9,6 +9,10 @@ import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import type { AppDeps } from '../app/types.js';
+import { schema } from '@ogm/db';
+import { eq } from 'drizzle-orm';
+import { hashOf } from '../invites/tokens.js';
+import { acceptInvitation } from '../invites/invites.js';
 import { clientIp, createRateLimiter } from '../auth/rate-limit.js';
 import {
   createRoom,
@@ -89,7 +93,18 @@ const routes = new Hono<ApiBindings>()
     const anyExpected = gameId !== undefined || branchId !== undefined || buildId !== undefined;
     if (anyExpected && (!gameId || !branchId || !buildId)) throw new HttpError(400, 'invalid_room_pin');
     const expectedPin = gameId && branchId && buildId ? { gameId, branchId, buildId } : undefined;
-    return c.json(await joinRoom(c.get('deps'), principal, c.req.param('inviteToken'), Date.now(), expectedPin));
+    const deps = c.get('deps');
+    const token = c.req.param('inviteToken');
+    const invitation = deps.db
+      .select()
+      .from(schema.invitations)
+      .where(eq(schema.invitations.tokenHash, hashOf(token)))
+      .get();
+    if (invitation?.kind === 'member') {
+      if (expectedPin) throw new HttpError(400, 'invalid_room_pin');
+      return c.json(await acceptInvitation(deps, token, principal.userId));
+    }
+    return c.json(await joinRoom(deps, principal, token, Date.now(), expectedPin));
   })
   .get('/api/v1/rooms/:roomId/grant', async (c) => {
     const principal = requirePrincipal(c, ['user']);

@@ -1,5 +1,6 @@
 import {
   CATALOG_KINDS,
+  CATALOG_RIGHTS,
   CatalogCursorExpired,
   cardById,
   decodeCatalogCursor,
@@ -8,6 +9,7 @@ import {
   type CatalogIndex,
   type CatalogKind,
   type CatalogQuery,
+  type CatalogRightsFilter,
 } from '@ogm/asset-cards';
 import { useSchema } from '@ogm/contracts';
 import { Hono } from 'hono';
@@ -28,6 +30,9 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
       const use = c.req.query('use');
       if (use !== undefined && use !== 'all' && !useSchema.safeParse(use).success)
         return c.json({ error: 'invalid_use' }, 400);
+      const rights = c.req.query('rights');
+      if (rights && !CATALOG_RIGHTS.includes(rights as CatalogRightsFilter))
+        return c.json({ error: 'invalid_rights' }, 400);
       const words = c.req.query('q');
       if (words !== undefined && words.length > 200) return c.json({ error: 'invalid_query' }, 400);
       const source = await index();
@@ -38,6 +43,7 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
         pack: c.req.query('pack'),
         style: c.req.query('style'),
         license: c.req.query('license'),
+        rightsFilter: rights as CatalogRightsFilter | undefined,
         use: use === 'all' ? undefined : (use ?? 'in-game'),
       };
       const ai = c.req.query('aiGenerated');
