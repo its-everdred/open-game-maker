@@ -347,6 +347,8 @@ export const gameToHostSchema = z
     ),
     /** Hides the host Pause control while false (the game shows its own menu); a reload or exit shows it again. */
     envelope('host.pause.visible', z.looseObject({ visible: z.boolean() })),
+    /** Ask the host to open its pause menu. */
+    envelope('host.pause', z.looseObject({})),
     /** Which host touch controls the current screen shows; `gameplay` until the game says otherwise. */
     envelope('host.controls', z.looseObject({ layout: controlsLayoutSchema })),
     envelope('host.back', z.looseObject({ enabled: z.boolean(), label: z.string().min(1).max(80).optional() })),

@@ -20,7 +20,7 @@ function setup(initial: Props) {
       useMenuRoomPause({ menuOpen, mode, roomId: 'room-1', room: { session, snapshot: snapshot(paused) } }),
     { initialProps: initial },
   );
-  return { send, rerender: hook.rerender };
+  return { send, rerender: hook.rerender, requestPause: hook.result.current };
 }
 
 const resumes = (send: ReturnType<typeof vi.fn>) =>
@@ -31,6 +31,13 @@ afterEach(() => vi.useRealTimers());
 
 // The editor's menu only closes (#1326): unless it lifts the pause it asked for, every other player stays frozen.
 describe('room pause from the game menu', () => {
+  it('deduplicates an immediate away request when the menu subsequently opens', () => {
+    const { send, rerender, requestPause } = setup({ menuOpen: false, mode: 'play', paused: false });
+    requestPause();
+    expect(send).toHaveBeenCalledWith({ t: 'match.pause.request' });
+    rerender({ menuOpen: true, mode: 'play', paused: false });
+    expect(send).toHaveBeenCalledOnce();
+  });
   it('lifts the pause the editor menu asked for when the menu closes', () => {
     const { send, rerender } = setup({ menuOpen: true, mode: 'edit', paused: false });
     expect(send).toHaveBeenCalledWith({ t: 'match.pause.request' });

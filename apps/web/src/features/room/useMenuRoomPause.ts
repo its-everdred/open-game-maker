@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 import type { RoomRuntime } from './useRoomRuntime';
 
@@ -19,9 +19,15 @@ export function useMenuRoomPause({
   mode: 'play' | 'edit';
   roomId?: string;
   room: Pick<RoomRuntime, 'session' | 'snapshot'>;
-}): void {
+}): () => void {
   const pauseRequested = useRef(false);
   const liftBy = useRef(0);
+  const requestPause = useCallback(() => {
+    if (!pauseRequested.current && roomId !== undefined && room.session && room.snapshot?.status === 'connected') {
+      room.session.send({ t: 'match.pause.request' });
+      pauseRequested.current = true;
+    }
+  }, [roomId, room.session, room.snapshot?.status]);
   useEffect(() => {
     if (!menuOpen) {
       if (pauseRequested.current && mode === 'edit') {
@@ -42,9 +48,7 @@ export function useMenuRoomPause({
     // Reopened after a request that never landed: ask again.
     if (liftBy.current !== 0 && Date.now() >= liftBy.current) pauseRequested.current = false;
     liftBy.current = 0;
-    if (!pauseRequested.current && roomId !== undefined && room.session && room.snapshot?.status === 'connected') {
-      room.session.send({ t: 'match.pause.request' });
-      pauseRequested.current = true;
-    }
-  }, [menuOpen, mode, room.session, room.snapshot?.matchPause, room.snapshot?.status, roomId]);
+    requestPause();
+  }, [menuOpen, mode, room.session, room.snapshot?.matchPause, requestPause]);
+  return requestPause;
 }

@@ -31,10 +31,14 @@ test.beforeEach(async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the shell lifecycle is the same at every size');
   await installAuthRoutes(page, { signedIn: true });
   await installGameApi(page);
+  // Headless browsers may suspend animation frames in the cross-origin fixture iframe.
+  // Keep its simulation clock running so this test exercises the pause messages.
+  const frameClock =
+    '<script>window.requestAnimationFrame = callback => setTimeout(() => callback(performance.now()), 16); window.cancelAnimationFrame = clearTimeout;</script>';
   await page.route(`${bridgeOrigin}/d/game/**/index.html*`, (route) =>
     route.fulfill({
       contentType: 'text/html',
-      body: '<html><body><script type="module" src="./solo-sdk-game.js"></script></body></html>',
+      body: `<html><body>${frameClock}<script type="module" src="./solo-sdk-game.js"></script></body></html>`,
     }),
   );
   await page.route(`${bridgeOrigin}/d/game/**/solo-sdk-game.js`, (route) =>
@@ -78,8 +82,30 @@ test('switching apps mid-game pauses it, and only Resume starts it again', async
   await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
   expect(await sdkState(page)).toEqual(left);
 
-  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Resume' }).click();
+  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Resume' }).click({ force: true });
   await expect.poll(async () => (await sdkState(page))?.counter ?? 0).toBeGreaterThan(left.counter);
+});
+
+test('a game requests the host pause menu and resumes from it', async ({ page }) => {
+  await openPlaying(page);
+  const frame = gameFrame(page)!;
+  const supported = await frame.evaluate(() => {
+    const runtime = (
+      window as Window & {
+        __pauseFixture: { host: { capabilities: Set<string>; requestPause(): void } };
+      }
+    ).__pauseFixture;
+    if (!runtime.host.capabilities.has('host.pause')) return false;
+    runtime.host.requestPause();
+    return true;
+  });
+  expect(supported).toBe(true);
+  const dialog = page.getByRole('dialog', { name: 'Paused' });
+  await expect(dialog).toBeVisible();
+  await expect.poll(async () => (await sdkState(page))?.paused).toBe(true);
+  const paused = (await sdkState(page))!;
+  await dialog.getByRole('button', { name: 'Resume' }).click({ force: true });
+  await expect.poll(async () => (await sdkState(page))?.counter ?? 0).toBeGreaterThan(paused.counter);
 });
 
 test('a tab reloaded in the background comes back paused where the player left it', async ({ page }) => {

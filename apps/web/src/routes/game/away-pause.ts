@@ -105,6 +105,7 @@ type AwayPauseOptions = {
   menuOpen: boolean;
   captureSaves?: boolean;
   openMenu(): void;
+  requestRoomPause?(): void;
   releaseHold?(): void;
 };
 
@@ -120,6 +121,7 @@ export function useAwayPause({
   solo,
   menuOpen,
   openMenu,
+  requestRoomPause,
   releaseHold,
   captureSaves = true,
 }: AwayPauseOptions): { onSavePersisted(save: SaveData<unknown>, restored?: boolean): void; resetAway(): void } {
@@ -136,6 +138,8 @@ export function useAwayPause({
   const wasOpen = useRef(menuOpen);
   const openMenuRef = useRef(openMenu);
   openMenuRef.current = openMenu;
+  const requestRoomPauseRef = useRef(requestRoomPause);
+  requestRoomPauseRef.current = requestRoomPause;
   const active = useRef<
     { gameId: string; buildId: string | undefined; frame: GameFrameController | undefined } | undefined
   >(undefined);
@@ -189,6 +193,10 @@ export function useAwayPause({
     const leave = () => {
       away.current = true;
       keep();
+      // React may not commit the menu while Safari is suspending the page.
+      // Stop the frame synchronously, before asking React to show the menu.
+      if (solo) frame.pause();
+      else requestRoomPauseRef.current?.();
       openMenuRef.current();
     };
     let hadFocus = document.hasFocus();

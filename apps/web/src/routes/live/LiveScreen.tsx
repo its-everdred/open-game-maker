@@ -3,8 +3,10 @@ import type { DesignDoc } from '@ogm/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 
-import { mountGameFrame, type GameFrameState } from '../../features/editor/frame';
+import { mountGameFrame, type GameFrameController, type GameFrameState } from '../../features/editor/frame';
 import { api } from '../../lib/api/client';
+import { PlatformHud } from '../game/PlatformHud';
+import { useEarlyAwayHold } from '../game/away-pause';
 import '../../features/commands-inbox/review-deck.css';
 import '../slice/slice.css';
 
@@ -36,8 +38,15 @@ export function LiveScreen() {
   });
   const container = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<GameFrameState['bridgeState']>('connecting');
+  const [frame, setFrame] = useState<GameFrameController>();
+  const [paused, setPaused] = useState(false);
+  const awayHold = useRef(false);
   // A cached capability points at an earlier generation. Wait for the fresh lookup on each visit.
   const live = access.isFetching || access.isError ? undefined : access.data;
+  useEarlyAwayHold(Boolean(live), '', awayHold, () => {
+    frame?.pause();
+    setPaused(true);
+  });
   useEffect(() => {
     if (!container.current || !live) return;
     const frame = mountGameFrame({
@@ -51,12 +60,37 @@ export function LiveScreen() {
       design: live.design,
       params: scenario ? { scenario } : {},
       onState: (next) => setState(next.bridgeState),
+      onPauseRequest: () => {
+        frame.pause();
+        setPaused(true);
+      },
     });
-    return () => frame.dispose();
+    if (awayHold.current) frame.pause();
+    setFrame(frame);
+    return () => {
+      frame.dispose();
+      setFrame(undefined);
+      setPaused(false);
+    };
   }, [live, scenario]);
   return (
     <main className="slice-screen review-deck-playable">
       <div className="review-deck-playable-frame" ref={container} />
+      {frame && live ? (
+        <PlatformHud
+          build="draft"
+          frame={frame}
+          gameId={live.gameId}
+          saveContext={{ branch: 'main', buildId: live.accessId }}
+          saves={false}
+          open={paused}
+          paused={paused}
+          onResume={() => {
+            awayHold.current = false;
+            setPaused(false);
+          }}
+        />
+      ) : null}
       {game.isError || access.isError || state === 'error' ? (
         <p className="review-deck-playable-state slice-screen-state" role="status">
           The game did not load.

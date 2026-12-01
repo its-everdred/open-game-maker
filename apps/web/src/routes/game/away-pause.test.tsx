@@ -57,11 +57,12 @@ describe('useAwayPause (#874)', () => {
   });
 
   it('opens the pause menu when the page hides and keeps the game save for a reload', () => {
-    const { controller, write } = fakeFrame();
+    const { frame, controller, write } = fakeFrame();
     const { openMenu } = mount({ frame: controller });
     write({ saveSchemaVersion: 1, data: { counter: 4 }, reason: 'interval' });
 
     act(() => setVisibility('hidden'));
+    expect(frame.pause).toHaveBeenCalledOnce();
     // The SDK writes its own save as the page hides; that later state is the one a reload restores.
     write({ saveSchemaVersion: 1, data: { counter: 7 }, reason: 'hidden' });
 
@@ -139,6 +140,15 @@ describe('useAwayPause (#874)', () => {
     });
     expect(openMenu).toHaveBeenCalledOnce();
     expect(sessionStorage.getItem('ogm.away.game')).not.toBeNull();
+  });
+
+  it('requests a room pause synchronously when the page hides', () => {
+    const { frame, controller } = fakeFrame();
+    const requestRoomPause = vi.fn();
+    mount({ frame: controller, solo: false, requestRoomPause });
+    act(() => setVisibility('hidden'));
+    expect(requestRoomPause).toHaveBeenCalledOnce();
+    expect(frame.pause).not.toHaveBeenCalled();
   });
 
   it('pauses when the app loses focus with the game frame focused, but not for a page that never had focus', () => {

@@ -1,5 +1,9 @@
 # Game SDK
 
+When `host.capabilities.has('host.pause')`, games can call `host.requestPause?.()` to open the host's pause menu.
+The host pauses play and owns resume, restart, and leave; games should not show a second pause screen. Older hosts
+and embedded surfaces that do not offer the menu do not advertise this capability.
+
 ## UI sprite measurements
 
 In draft builds, canvas and WebGL UI renderers can report visible sprites to the shell's distortion gate with

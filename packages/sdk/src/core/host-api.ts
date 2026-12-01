@@ -96,6 +96,10 @@ export class SdkHostApi implements HostApi {
     this.send('host.pause.visible', { visible });
   }
 
+  requestPause(): void {
+    this.send('host.pause', {});
+  }
+
   registeredHooks(): GmTestHooks | undefined {
     return this.hooks;
   }

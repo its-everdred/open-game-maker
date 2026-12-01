@@ -538,7 +538,7 @@ export function GameScreen() {
     if (wasMatchPaused.current && !paused) setMenuOpen(false);
     wasMatchPaused.current = paused;
   }, [room.snapshot?.matchPause, setMenuOpen]);
-  useMenuRoomPause({ menuOpen, mode, roomId, room });
+  const requestRoomPause = useMenuRoomPause({ menuOpen, mode, roomId, room });
   const reportGameLoad = useCallback(
     (measurement: GameLoadMeasurement, result: 'ok' | 'fail') => {
       void postAnalyticsEvent(gameLoadActivity(gameId, measurement, result)).catch(() => undefined);
@@ -611,6 +611,7 @@ export function GameScreen() {
               onState: setFrameState,
               onSaveWrite: () => setLastSaveAt(new Date().toISOString()),
               onFault: reportFault,
+              onPauseRequest: () => setMenuOpen(true),
               onRoomMessage: room.handleGameMessage,
               onLoadDone: (measurement) => reportGameLoad(measurement, 'ok'),
               onLoadStalled: (measurement) => reportGameLoad(measurement, 'fail'),
@@ -1002,6 +1003,7 @@ export function GameScreen() {
     solo: roomId === undefined,
     captureSaves: hudShown,
     menuOpen,
+    requestRoomPause,
     openMenu: () => {
       awayHold.current = true;
       setMenuOpen(true);
