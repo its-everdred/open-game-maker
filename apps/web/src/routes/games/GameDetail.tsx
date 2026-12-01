@@ -161,15 +161,6 @@ export function GameDetail({
         {meta && <p className="games-detail-meta">{meta}</p>}
         {description && <p className="games-tagline">{description}</p>}
         {job && <p className="games-spotlight-job">{jobLabel(job)}</p>}
-        {!game.id.startsWith('showcase:') && (
-          <CommandsInbox
-            gameId={game.id}
-            slug={game.slug}
-            onOpenJob={openConversation}
-            onInitialSettled={onInitialContentSettled}
-            initialSelectionKey={initialContentKey}
-          />
-        )}
         {tags.length > 0 && (
           <ul className="games-detail-tags" aria-label="Tags">
             {tags.map((tag, index) => (
@@ -201,6 +192,16 @@ export function GameDetail({
             </button>
           )}
         </div>
+        {/* Decisions sit under the actions so Play and Edit keep their place however many are waiting. */}
+        {!game.id.startsWith('showcase:') && (
+          <CommandsInbox
+            gameId={game.id}
+            slug={game.slug}
+            onOpenJob={openConversation}
+            onInitialSettled={onInitialContentSettled}
+            initialSelectionKey={initialContentKey}
+          />
+        )}
       </div>
     </section>
   );
