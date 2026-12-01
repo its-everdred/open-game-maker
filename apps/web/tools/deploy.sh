@@ -307,4 +307,11 @@ else
   record_check frame-check failed
   report_attention 'the frame check on the app domains failed (see the deploy log)'
 fi
+# Run the real role/device matrix after the uploaded app is live.
+if timed game-health "$ROOT/ops/bin/ogm-qa-game-health" --repo "$ROOT"; then
+  record_check game-health passed
+else
+  record_check game-health failed
+  report_attention 'P0 game health check failed after web deploy (see the deploy log and game-health evidence)'
+fi
 total done

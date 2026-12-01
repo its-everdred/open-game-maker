@@ -263,8 +263,8 @@ function appendRelease(
   return deps.sqlite
     .transaction(() => {
       const current = deps.sqlite
-        .prepare<[string], { published_release_id: string | null; visibility: string }>(
-          'SELECT published_release_id, visibility FROM games WHERE id = ?',
+        .prepare<[string], { published_release_id: string | null; visibility: string; release_state: string }>(
+          'SELECT published_release_id, visibility, release_state FROM games WHERE id = ?',
         )
         .get(input.gameId);
       if (!current || current.published_release_id !== input.expected) throw new ReleaseError('pointer_moved', 409);
@@ -307,6 +307,17 @@ function appendRelease(
         publishedAt: runtime.now().toISOString(),
       };
       deps.db.insert(schema.releases).values(row).run();
+      if (current.release_state === 'released')
+        deps.db
+          .insert(schema.gameHealthReleaseEvents)
+          .values({
+            gameId: row.gameId,
+            gameSlug: input.slug,
+            releaseId: row.id,
+            buildId: row.buildId,
+            createdAt: row.publishedAt,
+          })
+          .run();
       const moved = deps.sqlite
         .prepare('UPDATE games SET published_release_id = ? WHERE id = ? AND published_release_id IS ?')
         .run(row.id, input.gameId, input.expected);

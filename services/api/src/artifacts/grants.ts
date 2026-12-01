@@ -49,6 +49,7 @@ export function canAccessDraft(
   game: typeof schema.games.$inferSelect,
   principal: Extract<Principal, { kind: 'user' }>,
 ): boolean {
+  if (principal.platformRole === 'qa') return game.delistedAt === null;
   if (principal.capability !== 'creator') return false;
   if (principal.userId === game.ownerId)
     return principal.familyId === game.familyId && hasCreatorMembership(deps, game.familyId, principal.userId);

@@ -3,6 +3,7 @@ import { SDK_PROTOCOL, type GameToHost, type HostToGame } from '@ogm/contracts/b
 import type { GameManifest } from '@ogm/contracts/game';
 import type { RigInputMapping } from '@ogm/contracts/input';
 
+import { hostAudioOutput, type HostAudioOutputOptions } from './audio-output.js';
 import { HostBridge, type HostFailure, type Role } from './bridge.js';
 import { HapticsController } from './haptics.js';
 import { GamepadPoller } from './gamepad.js';
@@ -49,6 +50,10 @@ export interface GameFrameOptions {
   onEvent?: (kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown) => void;
   onLoad?: (event: GameLoadEvent) => void;
   onAudioRelay?: (payload: AudioRelayPayload) => void;
+  /** Play the game's sound on this AudioContext instead of inside the frame (#1636, #1668: on iPhone a game frame's own
+   * Web Audio cannot start without a tap inside it). The games host's injected audio-output script mirrors the game's
+   * audio graph here. */
+  audioOutput?: HostAudioOutputOptions;
   onRawKey?: (code: string, down: boolean) => void;
   onError?: (failure: HostFailure) => void;
   /** A non-fatal failure inside the game frame (uncaught error, CSP block, failed asset, lost WebGL context). */
@@ -126,7 +131,11 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   source.searchParams.set('build', options.build);
   source.searchParams.set('protocol', String(SDK_PROTOCOL));
   source.searchParams.set('frameObserver', '2');
+  /* The frame's audio-output script mirrors the game's audio only with this flag, and the port only comes with it. */
+  if (options.audioOutput) source.searchParams.set('audioOutput', 'host');
+  else source.searchParams.delete('audioOutput');
   iframe.src = source.href;
+  const stopAudioOutput = options.audioOutput ? hostAudioOutput(iframe, options.audioOutput) : () => {};
   const layer = document.createElement('div');
   wrapper.append(iframe, layer);
   options.container.append(wrapper);
@@ -157,6 +166,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     if (disposed) return;
     disposed = true;
     window.removeEventListener('message', observeFirstFrame);
+    stopAudioOutput();
     gamepads.stop();
     overlay.dispose();
     viewport.dispose();

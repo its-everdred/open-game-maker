@@ -360,7 +360,13 @@ const routes = new Hono<ApiBindings>()
     const { db } = c.get('deps');
     const actor = admin(c, 'game.delist');
     const game = oversightGame(db, actor, c.req.param('id'));
-    db.update(schema.games).set({ delistedAt: null }).where(eq(schema.games.id, game.id)).run();
+    db.transaction((tx) => {
+      tx.update(schema.games).set({ delistedAt: null }).where(eq(schema.games.id, game.id)).run();
+      if (game.delistedAt && game.releaseState === 'released')
+        tx.insert(schema.gameHealthEvents)
+          .values({ gameId: game.id, gameSlug: game.slug, createdAt: new Date().toISOString() })
+          .run();
+    });
     return c.json(gameResponse(findGame(db, game.id)));
   })
   .post('/games/:id/flag-abuse', async (c) => {

@@ -12,6 +12,7 @@ export type GameExtraProps = {
   buildId?: string;
   mode: 'play' | 'edit';
   canEdit?: boolean;
+  canViewVersions?: boolean;
   authorityMode?: AuthorityMode;
   onNavigate?: () => void;
   onRoomCreated?: (room: CreatedRoom) => void;

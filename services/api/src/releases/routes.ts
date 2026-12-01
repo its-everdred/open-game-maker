@@ -94,6 +94,14 @@ function requirePlayer(c: Parameters<typeof requirePrincipal>[0], gameId: string
 
 function requirePublisher(c: Parameters<typeof requirePrincipal>[0], gameId: string) {
   const principal = requirePrincipal(c, ['user']);
+  if (
+    principal.platformRole === 'qa' &&
+    c.req.method === 'GET' &&
+    (c.req.path.endsWith('/releases') || c.req.path.endsWith('/publish-checks') || c.req.path.endsWith('/builds'))
+  ) {
+    authorizedGameById(c, 'game.edit', gameId);
+    return principal;
+  }
   authorizedGameById(c, 'game.publish', gameId);
   return principal;
 }

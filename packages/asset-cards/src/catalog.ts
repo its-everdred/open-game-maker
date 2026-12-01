@@ -1,3 +1,4 @@
+import { matchesCatalogRights, type CatalogRightsFilter } from './catalog-rights.js';
 import { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js';
 import { ATLAS_COLLECTION_ID, ATLAS_PACK, ATLAS_VERSION, isAtlasSpriteId, searchAtlasPage } from './atlas.js';
 import { catalogMedia, type CatalogMedia } from './catalog-media.js';
@@ -320,6 +321,7 @@ export type CatalogQuery = {
   pack?: string;
   style?: string;
   license?: string;
+  rightsFilter?: CatalogRightsFilter;
   use?: string;
   aiGenerated?: boolean;
   /** A game lock: its style family (plus `any`) and, when set, its compatibility sets or locked packs. */
@@ -444,6 +446,7 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
     if (query.pack && asset.pack.id !== query.pack) return false;
     if (query.style && asset.style !== query.style) return false;
     if (query.license && asset.license !== query.license) return false;
+    if (!matchesCatalogRights(asset, query.rightsFilter)) return false;
     if (query.use && !asset.rights.uses.some((use) => use === query.use)) return false;
     if (query.aiGenerated !== undefined && asset.aiGenerated !== query.aiGenerated) return false;
     if (!inGameLock(query, asset.pack.id, asset.style, generatedSets.get(asset))) return false;
@@ -546,6 +549,7 @@ export function searchCatalogPage(
     if (
       (!query.style || exemplar.style === query.style) &&
       (!query.license || exemplar.license === query.license) &&
+      matchesCatalogRights(exemplar, query.rightsFilter) &&
       inGameLock(query, pack.id, exemplar.style) &&
       query.aiGenerated !== false
     ) {

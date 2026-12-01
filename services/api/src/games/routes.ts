@@ -219,9 +219,15 @@ const routes = new Hono<ApiBindings>()
     const principal = requirePrincipal(c, ['user']);
     const db = c.get('deps').db;
     const games =
-      principal.capability === 'player'
-        ? listPlayerGames(db, principal.userId)
-        : listGames(db, principal.familyId, principal.userId);
+      principal.platformRole === 'qa'
+        ? db
+            .select()
+            .from(schema.games)
+            .where(sql`${schema.games.delistedAt} is null`)
+            .all()
+        : principal.capability === 'player'
+          ? listPlayerGames(db, principal.userId)
+          : listGames(db, principal.familyId, principal.userId);
     const plays = db.select().from(schema.gamePlays).where(eq(schema.gamePlays.userId, principal.userId)).all();
     const playedAt = new Map(plays.map((play) => [play.gameId, play.lastPlayedAt]));
     const media = await gameMedia(
@@ -452,6 +458,13 @@ const routes = new Hono<ApiBindings>()
         (changes.releaseState !== undefined && changes.releaseState !== game.releaseState)
       )
         invalidateArtifactGrants(tx, 'game', game.id);
+      if (
+        (changes.releaseState === 'released' && game.releaseState === 'coming_soon') ||
+        (changes.visibility === 'listed' && game.visibility !== 'listed' && game.releaseState === 'released')
+      )
+        tx.insert(schema.gameHealthEvents)
+          .values({ gameId: game.id, gameSlug: slug, createdAt: new Date().toISOString() })
+          .run();
     });
     return c.json(gameResponse(findGame(db, game.id)));
   })

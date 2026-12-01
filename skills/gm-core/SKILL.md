@@ -7,7 +7,7 @@ description: Load first in every Game Maker build. Routes the work, keeps the br
 
 ## The job
 Build the game in `gm scope`. The scope owns the WHAT: theme, art, names, palette, and mechanics. Templates, skills, pattern cards, and engine references are HOW. Never add a mechanic the scope does not list; suggest it in the build chat instead. Loading artwork: declare `loading.portrait` and `loading.landscape` PNG paths under `media/` in `gm.manifest.json`, with 9:16 (at least 1440×2560) and 16:9 (at least 2560×1440) art in `public/media/`. Also declare `images.loading` with `per-ratio` variants for phone-portrait, phone-landscape, tablet-portrait, tablet-landscape, and desktop, each matching its display ratio.
-Keep the subject in the centre 70%, the top 25% calm for the shell logo, and the bottom 20% calm for progress. Run `gm check`. For asynchronous startup, set `runtime.hooks.ready = false` before starting work and `true` only after the first frame renders.
+Keep the subject in the centre 70%, leave room for the centred shell logo, and keep the bottom 20% calm for progress. Run `gm check`. For asynchronous startup, set `runtime.hooks.ready = false` before starting work and `true` only after the first frame renders.
 
 Before coding, write a five-line plan and a short list titled "defaults I'd reach for." Drop each default or justify it against the scope. Templates are scaffolds, not game designs: do not inherit a theme, entity, HUD, name, or mechanic.
 Play spends no paid API unless `gm policy` says an admin turned it on (default off): bake LLM, voice and media at build time; never put a provider key in the game. Publishing refuses both.
@@ -40,8 +40,7 @@ Set `IMPECCABLE_BIN="$HOME/.impeccable/bin/0.1.25/impeccable"` and `DO_NOT_TRACK
 ## Build loop
 
 **Ask, don't assume.** At any stage (prototype, failed review, spec gap), before deciding anything a player would notice, ask with `gm decide`: a 2-5 word `--topic`, options showing the thing itself (`--media` or `--playable`), and `--recommend` with a `--reason`. Related questions share a topic; `design/decisions.json` refuses repeats unless reopened with `--revisit`. At most three per edit beyond ticket inventory; new games follow gm-new-game-design. Engineering or operations questions never go to the creator: decide or tell the Executor. **You think of the decisions; the creator makes them.** `docs/<slug>/decisions.json` lists every product decision, and tickets name ids under `## Creator decisions`: at the start, raise each `open` one non-blocking, with media on every option and pack assets as a real lineup; build your recommendation and record the answer. Add discovered decisions to inventory first; never settle one silently.
-Deliver a playable build that changes what the creator can do or see only after prototype review is raised (play link, clip, works now, known limitations, what to weigh in on). Format and rules: `references/decision-inventory.md`.
-Build the choice. After every `gm run`, send exactly one still or clip with `gm chat post`, unasked. Done means
+Deliver a playable build that changes what the creator can do or see only after prototype review is raised (play link, clip, works now, known limitations, what to weigh in on). Format and rules: `references/decision-inventory.md`. Build the choice. After every `gm run`, send exactly one still or clip with `gm chat post`, unasked. Done means
 `gm check`, `gm test`, and `gm run` are green and the PR's checklist is answered from the evidence sheet; look first.
 
 For planned creator decisions, save the ticket body; run `gm decisions next --ticket <n> --body <ticket-body.md>` and
@@ -101,6 +100,7 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 | gm-input | Adding input actions, buffering, rebinding, or accessibility. |
 | gm-ui-hud | Building menus, HUD, layout, or readable game text; includes the no-stretch image rule. |
 | gm-design-source | Designing or implementing UI from exported Claude Design source and shared components. |
+| gm-glass | Changing the Open Game Maker web shell, menus, editor chrome, or app screens. |
 | gm-audio | Adding or tuning music and sound effects. |
 | gm-multiplayer-ready | Structuring player state or building multiplayer. |
 | gm-image-mock | Any visual design review: step 1 is generated mocks of the player screen in the kit, before dioramas. |

@@ -14,6 +14,8 @@ import { isCompressiblePath, mimeForPath } from './mime.js';
 import { liveAsset, liveEntry } from './live-route.js';
 import { bootstrapPreviewHtml, PREVIEW_BOOTSTRAP, PREVIEW_BOOTSTRAP_FILE } from './preview-bootstrap.js';
 import { artifactBlobIndex } from './blob-index.js';
+import { AUDIO_DIAG_HTML, AUDIO_DIAG_JS } from './audio-diag.js';
+import { AUDIO_OUTPUT, AUDIO_OUTPUT_FILE } from './audio-output.js';
 import { rewriteRootReferences } from './root-references.js';
 import { scanLegacyText } from './text-scan.js';
 
@@ -35,6 +37,8 @@ export interface GamesHostOptions {
     preview?: string;
   }) => Promise<boolean>;
   resolvePreview?: (gameId: string, accessId: string) => Promise<string | null>;
+  /** Off only to switch the iPhone audio hand-off off without a deploy (audio-output.ts; OGM_GAMES_AUDIO_OUTPUT=false). */
+  audioOutput?: boolean;
   /** This host's public origin. A sandboxed frame's policy names it beside 'self' (see secureResponse). */
   gamesOrigin?: string;
 }
@@ -66,7 +70,10 @@ export function createApp(options: GamesHostOptions): Hono {
     /* /a/ too: a sandboxed draft frame has an opaque origin, and a game that builds a shared-blob URL at runtime
      * (Goblin Cellar's asset manifest) fetches it cross-origin from there. */
     if (/^\/a\//u.test(new URL(context.req.url).pathname)) context.res.headers.set('Access-Control-Allow-Origin', '*');
-    if (/^\/(?:p|d|l)\//u.test(new URL(context.req.url).pathname)) {
+    /* A game's loading track: the app fetches and plays it on its own AudioContext while the game loads (#1668). */
+    if (/^\/g\/[^/]+\/[^/]+\/media\/[a-zA-Z0-9_-]+\.mp3$/u.test(new URL(context.req.url).pathname))
+      context.res.headers.set('Access-Control-Allow-Origin', '*');
+    if (/^\/(?:p|d|l)\/|^\/diag\/audio\/sandboxed\.html$/u.test(new URL(context.req.url).pathname)) {
       context.res.headers.set('Access-Control-Allow-Origin', '*');
       const policy = context.res.headers.get('Content-Security-Policy');
       /* A sandboxed frame has an opaque origin, and WebKit (every iPhone browser) then matches 'self' against nothing:
@@ -77,7 +84,10 @@ export function createApp(options: GamesHostOptions): Hono {
       if (scoped)
         context.res.headers.set('Content-Security-Policy', `${scoped}; sandbox allow-scripts allow-pointer-lock`);
     }
-    if (context.res.status !== 200 || /^(?:\/p\/|\/d\/|\/l\/|\/g\/|\/a\/)/u.test(new URL(context.req.url).pathname)) {
+    if (
+      context.res.status !== 200 ||
+      /^(?:\/p\/|\/d\/|\/l\/|\/g\/|\/a\/|\/diag\/)/u.test(new URL(context.req.url).pathname)
+    ) {
       context.res.headers.set('Cache-Control', 'no-store');
     } else if (new URL(context.req.url).pathname === '/game-cache.js') {
       context.res.headers.set('Cache-Control', 'no-cache');
@@ -90,6 +100,13 @@ export function createApp(options: GamesHostOptions): Hono {
   app.use('/d/*', secureResponse);
   app.use('/a/*', secureResponse);
   app.use('/game-cache.js', secureResponse);
+  app.use('/diag/*', secureResponse);
+  app.get('/diag/audio/frame.js', (c) =>
+    c.body(AUDIO_DIAG_JS, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }),
+  );
+  app.get('/diag/audio/:mode', (c) =>
+    ['sandboxed.html', 'open.html'].includes(c.req.param('mode')) ? c.html(AUDIO_DIAG_HTML) : c.text('Not Found', 404),
+  );
 
   // Private launch mode only serves builds and shared assets through a checked /d/ grant.
   app.use('/g/*', async (c, next) => (options.requireGameGrants ? c.text('Not Found', 404) : next()));
@@ -180,6 +197,8 @@ export function createApp(options: GamesHostOptions): Hono {
     }
     if (urlPath === FRAME_OBSERVER_FILE)
       return context.body(FRAME_OBSERVER, 200, { 'content-type': 'text/javascript; charset=utf-8' });
+    if (urlPath === AUDIO_OUTPUT_FILE)
+      return context.body(AUDIO_OUTPUT, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     if ((isPreview || isDraft) && urlPath === PREVIEW_BOOTSTRAP_FILE)
       return context.body(PREVIEW_BOOTSTRAP, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     let file = await resolveFile(directory, urlPath);
@@ -200,7 +219,7 @@ export function createApp(options: GamesHostOptions): Hono {
       let html = await readFile(file, 'utf8').catch(() => null);
       if (html === null) return context.text('Not Found', 404);
       if (isPreview || isDraft) html = bootstrapPreviewHtml(html);
-      if (observeFrame) html = observeFrameHtml(html);
+      if (observeFrame) html = observeFrameHtml(html, options.audioOutput !== false);
       if (isDraft) html = scopeLegacyAssets(html, gameId, buildId, 'index.html', draftIndex?.source);
       else if (forkSource) html = scopeForkAssets(html, gameId, buildId, forkSource, false, true);
       context.header('content-type', 'text/html; charset=utf-8');

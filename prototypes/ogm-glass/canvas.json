@@ -845,6 +845,24 @@
    "h": 900,
    "title": "Fonts · desktop",
    "page": "newgame"
+  },
+  "TitleSound.dc.html": {
+   "x": 0,
+   "y": 924,
+   "w": 390,
+   "h": 844,
+   "title": "Title: Tap for sound until audio starts · Monday",
+   "page": "entry",
+   "radius": 38
+  },
+  "TitleSoundLandscape.dc.html": {
+   "x": 0,
+   "y": 1848,
+   "w": 844,
+   "h": 390,
+   "title": "Title: Tap for sound · landscape · Monday",
+   "page": "entry",
+   "radius": 24
   }
  },
  "order": [
@@ -852,6 +870,8 @@
   "Components.dc.html",
   "CatKit.dc.html",
   "Title.dc.html",
+  "TitleSound.dc.html",
+  "TitleSoundLandscape.dc.html",
   "SignIn.dc.html",
   "Join.dc.html",
   "Account.dc.html",

@@ -122,6 +122,37 @@ describe('createGameFrame', () => {
     frame.dispose();
   });
 
+  // #1668: the frame mirrors its audio to the host only when asked. Anywhere the host keeps no audio output (Android,
+  // desktop, ?hostAudio=0) the game must keep playing its own sound, even if a scenario names the flag.
+  it('asks the frame for its audio only when the host plays it', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const options = {
+      container,
+      gamesOrigin: 'https://games.test',
+      appOrigin: 'https://app.test',
+      gameId: 'g1',
+      buildId: 'b1',
+      build: 'draft' as const,
+      params: { audioOutput: 'host' },
+      mode: 'play' as const,
+      playerIndex: 0,
+      capabilities: [],
+      role: () => 'owner' as const,
+    };
+    const own = createGameFrame(options);
+    expect(new URL(own.iframe.src).searchParams.has('audioOutput')).toBe(false);
+    own.dispose();
+    const context = { currentTime: 0, state: 'running', addEventListener() {}, removeEventListener() {} };
+    const hosted = createGameFrame({
+      ...options,
+      params: {},
+      audioOutput: { context: context as unknown as AudioContext, destination: {} as AudioNode },
+    });
+    expect(new URL(hosted.iframe.src).searchParams.get('audioOutput')).toBe('host');
+    hosted.dispose();
+  });
+
   it('refuses an app-origin games URL without appending an iframe', () => {
     const container = document.createElement('div');
     expect(() =>

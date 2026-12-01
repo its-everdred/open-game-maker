@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
   ATLAS_PACK,
   CATALOG_KINDS,
+  CATALOG_RIGHTS,
   cardById,
   familyFor,
   formatRow,
@@ -15,6 +16,7 @@ import {
   searchCatalogPage,
   setFor,
   type CatalogKind,
+  type CatalogRightsFilter,
 } from '@ogm/asset-cards';
 
 import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, toQuery } from '../../assets-query.js';
@@ -63,6 +65,7 @@ export const command: GmCommand = {
   flags: {
     ...FILTER_FLAGS,
     ...CATALOG_FILTER_FLAGS,
+    rights: { type: 'string', help: 'catalogue rights category (cc0, credit, in-game, no-ai)' },
     use: { ...FILTER_FLAGS.use!, help: 'allowed use, or all for ordinary catalogue searches' },
     'any-family': { type: 'boolean', default: false, help: "search outside this game's style family (needs --reason)" },
     reason: { type: 'string', help: "why the search leaves this game's family (logged)" },
@@ -117,10 +120,13 @@ export const command: GmCommand = {
       !q.moods?.length &&
       !q.genres?.length &&
       (!q.kind || CATALOG_KINDS.includes(q.kind as CatalogKind));
+    if (flags.rights !== undefined && !CATALOG_RIGHTS.includes(flags.rights as CatalogRightsFilter))
+      throw new UsageError('unknown rights category', 'gm assets search --rights cc0');
     const catalogueFilters = {
       ...(typeof flags.pack === 'string' ? { pack: flags.pack } : {}),
       ...(typeof flags.style === 'string' ? { style: flags.style } : {}),
       ...(typeof flags.license === 'string' ? { license: flags.license } : {}),
+      ...(typeof flags.rights === 'string' ? { rightsFilter: flags.rights as CatalogRightsFilter } : {}),
       ...(flags['ai-generated'] === true ? { aiGenerated: true } : q.excludeAiGenerated ? { aiGenerated: false } : {}),
     };
     if (catalogQuery && existsSync(join(assetsRoot, 'catalog.json'))) {
@@ -157,6 +163,8 @@ export const command: GmCommand = {
         return EXIT.ok;
       }
     }
+    if (flags.rights)
+      throw new UsageError('--rights requires an ordinary catalogue search', 'gm assets search --rights cc0');
     if (allUses)
       throw new UsageError(
         '--use all requires an ordinary catalogue search (no specialist card filters)',

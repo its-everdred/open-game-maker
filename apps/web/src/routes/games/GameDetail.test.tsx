@@ -78,6 +78,15 @@ function shape(element: Element): string {
 }
 
 describe('game detail', () => {
+  it('focuses the close control without scrolling the page', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      detail(blobs);
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    } finally {
+      focus.mockRestore();
+    }
+  });
   it('offers Access to the owner and hides Edit from a play-only user', () => {
     const onAccess = vi.fn();
     const view = detail({ ...blobs, canManageAccess: true, canEdit: true }, { onAccess });
