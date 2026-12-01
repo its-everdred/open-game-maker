@@ -163,6 +163,8 @@ A ticket changing art direction, logo, board or scene look, core gameplay, or ad
 
 ## File it in aiur
 
+Use the instance's Aiur Run/intake workflow for placement; OGM does not run a scheduler. At filing, mark whether each ticket needs the NUC asset library. Recommend both queue position and effort share from a compact view of current priorities, and ask the creator to confirm or reorder; never ask Kevin for per-machine percentages. Ask a brief clarification with visual options only when several targets are plausible and a wrong choice would cause substantial rework. Follow Aiur intake for ticket filing and placement.
+
 - Child issues in the instance repo, each linking the parent, with: goal, owned files, interface contract, acceptance
   checks, skills to load, assets chosen, the decisions it relies on (by id) and its flow node or loop. No raw player text: summaries only.
   Each body has a `## Creator decisions` section listing the inventory ids the ticket builds (or `none`), and each
@@ -170,7 +172,8 @@ A ticket changing art direction, logo, board or scene look, core gameplay, or ad
 - Create a GitHub epic per system and attach its stream and convergence tickets as native sub-issues. Create the
   matching aiur feature under the game's epic and assign each stream to its lane. Continuations stay in that same
   epic and feature lane. Use GitHub native blocked-by edges for dependencies and priority labels (prototype tickets
-  `priority:1`).
+  `priority:1`). Mark at filing whether each ticket needs the NUC asset library; never ask Kevin for per-machine
+  percentages.
 - **Roles on every ticket.** Each child carries `game:<slug>` and one or more `role:*` labels chosen by its work type
   from `../gm-core/references/roles.md` (a HUD ticket `role:visual`, a combat ticket `role:gameplay`, a ticket that
   does both gets both). aiur inlines each label's mandatory skills when the ticket starts, so a ticket without a role

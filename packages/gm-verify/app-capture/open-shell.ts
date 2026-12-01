@@ -35,6 +35,7 @@ export interface ShellOptions {
 export interface OpenShell {
   context: BrowserContext;
   page: Page;
+  recordingStartedAt: number;
   /** Page errors, missing game files and (with `gameConsole`) game console errors, in order. */
   errors: string[];
 }
@@ -77,6 +78,7 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
     if (options.initScript) await context.addInitScript(options.initScript);
     const errors: string[] = [];
     await watchCspViolations(context, (text) => errors.push(text), new URL(options.server.url).origin);
+    const recordingStartedAt = Date.now();
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     if (options.gameConsole)
@@ -154,7 +156,7 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
         );
     }
     console.error(`shell capture: game ready at ${size}`);
-    return { context, page, errors };
+    return { context, page, errors, recordingStartedAt };
   } catch (error) {
     await context.close();
     throw error;

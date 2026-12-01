@@ -29,6 +29,7 @@ import { requirePrincipal } from '../app/principal.js';
 import { audioStyleRoutes } from './audio-styles.js';
 import { catalogAssetRoutes } from './assets.js';
 import { catalogCache } from './cache.js';
+import { productionCatalog } from './production.js';
 import { streamMedia } from './byte-range.js';
 import { catalogMediaRoutes } from './media.js';
 
@@ -330,8 +331,11 @@ async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStor
 }
 
 /** `GET /style-families`: public (no principal), cached in memory for five minutes, with an ETag. */
-export function catalogRoutes(opts: { assetsRoot?: string }): Hono<ApiBindings> {
-  const assets = catalogCache(opts.assetsRoot);
+export function catalogRoutes(opts: {
+  assetsRoot?: string;
+  assets?: ReturnType<typeof catalogCache>;
+}): Hono<ApiBindings> {
+  const assets = opts.assets ?? catalogCache(opts.assetsRoot);
   type Entry = { body: string; etag: string };
   type ShowcaseEntry = { at: number; entry: Promise<DiscoveredShowcase | undefined> };
   let cached: { at: number; entry: Promise<Entry> } | undefined;
@@ -391,4 +395,4 @@ export function catalogRoutes(opts: { assetsRoot?: string }): Hono<ApiBindings> 
 
 const env = loadEnv('api', { OGM_ASSETS_ROOT: { kind: 'path', required: false } });
 
-export default catalogRoutes({ assetsRoot: env.OGM_ASSETS_ROOT });
+export default catalogRoutes({ assetsRoot: env.OGM_ASSETS_ROOT, assets: productionCatalog });
