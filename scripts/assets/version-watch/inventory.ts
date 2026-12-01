@@ -49,6 +49,7 @@ async function readJson(path: string): Promise<ObjectValue> {
 /** Inventory lives in memory: callers must keep the resulting registry private. */
 export async function inventory(packsDir: string, bundleRoot?: string, inspirationRoot?: string): Promise<OwnedPack[]> {
   const names = await readdir(packsDir, { withFileTypes: true });
+  const packPages = await readJson(fileURLToPath(new URL('./pack-pages.json', import.meta.url)));
   const packs: OwnedPack[] = [];
   let hasHivemindVoucher = false;
   let hasLeartesVoucher = false;
@@ -79,7 +80,8 @@ export async function inventory(packsDir: string, bundleRoot?: string, inspirati
     if (product) installedProducts.add(product);
     const versionSource = object(version.source);
     const cardSource = object(card.source);
-    const productUrl = publicPage(versionSource.official) ?? publicPage(source.url) ?? publicPage(cardSource.url);
+    const productUrl =
+      publicPage(versionSource.official) ?? publicPage(source.url) ?? publicPage(cardSource.url) ?? publicPage(packPages[id]);
     packs.push({
       id,
       title: string(manifest.title) ?? string(card.title) ?? id,

@@ -36,6 +36,36 @@ it('inventories manifests and records missing product links without inventing on
   ]);
 });
 
+it('uses researched store pages only for installed packs, preserving explicit manifest pages', async () => {
+  root = await mkdtemp(join(tmpdir(), 'ogm-pack-watch-'));
+  await mkdir(join(root, 'kaykit-mixed-bag'));
+  await mkdir(join(root, 'kenney-mini-market'));
+  await mkdir(join(root, 'kaykit-adventurers'));
+  await writeFile(join(root, 'kaykit-mixed-bag', 'pack.json'), JSON.stringify({ id: 'kaykit-mixed-bag' }));
+  await writeFile(join(root, 'kenney-mini-market', 'pack.json'), JSON.stringify({ id: 'kenney-mini-market' }));
+  await writeFile(
+    join(root, 'kaykit-adventurers', 'pack.json'),
+    JSON.stringify({ id: 'kaykit-adventurers', source: { url: 'https://example.com/custom' } }),
+  );
+  const packs = await inventory(root);
+  expect(packs).toHaveLength(3);
+  expect(packs).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: 'kaykit-mixed-bag',
+        productUrl: 'https://kaylousberg.itch.io/mixed-bag-1',
+        store: 'itch',
+      }),
+      expect.objectContaining({
+        id: 'kenney-mini-market',
+        productUrl: 'https://kenney.nl/assets/mini-shop',
+        store: 'kenney',
+      }),
+      expect.objectContaining({ id: 'kaykit-adventurers', productUrl: 'https://example.com/custom' }),
+    ]),
+  );
+});
+
 it('includes owned bundles from their private manifests', async () => {
   root = await mkdtemp(join(tmpdir(), 'ogm-pack-watch-'));
   const packs = join(root, 'packs');
