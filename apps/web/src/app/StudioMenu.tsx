@@ -19,7 +19,7 @@ import {
 } from '@ogm/contracts/browser';
 
 import { Icon } from '../components/Icon';
-import { GlassOrb } from '../components/glass';
+import { GlassOrb, GlassSheet } from '../components/glass';
 import { MenuRing } from '../components/MenuCircle';
 import { BugSheet, useBugDraft } from '../features/bug-report';
 import { JobConversationModal } from '../features/build-chat/JobConversationModal';
@@ -69,6 +69,7 @@ type Sheet = 'volume' | 'bug' | 'builds' | 'jobs';
 export function StudioMenu() {
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const playerPanel = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
   const wasPaused = useRef(false);
   const traySlot = useRef<HTMLDivElement>(null);
@@ -97,17 +98,22 @@ export function StudioMenu() {
   const { data: session } = useSession();
   const creatorId = session?.user.id;
   const admin = useAdminMe(Boolean(session));
+  const fullMenu =
+    !session ||
+    (admin.attested !== false && (admin.data?.capability === 'creator' || requireAdmin(admin.data ?? null) === 'ok'));
+  useEffect(() => {
+    if (open && !fullMenu) playerPanel.current?.querySelector<HTMLElement>('button, a[href]')?.focus();
+  }, [open, fullMenu]);
   const adminReviewGames = useAdminReviewGames(
     creatorId,
-    admin.data?.capability === 'creator' &&
-      (admin.data.platformRole === 'admin' || admin.data.platformRole === 'maintainer'),
+    admin.attested !== false && requireAdmin(admin.data ?? null) === 'ok',
   );
   const reviewViewKey = `${creatorId ?? 'signed-out'}:${adminReviewGames.data ? 'all' : 'own'}:${admin.data?.capability ?? 'unknown'}`;
-  const reviewPrincipal = admin.data?.capability === 'creator' && admin.attested !== false ? creatorId : undefined;
+  const reviewPrincipal = fullMenu && session ? creatorId : undefined;
   const canCreate = reviewPrincipal !== undefined;
   const builds = useMyJobs();
   const visibleJobs = useMemo(() => (reviewPrincipal ? builds.jobs : []), [reviewPrincipal, builds.jobs]);
-  const actionPrincipal = admin.data?.capability === 'player' ? undefined : reviewPrincipal;
+  const actionPrincipal = reviewPrincipal;
   const decisions = useCreatorCommands(actionPrincipal);
   const sound = useSyncExternalStore(onChange, status);
   const [volume, setLocalVolume] = useState(getVolume);
@@ -464,7 +470,7 @@ export function StudioMenu() {
   if (session)
     circles.push(<MenuLink key="catalogue" label="Catalogue" icon="games" to="/all/catalogue" close={close} />);
   // Extras stay mounted while folded and move to the pause panel's More page without losing in-flight state.
-  const renderedCircles = trayOpen && !inPause ? circles : (controls?.extras ?? []);
+  const renderedCircles = fullMenu ? (trayOpen && !inPause ? circles : (controls?.extras ?? [])) : [];
 
   let sheetContent: ReactElement | null = null;
   if (sheet === 'volume') {
@@ -658,7 +664,68 @@ export function StudioMenu() {
       <span className="sr" role="status" aria-live="polite">
         {announcement}
       </span>
-      {!inPause ? (
+      {!inPause && !fullMenu && open ? (
+        <div ref={playerPanel} className="ogm-glass-scrim game-menu-shade" data-gm-overlay-allowed>
+          <GlassSheet
+            id="studio-menu-panel"
+            className="game-menu"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') close();
+              if (event.key !== 'Tab') return;
+              const items = [
+                ...event.currentTarget.querySelectorAll<HTMLElement>(
+                  'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled])',
+                ),
+              ];
+              const first = items[0];
+              const last = items.at(-1);
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last?.focus();
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first?.focus();
+              }
+            }}
+          >
+            <div className="game-menu-head">
+              <h2>Menu</h2>
+            </div>
+            {sheet === 'bug' ? (
+              sheetContent
+            ) : (
+              <div className="game-menu-body is-play">
+                <button className="game-menu-big is-go" type="button" onClick={close}>
+                  Resume
+                </button>
+                {controls?.actions.find((action) => action.id === 'games') ? (
+                  <button
+                    className="game-menu-big"
+                    type="button"
+                    onClick={() => {
+                      close();
+                      controls.actions.find((action) => action.id === 'games')?.onSelect();
+                    }}
+                  >
+                    Exit
+                  </button>
+                ) : (
+                  <Link className="game-menu-big" to="/all" onClick={close}>
+                    Exit
+                  </Link>
+                )}
+                <button className="game-menu-big" type="button" onClick={() => setSheet('bug')}>
+                  Report a bug
+                </button>
+              </div>
+            )}
+          </GlassSheet>
+        </div>
+      ) : null}
+      {!inPause && fullMenu ? (
         <EditMenu
           key={reviewPrincipal ? reviewViewKey : 'no-review'}
           open={open}

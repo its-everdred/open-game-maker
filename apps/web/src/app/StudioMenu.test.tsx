@@ -280,6 +280,38 @@ afterEach(() => {
 });
 
 describe('StudioMenu', () => {
+  it('offers players only resume, exit and report a bug', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'none', capability: 'player' }, attested: true };
+    renderMenu('/games');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const dialog = screen.getByRole('dialog', { name: 'Menu' });
+    expect(
+      within(dialog)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Resume', 'Report a bug']);
+    expect(within(dialog).getByRole('link', { name: 'Exit' })).toHaveAttribute('href', '/all');
+    expect(within(dialog).queryByRole('button', { name: 'Activity' })).not.toBeInTheDocument();
+  });
+
+  it('shows the full menu to an admin with player capability', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'none', capability: 'player' }, attested: true };
+    const view = renderMenu('/games');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeVisible();
+    state.admin = { data: { platformRole: 'admin', capability: 'player' }, attested: true };
+    view.rerender(
+      <MemoryRouter initialEntries={['/games']}>
+        <TestStudioMenu />
+      </MemoryRouter>,
+    );
+    expect(
+      within(screen.getByRole('dialog', { name: 'Menu' })).getByRole('button', { name: 'Activity' }),
+    ).toBeVisible();
+  });
+
   it('opens the editor menu when the game screen verifies ownership but jobs have not loaded', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.admin = { data: { platformRole: 'none', capability: 'creator' }, attested: true };

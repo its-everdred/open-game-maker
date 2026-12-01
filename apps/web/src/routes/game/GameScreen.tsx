@@ -1228,6 +1228,14 @@ export function GameScreen() {
                 : undefined
             }
             editDisabled={room.snapshot?.role === 'peer' || !canEdit}
+            playerOnly={
+              !verified ||
+              !(
+                me.data?.capability === 'creator' ||
+                me.data?.platformRole === 'admin' ||
+                me.data?.platformRole === 'maintainer'
+              )
+            }
             onMoreHost={setMoreHost}
             onFileBug={fileBug}
             bugLog={readBugLog}

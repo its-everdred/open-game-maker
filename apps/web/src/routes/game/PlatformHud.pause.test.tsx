@@ -56,6 +56,19 @@ afterEach(() => {
 });
 
 describe('PlatformHud pause panel', () => {
+  it('limits players to resume, exit and reporting a bug', () => {
+    const onLeave = vi.fn();
+    renderPaused({ playerOnly: true, onLeave, onFileBug: vi.fn() });
+    const panel = screen.getByRole('dialog', { name: 'Paused' });
+    expect(
+      within(panel)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label') ?? button.textContent),
+    ).toEqual(['Resume', 'Exit', 'Report a bug']);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Exit' }));
+    expect(onLeave).toHaveBeenCalledOnce();
+  });
+
   // Kevin, 2026-11-24 (#1326): play mode is Resume, Restart, Leave, sound and File a bug; no tickets or agent context.
   // Kevin, 2026-11-29 (#1618): File a bug is an icon between the pencil (Edit) and More.
   // Kevin, 2026-11-29 (#1618): volume is not always on screen; Sound is a circle that opens it in a popover.
