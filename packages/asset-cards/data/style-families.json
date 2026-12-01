@@ -121,7 +121,7 @@
     "fidelity": "low-poly, textured atlas, more facets",
     "packs": {
       "primary": ["synty-sidekick-goblin-fighters", "synty-animation-goblin-locomotion"],
-      "extras": ["synty-interface-apocalypse-hud"]
+      "extras": ["synty-interface-apocalypse-hud", "quaternius-fantasy-props-megakit"]
     },
     "sets": [
       {
@@ -183,6 +183,162 @@
       "ui": true,
       "sfx": true,
       "music": true
+    },
+    "creation_choice": false
+  },
+  {
+    "id": "photoreal",
+    "label": "Photoreal",
+    "dimension": "3d",
+    "fidelity": "textured 3D environments and props",
+    "packs": {
+      "primary": [],
+      "extras": []
+    },
+    "sets": [
+      {
+        "id": "leartes-cosmos",
+        "label": "Leartes Cosmos",
+        "vendors": ["leartes"],
+        "traits": {
+          "polycount_band": "measured per model",
+          "texture_style": "textured materials",
+          "scale": "pack-defined",
+          "perspective": "3d",
+          "judgment": "Pack membership does not imply cross-pack compatibility."
+        },
+        "packs": [
+          {
+            "id": "leartes-abandoned-hospital"
+          },
+          {
+            "id": "leartes-abandoned-village"
+          },
+          {
+            "id": "leartes-ancient-greek-pottery-pack"
+          },
+          {
+            "id": "leartes-colonial-convent-church"
+          },
+          {
+            "id": "leartes-crystals-and-crafting"
+          },
+          {
+            "id": "leartes-cyberpunk-apartment"
+          },
+          {
+            "id": "leartes-dwarven-dungeons"
+          },
+          {
+            "id": "leartes-favela"
+          },
+          {
+            "id": "leartes-forgotten-echoes"
+          },
+          {
+            "id": "leartes-gothic-cathedral"
+          },
+          {
+            "id": "leartes-grand-ossuary"
+          },
+          {
+            "id": "leartes-medieval-castle-interior"
+          },
+          {
+            "id": "leartes-medieval-russian-village"
+          },
+          {
+            "id": "leartes-medieval-tavern"
+          },
+          {
+            "id": "leartes-merlins-cave"
+          },
+          {
+            "id": "leartes-minipoly-modern-island-city"
+          },
+          {
+            "id": "leartes-roman-statues-pack-vol2"
+          },
+          {
+            "id": "leartes-sorcerers-hut"
+          },
+          {
+            "id": "leartes-sourwood-trees"
+          },
+          {
+            "id": "leartes-spanish-cottage"
+          },
+          {
+            "id": "leartes-stylized-ancient-athens"
+          },
+          {
+            "id": "leartes-stylized-ancient-ruins"
+          },
+          {
+            "id": "leartes-stylized-eastern-province"
+          },
+          {
+            "id": "leartes-stylized-lost-civilization"
+          },
+          {
+            "id": "leartes-stylized-village"
+          },
+          {
+            "id": "leartes-vintage-room"
+          }
+        ]
+      },
+      {
+        "id": "hivemind-modular",
+        "label": "Hivemind Modular",
+        "vendors": ["hivemind"],
+        "traits": {
+          "polycount_band": "measured per model",
+          "texture_style": "textured materials",
+          "scale": "pack-defined",
+          "perspective": "3d",
+          "judgment": "Pack membership does not imply cross-pack compatibility."
+        },
+        "packs": [
+          {
+            "id": "hivemind-castle-dungeon"
+          },
+          {
+            "id": "hivemind-dark-fantasy-graveyard"
+          },
+          {
+            "id": "hivemind-destroyed-buildings"
+          },
+          {
+            "id": "hivemind-glimvale"
+          },
+          {
+            "id": "hivemind-hearthvale"
+          },
+          {
+            "id": "hivemind-medieval-kingdom"
+          },
+          {
+            "id": "hivemind-modular-cave"
+          },
+          {
+            "id": "hivemind-modular-dungeon"
+          },
+          {
+            "id": "hivemind-temple-of-cthulhu"
+          }
+        ]
+      }
+    ],
+    "views": ["follow", "orbit", "fps"],
+    "license_note": "See individual collection cards for rights.",
+    "coverage": {
+      "characters": false,
+      "environment": true,
+      "props": true,
+      "ui": false,
+      "sfx": false,
+      "music": false
     },
     "creation_choice": false
   },

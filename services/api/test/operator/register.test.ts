@@ -11,6 +11,7 @@ const body = {
   repo: { owner: 'example', name: 'games', path: 'games/fixture' },
   daemon: { port: 4011, checkoutPath: '/srv/games' },
   ownerId: X.owner.userId,
+  repoVisibility: 'private',
 };
 
 describe('operator game registration', () => {
@@ -178,7 +179,19 @@ it('registers a fixture through gm and finds it with publish dry-run', async () 
     };
     expect(
       await run(
-        ['games', 'register', 'fixture', '--repo', 'example/games', '--folder', 'games/fixture', '--title', 'Fixture'],
+        [
+          'games',
+          'register',
+          'fixture',
+          '--repo',
+          'example/games',
+          '--folder',
+          'games/fixture',
+          '--title',
+          'Fixture',
+          '--repo-visibility',
+          'private',
+        ],
         options,
       ),
     ).toBe(0);
@@ -188,6 +201,121 @@ it('registers a fixture through gm and finds it with publish dry-run', async () 
     expect(deps.db.select().from(schema.games).where(eq(schema.games.slug, 'fixture')).get()?.ownerId).toBe(
       X.owner.userId,
     );
+  } finally {
+    vi.unstubAllGlobals();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// Dusk Helm (#1568): its repository is private, but registration recorded it as public, so the publish rights check
+// refused every private-audience asset it pins. The visibility now comes from GitHub at registration, and running
+// `gm games register` again corrects a row that already says the wrong thing.
+it('registers a game in a private repository so its private-audience assets pass the publish check', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { chmodSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { vi } = await import('vitest');
+  const { FsBlobStore } = await import('@ogm/blob-store');
+  const { run } = await import('../../../../packages/gm-cli/src/cli.js');
+  const { legacyBlobGrants, stagePublishAssets } = await import('../../../../packages/gm-cli/src/publish-assets.js');
+  const { app, deps } = await seededApp();
+  const home = mkdtempSync(join(tmpdir(), 'operator-register-private-'));
+  try {
+    const checkout = join(home, 'games', 'games');
+    mkdirSync(join(checkout, '.aiur'), { recursive: true });
+    execFileSync('git', ['init', '-q', checkout]);
+    execFileSync('git', ['-C', checkout, 'remote', 'add', 'origin', 'https://github.com/example/games.git']);
+    writeFileSync(join(checkout, '.aiur', 'config'), 'server:\n  port: 4011\n');
+    // GitHub says the repository is private.
+    const bin = join(home, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho private\n');
+    chmodSync(join(bin, 'gh'), 0o755);
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => app.request(url, init));
+    const options = {
+      home,
+      env: { OGM_INTERNAL_TOKEN: INTERNAL_TOKEN, OGM_API_PORT: '8000', PATH: bin },
+      out: () => undefined,
+    };
+    const register = (...extra: string[]) =>
+      run(
+        [
+          'games',
+          'register',
+          'fixture',
+          '--repo',
+          'example/games',
+          '--folder',
+          'games/fixture',
+          '--title',
+          'Fixture',
+          '--owner',
+          X.owner.userId,
+          ...extra,
+        ],
+        options,
+      );
+    const publishVisibility = async () => {
+      const facts = await app.request('/internal/operator/games/fixture', {
+        headers: { 'x-ogm-internal': INTERNAL_TOKEN },
+      });
+      return ((await facts.json()) as { game: { repoVisibility: 'public' | 'private' } }).game.repoVisibility;
+    };
+
+    // A game pinning one private-audience asset, as Dusk Helm pins its private chiptune.
+    const blobRoot = join(home, 'blobs');
+    const store = new FsBlobStore({ root: blobRoot, signingKey: 'unused', publicOrigin: 'http://127.0.0.1' });
+    const put = await store.put(Buffer.from('private-bytes'), 'image/png');
+    const game = join(checkout, 'games', 'fixture');
+    mkdirSync(game, { recursive: true });
+    writeFileSync(
+      join(game, 'assets.lock.json'),
+      JSON.stringify({
+        version: 1,
+        family: 'chunky-low-poly',
+        pov: 'iso',
+        assets: [
+          {
+            id: 't3:fixture/private-art',
+            sha256: put.hash.slice('sha256:'.length),
+            path: 'image/private-art.png',
+            source: 'blob',
+            license: 'LicenseRef-private',
+            rights: { uses: ['in-game'], audience: 'private', redistribution: 'free', attribution: null },
+            credit: {
+              pack: 'fixture:made',
+              title: 'fixture:made',
+              licenseSource: 'Vendor licence',
+              attribution: 'none required',
+              source: { label: 'agent-generated' },
+            },
+            added: '2026-11-28',
+          },
+        ],
+      }),
+    );
+    const stage = async (name: string) =>
+      stagePublishAssets(
+        game,
+        join(home, 'staged', name),
+        null,
+        blobRoot,
+        await publishVisibility(),
+        await legacyBlobGrants(game),
+      );
+
+    expect(await register()).toBe(0);
+    expect(await publishVisibility()).toBe('private');
+    await expect(stage('registered')).resolves.toBeUndefined();
+
+    // A row that says public (as Dusk Helm's did) refuses the asset, and registering again fixes it without a DB edit.
+    expect(await register('--repo-visibility', 'public')).toBe(0);
+    await expect(stage('wrong')).rejects.toThrow('private-in-public');
+    expect(await register()).toBe(0);
+    expect(await publishVisibility()).toBe('private');
+    await expect(stage('corrected')).resolves.toBeUndefined();
+    expect(deps.db.select().from(schema.games).where(eq(schema.games.slug, 'fixture')).all()).toHaveLength(1);
   } finally {
     vi.unstubAllGlobals();
     rmSync(home, { recursive: true, force: true });

@@ -14,7 +14,8 @@ or the documented stall procedure applies. Include the score JSON and side-by-si
 ## The loop
 
 1. **Restate** the ask in one line, plus the constraints already known: the creator's taste and past decisions
-   (memory, the scene list), the game's style, what must not change. Ask only if the choice is genuinely theirs.
+   (memory, the scene list), the game's style, what must not change. Ask only if the choice is genuinely theirs. Never hide, remove, or move
+   functional menu, pause, or back controls as a visual fix without the creator's explicit request or a decision card.
 2. **Assets first** (`gm-assets`). Search the packs, render a lineup of candidates, and pick from it (show the creator
    when the choice is visible). Missing? Fetch a free pack (tier 2) or clone a variant (`gm-asset-variants`).
    Building a model procedurally is the last resort, and you say so.
@@ -40,7 +41,7 @@ or the documented stall procedure applies. Include the score JSON and side-by-si
    motion, and a look at every frame you cite.
 6. **Deliver for a phone.** Post each track review round with `gm review post` as described in `gm-verify` so it
    reaches the review screen and its verdict returns to the worker. Use MP4 for motion and a clip with audio for
-   sound. Deploy only when the creator says so.
+   sound. A Needs changes verdict with Re-review checked requires a new round. When unchecked, apply clear notes and use `gm review changed <ticket> <round-id-or-preview-id> <commit-sha> <pr-number>`; keep the PR limited to those notes and add `Changed per notes: <round-id>` to its body; if the notes are ambiguous, post another round. Deploy only when the creator says so.
 7. **Persist decisions** where the next agent will find them: the scene list and taste in memory, product-level
    decisions in the scope. Maintain `games/<game>/design/MEDIA.md` as an index of the game's concept art and current
    media, updating it as media changes. Lessons about the process itself go through `meta-improve`.

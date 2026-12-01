@@ -58,6 +58,14 @@ afterEach(() => {
 });
 
 describe('SignInScreen', { timeout: 10_000 }, () => {
+  it('shows email first for an invite without starting passkey autofill', async () => {
+    vi.stubGlobal('PublicKeyCredential', { isConditionalMediationAvailable: vi.fn(async () => true) });
+    renderSignIn('/signin?next=%2Fjoin%2Ftoken');
+    expect(await screen.findByLabelText('Email')).toHaveAttribute('autocomplete', 'email');
+    expect(auth.authClient.signIn.passkey).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Use a passkey' })).toBeVisible();
+  });
+
   it('leads with Google and offers no email link when Google is configured', async () => {
     enablePasskeys();
     renderSignIn('/signin?next=%2Fgames');

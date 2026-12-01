@@ -9,6 +9,10 @@ import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import type { AppDeps } from '../app/types.js';
+import { schema } from '@ogm/db';
+import { eq } from 'drizzle-orm';
+import { hashOf } from '../invites/tokens.js';
+import { acceptInvitation } from '../invites/invites.js';
 import { clientIp, createRateLimiter } from '../auth/rate-limit.js';
 import {
   createRoom,
@@ -84,7 +88,15 @@ const routes = new Hono<ApiBindings>()
     const principal = requirePrincipal(c, ['user']);
     if (!joinLimiter(c)(clientIp(c.req.raw.headers))) throw new HttpError(429, 'rate_limited');
     c.header('cache-control', 'no-store');
-    return c.json(await joinRoom(c.get('deps'), principal, c.req.param('inviteToken')));
+    const deps = c.get('deps');
+    const token = c.req.param('inviteToken');
+    const invitation = deps.db
+      .select()
+      .from(schema.invitations)
+      .where(eq(schema.invitations.tokenHash, hashOf(token)))
+      .get();
+    if (invitation?.kind === 'member') return c.json(await acceptInvitation(deps, token, principal.userId));
+    return c.json(await joinRoom(deps, principal, token));
   })
   .get('/api/v1/rooms/:roomId/grant', async (c) => {
     const principal = requirePrincipal(c, ['user']);

@@ -106,6 +106,7 @@ export const hostToGameSchema = z
         tier: tierSchema.optional(),
       }),
     ),
+    envelope('navigation.back', empty),
     envelope('lifecycle.pause', empty),
     envelope('lifecycle.resume', empty),
     envelope('lifecycle.dispose', empty),
@@ -266,6 +267,8 @@ export type HostToGame = z.infer<typeof hostToGameSchema>;
 const sharedMedia = (extensions: string) => z.string().regex(new RegExp(`^/a/[0-9a-f]{64}\\.(${extensions})$`, 'u'));
 const buildLoading = gameManifestSchema.shape.loading.unwrap().shape;
 const readyManifestSchema = gameManifestSchema.extend({
+  // Published builds embed their original manifest and cannot be rewritten. New manifests still reject this field.
+  inputs: gameManifestSchema.shape.inputs.extend({ touch: z.literal('self').optional() }),
   logo: gameManifestSchema.shape.logo.unwrap().or(sharedMedia('png|webp|svg')).optional(),
   loading: z
     .looseObject({
@@ -349,6 +352,7 @@ export const gameToHostSchema = z
     envelope('host.pause.visible', z.looseObject({ visible: z.boolean() })),
     /** Which host touch controls the current screen shows; `gameplay` until the game says otherwise. */
     envelope('host.controls', z.looseObject({ layout: controlsLayoutSchema })),
+    envelope('host.back', z.looseObject({ enabled: z.boolean(), label: z.string().min(1).max(80).optional() })),
     /** Host hotkeys while the iframe has focus. */
     envelope('input.rawKey', z.looseObject({ code: z.string().max(32), down: z.boolean() })),
     /** The host fills identity and slot. */

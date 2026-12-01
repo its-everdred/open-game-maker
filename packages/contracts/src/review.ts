@@ -34,6 +34,7 @@ export const CommandReview = z
     liked_notes: z.array(ReviewLikeNote).max(MAX_REVIEW_CARDS).optional(),
     // Anything that applies to the whole set rather than one card. Absent when the creator said nothing extra.
     notes: ReviewNotes.optional(),
+    reReview: z.boolean().optional(),
   })
   .strict()
   .superRefine((review, ctx) => {
@@ -126,6 +127,7 @@ export const ReviewAnswerPayload = z
       )
       .max(MAX_REVIEW_CARDS),
     notes: ReviewNotes.optional(),
+    reReview: z.boolean().optional(),
     advance: CommandAdvance.optional(),
   })
   .strict();

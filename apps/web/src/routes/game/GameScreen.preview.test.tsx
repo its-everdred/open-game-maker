@@ -43,6 +43,7 @@ const editorApi = vi.hoisted(() => ({
   postAnalyticsEvent: vi.fn(),
   putSave: vi.fn(),
   releaseLease: vi.fn(),
+  requestDraftGrant: vi.fn(),
   submitReapply: vi.fn(),
 }));
 
@@ -79,7 +80,16 @@ const host = vi.hoisted(() => {
 });
 
 vi.mock('../../features/editor/api', () => editorApi);
-vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: null }) }));
+vi.mock('../../lib/api/capability', () => ({
+  useCreatorCapability: () => true,
+  useCapability: () => ({ data: { requireGameGrants: false } }),
+}));
+/* Previews are edited by the game maker who owns the game. */
+vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'owner' } } }) }));
+vi.mock('../admin/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../admin/api')>()),
+  useAdminMe: () => ({ data: { user: { id: 'owner' }, capability: 'creator', platformRole: 'none' } }),
+}));
 const branchList = vi.hoisted(() => ({ value: undefined as Array<{ id: string; name: string }> | undefined }));
 vi.mock('../games/useBranches', () => ({ useBranches: () => ({ data: branchList.value }) }));
 vi.mock('../../features/editor/frame', async (importOriginal) => ({
@@ -138,7 +148,8 @@ beforeEach(() => {
   branchList.value = undefined;
   preview.mountSceneryPreview.mockReturnValue(host.controller);
   useDock.getState().reset();
-  editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar' });
+  editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', canEdit: true, ownerId: 'owner' });
+  editorApi.requestDraftGrant.mockResolvedValue({ grant: 'test-grant' });
   editorApi.getFallbackPalette.mockResolvedValue({ mode: 'request', palette: { categories: [], items: [] } });
   editorApi.getEditorPreviews.mockResolvedValue({ previews: [] });
   editorApi.getEditorStage.mockResolvedValue({ stage: null });
@@ -181,6 +192,13 @@ afterEach(() => {
 });
 
 describe('GameScreen previews', () => {
+  it('obtains an owner grant before mounting a draft', async () => {
+    renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(editorApi.requestDraftGrant).toHaveBeenCalledWith('game', 'build'));
+    await waitFor(() =>
+      expect(host.mountGameFrame).toHaveBeenCalledWith(expect.objectContaining({ draftGrant: 'test-grant' })),
+    );
+  });
   it('advances from an approved concept to a populated scenery diorama', async () => {
     editorApi.getDesignSnapshot.mockResolvedValue({
       rev: 0,

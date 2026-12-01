@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -207,4 +207,69 @@ describe('ReviewRows', () => {
     expect(pause).toHaveBeenCalledTimes(2);
     vi.unstubAllGlobals();
   });
+});
+
+it('carries the checkbox and note with a text-only needs-work verdict', () => {
+  const answer = vi.fn();
+  render(
+    <CommandOptions
+      command={command({ options: [{ id: 'needs_work', label: 'Needs changes' }] })}
+      disabled={false}
+      onAnswer={answer}
+    />,
+  );
+  expect(screen.getByRole('checkbox', { name: 'Re-review' })).not.toBeChecked();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
+  fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'More contrast' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Needs changes' }));
+  expect(answer).toHaveBeenCalledWith('needs_work', {
+    likes: ['needs_work'],
+    dislikes: [],
+    notes: 'More contrast',
+    reReview: true,
+  });
+});
+
+it.each([false, true])('carries an approval note with re-review %s', (checked) => {
+  const answer = vi.fn();
+  render(
+    <CommandOptions
+      command={command({
+        options: [
+          { id: 'approved', label: 'Looks right' },
+          { id: 'needs_work', label: 'Needs changes' },
+        ],
+      })}
+      disabled={false}
+      onAnswer={answer}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Adjust the color' } });
+  if (checked) fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Looks right' }));
+  expect(answer).toHaveBeenCalledWith('approved', {
+    likes: ['approved'],
+    dislikes: [],
+    notes: 'Adjust the color',
+    reReview: checked,
+  });
+});
+
+it('carries a checked re-review even when an approval has no note', () => {
+  const answer = vi.fn();
+  render(
+    <CommandOptions
+      command={command({
+        options: [
+          { id: 'approved', label: 'Looks right' },
+          { id: 'needs_work', label: 'Needs changes' },
+        ],
+      })}
+      disabled={false}
+      onAnswer={answer}
+    />,
+  );
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Looks right' }));
+  expect(answer).toHaveBeenCalledWith('approved', { likes: ['approved'], dislikes: [], reReview: true });
 });

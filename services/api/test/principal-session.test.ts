@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createFamily, removeMember } from '../src/accounts/families.js';
 import { verifyWsToken } from '../src/app/app.js';
 import type { Auth } from '../src/auth/auth.js';
 import { sessionResolver } from '../src/auth/principal.js';
+import { hashOf } from '../src/invites/tokens.js';
+import { NullRepoProvisioner } from '../src/games/repo-provisioner.js';
 import { signIn, WS_SECRET } from './auth-helpers.js';
 import { makeApp } from './helpers.js';
 
@@ -24,6 +27,85 @@ const whoami = async (app: Awaited<ReturnType<typeof setup>>['app'], headers: Re
   (await app.request('/api/v1/zz-test/whoami', { headers })).json();
 
 describe('session principal resolver', () => {
+  it('applies allow-list promotion and demotion to the same session on the next request', async () => {
+    const { app, deps, outbox } = await setup();
+    const { session } = await signIn(app, outbox, 'kim@example.com');
+    deps.sqlite.prepare('UPDATE allowed_users SET role = ? WHERE email = ?').run('admin', 'sam@example.com');
+    const { session: adminSession } = await signIn(app, outbox, 'sam@example.com');
+    for (const [role, capability] of [
+      ['player', 'player'],
+      ['maker', 'creator'],
+      ['player', 'player'],
+    ] as const) {
+      const response = await app.request('/api/v1/admin/users/kim%40example.com', {
+        method: 'PATCH',
+        headers: { cookie: adminSession, 'content-type': 'application/json' },
+        body: JSON.stringify({ role }),
+      });
+      expect(response.status).toBe(200);
+      const observed = await app.request('/api/v1/zz-test/whoami', { headers: { cookie: session } });
+      expect(observed.headers.get('x-ogm-capability')).toBe(capability);
+      expect(observed.headers.get('x-ogm-user-id')).toBeTruthy();
+      expect(await observed.json()).toMatchObject({ capability });
+    }
+  });
+
+  it('allows a promoted family member to start a game and edit it, then denies edits after demotion', async () => {
+    // Launch testers join Kevin's family (#1475); the admin switch alone must move them between player and maker.
+    const { app, deps, outbox, userId } = await setup();
+    deps.registry.repoProvisioner = new NullRepoProvisioner();
+    const startDraft = vi.fn().mockResolvedValue({ repo: 'instance/games', ticket: '42' });
+    deps.registry.draftScopeAssistant = { create: startDraft, close: vi.fn(), transcript: vi.fn() };
+    const { session } = await signIn(app, outbox, 'kim@example.com');
+    createFamily(deps.db, { userId: userId('kim@example.com'), name: 'Kim' });
+    deps.sqlite.prepare('UPDATE allowed_users SET role = ? WHERE email = ?').run('admin', 'sam@example.com');
+    const { session: adminSession } = await signIn(app, outbox, 'sam@example.com');
+    const setRole = (role: string) =>
+      app.request('/api/v1/admin/users/kim%40example.com', {
+        method: 'PATCH',
+        headers: { cookie: adminSession, 'content-type': 'application/json' },
+        body: JSON.stringify({ role }),
+      });
+    const create = () =>
+      app.request('/api/v1/games', {
+        method: 'POST',
+        headers: { cookie: session, 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'My game', repoVisibility: 'private' }),
+      });
+    const draft = () =>
+      app.request('/api/v1/game-drafts', {
+        method: 'POST',
+        headers: { cookie: session, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          choices: {
+            genre: 'platformer',
+            vibe: 'cozy',
+            family: 'chunky-low-poly',
+            world: 'floating islands',
+            players: 'single',
+            pov: 'isometric',
+          },
+        }),
+      });
+    expect((await setRole('player')).status).toBe(200);
+    expect((await draft()).status).toBe(403);
+    expect(startDraft).not.toHaveBeenCalled();
+    expect((await create()).status).toBe(403);
+    expect((await setRole('maker')).status).toBe(200);
+    expect((await draft()).status).toBe(201);
+    const created = await create();
+    expect(created.status).toBe(201);
+    const game = (await created.json()) as { id: string };
+    const edit = () =>
+      app.request(`/api/v1/games/${game.id}`, {
+        method: 'PATCH',
+        headers: { cookie: session, 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'Updated game' }),
+      });
+    expect((await edit()).status).toBe(200);
+    expect((await setRole('player')).status).toBe(200);
+    expect((await edit()).status).toBe(403);
+  });
   it('resolves the session cookie and the bearer session token to the same familyless maker', async () => {
     const { app, outbox, userId } = await setup();
     const { session, token } = await signIn(app, outbox, 'kim@example.com');
@@ -39,6 +121,134 @@ describe('session principal resolver', () => {
     expect(expected.userId).toMatch(/^u_[0-9a-f-]{36}$/);
     expect(await whoami(app, { cookie: session })).toEqual(expected);
     expect(await whoami(app, { authorization: `Bearer ${token}` })).toEqual(expected);
+  });
+
+  it('recovers an unaccepted email invitation after sign-in', async () => {
+    const { app, deps, outbox, userId } = await setup();
+    const { session } = await signIn(app, outbox, 'kim@example.com');
+    deps.sqlite
+      .prepare(
+        "INSERT INTO families (id, name, owner_user_id, friends_allowed, created_at) VALUES ('f_invite', 'Family', 'owner', 0, '2026-01-01')",
+      )
+      .run();
+    deps.sqlite
+      .prepare(
+        "INSERT INTO invitations (id, family_id, kind, email, token_hash, capability, inviter_id, expires_at, created_at) VALUES ('i_1', 'f_invite', 'member', 'kim@example.com', 'hash', 'player', 'owner', '2099-01-01', '2026-01-01')",
+      )
+      .run();
+    expect(await whoami(app, { cookie: session })).toMatchObject({ familyId: 'f_invite', capability: 'player' });
+    expect(deps.sqlite.prepare("SELECT accepted_by FROM invitations WHERE id = 'i_1'").get()).toEqual({
+      accepted_by: userId('kim@example.com'),
+    });
+  });
+
+  it('accepts older same-family links after recovering the newest invitation', async () => {
+    const { app, deps, outbox, userId } = await setup();
+    const { session } = await signIn(app, outbox, 'kim@example.com');
+    deps.sqlite
+      .prepare(
+        "INSERT INTO families (id, name, owner_user_id, friends_allowed, created_at) VALUES ('f_dupe', 'Family', 'owner', 0, '2026-01-01')",
+      )
+      .run();
+    for (const [id, created] of [
+      ['older', '2026-01-01'],
+      ['newer', '2026-01-02'],
+    ]) {
+      deps.sqlite
+        .prepare(
+          "INSERT INTO invitations (id, family_id, kind, email, token_hash, capability, inviter_id, expires_at, created_at) VALUES (?, 'f_dupe', 'member', 'kim@example.com', ?, 'player', 'owner', '2099-01-01', ?)",
+        )
+        .run(id, hashOf(id!), created);
+    }
+    const response = await app.request('/api/v1/join/older', { headers: { cookie: session } });
+    expect(response.status).toBe(200);
+    expect(deps.sqlite.prepare('SELECT accepted_by FROM invitations ORDER BY id').all()).toEqual([
+      { accepted_by: userId('kim@example.com') },
+      { accepted_by: userId('kim@example.com') },
+    ]);
+  });
+
+  it('uses the selected link when same-family invitations grant different capabilities', async () => {
+    const { app, deps, outbox } = await setup();
+    const { session } = await signIn(app, outbox, 'kim@example.com');
+    deps.sqlite
+      .prepare(
+        "INSERT INTO families (id, name, owner_user_id, friends_allowed, created_at) VALUES ('f_mixed', 'Family', 'owner', 0, '2026-01-01')",
+      )
+      .run();
+    for (const [id, capability] of [
+      ['player-link', 'player'],
+      ['creator-link', 'creator'],
+    ]) {
+      deps.sqlite
+        .prepare(
+          "INSERT INTO invitations (id, family_id, kind, email, token_hash, capability, inviter_id, expires_at, created_at) VALUES (?, 'f_mixed', 'member', 'kim@example.com', ?, ?, 'owner', '2099-01-01', '2026-01-01')",
+        )
+        .run(id, hashOf(id!), capability);
+    }
+    const response = await app.request('/api/v1/join/player-link', { headers: { cookie: session } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ kind: 'member', capability: 'player' });
+    expect(deps.sqlite.prepare("SELECT revoked_at FROM invitations WHERE id = 'creator-link'").get()).toMatchObject({
+      revoked_at: expect.any(String),
+    });
+  });
+
+  it('does not rejoin a member removed while an invitation is pending', async () => {
+    const { app, deps, outbox, userId } = await setup();
+    const { session } = await signIn(app, outbox, 'kim@example.com');
+    deps.sqlite
+      .prepare(
+        "INSERT INTO families (id, name, owner_user_id, friends_allowed, created_at) VALUES ('f_remove', 'Family', 'owner', 0, '2026-01-01')",
+      )
+      .run();
+    deps.sqlite
+      .prepare(
+        "INSERT INTO family_members (family_id, user_id, role, capability, joined_at) VALUES ('f_remove', ?, 'member', 'player', '2026-01-01')",
+      )
+      .run(userId('kim@example.com'));
+    deps.sqlite
+      .prepare(
+        "INSERT INTO invitations (id, family_id, kind, email, token_hash, capability, inviter_id, expires_at, created_at) VALUES ('pending', 'f_remove', 'member', 'kim@example.com', 'pending-hash', 'player', 'owner', '2099-01-01', '2026-01-01')",
+      )
+      .run();
+    removeMember(deps.db, 'f_remove', userId('kim@example.com'));
+    expect(await whoami(app, { cookie: session })).toMatchObject({ familyId: '' });
+    expect(deps.sqlite.prepare("SELECT revoked_at FROM invitations WHERE id = 'pending'").get()).toMatchObject({
+      revoked_at: expect.any(String),
+    });
+  });
+
+  it('removes generated hides for players while retaining audited choices', async () => {
+    const { app, deps, outbox } = await setup();
+    const { session } = await signIn(app, outbox, 'kim@example.com');
+    deps.sqlite.prepare("UPDATE allowed_users SET role = 'player' WHERE email = 'kim@example.com'").run();
+    deps.sqlite
+      .prepare(
+        "INSERT INTO families (id, name, owner_user_id, friends_allowed, created_at) VALUES ('f_games', 'Family', 'owner', 0, '2026-01-01')",
+      )
+      .run();
+    for (const id of ['generated', 'explicit']) {
+      deps.sqlite
+        .prepare(
+          "INSERT INTO games (id, family_id, owner_id, title, visibility, repo_visibility, created_at) VALUES (?, 'f_games', 'owner', ?, 'private', 'private', '2026-01-01')",
+        )
+        .run(id, id);
+      deps.sqlite
+        .prepare(
+          "INSERT INTO game_access (game_id, email, access, updated_by, updated_at) VALUES (?, 'kim@example.com', 'hide', ?, '2026-01-01')",
+        )
+        .run(id, id === 'generated' ? 'admin' : 'system');
+    }
+    deps.sqlite
+      .prepare(
+        "INSERT INTO game_access_audit (id, game_id, email, access, actor_id, created_at) VALUES ('audit', 'explicit', 'kim@example.com', 'hide', 'owner', '2026-01-01')",
+      )
+      .run();
+    await whoami(app, { cookie: session });
+    expect(deps.sqlite.prepare("SELECT game_id FROM game_access WHERE email = 'kim@example.com'").all()).toEqual([
+      { game_id: 'explicit' },
+    ]);
   });
 
   it('stays anonymous for a forged session token', async () => {
@@ -94,12 +304,16 @@ describe('session principal resolver', () => {
         "INSERT INTO family_members (family_id, user_id, role, capability, joined_at) VALUES ('f_1', ?, 'admin', 'creator', '2026-11-01')",
       )
       .run(userId('sam@example.com'));
-    // The family row supplies the games this session can see; the allow-list role decides what it may do.
+    // Both the allow list and current family membership constrain creator capability.
     expect(await whoami(app, { cookie: session })).toMatchObject({
       familyId: 'f_1',
       platformRole: 'none',
       capability: 'creator',
     });
+    deps.sqlite
+      .prepare("UPDATE family_members SET capability = 'player' WHERE user_id = ?")
+      .run(userId('sam@example.com'));
+    expect(await whoami(app, { cookie: session })).toMatchObject({ capability: 'player' });
   });
 
   it('registers auth-backed user-directory and mail providers for the accounts contexts', async () => {

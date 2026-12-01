@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Dialog } from '../../components/Dialog';
+import { ReReviewCheckbox } from './ReReviewCheckbox';
 import { Icon } from '../../components/Icon';
 
 type Verdict = 'approved' | 'needs_work';
@@ -12,12 +13,13 @@ export function SwipeVerdict({
 }: {
   children: ReactNode;
   disabled: boolean;
-  onSend(verdict: Verdict, note: string): Promise<void>;
+  onSend(verdict: Verdict, note: string, reReview: boolean): Promise<void>;
   onPendingChange?(pending: boolean): void;
 }) {
   const [note, setNote] = useState('');
+  const [reReview, setReReview] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
-  const [pending, setPending] = useState<{ verdict: Verdict; note: string }>();
+  const [pending, setPending] = useState<{ verdict: Verdict; note: string; reReview: boolean }>();
   const [sending, setSending] = useState(false);
   const [zoom, setZoom] = useState<{ src: string; alt: string }>();
   const start = useRef<
@@ -30,7 +32,7 @@ export function SwipeVerdict({
     const timer = window.setTimeout(() => {
       setSending(true);
       void send
-        .current(pending.verdict, pending.note)
+        .current(pending.verdict, pending.note, pending.reReview)
         .catch(() => {})
         .finally(() => {
           setSending(false);
@@ -46,7 +48,7 @@ export function SwipeVerdict({
   const vote = (verdict: Verdict) => {
     if (disabled || pending || sending) return;
     if (verdict === 'needs_work') setNotesOpen(true);
-    else setPending({ verdict, note: '' });
+    else setPending({ verdict, note: '', reReview: false });
   };
   const pointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.isPrimary === false) {
@@ -179,16 +181,19 @@ export function SwipeVerdict({
             backdropClassName="review-deck-reason-backdrop worker-review-sheet-backdrop"
             onClose={() => setNotesOpen(false)}
           >
-            <label>
-              Note (optional)
-              <textarea value={note} maxLength={3900} onChange={(event) => setNote(event.target.value)} />
-            </label>
+            <div className="review-note-field">
+              <label>
+                Note (optional)
+                <textarea value={note} maxLength={3900} onChange={(event) => setNote(event.target.value)} />
+              </label>
+              <ReReviewCheckbox checked={reReview} onChange={setReReview} />
+            </div>
             <div className="review-deck-reason-actions">
               <button
                 type="button"
                 onClick={() => {
                   setNotesOpen(false);
-                  setPending({ verdict: 'needs_work', note });
+                  setPending({ verdict: 'needs_work', note, reReview });
                 }}
               >
                 Send changes

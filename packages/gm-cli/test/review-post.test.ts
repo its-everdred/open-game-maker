@@ -1,10 +1,93 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
 import { gm, tempDir } from './helpers.js';
+
+it('refuses an unreadable review clip before upload', async () => {
+  const root = tempDir('gm-review-clip-');
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  const file = join(root, 'round.json');
+  writeFileSync(join(root, 'clip.mp4'), 'not a video');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      id: 'd9428888-122b-4b0e-b1c8-9f7900000003',
+      track: 'gameplay',
+      phase: 'prototype',
+      category: 'gameplay',
+      ticket: '42',
+      sha: 'a'.repeat(40),
+      question: 'How does it play?',
+      media: [
+        { kind: 'clip', ref: 'file:clip.mp4', hasAudio: false },
+        { kind: 'build', ref: 'live', scenario: 'yard' },
+      ],
+    }),
+  );
+  const result = await gm(['review', 'post', file], { cwd: root });
+  expect(result.err.join(' ')).toContain('review clip failed validation');
+}, 120_000);
+
+it.skipIf(
+  spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0 ||
+    spawnSync('ffprobe', ['-version'], { stdio: 'ignore' }).status !== 0,
+)(
+  'rejects flat video and accepts motion for upload (requires ffmpeg)',
+  async () => {
+    const root = tempDir('gm-review-video-');
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    const file = join(root, 'round.json');
+    const clip = join(root, 'clip.mp4');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        id: 'd9428888-122b-4b0e-b1c8-9f7900000004',
+        track: 'gameplay',
+        phase: 'prototype',
+        category: 'gameplay',
+        ticket: '42',
+        sha: 'a'.repeat(40),
+        question: 'How does it play?',
+        media: [
+          { kind: 'clip', ref: 'file:clip.mp4', hasAudio: false },
+          { kind: 'build', ref: 'live', scenario: 'yard' },
+        ],
+      }),
+    );
+    const generate = (source: string, seconds = '2') =>
+      execFileSync('ffmpeg', [
+        '-loglevel',
+        'error',
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        source,
+        '-t',
+        seconds,
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        clip,
+      ]);
+    generate('color=black:s=64x64:r=10');
+    expect((await gm(['review', 'post', file], { cwd: root })).err.join(' ')).toContain('mostly flat colour');
+    generate('testsrc2=s=64x64:r=10');
+    expect((await gm(['review', 'post', file], { cwd: root })).err.join(' ')).not.toContain(
+      'review clip failed validation',
+    );
+    generate('testsrc2=s=64x64:r=10', '21');
+    expect((await gm(['review', 'post', file], { cwd: root })).err.join(' ')).toContain('exceeds 20 seconds');
+    expect((await gm(['review', 'post', file, '--allow-long-clip'], { cwd: root })).err.join(' ')).not.toContain(
+      'review clip failed validation',
+    );
+  },
+  120_000,
+);
 
 it('refuses a sound review containing only an audio file', async () => {
   const root = tempDir('gm-review-post-');
@@ -48,6 +131,47 @@ it('refuses a playable build that names no scenario', async () => {
   writeFileSync(file, round({ scenario: 'wave-3' }));
   const named = await gm(['review', 'post', file], { cwd: root });
   expect(named.err.join(' ')).not.toContain('names no scenario');
+});
+
+it('posts a live build reference without uploading a preview', async () => {
+  const root = tempDir('gm-review-live-');
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  const game = join(root, 'games', 'demo');
+  const context = join(root, '.gm', 'context');
+  const relay = join(root, '.gm', 'preview');
+  mkdirSync(game, { recursive: true });
+  mkdirSync(context, { recursive: true });
+  mkdirSync(relay, { recursive: true });
+  writeFileSync(join(game, 'gm.manifest.json'), '{}');
+  writeFileSync(join(context, 'preview.json'), JSON.stringify({ token: 'scoped-token' }));
+  const id = 'd9428888-122b-4b0e-b1c8-9f7900000002';
+  const file = join(root, 'round.json');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      id,
+      track: 'gameplay',
+      phase: 'prototype',
+      category: 'gameplay',
+      ticket: '42',
+      sha: 'a'.repeat(40),
+      question: 'How does it feel?',
+      media: [{ kind: 'build', ref: 'live', scenario: 'yard' }],
+    }),
+  );
+  let handled = false;
+  const watcher = watch(relay, (_event, name) => {
+    if (handled || !name?.endsWith('.json')) return;
+    handled = true;
+    const request = JSON.parse(readFileSync(join(relay, name), 'utf8'));
+    expect(request.submission.media[0]).toEqual({ kind: 'build', ref: `live-${id}`, scenario: 'yard' });
+    writeFileSync(join(relay, name.replace(/\.json$/u, '.response')), JSON.stringify({ state: 'done', id, round: 1 }));
+  });
+  try {
+    expect((await gm(['review', 'post', file], { cwd: game })).code).toBe(0);
+  } finally {
+    watcher.close();
+  }
 });
 
 it.each([

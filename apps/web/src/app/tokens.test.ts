@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { extname, resolve } from 'node:path';
 
 import {
@@ -13,6 +14,10 @@ import { describe, expect, it } from 'vitest';
 describe('shared design tokens', () => {
   const sourceRoot = resolve(process.cwd(), 'src');
   const tokenPath = resolve(sourceRoot, 'tokens.css');
+
+  it('keeps the generated Glass tokens in sync with their source', () => {
+    expect(() => execFileSync(process.execPath, ['tools/generate-glass-tokens.mjs', '--check'])).not.toThrow();
+  });
 
   it('keeps the phone, motion, and safe-area rules', () => {
     const css = readFileSync(tokenPath, 'utf8');
@@ -45,7 +50,9 @@ describe('shared design tokens', () => {
         return [file, extname(file) === '.css' ? source : stripTypeScriptComments(file, source)] as const;
       }),
     );
-    const chromeFiles = sourceFiles.filter((file) => file !== tokenPath);
+    const chromeFiles = sourceFiles.filter(
+      (file) => file !== tokenPath && file !== resolve(sourceRoot, 'glass-tokens.css'),
+    );
     expect(chromeFiles.filter((file) => sourceByFile.get(file)!.includes('--gruvbox-'))).toEqual([]);
     const offenders = chromeFiles.flatMap((file) => {
       const source = sourceByFile.get(file)!;

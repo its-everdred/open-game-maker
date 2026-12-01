@@ -86,6 +86,7 @@ function fixture() {
       vocab: '2026-10-27',
       collections: {},
       errors: [],
+      inputs: [],
       cards: [
         card('t1:rural/tiles/fence-a1@1', 'Fence A1', { previews: { thumb: 'private/previews/fence.webp' } }),
         card('t1:rural/tiles/escape@1', 'Wall Z1', { previews: { thumb: 'private/previews/escape.webp' } }),

@@ -248,6 +248,7 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
       dislikes: [{ option_id: 'serif', reason: 'Serif blurs at 12 px' }],
       liked_notes: [{ option_id: 'mono', reason: 'Mono, one size bigger' }],
       notes: 'Keep the HUD quiet',
+      reReview: false,
     },
   });
 
@@ -260,7 +261,7 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
   expect(api.answers.find(({ path }) => path.endsWith('/commands/d_torch/answer'))!.body).toEqual({
     option_id: 'iron',
     version: 1,
-    review: { likes: [], dislikes: [], notes: 'Neither; try a lantern' },
+    review: { likes: [], dislikes: [], notes: 'Neither; try a lantern', reReview: false },
   });
 
   // Item 9: the PC core daemon's Command answers through the PC daemon, None of these.
@@ -270,7 +271,11 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
   await expect(walk.getByRole('status')).toContainText('Ticket state: in-review');
   const pc = api.answers.find(({ path }) => path.includes('/core/commands/d_walk/answer'))!;
   expect(pc.path).toBe('/api/v1/core/commands/d_walk/answer?daemon=pc');
-  expect(pc.body.review).toEqual({ likes: [], dislikes: [{ option_id: 'walk-a' }, { option_id: 'step' }] });
+  expect(pc.body.review).toEqual({
+    likes: [],
+    dislikes: [{ option_id: 'walk-a' }, { option_id: 'step' }],
+    reReview: false,
+  });
   await capture(page, testInfo, 'parity-sources-answered');
 });
 
@@ -323,6 +328,7 @@ test('matrix cards: original first, pipeline in order, vote and note in place or
   expect(answer.body.review).toEqual({
     likes: ['tower-tall'],
     dislikes: [{ option_id: 'tower-short', reason: 'Too squat for the skyline' }],
+    reReview: false,
   });
 });
 
@@ -460,9 +466,9 @@ test("Play this build opens that build in the game's editor without leaving the 
   expect(context.pages()).toHaveLength(1);
   await expect(page.locator('.game-screen.is-editing')).toBeVisible();
   /* The reviewed build boots in the editor's preview, not the branch head. */
-  await expect.poll(() => frames.find((url) => url.includes(`/g/${gameId}/b_proto/`))).toBeTruthy();
+  await expect.poll(() => frames.find((url) => url.includes(`/d/${gameId}/b_proto/`))).toBeTruthy();
   expect(frames.some((url) => url.includes('/b_head/'))).toBe(false);
-  await expect(page.locator('.game-frame iframe')).toHaveAttribute('src', new RegExp(`/g/${gameId}/b_proto/`));
+  await expect(page.locator('.game-frame iframe')).toHaveAttribute('src', new RegExp(`/d/${gameId}/b_proto/`));
   await capture(page, testInfo, 'build-link-editor');
   /* The bridge fixture never reports its load done, so its cover stays up; this still hides it to show the frame. */
   const path = testInfo.outputPath('build-link-editor-frame.png');
@@ -503,6 +509,7 @@ async function install(page: Page): Promise<Api> {
   await page.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
+    if (path === '/api/v1/artifacts/grant') return json(route, { grant: 'fixture-grant' });
     const post = route.request().method() === 'POST';
     if (path === '/api/v1/me/commands') return json(route, { commands: creator, sessions: [] });
     if (path === '/api/v1/me/core-commands') return json(route, { commands: core, targets: [] });
@@ -558,6 +565,7 @@ async function install(page: Page): Promise<Api> {
         ownerId: 'u1',
         title: 'Moon Vault',
         visibility: 'private',
+        canEdit: true,
       });
     if (path === `/api/v1/games/${gameId}/branches/main/design`)
       return json(route, { rev: 3, buildId: 'b_head', doc: bridgeDesign });
@@ -584,7 +592,7 @@ async function install(page: Page): Promise<Api> {
     if (/^\/api\/v1\/games\/[^/]+\/commands$/.test(path)) return json(route, { commands: [] });
     if (/^\/api\/v1\/games\/[^/]+\/workers$/.test(path)) return json(route, { workers: [] });
     if (path.endsWith('/branches')) return json(route, { branches: [] });
-    if (path === '/api/v1/me') return json(route, { platformRole: 'none' });
+    if (path === '/api/v1/me') return json(route, { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' });
     return json(route, { error: 'not_mocked', path }, 404);
   });
   await page.goto('/all');

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import type { Patch } from './bridge.js';
 import type { ActionFrame, ActionValue, ControlsLayout, Insets, Vec3 } from './input.js';
-import { touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
+import { controlSetSchema, touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
 import { netManifestSchema } from './net.js';
 
 /* Manifest strings are rendered as text by consumers (A4 §4 rule 3); caps keep them bounded. */
@@ -135,6 +135,11 @@ export const gameManifestSchema = z.looseObject({
       landscape: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.png$/u),
     })
     .optional(),
+  /** Build-relative track the app plays while this game loads; without one it plays its title music. */
+  loadingMusic: z
+    .string()
+    .regex(/^media\/[a-zA-Z0-9_-]+\.mp3$/u)
+    .optional(),
   /** Optional build-time pin for the one HTTP(S) host origin allowed to frame this game. */
   hostOrigin: z
     .string()
@@ -143,10 +148,16 @@ export const gameManifestSchema = z.looseObject({
     .optional(),
   inputs: z.looseObject({
     actions: z.record(z.string().min(1).max(32), z.enum(['button', 'axis', 'stick'])),
-    /** The game draws its own touch controls instead of using the host overlay. */
-    touch: z.literal('self').optional(),
+    /** Self-drawn controller overlays are forbidden. */
+    touch: z.never().optional(),
+    /** Named screen or context control sets, selected through host.controls. */
+    controls: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/u), controlSetSchema).optional(),
     /** The icon each host touch button shows; an undeclared button gets one picked from its action's name. */
     icons: z.record(z.string().min(1).max(32), touchIconSchema).optional(),
+    /** Gameplay touch buttons grouped at the left and right edges, in display order. */
+    touchGroups: z
+      .object({ left: z.array(z.string().min(1).max(32)).max(2), right: z.array(z.string().min(1).max(32)).max(2) })
+      .optional(),
   }),
   presentation: z.looseObject({
     orientation: z.enum(['landscape', 'portrait', 'any']),
@@ -419,6 +430,8 @@ export interface HostApi {
   test: { register(hooks: GmTestHooks): void };
   /** Hide the host Pause control on the game's own menu screens; it shows by default and again after a reload. */
   setHostPauseVisible?(visible: boolean): void;
+  /** Declare the host Back button and register its action. It is hidden until enabled. */
+  back?: { set(options: { enabled: boolean; label?: string }): void; on(callback: () => void): () => void };
   /** Choose the host touch controls for the current screen; `gameplay` until set, and again after a reload. */
   controls?: { set(options: { layout: ControlsLayout }): void };
 }

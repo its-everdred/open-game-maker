@@ -42,6 +42,7 @@ function requireOwner(draft: ReturnType<typeof gameDrafts.get>, principal: UserP
 const routes = new Hono<ApiBindings>()
   .post('/', async (c) => {
     const principal = requirePrincipal(c, ['user']);
+    requireAuthorization(authorize(actorFromPrincipal(principal), 'game.create', { familyId: principal.familyId }));
     const body = await parseBody(c, createBody);
     const deps = c.get('deps');
     const assistant = deps.registry.draftScopeAssistant;

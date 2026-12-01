@@ -42,7 +42,7 @@ describe('admin game abuse flags', () => {
     ]);
   });
 
-  it('admits a maintainer but rejects an ordinary member and another family', async () => {
+  it("admits a maintainer and another family's platform admin but rejects an ordinary member", async () => {
     const { deps, call } = await seededApp();
     installUsers(deps, [maintainer]);
     deps.db
@@ -58,8 +58,11 @@ describe('admin game abuse flags', () => {
 
     expect((await call(maintainer, 'POST', `/games/${X.game}/flag-abuse`, { reason: 'spam' })).status).toBe(201);
     expect((await call(X.player, 'POST', `/games/${X.game}/flag-abuse`, { reason: 'spam' })).status).toBe(403);
-    expect((await call(Y.admin, 'POST', `/games/${X.game}/flag-abuse`, { reason: 'spam' })).status).toBe(404);
-    expect(deps.db.select().from(schema.gameAbuseFlags).all()).toHaveLength(1);
+    /* Admin > Games lists every family's games to a platform admin, so the flag reaches X's game and is filed under X. */
+    expect((await call(Y.admin, 'POST', `/games/${X.game}/flag-abuse`, { reason: 'spam' })).status).toBe(201);
+    const flags = deps.db.select().from(schema.gameAbuseFlags).all();
+    expect(flags).toHaveLength(2);
+    expect(flags.every((flag) => flag.familyId === X.family)).toBe(true);
   });
 
   it('rejects unknown reasons and arbitrary client fields', async () => {

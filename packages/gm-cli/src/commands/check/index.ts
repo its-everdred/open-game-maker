@@ -9,6 +9,8 @@ import { command as assetsCommand } from './assets.js';
 import { command as lookCommand } from '../look/check.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { checkLoading } from '../../loading-check.js';
+import { checkControls } from '../../controls-check.js';
+import { findControlsGame } from '../../controls-manifest.js';
 import { checkImageSlots } from '../../image-slots-check.js';
 import { checkPlayArea } from '../../play-area-check.js';
 import { findPlayAreaGame } from '../../play-area-config.js';
@@ -16,6 +18,22 @@ import { checkPrReview } from '../../pr-review-check.js';
 import { entriesForTicket, readInventory } from '../../decision-inventory.js';
 import { reviewScreens } from '../../look/screens.js';
 import { recipeSchema } from '../../sprite-forge.js';
+import {
+  checkInstalledPreferenceSections,
+  checkPreferenceBundle,
+  checkPromptPreferenceSection,
+  checkPreferenceSection,
+  readPreferences,
+  validatePreferences,
+} from '../../preferences.js';
+import {
+  bundledPreferences,
+  fallbackSkill,
+  bundledSkill,
+  preferencePrompt,
+  preferenceSkill,
+  preferencesDirectory,
+} from '../prefs/list.js';
 
 function ticketLabels(body: string): Set<string> {
   return new Set(
@@ -204,16 +222,26 @@ export async function runSelected(ctx: GmContext, checks: RunL0Options): Promise
 export const command: GmCommand = {
   name: 'check',
   summary: 'run deterministic static, hook, and asset gates',
-  usage: '[--body <file>] [--base <ref>] [--lane <creative|clone>] [--phase <mock|prototype|build|polish>] [--json]',
+  usage:
+    '[--body <file>] [--base <ref>] [--work-bundle <file>] [--pr <number>] [--lane <creative|clone>] [--phase <mock|prototype|build|polish>] [--json]',
   example: 'check',
   flags: {
     body: { type: 'string', help: 'pull request body markdown for ticket PR gates' },
     base: { type: 'string', help: 'base ref for changed-file detection (default origin/main)' },
     lane: { type: 'string', help: 'ticket lane for ticket PR gates: creative or clone' },
     phase: { type: 'string', help: 'current look rung: mock, prototype, build, or polish' },
+    'work-bundle': { type: 'string', help: 'JSON from gm work search, for same-feature PR overlap detection' },
+    pr: { type: 'number', help: 'current PR number (excluded from overlap detection)' },
   },
   async run(ctx, args, flags) {
     if (args.length > 0) throw new UsageError(`unexpected argument ${args[0]}`, 'gm help check');
+    if (flags['work-bundle'] !== undefined && typeof flags.body !== 'string')
+      throw new UsageError('--work-bundle requires --body', 'gm help check');
+    if (
+      flags.pr !== undefined &&
+      (typeof flags['work-bundle'] !== 'string' || !Number.isInteger(flags.pr) || (flags.pr as number) < 1)
+    )
+      throw new UsageError('--pr requires --work-bundle and a positive PR number', 'gm help check');
     const phase = flags.phase as string | undefined;
     if (phase !== undefined && !['mock', 'prototype', 'build', 'polish'].includes(phase))
       throw new UsageError(`invalid look phase "${phase}"`, 'use --phase mock|prototype|build|polish');
@@ -233,12 +261,36 @@ export const command: GmCommand = {
     let lookCode: number = EXIT.ok;
     let lookReport: unknown;
     let loadingErrors: string[] = [];
+    let controlErrors: string[] = [];
     let imageErrors: string[] = [];
     let playArea: Awaited<ReturnType<typeof checkPlayArea>> | undefined;
+    const preferenceEntries = readPreferences(preferencesDirectory);
+    const preferenceProblems = validatePreferences(preferenceEntries).errors;
+    if (preferenceProblems.length === 0)
+      preferenceProblems.push(
+        ...checkPreferenceSection(preferenceEntries, preferenceSkill),
+        ...checkPreferenceBundle(preferenceEntries, bundledPreferences, bundledSkill),
+      );
+    if (preferenceProblems.length === 0 && existsSync(preferencePrompt))
+      preferenceProblems.push(...checkPromptPreferenceSection(preferenceEntries, preferencePrompt));
+    if (preferenceProblems.length === 0 && existsSync(fallbackSkill))
+      preferenceProblems.push(
+        ...checkPreferenceSection(preferenceEntries, fallbackSkill).map(
+          () => 'fallback gm-core preference section is stale',
+        ),
+      );
+    let preferenceWarnings: string[] = [];
+    if (!ctx.json) preferenceProblems.forEach(ctx.err);
     const prProblems =
       typeof flags.body === 'string'
         ? [
-            ...checkPrReview(ctx.cwd, flags.body, typeof flags.base === 'string' ? flags.base : 'origin/main'),
+            ...checkPrReview(
+              ctx.cwd,
+              flags.body,
+              typeof flags.base === 'string' ? flags.base : 'origin/main',
+              typeof flags['work-bundle'] === 'string' ? flags['work-bundle'] : undefined,
+              typeof flags.pr === 'number' ? flags.pr : undefined,
+            ),
             ...ticketGate(
               ctx.cwd,
               (() => {
@@ -262,9 +314,20 @@ export const command: GmCommand = {
       // The static gate also works outside a game repository.
     }
     const playAreaGame = findPlayAreaGame(ctx.cwd, game);
+    if (preferenceProblems.length === 0)
+      preferenceWarnings = checkInstalledPreferenceSections(preferenceEntries, ctx.cwd, Boolean(playAreaGame));
+    if (!ctx.json)
+      preferenceWarnings.forEach((warning) =>
+        ctx.err(`warning: ${warning}${warning.startsWith('no installed') ? '' : '; update the CLI and skill pack'}`),
+      );
     if (playAreaGame) {
       playArea = await checkPlayArea(ctx, playAreaGame);
       if (!ctx.json) playArea.output.forEach(playArea.ok ? ctx.out : ctx.err);
+    }
+    const controlsGame = findControlsGame(ctx.cwd);
+    if (controlsGame) {
+      controlErrors = checkControls(controlsGame);
+      if (!ctx.json) controlErrors.forEach(ctx.err);
     }
     if (existsSync(join(game, 'gm.manifest.json'))) {
       loadingErrors = await checkLoading(game);
@@ -296,17 +359,30 @@ export const command: GmCommand = {
       gate.ok &&
       assetCode === EXIT.ok &&
       lookCode === EXIT.ok &&
+      controlErrors.length === 0 &&
       loadingErrors.length === 0 &&
       imageErrors.length === 0 &&
       playArea?.ok !== false &&
-      prProblems.length === 0;
-    if (ctx.json && (lookReport !== undefined || playArea !== undefined || typeof flags.body === 'string'))
+      prProblems.length === 0 &&
+      preferenceProblems.length === 0;
+    if (
+      ctx.json &&
+      (lookReport !== undefined ||
+        playArea !== undefined ||
+        controlErrors.length > 0 ||
+        typeof flags.body === 'string' ||
+        preferenceProblems.length > 0 ||
+        preferenceWarnings.length > 0)
+    )
       ctx.out(
         JSON.stringify({
           ...gate,
           ok,
           look: lookReport,
+          controlErrors,
           loadingErrors,
+          preferenceProblems,
+          preferenceWarnings,
           imageErrors,
           playArea,
           prototypeReview: typeof flags.body === 'string' ? { problems: prProblems } : undefined,

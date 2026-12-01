@@ -8,7 +8,7 @@ import { MIGRATIONS_DIR, migrate } from '../src/migrate.js';
 import { openDb } from '../src/open.js';
 
 it('preserves existing reports and queues while adding scoped request deduplication', () => {
-  const migration = '20261127225901_report_delivery.sql';
+  const migration = '20261201112231_report_delivery.sql';
   const dir = mkdtempSync(join(tmpdir(), 'ogm-report-migration-'));
   const { sqlite } = openDb(':memory:');
   try {
