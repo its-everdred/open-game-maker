@@ -104,7 +104,10 @@ function Resources({ resources }: { resources: EnergyResource[] }) {
         <tbody>
           {resources.map((resource) => (
             <tr key={resource.id} data-state={resource.state} data-freshness={resource.freshness}>
-              <th scope="row">{resource.label}</th>
+              <th scope="row">
+                {resource.label}
+                {resource.reason ? <small>{resource.reason}</small> : null}
+              </th>
               <td data-label="Used">{amount(resource.used, resource.unit)}</td>
               {/* A window's limit is always 100 %; only a real limit is shown. */}
               <td data-label="Limit">
@@ -122,7 +125,13 @@ function Resources({ resources }: { resources: EnergyResource[] }) {
               <td data-label="Age">
                 {resource.freshness === 'stale' ? `stale ${ageText(resource.ageMs)}` : ageText(resource.ageMs)}
               </td>
-              <td data-label="State">{resource.state}</td>
+              <td data-label="State">
+                {resource.state}
+                {resource.openHolds ? <small>{resource.openHolds} open holds</small> : null}
+                {resource.reservePercent !== undefined && resource.reservePercent !== null ? (
+                  <small>{resource.reservePercent}% reserve</small>
+                ) : null}
+              </td>
             </tr>
           ))}
         </tbody>
