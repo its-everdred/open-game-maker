@@ -24,11 +24,17 @@ export function fitExitingLayers(container: HTMLElement): void {
 
 export type TileRects = Map<string, DOMRect>;
 
+// Keep transition snapshots stable while the page itself scrolls between captures.
+function documentRect(element: Element): DOMRect {
+  const rect = element.getBoundingClientRect();
+  return new DOMRect(rect.left + window.scrollX, rect.top + window.scrollY, rect.width, rect.height);
+}
+
 export function measureTiles(container: HTMLElement | null): TileRects {
   return new Map(
     [...(container?.querySelectorAll<HTMLElement>('[data-game-id]') ?? [])].map((tile) => [
       tile.dataset.gameId!,
-      tile.getBoundingClientRect(),
+      documentRect(tile),
     ]),
   );
 }
@@ -39,7 +45,7 @@ export function glideTiles(container: HTMLElement | null, before: TileRects): vo
   for (const tile of container.querySelectorAll<HTMLElement>('[data-game-id]')) {
     const old = before.get(tile.dataset.gameId!);
     if (!old) continue;
-    const next = tile.getBoundingClientRect();
+    const next = documentRect(tile);
     const dx = old.left - next.left;
     const dy = old.top - next.top;
     const sx = next.width ? old.width / next.width : 1;
@@ -47,8 +53,8 @@ export function glideTiles(container: HTMLElement | null, before: TileRects): vo
     const phoneOpening = tile.classList.contains('is-selected') && window.matchMedia('(max-width: 600px)').matches;
     if (
       (dx === 0 && dy === 0 && sx === 1 && sy === 1) ||
-      (next.bottom < 0 && old.bottom < 0) ||
-      (next.top > window.innerHeight && old.top > window.innerHeight) ||
+      (next.bottom < window.scrollY && old.bottom < window.scrollY) ||
+      (next.top > window.scrollY + window.innerHeight && old.top > window.scrollY + window.innerHeight) ||
       !tile.animate
     )
       continue;
@@ -89,7 +95,7 @@ export function measureCovers(container: HTMLElement | null): Map<string, CoverR
   for (const cell of container?.querySelectorAll<HTMLElement>('[data-game-id]') ?? []) {
     const host = cell.querySelector<HTMLElement>('.game-cover-host');
     const id = cell.dataset.gameId;
-    if (host && id) covers.set(id, { id, rect: host.getBoundingClientRect() });
+    if (host && id) covers.set(id, { id, rect: documentRect(host) });
   }
   return covers;
 }
@@ -103,8 +109,8 @@ export function glideCover(container: HTMLElement, before: TileRects, cover: Cov
   const host = cell?.querySelector<HTMLElement>('.game-cover-host');
   const oldCell = before.get(cover.id);
   if (!cell || !host || !oldCell || !host.animate) return;
-  const nextCell = cell.getBoundingClientRect();
-  const nextCover = host.getBoundingClientRect();
+  const nextCell = documentRect(cell);
+  const nextCover = documentRect(host);
   if (!nextCell.width || !nextCell.height || !nextCover.width || !nextCover.height || !oldCell.width || !oldCell.height)
     return;
   // Phone cells move at their final size; only the cover changes size.

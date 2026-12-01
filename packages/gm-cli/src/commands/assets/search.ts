@@ -1,12 +1,31 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { ATLAS_PACK, familyFor, formatRow, loadIndex, packOf, search, searchAtlas, setFor } from '@ogm/asset-cards';
+import {
+  ATLAS_PACK,
+  CATALOG_KINDS,
+  CATALOG_RIGHTS,
+  cardById,
+  familyFor,
+  formatRow,
+  isAtlasSpriteId,
+  loadCatalog,
+  loadIndex,
+  packOf,
+  search,
+  searchAtlas,
+  searchCatalogPage,
+  setFor,
+  type CatalogKind,
+  type CatalogRightsFilter,
+  type ResolvedCard,
+} from '@ogm/asset-cards';
 
-import { FILTER_FLAGS, toQuery } from '../../assets-query.js';
+import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, toQuery } from '../../assets-query.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
 import { allowsAiGeneratedAssets } from '../../game-settings.js';
+import { allowlistPath, readAllowlist } from '../../assets-allowlist.js';
 
 /** The game's style family and compatibility sets inferred from `./assets.lock.json`. */
 function lockContext(cwd: string): { family: string; sets: string[]; packs: string[] } | undefined {
@@ -48,13 +67,22 @@ export const command: GmCommand = {
   example: 'assets search dungeon wall --kind model/kit',
   flags: {
     ...FILTER_FLAGS,
+    ...CATALOG_FILTER_FLAGS,
+    rights: { type: 'string', help: 'catalogue rights category (cc0, credit, in-game, no-ai)' },
+    use: { ...FILTER_FLAGS.use!, help: 'allowed use, or all for ordinary catalogue searches' },
     'any-family': { type: 'boolean', default: false, help: "search outside this game's style family (needs --reason)" },
     reason: { type: 'string', help: "why the search leaves this game's family (logged)" },
+    allowed: { type: 'boolean', default: false, help: "only assets on this game's allowlist" },
   },
   async run(ctx, args, flags) {
     const assetsRoot = requireAssetsRoot(ctx);
     const index = await loadIndex(assetsRoot);
-    const q = toQuery('assets search', args, flags);
+    const allowed =
+      flags.allowed === true
+        ? new Set(readAllowlist(allowlistPath(ctx.cwd)).assets.map((entry) => entry.id))
+        : undefined;
+    const allUses = flags.use === 'all';
+    const q = toQuery('assets search', args, allUses ? { ...flags, use: 'in-game' } : flags);
     if (!(await allowsAiGeneratedAssets(ctx))) q.excludeAiGenerated = true;
     // R55: inside a game repo, search stays in the lockfile's family (plus `any`) unless an exception is logged.
     const anyFamily = flags['any-family'] === true;
@@ -83,10 +111,92 @@ export const command: GmCommand = {
       throw new UsageError(`unknown card id "${q.sameRigAs}"`, 'gm assets search <words> to find an id');
     }
     if (leaves) ctx.emit('assets.family_exception', { family: gameFamily, reason, query: args.join(' ') });
-    const atlas = searchAtlas(assetsRoot, index, { ...q, limit: ctx.limit });
+    // The catalogue and CLI share one index and ordering; a game lock is a filter on those results.
+    // Only the specialist card filters keep the card search below.
+    const catalogQuery =
+      !q.family &&
+      !q.set &&
+      !q.pov &&
+      !q.rigId &&
+      !q.sameRigAs &&
+      !q.includeDraft &&
+      !q.generated &&
+      !q.tier &&
+      !q.directions &&
+      !q.collection &&
+      !q.subkind &&
+      !q.moods?.length &&
+      !q.genres?.length &&
+      (!q.kind || CATALOG_KINDS.includes(q.kind as CatalogKind));
+    if (flags.rights !== undefined && !CATALOG_RIGHTS.includes(flags.rights as CatalogRightsFilter))
+      throw new UsageError('unknown rights category', 'gm assets search --rights cc0');
+    const catalogueFilters = {
+      ...(typeof flags.pack === 'string' ? { pack: flags.pack } : {}),
+      ...(typeof flags.style === 'string' ? { style: flags.style } : {}),
+      ...(typeof flags.license === 'string' ? { license: flags.license } : {}),
+      ...(typeof flags.rights === 'string' ? { rightsFilter: flags.rights as CatalogRightsFilter } : {}),
+      ...(flags['ai-generated'] === true ? { aiGenerated: true } : q.excludeAiGenerated ? { aiGenerated: false } : {}),
+    };
+    if (catalogQuery && existsSync(join(assetsRoot, 'catalog.json'))) {
+      const catalogue = await loadCatalog(assetsRoot, index);
+      if (catalogue.catalogPackCount) {
+        const query = {
+          words: args.join(' '),
+          kind: q.kind as CatalogKind | undefined,
+          use: allUses ? undefined : q.use,
+          ...catalogueFilters,
+          gameFamily: q.gameFamily,
+          gameSets: q.gameSets,
+          gamePacks: q.gamePacks,
+          allowedIds: allowed ? [...allowed].sort() : undefined,
+        };
+        const hits = searchCatalogPage(catalogue, query, ctx.limit, undefined, false).assets;
+        const byId = new Map(index.cards.map((card) => [card.id, card]));
+        for (const hit of hits) {
+          const card = byId.get(hit.id) ?? cardById(assetsRoot, index, hit.id);
+          if (ctx.json) printJson(ctx, card ?? hit);
+          else
+            ctx.out(
+              card
+                ? formatRow(card)
+                : `${hit.id}  ${hit.kind}  ${hit.title}${hit.aiGenerated ? '  [AI-generated]' : ''}`,
+            );
+        }
+        if (!hits.length && !ctx.json) ctx.err('no hits. Try: fewer words, --include-draft, or gm assets facets');
+        ctx.emit('assets.search', { args, flags: { ...flags, help: undefined }, hits: hits.length });
+        return EXIT.ok;
+      }
+    }
+    if (flags.rights)
+      throw new UsageError('--rights requires an ordinary catalogue search', 'gm assets search --rights cc0');
+    if (allUses)
+      throw new UsageError(
+        '--use all requires an ordinary catalogue search (no specialist card filters)',
+        'gm assets search <words> --use all',
+      );
+    // Specialist card filters use the card vocabulary; translate catalogue aliases for those searches.
+    const alias = q.kind && CARD_KIND_ALIASES[q.kind];
+    if (alias) {
+      q.kind = alias.kind;
+      q.subkind = [alias.subkind, q.subkind].filter(Boolean).join('/') || undefined;
+    }
+    const allowedAtlas = allowed
+      ? [...allowed]
+          .filter(isAtlasSpriteId)
+          .map((id) => cardById(assetsRoot, index, id))
+          .filter((card): card is ResolvedCard => card !== undefined && packOf(card.id) === ATLAS_PACK)
+      : undefined;
+    const atlas = allowedAtlas
+      ? search({ ...index, cards: allowedAtlas }, { ...q, limit: ctx.limit })
+      : searchAtlas(assetsRoot, index, { ...q, limit: ctx.limit });
     const atlasSubjectPrefix = `t1:${ATLAS_PACK}/subjects/`;
     const indexed = search(
-      { ...index, cards: index.cards.filter((card) => !card.id.startsWith(atlasSubjectPrefix)) },
+      {
+        ...index,
+        cards: index.cards.filter(
+          (card) => !card.id.startsWith(atlasSubjectPrefix) && (!allowed || allowed.has(card.id)),
+        ),
+      },
       { ...q, limit: ctx.limit },
     );
     const hits: typeof indexed = [];

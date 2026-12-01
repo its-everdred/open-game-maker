@@ -8,6 +8,7 @@ description: Load at the start of any visual design review (a new game's look, a
 Follow the image sizing rule in `gm-ui-hud`: never scale images non-uniformly; use 9-slice or separate pieces for
 resizable art, and generate a separately named asset at the exact slot aspect ratio for a new shape. State its pixel
 size in the prompt and mark it AI-generated as usual. Include the distortion gate's output in the verify checklist.
+Do not hide, remove, or move functional menu, pause, or back controls as a visual fix without the creator's explicit request or a decision card.
 
 **Every image is an aspect set** (creator, 2026-11-20: "make all images work for all device sizes and aspect ratios include phones"). Anything a player or the creator sees (thumbnail, logo lockup, loading and title art, backgrounds, panels, and the review images themselves) is made for phone portrait (390x844), phone landscape (844x390), tablet and desktop, never desktop alone. Fill a slot one of two ways: a background plate larger than every ratio with the foreground (logo, characters) placed per ratio inside a marked safe area, or one image generated at each exact ratio. Never crop through the subject, stretch, or add bars. Post review rounds phone portrait first, each composite at its real display size, and record the ratios and anchors in the recipe so the app can serve the right one. A round with only a wide desktop image is not ready to post.
 

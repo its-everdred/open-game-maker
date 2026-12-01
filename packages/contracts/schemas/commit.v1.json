@@ -6,6 +6,60 @@
       "properties": {
         "kind": {
           "type": "string",
+          "const": "update_asset_allowlist"
+        },
+        "gameId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "additions": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "addedBy": {
+                "type": "string",
+                "minLength": 1
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "addedBy"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "removals": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "gameId",
+        "additions",
+        "removals"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
           "const": "create_game"
         },
         "gameId": {

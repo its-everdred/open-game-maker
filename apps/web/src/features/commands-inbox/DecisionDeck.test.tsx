@@ -50,6 +50,23 @@ afterEach(() => {
 // Kevin (2026-11-08): after answering one decision the deck offers the next and walks through the rest without going
 // back to the list.
 describe('DecisionDeck', () => {
+  it('starts each text review with an empty note and unchecked re-review', async () => {
+    const review = (id: string): CreatorCommand => ({
+      ...command(id),
+      options: [
+        { id: 'approved', label: 'Looks right' },
+        { id: 'needs_work', label: 'Needs changes' },
+      ],
+    });
+    const commands = [review('d1'), review('d2')];
+    render(<DecisionDeck commands={commands} first={commands[0]!} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'First note' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Needs changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Next decision' }));
+    expect(screen.getByLabelText('Note (optional)')).toHaveValue('');
+    expect(screen.getByRole('checkbox', { name: 'Re-review' })).not.toBeChecked();
+  });
   // Two games' aiur instances can hold the same decision id; the next game's review must not start with the last one's
   // likes and notes.
   it('starts a fresh review deck for the next game even when the decision ids match', async () => {

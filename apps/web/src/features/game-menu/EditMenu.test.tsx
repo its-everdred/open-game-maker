@@ -196,3 +196,16 @@ describe('edit menu (#1326)', () => {
     expect(document.getElementById('studio-editor-tools')).not.toBeNull();
   });
 });
+
+it('renders a persistent editor setting as a switch', () => {
+  const onSelect = vi.fn();
+  const { onClose } = renderMenu({
+    actions: [{ id: 'demo', label: 'Demo', icon: 'settings', checked: false, onSelect }],
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'More' }));
+  const toggle = screen.getByRole('switch', { name: 'Demo' });
+  expect(toggle).toHaveAttribute('aria-checked', 'false');
+  fireEvent.click(toggle);
+  expect(onSelect).toHaveBeenCalledOnce();
+  expect(onClose).not.toHaveBeenCalled();
+});

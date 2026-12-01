@@ -29,6 +29,10 @@
   font-size: 24px;
 }
 
+.ticket-conversation-dialog {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+
 .job-conversation-close {
   position: absolute;
   top: 14px;
@@ -48,4 +52,11 @@
 .job-conversation-dialog .build-chat-chat {
   min-height: 0;
   overflow: auto;
+}
+
+.ticket-conversation-image {
+  display: block;
+  max-width: min(100%, 320px);
+  margin-top: 6px;
+  border-radius: 8px;
 }

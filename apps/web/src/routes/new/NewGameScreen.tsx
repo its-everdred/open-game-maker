@@ -2,6 +2,7 @@ import { api } from '../../lib/api/client';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { AgreedScope } from '@ogm/contracts';
+import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 
 import { registerTestApi } from '../../app/testHook';
 import { ScopeChat } from '../../features/scope-chat';
@@ -24,7 +25,7 @@ import {
   type StepKey,
 } from './options';
 import { useCreateGame } from './useCreateGame';
-import { admitNewGame, type AdmissionResult } from '../../features/scope-chat/admit';
+import { admissionRefusal, admitNewGame, type AdmissionResult } from '../../features/scope-chat/admit';
 import './new.css';
 import './new-prototype.css';
 
@@ -73,6 +74,11 @@ export function NewGameScreen() {
   const step = validStep(search.get('step'));
   const stepIndex = step === 'sound' ? 2 : step === 'view' ? 4 : PROTOTYPE_STEPS.indexOf(step);
   const selectedFamily = families.find(({ id }) => id === choices.family?.picks[0]);
+  const genrePicks = choices.genre?.picks;
+  const suggestedTags = useMemo(() => suggestedTagsFor(genrePicks ?? []), [genrePicks]);
+  const suggestedBy = STATIC_STEPS.genre.options.find(
+    ({ id }) => genrePicks?.includes(id) && GENRE_SUGGESTED_TAGS[id] !== undefined,
+  );
 
   testState.step = step;
   testState.picks = choices;
@@ -106,7 +112,14 @@ export function NewGameScreen() {
     retainDraft(): void;
   }) => {
     retainDraft();
-    const gameId = await ensureGame(choices, allowAiGeneratedAssets);
+    let gameId: string;
+    try {
+      gameId = await ensureGame(choices, allowAiGeneratedAssets);
+    } catch (error) {
+      const refusal = admissionRefusal(error);
+      if (refusal) return refusal;
+      throw error;
+    }
     await api(`/game-drafts/${encodeURIComponent(sessionId)}/attach-game`, {
       method: 'POST',
       json: { gameId },
@@ -235,6 +248,8 @@ export function NewGameScreen() {
                 other={selected?.other}
                 full={count >= (current?.max ?? 1)}
                 allowAiGenerated={allowAiGeneratedAssets}
+                suggestedTags={suggestedTags}
+                suggestedBy={suggestedBy}
                 onAllowAiGeneratedChange={(allowed) => {
                   setAllowAiGeneratedAssets(allowed);
                   if (allowed) return;

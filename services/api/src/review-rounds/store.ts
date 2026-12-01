@@ -49,14 +49,16 @@ export function answerRound(
   db: Db,
   gameId: string,
   id: string,
-  answer: { verdict: Verdict; notes: string | null; source: VerdictSource; at: string },
+  answer: { verdict: Verdict; notes: string | null; source: VerdictSource; at: string; reReview?: boolean },
 ): boolean {
   const current = getRound(db, gameId, id);
+  // A note on an approval is a change request on a fidelity rung, or whenever the answer carries the Re-review flag.
   const verdict =
     answer.verdict === 'approved' &&
-    answer.notes?.trim() &&
-    current &&
-    ['mock', 'prototype', 'build', 'polish'].includes(current.phase)
+    (answer.reReview === true ||
+      (answer.notes?.trim() &&
+        (answer.reReview !== undefined ||
+          (current && ['mock', 'prototype', 'build', 'polish'].includes(current.phase)))))
       ? 'needs_work'
       : answer.verdict;
   const changed = db
@@ -64,6 +66,7 @@ export function answerRound(
     .set({
       verdict,
       notes: answer.notes,
+      reReview: verdict === 'needs_work' ? (answer.reReview ?? null) : null,
       verdictSource: answer.source,
       verdictAt: answer.at,
     })
@@ -77,6 +80,7 @@ export function answerRound(
     existing !== undefined &&
     (existing.verdict === verdict || existing.verdict === answer.verdict) &&
     existing.notes === answer.notes &&
+    existing.reReview === (verdict === 'needs_work' ? (answer.reReview ?? null) : null) &&
     existing.verdictSource === answer.source
   );
 }
@@ -151,6 +155,7 @@ export function submitRound(
     }
     const latest = tx
       .select({
+        id: schema.reviewRounds.id,
         round: schema.reviewRounds.round,
         verdict: schema.reviewRounds.verdict,
         consumedByRun: schema.reviewRounds.consumedByRun,
@@ -168,7 +173,13 @@ export function submitRound(
     if (
       submission.track !== 'prototype-publish' &&
       latest &&
-      (latest.verdict !== 'needs_work' || !latest.consumedByRun)
+      (latest.verdict !== 'needs_work' ||
+        !latest.consumedByRun ||
+        tx
+          .select()
+          .from(schema.appMeta)
+          .where(eq(schema.appMeta.key, `review:changed-transition:${latest.id}`))
+          .get())
     )
       throw new Error('review_phase_not_ready');
     const row: NewReviewRound = {

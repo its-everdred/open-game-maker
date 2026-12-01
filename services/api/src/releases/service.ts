@@ -1,7 +1,10 @@
 import type { Build, ChangeNote, Release } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { fold, reduce, type VersionCounts } from '@ogm/design-log';
-import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt } from 'drizzle-orm';
+import { buildDir, isComplete, resolveFile } from '@ogm/games-host/layout';
+import { realpath, stat } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 import type { AppDeps } from '../app/types.js';
 import type { BaseDocSource } from '../design/base-doc.js';
@@ -14,13 +17,13 @@ import {
   affectedSaves,
   type Changelog,
   preparePublish,
-  releaseVersion,
   requireGameBranch,
   requireMainBuild,
   requireRollbackTarget,
 } from './preview.js';
 import { withPublishLock } from './publish-lock.js';
 import type { RightsReason } from './rights.js';
+import { reserveReleaseVersion } from './tag-reservations.js';
 
 type BuildRow = typeof schema.builds.$inferSelect;
 type ReleaseRow = typeof schema.releases.$inferSelect;
@@ -165,6 +168,20 @@ async function prepareSnapshot(deps: AppDeps, runtime: ReleaseRuntime, build: Bu
     eq(schema.overrideSnapshots.buildId, build.id),
     eq(schema.overrideSnapshots.sha256, folded.sha256),
   );
+  const prior = deps.db
+    .select({ foldSha: schema.overrideSnapshots.foldSha, sha256: schema.overrideSnapshots.sha256 })
+    .from(schema.overrideSnapshots)
+    .where(
+      and(
+        eq(schema.overrideSnapshots.gameId, build.gameId),
+        eq(schema.overrideSnapshots.branchId, build.branchId),
+        eq(schema.overrideSnapshots.buildId, build.id),
+        lt(schema.overrideSnapshots.headRev, workingSet.headRev),
+        isNotNull(schema.overrideSnapshots.foldSha),
+      ),
+    )
+    .orderBy(desc(schema.overrideSnapshots.headRev))
+    .get();
   let snapshot = deps.db
     .select()
     .from(schema.overrideSnapshots)
@@ -190,16 +207,27 @@ async function prepareSnapshot(deps: AppDeps, runtime: ReleaseRuntime, build: Bu
       entityOpsJson: JSON.stringify(
         Object.values(workingSet.entityOps).sort((left, right) => left.entityId.localeCompare(right.entityId)),
       ),
-      foldSha: sibling?.foldSha ?? null,
+      foldSha: prior?.sha256 === folded.sha256 ? prior.foldSha : prior ? null : (sibling?.foldSha ?? null),
       createdAt: runtime.now().toISOString(),
     };
     deps.db.insert(schema.overrideSnapshots).values(snapshot).run();
   }
+  const empty = Object.keys(workingSet.entries).length === 0 && Object.keys(workingSet.entityOps).length === 0;
+  // A reset after a prior fold must also restore the game source.
+  const needsReset = empty && prior?.foldSha != null && prior.foldSha !== build.gitSha;
   if (snapshot.foldSha) return snapshot;
+  if (empty && !needsReset) {
+    deps.db
+      .update(schema.overrideSnapshots)
+      .set({ foldSha: build.gitSha })
+      .where(eq(schema.overrideSnapshots.id, snapshot.id))
+      .run();
+    return { ...snapshot, foldSha: build.gitSha };
+  }
   const result = await runtime.commit.execute({
     kind: 'fold_design',
     gameId: build.gameId,
-    base: build.gitSha,
+    base: prior?.foldSha ?? build.gitSha,
     files: folded.files,
   });
   if (!result.ok) throw new ReleaseError('gate_refused', 403, { verdict: result.verdict });
@@ -227,16 +255,34 @@ function appendRelease(
     noteIds?: string[];
     // The game's folder name under games/, so tags read `<slug>/v<version>` and never collide across games.
     slug: string;
+    requireListed?: boolean;
+    requireLatestBuild?: boolean;
+    activeJobId?: string;
   },
 ): ReleaseRow {
   return deps.sqlite
     .transaction(() => {
       const current = deps.sqlite
-        .prepare<[string], { published_release_id: string | null }>(
-          'SELECT published_release_id FROM games WHERE id = ?',
+        .prepare<[string], { published_release_id: string | null; visibility: string; release_state: string }>(
+          'SELECT published_release_id, visibility, release_state FROM games WHERE id = ?',
         )
         .get(input.gameId);
       if (!current || current.published_release_id !== input.expected) throw new ReleaseError('pointer_moved', 409);
+      if (input.requireListed && current.visibility !== 'listed') throw new ReleaseError('game_unpublished', 409);
+      if (input.requireLatestBuild) {
+        const branch = deps.sqlite
+          .prepare<[string], { latest_build_id: string | null }>(
+            "SELECT latest_build_id FROM branches WHERE game_id = ? AND name = 'main'",
+          )
+          .get(input.gameId);
+        if (branch?.latest_build_id !== input.buildId) throw new ReleaseError('build_superseded', 409);
+      }
+      if (input.activeJobId) {
+        const job = deps.sqlite
+          .prepare<[string, string], { state: string }>('SELECT state FROM jobs WHERE id = ? AND game_id = ?')
+          .get(input.activeJobId, input.gameId);
+        if (!job || ['done', 'failed', 'cancelled'].includes(job.state)) throw new ReleaseError('job_not_active', 409);
+      }
       const seq =
         (deps.sqlite
           .prepare<[string], { seq: number | null }>('SELECT MAX(seq) AS seq FROM releases WHERE game_id = ?')
@@ -261,6 +307,17 @@ function appendRelease(
         publishedAt: runtime.now().toISOString(),
       };
       deps.db.insert(schema.releases).values(row).run();
+      if (current.release_state === 'released')
+        deps.db
+          .insert(schema.gameHealthReleaseEvents)
+          .values({
+            gameId: row.gameId,
+            gameSlug: input.slug,
+            releaseId: row.id,
+            buildId: row.buildId,
+            createdAt: row.publishedAt,
+          })
+          .run();
       const moved = deps.sqlite
         .prepare('UPDATE games SET published_release_id = ? WHERE id = ? AND published_release_id IS ?')
         .run(row.id, input.gameId, input.expected);
@@ -294,9 +351,40 @@ async function requireGameplayCompliant(deps: AppDeps, artifactPath: string): Pr
 export async function publish(
   deps: AppDeps,
   runtime: ReleaseRuntime,
-  input: { gameId: string; buildId: string; actor: string; changelog?: Changelog },
+  input: {
+    gameId: string;
+    buildId: string;
+    actor: string;
+    changelog?: Changelog;
+    requireListed?: boolean;
+    activeJobId?: string;
+  },
 ): Promise<Release> {
   const { build, game } = requireMainBuild(deps, input.gameId, input.buildId);
+  if (input.requireListed && game.visibility !== 'listed') throw new ReleaseError('game_unpublished', 409);
+  let directory: string;
+  try {
+    directory = buildDir(deps.config.gamesRoot, build.gameId, build.id);
+  } catch {
+    throw new ReleaseError('artifact_missing', 409);
+  }
+  const entry = await resolveFile(directory, 'index.html');
+  const entryIsFile = entry
+    ? await stat(entry)
+        .then((value) => value.isFile())
+        .catch(() => false)
+    : false;
+  const actual = await realpath(directory).catch(() => '');
+  const recorded = await realpath(build.artifactPath).catch(() => '');
+  const root = await realpath(deps.config.gamesRoot).catch(() => '');
+  if (
+    !actual ||
+    actual !== recorded ||
+    dirname(dirname(actual)) !== root ||
+    !(await isComplete(directory)) ||
+    !entryIsFile
+  )
+    throw new ReleaseError('artifact_missing', 409);
   const expected = game.publishedReleaseId;
   await requireGameplayCompliant(deps, build.artifactPath);
   const rights = await runtime.checkRights(build.artifactPath, game.repoVisibility);
@@ -310,7 +398,8 @@ export async function publish(
     if (!current || current.publishedReleaseId !== expected) throw new ReleaseError('pointer_moved', 409);
 
     const snapshot = await prepareSnapshot(deps, runtime, build);
-    const { version, prepared } = await preparePublish(deps, runtime, input.gameId, input.changelog);
+    const { prepared } = await preparePublish(deps, runtime, input.gameId, input.changelog);
+    const version = reserveReleaseVersion(deps, runtime, input.gameId);
     const result = await runtime.commit.execute({
       kind: 'release',
       gameId: input.gameId,
@@ -331,6 +420,9 @@ export async function publish(
         noteIds: prepared.noteIds,
         actor: input.actor,
         slug: releaseSlug(game),
+        ...(input.requireListed ? { requireListed: true } : {}),
+        ...(input.requireListed ? { requireLatestBuild: true } : {}),
+        ...(input.activeJobId ? { activeJobId: input.activeJobId } : {}),
       }),
     );
   });
@@ -357,7 +449,6 @@ export async function rollback(
     if (!current || current.publishedReleaseId !== expected) throw new ReleaseError('pointer_moved', 409);
 
     const saves = await affectedSaves(runtime, input.gameId, build);
-    const version = await releaseVersion(deps, runtime, input.gameId);
     const changelog = { summary: `Restores ${target.version}`, items: [] };
     /* Restoring rewrites only this game's folder on main; the tag then points at the commit that did it. */
     const restored = await runtime.commit.execute({
@@ -366,6 +457,7 @@ export async function rollback(
       sha: foldSha,
     });
     if (!restored.ok) throw new ReleaseError('gate_refused', 403, { verdict: restored.verdict });
+    const version = reserveReleaseVersion(deps, runtime, input.gameId);
     const result = await runtime.commit.execute({
       kind: 'release',
       gameId: input.gameId,

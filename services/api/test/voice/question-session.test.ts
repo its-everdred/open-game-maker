@@ -8,7 +8,8 @@ import { recordDesignDecision } from '../../src/design-decisions/store.js';
 import { buildBriefing, type VoiceTarget } from '../../src/voice/briefing-push.js';
 import { answerVoiceCommand } from '../../src/voice/command-answer.js';
 import { questionSession } from '../../src/voice/question-session.js';
-import { ids, worked } from '../budget/fixture.js';
+import { ids } from '../budget/fixture.js';
+import { worked } from './access-fixture.js';
 import { makeApp } from '../helpers.js';
 
 // A quick question session (#612) is loaded with the game's queued product questions and its decision record, and

@@ -88,7 +88,9 @@ add a note before sending it.
 Core Commands are labeled Core and are visible only to the instance owner. The API connects to the local core daemon
 using `AIUR_API_URL` and `AIUR_API_TOKEN` from its environment. `OGM_INSTANCE_OWNER_ID` authorizes the owner and
 `OGM_CORE_BUMP_CORE_REPO` identifies the core tracker. The core source or its target list is unavailable when its required
-settings are unset. PC core daemon Commands can also be included by setting `OGM_CORE_PC_AIUR_URL` and
+settings are unset or the tracker cannot be read; the API cannot safely separate core and game tickets without it.
+Administrators can inspect other creators' review cards, while verdicts remain with the game creator.
+PC core daemon Commands can also be included by setting `OGM_CORE_PC_AIUR_URL` and
 `OGM_CORE_PC_AIUR_TOKEN` to the PC daemon's loopback endpoint and token, and `OGM_CORE_PC_REPO` to its `owner/repository` tracker. Core command routes accept `?daemon=pc`;
 they default to the existing core daemon.
 A Command card sends a pick or change note through `POST /api/v1/games/:gameId/commands/:decisionId/answer`
@@ -108,7 +110,7 @@ preview before asking the agent.
 The Review view shows open art and sound rounds posted with `gm review post`, using their stored stills, capture clips, or mock audio. Gameplay mocks may use a still or clip; later gameplay rounds use a playable preview. A host publish also posts one prototype round for the published build when its merged PRs include creator-visible work; the card links to that exact build and shows the merged works, known limitations, decision ids and capture status. Every 10 minutes, the deployed QA review hook checks that a published build has a recorded round and raises an operator attention when it does not.
 Mock audio must be uploaded as a local file through the ticket-scoped preview relay.
 The game owner can answer Looks right or Needs work with a note; the answer is recorded against that round. Gameplay
-rounds appear as playable previews and include their design question.
+rounds appear as playable previews and include their design question. Needs work includes an unchecked Re-review option: check it to request another round; otherwise the worker applies clear notes without another review and asks again when the notes are ambiguous.
 When a round names a concept target, the Review view places it beside the work or playable preview.
 For fidelity phases, a Looks right answer with a note stays on the current phase so the note can be addressed before advancing.
 New rounds and creator Commands are grouped into a notification for the game owner. An unanswered round also gets one
@@ -194,7 +196,11 @@ element's `aiur-answer` event. Every URL in that scope is an Open Game Maker rou
 ## Ticket discussions
 
 The Builds panel opens the existing build chat for tickets associated with a job. For a running or completed ticket
-without a job (an Executor-filed ticket), it shows only issue comments explicitly marked `<!-- gm:creator-visible -->`. Adding that marker makes the comment
-visible to the game's creator; unmarked operator discussion, agent workpads and Aiur agent-authored bookkeeping stay private. The API rechecks the
-issue's current game label before reading its discussion. This view is read-only until the per-ticket thread
-(aiur-team/aiur#8082) lets the creator send to the worker.
+without a job (an Executor-filed ticket), it shows shared comments, agent workpads and comments, and the daemon's
+recent worker progress and assistant replies. The creator can send a message to the ticket's worker from this view;
+sent messages are stored with the game and ticket. The API rechecks the issue's
+current game label before reading or sending. The view refreshes periodically; delivery follows the daemon's existing
+message policy.
+
+The conversation's Reviews tab collects that ticket's open and past reviews in time order, with the newest at the
+bottom. Review cards also remain in the chat.

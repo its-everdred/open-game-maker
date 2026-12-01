@@ -4,7 +4,7 @@ import sharp from 'sharp';
 export type PlayManifest = {
   title?: string;
   modes?: { tap?: string }[];
-  playArea?: false | { tap?: string };
+  playArea?: false | { tap?: string; directToPlay?: boolean };
   controlBindings?: Record<string, string>;
   inputs?: { actions?: Record<string, string>; touch?: string };
 };
@@ -23,6 +23,8 @@ export type PlayObservation = {
   /** The shell's "Try again" button was on screen when the check ended. */
   tryAgain: boolean;
   tapPath: string[];
+  /** The manifest explicitly declares gameplay starts immediately. */
+  tapPathDeclared?: boolean;
   /** The tap that never became tappable, if any. */
   tapFailed?: string;
   /** Luminance spread of the game frame after the tap path; near zero is a blank or covered frame. */
@@ -53,6 +55,19 @@ export function firstTapPath(manifest: PlayManifest): string[] {
         .map((text) => text.trim())
         .filter(Boolean)
     : [];
+}
+
+export function hasTapPath(manifest: PlayManifest): boolean {
+  const tap = manifest.modes?.find((mode) => mode.tap)?.tap ?? (manifest.playArea ? manifest.playArea.tap : undefined);
+  return (
+    startsInPlay(manifest) ||
+    (typeof tap === 'string' && (tap === '' || tap.split('>').every((part) => part.trim().length > 0)))
+  );
+}
+
+/** An explicit declaration is separate from an empty or absent tap path. */
+export function startsInPlay(manifest: PlayManifest): boolean {
+  return manifest.playArea !== false && manifest.playArea?.directToPlay === true;
 }
 
 /** The game declares a `move` stick and leaves touch controls to the host, so the host must draw that stick. */
@@ -129,8 +144,8 @@ export function bootDeadlineFailure(bridge: string | undefined, firstFrameSeen: 
     : 'inconclusive: boot exceeded its wall-time budget; inspect bridge trace to distinguish game and host';
 }
 
-export function judgePlay(observation: PlayObservation): PlayVerdict {
-  const failures: string[] = [];
+export function judgePlay(observation: PlayObservation, errors: readonly string[] = []): PlayVerdict {
+  const failures: string[] = [...errors];
   const unchecked: string[] = [];
   if (observation.stopped !== undefined) failures.push(`the check stopped: ${observation.stopped}`);
   if (observation.bridgeState === 'error' || (observation.stopped === undefined && observation.bridgeState !== 'ready'))
@@ -141,7 +156,7 @@ export function judgePlay(observation: PlayObservation): PlayVerdict {
     else if (observation.bootMs === null) failures.push('the game did not reach ready and its first frame in time');
   }
   if (observation.tapFailed !== undefined) failures.push(`could not tap "${observation.tapFailed}"`);
-  if (!observation.tapPath.length) unchecked.push('the manifest names no tap path: checked from the first screen');
+  if (!observation.tapPath.length && !observation.tapPathDeclared) unchecked.push('the manifest names no tap path');
   if (observation.frameStddev !== null && observation.frameStddev < BLANK_STDDEV)
     failures.push(`the game frame is blank (luminance spread ${observation.frameStddev.toFixed(1)})`);
   if (observation.inputChange !== null && observation.idleChange !== null) {
@@ -208,10 +223,11 @@ export function installPlayTrace(stallMs = 0): void {
       return undefined;
     }
     if (typeof type !== 'string') return undefined;
+    const boundedType = type.slice(0, 120);
     const last = trace[trace.length - 1];
-    if (last && last.dir === dir && last.t === type) last.n += 1;
-    else if (trace.length < 300) trace.push({ ms: Math.round(performance.now() - start), dir, t: type, n: 1 });
-    return type;
+    if (last && last.dir === dir && last.t === boundedType) last.n += 1;
+    else if (trace.length < 300) trace.push({ ms: Math.round(performance.now() - start), dir, t: boundedType, n: 1 });
+    return boundedType;
   };
   let stallUntil: number | undefined;
   const held: (() => unknown)[] = [];
