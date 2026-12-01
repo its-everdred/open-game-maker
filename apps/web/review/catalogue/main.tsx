@@ -20,7 +20,15 @@ function Preview() {
       <CatalogueChip>Pack</CatalogueChip>
       <div style={{ display: 'flex', gap: 12, marginTop: 20 }}>
         <div style={{ width: 110 }}>
-          <AssetTile title="Knight" pack="KayKit" licence="CC0" usedInCount={2} />
+          <AssetTile
+            title="Knight"
+            pack="KayKit"
+            licence="CC0"
+            usedInCount={2}
+            usedInUnit="place"
+            selectionMarker="selected"
+            selected
+          />
         </div>
         <div style={{ width: 110 }}>
           <AssetTile title="Fire burst" pack="VFX" licence="NoAI" aiGenerated />
