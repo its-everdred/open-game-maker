@@ -10,7 +10,7 @@ Rules that hold on every ticket:
 - Do not edit `docs/plans/ogm-v1-build/` (the planning pack is frozen); put design notes in the PR description or `docs/` pages your ticket names.
 - Keep the PR to your ticket's write surface; if you must touch a shared file (root `package.json`, CI workflow, `packages/contracts`), keep the change minimal and say so in the PR.
 - Tests must fail without the production change they guard. Report the exact commands you ran and their results.
-- Open the PR with `Closes #<issue>` as its first line and the `## Local tests` section the aiur-agent skill requires.
+- Open the PR with `Closes #<issue>` as its first line (use `Refs #<issue>` if the ticket still has work left after this PR), the `## Local tests` section the aiur-agent skill requires, and a non-empty `## Related work` section (`Reused:` what you built on, `Overlap:` other tickets/PRs touching the same area, `Verdict:`). CI's required check runs `gm work pr-check` and fails without it (2026-12-01: most red PRs that day failed only this). If you edit the PR body later, push a commit so CI re-runs.
 - Before opening the PR, run the `ce-code-review` skill on your branch's full diff against `main` and fix every finding it rates blocking (re-run until it reports none). Add a `## Review` section to the PR body: which reviewer personas ran, each blocking finding and the commit that fixed it, and the non-blocking findings you left with a one-line reason each. The Executor's check only verifies that the PR does what the ticket says; a PR without a `## Review` section is sent back without being read.
 
 ## Design is fixed
