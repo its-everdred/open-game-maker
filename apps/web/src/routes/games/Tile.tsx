@@ -4,7 +4,7 @@ import records from './showcase-data.json';
 import { Icon } from '../../components/Icon';
 import { Pill } from '../../components/Pill';
 import { Cover } from './Cover';
-import { gameGenres, genreIcon, type GameSummary, type JobView } from './types';
+import { gameGenres, genreIcon, type GameSummary } from './types';
 
 const colors = new Map(records.flatMap((record) => record.displayTags.map((tag) => [tag.key, tag.color] as const)));
 const playerTags = new Set([
@@ -20,14 +20,13 @@ type TileProps = {
   sharedCover?: boolean;
   /** On the first screen: its art loads first. */
   eager?: boolean;
-  job?: JobView;
   selected: boolean;
   tabIndex: number;
   onClick(): void;
   onFocus(): void;
 };
 
-export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCover, eager }: TileProps) {
+export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, eager }: TileProps) {
   const unavailable = game.creationStatus === 'creating' || game.creationStatus === 'failed';
   const comingSoon = game.releaseState === 'coming_soon';
   const statusLabel = game.creationStatus === 'creating' ? 'Creating' : 'Setup failed';
@@ -54,7 +53,6 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
         <span className="game-cover">
           {game.demo && <Pill className="game-demo-pill">Demo</Pill>}
           {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
-          {job && <span className="game-building-chip">{jobLabel(job)}</span>}
           {unavailable && (
             <span className="game-building-chip">
               {game.creationStatus === 'creating' ? 'Creating…' : 'Setup failed'}
@@ -121,7 +119,6 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
       <span className="game-cover">
         {game.demo && <Pill className="game-demo-pill">Demo</Pill>}
         {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
-        {job && <span className="game-building-chip">{jobLabel(job)}</span>}
         {unavailable && (
           <span className="game-building-chip">
             {game.creationStatus === 'creating' ? 'Creating…' : 'Setup failed'}
@@ -160,9 +157,4 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
       </span>
     </button>
   );
-}
-
-export function jobLabel(job: JobView): string {
-  const words = job.friendlyState ?? job.stageText ?? job.state.replaceAll('_', ' ');
-  return job.progressPercent == null ? words : `${words} ${job.progressPercent}%`;
 }

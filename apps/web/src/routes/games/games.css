@@ -102,12 +102,6 @@
   background: var(--aqua-b);
 }
 
-.games-spotlight-job {
-  margin: 0;
-  color: var(--yellow-b);
-  font-weight: 800;
-}
-
 .games-spotlight-actions {
   display: flex;
   flex-wrap: wrap;

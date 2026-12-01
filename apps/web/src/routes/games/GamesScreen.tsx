@@ -313,7 +313,6 @@ export function GamesScreen() {
                           game={game}
                           sharedCover
                           eager={index < FIRST_SCREEN}
-                          job={activeJobs.get(game.id)}
                           selected={false}
                           tabIndex={nav.tabIndexFor(index)}
                           onFocus={() => nav.focusAt(index)}
@@ -336,7 +335,6 @@ export function GamesScreen() {
                             }
                           }}
                           sharedCover
-                          job={activeJobs.get(selected.id)}
                           onPlay={() => open(selectedIndex ?? -1, 'play')}
                           onEdit={canCreate && selected.canEdit ? () => open(selectedIndex ?? -1, 'edit') : undefined}
                           onAccess={() => setAccessGame(selected)}

@@ -8,8 +8,7 @@ import { Ambient } from './Ambient';
 import { GameTrailer } from './GameTrailer';
 import { splatMask } from './splatMask';
 import showcaseRecords from './showcase-data.json';
-import { gameGenres, gameTags, genreIcon, type GameSummary, type JobView } from './types';
-import { jobLabel } from './Tile';
+import { gameGenres, gameTags, genreIcon, type GameSummary } from './types';
 import { STATIC_STEPS } from '../new/options';
 
 // Every game's trailer sits in Goblin Cellar's splatter frame.
@@ -93,7 +92,6 @@ export function detailOf(game: GameSummary): { description?: string; tags: Detai
 
 export function GameDetail({
   game,
-  job,
   onPlay,
   onEdit,
   onAccess,
@@ -110,7 +108,6 @@ export function GameDetail({
   initialContentKey,
 }: {
   game: GameSummary;
-  job?: JobView;
   sharedCover?: boolean;
   onPlay(): void;
   onEdit?(): void;
@@ -160,7 +157,6 @@ export function GameDetail({
       <div className="games-spotlight-copy">
         <h1>{game.title}</h1>
         {description && <p className="games-tagline">{description}</p>}
-        {job && <p className="games-spotlight-job">{jobLabel(job)}</p>}
         {!game.id.startsWith('showcase:') && (
           <CommandsInbox
             gameId={game.id}
