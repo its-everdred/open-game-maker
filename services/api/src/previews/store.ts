@@ -98,8 +98,8 @@ export async function createPreview(
       throw new BadArchive('review_hold_unavailable');
     }
   };
-  await assertAllowed();
   return withArtifactMutation(async () => {
+    await assertAllowed();
     const buildId = `preview-${randomUUID()}`;
     const directory = root(deps, gameId);
     const temporary = join(directory, `.${buildId}`);

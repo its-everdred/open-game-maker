@@ -19,6 +19,7 @@ import { settlePublishedChanges } from './published-changed.js';
 import { settlePreviewChanges } from './preview-changed.js';
 import { dispatchPublishedPrototypeVerdict } from './publish-verdict.js';
 import { grantedLiveWorkspace } from '../previews/live-workspace.js';
+import { isQaGame, QA_TICKET } from '../qa/state.js';
 
 function isLiveRound(round: { id: string; media: string }): boolean {
   try {
@@ -47,6 +48,10 @@ export function createReviewSync(deps: {
     return {
       ...delivery,
       async rework(ticket: string, reason: string) {
+        if (ticket === QA_TICKET && isQaGame(deps.db, gameId)) {
+          await delivery.rework(ticket, reason);
+          return;
+        }
         const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
         if (!game?.githubOwner || !game.githubRepo) throw new Error('review_game_not_configured');
         if (await deps.issues.held(`${game.githubOwner}/${game.githubRepo}`, ticket))
