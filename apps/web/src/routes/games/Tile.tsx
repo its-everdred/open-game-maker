@@ -4,7 +4,7 @@ import records from './showcase-data.json';
 import { Icon } from '../../components/Icon';
 import { Pill } from '../../components/Pill';
 import { Cover } from './Cover';
-import { gameGenres, genreIcon, type GameSummary } from './types';
+import { gameGenres, genreIcon, type GameSummary, type JobView } from './types';
 
 const colors = new Map(records.flatMap((record) => record.displayTags.map((tag) => [tag.key, tag.color] as const)));
 const playerTags = new Set([
@@ -31,7 +31,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
   const comingSoon = game.releaseState === 'coming_soon';
   const statusLabel = game.creationStatus === 'creating' ? 'Creating' : 'Setup failed';
   const accessibleName = comingSoon
-    ? `${game.title}: Coming Soon`
+    ? `${game.title}: Coming soon`
     : unavailable
       ? `${game.title}: ${statusLabel}`
       : game.tagline
@@ -59,7 +59,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
             </span>
           )}
           {comingSoon ? (
-            <span className="game-new-badge">Coming Soon</span>
+            <span className="game-new-badge">Coming soon</span>
           ) : (
             game.showcase.badge && <span className="game-new-badge">{game.showcase.badge}</span>
           )}
@@ -125,7 +125,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
           </span>
         )}
         {comingSoon ? (
-          <span className="game-new-badge">Coming Soon</span>
+          <span className="game-new-badge">Coming soon</span>
         ) : (
           !game.publishedReleaseId && <span className="game-new-badge">New</span>
         )}
@@ -157,4 +157,9 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
       </span>
     </button>
   );
+}
+
+export function jobLabel(job: JobView): string {
+  const words = job.friendlyState ?? job.stageText ?? job.state.replaceAll('_', ' ');
+  return job.progressPercent == null ? words : `${words} ${job.progressPercent}%`;
 }

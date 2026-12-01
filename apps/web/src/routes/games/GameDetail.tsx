@@ -1,18 +1,15 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { CommandsInbox } from '../../features/commands-inbox/CommandsInbox';
 import { openConversation } from '../../features/build-chat/conversation';
 import { Icon } from '../../components/Icon';
 import { Cover } from './Cover';
 import { DisplayImage } from './DisplayImage';
 import { Ambient } from './Ambient';
+import { CogGlyph } from './GameSettings';
 import { GameTrailer } from './GameTrailer';
-import { splatMask } from './splatMask';
 import showcaseRecords from './showcase-data.json';
 import { gameGenres, gameTags, genreIcon, type GameSummary } from './types';
 import { STATIC_STEPS } from '../new/options';
-
-// Every game's trailer sits in Goblin Cellar's splatter frame.
-const FRAME_SEED = 'goblin-cellar';
 
 type DetailTag = { key: string; label: string; color: string };
 type DetailStats = { played?: string; rating?: number; version?: string; plays?: string };
@@ -94,14 +91,7 @@ export function GameDetail({
   game,
   onPlay,
   onEdit,
-  onAccess,
-  onPublish,
-  onVersions,
-  onActivity,
-  onRelease,
-  onComingSoon,
-  releasePending,
-  releaseError,
+  onSettings,
   onClose,
   sharedCover,
   onInitialContentSettled,
@@ -111,33 +101,20 @@ export function GameDetail({
   sharedCover?: boolean;
   onPlay(): void;
   onEdit?(): void;
-  onAccess?(): void;
-  onPublish?(): void;
-  onVersions?(): void;
-  onActivity?(): void;
-  onRelease?(): void;
-  onComingSoon?(): void;
-  releasePending?: boolean;
-  releaseError?: boolean;
+  /** The settings sheet (Versions, Activity, and Access for the owner); without it the cog is absent. */
+  onSettings?(): void;
   onInitialContentSettled?(): void;
   initialContentKey?: string;
   onClose(): void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
-  const starId = useId();
-  const [mask, setMask] = useState<string>();
   const { description, tags, stats } = detailOf(game);
-  const hasStats = Object.values(stats).some((value) => value !== undefined);
+  const meta = [stats.version && `v${stats.version}`, stats.plays && `${stats.plays} plays`]
+    .filter(Boolean)
+    .join(' · ');
+  const edit = Boolean(onEdit && game.canEdit !== false);
+  const settings = Boolean((game.canManageAccess || game.canManageRelease) && onSettings);
   useLayoutEffect(() => close.current?.focus({ preventScroll: true }), [game.id]);
-  useEffect(() => {
-    let active = true;
-    void splatMask(FRAME_SEED).then((value) => {
-      if (active) setMask(value);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
   return (
     <section
       className="games-spotlight"
@@ -151,160 +128,7 @@ export function GameDetail({
       }}
     >
       <Ambient game={game} />
-      <button ref={close} type="button" className="games-close" aria-label="Close game" onClick={onClose}>
-        <Icon name="close" />
-      </button>
-      <div className="games-spotlight-copy">
-        <h1>{game.title}</h1>
-        {description && <p className="games-tagline">{description}</p>}
-        {!game.id.startsWith('showcase:') && (
-          <CommandsInbox
-            gameId={game.id}
-            slug={game.slug}
-            onOpenJob={openConversation}
-            onInitialSettled={onInitialContentSettled}
-            initialSelectionKey={initialContentKey}
-          />
-        )}
-        {tags.length > 0 && (
-          <ul className="games-detail-tags" aria-label="Tags">
-            {tags.map((tag, index) => (
-              <li key={`${tag.key}:${index}`} style={{ '--tag-color': tag.color } as CSSProperties}>
-                <span>
-                  <Icon name={tag.key} />
-                </span>
-                {tag.label}
-              </li>
-            ))}
-          </ul>
-        )}
-        {hasStats && (
-          <dl className="games-detail-stats">
-            {stats.played && (
-              <div>
-                <dt>Time played</dt>
-                <dd>{stats.played}</dd>
-              </div>
-            )}
-            {stats.rating !== undefined && (
-              <div>
-                <dt>Rating</dt>
-                <dd className="games-detail-stars" aria-label={`${stats.rating} out of 5`}>
-                  {Array.from({ length: 5 }, (_, index) => {
-                    const fill = Math.max(0, Math.min(1, stats.rating! - index)) * 100;
-                    const id = `${starId}-${index}`;
-                    return (
-                      <svg key={id} viewBox="0 0 24 24" aria-hidden="true">
-                        <defs>
-                          <linearGradient id={id}>
-                            <stop offset={`${fill}%`} stopColor="var(--yellow-b)" />
-                            <stop offset={`${fill}%`} stopColor="var(--rating-empty)" />
-                          </linearGradient>
-                        </defs>
-                        <path
-                          d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"
-                          fill={`url(#${id})`}
-                        />
-                      </svg>
-                    );
-                  })}
-                  <small>{stats.rating}</small>
-                </dd>
-              </div>
-            )}
-            {stats.version && (
-              <div>
-                <dt>Version</dt>
-                <dd>v{stats.version}</dd>
-              </div>
-            )}
-            {stats.plays && (
-              <div>
-                <dt>Plays</dt>
-                <dd>{stats.plays}</dd>
-              </div>
-            )}
-          </dl>
-        )}
-        <div className={`games-spotlight-actions${game.canManageAccess ? ' games-owner-primary' : ''}`}>
-          <button
-            type="button"
-            className="tap-primary games-play"
-            aria-label={`Play ${game.title}`}
-            onClick={onPlay}
-            disabled={game.canPlay === false}
-          >
-            {game.canManageAccess ? 'Play' : '▶'}
-          </button>
-          {onEdit && game.canEdit !== false && (
-            <button type="button" className="tap-primary games-edit" aria-label={`Edit ${game.title}`} onClick={onEdit}>
-              {game.canManageAccess ? 'Edit' : <Icon name="pencil" />}
-            </button>
-          )}
-          {game.releaseState === 'coming_soon' && game.canManageRelease && onRelease && (
-            <button type="button" className="tap-secondary" onClick={onRelease} disabled={releasePending}>
-              Release
-            </button>
-          )}
-          {game.releaseState === 'released' && game.canManageRelease && onComingSoon && (
-            <button type="button" className="tap-secondary" onClick={onComingSoon} disabled={releasePending}>
-              Coming Soon
-            </button>
-          )}
-          {releaseError && <p role="alert">Couldn’t change the release state. Try again.</p>}
-        </div>
-        {game.canManageAccess && onAccess && (
-          <div className="games-owner-actions">
-            {[
-              { label: 'Publish', action: onPublish, path: 'M12 15V4M7 9l5-5 5 5M5 20h14' },
-              { label: 'Versions', action: onVersions, path: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5' },
-              { label: 'Activity', action: onActivity, path: 'M3 12h4l3-7 4 14 3-7h4' },
-            ].map(
-              ({ label, action, path }) =>
-                action && (
-                  <button type="button" className="games-access-tile" onClick={action} key={label}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="22"
-                      height="22"
-                      fill="none"
-                      stroke={label === 'Activity' ? 'var(--purple-b)' : 'currentColor'}
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d={path} />
-                    </svg>
-                    <span>{label}</span>
-                  </button>
-                ),
-            )}
-            <button type="button" className="games-access-tile" onClick={onAccess}>
-              <svg
-                viewBox="0 0 24 24"
-                width="22"
-                height="22"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="9" cy="8" r="3.5" />
-                <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c1.8.8 3 2.9 3 5.7" />
-              </svg>
-              <span>Access</span>
-            </button>
-          </div>
-        )}
-      </div>
-      <div
-        className="games-spotlight-media"
-        data-splat={Boolean(mask)}
-        style={mask ? { maskImage: `url(${mask})`, WebkitMaskImage: `url(${mask})` } : undefined}
-      >
+      <div className="games-spotlight-media">
         <span className="game-cover">
           {sharedCover ? (
             <span data-cover-slot />
@@ -323,8 +147,63 @@ export function GameDetail({
               keepShown
             />
           )}
+          {game.releaseState === 'coming_soon' && <span className="game-new-badge">Coming soon</span>}
         </span>
+      </div>
+      <button ref={close} type="button" className="games-close" aria-label="Close game" onClick={onClose}>
+        <Icon name="close" />
+      </button>
+      <div className="games-spotlight-copy">
+        <h1>{game.title}</h1>
+        {meta && <p className="games-detail-meta">{meta}</p>}
+        {description && <p className="games-tagline">{description}</p>}
+        {tags.length > 0 && (
+          <ul className="games-detail-tags" aria-label="Tags">
+            {tags.map((tag, index) => (
+              <li key={`${tag.key}:${index}`} style={{ '--tag-color': tag.color } as CSSProperties}>
+                <Icon name={tag.key} />
+                {tag.label}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="games-spotlight-actions" data-buttons={1 + Number(edit) + Number(settings)}>
+          <button
+            type="button"
+            className="games-play"
+            aria-label={`Play ${game.title}`}
+            onClick={onPlay}
+            disabled={game.canPlay === false}
+          >
+            Play
+          </button>
+          {edit && (
+            <button type="button" className="games-edit" aria-label={`Edit ${game.title}`} onClick={onEdit}>
+              Edit
+            </button>
+          )}
+          {settings && (
+            <button type="button" className="games-settings" aria-label={`${game.title} settings`} onClick={onSettings}>
+              <CogGlyph />
+            </button>
+          )}
+        </div>
+        {/* Decisions sit under the actions so Play and Edit keep their place however many are waiting. */}
+        {!game.id.startsWith('showcase:') && (
+          <CommandsInbox
+            gameId={game.id}
+            slug={game.slug}
+            onOpenJob={openConversation}
+            onInitialSettled={onInitialContentSettled}
+            initialSelectionKey={initialContentKey}
+          />
+        )}
       </div>
     </section>
   );
+}
+
+/** The opened game's ring takes its leading tag's colour. */
+export function gameAccent(game: GameSummary): string {
+  return detailOf(game).tags[0]?.color ?? 'var(--green-b)';
 }

@@ -127,7 +127,11 @@ test('opens a game at its position in the phone library', async ({ page }) => {
   ).toEqual(order);
   const boxes = await Promise.all([cells.nth(0).boundingBox(), cells.nth(1).boundingBox()]);
   expect(boxes[0]!.y).toBeLessThan(boxes[1]!.y);
-  await expect.poll(async () => (await cells.nth(1).boundingBox())?.y).toBeCloseTo(0, 0);
+  // It rests fully on screen and never under the top controls' strip (its scroll margin).
+  const margin = await cells.nth(1).evaluate((element) => Number.parseFloat(getComputedStyle(element).scrollMarginTop));
+  expect(margin).toBeGreaterThan(0);
+  await expect(cells.nth(1)).toBeInViewport({ ratio: 1 });
+  expect((await cells.nth(1).boundingBox())!.y).toBeGreaterThanOrEqual(margin - 1);
   await expect(page.getByRole('button', { name: 'Close game' })).toBeFocused();
 });
 
@@ -253,12 +257,12 @@ test('keeps spotlight actions and close control touch sized on a phone', async (
   await expect(play).toBeEnabled({ timeout: 30_000 });
   await expect(create).toHaveCount(0);
 
+  // The approved list (#1639, Kevin 2026-12-01) sizes Play and Edit at 50px and the X at 40px on a phone.
   for (const target of [play, edit]) {
     const box = (await target.boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(64);
+    expect(box.height).toBeGreaterThanOrEqual(50);
   }
-  // Close matches the standard round buttons (Kevin, 2026-11-17), so it gets the secondary tap size.
-  expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(40);
 
   await close.click();
   await expect(create).toBeVisible();
@@ -338,7 +342,7 @@ test('orders the library after playing two games', async ({ page }) => {
     .toEqual(['g_a', 'g_b']);
 });
 
-test('keeps tile badges in the bottom band', async ({ page }) => {
+test('keeps tile badges inside their card and clear of the controls and title', async ({ page }) => {
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/games.json', import.meta.url), 'utf8')) as {
     games: Array<Record<string, unknown>>;
     jobs: Array<Record<string, unknown>>;
@@ -365,8 +369,7 @@ test('keeps tile badges in the bottom band', async ({ page }) => {
   ]) {
     await page.setViewportSize(size);
     await page.evaluate(() => window.scrollTo(0, 0));
-    const firstTile = (await page.locator('[role="gridcell"]').first().boundingBox())!;
-    await page.evaluate((distance) => window.scrollTo(0, distance), firstTile.height * 0.18);
+    // The approved list (#1639) puts the status pill top left and the title, when there is no logo, centred.
     await expect
       .poll(
         () =>
@@ -377,43 +380,23 @@ test('keeps tile badges in the bottom band', async ({ page }) => {
             const fixed = Array.from(document.querySelectorAll('.studio-logo, .studio-menu-button'))
               .map((element) => element.getBoundingClientRect())
               .filter((rect) => rect.width && rect.height);
-            for (const control of document.querySelectorAll('.game-new-badge, .game-building-chip')) {
+            for (const control of document.querySelectorAll(
+              '.game-tile .game-new-badge, .game-tile .game-building-chip',
+            )) {
               const cell = control.closest('[role="gridcell"]')!;
               const box = control.getBoundingClientRect();
-              const tile = cell.getBoundingClientRect();
+              const tile = cell.querySelector('.game-tile')!.getBoundingClientRect();
               const name = `${cell.getAttribute('data-game-id')} ${control.className}`;
-              const threshold = control.matches('.showcase-tile .game-new-badge') ? 0.45 : 0.6;
-              if (box.top < tile.top + tile.height * threshold || box.bottom > tile.bottom)
-                failures.push(`${name}: outside bottom band`);
-              if (fixed.some((rect) => overlaps(rect, box))) failures.push(`${name}: covered by navigation`);
-              for (const other of cell.querySelectorAll('.game-new-badge, .game-building-chip')) {
+              if (box.top < tile.top || box.bottom > tile.bottom || box.left < tile.left || box.right > tile.right)
+                failures.push(`${name}: outside its card`);
+              if (box.top < innerHeight && fixed.some((rect) => overlaps(rect, box)))
+                failures.push(`${name}: covered by navigation`);
+              for (const other of cell.querySelectorAll('.game-tile .game-new-badge, .game-tile .game-building-chip')) {
                 if (other !== control && overlaps(other.getBoundingClientRect(), box))
                   failures.push(`${name}: overlaps another control`);
               }
-              const meta = cell.querySelector('.game-tile-meta')?.getBoundingClientRect();
-              const logo = cell.querySelector('.game-logo')?.getBoundingClientRect();
-              const job = cell.querySelector('.game-building-chip');
-              if (meta && !logo && !job && (meta.top >= box.bottom || meta.bottom <= box.top))
-                failures.push(`${name}: not aligned with metadata`);
-              for (const item of cell.querySelectorAll(
-                '.game-tile-meta strong, .game-tile-meta .game-tag-icons .icon, .showcase-rating',
-              )) {
-                const rect = item.getBoundingClientRect();
-                if (overlaps(rect, box))
-                  failures.push(
-                    `${name}: overlaps metadata ${JSON.stringify({ box: box.toJSON(), rect: rect.toJSON(), tile: tile.toJSON() })}`,
-                  );
-                if (rect.left < tile.left || rect.right > tile.right) failures.push(`${name}: metadata clipped`);
-                if (rect.top < tile.top + tile.height * 0.18) failures.push(`${name}: metadata in navigation zone`);
-              }
-              if (logo && overlaps(logo, box))
-                failures.push(
-                  `${name}: control overlaps logo ${JSON.stringify({ box: box.toJSON(), logo: logo.toJSON(), tile: tile.toJSON() })}`,
-                );
-              if (logo && meta && overlaps(logo, meta))
-                failures.push(
-                  `${name}: metadata overlaps logo ${JSON.stringify({ meta: meta.toJSON(), logo: logo.toJSON(), tile: tile.toJSON() })}`,
-                );
+              const title = cell.querySelector('.game-tile .game-tile-meta strong')?.getBoundingClientRect();
+              if (title && overlaps(title, box)) failures.push(`${name}: overlaps the title`);
             }
             return failures;
           }),
