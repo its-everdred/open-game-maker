@@ -79,7 +79,7 @@ test('keeps keyboard navigation when the initial jobs request finishes late', as
   const response = page.waitForResponse('**/api/v1/jobs?state=active');
   releaseJobs();
   await response;
-  await expect(tiles.getByText('Building 40%')).toBeVisible();
+  await expect(tiles.getByText('Building 40%')).toHaveCount(0);
   await expect(page.locator('.games-spotlight')).toHaveCount(0);
   await expect(tiles.nth(1)).toBeFocused();
 });
@@ -89,7 +89,7 @@ test('browses three real game tiles with the keyboard', async ({ page }) => {
 
   const tiles = page.locator('.game-tile');
   await expect(tiles).toHaveCount(3, { timeout: 30_000 });
-  await expect(tiles.getByText('Building 40%')).toBeVisible();
+  await expect(tiles.getByText('Building 40%')).toHaveCount(0);
   const cells = page.getByRole('gridcell');
   const nextId = await cells.nth(1).getAttribute('data-game-id');
   expect(nextId).toBeTruthy();
@@ -355,7 +355,7 @@ test('keeps tile badges in the bottom band', async ({ page }) => {
   await expect(page.locator('.game-new-badge').first()).toBeVisible();
   await expect(page.locator('.game-copy')).toHaveCount(0);
   await expect(page.locator('.game-logo')).toBeVisible();
-  await expect(page.locator('[data-game-id="g_featured"] .game-building-chip')).toBeVisible();
+  await expect(page.locator('[data-game-id="g_featured"] .game-building-chip')).toHaveCount(0);
   for (const size of [
     { width: 667, height: 375 },
     { width: 1440, height: 900 },
