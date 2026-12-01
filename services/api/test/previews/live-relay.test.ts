@@ -21,6 +21,7 @@ it('posts a live gameplay round from a granted workspace without an uploaded bui
   const home = mkdtempSync(join(tmpdir(), 'live-relay-'));
   try {
     const { deps } = world();
+    deps.registry.reviewHold = async () => false;
     deps.db
       .update(schema.games)
       .set({ slug: 'demo', githubOwner: 'example', githubRepo: 'games', githubPath: 'games/demo' })
@@ -165,7 +166,14 @@ it('posts a live gameplay round from a granted workspace without an uploaded bui
     ).toEqual(track);
     rmSync(workspace, { recursive: true, force: true });
     const integrated = vi.fn().mockResolvedValue(false);
-    const issues = { integrated, setFidelity: vi.fn(), close: vi.fn(), cancel: vi.fn(), legacyStarted: vi.fn() };
+    const issues = {
+      held: vi.fn().mockResolvedValue(false),
+      integrated,
+      setFidelity: vi.fn(),
+      close: vi.fn(),
+      cancel: vi.fn(),
+      legacyStarted: vi.fn(),
+    };
     const log = vi.fn();
     await createReviewSync({ db: deps.db, clientForGame: async () => ({}) as never, issues, log })();
     expect(integrated).toHaveBeenCalledWith('example/games', changedSha, 123);

@@ -86,6 +86,16 @@ export async function createPreview(
   branchId = 'main',
 ) {
   checkKey(deps, gameId, ticket);
+  const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
+  if (!game?.githubOwner || !game.githubRepo || !deps.registry.reviewHold)
+    throw new BadArchive('review_hold_unavailable');
+  try {
+    if (await deps.registry.reviewHold(`${game.githubOwner}/${game.githubRepo}`, ticket))
+      throw new BadArchive('review_ticket_held');
+  } catch (error) {
+    if (error instanceof BadArchive) throw error;
+    throw new BadArchive('review_hold_unavailable');
+  }
   return withArtifactMutation(async () => {
     const buildId = `preview-${randomUUID()}`;
     const directory = root(deps, gameId);

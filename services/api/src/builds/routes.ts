@@ -248,6 +248,15 @@ export function buildRoutes(opts: {
       }
       const parsed = ReviewSubmission.safeParse(body);
       if (!parsed.success) return c.json({ error: { code: 'invalid_round', details: parsed.error.issues } }, 400);
+      if (!getRound(deps.db, game.id, parsed.data.id)) {
+        try {
+          if (!deps.registry.reviewHold) throw new Error('review_hold_unavailable');
+          if (await deps.registry.reviewHold(`${game.githubOwner}/${game.githubRepo}`, parsed.data.ticket))
+            return c.json({ error: { code: 'review_ticket_held' } }, 409);
+        } catch {
+          return c.json({ error: { code: 'review_hold_unavailable' } }, 503);
+        }
+      }
       const builds = parsed.data.media.filter((media) => media.kind === 'build');
       if (
         builds.some((build) => build.ref.startsWith('live-')) &&

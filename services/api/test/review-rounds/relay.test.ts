@@ -47,6 +47,7 @@ it('shows a published prototype round in the default review list', async () => {
 
 it('accepts only the granted ticket for a worker review submission', async () => {
   const { deps, app } = world();
+  deps.registry.reviewHold = async () => false;
   app.route('/api/v1', roundRoutes);
   const home = mkdtempSync(join(tmpdir(), 'review-relay-'));
   try {

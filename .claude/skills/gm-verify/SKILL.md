@@ -56,8 +56,8 @@ the deliverable gate are `python3 -I scripts/assets/set_critic.py`; detail is in
   media; for local PNG, JPEG or MP4 files use `file:<path>` as the ref and `gm review post` uploads them. Copy
   captures from the shared `assets-local/review` library into the workspace first. Keep the same UUID when retrying
   an uncertain post; use a new UUID for the next round.
-- Host merge runners must gate ticket closure with `gm review close-check "$game" "$ticket" "$sha"`; close only
-  on exit zero. Any nonzero exit, including an unavailable API, leaves the ticket open for a later retry.
+- Review-round PRs use `Refs #<issue>` and leave the ticket open. Use `Closes #<issue>` only on the final PR after
+  the review verdict and verification are complete; Aiur owns the automated merge and closure gate.
 - Each ready post names the skills used and links the score JSON when available; record each posted file with `python3 scripts/meta/skill-usage/artifacts.py --repo <repo> --ticket <number> --commit <sha> --post-id <comment-id> [--turn-id <turn-id>] --skill <skill> [--target <file>] [--score <json>] <file>`, then run `scripts/meta/skill-usage/collect.sh`.
 
 - `apps/web/title-town/tools/capture.mjs record` encodes H.264 `yuv420p`, 960 px wide, CRF 27, `+faststart` (a 2-minute clip is about 5-10 MB).

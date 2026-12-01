@@ -1494,6 +1494,7 @@ describe('approving a phase ticket’s rung from a review card', () => {
       calls.push('labels');
     });
     deps.registry.fidelityWriter = { setFidelity };
+    deps.registry.reviewHold = async () => false;
     const rework = vi.fn(async () => {
       calls.push('rework');
     });
@@ -1505,10 +1506,20 @@ describe('approving a phase ticket’s rung from a review card', () => {
         headers: { ...asUser(ids.user), 'content-type': 'application/json' },
         body: JSON.stringify({ option_id: 'round', version: 2, ...body }),
       });
-    return { app, calls, answerAsCreator, setFidelity, rework, answer };
+    return { app, deps, calls, answerAsCreator, setFidelity, rework, answer };
   }
   const sentPayload = (answerAsCreator: ReturnType<typeof vi.fn>) =>
     JSON.parse((answerAsCreator.mock.calls[0]![1] as { response: string }).response) as Record<string, unknown>;
+
+  it('keeps the answer open without advancing a held ticket', async () => {
+    const { deps, answer, answerAsCreator, setFidelity, rework } = await phaseApp(['phase:mock']);
+    deps.registry.reviewHold = async () => true;
+    const response = await answer({ advance: 'prototype', review: { likes: ['round'], dislikes: [] } });
+    expect(response.status).toBe(409);
+    expect(answerAsCreator).not.toHaveBeenCalled();
+    expect(setFidelity).not.toHaveBeenCalled();
+    expect(rework).not.toHaveBeenCalled();
+  });
 
   it('shows the rung from the ticket’s phase label, and none for a build-order phase number', async () => {
     const mock = await phaseApp(['phase:mock']);

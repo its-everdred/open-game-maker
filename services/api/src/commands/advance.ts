@@ -31,8 +31,12 @@ export async function currentRung(
   ticket: string,
   advance: CommandAdvance,
 ): Promise<FidelityPhase> {
-  if (!repo || !deps.registry.trackerTicket || !deps.registry.fidelityWriter)
+  if (!repo || !deps.registry.trackerTicket || !deps.registry.fidelityWriter || !deps.registry.reviewHold)
     throw new HttpError(503, 'advance_unavailable');
+  const held = await deps.registry.reviewHold(`${repo.owner}/${repo.name}`, ticket).catch(() => {
+    throw new HttpError(503, 'advance_unavailable');
+  });
+  if (held) throw new HttpError(409, 'review_ticket_held');
   const issue = await deps.registry.trackerTicket(repo, ticket).catch(() => {
     throw new HttpError(503, 'advance_unavailable');
   });
@@ -73,6 +77,9 @@ export async function deliverAdvance(
 ): Promise<boolean> {
   const { to, reason } = STEPS[input.phase];
   try {
+    if (!deps.registry.reviewHold) throw new Error('review_hold_unavailable');
+    if (await deps.registry.reviewHold(`${input.repo.owner}/${input.repo.name}`, input.ticket))
+      throw new Error('review_ticket_held');
     if (to)
       await deps.registry.fidelityWriter!.setFidelity(
         `${input.repo.owner}/${input.repo.name}`,
