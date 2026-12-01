@@ -915,6 +915,20 @@ export function GameScreen() {
       mode === 'play' || frameState.manifest?.capabilities.includes('scenery')
         ? {
             actions: [
+              ...(mode === 'edit'
+                ? [
+                    {
+                      id: 'play',
+                      label: 'Play',
+                      icon: 'play',
+                      disabled: room.snapshot?.role === 'peer',
+                      onSelect: (): void => {
+                        if (editorPlaying) void requestMode('play');
+                        else setEditorPlaying(true);
+                      },
+                    },
+                  ]
+                : []),
               {
                 id: 'games',
                 label: 'Games',
@@ -955,6 +969,16 @@ export function GameScreen() {
           }
         : {
             actions: [
+              {
+                id: 'play',
+                label: 'Play',
+                icon: 'play',
+                disabled: room.snapshot?.role === 'peer',
+                onSelect: (): void => {
+                  if (editorPlaying) void requestMode('play');
+                  else setEditorPlaying(true);
+                },
+              },
               { id: 'games', label: 'Games', icon: 'games', onSelect: (): void => void leaveRoom() },
               ...preferenceAction,
               ...(canCreate
@@ -977,6 +1001,7 @@ export function GameScreen() {
       canCreate,
       canEdit,
       extraProps,
+      editorPlaying,
       gameId,
       frameState.bridgeState,
       frameState.hostPauseVisible,

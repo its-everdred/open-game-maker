@@ -141,7 +141,10 @@ function GameMenuProbe() {
               type="button"
               aria-label={action.label}
               disabled={action.disabled}
-              onClick={action.onSelect}
+              onClick={() => {
+                if (action.checked === undefined) setOpen(false);
+                action.onSelect();
+              }}
             />
           ))}
           {controls.extras}
@@ -548,7 +551,9 @@ describe('GameScreen', () => {
       await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
       fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Disable AI-generated assets' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Enable AI-generated assets' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
       await screen.findByRole('button', { name: 'Disable AI-generated assets' });
       expect(
         fetchSpy.mock.calls
@@ -591,6 +596,7 @@ describe('GameScreen', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Disable AI-generated assets' }));
       await waitFor(() => expect(editorApi.getGame).toHaveBeenCalledTimes(2));
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
       expect(screen.getByRole('button', { name: 'Disable AI-generated assets' })).toBeDisabled();
       await act(async () =>
         finishReload({
@@ -617,7 +623,7 @@ describe('GameScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.getByRole('button', { name: 'Games' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ask for a change' })).toBeVisible();
-    fireEvent.click(play);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Menu' })).getByRole('button', { name: 'Play' }));
     await waitFor(() => expect(container.querySelector('.game-screen.is-playing')).toBeVisible());
   });
   it('forwards only the scenario to the game while retaining edit mode', async () => {

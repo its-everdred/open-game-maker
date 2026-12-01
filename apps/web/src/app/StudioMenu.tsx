@@ -19,9 +19,9 @@ import {
 } from '@ogm/contracts/browser';
 
 import { Icon } from '../components/Icon';
+import { GlassOrb } from '../components/glass';
 import { MenuRing } from '../components/MenuCircle';
-import { BugButton, BugSheet, useBugDraft } from '../features/bug-report';
-import { EnergyButton, EnergyDetail } from '../features/energy/EnergyButton';
+import { BugSheet, useBugDraft } from '../features/bug-report';
 import { JobConversationModal } from '../features/build-chat/JobConversationModal';
 import { openConversation } from '../features/build-chat/conversation';
 import { resetReviewDrafts } from '../features/commands-inbox/drafts';
@@ -47,14 +47,9 @@ import { useSession } from '../lib/api/session';
 import { getVolume, onChange, setMuted, setVolume, status } from '../lib/sound';
 import { useAdminMe } from '../routes/admin/api';
 import { requireAdmin } from '../routes/admin/guard';
-import { useGameMenu, type GameMenuAction } from './GameMenu';
+import { useGameMenu } from './GameMenu';
 import { VolumeCircle } from './VolumeCircle';
-import {
-  BuildPanel,
-  BuildTracker,
-  combinedPercent,
-  missingReviewTargets,
-} from '../features/worker-builds/BuildTracker';
+import { BuildPanel, combinedPercent, missingReviewTargets } from '../features/worker-builds/BuildTracker';
 import { useWorkers } from '../features/worker-builds/useWorkers';
 import { commandSource, readOnlyGameIds, withoutGameCommands } from '../features/worker-builds/review-command';
 import { useWorkerReviews } from '../features/worker-builds/useWorkerReviews';
@@ -69,12 +64,13 @@ const MAX_TRACKED_BUILDS = 100;
 const activeBuildsByCreator = new Map<string, Set<string>>();
 
 // The circle whose detail shows in the sheet under the row; one at a time.
-type Sheet = 'volume' | 'bug' | 'builds' | 'jobs' | 'decisions' | 'energy';
+type Sheet = 'volume' | 'bug' | 'builds' | 'jobs';
 
 export function StudioMenu() {
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
+  const wasPaused = useRef(false);
   const traySlot = useRef<HTMLDivElement>(null);
   // The tray keeps one container for the menu's whole life and only that container moves between the studio control
   // and the pause panel's More page, so stateful extras (a pending room invite) never remount on the way.
@@ -84,11 +80,20 @@ export function StudioMenu() {
     return host;
   });
   const location = useLocation();
-  const { controls, open, setOpen, moreHost, pausePanelVisible } = useGameMenu();
+  const { controls, moreHost, pausePanelVisible, setOpen: setGameMenuOpen } = useGameMenu();
+  const [open, setOpen] = useState(false);
+  const lastLocationKey = useRef(location.key);
+  useEffect(() => {
+    if (lastLocationKey.current !== location.key) {
+      lastLocationKey.current = location.key;
+      setOpen(false);
+    }
+  }, [location.key]);
   // Before paint, so the tray never shows a frame in the place it just left.
   useLayoutEffect(() => {
-    (moreHost ?? traySlot.current)?.appendChild(trayHost);
-  }, [moreHost, trayHost]);
+    const destination = moreHost ?? traySlot.current;
+    if (destination && trayHost.parentNode !== destination) destination.appendChild(trayHost);
+  });
   const { data: session } = useSession();
   const creatorId = session?.user.id;
   const admin = useAdminMe(Boolean(session));
@@ -121,7 +126,6 @@ export function StudioMenu() {
   const isShowcase = Boolean(matchPath('/g/showcase/:id', location.pathname));
   const game = isShowcase ? null : matchPath('/g/:gameId/*', location.pathname);
   const isGameView = Boolean(game || isShowcase);
-  const hasStudioHeader = Boolean(matchPath('/all', location.pathname) || matchPath('/new', location.pathname));
   const gameId = game?.params.gameId;
   useEffect(() => {
     if (!gameId || !location.state?.openActivity) return;
@@ -137,6 +141,8 @@ export function StudioMenu() {
   const ownedGames = isShowcase || !reviewPrincipal ? [] : builds.games.filter((item) => item.ownerId === creatorId);
   // In a game, builds, reviews and Commands are that game's only; the core's and other games' stay on the library.
   const trackedGames = gameId === undefined ? ownedGames : ownedGames.filter((item) => item.id === gameId);
+  const canManageGame =
+    canCreate && (!gameId || controls?.editorGameId === gameId || ownedGames.some((item) => item.id === gameId));
   const {
     workers: workerRows,
     feeds: workerFeeds,
@@ -208,8 +214,6 @@ export function StudioMenu() {
     reviewCommands.length +
     coreReview.targets.length +
     missingReviewTargets(workers, reviews, reviewCommands).length;
-  const menuBadge =
-    openDecisions + unreadReplies + pendingReviews - reviewCommands.length + visibleFinished.length + unreadUpdates;
   // In a game's editor the menu is the paused modal (#1326): its badge counts only what is ready for review.
   const isEdit =
     gameId !== undefined &&
@@ -217,31 +221,51 @@ export function StudioMenu() {
     admin.attested !== false &&
     admin.data?.capability === 'creator' &&
     (controls?.editorGameId === gameId || ownedGames.some((game) => game.id === gameId));
-  const editTargets = isEdit ? [...missingReviewTargets(workers, reviews, reviewCommands), ...coreReview.targets] : [];
-  const editCards = isEdit ? reviewCards(reviews, reviewCommands, editTargets, workers) : [];
-  const editSessions = isEdit ? decisions.sessions.filter((item) => item.game_id === gameId) : [];
-  const editDecisions = isEdit
-    ? decisions.commands.filter(
-        (command) =>
-          commandSource(command) === gameId &&
-          !reviewCommands.some((review) => review.decision_id === command.decision_id),
-      )
-    : [];
-  const editRows = isEdit
-    ? workRows(
-        gameId,
-        workers,
-        visibleJobs,
-        new Set(
-          [...reviewCommands, ...decisions.commands]
-            .filter((command) => commandSource(command) === gameId)
-            .flatMap((command) => (command.ticket ? [command.ticket] : [])),
+  useEffect(() => {
+    if (isEdit) setGameMenuOpen(open);
+  }, [isEdit, open, setGameMenuOpen]);
+  useEffect(() => {
+    if (isEdit) return () => setGameMenuOpen(false);
+  }, [isEdit, setGameMenuOpen]);
+  const editTargets = [...missingReviewTargets(workers, reviews, reviewCommands), ...coreReview.targets];
+  const editSessions = !canCreate
+    ? []
+    : gameId
+      ? decisions.sessions.filter((item) => item.game_id === gameId)
+      : decisions.sessions;
+  const editDecisions = (canCreate ? decisions.commands : []).filter(
+    (command) => !gameId || commandSource(command) === gameId,
+  );
+  const decisionKeys = new Set(editDecisions.map((command) => `${commandSource(command)}:${command.decision_id}`));
+  const editCards = canCreate
+    ? reviewCards(
+        reviews,
+        reviewCommands.filter(
+          (command) =>
+            (commandSource(command) === 'core' || command.text_only !== true) &&
+            !decisionKeys.has(`${commandSource(command)}:${command.decision_id}`),
         ),
+        editTargets,
+        workers,
       )
     : [];
+  const editRows = trackedGames.flatMap(({ id }) =>
+    workRows(
+      id,
+      workers,
+      visibleJobs,
+      new Set(
+        [...reviewCommands, ...decisions.commands]
+          .filter((command) => commandSource(command) === id)
+          .flatMap((command) => (command.ticket ? [command.ticket] : [])),
+      ),
+    ),
+  );
   const editBadge = editCards.length + editDecisions.length + editSessions.length;
-  // Play mode carries no tickets or agent context, so the button shows no count over a game.
-  const badge = canCreate ? (isEdit ? editBadge : isGameView ? 0 : menuBadge) : 0;
+  const describedDecisions = gameId ? editDecisions.length + editSessions.length : openDecisions;
+  const menuBadge = editBadge + unreadReplies + visibleFinished.length + unreadUpdates;
+  const runningCount = workers.filter((worker) => worker.state !== 'human-review').length;
+  const badge = canCreate ? menuBadge + runningCount : 0;
   const threadCommands = useMemo(
     // In a game, that game's Commands and the core's; on the library, all of them.
     () =>
@@ -277,18 +301,25 @@ export function StudioMenu() {
   }, [open, setOpen]);
 
   useEffect(() => {
+    if (pausePanelVisible) {
+      wasPaused.current = true;
+      setOpen(false);
+    } else if (wasPaused.current) {
+      trigger.current?.focus();
+      wasPaused.current = false;
+    }
+  }, [pausePanelVisible]);
+
+  useEffect(() => {
     if (wasOpen.current && !open) {
       setSheet(undefined);
       if (!pausePanelVisible) {
-        const soundTrigger = hasStudioHeader
-          ? root.current?.querySelector<HTMLButtonElement>('.studio-library-volume button')
-          : null;
-        (soundTrigger ?? trigger.current)?.focus();
+        trigger.current?.focus();
         wasOpen.current = false;
       }
     }
     if (open) wasOpen.current = true;
-  }, [hasStudioHeader, open, sheet, pausePanelVisible]);
+  }, [open, sheet, pausePanelVisible]);
 
   useEffect(() => {
     if (deck && deck.creatorId !== creatorId) setDeck(undefined);
@@ -332,46 +363,29 @@ export function StudioMenu() {
   const close = () => setOpen(false);
   const gamePath = gameId === undefined ? undefined : `/g/${encodeURIComponent(gameId)}`;
   const toggleSheet = (next: Sheet) => setSheet((current) => (current === next ? undefined : next));
+  const acknowledgeBuilds = () => {
+    readUpdates();
+    if (visibleFinished.length)
+      setAcknowledged((prior) => ({
+        creatorId,
+        finished: [...(prior && prior.creatorId === creatorId ? prior.finished : []), ...visibleFinished],
+      }));
+    dismissFinished(visibleFinished.map((item) => item.ticket));
+  };
+
   const buildsDone = visibleBuilds.length > 0 && visibleBuilds.every((job) => job.state === 'done');
   const buildsPercent =
     visibleBuilds.length === 0
       ? 0
       : Math.round(visibleBuilds.reduce((total, job) => total + buildPercent(job), 0) / visibleBuilds.length);
+  const menuProgress = combinedPercent(workers) ?? (visibleBuilds.length ? buildsPercent : undefined);
 
   // Nearest the menu button first; the row runs right to left.
   const circles: ReactElement[] = [];
   // Inside the pause panel's More page, actions the panel itself offers (Leave, Edit) and Sound are not repeated.
   const inPause = moreHost !== null;
   const trayOpen = open || inPause;
-  if (controls) {
-    circles.push(
-      ...controls.actions
-        .filter((action) => !inPause || !action.onPausePanel)
-        .map((action) => <MenuAction key={action.id} action={action} close={close} />),
-      ...controls.extras,
-    );
-  }
-  if (canCreate && openDecisions > 0) {
-    circles.push(
-      <button
-        key="decisions"
-        type="button"
-        className="menu-circle"
-        data-action-needed="true"
-        data-blocking={blocked}
-        aria-label={`Decisions: ${openDecisions}`}
-        aria-expanded={sheet === 'decisions'}
-        aria-controls="studio-menu-decisions"
-        onClick={() => toggleSheet('decisions')}
-      >
-        <MenuRing percent={100} />
-        <Icon name="decisions" />
-        <span className="studio-menu-badge" aria-hidden="true">
-          {openDecisions}
-        </span>
-      </button>,
-    );
-  }
+  if (controls) circles.push(...controls.extras);
   if (canCreate && buildGroups.length > 0) {
     circles.push(
       <button
@@ -384,14 +398,12 @@ export function StudioMenu() {
         aria-controls="studio-menu-jobs"
         onClick={() => toggleSheet('jobs')}
       >
-        <MenuRing percent={buildsPercent} />
-        <Icon name="hammer" />
+        <Icon name="versions" />
       </button>,
     );
   }
   if (
     canCreate &&
-    isGameView &&
     (hasUpdates ||
       (reviewPrincipal &&
         acknowledged &&
@@ -420,18 +432,11 @@ export function StudioMenu() {
         aria-expanded={sheet === 'builds'}
         aria-controls="studio-menu-builds"
         onClick={() => {
-          readUpdates();
-          if (visibleFinished.length)
-            setAcknowledged((prior) => ({
-              creatorId,
-              finished: [...(prior && prior.creatorId === creatorId ? prior.finished : []), ...visibleFinished],
-            }));
-          dismissFinished(visibleFinished.map((item) => item.ticket));
+          acknowledgeBuilds();
           toggleSheet('builds');
         }}
       >
-        <MenuRing percent={combinedPercent(workers) ?? undefined} />
-        <Icon name="hammer" />
+        <Icon name="versions" />
         <span className="studio-menu-badge" aria-hidden="true">
           {pendingReviews +
             visibleFinished.length +
@@ -441,32 +446,6 @@ export function StudioMenu() {
       </button>,
     );
   }
-  if (canCreate && threadAccess) {
-    circles.push(
-      <button
-        key="ask"
-        type="button"
-        className="menu-circle"
-        aria-label={unreadReplies > 0 ? `Ask: ${unreadReplies} new` : 'Ask'}
-        onClick={() => {
-          trigger.current?.focus();
-          close();
-          openThread();
-        }}
-      >
-        <MenuRing />
-        <Icon name="speak" />
-        {unreadReplies > 0 ? (
-          <span className="studio-menu-badge" aria-hidden="true">
-            {unreadReplies}
-          </span>
-        ) : null}
-      </button>,
-    );
-  }
-  if (session && canCreate) {
-    circles.push(<EnergyButton key="energy" open={sheet === 'energy'} onToggle={() => toggleSheet('energy')} />);
-  }
   const volumeCircle = (
     <VolumeCircle
       key="volume"
@@ -475,68 +454,17 @@ export function StudioMenu() {
       onVolume={changeVolume}
       onMute={setMuted}
       sliderOpen={sheet === 'volume'}
-      menuOpen={hasStudioHeader && open}
-      blocked={hasStudioHeader && blocked}
-      building={canCreate && hasStudioHeader && buildingJobs.length > 0}
-      onMenu={
-        hasStudioHeader
-          ? () => {
-              setOpen(true);
-              setSheet(undefined);
-            }
-          : undefined
-      }
       onSlider={() => {
         setOpen(true);
         setSheet('volume');
       }}
     />
   );
-  if (!hasStudioHeader && !inPause) circles.push(volumeCircle);
-  circles.push(<BugButton key="bug" open={sheet === 'bug'} onToggle={() => toggleSheet('bug')} />);
-  if (gamePath && canCreate) {
-    circles.push(
-      <MenuLink key="versions" label="Versions" icon="versions" to={`${gamePath}/versions`} close={close} />,
-      <MenuLink
-        key="publish"
-        label="Publish"
-        icon="publish"
-        to={`${gamePath}/releases?action=publish`}
-        close={close}
-      />,
-      <MenuLink
-        key="rollback"
-        label="Rollback"
-        icon="rollback"
-        to={`${gamePath}/releases?action=rollback`}
-        close={close}
-      />,
-    );
-  }
-  // Game extras can own in-flight operations (for example room creation), so only those controls stay mounted while
-  // the tray is folded. The rest of the menu keeps its original open-only DOM lifetime.
-  // The pause panel's More page carries only the game's own extras: play mode shows no tickets or agent context (#1326).
-  const renderedCircles = trayOpen && !inPause ? circles : (controls?.extras ?? []);
-  if (session) {
+  if (!inPause) circles.push(volumeCircle);
+  if (session)
     circles.push(<MenuLink key="catalogue" label="Catalogue" icon="games" to="/all/catalogue" close={close} />);
-    circles.push(<MenuLink key="credits" label="Credits" icon="credits" to="/settings/credits" close={close} />);
-    if (requireAdmin(admin.data ?? null) === 'ok') {
-      circles.push(<MenuLink key="admin" label="Admin" icon="admin" to="/admin" close={close} />);
-    }
-    circles.push(
-      <button
-        key="sign-out"
-        type="button"
-        className="menu-circle"
-        aria-label="Sign out"
-        disabled={signingOut}
-        onClick={() => void handleSignOut()}
-      >
-        <MenuRing />
-        <Icon name="signOut" />
-      </button>,
-    );
-  }
+  // Extras stay mounted while folded and move to the pause panel's More page without losing in-flight state.
+  const renderedCircles = trayOpen && !inPause ? circles : (controls?.extras ?? []);
 
   let sheetContent: ReactElement | null = null;
   if (sheet === 'volume') {
@@ -558,52 +486,6 @@ export function StudioMenu() {
     sheetContent = (
       <BugSheet draft={bugDraft} close={() => setSheet((current) => (current === 'bug' ? undefined : current))} />
     );
-  } else if (sheet === 'energy' && session) {
-    sheetContent = <EnergyDetail close={close} />;
-  } else if (sheet === 'decisions' && openDecisions > 0) {
-    sheetContent = (
-      <ul id="studio-menu-decisions" className="studio-menu-decisions" aria-label="Decisions">
-        {decisions.commands.map((command) => (
-          <li key={`${'source' in command ? 'core' : command.game_id}:${command.decision_id}`}>
-            <button
-              className="studio-menu-job"
-              data-action-needed="true"
-              data-blocking={command.blocking}
-              type="button"
-              aria-label={`${command.summary ?? command.title}, ${command.game_title}`}
-              onClick={() => {
-                /* The deck returns focus to the menu button, not to this row, which closing the menu removes. */
-                trigger.current?.focus();
-                close();
-                if (creatorId) setDeck({ creatorId, command });
-              }}
-            >
-              <strong>{command.summary ?? command.title}</strong>
-            </button>
-          </li>
-        ))}
-        {decisions.sessions.map((session) => (
-          <li key={`questions:${session.game_id}`}>
-            <button
-              className="studio-menu-job studio-menu-questions"
-              type="button"
-              aria-label={`${session.game_title} wants a quick voice chat, ${session.count} questions`}
-              onClick={() => {
-                trigger.current?.focus();
-                close();
-                if (creatorId) setQuestions({ creatorId, session });
-              }}
-            >
-              <Icon name="mic" />
-              <strong>{session.game_title} wants a quick voice chat</strong>
-              <span className="studio-menu-questions-count" aria-hidden="true">
-                {session.count}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    );
   } else if (sheet === 'builds') {
     sheetContent = (
       <BuildPanel
@@ -623,10 +505,14 @@ export function StudioMenu() {
         historyLoading={past.loading}
         jobs={visibleJobs}
         finished={[
-          ...(reviewPrincipal && acknowledged && acknowledged.creatorId === reviewPrincipal
-            ? acknowledged.finished
-            : []),
-          ...visibleFinished,
+          ...new Map(
+            [
+              ...(reviewPrincipal && acknowledged && acknowledged.creatorId === reviewPrincipal
+                ? acknowledged.finished
+                : []),
+              ...visibleFinished,
+            ].map((item) => [item.ticket, item]),
+          ).values(),
         ]}
         id="studio-menu-builds"
       />
@@ -708,63 +594,35 @@ export function StudioMenu() {
   }
 
   const tray = (
-    <div className="studio-menu-tray" data-gm-overlay-allowed hidden={!trayOpen}>
-      <div id="studio-menu-panel" className="studio-menu-row" role="group" aria-label="Menu">
+    <div className={`studio-menu-tray${inPause ? '' : ' is-global'}`} data-gm-overlay-allowed hidden={!trayOpen}>
+      <div id="studio-menu-actions" className="studio-menu-row" role="group" aria-label="Menu">
         {renderedCircles.map((circle, index) => (
           <span key={circle.key} className="studio-menu-slot" style={{ '--i': index } as CSSProperties}>
             {circle}
+            {!inPause && menuOptionLabel(String(circle.key ?? '')) ? (
+              <span className="studio-menu-option-label">{menuOptionLabel(String(circle.key ?? ''))}</span>
+            ) : null}
           </span>
         ))}
       </div>
-      {trayOpen && sheetContent ? <div className="studio-menu-sheet">{sheetContent}</div> : null}
+      {inPause && trayOpen && sheetContent ? <div className="studio-menu-sheet">{sheetContent}</div> : null}
     </div>
   );
 
   return (
     <div ref={root} className="studio-menu-control">
-      {hasStudioHeader && <div className="studio-library-volume">{volumeCircle}</div>}
-      {hasStudioHeader && (
-        <span id="studio-header-menu-hint" className="sr">
-          Long press or Shift+F10 opens the menu
-        </span>
-      )}
-      {canCreate && !isGameView && (
-        <BuildTracker
-          key={reviewPrincipal ? reviewViewKey : 'no-review'}
-          creatorId={reviewPrincipal}
-          workers={workers}
-          reviews={reviews}
-          commands={reviewCommands}
-          readOnlyReviewGames={readOnlyReviewGames}
-          coreTargets={coreReview.targets}
-          past={past.tickets}
-          historyError={past.error}
-          workerError={workerError}
-          reviewError={reviewError || gameReview.error || coreReview.error}
-          reviewLoading={
-            builds.isLoading || workersLoading || reviewsLoading || gameReview.loading || coreReview.loading
-          }
-          historyLoading={past.loading}
-          jobs={visibleJobs}
-          finished={visibleFinished}
-          onDismiss={() => dismissFinished(visibleFinished.map((item) => item.ticket))}
-        />
-      )}
-      <button
+      <GlassOrb
         ref={trigger}
         type="button"
         className="studio-menu-button"
-        hidden={
-          hasStudioHeader ||
-          pausePanelVisible ||
-          (isEdit && open) ||
-          (controls?.hideButton === true && !open && !blocked)
-        }
+        hidden={pausePanelVisible}
+        aria-hidden={open || undefined}
+        tabIndex={open ? -1 : undefined}
         data-game-play={Boolean(isGameView && controls)}
         data-building={canCreate && buildingJobs.length > 0}
         data-blocking={blocked}
         aria-label="Menu"
-        aria-describedby={badge > 0 ? 'studio-menu-requests' : undefined}
+        aria-describedby={badge > 0 || menuProgress !== undefined ? 'studio-menu-requests' : undefined}
         aria-expanded={open}
         aria-controls="studio-menu-panel"
         onClick={() => {
@@ -772,28 +630,26 @@ export function StudioMenu() {
           setSheet(undefined);
         }}
       >
-        <span className="studio-menu-ring" aria-hidden="true" />
+        <MenuRing percent={menuProgress} />
         <Icon name="menu" />
-        {badge > 0 && !open && !hasStudioHeader ? (
+        {badge > 0 && !open ? (
           <span className="studio-menu-badge" aria-hidden="true">
             {badge}
           </span>
         ) : null}
-      </button>
-      {isEdit && editBadge > 0 ? (
-        <span id="studio-menu-requests" className="sr">
-          {editBadge} ready for review
-        </span>
-      ) : badge > 0 ? (
+      </GlassOrb>
+      {badge > 0 || menuProgress !== undefined ? (
         <span id="studio-menu-requests" className="sr">
           {[
-            openDecisions > 0
-              ? `${openDecisions} ${openDecisions === 1 ? 'decision needs' : 'decisions need'} your answer`
+            describedDecisions > 0
+              ? `${describedDecisions} ${describedDecisions === 1 ? 'decision needs' : 'decisions need'} your answer`
               : '',
             unreadReplies > 0 ? `${unreadReplies} new ${unreadReplies === 1 ? 'reply' : 'replies'}` : '',
             unreadUpdates > 0 ? `${unreadUpdates} new ${unreadUpdates === 1 ? 'update' : 'updates'}` : '',
-            pendingReviews > reviewCommands.length ? `${pendingReviews - reviewCommands.length} reviews` : '',
+            editCards.length > 0 ? `${editCards.length} ${editCards.length === 1 ? 'review' : 'reviews'}` : '',
             visibleFinished.length > 0 ? `${visibleFinished.length} completed builds` : '',
+            runningCount > 0 ? `${runningCount} ${runningCount === 1 ? 'build' : 'builds'} running` : '',
+            menuProgress !== undefined ? `${menuProgress}% build progress` : '',
           ]
             .filter(Boolean)
             .join(', ')}
@@ -802,8 +658,7 @@ export function StudioMenu() {
       <span className="sr" role="status" aria-live="polite">
         {announcement}
       </span>
-      <div ref={traySlot} style={{ display: 'contents' }} />
-      {isEdit && gamePath ? (
+      {!inPause ? (
         <EditMenu
           key={reviewPrincipal ? reviewViewKey : 'no-review'}
           open={open}
@@ -829,16 +684,28 @@ export function StudioMenu() {
           }}
           creatorId={reviewPrincipal}
           gamePath={gamePath}
+          title={(gameId && gameTitles.get(gameId)) || 'Menu'}
+          onBug={() => toggleSheet('bug')}
+          onActivity={() => {
+            if (canCreate) acknowledgeBuilds();
+            setSheet('builds');
+          }}
+          showUtilities={sheet === 'builds'}
+          utility={<div ref={traySlot} style={{ display: 'contents' }} />}
+          sheet={sheetContent}
           admin={requireAdmin(admin.data ?? null) === 'ok'}
+          canCreate={canManageGame}
           signedIn={Boolean(session)}
           signingOut={signingOut}
           actions={controls?.actions ?? []}
-          extras={controls?.extras ?? []}
+          extras={[]}
           onQuestions={(item) => {
+            trigger.current?.focus();
             close();
             if (creatorId) setQuestions({ creatorId, session: item });
           }}
           onDecision={(command) => {
+            trigger.current?.focus();
             close();
             if (creatorId) setDeck({ creatorId, command });
           }}
@@ -852,9 +719,8 @@ export function StudioMenu() {
           }
           onSignOut={() => void handleSignOut()}
         />
-      ) : (
-        createPortal(tray, trayHost)
-      )}
+      ) : null}
+      {createPortal(tray, trayHost)}
       {canCreate && reviewPrincipal ? <JobConversationModal /> : null}
       {canCreate && threadAccess && creatorId ? (
         <ExecutorThread
@@ -885,30 +751,31 @@ export function StudioMenu() {
   );
 }
 
+function menuOptionLabel(key: string): string | undefined {
+  const labels: Record<string, string> = {
+    decisions: 'Needs you',
+    jobs: 'Jobs',
+    builds: 'Activity',
+    ask: 'Ask',
+    energy: 'Energy',
+    volume: 'Sound',
+    versions: 'Versions',
+    publish: 'Publish',
+    rollback: 'Rollback',
+    catalogue: 'Catalogue',
+    credits: 'Credits',
+    admin: 'Admin',
+    'sign-out': 'Sign out',
+  };
+  return labels[key];
+}
+
 function MenuLink({ label, icon, to, close }: { label: string; icon: string; to: string; close(): void }) {
   return (
     <Link className="menu-circle" aria-label={label} to={to} onClick={close}>
       <MenuRing />
       <Icon name={icon} />
     </Link>
-  );
-}
-
-function MenuAction({ action, close }: { action: GameMenuAction; close(): void }) {
-  return (
-    <button
-      className="menu-circle"
-      type="button"
-      aria-label={action.label}
-      disabled={action.disabled}
-      onClick={() => {
-        close();
-        action.onSelect();
-      }}
-    >
-      <MenuRing />
-      <Icon name={action.icon} />
-    </button>
   );
 }
 
