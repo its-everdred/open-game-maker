@@ -19,15 +19,33 @@ export function useMenuRoomPause({
   mode: 'play' | 'edit';
   roomId?: string;
   room: Pick<RoomRuntime, 'session' | 'snapshot'>;
-}): () => void {
+}): (away?: boolean) => void {
   const pauseRequested = useRef(false);
+  const awayRequested = useRef(false);
+  const awayIntent = useRef(false);
   const liftBy = useRef(0);
-  const requestPause = useCallback(() => {
-    if (!pauseRequested.current && roomId !== undefined && room.session && room.snapshot?.status === 'connected') {
-      room.session.send({ t: 'match.pause.request' });
-      pauseRequested.current = true;
-    }
-  }, [roomId, room.session, room.snapshot?.status]);
+  const requestPause = useCallback(
+    (away = false) => {
+      if (away) awayIntent.current = true;
+      if (room.snapshot?.status !== 'connected') {
+        pauseRequested.current = false;
+        awayRequested.current = false;
+        return;
+      }
+      if (
+        (!pauseRequested.current || (awayIntent.current && !awayRequested.current)) &&
+        roomId !== undefined &&
+        room.session
+      ) {
+        // Older room servers reject unknown fields, so first request an ordinary pause they understand.
+        if (!pauseRequested.current) room.session.send({ t: 'match.pause.request' });
+        if (awayIntent.current && !awayRequested.current) room.session.send({ t: 'match.pause.request', away: true });
+        pauseRequested.current = true;
+        if (awayIntent.current) awayRequested.current = true;
+      }
+    },
+    [roomId, room.session, room.snapshot?.status, room.snapshot?.phase],
+  );
   useEffect(() => {
     if (!menuOpen) {
       if (pauseRequested.current && mode === 'edit') {
@@ -42,13 +60,15 @@ export function useMenuRoomPause({
         }
       }
       pauseRequested.current = false;
+      awayRequested.current = false;
+      awayIntent.current = false;
       liftBy.current = 0;
       return;
     }
     // Reopened after a request that never landed: ask again.
     if (liftBy.current !== 0 && Date.now() >= liftBy.current) pauseRequested.current = false;
     liftBy.current = 0;
-    requestPause();
+    requestPause(awayIntent.current);
   }, [menuOpen, mode, room.session, room.snapshot?.matchPause, requestPause]);
   return requestPause;
 }

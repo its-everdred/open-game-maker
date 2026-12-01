@@ -195,8 +195,8 @@ export function useAwayPause({
       keep();
       // React may not commit the menu while Safari is suspending the page.
       // Stop the frame synchronously, before asking React to show the menu.
-      if (solo) frame.pause();
-      else requestRoomPauseRef.current?.();
+      frame.pause();
+      if (!solo) requestRoomPauseRef.current?.();
       openMenuRef.current();
     };
     let hadFocus = document.hasFocus();

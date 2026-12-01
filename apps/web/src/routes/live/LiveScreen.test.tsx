@@ -25,6 +25,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(document, 'visibilityState');
+  sessionStorage.clear();
   mounts.length = 0;
   vi.clearAllMocks();
 });
@@ -81,7 +82,24 @@ it('opens the authorized workspace generation at the linked scenario', async () 
     document.dispatchEvent(new Event('visibilitychange'));
   });
   expect(screen.getByRole('dialog', { name: 'Paused' })).toBeTruthy();
-});
+  expect(sessionStorage.getItem('ogm.live.away.demo.12')).toBe('1');
+  cleanup();
+  mounts.length = 0;
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/live/demo/12?scenario=yard']}>
+        <Routes>
+          <Route path="/live/:slug/:ticket" element={<LiveScreen />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(mounts).toHaveLength(1));
+  expect(mounts[0]!.resumeAfterStartup?.()).toBe(false);
+  expect(screen.getByRole('dialog', { name: 'Paused' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+  expect(sessionStorage.getItem('ogm.live.away.demo.12')).toBeNull();
+}, 15_000);
 
 it('waits for a fresh generation instead of mounting a cached one', async () => {
   let resolveAccess!: (response: Response) => void;
@@ -118,6 +136,12 @@ it('waits for a fresh generation instead of mounting a cached one', async () => 
   );
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   expect(mounts).toHaveLength(0);
+  act(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Reflect.deleteProperty(document, 'visibilityState');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
   await act(async () =>
     resolveAccess(
       new Response(
@@ -127,4 +151,6 @@ it('waits for a fresh generation instead of mounting a cached one', async () => 
     ),
   );
   await waitFor(() => expect(mounts[0]).toMatchObject({ buildId: 'new', liveVersion: 'new' }));
+  expect(mounts[0]!.resumeAfterStartup?.()).toBe(false);
+  expect(screen.getByRole('dialog', { name: 'Paused' })).toBeTruthy();
 });

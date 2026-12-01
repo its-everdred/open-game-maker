@@ -12,8 +12,33 @@ import '../slice/slice.css';
 
 type LiveAccess = { gameId: string; accessId: string; version: string; design: { rev: number; doc: DesignDoc } };
 
+function liveAwayKey(slug: string, ticket: string): string {
+  return `ogm.live.away.${encodeURIComponent(slug)}.${encodeURIComponent(ticket)}`;
+}
+
+function liveAwayStored(key: string): boolean {
+  try {
+    return sessionStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function storeLiveAway(key: string, away: boolean): void {
+  try {
+    if (away) sessionStorage.setItem(key, '1');
+    else sessionStorage.removeItem(key);
+  } catch {
+    // The in-memory hold still pauses when storage is unavailable.
+  }
+}
+
 export function LiveScreen() {
   const { slug = '', ticket = '' } = useParams();
+  return <LiveGame key={`${slug}\n${ticket}`} slug={slug} ticket={ticket} />;
+}
+
+function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
   const [search] = useSearchParams();
   const scenario = search.get('scenario')?.trim();
   const game = useQuery({
@@ -39,11 +64,13 @@ export function LiveScreen() {
   const container = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<GameFrameState['bridgeState']>('connecting');
   const [frame, setFrame] = useState<GameFrameController>();
-  const [paused, setPaused] = useState(false);
-  const awayHold = useRef(false);
+  const awayKey = liveAwayKey(slug, ticket);
+  const [paused, setPaused] = useState(() => liveAwayStored(awayKey));
+  const awayHold = useRef(paused);
   // A cached capability points at an earlier generation. Wait for the fresh lookup on each visit.
   const live = access.isFetching || access.isError ? undefined : access.data;
-  useEarlyAwayHold(Boolean(live), '', awayHold, () => {
+  useEarlyAwayHold(Boolean(slug && ticket), '', awayHold, () => {
+    storeLiveAway(awayKey, true);
     frame?.pause();
     setPaused(true);
   });
@@ -59,8 +86,11 @@ export function LiveScreen() {
       mode: 'play',
       design: live.design,
       params: scenario ? { scenario } : {},
+      startupRestore: async () => undefined,
+      resumeAfterStartup: () => !awayHold.current,
       onState: (next) => setState(next.bridgeState),
       onPauseRequest: () => {
+        awayHold.current = true;
         frame.pause();
         setPaused(true);
       },
@@ -70,9 +100,12 @@ export function LiveScreen() {
     return () => {
       frame.dispose();
       setFrame(undefined);
-      setPaused(false);
+      setPaused(awayHold.current);
     };
   }, [live, scenario]);
+  useEffect(() => {
+    if (state === 'ready' && awayHold.current) frame?.pause();
+  }, [frame, state]);
   return (
     <main className="slice-screen review-deck-playable">
       <div className="review-deck-playable-frame" ref={container} />
@@ -87,6 +120,7 @@ export function LiveScreen() {
           paused={paused}
           onResume={() => {
             awayHold.current = false;
+            storeLiveAway(awayKey, false);
             setPaused(false);
           }}
         />

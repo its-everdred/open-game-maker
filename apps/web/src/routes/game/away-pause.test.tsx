@@ -148,7 +148,7 @@ describe('useAwayPause (#874)', () => {
     mount({ frame: controller, solo: false, requestRoomPause });
     act(() => setVisibility('hidden'));
     expect(requestRoomPause).toHaveBeenCalledOnce();
-    expect(frame.pause).not.toHaveBeenCalled();
+    expect(frame.pause).toHaveBeenCalledOnce();
   });
 
   it('pauses when the app loses focus with the game frame focused, but not for a page that never had focus', () => {
