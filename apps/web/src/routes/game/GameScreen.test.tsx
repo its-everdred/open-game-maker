@@ -1328,6 +1328,11 @@ describe('loading music', () => {
   };
   const lastCall = () => music.set.mock.calls.at(-1);
 
+  it('plays editor music while editing instead of loading music', async () => {
+    renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(lastCall()?.[0]).toBe('editor'));
+  });
+
   it("plays the game's loading track while it loads and fades out when the game is on screen", async () => {
     editorApi.getGame.mockResolvedValue({
       id: 'game',

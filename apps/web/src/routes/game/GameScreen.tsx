@@ -678,7 +678,11 @@ export function GameScreen() {
   const gameShown = frameState.load?.done === true && frameState.firstFrame === true;
   const gameAudioStarted = audioStartedAttempt === frameAttempt;
   useEffect(() => {
-    if (mode !== 'play' || frameState.bridgeState === 'error' || gameAudioStarted) {
+    if (mode === 'edit') {
+      setMusic('editor', LOADING_MUSIC_FADE_S);
+      return;
+    }
+    if (frameState.bridgeState === 'error' || gameAudioStarted) {
       setMusic('off', LOADING_MUSIC_FADE_S);
       return;
     }

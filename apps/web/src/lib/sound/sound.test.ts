@@ -323,3 +323,32 @@ describe('loading music', () => {
     expect(ctx.sources.at(-1)!.start).toHaveBeenCalled();
   });
 });
+
+describe('editor music', () => {
+  it('selects a different track on each editor session and preserves it on resume', async () => {
+    window.history.replaceState(null, '', '/all');
+    localStorage.setItem('ogm.editorMusic', '0');
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { sound, ctx } = await loadSound();
+    sound.unlock();
+    sound.set('menu', 0);
+    await flush();
+    sound.set('off', 0);
+    sound.set('editor', 0);
+    await flush();
+    expect(fetchMock).toHaveBeenCalledWith('/art/music/editor-quasar.mp3');
+    expect(ctx.sources.at(-1)!.loopStart).toBe(114.95);
+    expect(ctx.sources.at(-1)!.loopEnd).toBe(216.99);
+    expect(localStorage.getItem('ogm.editorMusic')).toBe('1');
+    await ctx.suspend();
+    sound.unlock();
+    await flush();
+    expect(localStorage.getItem('ogm.editorMusic')).toBe('1');
+    sound.set('off', 0);
+    sound.set('editor', 0);
+    await flush();
+    expect(fetchMock).toHaveBeenCalledWith('/art/music/editor-weightlessness.mp3');
+    expect(localStorage.getItem('ogm.editorMusic')).toBe('2');
+    window.history.replaceState(null, '', '/');
+  });
+});
