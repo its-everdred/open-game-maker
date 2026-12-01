@@ -29,8 +29,21 @@ for repo in REPOS:
         states = [l for l in labels if l in LIMITS]
         if not states:
             continue
-        age = (now - datetime.fromisoformat(it['updatedAt'].replace('Z', '+00:00'))).total_seconds() / 60
         state = min(states, key=lambda s: LIMITS[s])
+        # Idle since the state label was applied, not since the last update: a comment (ours or a sweeper's) moved
+        # updatedAt while the ticket stayed put, which hid it from this list (2026-12-01).
+        ev = subprocess.run(['gh', 'api', f"repos/{repo}/issues/{it['number']}/events?per_page=100",
+                             '-q', f'[.[]|select(.event=="labeled" and .label.name=="{state}")|.created_at]|last'],
+                            capture_output=True, text=True, timeout=60).stdout.strip()
+        since = ev if ev and ev != 'null' else it['updatedAt']
+        age = (now - datetime.fromisoformat(since.replace('Z', '+00:00'))).total_seconds() / 60
+        if age >= LIMITS[state] and state in ('agent:todo', 'agent:rework', 'agent:blocked'):
+            # Waiting on an open native blocker is accounted for: name it instead of calling it stuck.
+            b = subprocess.run(['gh', 'api', f"repos/{repo}/issues/{it['number']}/dependencies/blocked_by",
+                                '-q', '[.[]|select(.state=="open")|.number]|map(tostring)|join(",")'],
+                               capture_output=True, text=True, timeout=60).stdout.strip()
+            if b:
+                continue
         if age >= LIMITS[state]:
             short = 'core' if repo.endswith('open-game-maker') else 'og'
             print(f"STUCK {short}#{it['number']} {state} {int(age)}m idle: {it['title'][:70]}")
