@@ -98,7 +98,7 @@ export function createDraftScopeAssistant(input: {
   return {
     async create({ draftId, choices, hardCapMicroUsd }) {
       const aiur = await clientForRepo(input.repo);
-      if (!aiur) throw new Error('shared_aiur_unavailable');
+      if (!aiur) throw new DraftScopeNotDispatched('shared_aiur_unavailable');
       return createDraftScopeTicket({
         repo: input.repo,
         draftId,
@@ -111,39 +111,38 @@ export function createDraftScopeAssistant(input: {
     async close({ repo, ticket, draftId }) {
       if (!input.issues.close) throw new Error('draft_ticket_close_unavailable');
       const issue = ticket ? { number: Number(ticket) } : await input.issues.findByMarkers(repo, draftId, 'scope');
-      if (issue) {
-        // Close the queue entry first so a stopped worker cannot be dispatched again.
-        await input.issues.close(repo, issue.number);
-        const aiur = await clientForRepo(repo);
-        if (!aiur) throw new Error('shared_aiur_unavailable');
+      if (!issue) throw new Error('draft_scope_ticket_unconfirmed');
+      // Close the queue entry first so a stopped worker cannot be dispatched again.
+      await input.issues.close(repo, issue.number);
+      const aiur = await clientForRepo(repo);
+      if (!aiur) throw new Error('shared_aiur_unavailable');
+      try {
+        const cancelled = await aiur.cancel(String(issue.number));
+        if (cancelled.process.status !== 'exited') throw new Error('draft_scope_cancel_unconfirmed');
+      } catch (error) {
+        if (!(error instanceof AiurHttpError && error.status === 409 && error.code === 'agent_not_running'))
+          throw error;
+        const daemon = daemonRowForRepo(input.db, repo);
+        if (!daemon) throw new Error('draft_scope_cancel_unconfirmed', { cause: error });
+        const prefix = await readDaemonLabelPrefix(daemon.checkoutPath);
+        if (!prefix) throw new Error('draft_scope_cancel_unconfirmed', { cause: error });
+        await input.issues.setStateLabel(repo, issue.number, 'cancelled', prefix);
+        const states = (await input.issues.labels(repo, issue.number)).filter((label) =>
+          label.startsWith(`${prefix}:`),
+        );
+        if (states.length !== 1 || states[0] !== `${prefix}:cancelled`)
+          throw new Error('draft_scope_cancel_unconfirmed', { cause: error });
         try {
-          const cancelled = await aiur.cancel(String(issue.number));
-          if (cancelled.process.status !== 'exited') throw new Error('draft_scope_cancel_unconfirmed');
-        } catch (error) {
-          if (!(error instanceof AiurHttpError && error.status === 409 && error.code === 'agent_not_running'))
-            throw error;
-          const daemon = daemonRowForRepo(input.db, repo);
-          if (!daemon) throw new Error('draft_scope_cancel_unconfirmed', { cause: error });
-          const prefix = await readDaemonLabelPrefix(daemon.checkoutPath);
-          if (!prefix) throw new Error('draft_scope_cancel_unconfirmed', { cause: error });
-          await input.issues.setStateLabel(repo, issue.number, 'cancelled', prefix);
-          const states = (await input.issues.labels(repo, issue.number)).filter((label) =>
-            label.startsWith(`${prefix}:`),
-          );
-          if (states.length !== 1 || states[0] !== `${prefix}:cancelled`)
+          const confirmed = await aiur.cancel(String(issue.number));
+          if (confirmed.process.status !== 'exited')
             throw new Error('draft_scope_cancel_unconfirmed', { cause: error });
-          try {
-            const confirmed = await aiur.cancel(String(issue.number));
-            if (confirmed.process.status !== 'exited')
-              throw new Error('draft_scope_cancel_unconfirmed', { cause: error });
-          } catch (confirmError) {
-            if (!(
-              confirmError instanceof AiurHttpError &&
-              confirmError.status === 409 &&
-              confirmError.code === 'agent_not_running'
-            ))
-              throw confirmError;
-          }
+        } catch (confirmError) {
+          if (!(
+            confirmError instanceof AiurHttpError &&
+            confirmError.status === 409 &&
+            confirmError.code === 'agent_not_running'
+          ))
+            throw confirmError;
         }
       }
     },

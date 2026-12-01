@@ -108,6 +108,10 @@ pnpm --filter @ogm/api build && pnpm --filter @ogm/api start   # or: pnpm --filt
 curl -s http://127.0.0.1:$OGM_API_PORT/healthz
 ```
 
+After the draft-budget migration, agent routes return `503 legacy_draft_cleanup_pending` while the API stops
+ticket-backed drafts created before reservations existed. Cleanup retries until cancellation is confirmed; ordinary
+play remains available. Check `draft-scope-cleanup-failed` logs and restore access to the affected daemon if it persists.
+
 ## Adding a context
 
 Create `src/<context>/routes.ts` whose default export is a `new Hono<ApiBindings>()`. It mounts at

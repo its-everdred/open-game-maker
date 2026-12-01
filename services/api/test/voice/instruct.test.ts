@@ -8,6 +8,7 @@ import { createChatJobDirectory } from '../../src/build-chat/job-directory.js';
 import { writeLimits } from '../../src/energy/store.js';
 import { buildBriefing, clearVoiceWaitingOn, type VoiceTarget } from '../../src/voice/briefing-push.js';
 import { gameDrafts } from '../../src/new-game/drafts.js';
+import { allowJobCreate } from '../../src/jobs/rate-limit.js';
 import { ids, NOW } from '../budget/fixture.js';
 import { worked } from './access-fixture.js';
 import { makeApp } from '../helpers.js';
@@ -54,6 +55,20 @@ async function setup() {
 }
 
 describe('POST /internal/voice/instruct', () => {
+  it('applies the job creation rate limit to voice edit sessions', async () => {
+    const { deps, request } = await setup();
+    const before = deps.db.select().from(schema.jobs).all().length;
+    for (let i = 0; i < 10; i++) expect(allowJobCreate(deps, ids.creator)).toBe(true);
+    const target: VoiceTarget = {
+      kind: 'edit',
+      game_id: ids.game,
+      creator_id: ids.creator,
+      session_id: '29000000-0000-4000-8000-000000000003',
+    };
+    const response = await request(target, 'Add a bridge');
+    expect(await response.json()).toMatchObject({ status: 'needs_choice' });
+    expect(deps.db.select().from(schema.jobs).all()).toHaveLength(before);
+  }, 120_000);
   it('refuses a voice instruction after family capability is downgraded', async () => {
     const { deps, message, request } = await setup();
     deps.db

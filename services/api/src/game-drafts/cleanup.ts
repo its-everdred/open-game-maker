@@ -3,7 +3,7 @@ import { gameDrafts, type GameDraft } from '../new-game/drafts.js';
 import { updateQaState } from '../qa/state.js';
 import { isQaVoiceFixture } from '../qa/voice.js';
 import { schema } from '@ogm/db';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { withJobDispatchLock } from '@ogm/builder';
 
 export async function discardGameDraft(deps: AppDeps, draft: GameDraft): Promise<void> {
@@ -59,6 +59,15 @@ async function closeDraftAssistant(deps: AppDeps, draft: GameDraft): Promise<voi
 }
 
 export async function sweepExpiredDrafts(deps: AppDeps, now = new Date()): Promise<void> {
+  // Drafts dispatched before the reservation migration have no verified spend cap.
+  // Stop them before admitting new agent work; retries leave the public play API available.
+  for (const draft of legacyDrafts(deps)) {
+    try {
+      await discardGameDraft(deps, draft);
+    } catch (error) {
+      deps.log({ event: 'draft-scope-cleanup-failed', draftId: draft.id, error: (error as Error).name });
+    }
+  }
   for (const draft of gameDrafts.expired(deps.db, now)) {
     try {
       if (draft.gameId !== null) {
@@ -80,6 +89,17 @@ export async function sweepExpiredDrafts(deps: AppDeps, now = new Date()): Promi
       deps.log({ event: 'draft-scope-cleanup-failed', draftId: draft.id, error: (error as Error).name });
     }
   }
+}
+
+export function legacyDrafts(deps: AppDeps): GameDraft[] {
+  return deps.db
+    .select({ draft: schema.gameDrafts })
+    .from(schema.gameDrafts)
+    .leftJoin(schema.draftBudget, eq(schema.gameDrafts.id, schema.draftBudget.draftId))
+    .where(and(isNotNull(schema.gameDrafts.ticketRepo), isNull(schema.draftBudget.draftId)))
+    .all()
+    .map(({ draft }) => draft)
+    .filter((draft) => !isQaVoiceFixture(draft));
 }
 
 export function startDraftCleanup(deps: AppDeps, intervalMs = 60_000): () => void {

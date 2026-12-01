@@ -7,6 +7,7 @@ import { sameSecret } from './internal-auth.js';
 import { verifyJobToken } from './job-token.js';
 import type { ApiBindings } from './types.js';
 import { isAgentRoute } from './agent-routes.js';
+import { legacyDrafts } from '../game-drafts/cleanup.js';
 
 type ServiceName = Extract<Principal, { kind: 'service' }>['service'];
 const SERVICES: readonly ServiceName[] = [
@@ -53,6 +54,7 @@ export function principalMiddleware(): MiddlewareHandler<ApiBindings> {
       if (principal.kind !== 'user' || principal.capability !== 'creator' || principal.platformRole === 'qa')
         throw new HttpError(403, 'forbidden');
       if (!c.get('agentAuthenticated')) throw new HttpError(401, 'fresh_sign_in_required');
+      if (legacyDrafts(deps).length > 0) throw new HttpError(503, 'legacy_draft_cleanup_pending');
     }
     if (principal?.kind === 'user' && principal.platformRole === 'qa') {
       if (/^\/api\/v1\/games\/[^/]+\/branches\/[^/]+\/reapply\/[^/]+$/u.test(c.req.path))

@@ -52,6 +52,23 @@ async function setup() {
 }
 
 describe('temporary game drafts', () => {
+  it('blocks agent routes until a legacy draft worker is confirmed stopped', async () => {
+    const { app, deps, close } = await setup();
+    const draft = gameDrafts.create(deps.db, {
+      familyId: user.familyId,
+      creatorId: user.userId,
+      choices,
+      allowAiGeneratedAssets: false,
+    });
+    gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', null);
+    close.mockRejectedValueOnce(new Error('cancel unavailable'));
+    expect((await app.request(`/api/v1/game-drafts/${draft.id}`, { headers: asUser(user.userId) })).status).toBe(503);
+    await sweepExpiredDrafts(deps);
+    expect((await app.request(`/api/v1/game-drafts/${draft.id}`, { headers: asUser(user.userId) })).status).toBe(503);
+    await sweepExpiredDrafts(deps);
+    expect(close).toHaveBeenCalledWith({ repo: 'owner/instance', draftId: draft.id });
+    expect((await app.request(`/api/v1/game-drafts/${draft.id}`, { headers: asUser(user.userId) })).status).toBe(404);
+  }, 120_000);
   it('does not release a draft reservation while dispatch is still in flight', async () => {
     const { app, deps, create, close } = await setup();
     let release!: () => void;

@@ -124,6 +124,23 @@ describe('jobs routes', () => {
       .run();
     expect((await createJob(app, { ...request, gameId: ids.otherGame })).status).toBe(409);
   });
+  it('admits a New Game after a draft when legacy daily caps are not configured', async () => {
+    const deps = setup();
+    deps.config.defaultDailyAllowanceConfigured = false;
+    deps.db
+      .insert(schema.draftBudget)
+      .values({
+        draftId: 'draft',
+        familyId: ids.family,
+        userId: ids.user,
+        capMicroUsd: 1_500_000,
+        startedAt: new Date().toISOString(),
+      })
+      .run();
+    const { app } = await makeApp(deps);
+    expect((await createJob(app, { kind: 'new_game' })).status).toBe(202);
+  }, 120_000);
+
   it('limits job creation attempts per user', async () => {
     const deps = setup();
     installUsers(deps, [

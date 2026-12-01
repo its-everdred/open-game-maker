@@ -1,8 +1,43 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDraftScopeTicket } from '../../src/new-game/draft-assistant.js';
+import {
+  createDraftScopeAssistant,
+  createDraftScopeTicket,
+  DraftScopeNotDispatched,
+} from '../../src/new-game/draft-assistant.js';
+import { makeDeps } from '../helpers.js';
 
 describe('draft scope assistant ticket', () => {
+  it('marks an unavailable daemon as definitely not dispatched', async () => {
+    const deps = makeDeps();
+    const assistant = createDraftScopeAssistant({
+      db: deps.db,
+      repo: 'owner/instance',
+      clientForSlug: async () => null,
+      issues: {
+        create: vi.fn(),
+        ensureLabel: vi.fn(),
+        findByMarkers: vi.fn(),
+        close: vi.fn(),
+        setStateLabel: vi.fn(),
+        labels: vi.fn(),
+      },
+    });
+    await expect(
+      assistant.create({
+        draftId: 'd_unavailable',
+        hardCapMicroUsd: 1_000_000,
+        choices: {
+          genre: 'platformer',
+          vibe: 'cozy',
+          family: 'chunky-low-poly',
+          world: 'island',
+          players: 'single',
+          pov: 'isometric',
+        },
+      }),
+    ).rejects.toBeInstanceOf(DraftScopeNotDispatched);
+  });
   it('does not dispatch when the spend cap cannot be verified', async () => {
     const close = vi.fn().mockResolvedValue(undefined);
     const enqueueTodo = vi.fn();

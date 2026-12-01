@@ -16,7 +16,7 @@ headers=$(mktemp)
 trap 'rm -f -- "$headers"' EXIT
 session_status=$(curl --silent --show-error --output /dev/null --dump-header "$headers" --write-out '%{http_code}' \
   --header "@$cookie_file" "$origin/auth/get-session") || session_status=000
-if [[ $session_status != 200 ]] || ! grep -Eqi '^x-ogm-(capability: player|platform-role: qa)' "$headers"; then
+if [[ $session_status != 200 ]] || ! grep -Eqi '^x-ogm-capability: player[[:space:]]*$' "$headers"; then
   printf 'ogm-agent-probe: the supplied cookie is not a signed-in player session\n' >&2
   exit 1
 fi

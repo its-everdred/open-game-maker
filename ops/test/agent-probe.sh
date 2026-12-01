@@ -18,6 +18,7 @@ while (($#)); do
 done
 if [[ -n $headers ]]; then
   printf 'x-ogm-capability: %s\r\n' "${FAKE_ROLE:-player}" > "$headers"
+  printf 'x-ogm-platform-role: %s\r\n' "${FAKE_PLATFORM_ROLE:-qa}" >> "$headers"
   printf '200'
 elif [[ $url == */healthz ]]; then printf '200'
 elif [[ $url == */internal/* ]]; then printf '404'
