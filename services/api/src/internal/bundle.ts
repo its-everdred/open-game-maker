@@ -236,7 +236,6 @@ export function bundleRoutes(opts: {
           skillPackUrl: new URL(`/internal/skills/${encodeURIComponent(version)}.tgz`, c.req.url).href,
           gameContext: {
             ...job.game,
-            allowAiGeneratedAssets: true,
             paidApisDuringGameplay: paidApisDuringGameplay(deps.db),
             branch: 'main',
             lockfilePath: 'assets.lock.json',

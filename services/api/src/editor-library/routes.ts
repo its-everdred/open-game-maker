@@ -59,10 +59,7 @@ export function editorLibraryRoutes(assetsRoot?: string): Hono<ApiBindings> {
         } catch {
           throw new HttpError(404, 'editor_library_unavailable');
         }
-        return editorLibrary(await loadIndex(assetsRoot), {
-          ...source,
-          allowAiGenerated: true,
-        });
+        return editorLibrary(await loadIndex(assetsRoot), source);
       })(),
     };
     cache.set(key, next);

@@ -92,7 +92,7 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
   expect((await app.request(url)).status).toBe(401);
   expect((await post(other, ['asset-a'])).status).toBe(403);
   expect((await post(creator, ['missing'])).status).toBe(400);
-  deps.db.update(schema.games).set({ allowAiGeneratedAssets: false }).run();
+
   expect(execute).not.toHaveBeenCalled();
   expect((await post(creator, ['asset-a'])).status).toBe(200);
   expect(execute).toHaveBeenCalledWith({

@@ -111,7 +111,7 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
         pov: 'iso',
         genre: 'platformer',
         multiplayer: false,
-        allowAiGeneratedAssets: true,
+
         paidApisDuringGameplay: false,
         branch: 'main',
         lockfilePath: 'assets.lock.json',
@@ -175,13 +175,13 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
         repoVisibility: 'private',
         githubOwner: 'everdred-games',
         githubRepo: 'gm-g1',
-        allowAiGeneratedAssets: false,
+
         createdAt: at,
       })
       .run();
 
     const context = (await (await get('/internal/jobs/by-ticket/12/bundle', SECRET_A)).json()).gameContext;
-    expect(context.allowAiGeneratedAssets).toBe(true);
+    expect(context).not.toHaveProperty('allowAiGeneratedAssets');
   });
 
   it("carries the job creator's own preference, so the agent builds the way they asked", async () => {

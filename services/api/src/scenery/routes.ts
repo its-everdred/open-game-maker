@@ -116,7 +116,7 @@ export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
         const key = `${review.jobId}\0${review.commandId}`;
         if (!reviewTimes.has(key)) reviewTimes.set(key, review.at);
       }
-      const row = selectStageMedia(commands, (id) => getChatRow(deps.sqlite, id), true, reviewTimes);
+      const row = selectStageMedia(commands, (id) => getChatRow(deps.sqlite, id), reviewTimes);
       c.header('Cache-Control', 'private, no-store');
       if (!row || !row.mediaHash) return c.json({ stage: null });
       const sign = mediaSigner(deps.blobStore);

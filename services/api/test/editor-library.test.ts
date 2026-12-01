@@ -256,7 +256,7 @@ describe('map maker asset library', () => {
     expect((await app.request(libraryUrl, { headers: asUser(ids.creator) })).status).toBe(200);
   });
 
-  it('drops AI-made pieces as soon as the creator turns them off, not after the cache expires', async () => {
+  it('keeps AI-made pieces in the editor library', async () => {
     const { checkout, assets } = fixture();
     const app = appWith(checkout, assets);
     const headers = asUser(ids.creator);
@@ -265,8 +265,6 @@ describe('map maker asset library', () => {
         (item) => item.id,
       );
     expect(await listed()).toContain('t1:rural/tiles/tree-z1@1');
-
-    app.deps.db.update(schema.games).set({ allowAiGeneratedAssets: false }).run();
 
     expect(await listed()).toContain('t1:rural/tiles/tree-z1@1');
   });

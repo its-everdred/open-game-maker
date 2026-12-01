@@ -82,6 +82,7 @@ describe('migrate', () => {
         '20261129110626_review_rereview.sql',
         '20261129193832_game_health_events.sql',
         '20261130071318_damp_wildside.sql',
+        '20261201190859_remove_ai_asset_preference.sql',
       ],
     });
     expect(migrate({ sqlite })).toEqual({ applied: [] });
@@ -150,6 +151,7 @@ describe('migrate', () => {
       'migration:20261129110626_review_rereview.sql',
       'migration:20261129193832_game_health_events.sql',
       'migration:20261130071318_damp_wildside.sql',
+      'migration:20261201190859_remove_ai_asset_preference.sql',
     ]);
     sqlite.close();
   });

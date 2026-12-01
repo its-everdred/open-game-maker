@@ -475,7 +475,6 @@ describe('GameScreen', () => {
       title: 'Goblin Cellar',
       ownerId: 'owner',
       canEdit: true,
-      allowAiGeneratedAssets: true,
       demo,
     }));
     const fetchSpy = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
@@ -537,11 +536,11 @@ describe('GameScreen', () => {
       id: 'game',
       title: 'Goblin Cellar',
       canEdit: true,
-      allowAiGeneratedAssets: false,
     });
     renderGame('/g/game?mode=edit');
     await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(await screen.findByRole('button', { name: 'Demo' })).toBeVisible();
     expect(screen.queryByRole('button', { name: /AI-generated assets/i })).not.toBeInTheDocument();
   });
 
