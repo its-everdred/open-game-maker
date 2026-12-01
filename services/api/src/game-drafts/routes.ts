@@ -18,6 +18,7 @@ import { insertChatRow } from '../build-chat/store.js';
 import { gameDrafts } from '../new-game/drafts.js';
 import { DraftDispatchUnknown, DraftScopeNotDispatched } from '../new-game/draft-assistant.js';
 import { discardGameDraft } from './cleanup.js';
+import { clearPendingDispatch, markPendingDispatch } from './pending-dispatch.js';
 import { weeklyJobs } from '../budget/weekly-jobs.js';
 import { AdmissionRefused } from '../jobs/admission.js';
 import { isEnergyProbe } from '../qa/energy-probe.js';
@@ -134,13 +135,21 @@ const routes = new Hono<ApiBindings>()
     const repo = `${deps.config.instanceRepo.owner}/${deps.config.instanceRepo.name}`;
     return withJobDispatchLock(`draft:${draft.id}`, async () => {
       if (!gameDrafts.attachTicket(deps.db, draft.id, repo, null)) throw new HttpError(409, 'draft_not_open');
+      markPendingDispatch(deps.db, draft.id, repo);
       try {
-        const ticket = await assistant.create({ draftId: draft.id, choices: body.choices, hardCapMicroUsd });
+        const ticket = await assistant.create({
+          draftId: draft.id,
+          choices: body.choices,
+          hardCapMicroUsd,
+          beforeDispatch: () => markPendingDispatch(deps.db, draft.id, repo, undefined, true),
+        });
         if (!gameDrafts.attachTicket(deps.db, draft.id, ticket.repo, Number(ticket.ticket))) {
           throw new DraftDispatchUnknown(ticket.ticket, new Error('draft_scope_attach_failed'));
         }
+        clearPendingDispatch(deps.db, draft.id);
         return c.json({ draftId: draft.id, jobId: `draft:${draft.id}`, status: 'open' }, 201);
       } catch (error) {
+        if (error instanceof DraftDispatchUnknown) markPendingDispatch(deps.db, draft.id, repo, error.ticket, true);
         let closed = error instanceof DraftScopeNotDispatched;
         try {
           if (!closed) {
@@ -155,6 +164,7 @@ const routes = new Hono<ApiBindings>()
           deps.log({ event: 'draft-scope-orphan-close-failed', draftId: draft.id, error: (closeError as Error).name });
         }
         if (closed) {
+          clearPendingDispatch(deps.db, draft.id);
           if (error instanceof DraftScopeNotDispatched) {
             deps.db.delete(schema.draftBudget).where(eq(schema.draftBudget.draftId, draft.id)).run();
           } else {
@@ -212,7 +222,7 @@ const routes = new Hono<ApiBindings>()
         deps.log({ event: 'draft-scope-transcript-failed', draftId: draft.id, error: (error as Error).name });
       }
     }
-    const latest = gameDrafts.get(deps.db, draft.id)!;
+    const latest = requireOwner(gameDrafts.get(deps.db, draft.id), principal);
     return c.json({
       sessionId: latest.id,
       status: latest.status,

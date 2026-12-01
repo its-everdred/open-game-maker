@@ -76,11 +76,13 @@ describe('draft scope assistant ticket', () => {
     const close = vi.fn().mockResolvedValue(undefined);
     const enqueueTodo = vi.fn().mockResolvedValue(undefined);
     const setSpendCap = vi.fn().mockResolvedValue({ state: 'active', cap_amount: '1.000000' });
+    const beforeDispatch = vi.fn();
 
     const result = await createDraftScopeTicket({
       repo: 'owner/instance',
       draftId: 'd_draft-1',
       hardCapMicroUsd: 1_000_000,
+      beforeDispatch,
       choices: {
         genre: 'platformer',
         vibe: 'cozy',
@@ -110,6 +112,7 @@ describe('draft scope assistant ticket', () => {
     expect(enqueueTodo).toHaveBeenCalledWith(['42']);
     expect(setSpendCap).toHaveBeenCalledWith('42', '1.000000');
     expect(setSpendCap.mock.invocationCallOrder[0]).toBeLessThan(enqueueTodo.mock.invocationCallOrder[0]!);
+    expect(beforeDispatch.mock.invocationCallOrder[0]).toBeLessThan(enqueueTodo.mock.invocationCallOrder[0]!);
   });
 
   it('reuses an issue and relies on Aiur to hold dispatch while usage is unavailable', async () => {

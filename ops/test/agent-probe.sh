@@ -21,7 +21,7 @@ if [[ -n $headers ]]; then
   printf 'x-ogm-platform-role: %s\r\n' "${FAKE_PLATFORM_ROLE:-qa}" >> "$headers"
   printf '200'
 elif [[ $url == */healthz ]]; then printf '200'
-elif [[ $url == */internal/* ]]; then printf '404'
+elif [[ $url == */internal/* || $url == */api/v1/reports/triage/* || $url == */blobs/daemon/* ]]; then printf '404'
 else printf '%s' "${FAKE_AGENT_STATUS:-403}"
 fi
 EOF

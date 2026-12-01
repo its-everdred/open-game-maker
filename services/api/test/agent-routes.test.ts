@@ -13,6 +13,7 @@ import * as executor from '../src/executor-thread/routes.js';
 import * as workers from '../src/worker-progress/routes.js';
 import * as reviews from '../src/review-rounds/routes.js';
 import * as reviewLedger from '../src/reviews/routes.js';
+import * as previews from '../src/previews/routes.js';
 
 describe('agent route session boundary', () => {
   const routes = [
@@ -88,6 +89,7 @@ describe('agent route session boundary', () => {
       workers,
       reviews,
       reviewLedger,
+      previews,
     ]) {
       for (const { method, path } of context.default.routes) {
         if (method === 'ALL' || method === 'OPTIONS') continue;

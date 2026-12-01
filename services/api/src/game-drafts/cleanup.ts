@@ -5,6 +5,7 @@ import { isQaVoiceFixture } from '../qa/voice.js';
 import { schema } from '@ogm/db';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { withJobDispatchLock } from '@ogm/builder';
+import { clearPendingDispatch, pendingDispatches } from './pending-dispatch.js';
 
 export async function discardGameDraft(deps: AppDeps, draft: GameDraft): Promise<void> {
   return withJobDispatchLock(`draft:${draft.id}`, async () => {
@@ -114,9 +115,46 @@ async function monitorDrafts(deps: AppDeps): Promise<void> {
 }
 
 async function cleanupExpired(deps: AppDeps, now: Date): Promise<void> {
+  const dispatches = pendingDispatches(deps.db);
+  const dispatchIds = new Set(dispatches.map((pending) => pending.draftId));
+  for (const pending of dispatches) {
+    try {
+      await withJobDispatchLock(`draft:${pending.draftId}`, async () => {
+        // The creator request may have completed while this cleanup waited for its lock.
+        if (!pendingDispatches(deps.db).some((entry) => entry.draftId === pending.draftId)) return;
+        const assistant = deps.registry.draftScopeAssistant;
+        const draft = gameDrafts.get(deps.db, pending.draftId);
+        if (!assistant || !draft) throw new Error('draft_scope_close_unavailable');
+        if (pending.dispatching === false) {
+          // No enqueue was attempted. Any issue created so far has no dispatch label.
+          await assistant.close({ repo: pending.repo, draftId: pending.draftId }).catch(() => undefined);
+          deps.sqlite
+            .transaction(() => {
+              deps.db.delete(schema.draftBudget).where(eq(schema.draftBudget.draftId, pending.draftId)).run();
+              gameDrafts.delete(deps.db, pending.draftId);
+              clearPendingDispatch(deps.db, pending.draftId);
+            })
+            .immediate();
+          return;
+        }
+        await assistant.close({
+          repo: pending.repo,
+          draftId: pending.draftId,
+          ...(pending.ticket ? { ticket: pending.ticket } : {}),
+        });
+        await discardLocked(deps, { ...draft, ticketRepo: null, ticketNumber: null });
+        clearPendingDispatch(deps.db, pending.draftId);
+      });
+    } catch (error) {
+      deps.log({ event: 'draft-scope-cleanup-failed', draftId: pending.draftId, error: (error as Error).name });
+    }
+  }
   // Drafts dispatched before the reservation migration have no verified spend cap.
   // Stop them before admitting new agent work; retries leave the public play API available.
-  for (const draft of legacyDrafts(deps)) {
+  const legacy = legacyDrafts(deps);
+  const legacyIds = new Set(legacy.map((draft) => draft.id));
+  for (const draft of legacy) {
+    if (dispatchIds.has(draft.id)) continue;
     try {
       await discardGameDraft(deps, draft);
     } catch (error) {
@@ -124,6 +162,7 @@ async function cleanupExpired(deps: AppDeps, now: Date): Promise<void> {
     }
   }
   for (const draft of gameDrafts.expired(deps.db, now)) {
+    if (legacyIds.has(draft.id) || dispatchIds.has(draft.id)) continue;
     try {
       if (draft.gameId !== null) {
         await withJobDispatchLock(`draft:${draft.id}`, async () => {

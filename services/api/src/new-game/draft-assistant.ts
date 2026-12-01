@@ -26,6 +26,7 @@ export async function createDraftScopeTicket(input: {
   draftId: string;
   choices: ScopeChoices;
   hardCapMicroUsd: number;
+  beforeDispatch?: () => void;
   issues: Pick<IssuesClient, 'create' | 'ensureLabel' | 'findByMarkers' | 'close'>;
   aiur: Pick<AiurClient, 'enqueueTodo' | 'setSpendCap'>;
 }): Promise<DraftScopeTicket> {
@@ -78,6 +79,7 @@ export async function createDraftScopeTicket(input: {
   }
   // An indeterminate enqueue might already be running; the caller must confirm cancellation before releasing budget.
   try {
+    input.beforeDispatch?.();
     await input.aiur.enqueueTodo([String(issue.number)]);
   } catch (error) {
     throw new DraftDispatchUnknown(String(issue.number), error);
@@ -96,7 +98,7 @@ export function createDraftScopeAssistant(input: {
     return daemon ? input.clientForSlug(daemon.slug) : null;
   };
   return {
-    async create({ draftId, choices, hardCapMicroUsd }) {
+    async create({ draftId, choices, hardCapMicroUsd, beforeDispatch }) {
       const aiur = await clientForRepo(input.repo);
       if (!aiur) throw new DraftScopeNotDispatched('shared_aiur_unavailable');
       return createDraftScopeTicket({
@@ -104,6 +106,7 @@ export function createDraftScopeAssistant(input: {
         draftId,
         choices,
         hardCapMicroUsd,
+        ...(beforeDispatch ? { beforeDispatch } : {}),
         issues: input.issues,
         aiur,
       });

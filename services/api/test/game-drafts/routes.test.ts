@@ -8,7 +8,8 @@ import { insertChatRow } from '../../src/build-chat/store.js';
 import { sweepExpiredDrafts } from '../../src/game-drafts/cleanup.js';
 import { createGameRow } from '../../src/games/games.js';
 import { gameDrafts } from '../../src/new-game/drafts.js';
-import { DraftScopeNotDispatched } from '../../src/new-game/draft-assistant.js';
+import { DraftDispatchUnknown, DraftScopeNotDispatched } from '../../src/new-game/draft-assistant.js';
+import { markPendingDispatch, pendingDispatches } from '../../src/game-drafts/pending-dispatch.js';
 
 const user = {
   kind: 'user' as const,
@@ -52,6 +53,77 @@ async function setup() {
 }
 
 describe('temporary game drafts', () => {
+  it('releases a reservation after a crash before dispatch was attempted', async () => {
+    const { deps, close } = await setup();
+    const draft = gameDrafts.create(deps.db, {
+      familyId: user.familyId,
+      creatorId: user.userId,
+      choices,
+      allowAiGeneratedAssets: false,
+    });
+    deps.db
+      .insert(schema.draftBudget)
+      .values({
+        draftId: draft.id,
+        familyId: user.familyId,
+        userId: user.userId,
+        capMicroUsd: 1_000_000,
+        startedAt: new Date().toISOString(),
+      })
+      .run();
+    gameDrafts.attachTicket(deps.db, draft.id, 'instance/games', null);
+    markPendingDispatch(deps.db, draft.id, 'instance/games');
+    close.mockRejectedValueOnce(new Error('no matching issue'));
+    await sweepExpiredDrafts(deps);
+    expect(pendingDispatches(deps.db)).toEqual([]);
+    expect(deps.db.select().from(schema.draftBudget).all()).toEqual([]);
+    expect(gameDrafts.get(deps.db, draft.id)).toBeNull();
+  }, 120_000);
+  it('returns not found if a draft is removed while its transcript loads', async () => {
+    const { app, deps } = await setup();
+    const created = await app.request('/api/v1/game-drafts', {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ choices }),
+    });
+    const { draftId } = (await created.json()) as { draftId: string };
+    let release!: () => void;
+    let started!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const called = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    deps.registry.draftScopeAssistant!.transcript = async () => {
+      started();
+      await waiting;
+      return [];
+    };
+    const response = app.request(`/api/v1/game-drafts/${draftId}`, { headers: asUser(user.userId) });
+    await called;
+    gameDrafts.delete(deps.db, draftId);
+    release();
+    expect((await response).status).toBe(404);
+  }, 120_000);
+  it('persists an indeterminate dispatch and retries cancellation before releasing its reservation', async () => {
+    const { app, deps, create, close } = await setup();
+    create.mockRejectedValueOnce(new DraftDispatchUnknown('42', new Error('ack lost')));
+    close.mockRejectedValueOnce(new Error('daemon unavailable'));
+    const response = await app.request('/api/v1/game-drafts', {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ choices }),
+    });
+    expect(response.status).toBe(503);
+    const [pending] = pendingDispatches(deps.db);
+    expect(pending).toMatchObject({ repo: 'instance/games', ticket: '42' });
+    expect(deps.db.select().from(schema.draftBudget).get()?.settledAt).toBeNull();
+    await sweepExpiredDrafts(deps);
+    expect(close).toHaveBeenLastCalledWith({ repo: 'instance/games', ticket: '42', draftId: pending!.draftId });
+    expect(pendingDispatches(deps.db)).toEqual([]);
+    expect(deps.db.select().from(schema.draftBudget).get()?.settledAt).not.toBeNull();
+  }, 120_000);
   it('checks another draft while a cancellation is stalled', async () => {
     const { app, deps, create, close } = await setup();
     create.mockImplementation(async ({ draftId }) => ({
@@ -190,7 +262,12 @@ describe('temporary game drafts', () => {
     expect(result.jobId).toBe(`draft:${result.draftId}`);
     expect(deps.db.select().from(schema.games).all()).toEqual([]);
     expect(deps.db.select().from(schema.gameDaemons).all()).toEqual([]);
-    expect(create).toHaveBeenCalledWith({ draftId: result.draftId, choices, hardCapMicroUsd: expect.any(Number) });
+    expect(create).toHaveBeenCalledWith({
+      draftId: result.draftId,
+      choices,
+      hardCapMicroUsd: expect.any(Number),
+      beforeDispatch: expect.any(Function),
+    });
   });
 
   it('does not spend a new-game unit when scope drafts are abandoned', async () => {

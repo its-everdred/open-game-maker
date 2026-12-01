@@ -15,6 +15,9 @@ describe('public API listener', () => {
       '/%2569nternal/voice',
       '//internal/voice',
       '/internal%2fvoice',
+      '/api/v1/reports/triage/claim',
+      '/api/v1/reports/%74riage/claim',
+      '/blobs/daemon/sha256/anything',
     ]) {
       const response = await fetch(new Request(`http://localhost${path}`, { headers: { 'x-ogm-internal': 'secret' } }));
       expect(response.status, path).toBe(404);
@@ -23,6 +26,21 @@ describe('public API listener', () => {
     expect((await fetch(new Request('http://localhost/api/v1/games'))).status).toBe(200);
     expect(upstream).toHaveBeenCalledOnce();
     expect((await fetch(new Request('http://localhost/api/v1/games/100%25'))).status).toBe(200);
+  });
+
+  it('rejects service and job credentials on the public listener', async () => {
+    const upstream = vi.fn(() => new Response('ok'));
+    const fetch = publicFetch(upstream, 'service-secret');
+    for (const authorization of ['Bearer service-secret', 'Bearer gmj1.signed-token', 'Bearer ngc1.signed-token']) {
+      expect((await fetch(new Request('http://localhost/api/v1/design', { headers: { authorization } }))).status).toBe(
+        403,
+      );
+    }
+    expect(
+      (await fetch(new Request('http://localhost/api/v1/design', { headers: { 'x-ogm-internal': 'service-secret' } })))
+        .status,
+    ).toBe(403);
+    expect(upstream).not.toHaveBeenCalled();
   });
 
   it('exposes the public listener while preserving private loopback routes', async () => {

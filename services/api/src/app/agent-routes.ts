@@ -8,8 +8,9 @@ const AGENT_ROUTES = [
   /^\/api\/v1\/me\/(?:executor\/thread|commands|core-commands)(?:\/|$)/u,
   /^\/api\/v1\/core\/(?:commands|tickets)(?:\/|$)/u,
   /^\/api\/v1\/voice\/(?:token|dictation-token)$/u,
-  /^\/api\/v1\/games\/[^/]+\/(?:scope|commands|reviews|review-drafts|review-rounds|workers|tickets)(?:\/|$)/u,
-  /^\/api\/v1\/games\/[^/]+\/previews\/[^/]+\/answer$/u,
+  /^\/api\/v1\/games\/[^/]+\/(?:scope|commands|reviews|review-drafts|review-rounds|workers|tickets|previews|live)(?:\/|$)/u,
+  /^\/api\/v1\/games\/[^/]+\/editor\/(?:previews|preview-history)(?:\/|$)/u,
+  /^\/api\/v1\/games\/live-resolve(?:\/|$)/u,
 ];
 
 export function isAgentRoute(path: string, method = 'GET'): boolean {
