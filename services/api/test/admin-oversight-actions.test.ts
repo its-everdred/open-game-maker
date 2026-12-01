@@ -19,6 +19,9 @@ describe("admin actions on another family's game", () => {
     const relisted = await call(X.admin, 'POST', `/games/${Y.game}/relist`);
     expect(relisted.status).toBe(200);
     expect(((await relisted.json()) as { delistedAt: string | null }).delistedAt).toBeNull();
+    expect(
+      deps.db.select().from(schema.gameHealthEvents).where(eq(schema.gameHealthEvents.gameId, Y.game)).all(),
+    ).toHaveLength(1);
 
     const flagged = await call(X.admin, 'POST', `/games/${Y.game}/flag-abuse`, { reason: 'spam' });
     expect(flagged.status).toBe(201);

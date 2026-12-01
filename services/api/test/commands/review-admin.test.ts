@@ -18,6 +18,7 @@ it('recognizes an allow-list admin under the maintainer role and revokes access 
     capability: 'creator' as const,
   };
   expect(isReviewAdmin(deps, principal)).toBe(true);
+  expect(isReviewAdmin(deps, { ...principal, capability: 'player' })).toBe(false);
   deps.sqlite.prepare("UPDATE allowed_users SET role = 'maker' WHERE email = ?").run('admin@example.test');
   expect(isReviewAdmin(deps, principal)).toBe(false);
 });

@@ -33,6 +33,9 @@ api=$(commit services/api/src/review-rounds/routes.ts)
 cat > "$scratch/gm" << 'GM'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$OGM_TEST_CALLS"
+if [[ $2 == publish-review-check && ${OGM_TEST_REQUIRE_QUEUED:-0} == 1 && ! -s $OGM_TEST_HEALTH_QUEUE ]]; then
+  exit 2
+fi
 rc=$OGM_TEST_RC
 [[ $2 == voice-e2e ]] && rc=${OGM_TEST_RC_VOICE:-$OGM_TEST_RC}
 [[ $2 == ticket-chat ]] && rc=${OGM_TEST_RC_CHAT:-$OGM_TEST_RC}
@@ -60,6 +63,12 @@ chmod +x "$scratch/gm" "$scratch/session" "$scratch/boot" "$scratch/paid" "$scra
 export OGM_QA_GM=$scratch/gm OGM_QA_SESSION_CMD=$scratch/session OGM_TEST_CALLS=$scratch/calls
 export OGM_QA_GAME_BOOT=$scratch/boot OGM_QA_PAID_APIS=$scratch/paid OGM_TEST_PAID=$scratch/paid-calls
 export OGM_QA_GAME_PLAY=$scratch/play
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$OGM_TEST_HEALTH"\nexit "${OGM_TEST_RC_HEALTH:-0}"\n' > "$scratch/health"
+chmod +x "$scratch/health"
+export OGM_QA_GAME_HEALTH=$scratch/health OGM_TEST_HEALTH=$scratch/health-calls
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$OGM_TEST_HEALTH_QUEUE"\n' > "$scratch/health-queue"
+chmod +x "$scratch/health-queue"
+export OGM_QA_GAME_HEALTH_QUEUE=$scratch/health-queue OGM_TEST_HEALTH_QUEUE=$scratch/health-queue-calls
 printf '#!/usr/bin/env bash\necho executor-notify >> "$OGM_TEST_CALLS"\nexit "${OGM_TEST_RC_NOTIFY:-0}"\n' > "$scratch/notify"
 chmod +x "$scratch/notify"
 export OGM_QA_EXECUTOR_NOTIFY=$scratch/notify
@@ -78,9 +87,17 @@ OGM_TEST_RC=0 "$hook" "$base" "$other" --repo "$stack" --attention "$attention" 
 assert_eq 'exit=0 qa-paid-apis' "$(cat "$scratch/out")" 'an unrelated deploy runs only the paid-API check'
 assert_eq session "$(cat "$scratch/calls")" 'the paid-API check gets a session and no E2E'
 assert_eq paid-apis "$(cat "$scratch/paid-calls")" 'the paid-API check runs on every deploy'
+assert_grep "--repo $stack" "$scratch/health-calls"
 short=$(git -C "$stack" rev-parse --short=12 "$other")
 assert_grep 'exit=0 qa-paid-apis' "$OGM_QA_ROOT/paid-apis/$short.log"
 [[ ! -e $attention ]] || fail 'a passing paid-API check woke the Executor'
+set +e
+OGM_TEST_RC=0 OGM_TEST_RC_HEALTH=1 "$hook" "$base" "$other" --repo "$stack" --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'a failed game-health check fails the deploy hook'
+assert_grep 'P0 game health run failed' "$attention"
+rm -f "$attention"
 # A game's paid call that is no longer refused fails the deploy and wakes the Executor.
 set +e
 OGM_TEST_RC=0 OGM_TEST_RC_PAID=1 "$hook" "$base" "$other" --repo "$stack" --attention "$attention" > "$scratch/out"
@@ -160,7 +177,9 @@ rm -f "$attention"
 
 # Every game publish also checks that all published games still boot, and a broken one wakes the Executor.
 : > "$scratch/calls"
-OGM_TEST_RC=0 "$hook" --game-publish blobs build_1 --repo "$stack" --attention "$attention" > "$scratch/out"
+: > "$scratch/health-queue-calls"
+OGM_TEST_RC=0 OGM_TEST_REQUIRE_QUEUED=1 "$hook" --game-publish blobs build_1 --repo "$stack" --attention "$attention" > "$scratch/out"
+assert_grep '--game blobs --build build_1' "$scratch/health-queue-calls"
 assert_grep 'exit=0 qa-game-boot' "$scratch/out"
 set +e
 OGM_TEST_RC=0 OGM_TEST_RC_BOOT=1 "$hook" --game-publish blobs build_1 --repo "$stack" --attention "$attention" > "$scratch/out"

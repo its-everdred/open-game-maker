@@ -87,7 +87,7 @@ function GameMenuScreen({ hideButton }: { hideButton: boolean }) {
 }
 
 const state = vi.hoisted(() => ({
-  admin: { data: undefined, attested: undefined } as {
+  admin: { data: { platformRole: 'none', capability: 'creator' }, attested: true } as {
     data?: { platformRole: 'maintainer' | 'admin' | 'none'; capability?: 'creator' | 'player' };
     attested?: boolean;
   },
@@ -255,7 +255,7 @@ const runningJob = (overrides: Partial<TestJob> = {}): TestJob => ({
 
 afterEach(() => {
   cleanup();
-  state.admin = { data: undefined, attested: undefined };
+  state.admin = { data: { platformRole: 'none', capability: 'creator' }, attested: true };
   state.adminReviewGames = null;
   state.jobs = { jobs: [], active: [], games: [] };
   state.jobsLoading = false;
@@ -567,6 +567,7 @@ describe('StudioMenu', () => {
       'Minerals and Gas: Unknown',
       'Mute',
       'Report a problem',
+      'Catalogue',
       'Credits',
       'Sign out',
     ]);
@@ -636,6 +637,7 @@ describe('StudioMenu', () => {
     const view = renderMenu('/games');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
 
+    expect(screen.getByRole('link', { name: 'Catalogue' })).toHaveAttribute('href', '/all/catalogue');
     expect(screen.getByRole('link', { name: 'Credits' })).toHaveAttribute('href', '/settings/credits');
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin');

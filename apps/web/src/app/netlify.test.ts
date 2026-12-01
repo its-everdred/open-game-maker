@@ -22,6 +22,15 @@ describe('Netlify static configuration', () => {
       '/auth/*  https://api.example:8443/auth/:splat  200',
       '/proto  /proto/  301',
       '/proto/*  /proto/:splat  200',
+      '/new  https://api.example:8443/api/v1/web-shell/new  200!',
+      '/new/  https://api.example:8443/api/v1/web-shell/new/  200!',
+      '/g/*  https://api.example:8443/api/v1/web-shell/g/:splat  200!',
+      '/game/*  https://api.example:8443/api/v1/web-shell/game/:splat  200!',
+      '/:slug/review/*  https://api.example:8443/api/v1/web-shell/:slug/review/:splat  200!',
+      '/:slug/review  https://api.example:8443/api/v1/web-shell/:slug/review  200!',
+      '/:slug/edit  https://api.example:8443/api/v1/web-shell/:slug/edit  200!',
+      '/:slug/*  https://api.example:8443/api/v1/web-shell/:slug/:splat  200',
+      '/:slug  https://api.example:8443/api/v1/web-shell/:slug  200',
       '/*  /index.html  200',
     ]);
   });
@@ -144,6 +153,14 @@ describe('Netlify static configuration', () => {
     expect(upload).toBeGreaterThan(-1);
     expect(frames).toBeGreaterThan(upload);
     expect(deploy.slice(frames)).toContain("report_attention 'the frame check on the app domains failed");
+  });
+
+  it('runs real game health after the upload', () => {
+    const deploy = readFileSync(resolve(process.cwd(), 'tools/deploy.sh'), 'utf8');
+    expect(deploy.indexOf('timed game-health "$ROOT/ops/bin/ogm-qa-game-health"')).toBeGreaterThan(
+      deploy.indexOf('timed upload netlify deploy'),
+    );
+    expect(deploy).toContain("report_attention 'P0 game health check failed after web deploy");
   });
 
   it('gives the load check a configurable 240-second readiness window', () => {

@@ -1,6 +1,7 @@
-import type { GameCommand } from '@ogm/contracts';
-import { useEffect, useRef } from 'react';
+import type { CommandReview, GameCommand } from '@ogm/contracts';
+import { useEffect, useRef, useState } from 'react';
 
+import { ReReviewCheckbox } from '../worker-builds/ReReviewCheckbox';
 import { mediaKindOf, withoutLinks } from './review';
 
 // A Command's options as tap targets: the game's inbox and the menu's decision deck answer a Command without media
@@ -12,8 +13,10 @@ export function CommandOptions({
 }: {
   command: GameCommand;
   disabled: boolean;
-  onAnswer(optionId: string): void;
+  onAnswer(optionId: string, review?: CommandReview): void;
 }) {
+  const [note, setNote] = useState('');
+  const [reReview, setReReview] = useState(false);
   const optionsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = optionsRef.current;
@@ -38,13 +41,39 @@ export function CommandOptions({
   }, [command]);
   return (
     <div className="build-chat-options" ref={optionsRef}>
+      {command.options.some((option) => option.id === 'needs_work') && (
+        <div className="review-note-field">
+          <label>
+            Note (optional)
+            <textarea
+              value={note}
+              disabled={disabled}
+              onChange={(event) => setNote(event.target.value)}
+              maxLength={2000}
+            />
+          </label>
+          <ReReviewCheckbox checked={reReview} disabled={disabled} onChange={setReReview} />
+        </div>
+      )}
       {command.options.map((option) => (
         <button
           aria-label={withoutLinks(option.label)}
           className="build-chat-option"
           disabled={disabled}
           key={option.id}
-          onClick={() => onAnswer(option.id)}
+          onClick={() => {
+            if (
+              option.id === 'needs_work' ||
+              ((note.trim() || reReview) && command.options.some((item) => item.id === 'needs_work'))
+            )
+              onAnswer(option.id, {
+                likes: [option.id],
+                dislikes: [],
+                ...(note.trim() ? { notes: note.trim() } : {}),
+                reReview,
+              });
+            else onAnswer(option.id);
+          }}
           type="button"
         >
           {option.media && (

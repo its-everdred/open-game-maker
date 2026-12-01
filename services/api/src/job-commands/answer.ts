@@ -35,6 +35,7 @@ export type AnswerInput = {
   // A review deck's like/dislike map, when the Command's options carry media. Validated against the Command before
   // anything is answered, so a client cannot name a card the Command does not have.
   review?: CommandReview;
+  creatorId?: string;
   // Where the player gave the answer. A spoken answer from two-way voice takes this same path, so the chat row, the
   // inbox, the decision history and aiur all hold one record whichever way the creator answered.
   channel?: 'chat' | 'voice';
@@ -223,22 +224,38 @@ async function answerCommandLocked(input: AnswerInput): Promise<AnswerOutcome> {
   const commandId = command.command_id ?? row.id;
 
   try {
-    const decided = await client.decide(command.decision_id, {
-      option: optionId,
-      expected_version: command.version,
-      idempotency_key: `ogm:${input.source}:${commandId}:${command.version}`,
-      rationale: rationale(input.source, option.label, fields?.rationale, input.channel),
-      // aiur's "alternatives considered" are the likes left over once the answer's card is taken out; the whole map
-      // travels in `response`, so nothing is lost when there are none.
-      ...(fields === undefined
-        ? {}
-        : {
-            ...(fields.alternatives_considered === undefined
-              ? {}
-              : { alternatives_considered: fields.alternatives_considered }),
-            response: fields.response,
-          }),
-    });
+    let decided: Decision;
+    // A verdict review (it carries Re-review) must be the creator's own answer, or the round's verdict sync ignores it.
+    if (review?.reReview !== undefined && input.creatorId && job.aiur.ticket) {
+      if (!client.answerAsCreator) return { kind: 'client_unavailable' };
+      await client.answerAsCreator(command.decision_id, {
+        ticket: job.aiur.ticket,
+        principal: input.creatorId,
+        expected_version: command.version,
+        idempotency_key: `ogm:${input.source}:${commandId}:${command.version}`,
+        rationale: rationale(input.source, option.label, fields?.rationale, input.channel),
+        ...(fields ? { response: fields.response } : { option: optionId }),
+      });
+      decided = await client.decision(command.decision_id);
+    } else {
+      decided = await client.decide(command.decision_id, {
+        option: optionId,
+        expected_version: command.version,
+        idempotency_key: `ogm:${input.source}:${commandId}:${command.version}`,
+        rationale: rationale(input.source, option.label, fields?.rationale, input.channel),
+        // aiur's "alternatives considered" are the likes left over once the answer's card is taken out; the whole map
+        // travels in `response`, so nothing is lost when there are none.
+        ...(fields === undefined
+          ? {}
+          : {
+              ...(fields.alternatives_considered === undefined
+                ? {}
+                : { alternatives_considered: fields.alternatives_considered }),
+              response: fields.response,
+            }),
+      });
+    }
+
     const patch = {
       ...winnerPatch(decided),
       status: 'answered' as const,

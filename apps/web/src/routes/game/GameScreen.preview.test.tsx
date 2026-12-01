@@ -80,6 +80,10 @@ const host = vi.hoisted(() => {
 });
 
 vi.mock('../../features/editor/api', () => editorApi);
+vi.mock('../../lib/api/capability', () => ({
+  useCreatorCapability: () => true,
+  useCapability: () => ({ data: { requireGameGrants: false } }),
+}));
 /* Previews are edited by the game maker who owns the game. */
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'owner' } } }) }));
 vi.mock('../admin/api', async (importOriginal) => ({

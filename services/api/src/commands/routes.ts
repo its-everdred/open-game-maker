@@ -158,6 +158,16 @@ export default new Hono<ApiBindings>()
       if (problem !== null) throw new HttpError(400, 'command_review_invalid', problem);
     }
     const advance = body.advance;
+    if (
+      advance &&
+      (review?.reReview === true ||
+        review?.notes?.trim() ||
+        review?.liked_notes?.length ||
+        review?.dislikes.length ||
+        body.change_request ||
+        body.option_id === 'needs_work')
+    )
+      throw new HttpError(400, 'command_advance_with_changes');
     const repo = game.githubOwner && game.githubRepo ? { owner: game.githubOwner, name: game.githubRepo } : undefined;
     const phase = advance ? await currentRung(deps, repo, canonical.ticket, advance) : undefined;
     const key = decisionKeyFromMarker(decision.context?.long_context_markdown);
@@ -167,13 +177,31 @@ export default new Hono<ApiBindings>()
       body.change_request &&
       review &&
       review.likes.length === 0 &&
-      review.dislikes.length > 0 &&
-      review.notes?.trim() &&
+      review.dislikes.some(({ option_id }) => !['needs_work', 'kill'].includes(option_id)) &&
       round &&
       round.ticket === canonical.ticket &&
       !round.verdict &&
       canonical.options.some((option) => option.id === 'needs_work');
-    const decisionReview = keyedChange ? { likes: ['needs_work'], dislikes: [], notes: review.notes } : review;
+    const decisionReview = keyedChange
+      ? {
+          likes: ['needs_work'],
+          dislikes: [],
+          notes:
+            [
+              review.notes,
+              ...review.dislikes.flatMap(({ option_id, reason }) =>
+                reason?.trim() && !['needs_work', 'kill'].includes(option_id)
+                  ? [
+                      `${command.options.find((option) => option.id === option_id)?.label ?? option_id}: ${reason.trim()}`,
+                    ]
+                  : [],
+              ),
+            ]
+              .filter(Boolean)
+              .join('\n') || undefined,
+          reReview: review.reReview,
+        }
+      : review;
     // An advance with no other answer is the answer itself: an empty map that carries it.
     const fields =
       decisionReview === undefined && !advance
@@ -186,7 +214,8 @@ export default new Hono<ApiBindings>()
       review.likes[0] === body.option_id &&
       review.dislikes.length === 0 &&
       review.liked_notes === undefined &&
-      review.notes === undefined;
+      review.notes === undefined &&
+      review.reReview === undefined;
     const selectedOption = keyedChange ? 'needs_work' : body.option_id;
     const ledgerInput =
       review === undefined

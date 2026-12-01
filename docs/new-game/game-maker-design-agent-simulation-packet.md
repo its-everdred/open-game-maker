@@ -57,7 +57,7 @@ ask once for all of them together.
 
 | Step | Question on screen | Options (pick limit) |
 |---|---|---|
-| Genre | What kind of game is it? | Shooter, Adventure, RPG, Sports, Racing, Strategy, Puzzle, Battle, Platformer, Sim, Roguelike, Craft, TCG, Rhythm (up to 3) |
+| Genre | What kind of game is it? | Shooter, Adventure, RPG, Sports, Racing, Strategy, Puzzle, Battle, Platformer, Sim, Roguelike, Craft, TCG, Rhythm, Tabletop (up to 3) |
 | Vibe | How should it feel? | Retro, Future, Cool, Cute, Old, Creepy, Cozy, Epic, Surreal, Funny, Calm, or the player's own word (up to 3) |
 | Style | Visual style family, then a set | Chunky low poly (3D), Detailed low poly (3D), Simple low poly (3D), Photoreal (3D), Pixel art (2D), Flat cartoon (2D), Isometric 2D, Sketch (2D); some families then pick a set (section 4) |
 | World | Where does it take place? | Dungeon, Forest, Space, City, Ocean, Desert, Sky islands, Snow, Castle, Farm, Haunted (up to 3) |

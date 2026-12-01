@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 
 import { queryClient } from '../../app/query';
 import { api } from '../../lib/api/client';
+import { ReReviewCheckbox } from '../../features/worker-builds/ReReviewCheckbox';
 import { SwipeVerdict } from '../../features/worker-builds/SwipeVerdict';
 import { RoundMedia } from './RoundMedia';
 import type { MediaMeta as MediaMetaValue } from '@ogm/contracts';
@@ -24,6 +25,8 @@ export type Round = {
   postedAt?: string;
   verdict?: 'approved' | 'needs_work' | 'kill' | null;
   verdictAt?: string | null;
+  reReview?: boolean | null;
+  changedPerNotesSha?: string | null;
   ticket: string;
   question: string | null;
   media: { kind: 'still' | 'clip' | 'audio'; url: string; role?: 'target'; meta?: MediaMetaValue }[];
@@ -79,11 +82,26 @@ export function RoundCard({
   readOnly?: boolean;
 }) {
   const [note, setNote] = useState('');
+  const [reReview, setReReview] = useState(false);
   const answer = useMutation({
-    mutationFn: ({ verdict, note: answerNote }: { verdict: 'approved' | 'needs_work'; note: string }) =>
+    mutationFn: ({
+      verdict,
+      note: answerNote,
+      reReview: requested,
+    }: {
+      verdict: 'approved' | 'needs_work';
+      note: string;
+      reReview?: boolean;
+    }) =>
       api(`/games/${encodeURIComponent(gameId)}/review-rounds/${encodeURIComponent(round.id)}/answer`, {
         method: 'POST',
-        json: { verdict, ...(answerNote.trim() ? { note: answerNote } : {}) },
+        json: {
+          verdict,
+          ...(verdict === 'needs_work' || answerNote.trim() || requested === true
+            ? { reReview: requested ?? false }
+            : {}),
+          ...(answerNote.trim() ? { note: answerNote } : {}),
+        },
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: key(gameId) });
@@ -157,8 +175,8 @@ export function RoundCard({
         <SwipeVerdict
           disabled={answer.isPending || answer.isSuccess || needsPreview}
           onPendingChange={onPendingChange}
-          onSend={async (verdict, answerNote) => {
-            await answer.mutateAsync({ verdict, note: answerNote });
+          onSend={async (verdict, answerNote, requested) => {
+            await answer.mutateAsync({ verdict, note: answerNote, reReview: requested });
           }}
         >
           {media}
@@ -166,27 +184,34 @@ export function RoundCard({
       ) : (
         <>
           {media}
-          <label>
-            Note (optional)
-            <textarea
-              disabled={needsPreview}
-              value={note}
-              maxLength={3900}
-              onChange={(event) => setNote(event.target.value)}
+          <div className="review-note-field">
+            <label>
+              Note (optional)
+              <textarea
+                disabled={answer.isPending || answer.isSuccess || needsPreview}
+                value={note}
+                maxLength={3900}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            </label>
+            <ReReviewCheckbox
+              checked={reReview}
+              disabled={answer.isPending || answer.isSuccess || needsPreview}
+              onChange={setReReview}
             />
-          </label>
+          </div>
           <div className="review-deck-actions">
             <button
               type="button"
               disabled={answer.isPending || answer.isSuccess || needsPreview}
-              onClick={() => answer.mutate({ verdict: 'approved', note })}
+              onClick={() => answer.mutate({ verdict: 'approved', note, reReview })}
             >
               Looks right
             </button>
             <button
               type="button"
               disabled={answer.isPending || answer.isSuccess || needsPreview}
-              onClick={() => answer.mutate({ verdict: 'needs_work', note })}
+              onClick={() => answer.mutate({ verdict: 'needs_work', note, reReview })}
             >
               Needs work
             </button>

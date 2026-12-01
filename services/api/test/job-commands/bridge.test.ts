@@ -420,6 +420,46 @@ describe('command routes and inbox', () => {
     expect(getChatRuntime(deps)).toBeDefined();
   });
 
+  it('answers a job-owned review under the creator identity', async () => {
+    const requests: { url: string; body: unknown }[] = [];
+    const terminal = decision({
+      decision_status: 'decided',
+      answer: { selected_option_id: 'iron', actor: { kind: 'operator', id: 'owner' } },
+    } as never);
+    const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      requests.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (url.endsWith('/commands/scope'))
+        return new Response(JSON.stringify({ token: 'scoped' }), { status: 200, headers: json });
+      if (url.endsWith('/answer')) return new Response('{}', { status: 200, headers: json });
+      return new Response(JSON.stringify(terminal), { status: 200, headers: json });
+    });
+    const client = createAiurClient(
+      { baseUrl: 'http://127.0.0.1:4101', token: 'client-token', supervisorToken: 'supervisor-token' },
+      fetchImpl,
+    );
+    const { app, deps } = await makeChatApp(jobTable(chatJob({ kind: 'new_game' })), client);
+    const workspace = mkdtempSync(join(tmpdir(), 'ogm-command-review-'));
+    registerWorkspace(deps.sqlite, JOB_ID, workspace);
+    insertOpenCommand(deps);
+    const response = await app.request(`/api/v1/jobs/${JOB_ID}/commands/${CP_ID}/answer`, {
+      method: 'POST',
+      headers: { ...json, ...as('owner') },
+      body: JSON.stringify({
+        option_id: 'iron',
+        review: { likes: [], dislikes: [{ option_id: 'iron' }], notes: 'Change it', reReview: true },
+      }),
+    });
+    expect(response.status).toBe(200);
+    const grant = requests.find((request) => request.url.endsWith('/commands/scope'));
+    expect(grant?.body).toMatchObject({ tickets: ['142'], principal: expect.any(String) });
+    const answer = requests.find((request) => request.url.endsWith('/answer'));
+    expect(JSON.parse((answer?.body as { custom_response: string }).custom_response)).toMatchObject({
+      reReview: true,
+      notes: 'Change it',
+    });
+  });
+
   it('refreshes a 409 winner without making a second decide request', async () => {
     const methods: string[] = [];
     const winner = decision({ decision_status: 'decided', answer: { selected_option_id: 'wood' } });

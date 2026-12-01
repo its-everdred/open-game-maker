@@ -7,6 +7,7 @@ import type { DesignDoc } from '@ogm/contracts/browser';
 import { queryClient } from '../../app/query';
 import { mountGameFrame } from '../../features/editor/frame';
 import { api } from '../../lib/api/client';
+import { ReReviewCheckbox } from '../../features/worker-builds/ReReviewCheckbox';
 import { SwipeVerdict } from '../../features/worker-builds/SwipeVerdict';
 import { RoundMedia } from './RoundMedia';
 import type { Round } from './RoundReviews';
@@ -72,10 +73,14 @@ export function PreviewCard({
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState('');
+  const [reReview, setReReview] = useState(false);
   const pending = /^Preview review of preview-[0-9a-f-]{36}: (looks right|needs work)\.(?:\n([\s\S]*))?$/u.exec(
     preview.pendingMessage ?? '',
   );
-  const actualNote = pending ? (pending[2] ?? '') : note;
+  const pendingNote = pending?.[2] ?? '';
+  const suffix = /\n?Re-review: (required|unchecked; use discretion)\.$/u.exec(pendingNote);
+  const actualNote = pending ? (suffix ? pendingNote.slice(0, suffix.index) : pendingNote) : note;
+  const actualReReview = pending ? suffix?.[1] === 'required' : reReview;
   const swipeControls = swipe && !pending;
   const [frameError, setFrameError] = useState(false);
   const path = `/games/${encodeURIComponent(gameId)}/previews/${encodeURIComponent(preview.ticket)}`;
@@ -86,10 +91,25 @@ export function PreviewCard({
     retry: false,
   });
   const answer = useMutation({
-    mutationFn: ({ verdict, answerNote }: { verdict: 'looks right' | 'needs work'; answerNote: string }) =>
+    mutationFn: ({
+      verdict,
+      answerNote,
+      reReview: requested,
+    }: {
+      verdict: 'looks right' | 'needs work';
+      answerNote: string;
+      reReview?: boolean;
+    }) =>
       api(`${path}/answer`, {
         method: 'POST',
-        json: { buildId: preview.buildId, verdict, ...(answerNote.trim() ? { note: answerNote } : {}) },
+        json: {
+          buildId: preview.buildId,
+          verdict,
+          ...(verdict === 'needs work' || answerNote.trim() || requested === true || (pending && actualReReview)
+            ? { reReview: pending ? actualReReview : (requested ?? false) }
+            : {}),
+          ...(answerNote.trim() ? { note: answerNote } : {}),
+        },
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: key(gameId) });
@@ -147,8 +167,12 @@ export function PreviewCard({
         <SwipeVerdict
           disabled={answer.isPending || answer.isSuccess}
           onPendingChange={onPendingChange}
-          onSend={async (verdict, answerNote) => {
-            await answer.mutateAsync({ verdict: verdict === 'approved' ? 'looks right' : 'needs work', answerNote });
+          onSend={async (verdict, answerNote, requested) => {
+            await answer.mutateAsync({
+              verdict: verdict === 'approved' ? 'looks right' : 'needs work',
+              answerNote,
+              reReview: requested,
+            });
           }}
         >
           {content}
@@ -156,27 +180,35 @@ export function PreviewCard({
       ) : (
         <>
           {content}
-          <label>
-            Note (optional)
-            <textarea
-              value={actualNote}
-              readOnly={pending !== null}
-              maxLength={3900}
-              onChange={(event) => setNote(event.target.value)}
+          <div className="review-note-field">
+            <label>
+              Note (optional)
+              <textarea
+                value={actualNote}
+                readOnly={pending !== null}
+                disabled={answer.isPending || answer.isSuccess}
+                maxLength={3900}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            </label>
+            <ReReviewCheckbox
+              checked={actualReReview}
+              onChange={setReReview}
+              disabled={pending !== null || answer.isPending || answer.isSuccess}
             />
-          </label>
+          </div>
           <div className="review-deck-actions">
             <button
               type="button"
               disabled={answer.isPending || answer.isSuccess || (pending !== null && pending[1] !== 'looks right')}
-              onClick={() => answer.mutate({ verdict: 'looks right', answerNote: actualNote })}
+              onClick={() => answer.mutate({ verdict: 'looks right', answerNote: actualNote, reReview })}
             >
               Looks right
             </button>
             <button
               type="button"
               disabled={answer.isPending || answer.isSuccess || (pending !== null && pending[1] !== 'needs work')}
-              onClick={() => answer.mutate({ verdict: 'needs work', answerNote: actualNote })}
+              onClick={() => answer.mutate({ verdict: 'needs work', answerNote: actualNote, reReview })}
             >
               Needs work
             </button>

@@ -47,6 +47,50 @@ describe('games-host server', () => {
     });
   }
 
+  // WebKit matches 'self' against nothing in a sandboxed (opaque-origin) frame, so on an iPhone a draft frame could not
+  // fetch its own asset manifest and every owner saw "Try again" (2026-11-29). Its policy must name this host itself.
+  it('names the games origin beside self in a sandboxed frame policy', async () => {
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      gamesOrigin: 'https://games.example.test:10000',
+      version: 'test',
+      workerScript,
+      authorize: async () => true,
+    });
+    const policy = (await host.request(`/d/demo/b1/${'a'.repeat(43)}/`)).headers.get('content-security-policy') ?? '';
+    expect(policy).toContain('sandbox allow-scripts allow-pointer-lock');
+    for (const directive of ['connect-src', 'script-src', 'img-src', 'worker-src']) {
+      expect(policy).toMatch(new RegExp(`${directive} 'self' https://games\\.example\\.test:10000`, 'u'));
+    }
+    expect(policy).not.toMatch(/'self'(?! https:\/\/games\.example\.test:10000)/u);
+  });
+
+  // The /audio-debug page compares a game-like (CSP-sandboxed, opaque-origin) frame with an open one on the phone; the
+  // sandboxed copy is only a fair stand-in if its policy is exactly what a game's /d/ document gets.
+  it('serves the audio diagnostic frames sandboxed like a game draft and open', async () => {
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      gamesOrigin: 'https://games.example.test:10000',
+      version: 'test',
+      workerScript,
+      authorize: async () => true,
+    });
+    const draft = (await host.request(`/d/demo/b1/${'a'.repeat(43)}/`)).headers.get('content-security-policy');
+    const sandboxed = await host.request('/diag/audio/sandboxed.html');
+    expect(sandboxed.status).toBe(200);
+    expect(sandboxed.headers.get('content-security-policy')).toBe(draft);
+    const open = await host.request('/diag/audio/open.html');
+    expect(open.status).toBe(200);
+    expect(open.headers.get('content-security-policy')).not.toContain('sandbox');
+    expect(open.headers.get('content-security-policy')).toContain('frame-ancestors https://app.example.test');
+    const script = await host.request('/diag/audio/frame.js');
+    expect(script.headers.get('content-type')).toContain('javascript');
+    expect(await script.text()).toContain('AudioContext');
+    expect((await host.request('/diag/audio/other.html')).status).toBe(404);
+  });
+
   it('fails closed and rechecks draft grants on every request', async () => {
     let allowed = true;
     const host = createApp({
@@ -73,6 +117,25 @@ describe('games-host server', () => {
       releaseGate: true,
     });
     expect((await unavailable.request('/g/demo/b1/')).status).toBe(404);
+  });
+
+  it('requires scoped grants for all builds when private launch mode is enabled', async () => {
+    let allowed = true;
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      requireGameGrants: true,
+      authorize: async ({ grant }) => Boolean(grant && allowed),
+    });
+    const token = 'a'.repeat(43);
+    expect((await host.request('/g/demo/b1')).status).toBe(404);
+    expect((await host.request('/g/demo/b1/')).status).toBe(404);
+    expect((await host.request(`/a/${blobSha}.webp`)).status).toBe(404);
+    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(200);
+    allowed = false;
+    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(404);
   });
 
   // No game has a release until #1505 backfills them, so the gate stays off and private family games keep loading.
@@ -132,6 +195,20 @@ describe('games-host server', () => {
     const response = await app().request(`/a/${blobSha}.webp`, { headers: { Origin: 'null' } });
     expect(response.status).toBe(200);
     expect(response.headers.get('access-control-allow-origin')).toBe('*');
+  });
+
+  // #1668: the app fetches a game's loading track and plays it on its own AudioContext, which needs CORS; nothing else
+  // in a published build becomes readable from other origins.
+  it("lets the app read a published game's loading track, and only that", async () => {
+    await mkdir(join(build, 'media'), { recursive: true });
+    await writeFile(join(build, 'media', 'cellar.mp3'), 'mp3');
+    const track = await app().request('/g/demo/b1/media/cellar.mp3', {
+      headers: { Origin: 'https://app.example.test' },
+    });
+    expect(track.status).toBe(200);
+    expect(track.headers.get('access-control-allow-origin')).toBe('*');
+    const script = await app().request('/g/demo/b1/game.js', { headers: { Origin: 'https://app.example.test' } });
+    expect(script.headers.get('access-control-allow-origin')).toBeNull();
   });
 
   it('streams a complete build with the game header contract', async () => {
@@ -201,6 +278,38 @@ describe('games-host server', () => {
     expect(await observer.text()).toContain('gm-frame-ready');
     const ordinary = await app().request('/g/demo/b1/index.html');
     expect(await ordinary.text()).not.toContain('__ogm_frame_observer_v2.js');
+  });
+
+  // #1636, #1668: an iPhone game frame's own audio cannot start without a tap in the frame; the host plays the game's
+  // audio graph itself. The shim must load before the game creates its AudioContext, or its first nodes are never
+  // mirrored, and it must stay inert unless the host asked for the audio (Android and desktop play their own).
+  it('installs the audio output hand-off before game scripts with the frame observer', async () => {
+    await writeFile(join(build, 'index.html'), '<!doctype html><script src="game.js"></script>');
+    const html = await (await app().request('/g/demo/b1/index.html?frameObserver=2')).text();
+    expect(html.indexOf('__ogm_audio_output_v2.js')).toBeGreaterThan(-1);
+    expect(html.indexOf('__ogm_audio_output_v2.js')).toBeLessThan(html.indexOf('game.js'));
+    const shim = await app().request('/g/demo/b1/__ogm_audio_output_v2.js');
+    expect(shim.headers.get('content-type')).toContain('text/javascript');
+    const source = await shim.text();
+    expect(source).toContain("ogmAudioOutput !== 'host'");
+    expect(source).toContain("get('audioOutput') !== 'host') return;");
+    expect(() => new Function(source)).not.toThrow();
+  });
+
+  // The deploy-free off switch (OGM_GAMES_AUDIO_OUTPUT=false): without the shim the host's handshake goes unanswered and
+  // games play through their own frame again.
+  it('leaves the audio hand-off out when switched off', async () => {
+    await writeFile(join(build, 'index.html'), '<!doctype html><script src="game.js"></script>');
+    const off = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      audioOutput: false,
+    });
+    const html = await (await off.request('/g/demo/b1/index.html?frameObserver=2')).text();
+    expect(html).toContain('__ogm_frame_observer_v2.js');
+    expect(html).not.toContain('__ogm_audio_output_v2.js');
   });
 
   it('redirects a build root without a trailing slash so relative URLs stay inside the build', async () => {
@@ -539,6 +648,7 @@ describe('games-host server', () => {
         OGM_GAMES_PORT: '3400',
         OGM_GAMES_ROOT: root,
         OGM_APP_ORIGIN: 'https://makeopen.games',
+        OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300',
       }),
     ).toThrow('OGM_GAMES_BIND must be 127.0.0.1');
   });
@@ -559,6 +669,7 @@ describe('games-host server', () => {
         OGM_GAMES_PORT: String(address.port),
         OGM_GAMES_ROOT: root,
         OGM_APP_ORIGIN: 'https://makeopen.games',
+        OGM_API_INTERNAL_URL: 'http://127.0.0.1:4300',
       });
 
       await once(server, 'error');

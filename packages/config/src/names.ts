@@ -86,6 +86,12 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
   { name: 'OGM_ROOMS_PORT', unit: 'rooms', kind: 'port', doc: 'loopback port of the Colyseus relay' },
   { name: 'OGM_GAMES_PORT', unit: 'games', kind: 'port', doc: 'loopback port of the games origin host' },
   { name: 'OGM_GAMES_SW', unit: 'games', kind: 'path', doc: 'compiled game cache worker script' },
+  {
+    name: 'OGM_GAMES_AUDIO_OUTPUT',
+    unit: 'games',
+    kind: 'bool',
+    doc: 'inject the iPhone game audio hand-off script (default true; false switches it off without a deploy, #1636)',
+  },
   { name: 'OGM_COMMIT_PORT', unit: 'commit', kind: 'port', doc: 'loopback port of the commit service' },
   { name: 'OGM_VOICE_PORT', unit: 'voice-host', kind: 'port', doc: 'loopback port of the voice host' },
   { name: 'OGM_PUBLIC_ORIGIN', unit: 'shared', kind: 'url', doc: 'https://<tailnet-host>:8443' },
@@ -315,6 +321,12 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     unit: 'shared',
     kind: 'bool',
     doc: 'api + games-host serve game artifacts only for released builds (default false until #1505)',
+  },
+  {
+    name: 'OGM_REQUIRE_GAME_GRANTS',
+    unit: 'shared',
+    kind: 'bool',
+    doc: 'deny public game and blob URLs; require scoped game grants (default true)',
   },
   {
     name: 'OGM_BUILDER_WORKSPACES_ROOT',

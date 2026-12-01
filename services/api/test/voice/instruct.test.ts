@@ -54,6 +54,36 @@ async function setup() {
 }
 
 describe('POST /internal/voice/instruct', () => {
+  it('refuses a voice instruction after family capability is downgraded', async () => {
+    const { deps, message, request } = await setup();
+    deps.db
+      .update(schema.familyMembers)
+      .set({ capability: 'player' })
+      .where(eq(schema.familyMembers.userId, ids.creator))
+      .run();
+    expect((await request(build, 'Make the door red')).status).toBe(403);
+    expect(message).not.toHaveBeenCalled();
+  });
+  it('refuses a voice instruction after the account is demoted to Player', async () => {
+    const { deps, message, request } = await setup();
+    deps.db
+      .update(schema.allowedUsers)
+      .set({ role: 'player' })
+      .where(eq(schema.allowedUsers.email, 'c@example.test'))
+      .run();
+    const response = await request(build, 'Make the door red');
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: 'voice_access_revoked' });
+    expect(message).not.toHaveBeenCalled();
+    expect(listSince(deps.sqlite, ids.running, 0)).toEqual([]);
+  });
+  it('refuses a voice instruction after ownership changes', async () => {
+    const { deps, message, request } = await setup();
+    deps.db.update(schema.games).set({ ownerId: 'another-owner' }).where(eq(schema.games.id, ids.game)).run();
+    const response = await request(build, 'Make the door red');
+    expect(response.status).toBe(403);
+    expect(message).not.toHaveBeenCalled();
+  });
   it('allows an editor to instruct on the owner’s build, then rejects revoked access and demotion', async () => {
     const { deps, message, request } = await setup();
     const otherFamily = 'f_18000000-0000-4000-8000-000000000099';

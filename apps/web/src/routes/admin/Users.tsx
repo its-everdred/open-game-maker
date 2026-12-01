@@ -132,10 +132,11 @@ export function UsersTable({
                   <td data-label="Role">
                     <select
                       aria-label={`Role for ${user.email}`}
-                      disabled={self || busy}
+                      disabled={self || busy || user.role === 'qa'}
                       value={user.role}
                       onChange={(event) => onChangeRole(user, event.target.value as AllowListRole)}
                     >
+                      {user.role === 'qa' && <option value="qa">QA</option>}
                       {ROLES.map((value) => (
                         <option key={value} value={value}>
                           {roleLabel(value)}
@@ -156,7 +157,7 @@ export function UsersTable({
                     <div className="admin-row-actions">
                       <button
                         className="admin-secondary tap-secondary"
-                        disabled={busy}
+                        disabled={busy || user.role === 'qa'}
                         type="button"
                         onClick={() => onInvite(user)}
                       >

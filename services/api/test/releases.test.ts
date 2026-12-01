@@ -1,3 +1,4 @@
+import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import type { BoundaryVerdict, CommitOp, CommitResult } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
@@ -56,6 +57,7 @@ describe('release routes', () => {
       .insert(schema.familyMembers)
       .values({ familyId: ids.family, userId: 'u-player', role: 'member', capability: 'player', joinedAt: now })
       .run();
+    setPlayerCatalogue(deps.db, [ids.game]);
     const { app } = await makeApp(deps);
     deps.db.update(schema.games).set({ visibility: 'listed' }).where(eq(schema.games.id, ids.game)).run();
     expect((await app.request(`/api/v1/games/${ids.game}/published`, { headers: asUser('u-player') })).status).toBe(
@@ -80,14 +82,14 @@ describe('release routes', () => {
     expect(legacy.status).toBe(200);
     expect(await legacy.json()).toMatchObject({ rev: 1, buildId: ids.build, doc: { globals: { 'world.gravity': 3 } } });
     deps.config.artifactReleaseGate = true;
-    expect(
-      (await app.request(`/api/v1/games/${ids.game}/branches/main/design`, { headers: asUser('u-player') })).status,
-    ).toBe(403);
+    const gated = await app.request(`/api/v1/games/${ids.game}/branches/main/design`, { headers: asUser('u-player') });
+    expect(gated.status).toBe(200);
+    expect(await gated.json()).toMatchObject({ buildId: ids.build, doc: { globals: { 'world.gravity': 3 } } });
     deps.config.artifactReleaseGate = false;
     const draft = await app.request(`/api/v1/games/${ids.game}/builds/${ids.build2}/design`, {
       headers: asUser('u-player'),
     });
-    expect(draft.status).toBe(403);
+    expect(draft.status).toBe(404);
   });
   it('refuses to publish a tested record whose build files are missing', async () => {
     const { deps, source, operations } = setup();
@@ -98,6 +100,7 @@ describe('release routes', () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ error: 'artifact_missing' });
     expect(deps.db.select().from(schema.releases).all()).toEqual([]);
+    expect(deps.db.select().from(schema.gameHealthReleaseEvents).all()).toEqual([]);
     expect(operations).toEqual([]);
   });
   it('registers builds for the builder and advances main when testing completes', async () => {
@@ -161,6 +164,15 @@ describe('release routes', () => {
     expect(unauthenticated.status).toBe(401);
   });
 
+  it('does not enqueue a player health check when a coming-soon game publishes', async () => {
+    const { deps, source } = setup();
+    deps.db.update(schema.games).set({ releaseState: 'coming_soon' }).where(eq(schema.games.id, ids.game)).run();
+    insertBuild(deps, source);
+    const { app } = await makeApp(deps);
+    expect((await publish(app)).status).toBe(201);
+    expect(deps.db.select().from(schema.gameHealthReleaseEvents).all()).toEqual([]);
+  });
+
   it('publishes a tested main build without folding an unchanged design', async () => {
     const { deps, source, operations } = setup();
     insertBuild(deps, source);
@@ -175,6 +187,9 @@ describe('release routes', () => {
     expect(release).toMatchObject({ gitTag: 'castle-game/v1.0.0' });
     expect(deps.db.select().from(schema.games).get()?.publishedReleaseId).toBe((release as { id: string }).id);
     expect(deps.db.select().from(schema.releases).all()).toHaveLength(1);
+    expect(deps.db.select().from(schema.gameHealthReleaseEvents).all()).toMatchObject([
+      { gameId: ids.game, releaseId: (release as { id: string }).id },
+    ]);
     const snapshot = deps.db.select().from(schema.overrideSnapshots).get()!;
     expect(JSON.parse(snapshot.entriesJson)).toEqual([]);
     expect(JSON.parse(snapshot.entityOpsJson)).toEqual([]);

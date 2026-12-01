@@ -8,6 +8,7 @@ type TouchMode = RigInputMapping['touch'];
 const EDGE = 24;
 const STICK_SIZE = 100;
 const BUTTON_PITCH = 76;
+const DOUBLE_DROP_MS = 350;
 /* What `@gm/sdk/menu` reads: the first stick moves focus, the first button confirms and the third goes back. */
 const MENU_BUTTONS = [0, 2];
 
@@ -57,6 +58,10 @@ export class TouchOverlay {
   private suppressedUntil = -Infinity;
   private showTimer: ReturnType<typeof setTimeout> | undefined;
   private keepaliveTimer: ReturnType<typeof setInterval> | undefined;
+  private lastDownTap: number | undefined;
+  private buttonResets: (() => void)[] = [];
+  private readonly heldButtons = new Set<string>();
+  private shortcutDrop: string | undefined;
 
   constructor(private readonly options: TouchOverlayOptions) {
     this.inputs = options.inputs;
@@ -91,8 +96,11 @@ export class TouchOverlay {
     if (layout === this.layout) return;
     this.deactivate(true);
     this.layout = layout;
-    this.applyLayout();
-    this.refreshVisibility();
+    if (this.inputs.touchGroups) this.render();
+    else {
+      this.applyLayout();
+      this.refreshVisibility();
+    }
   }
 
   /** Hidden while the game has not drawn its first frame. */
@@ -122,9 +130,23 @@ export class TouchOverlay {
   private render(): void {
     const layer = this.options.layer;
     layer.replaceChildren();
+    this.buttonResets = [];
     this.outsideMenu = [];
     const entries = Object.entries(this.inputs.actions);
     if (this.touch === 'tap') return this.refreshVisibility();
+    const groups = this.inputs.touchGroups;
+    if (groups && this.layout === 'gameplay') {
+      for (const side of ['left', 'right'] as const) {
+        groups[side].forEach((action, index) => {
+          if (this.inputs.actions[action] !== 'button') return;
+          const button = this.createButton(action, 0, EDGE, 2);
+          button.style.right = side === 'right' ? `${EDGE + (1 - index) * BUTTON_PITCH}px` : 'auto';
+          button.style.left = side === 'left' ? `${EDGE + index * BUTTON_PITCH}px` : 'auto';
+          layer.append(button);
+        });
+      }
+      return this.refreshVisibility();
+    }
     const sticks = entries.filter(([, kind]) => kind === 'stick').slice(0, this.touch === 'two-stick' ? 2 : 1);
     sticks.forEach(([action], index) => {
       const stick = this.createStick(action, index);
@@ -230,6 +252,21 @@ export class TouchOverlay {
     const icon = this.hostDocument.createElement('span');
     icon.setAttribute('aria-hidden', 'true');
     const name = actionIcon(action, this.inputs.icons);
+    const hardDrop =
+      name === 'down' || iconForWords(actionLabel(action)) === 'down'
+        ? Object.keys(this.inputs.actions).find(
+            (candidate) =>
+              this.inputs.actions[candidate] === 'button' &&
+              (actionIcon(candidate, this.inputs.icons) === 'hard-drop' ||
+                iconForWords(actionLabel(candidate)) === 'hard-drop'),
+          )
+        : undefined;
+    let pointerId: number | undefined;
+    let dropping = false;
+    this.buttonResets.push(() => {
+      pointerId = undefined;
+      dropping = false;
+    });
     icon.dataset.icon = name;
     icon.innerHTML = TOUCH_ICON_SVG[name];
     icon.style.display = 'block';
@@ -255,18 +292,38 @@ export class TouchOverlay {
     });
     button.addEventListener('pointerdown', (event) => {
       event.preventDefault();
-      if (!this.shown(button)) return;
+      if (!this.shown(button) || pointerId !== undefined) return;
+      pointerId = event.pointerId;
       try {
         button.setPointerCapture?.(event.pointerId);
       } catch {
         // Match the stick fallback for browsers with partial pointer capture.
       }
+      this.heldButtons.add(action);
       this.actions[action] = true;
+      if (hardDrop && this.layout === 'gameplay') {
+        const at = this.now();
+        dropping = this.lastDownTap !== undefined && at >= this.lastDownTap && at - this.lastDownTap <= DOUBLE_DROP_MS;
+        this.lastDownTap = dropping ? undefined : at;
+        if (dropping) {
+          this.shortcutDrop = hardDrop;
+          this.actions[hardDrop] = true;
+        }
+      }
       this.startKeepalive();
       this.emit();
     });
-    const release = () => {
-      this.actions[action] = false;
+    const release = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      pointerId = undefined;
+      this.heldButtons.delete(action);
+      this.actions[action] = this.shortcutDrop === action;
+      if (hardDrop && dropping) {
+        this.shortcutDrop = undefined;
+        this.actions[hardDrop] = this.heldButtons.has(hardDrop);
+      }
+      if (event.type === 'pointercancel') this.lastDownTap = undefined;
+      dropping = false;
       this.emit();
       this.stopKeepaliveIfIdle();
     };
@@ -295,7 +352,7 @@ export class TouchOverlay {
   }
 
   private shown(control: HTMLElement): boolean {
-    return !this.options.layer.hidden && control.style.visibility !== 'hidden';
+    return this.options.layer.contains(control) && !this.options.layer.hidden && control.style.visibility !== 'hidden';
   }
 
   private applyLayout(): void {
@@ -319,6 +376,10 @@ export class TouchOverlay {
   }
 
   private deactivate(emitReset: boolean): void {
+    this.lastDownTap = undefined;
+    this.heldButtons.clear();
+    this.shortcutDrop = undefined;
+    for (const reset of this.buttonResets) reset();
     let active = false;
     for (const [action, value] of Object.entries(this.actions)) {
       if (typeof value === 'boolean') {

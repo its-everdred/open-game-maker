@@ -137,7 +137,7 @@ test('plays a preview, sends a verdict and shows a newer push', async ({ page },
   await card.getByLabel('Note (optional)').fill('  The jump feels good  ');
   await card.getByRole('button', { name: 'Looks right' }).click();
   await expect(card).toHaveCount(0);
-  expect(answer).toEqual({ buildId: first, verdict: 'looks right', note: '  The jump feels good  ' });
+  expect(answer).toEqual({ buildId: first, verdict: 'looks right', note: '  The jump feels good  ', reReview: false });
   buildId = second;
   await expect(card).toBeVisible({ timeout: 10_000 });
   await expect(card.locator('iframe')).toHaveAttribute('src', new RegExp(access(second)));

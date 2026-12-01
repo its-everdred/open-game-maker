@@ -5,11 +5,13 @@ description: Use whenever a scene or game needs a model, character, creature, bu
 
 # gm-assets
 
+In a game workspace, select assets from that game's `docs/<slug>/assets.allow.json` allowlist. Use `gm assets search --allowed` to search it and `gm assets allow --list` to inspect it; only use an asset outside the allowlist when the ticket explicitly permits it. `gm assets allow <id...>` adds selections and `gm assets allow --remove <id...>` removes them.
+
 Order: **installed packs → free online packs → variants of what we have → made from scratch.**
 
 ## Search what we have
 
-Use `gm assets search <words>` and `gm assets info <id>` to search installed cards and inspect provenance and rights.
+Use `gm assets search <words> --allowed` in a game workspace and `gm assets info <id>` to inspect provenance and rights.
 Compare suitable packs privately; never ask the creator to choose a library or tileset. Use `gm assets sheet <id> --out
 <file>` to inspect existing previews before selection. Keep licensed source images on approved private surfaces.
 
@@ -21,7 +23,7 @@ in pixel art. Preserve the game's style and rights; place rocks as irregular clu
 
 ## Record what the game uses
 
-Use anything in the library. The moment the game's code names an asset, record it: `gm assets use <id>` (an asset you
+Use permitted assets from the library. The moment the game's code names an asset, record it: `gm assets use <id>` (an asset you
 made: `gm assets register <path> --made-by-agent`). That writes the game's asset list (`assets.lock.json`: id, licence, set) and its
 credits; the build ships only listed assets and fails naming any id the code uses that the list lacks. Before a
 release, run `gm assets unused` (entries the code no longer names) and say in your report why each one stays. Before

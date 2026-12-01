@@ -65,9 +65,14 @@ export interface ChatJobDirectory {
 export type AiurClientResolver = (
   daemonSlug: string,
 ) =>
-  | Pick<AiurClient, 'message' | 'progress' | 'decisions' | 'decision' | 'decide'>
+  | (Pick<AiurClient, 'message' | 'progress' | 'decisions' | 'decision' | 'decide'> &
+      Partial<Pick<AiurClient, 'answerAsCreator'>>)
   | null
-  | Promise<Pick<AiurClient, 'message' | 'progress' | 'decisions' | 'decision' | 'decide'> | null>;
+  | Promise<
+      | (Pick<AiurClient, 'message' | 'progress' | 'decisions' | 'decision' | 'decide'> &
+          Partial<Pick<AiurClient, 'answerAsCreator'>>)
+      | null
+    >;
 export type UserDirectory = {
   emailForUser(userId: string): Promise<string | null>;
   userIdForEmail(email: string): Promise<string | null>;

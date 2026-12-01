@@ -60,6 +60,8 @@ it('dispatches a needs-work verdict once and records the worker session after it
   await sync();
   expect(rework).toHaveBeenCalledOnce();
   expect(setFidelity).not.toHaveBeenCalled();
-  expect(message).toBe('<!-- gm-review-verdict:round -->\n  Fix it\nexactly.  \n<!-- gm-review-end -->');
+  expect(message).toBe(
+    '<!-- gm-review-verdict:round -->\n  Fix it\nexactly.  \nReview round: round\nRe-review: required. Implement the changes and post a new review round.\n<!-- gm-review-end -->',
+  );
   expect(getRound(deps.db, GAME, 'round')?.consumedByRun).toBe('run-1');
 });

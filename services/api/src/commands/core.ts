@@ -208,6 +208,16 @@ export default new Hono<ApiBindings>()
       if (problem) throw new HttpError(400, 'command_review_invalid', problem);
     }
     const deps = c.get('deps');
+    if (
+      body.advance &&
+      (body.review?.reReview === true ||
+        body.review?.notes?.trim() ||
+        body.review?.liked_notes?.length ||
+        body.review?.dislikes.length ||
+        body.change_request ||
+        body.option_id === 'needs_work')
+    )
+      throw new HttpError(400, 'command_advance_with_changes');
     const phase = body.advance ? await currentRung(deps, repo, command.ticket, body.advance) : undefined;
     // An advance with no other answer is the answer itself: an empty map that carries it.
     const fields =
@@ -226,7 +236,8 @@ export default new Hono<ApiBindings>()
       body.review.likes[0] === body.option_id &&
       body.review.dislikes.length === 0 &&
       body.review.liked_notes === undefined &&
-      body.review.notes === undefined;
+      body.review.notes === undefined &&
+      body.review.reReview === undefined;
     const guard = body.review
       ? beginReviewAnswer(deps.db, daemon, command.ticket, `command:${id}:${body.version}`)
       : undefined;

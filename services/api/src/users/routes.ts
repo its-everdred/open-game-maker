@@ -147,6 +147,7 @@ const routes = new Hono<ApiBindings>()
     const address = normalizeEmail(c.req.param('email'));
     const deps = c.get('deps');
     if (address === callerEmail && body.role !== 'admin') throw new HttpError(409, 'self_demote');
+    if (roleForEmail(deps.db, address) === 'qa') throw new HttpError(409, 'qa_role_managed');
     if (!setAllowedRole(deps.db, address, body.role, actor.userId)) throw new HttpError(404, 'user_not_found');
     return c.json({ user: listAllowedUsers(deps.db).find((row) => row.email === address) });
   })
@@ -179,6 +180,7 @@ const routes = new Hono<ApiBindings>()
     // The invite re-checks the address, so a resend can never mail someone the list does not hold.
     const existingRole = roleForEmail(deps.db, address);
     if (existingRole === null) throw new HttpError(404, 'user_not_found');
+    if (existingRole === 'qa') throw new HttpError(403, 'qa_read_only');
     if (body.gameId) requireFamilyGame(deps, actor.familyId, body.gameId);
     await sendInvite(deps, actor, address, existingRole, body.gameId);
     return c.json({ invited: address });

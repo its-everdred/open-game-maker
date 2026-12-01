@@ -71,6 +71,7 @@ export const apiEnvSpec = {
   // How many queued product questions offer the creator a quick voice chat (#612).
   OGM_VOICE_QUESTIONS_AT: { kind: 'int', default: '5' },
   OGM_ARTIFACT_RELEASE_GATE: { kind: 'bool', required: false },
+  OGM_REQUIRE_GAME_GRANTS: { kind: 'bool', required: false },
 } as const;
 
 export function loadApiEnv(source?: Record<string, string | undefined>) {

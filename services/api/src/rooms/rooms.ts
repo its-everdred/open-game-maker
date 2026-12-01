@@ -10,7 +10,7 @@ import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
 import { createInvitation } from '../invites/invites.js';
 import { hashOf } from '../invites/tokens.js';
-import { getGameAccess, hasGameGrant } from '../games/games.js';
+import { getGameAccess, hasGameAccess } from '../games/games.js';
 import { createRelayRoom, invalidateRelayRoomUser, revokeRelayRoom } from './client.js';
 
 const ROOM_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -35,7 +35,7 @@ function pendingFor(deps: AppDeps): Map<string, Promise<RoomRow>> {
 }
 
 function requireRoomOwner(room: RoomRow, principal: UserPrincipal): void {
-  if (room.ownerId !== principal.userId) throw new HttpError(403, 'not_owner');
+  if (room.ownerId !== principal.userId || principal.capability !== 'creator') throw new HttpError(403, 'not_owner');
 }
 
 function requireName(name: string): string {
@@ -89,13 +89,14 @@ export async function createRoom(
 ): Promise<RoomGrantResponse> {
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, input.gameId)).get();
   if (!game) throw new HttpError(404, 'game_not_found');
-  if (game.ownerId !== principal.userId) throw new HttpError(403, 'not_owner');
+  if (game.ownerId !== principal.userId || principal.capability !== 'creator') throw new HttpError(403, 'not_owner');
   requireAuthorization(
     authorize(actorFromPrincipal(principal), 'game.play', {
       familyId: game.familyId,
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
+      granted: hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
     }),
   );
 
@@ -217,7 +218,10 @@ export async function joinRoom(
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: game.releaseState === 'coming_soon' ? hasGameGrant(deps.db, game.id, principal.userId) : true,
+      granted:
+        principal.capability !== 'player' && game.releaseState !== 'coming_soon'
+          ? true
+          : hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
       gameAccess: getGameAccess(deps.db, game.id, principal.userId),
     }),
   );
@@ -271,7 +275,21 @@ export async function freshRoomGrant(
 ): Promise<RoomGrantResponse> {
   const room = deps.db.select().from(schema.rooms).where(eq(schema.rooms.id, roomId)).get();
   if (!room) throw new HttpError(404, 'room_not_found');
+  if (principal.capability === 'player') {
+    const game = deps.db.select().from(schema.games).where(eq(schema.games.id, room.gameId)).get();
+    if (!game) throw new HttpError(404, 'game_not_found');
+    requireAuthorization(
+      authorize(actorFromPrincipal(principal), 'game.play', {
+        familyId: game.familyId,
+        ownerId: game.ownerId,
+        visibility: game.visibility,
+        releaseState: game.releaseState,
+        granted: hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
+      }),
+    );
+  }
   if (room.ownerId === principal.userId) {
+    requireRoomOwner(room, principal);
     return grantResponse(deps, room, principal.userId, 'owner', principal.displayName, nowMs);
   }
   if (getGameAccess(deps.db, room.gameId, principal.userId) === 'hide') throw new HttpError(403, 'game_hidden');

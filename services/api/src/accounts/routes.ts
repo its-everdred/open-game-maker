@@ -25,6 +25,7 @@ const routes = new Hono<ApiBindings>()
       family: familyForUser(c.get('deps').db, principal.userId) ?? null,
       platformRole: principal.platformRole,
       capability: principal.capability,
+      requireGameGrants: c.get('deps').config.requireGameGrants === true,
     });
   })
   .post('/families', async (c) => {

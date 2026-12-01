@@ -84,7 +84,7 @@ test('keeps the cover moving through selection and browser Back', async ({ page 
   const rect = () =>
     cover.evaluate((element) => {
       const r = element.getBoundingClientRect();
-      return { x: r.x, y: r.y, width: r.width, height: r.height };
+      return { x: r.x + window.scrollX, y: r.y + window.scrollY, width: r.width, height: r.height };
     });
   const before = await rect();
   // Keep hover scaling from adding a second transform to the measured selection glide.
@@ -94,11 +94,20 @@ test('keeps the cover moving through selection and browser Back', async ({ page 
   await expect
     .poll(() => page.evaluate(() => (window as Window & { coverGlides?: number }).coverGlides ?? 0))
     .toBeGreaterThan(0);
+  // The page scroll is tested separately; stop it here so this check isolates cover continuity.
+  await page.evaluate(() => window.scrollTo({ top: window.scrollY, behavior: 'instant' }));
   const opening = await rect();
   const expanded = await page.locator('[data-game-id="g_2"]').boundingBox();
   expect(expanded).not.toBeNull();
   for (const key of ['x', 'y', 'width', 'height'] as const)
     expect(Math.abs(opening[key] - before[key])).toBeLessThan(3);
+  // Hold the 300 ms exit layer long enough to inspect its geometry on slow browser runners.
+  await page.evaluate(() => {
+    const original = window.setTimeout.bind(window);
+    window.setTimeout = ((callback: TimerHandler, delay?: number, ...args: unknown[]) =>
+      original(callback, delay === 300 ? 10_000 : delay, ...args)) as typeof window.setTimeout;
+  });
+  const beforeBack = await rect();
   await page.goBack();
   await expect(tile).toBeVisible();
   const closing = await rect();
@@ -107,7 +116,7 @@ test('keeps the cover moving through selection and browser Back', async ({ page 
   expect(Math.abs(exiting!.width - expanded!.width)).toBeLessThan(3);
   expect(Math.abs(exiting!.height - expanded!.height)).toBeLessThan(3);
   for (const key of ['x', 'y', 'width', 'height'] as const)
-    expect(Math.abs(closing[key] - opening[key])).toBeLessThan(3);
+    expect(Math.abs(closing[key] - beforeBack[key]), JSON.stringify({ key, closing, beforeBack })).toBeLessThan(3);
 });
 
 test('hides the old tile when reduced motion is enabled', async ({ page }) => {

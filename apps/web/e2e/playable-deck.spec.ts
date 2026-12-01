@@ -138,7 +138,7 @@ test('plays each fall speed in the card, compares them, and sends the pick', asy
   await expect(page.getByRole('heading', { name: 'Saved' })).toBeVisible();
   await capture(page, testInfo, 'playable-sent');
   expect(answerBodies).toEqual([
-    { option_id: 'slow', review: { likes: ['slow', 'fast'], dislikes: [{ option_id: 'medium' }] } },
+    { option_id: 'slow', review: { likes: ['slow', 'fast'], dislikes: [{ option_id: 'medium' }], reReview: false } },
   ]);
 });
 

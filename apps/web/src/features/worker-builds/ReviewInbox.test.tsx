@@ -115,7 +115,7 @@ it('answers a ledger round with a note and advances to the next review', async (
     () =>
       expect(api).toHaveBeenCalledWith('/games/g/review-rounds/a/answer', {
         method: 'POST',
-        json: { verdict: 'needs_work', note: 'More contrast' },
+        json: { verdict: 'needs_work', reReview: false, note: 'More contrast' },
       }),
     { timeout: 7000 },
   );

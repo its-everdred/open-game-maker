@@ -4,8 +4,8 @@
 ogm-qa-game-boot only proves a game's files return 200; on 2026-11-22 every game still showed "Try again" for a day
 (#1252, #1266, #1267). For each released game with a tested build, private family games included (the QA account is a family member
 with play invites; 2026-11-28 the check skipped Blobs and Dusk Helm), QA games excluded, this runs `gm qa play-check`: the
-production shell at 390x844 with the QA session, the bridge handshake and first frame, the game's first tap path, and
-one input that must change the frame. One game at a time; each play has a load-adjusted wall-time budget capped at 340 s. A game that
+production shell at 390x844 and 844x390 with the QA session, the bridge handshake and first frame, the game's first tap path, and
+one input that must change the frame. One game at a time; each orientation has a load-adjusted wall-time budget capped at 340 s. A game that
 fails is played once more and fails only if both plays fail: a loaded host can miss one boot, a broken game misses both.
 
 First, every app domain (OGM_PUBLIC_APP_ORIGIN, then each OGM_APP_ALIAS_ORIGINS entry, in web.env) frames the first
@@ -79,6 +79,9 @@ def scoped_url(api, games, game_id, build_id):
 
 def trace_line(report):
     """The bridge messages the shell received, in order, repeats folded: hello>ready>load.progress x65>load.frame."""
+    failed = [item for item in report.get('viewports', []) if item.get('failures')]
+    if failed:
+        return '; '.join(f"{item.get('viewport', '?')}: {trace_line(item)}" for item in failed)
     seen = [entry for entry in report.get('observation', {}).get('trace', []) if entry.get('dir') in ('in', 'window')]
     parts = [
         (entry['t'] if re.fullmatch(r'[A-Za-z0-9._:-]{1,40}', str(entry.get('t'))) else '?')
@@ -96,13 +99,13 @@ def play(gm, repo, game_id, build_id, out):
     # The command's own deadline covers the play; this one also covers waiting for the capture slot.
     command = [*gm, 'qa', 'play-check', game_id, build_id, '--out', out]
     try:
-        run = subprocess.run(command, cwd=repo, capture_output=True, text=True, timeout=540)
+        run = subprocess.run(command, cwd=repo, capture_output=True, text=True, timeout=1100)
         code, stderr = run.returncode, run.stderr
     except subprocess.TimeoutExpired as error:
         partial = error.stderr or b''
         if isinstance(partial, bytes):
             partial = partial.decode(errors='replace')
-        code, stderr = 124, f'timed out after 540 s; {partial[-250:]}'
+        code, stderr = 124, f'timed out after 1100 s; {partial[-250:]}'
     try:
         with open(report_path) as handle:
             report = json.load(handle)

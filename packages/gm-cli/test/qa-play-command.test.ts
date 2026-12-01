@@ -1,12 +1,13 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { command } from '../src/commands/qa/play-check.js';
 import { tempDir } from './helpers.js';
 
-const acquireSlot = vi.hoisted(() => vi.fn());
-vi.mock('@ogm/gm-verify', () => ({ acquireSlot }));
+const { acquireSlot, launch } = vi.hoisted(() => ({ acquireSlot: vi.fn(), launch: vi.fn() }));
+vi.mock('@ogm/gm-verify', () => ({ acquireSlot, launch }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -30,10 +31,10 @@ describe('qa play-check published build', () => {
         vi.fn(async (url: URL) => {
           if (url.pathname.endsWith('manifest.json') && manifestAttempts++ === 0)
             return new Response(null, { status: 404 });
-          return new Response('{}', { status: 200 });
+          return new Response('{"playArea":{"tap":""}}', { status: 200 });
         }),
       );
-      acquireSlot.mockRejectedValueOnce(new Error('no free capture slot after 90000 ms'));
+      acquireSlot.mockRejectedValue(new Error('no free capture slot after 90000 ms'));
       const ctx = {
         cwd: root,
         assetsRoot: null,
@@ -50,11 +51,255 @@ describe('qa play-check published build', () => {
       };
       expect(await command.run(ctx, ['game', 'build'], { out: 'out', timeout: 170, stall: 0 })).toBe(1);
       const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
-      expect(manifestAttempts).toBe(2);
-      expect(report.failures).toEqual([expect.stringContaining('capture slot: no free capture slot')]);
+      expect(manifestAttempts).toBe(3);
+      expect(report.viewports.map((entry: { viewport: string }) => entry.viewport)).toEqual([
+        'phone',
+        'phone-landscape',
+      ]);
+      expect(report.viewports[0].failures).toEqual([expect.stringContaining('capture slot: no free capture slot')]);
       expect(acquireSlot).toHaveBeenCalledWith(expect.objectContaining({ waitMs: 90_000 }));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
   }, 10_000);
+  it('retains a missing session diagnosis in the combined report', async () => {
+    const root = tempDir();
+    try {
+      const env = join(root, 'env');
+      mkdirSync(env);
+      writeFileSync(
+        join(env, 'api.env'),
+        'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\n',
+      );
+      const ctx = {
+        cwd: root,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: false,
+        limit: 10,
+        fields: null,
+        out() {},
+        err() {},
+        emit() {},
+        blobRoot: null,
+        env: { OGM_ENV_DIR: env },
+      };
+      expect(await command.run(ctx, ['game', 'build'], { out: 'out', timeout: 170, stall: 0 })).toBe(1);
+      const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
+      expect(report.failures).toEqual([
+        expect.stringContaining('phone: qa play-check: missing the QA session'),
+        expect.stringContaining('phone-landscape: qa play-check: missing the QA session'),
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('preserves existing reports when arguments are invalid', async () => {
+    const root = tempDir();
+    try {
+      mkdirSync(join(root, 'out', 'phone'), { recursive: true });
+      writeFileSync(join(root, 'out', 'play-check.json'), 'aggregate');
+      writeFileSync(join(root, 'out', 'phone', 'play-check.json'), 'portrait');
+      const ctx = {
+        cwd: root,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: false,
+        limit: 10,
+        fields: null,
+        out() {},
+        err() {},
+        emit() {},
+        blobRoot: null,
+        env: { OGM_ENV_DIR: join(root, 'empty-env') },
+      };
+      await expect(command.run(ctx, ['invalid/id', 'build'], { out: 'out', timeout: 170, stall: 0 })).rejects.toThrow(
+        'invalid game or build id',
+      );
+      expect(readFileSync(join(root, 'out', 'play-check.json'), 'utf8')).toBe('aggregate');
+      expect(readFileSync(join(root, 'out', 'phone', 'play-check.json'), 'utf8')).toBe('portrait');
+      expect(await command.run(ctx, ['game', 'build'], { out: 'out', timeout: 170, stall: 0 })).toBe(1);
+      expect(JSON.parse(readFileSync(join(root, 'out', 'play-check.json'), 'utf8')).failures).toHaveLength(2);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('creates each phone viewport and reports a landscape capture failure', async () => {
+    const root = tempDir();
+    try {
+      const env = join(root, 'env');
+      mkdirSync(env);
+      writeFileSync(
+        join(env, 'api.env'),
+        'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\n',
+      );
+      writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=value\n');
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('{"playArea":{"directToPlay":true}}', { status: 200 })),
+      );
+      acquireSlot.mockReset().mockResolvedValue({ release: vi.fn() });
+      const newContext = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('portrait stopped'))
+        .mockRejectedValueOnce(new Error('landscape stopped'));
+      launch.mockResolvedValue({ newContext, close: vi.fn() });
+      const ctx = {
+        cwd: root,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: false,
+        limit: 10,
+        fields: null,
+        out() {},
+        err() {},
+        emit() {},
+        blobRoot: null,
+        env: { OGM_ENV_DIR: env },
+      };
+      expect(await command.run(ctx, ['game', 'build'], { out: 'out', timeout: 170, stall: 0 })).toBe(1);
+      expect(newContext.mock.calls.map(([options]) => options.viewport)).toEqual([
+        { width: 390, height: 844 },
+        { width: 844, height: 390 },
+      ]);
+      const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
+      expect(report.failures).toEqual([
+        expect.stringContaining('phone: the check stopped: check/host problem: portrait stopped'),
+        expect.stringContaining('phone-landscape: the check stopped: check/host problem: landscape stopped'),
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it.each([
+    { declared: true, failLandscape: false },
+    { declared: false, failLandscape: false },
+    { declared: true, failLandscape: true },
+  ])(
+    'checks direct play after capture ($declared, landscape failure $failLandscape)',
+    async ({ declared, failLandscape }) => {
+      const root = tempDir();
+      try {
+        const env = join(root, 'env');
+        mkdirSync(env);
+        writeFileSync(
+          join(env, 'api.env'),
+          'OGM_APP_ORIGIN=https://app.example.test\nOGM_GAMES_ORIGIN=https://games.example.test\n',
+        );
+        writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=value\n');
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(
+            async () =>
+              new Response(
+                JSON.stringify({
+                  playArea: { tap: '', ...(declared ? { directToPlay: true } : {}) },
+                  controlBindings: { KeyD: 'move.right' },
+                }),
+                { status: 200 },
+              ),
+          ),
+        );
+        acquireSlot.mockReset().mockResolvedValue({ release: vi.fn() });
+        const flat = (color: string) =>
+          sharp({ create: { width: 32, height: 32, channels: 3, background: color } })
+            .png()
+            .toBuffer();
+        const before = await sharp(await flat('#000'))
+          .composite([
+            {
+              input: await sharp(await flat('#fff'))
+                .resize(16, 32)
+                .toBuffer(),
+              left: 16,
+              top: 0,
+            },
+          ])
+          .png()
+          .toBuffer();
+        const moved = await sharp(await flat('#fff'))
+          .composite([
+            {
+              input: await sharp(await flat('#000'))
+                .resize(16, 32)
+                .toBuffer(),
+              left: 16,
+              top: 0,
+            },
+          ])
+          .png()
+          .toBuffer();
+        let contextCount = 0;
+        const newContext = vi.fn(async () => {
+          contextCount += 1;
+          if (failLandscape && contextCount === 2) throw new Error('landscape unavailable');
+          let shots = 0;
+          const page = {
+            route: vi.fn(),
+            on: vi.fn(),
+            goto: vi.fn(),
+            waitForTimeout: vi.fn(),
+            evaluate: vi.fn(async () => ({
+              bridge: 'ready',
+              trace: [
+                { dir: 'in', t: 'load.frame', ms: 1, n: 1 },
+                { dir: 'in', t: 'load.done', ms: 2, n: 1 },
+              ],
+            })),
+            getByRole: () => ({ isVisible: async () => false }),
+            frameLocator: vi.fn(),
+            locator: (selector: string) =>
+              selector === '.game-frame'
+                ? { boundingBox: async () => ({ x: 0, y: 0, width: 100, height: 100 }) }
+                : { first: () => ({ boundingBox: async () => null }) },
+            screenshot: async () => (++shots === 4 ? moved : before),
+            keyboard: { down: vi.fn(), up: vi.fn() },
+          };
+          return {
+            addCookies: vi.fn(),
+            addInitScript: vi.fn(),
+            newPage: async () => page,
+            newCDPSession: vi.fn(async () => ({})),
+            close: vi.fn(),
+          };
+        });
+        launch.mockReset().mockResolvedValue({ newContext, close: vi.fn() });
+        const ctx = {
+          cwd: root,
+          assetsRoot: null,
+          skillsDir: null,
+          config: { verifySoftwareGl: true, verifyQueue: true },
+          json: false,
+          limit: 10,
+          fields: null,
+          out() {},
+          err() {},
+          emit() {},
+          blobRoot: null,
+          env: { OGM_ENV_DIR: env },
+        };
+        expect(await command.run(ctx, ['game', 'build'], { out: 'out', timeout: 170, stall: 0 })).toBe(
+          failLandscape ? 1 : 0,
+        );
+        const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
+        if (failLandscape)
+          expect(report.failures).toEqual([
+            expect.stringContaining('phone-landscape: the check stopped: check/host problem: landscape unavailable'),
+          ]);
+        else expect(report.failures).toEqual([]);
+        expect(report.unchecked).toHaveLength(declared ? 0 : 2);
+        expect(
+          report.viewports.every(
+            (v: { observation: { tapPathDeclared: boolean } }) => v.observation.tapPathDeclared === declared,
+          ),
+        ).toBe(true);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+    15_000,
+  );
 });

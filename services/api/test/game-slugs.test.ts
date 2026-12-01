@@ -200,7 +200,7 @@ describe('game slugs', () => {
     const response = await resolve(app, 'castle-game', sibling.userId);
 
     expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: 'private_game' });
+    expect(await response.json()).toEqual({ error: 'game_grant_required' });
   });
 });
 

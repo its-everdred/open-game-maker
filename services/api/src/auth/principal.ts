@@ -21,7 +21,7 @@ export function sessionDisplayName(name: string, email: string): string {
   return trimmed && trimmed.toLowerCase() !== email.trim().toLowerCase() ? trimmed : FALLBACK_DISPLAY_NAME;
 }
 
-export type RoleLookup = (email: string) => 'player' | 'maker' | 'admin' | null;
+export type RoleLookup = (email: string) => 'player' | 'maker' | 'admin' | 'qa' | null;
 
 // A session cookie or `Authorization: Bearer <session token>` (bearer plugin) becomes a `user`. The
 // allow list decides whether the address may sign in at all and which role it holds; the family
@@ -41,18 +41,16 @@ export function sessionResolver(
     if (role === null) return null;
 
     const member = membership(sqlite, session.user.id);
-    const platformRole: Extract<Principal, { kind: 'user' }>['platformRole'] = maintainers.has(email)
-      ? 'maintainer'
-      : role === 'admin'
-        ? 'admin'
-        : 'none';
+    const platformRole: Extract<Principal, { kind: 'user' }>['platformRole'] =
+      role === 'qa' ? 'qa' : maintainers.has(email) ? 'maintainer' : role === 'admin' ? 'admin' : 'none';
     return {
       kind: 'user',
       userId: session.user.id,
       displayName: sessionDisplayName(session.user.name, session.user.email),
       familyId: member?.family_id ?? '',
       platformRole,
-      capability: role === 'player' || member?.capability === 'player' ? 'player' : 'creator',
+      capability:
+        role === 'qa' ? 'creator' : role === 'player' || member?.capability === 'player' ? 'player' : 'creator',
     };
   };
 }

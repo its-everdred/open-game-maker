@@ -62,6 +62,7 @@ export async function appendVoiceTranscript(
   deps: AppDeps,
   request: VoiceTranscriptRequest,
 ): Promise<VoiceTranscriptResponse | null> {
+  if (!voiceActor(deps.db, request.target)) return null;
   if (request.target.kind === 'edit' && request.actor === 'creator' && !jobFor(deps.db, request.target)) {
     const result = await deliverInstruction(deps, {
       target: request.target,

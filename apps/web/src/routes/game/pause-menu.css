@@ -12,6 +12,52 @@
   background: color-mix(in srgb, var(--surface-page) 62%, transparent);
 }
 
+/* The play menu card is only as big as its rows, stacked in one column in every orientation (Kevin, 2026-11-29, ticket 1618). */
+.platform-pause-dialog.game-menu.is-fit {
+  position: relative;
+  inset: auto;
+  width: min(380px, calc(100vw - 20px - var(--safe-l) - var(--safe-r)));
+  height: auto;
+  max-height: calc(100svh - 20px - var(--safe-t) - var(--safe-b));
+  translate: none;
+}
+
+.platform-pause-dialog.is-fit .game-menu-body.is-play {
+  flex: none;
+  padding-bottom: 16px;
+}
+
+/* Sound is a circle in the quiet row; its volume opens in a popover above it. */
+.pause-sound {
+  position: relative;
+}
+
+.pause-sound-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 1;
+  width: 240px;
+  border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  background: var(--surface-card);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--night) 40%, transparent);
+  transform-origin: 24px 100%;
+  animation: pause-sound-open 140ms ease-out;
+}
+
+@keyframes pause-sound-open {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pause-sound-pop {
+    animation: none;
+  }
+}
+
 /* The studio's round buttons keep their own shape inside the pause panel. */
 .platform-pause-dialog .menu-circle {
   border: 0;

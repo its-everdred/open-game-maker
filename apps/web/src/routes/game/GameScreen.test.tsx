@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { OgmHost } from '../../app/testHook';
@@ -23,6 +23,7 @@ type MockMountOptions = {
   onState?(state: MockFrameState): void;
   onLoadDone?(measurement: { ms: number; fetchedBytes: number; cachedBytes: number }): void;
   onLoadStalled?(measurement: { ms: number; fetchedBytes: number; cachedBytes: number }): void;
+  onAudioStart?(): void;
   params?: Record<string, string>;
 };
 
@@ -51,6 +52,11 @@ const editorApi = vi.hoisted(() => ({
   requestDraftGrant: vi.fn(),
   submitReapply: vi.fn(),
 }));
+const capability = vi.hoisted(() => ({ creator: true }));
+vi.mock('../../lib/api/capability', () => ({
+  useCreatorCapability: () => capability.creator && session.capability === 'creator',
+  useCapability: () => ({ data: { requireGameGrants: false } }),
+}));
 
 const host = vi.hoisted(() => {
   const controller = {
@@ -78,6 +84,7 @@ const host = vi.hoisted(() => {
   };
   return {
     controller,
+    hostOwnsGameAudio: vi.fn(() => false),
     mountGameFrame: vi.fn((options?: MockMountOptions) => {
       void options;
       return controller;
@@ -90,13 +97,14 @@ vi.mock('../../features/editor/api', () => editorApi);
 const session = vi.hoisted(() => ({
   userId: 'owner',
   capability: 'creator' as 'creator' | 'player',
+  platformRole: 'none' as 'none' | 'qa',
   attested: true,
 }));
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: session.userId } } }) }));
 vi.mock('../admin/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../admin/api')>()),
   useAdminMe: () => ({
-    data: { user: { id: session.userId }, capability: session.capability, platformRole: 'none' },
+    data: { user: { id: session.userId }, capability: session.capability, platformRole: session.platformRole },
     attested: session.attested,
   }),
 }));
@@ -105,6 +113,11 @@ vi.mock('../games/useBranches', () => ({ useBranches: () => ({ data: branchList.
 vi.mock('../../features/editor/frame', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../features/editor/frame')>()),
   ...host,
+}));
+const music = vi.hoisted(() => ({ set: vi.fn() }));
+vi.mock('../../lib/sound', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/sound')>()),
+  set: music.set,
 }));
 const preview = vi.hoisted(() => ({ mountSceneryPreview: vi.fn() }));
 vi.mock('../../features/editor/scenery-preview', () => preview);
@@ -184,10 +197,12 @@ async function readyPlayFrame(playMenuButton?: unknown) {
 }
 
 beforeEach(() => {
+  capability.creator = true;
   branchList.value = undefined;
   preview.mountSceneryPreview.mockReturnValue(host.controller);
   useDock.getState().reset();
   session.userId = 'owner';
+  session.platformRole = 'none';
   session.capability = 'creator';
   session.attested = true;
   editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: true });
@@ -230,6 +245,8 @@ beforeEach(() => {
     close: vi.fn(),
   });
   host.controller.state.mockReturnValue({ bridgeState: 'connecting', dropped: 0 });
+  host.hostOwnsGameAudio.mockReturnValue(false);
+  music.set.mockClear();
 });
 
 afterEach(() => {
@@ -243,6 +260,45 @@ function mockPublishedBuild() {
 }
 
 describe('GameScreen', () => {
+  it('lets QA load the owner draft while keeping edit mode unavailable', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchSpy);
+    session.userId = 'qa';
+    session.platformRole = 'qa';
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: false });
+    const { container } = renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(editorApi.getDesignSnapshot).toHaveBeenCalledWith('game', 'main'));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/games/game/play', expect.anything()));
+    expect(container.querySelector('.edit-workspace-chat')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+  it('lets QA open the versions screen without edit access', async () => {
+    session.userId = 'qa';
+    session.platformRole = 'qa';
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: false });
+    renderGame('/g/game/versions');
+    expect(await screen.findByText('Versions', {}, { timeout: 5_000 })).toBeVisible();
+  }, 15_000);
+  it('does not reuse another account’s cached edit access', async () => {
+    session.userId = 'other';
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['game', 'game', 'owner', undefined], { id: 'game', title: 'Goblin Cellar', canEdit: true });
+    editorApi.getGame.mockImplementation(() => new Promise(() => {}));
+    const { container } = renderGame('/g/game?mode=edit', client);
+    await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
+    expect(container.querySelector('[data-edit-frame]')).toBeNull();
+    expect(container.querySelector('.edit-workspace-chat')).toBeNull();
+  });
+  it('does not enter edit mode for a player following an edit link', async () => {
+    capability.creator = false;
+    const { container } = renderGame('/g/game?mode=edit');
+    await screen.findByTestId('menu-controls');
+    expect(container.querySelector('.edit-workspace-chat')).toBeNull();
+    expect(container.querySelector('[data-edit-frame]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ask for a change' })).toBeNull();
+  });
   it('does not record play when opening a nested screen', async () => {
     const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchSpy);
@@ -258,7 +314,7 @@ describe('GameScreen', () => {
     renderGame('/g/game?mode=edit');
     await readyPlayFrame();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    for (const edit of screen.getAllByRole('button', { name: 'Edit' })) expect(edit).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ask for a change' })).toBeDisabled();
     expect(host.controller.setMode).not.toHaveBeenCalledWith('edit');
   });
@@ -394,8 +450,13 @@ describe('GameScreen', () => {
     await readyPlayFrame();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.getByRole('button', { name: 'Games' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Ask for a change' })).toBeDisabled();
+    if (capability === 'player') {
+      expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Ask for a change' })).toBeNull();
+    } else {
+      expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Ask for a change' })).toBeDisabled();
+    }
     expect(container.querySelector('.edit-workspace-chat')).toBeNull();
   });
 
@@ -430,6 +491,39 @@ describe('GameScreen', () => {
           .filter(([, init]) => init?.method === 'PATCH')
           .map(([, init]) => JSON.parse(String(init?.body))),
       ).toEqual([{ demo: true }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    ['released', 'coming_soon'],
+    ['coming_soon', 'released'],
+  ] as const)('changes Coming Soon from %s to %s for a release manager', async (initial, expected) => {
+    editorApi.getGame.mockResolvedValue({
+      id: 'game',
+      title: 'Goblin Cellar',
+      ownerId: 'owner',
+      canEdit: true,
+      canManageRelease: true,
+      releaseState: initial,
+    });
+    const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      renderGame('/g/game?mode=edit');
+      await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Coming Soon' }));
+      await waitFor(() =>
+        expect(fetchSpy).toHaveBeenCalledWith(
+          '/api/v1/games/game',
+          expect.objectContaining({
+            method: 'PATCH',
+            body: JSON.stringify({ releaseState: expected, preserveVisibility: true }),
+          }),
+        ),
+      );
     } finally {
       vi.unstubAllGlobals();
     }
@@ -760,7 +854,7 @@ describe('GameScreen', () => {
     editorApi.getGame.mockImplementation(() => new Promise(() => undefined));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(
-      ['games', 'u_1'],
+      ['games', 'owner', 'creator'],
       [{ id: 'game', familyId: 'f', title: 'Goblin Cellar', coverUrl: '/cover.png', logoUrl: '/logo.png' }],
     );
     const { container } = renderGame('/g/game', client);
@@ -1135,4 +1229,75 @@ it('shows the host Back action only while the game enables it', async () => {
     }),
   );
   expect(screen.queryByRole('button', { name: 'Choose mode' })).toBeNull();
+});
+
+// #1668: music plays while a game loads, so the wait is never silent, then hands over to the game's own sound with a
+// crossfade rather than a cut. Where the app plays the game's sound (iPhone) it waits for the game's first sound.
+describe('loading music', () => {
+  const shown = {
+    bridgeState: 'ready' as const,
+    dropped: 0,
+    firstFrame: true,
+    load: { phase: 'ready' as const, loaded: 1, total: 1, done: true },
+  };
+  const lastCall = () => music.set.mock.calls.at(-1);
+
+  it("plays the game's loading track while it loads and fades out when the game is on screen", async () => {
+    editorApi.getGame.mockResolvedValue({
+      id: 'game',
+      title: 'Goblin Cellar',
+      ownerId: 'owner',
+      canEdit: true,
+      loadingMusicUrl: 'https://games.example.test/g/game/b1/media/cellar.mp3',
+    });
+    renderGame();
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(lastCall()).toEqual([
+        'loading',
+        expect.any(Number),
+        'https://games.example.test/g/game/b1/media/cellar.mp3',
+      ]),
+    );
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.(shown));
+    await waitFor(() => expect(lastCall()?.[0]).toBe('off'));
+    expect(lastCall()?.[1]).toBeGreaterThan(0);
+  });
+
+  it("crossfades into the game's first sound where the app plays it, not merely when the game is drawn", async () => {
+    host.hostOwnsGameAudio.mockReturnValue(true);
+    renderGame();
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    await waitFor(() => expect(lastCall()).toEqual(['loading', expect.any(Number), null]));
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.(shown));
+    expect(lastCall()?.[0]).toBe('loading');
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onAudioStart?.());
+    await waitFor(() => expect(lastCall()?.[0]).toBe('off'));
+  });
+
+  it('plays the loading music again for the next game opened without leaving the screen', async () => {
+    host.hostOwnsGameAudio.mockReturnValue(true);
+    function OpenOther() {
+      const navigate = useNavigate();
+      return <button type="button" aria-label="Open other" onClick={() => navigate('/g/other')} />;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/g/game']}>
+          <GameMenuProvider>
+            <OpenOther />
+            <Routes>
+              <Route path="/g/:gameId" element={<GameScreen />} />
+            </Routes>
+          </GameMenuProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(1));
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onAudioStart?.());
+    await waitFor(() => expect(lastCall()?.[0]).toBe('off'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open other' }));
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(lastCall()?.[0]).toBe('loading'));
+  });
 });

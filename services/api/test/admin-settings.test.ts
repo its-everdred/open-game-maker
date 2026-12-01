@@ -1,3 +1,4 @@
+import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { schema } from '@ogm/db';
 import { describe, expect, it } from 'vitest';
 
@@ -150,7 +151,8 @@ describe('admin members, games and mail', () => {
   });
 
   it('delists a member game from the picker without giving admins an edit path', async () => {
-    const { app, call } = await seededApp();
+    const { app, call, deps } = await seededApp();
+    setPlayerCatalogue(deps.db, [X.game]);
     expect((await call(X.admin, 'POST', `/games/${X.game}/delist`)).status).toBe(200);
     const picker = (await (await app.request('/api/v1/games', { headers: asUser(X.player.userId) })).json()) as {
       games: unknown[];

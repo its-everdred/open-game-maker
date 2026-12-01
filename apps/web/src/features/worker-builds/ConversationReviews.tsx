@@ -48,7 +48,7 @@ export function ConversationReviews({
     queryKey: ['ticket-review-history', creatorId, gameId, ticket],
     enabled: Boolean(creatorId),
     queryFn: () =>
-      api<{ rounds: Round[] }>(
+      api<{ rounds: Round[]; previewChanges?: { id: string; postedAt: string; sha: string }[] }>(
         `/games/${encodeURIComponent(gameId)}/review-rounds?includeGameplay=1&historyTicket=${encodeURIComponent(ticket)}`,
       ),
     refetchInterval: 15000,
@@ -75,6 +75,11 @@ export function ConversationReviews({
         item,
       })),
     ...answered.map((item) => ({ kind: 'answered' as const, at: item.at, item })),
+    ...(history.data?.previewChanges ?? []).map((item) => ({
+      kind: 'changed-preview' as const,
+      at: item.postedAt,
+      item,
+    })),
     ...(history.data?.rounds ?? [])
       .filter(
         (round) =>
@@ -102,6 +107,14 @@ export function ConversationReviews({
       }}
     >
       {entries.map((entry) => {
+        if (entry.kind === 'changed-preview')
+          return (
+            <AnsweredReviewCard
+              key={`changed-preview:${entry.item.id}`}
+              title={`Ticket ${ticket}`}
+              summary="Changed per notes"
+            />
+          );
         if (entry.kind === 'command')
           return (
             <CommandReviewCard
@@ -134,7 +147,9 @@ export function ConversationReviews({
                 entry.item.verdict === 'approved'
                   ? 'Approved'
                   : entry.item.verdict === 'needs_work'
-                    ? 'Needs work'
+                    ? entry.item.changedPerNotesSha
+                      ? 'Changed per notes'
+                      : 'Needs work'
                     : entry.item.verdict === 'kill'
                       ? 'Stopped'
                       : 'Superseded'
