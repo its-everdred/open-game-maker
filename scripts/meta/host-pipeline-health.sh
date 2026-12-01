@@ -13,7 +13,9 @@ S=$(ls -dt /tmp/claude-1001/-home-orangekid-games-open-game-maker-2000/*/scratch
 
 # 1. Capture runs in the window that produced no images (host failure, not a worker's).
 n=0; ex=""; for f in $(find "$REV" -name run.log -mmin -$M 2>/dev/null); do
-  d=$(dirname "$f"); [ "$(find "$d" -name '*.png' | wc -l)" -eq 0 ] && { n=$((n+1)); ex="$ex $(echo "$d" | sed "s#$REV/##")"; }; done
+  # A later run of the same game that produced stills means capture recovered (12-01: #1135's failure re-fired for 24 h).
+  d=$(dirname "$f"); g="$REV/$(echo "${d#$REV/}" | cut -d/ -f1)"; [ -n "$(find "$g" -name '*.png' -newer "$f" -print -quit)" ] && continue
+  [ "$(find "$d" -name '*.png' | wc -l)" -eq 0 ] && { n=$((n+1)); ex="$ex $(echo "$d" | sed "s#$REV/##")"; }; done
 [ $n -gt 0 ] && echo "CAPTURE-FAILED $n runs with no images in ${H}h:$(echo $ex | tr ' ' '\n' | head -5 | tr '\n' ' ') cause: $(grep -h -m1 -E 'Error|exit=1' $(find "$REV" -name run.log -mmin -$M) 2>/dev/null | sort | uniq -c | sort -rn | head -1 | cut -c1-140)"
 
 # 2. Repeated host-step failures.
