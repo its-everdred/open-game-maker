@@ -92,7 +92,7 @@ Approach throughout: a thin OGM adapter page boots the **unmodified ROM** in mGB
 
 All tickets are in Open-Games with `game:house-of-loki`, priority:2, and are filed **on hold** until Kevin confirms D1 (and the priority versus the post-Monday queue). Each acceptance check runs on Kevin's iPhone in the signed-in prod app unless it says otherwise.
 
-1. **Adapter and boot proof** (no dependencies).
+1. **Adapter and boot proof** (OG #1270) (no dependencies).
    - **Scope:**
      - `games/house-of-loki/` with the upstream snapshot fa54ec9 under `upstream/`, untouched, plus `source.json` with its hashes.
      - A Docker devkitARM ROM build script (heavy slice).
@@ -101,19 +101,19 @@ All tickets are in Open-Games with `game:house-of-loki`, priority:2, and are fil
      - An adapter page that boots the SDK stub, sends `ready`/`load.progress`, and maps `lifecycle.pause/resume` to the core.
      - Registered as a private draft.
    - **Acceptance:** on Kevin's iPhone, the draft opens from his game list, reaches the title screen in under 10 s, and the OGM Menu freezes the game and Resume continues it; Chromium QA green as well.
-2. **Controls and layout** (depends on 1 and the core bump with #1440).
+2. **Controls and layout** (OG #1271) (depends on 1 and the core bump with #1440).
    - **Scope:** manifest `inputs` (actions, `gameplay` and `menu` sets, icons, touch groups); `input.frame` → `buttonPress/Unpress`; `controlBindings` + `settings.keyboardBindings` → `bindKey`; integer scaling into `viewport` safe area; landscape presentation.
    - **Acceptance:** on the iPhone, sideways, the host pad starts a run, moves, shoots, bombs, dashes and opens the inventory, and nothing sits under the notch or the pad. A Bluetooth controller does the same; keyboard rebinding works in Chromium.
-3. **Audio and away-pause** (depends on 1).
+3. **Audio and away-pause** (OG #1272) (depends on 1).
    - **Scope:** `settings` mute/volume → `setVolume`; `pauseAudio/resumeAudio` with lifecycle; prove sound through the iPhone audio path, and if the host mirror is silent, add the core opt-out (frame-owned audio) as its own core PR.
    - **Acceptance:** on the iPhone, music plays after the first tap, the OGM sound toggle mutes it, switching apps pauses game and sound, and coming back shows the OGM pause with the game still frozen.
-4. **Saves** (depends on 1).
+4. **Saves** (OG #1273) (depends on 1).
    - **Scope:** `saves:true`; SRAM → `save.write` on `saveDataUpdatedCallback` and on pause; `save.restore` before `loadGame`; no IndexedDB or localStorage.
    - **Acceptance:** on the iPhone, clear a room mid-run, close Safari, reopen the game, and the run resumes where the ROM's own resume puts it; the leaderboard survives.
-5. **Edit mode basics** (depends on 4 and the core bump with #1696).
+5. **Edit mode basics** (OG #1274) (depends on 4 and the core bump with #1696).
    - **Scope:** `manifest.controls` + a `tuning` editor panel for the settings in the gap table, applied through SRAM bytes + core reset (`restart-scene`), with the SRAM version guard; actions New run and Clear save.
    - **Acceptance:** on the iPhone, in `?mode=edit`, set start floor 3 + god mode, tap New run, and the run starts on floor 3 without taking damage; switch to Ragnarok and the HUD shows it.
-6. **Publish, card and QA** (depends on 2, 3 and 4).
+6. **Publish, card and QA** (OG #1275) (depends on 2, 3 and 4).
    - **Scope:** `credits.json` (Adam, Butano zlib, mGBA MPL-2.0 + source link, music source); logo and thumbnail from integer-scaled captures; card copy; `gm publish`; a play invite for the QA account; add it to the post-deploy play check.
    - **Acceptance:** Kevin sees The House of Loki in the catalogue with its card on his iPhone, taps Play and plays the published build; the QA play check is green.
 
