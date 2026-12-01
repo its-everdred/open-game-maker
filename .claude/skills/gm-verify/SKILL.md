@@ -7,6 +7,8 @@ description: Use before showing the creator anything visual: a scene, a screen, 
 
 Never report a visual result you haven't looked at. Reading code or logs is not looking.
 
+For every environment, inspect the rendered setting and apply the [setting visual gate](https://github.com/its-everdred/open-game-maker/blob/main/skills/gm-verify/setting-checklist.md); report pass, fail or unchecked with evidence.
+
 ## Match a visual reference
 
 Before building, open every reference separately and write an itemised feature inventory in the workpad. Measure the details that carry the look (such as per-edge highlights, fill and background colours, glow width, shadow, icon size and selected-state inset); use pixel samples where subtle contrast is hard to judge. If a brief misdescribes a visible detail, record the conflict and use the measured image for that detail. Preserve explicitly requested changes and functional requirements.

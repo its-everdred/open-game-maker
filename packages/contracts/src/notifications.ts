@@ -11,6 +11,7 @@ export const NotificationKind = z.enum([
   'review.ready',
   // A notice the Executor publishes for the instance owner (#854): review ready, live, stalled.
   'executor.notify',
+  'asset.update',
 ]);
 export const Notification = z.object({
   id: Id,
