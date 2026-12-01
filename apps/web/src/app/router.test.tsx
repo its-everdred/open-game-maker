@@ -266,6 +266,8 @@ describe('screen route collection', () => {
     fireEvent.click(menu);
 
     expect(menu).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByRole('button', { name: 'Unmute' })).toBeVisible();
   });
 
