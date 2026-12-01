@@ -119,6 +119,13 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Next');
   await selectOption(page, page.getByRole('button', { name: 'Solo' }), 'players', 'single');
   await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'Adjust' })).toBeVisible();
+  await activate(page, 'Want SmallScaleInt');
+  await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'Start with' })).toBeVisible();
+  await expect(page.getByLabel('Sprites: 1')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled();
+  await activate(page, 'Next');
   await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
   await activate(page, 'Skip');
 
@@ -143,6 +150,7 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Finish');
   await expect(page.getByRole('button', { name: 'Queue for the reset' })).toBeVisible();
   expect(routes.gameCreations).toBe(1);
+  expect(routes.allowlistChanges).toEqual([{ method: 'POST', ids: ['e2e:smallscaleint-knight'] }]);
   await activate(page, 'Queue for the reset');
   await expect(page).toHaveURL(/\/all\?spotlight=g_/, { timeout: 5_000 });
   expect(routes.scopeMessages).toEqual(['Keep the first version small.']);

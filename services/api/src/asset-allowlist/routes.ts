@@ -108,6 +108,24 @@ export function allowlistRoutes(
       if (!result) return c.json({ error: 'commit_unavailable' }, 502);
       if (!result.ok) return c.json(result, 403);
       return c.json(result);
+    })
+    .delete('/games/:gameId/assets/allowlist', async (c) => {
+      const principal = requirePrincipal(c, ['user']);
+      const game = authorizedGame(c, 'game.edit');
+      if (!isCurrentGameEditor(c.get('deps'), game, principal)) return c.json({ error: 'forbidden' }, 403);
+      const body = await parseBody(c, change.omit({ note: true }));
+      const deps = c.get('deps');
+      const client =
+        commitFor?.(deps) ?? new HttpCommitClient(deps.config.commitInternalUrl, deps.config.commitServiceToken);
+      const result = await client
+        .execute({ kind: 'update_asset_allowlist', gameId: game.id, additions: [], removals: body.ids })
+        .catch((error: unknown) => {
+          if (error instanceof CommitUnavailable) return null;
+          throw error;
+        });
+      if (!result) return c.json({ error: 'commit_unavailable' }, 502);
+      if (!result.ok) return c.json(result, 403);
+      return c.json(result);
     });
 }
 

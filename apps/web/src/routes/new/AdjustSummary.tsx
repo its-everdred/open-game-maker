@@ -1,0 +1,119 @@
+import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { CatalogueIcon, GlassButton, GlassPane, UsedInBadge } from '../../components/glass';
+import { Icon } from '../../components/Icon';
+import type { StyleChoice } from './catalog';
+import { loadAdjustInventory } from './adjust-inventory';
+import { fetchAdjustUsage } from './adjust-catalog';
+import { resolveAdjustAssets } from './adjust-resolve';
+import type { AdjustSelection } from './adjust-selection';
+import './adjust-summary.css';
+
+const groups = [
+  ['Sprites', 'sprite', ['sprite', 'sheet', 'tile']],
+  ['Maps', 'map', ['map']],
+  ['Animations', 'animation', ['animation']],
+  ['Models', 'model', ['model']],
+  ['Effects', 'effect', ['effect']],
+  ['Audio', 'music', ['music', 'sfx', 'voice']],
+] as const;
+
+export function AdjustSummary({
+  styles,
+  selection,
+  allowAiGenerated,
+  onEdit,
+  onReady,
+}: {
+  styles: StyleChoice[];
+  selection: AdjustSelection;
+  allowAiGenerated: boolean;
+  onEdit(): void;
+  onReady(ready: boolean): void;
+}) {
+  const inventory = useQuery({
+    queryKey: ['adjust-inventory', selection, styles, allowAiGenerated],
+    queryFn: ({ signal }) => loadAdjustInventory(selection, styles, allowAiGenerated, signal),
+    retry: false,
+  });
+  useEffect(() => onReady(inventory.isSuccess), [inventory.isSuccess, onReady]);
+  if (inventory.isPending) return <p>Loading assets…</p>;
+  if (inventory.isError)
+    return (
+      <p role="alert">
+        Assets are unavailable. <GlassButton onClick={() => void inventory.refetch()}>Retry</GlassButton>
+      </p>
+    );
+  const wanted = new Set(resolveAdjustAssets(selection, inventory.data).want);
+  const chosen = inventory.data.filter((asset) => wanted.has(asset.id));
+  const sets = new Map(styles.map((style) => [style.id, style]));
+  const packs = new Map(styles.flatMap((style) => style.packs.map((pack) => [pack.id, pack] as const)));
+  const assets = new Map(inventory.data.map((asset) => [asset.id, asset]));
+  const rows = (['set', 'pack', 'asset'] as const).flatMap((level) =>
+    Object.entries(selection[level]).map(([id, choice]) => {
+      const style = level === 'set' ? sets.get(id) : undefined;
+      const pack = level === 'pack' ? packs.get(id) : undefined;
+      const asset = level === 'asset' ? assets.get(id) : undefined;
+      return {
+        key: `${level}:${id}`,
+        title: style?.label ?? pack?.name ?? asset?.title ?? 'Unavailable asset',
+        detail: style ? `${style.packs.length} ${style.packs.length === 1 ? 'pack' : 'packs'}` : undefined,
+        packIds: style ? style.packs.map((item) => item.id) : pack ? [pack.id] : [],
+        usedInCount: asset?.usedInCount,
+        choice,
+      };
+    }),
+  );
+  return (
+    <section className="adjust-summary" aria-label="Selected assets">
+      <div className="adjust-summary-counts" role="list" aria-label="Assets by type">
+        {groups.map(([label, icon, kinds]) => {
+          const count = chosen.filter(
+            (asset) => asset.kind && (kinds as readonly string[]).includes(asset.kind),
+          ).length;
+          return (
+            <GlassPane key={label} role="listitem" aria-label={`${label}: ${count}`}>
+              <CatalogueIcon name={icon} size={18} />
+              <b>{count}</b>
+            </GlassPane>
+          );
+        })}
+      </div>
+      <div className="adjust-summary-rows">
+        {rows.length === 0 && <p>No asset choices yet.</p>}
+        {rows.map((row) => (
+          <SummaryRow key={row.key} row={row} allowAiGenerated={allowAiGenerated} onEdit={onEdit} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SummaryRow({
+  row,
+  allowAiGenerated,
+  onEdit,
+}: {
+  row: { title: string; detail?: string; packIds: string[]; usedInCount?: number; choice: 'want' | 'avoid' };
+  allowAiGenerated: boolean;
+  onEdit(): void;
+}) {
+  const usage = useQuery({
+    queryKey: ['adjust-usage', [...row.packIds].sort(), allowAiGenerated],
+    queryFn: ({ signal }) => fetchAdjustUsage(row.packIds, allowAiGenerated, signal),
+    enabled: row.packIds.length > 0,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const count = row.usedInCount ?? usage.data;
+  return (
+    <GlassButton className="adjust-summary-row" onClick={onEdit}>
+      <span>
+        <b>{row.title}</b>
+        {row.detail && <small>{row.detail}</small>}
+      </span>
+      {count !== undefined && <UsedInBadge count={count} />}
+      <Icon name={row.choice === 'want' ? 'thumbsUp' : 'thumbsDown'} />
+    </GlassButton>
+  );
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { pickerFamilies, setsForFamily, styleChoices, type CatalogFamily } from './catalog';
+import { adjustStyleChoices, pickerFamilies, setsForFamily, styleChoices, type CatalogFamily } from './catalog';
 
 const family: CatalogFamily = {
   id: 'isometric-2d',
@@ -33,6 +33,11 @@ const family: CatalogFamily = {
 };
 
 describe('styleChoices', () => {
+  it('includes non-creation families in Adjust while respecting the AI preference', () => {
+    const nonCreation = { ...family, creationChoice: false };
+    expect(styleChoices([nonCreation])).toEqual([]);
+    expect(adjustStyleChoices([nonCreation], false)[0]?.packs.map((pack) => pack.id)).toEqual(['authored']);
+  });
   it('uses each catalog set as one creation choice', () => {
     expect(styleChoices([family])).toEqual([
       expect.objectContaining({ id: 'public-set', familyId: 'isometric-2d' }),

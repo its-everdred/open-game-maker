@@ -6,7 +6,19 @@ import { STEP_ORDER, STATIC_STEPS, audioDirectionFrom, scopeChoicesFrom, viewsFo
 
 describe('new game options', () => {
   it('retains supported step keys and pick limits', () => {
-    expect(STEP_ORDER).toEqual(['genre', 'vibe', 'family', 'sound', 'world', 'players', 'view', 'talk']);
+    expect(STEP_ORDER).toEqual([
+      'genre',
+      'vibe',
+      'family',
+      'sound',
+      'world',
+      'players',
+      'view',
+      'adjust',
+      'summary',
+      'fonts',
+      'talk',
+    ]);
     expect(STATIC_STEPS.genre.options).toHaveLength(15);
     expect(STATIC_STEPS.genre.max).toBe(3);
     expect(STATIC_STEPS.vibe.options).toHaveLength(11);

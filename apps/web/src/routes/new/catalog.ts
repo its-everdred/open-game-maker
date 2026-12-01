@@ -92,6 +92,15 @@ export function styleChoices(families: CatalogFamily[], allowAiGenerated = true)
   });
 }
 
+/** Adjust can browse every available set, including families not offered as an initial art choice. */
+export function adjustStyleChoices(families: CatalogFamily[], allowAiGenerated = true): StyleChoice[] {
+  const all = styleChoices(
+    families.map((family) => ({ ...family, creationChoice: true })),
+    allowAiGenerated,
+  );
+  return [...new Map(all.map((choice) => [choice.id, choice])).values()];
+}
+
 export function pickerFamilies(
   families: CatalogFamily[],
   allowAiGenerated = true,

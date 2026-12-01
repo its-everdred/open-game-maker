@@ -52,6 +52,12 @@ beforeEach(() => {
           }),
         );
       }
+      if (String(input).includes('/api/catalog/usage?')) return Promise.resolve(Response.json({ count: 0 }));
+      if (String(input).endsWith('/api/catalog/packs')) return Promise.resolve(Response.json({ packs: [] }));
+      if (String(input).includes('/api/catalog/assets?'))
+        return Promise.resolve(
+          Response.json({ assets: [], facets: { pack: { 'smallscaleint-knight': 1 } }, nextCursor: null }),
+        );
       return Promise.resolve(
         new Response(JSON.stringify(catalog), {
           status: 200,
@@ -104,7 +110,7 @@ describe('NewGameScreen', () => {
       screen.getByRole('button', { name: 'Back' }),
     );
     expect(container.querySelector('.new-game-head > h1')).toHaveTextContent('Genre');
-    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 7');
+    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 9');
     expect(screen.queryByText(/Create your game|Game setup|Choose a template/)).toBeNull();
   });
 
@@ -114,6 +120,29 @@ describe('NewGameScreen', () => {
     expect(button('Adventure')).toHaveClass('ogm-glass-option', 'ogm-tone-info');
     expect(button('Shooter').querySelector('svg')).toHaveAttribute('viewBox', '0 0 24 24');
     expect(button('Shooter').querySelectorAll('circle')).toHaveLength(2);
+  });
+
+  it('reports an unavailable Adjust catalogue and retries it', async () => {
+    let attempts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        if (String(input).endsWith('/api/catalog/audio-styles'))
+          return Promise.resolve(Response.json({ families: [] }));
+        if (String(input).includes('/api/catalog/usage?')) return Promise.resolve(Response.json({ count: 0 }));
+        if (String(input).endsWith('/api/catalog/packs')) return Promise.resolve(Response.json({ packs: [] }));
+        if (String(input).includes('/api/catalog/assets?'))
+          return Promise.resolve(
+            Response.json({ assets: [], facets: { pack: { 'smallscaleint-knight': 1 } }, nextCursor: null }),
+          );
+        attempts += 1;
+        return Promise.resolve(attempts === 1 ? new Response('', { status: 503 }) : Response.json(catalog));
+      }),
+    );
+    renderScreen('/new?step=adjust');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Asset choices are unavailable.');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('button', { name: 'SmallScaleInt' })).toBeVisible();
   });
 
   it('shows the pick limit and rejects a fourth pick', async () => {
@@ -176,6 +205,11 @@ describe('NewGameScreen', () => {
     fireEvent.click(button('Solo'));
     fireEvent.click(button('Next'));
 
+    expect(await screen.findByRole('heading', { name: 'Adjust' })).toBeVisible();
+    fireEvent.click(button('Skip'));
+    expect(await screen.findByRole('heading', { name: 'Start with' })).toBeVisible();
+    await waitFor(() => expect(button('Skip')).toBeEnabled());
+    fireEvent.click(button('Skip'));
     expect(await screen.findByRole('heading', { name: 'Fonts' })).toBeVisible();
     fireEvent.click(button('Skip'));
     expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();

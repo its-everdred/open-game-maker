@@ -1,5 +1,5 @@
 import { api } from '../../lib/api/client';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { AgreedScope, ScopeChoices } from '@ogm/contracts';
 import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
@@ -7,8 +7,14 @@ import { GENRE_SUGGESTED_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 import { registerTestApi } from '../../app/testHook';
 import { ScopeChat } from '../../features/scope-chat';
 import { AudioStyleStep } from './AudioStyleStep';
+import { CatalogueDetailScreen } from '../catalogue-detail/CatalogueDetailScreen';
+import { AdjustStep } from './AdjustStep';
+import { AdjustSummary } from './AdjustSummary';
+import { emptyAdjustSelection, countAdjustChoices } from './adjust-selection';
+import { loadAdjustInventory } from './adjust-inventory';
+import { emptyAdjustSaveState, saveAdjustSelection } from './adjust-save';
 import { FontsStep } from './FontsStep';
-import { styleChoices, useAudioStyles, useCatalog } from './catalog';
+import { adjustStyleChoices, styleChoices, useAudioStyles, useCatalog } from './catalog';
 import { OptionTile } from './OptionTile';
 import { OtherTile } from './OtherTile';
 import { StyleStep } from './StyleStep';
@@ -50,7 +56,17 @@ const STEP_COLORS: Record<ChoiceKey, string> = {
   view: 'var(--yellow-b)',
 };
 
-const PROTOTYPE_STEPS: StepKey[] = ['genre', 'vibe', 'family', 'world', 'players', 'fonts', 'talk'];
+const PROTOTYPE_STEPS: StepKey[] = [
+  'genre',
+  'vibe',
+  'family',
+  'world',
+  'players',
+  'adjust',
+  'summary',
+  'fonts',
+  'talk',
+];
 
 const testState: { step: StepKey; picks: NewGameChoices; sessionId?: string } = {
   step: 'genre',
@@ -63,6 +79,11 @@ export function NewGameScreen() {
   const [search, setSearch] = useSearchParams();
   const [choices, setChoices] = useState<NewGameChoices>({});
   const [fonts, setFonts] = useState<NonNullable<ScopeChoices['fonts']>>({});
+  const [adjust, setAdjust] = useState(emptyAdjustSelection);
+  const [adjustLocation, setAdjustLocation] = useState<{ setId?: string; packId?: string }>({});
+  const [previewId, setPreviewId] = useState<string>();
+  const [summaryReady, setSummaryReady] = useState(false);
+  const adjustSaveState = useRef(emptyAdjustSaveState());
   const [limitFeedback, setLimitFeedback] = useState(0);
   const [allowAiGeneratedAssets, setAllowAiGeneratedAssets] = useState(true);
   const ensureGame = useCreateGame();
@@ -70,6 +91,10 @@ export function NewGameScreen() {
   const audio = useAudioStyles();
   const families = useMemo(
     () => styleChoices(catalog.data ?? [], allowAiGeneratedAssets),
+    [allowAiGeneratedAssets, catalog.data],
+  );
+  const adjustStyles = useMemo(
+    () => adjustStyleChoices(catalog.data ?? [], allowAiGeneratedAssets),
     [allowAiGeneratedAssets, catalog.data],
   );
   const audioFamilies = audio.data ?? [];
@@ -117,6 +142,8 @@ export function NewGameScreen() {
     let gameId: string;
     try {
       gameId = await ensureGame(choices, allowAiGeneratedAssets);
+      const inventory = await loadAdjustInventory(adjust, adjustStyles, allowAiGeneratedAssets);
+      await saveAdjustSelection(gameId, adjust, inventory, api, adjustSaveState.current);
     } catch (error) {
       const refusal = admissionRefusal(error);
       if (refusal) return refusal;
@@ -144,6 +171,7 @@ export function NewGameScreen() {
   }, [limitFeedback]);
 
   const go = (next: StepKey) => {
+    if (next === 'summary') setSummaryReady(false);
     const params = new URLSearchParams(search);
     params.set('step', next);
     setSearch(params);
@@ -174,6 +202,18 @@ export function NewGameScreen() {
   };
 
   const back = () => {
+    if (step === 'adjust' && previewId) {
+      setPreviewId(undefined);
+      return;
+    }
+    if (step === 'adjust' && adjustLocation.packId) {
+      setAdjustLocation({ setId: adjustLocation.setId });
+      return;
+    }
+    if (step === 'adjust' && adjustLocation.setId) {
+      setAdjustLocation({});
+      return;
+    }
     if (stepIndex === 0) navigate('/all');
     else go(step === 'sound' ? 'family' : step === 'view' ? 'players' : PROTOTYPE_STEPS[stepIndex - 1]!);
   };
@@ -185,7 +225,7 @@ export function NewGameScreen() {
   }, [audio.isLoading, audioFamilies.length, go, step]);
 
   const current =
-    step === 'talk' || step === 'fonts'
+    step === 'talk' || step === 'fonts' || step === 'adjust' || step === 'summary'
       ? undefined
       : stepDefinition(step, families, selectedFamily?.views, choices.genre?.picks);
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
@@ -199,7 +239,17 @@ export function NewGameScreen() {
             Back
           </button>
         </div>
-        <h1>{step === 'talk' ? 'Talk it through' : step === 'fonts' ? 'Fonts' : current?.title}</h1>
+        <h1>
+          {step === 'talk'
+            ? 'Talk it through'
+            : step === 'fonts'
+              ? 'Fonts'
+              : step === 'summary'
+                ? 'Start with'
+                : step === 'adjust'
+                  ? 'Adjust'
+                  : current?.title}
+        </h1>
         <div className="new-dots" role="img" aria-label={`Step ${stepIndex + 1} of ${PROTOTYPE_STEPS.length}`}>
           {PROTOTYPE_STEPS.map((key, index) => (
             <i className={index < stepIndex ? 'done' : index === stepIndex ? 'now' : ''} key={key} />
@@ -222,6 +272,47 @@ export function NewGameScreen() {
             onSession={(sessionId) => {
               testState.sessionId = sessionId;
             }}
+          />
+        ) : step === 'adjust' ? (
+          previewId ? (
+            <CatalogueDetailScreen
+              assetIdOverride={previewId}
+              onBack={() => setPreviewId(undefined)}
+              onSelectAsset={setPreviewId}
+            />
+          ) : catalog.isPending ? (
+            <p>Loading assets…</p>
+          ) : catalog.isError ? (
+            <p className="new-retry" role="alert">
+              Asset choices are unavailable.{' '}
+              <button type="button" onClick={() => void catalog.refetch()}>
+                Retry
+              </button>
+            </p>
+          ) : (
+            <AdjustStep
+              styles={adjustStyles}
+              selectedStyleId={choices.family?.picks[0]}
+              allowAiGenerated={allowAiGeneratedAssets}
+              selection={adjust}
+              onChange={setAdjust}
+              onPreview={(asset) => setPreviewId(asset.id)}
+              location={adjustLocation}
+              onLocationChange={setAdjustLocation}
+              worlds={[...choiceLabels('world', choices.world), ...(choices.world?.other ? [choices.world.other] : [])]}
+              vibes={[...choiceLabels('vibe', choices.vibe), ...(choices.vibe?.other ? [choices.vibe.other] : [])]}
+            />
+          )
+        ) : step === 'summary' ? (
+          <AdjustSummary
+            styles={adjustStyles}
+            selection={adjust}
+            allowAiGenerated={allowAiGeneratedAssets}
+            onEdit={() => {
+              setAdjustLocation({});
+              go('adjust');
+            }}
+            onReady={setSummaryReady}
           />
         ) : step === 'fonts' ? (
           <FontsStep
@@ -321,16 +412,22 @@ export function NewGameScreen() {
         )}
       </div>
 
-      {step !== 'talk' ? (
+      {step !== 'talk' && !previewId ? (
         <footer className="new-game-foot">
           <button
             className="new-next tap-primary"
             type="button"
+            disabled={step === 'summary' && !summaryReady}
             onClick={() =>
               go(step === 'sound' ? 'world' : step === 'view' ? 'fonts' : (PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk'))
             }
           >
-            {count || (step === 'fonts' && (fonts.title || fonts.gameText)) ? 'Next' : 'Skip'}
+            {count ||
+            ((step === 'adjust' || step === 'summary') &&
+              (countAdjustChoices(adjust).want || countAdjustChoices(adjust).avoid)) ||
+            (step === 'fonts' && (fonts.title || fonts.gameText))
+              ? 'Next'
+              : 'Skip'}
           </button>
         </footer>
       ) : null}
@@ -353,7 +450,7 @@ function validStep(value: string | null): StepKey {
 }
 
 function stepDefinition(
-  step: Exclude<StepKey, 'fonts' | 'talk'>,
+  step: Exclude<StepKey, 'adjust' | 'summary' | 'fonts' | 'talk'>,
   families: { id: string; label: string }[],
   familyViews: string[] | undefined,
   genres: string[] | undefined,

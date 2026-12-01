@@ -6,9 +6,21 @@ import {
   type ScopeChoices,
 } from '@ogm/contracts/browser';
 
-export const STEP_ORDER = ['genre', 'vibe', 'family', 'sound', 'world', 'players', 'view', 'fonts', 'talk'] as const;
+export const STEP_ORDER = [
+  'genre',
+  'vibe',
+  'family',
+  'sound',
+  'world',
+  'players',
+  'view',
+  'adjust',
+  'summary',
+  'fonts',
+  'talk',
+] as const;
 export type StepKey = (typeof STEP_ORDER)[number];
-export type ChoiceKey = Exclude<StepKey, 'fonts' | 'talk'>;
+export type ChoiceKey = Exclude<StepKey, 'adjust' | 'summary' | 'fonts' | 'talk'>;
 export type Option = { id: string; label: string };
 export type StepDefinition = {
   key: ChoiceKey;

@@ -98,6 +98,7 @@
 .new-font-tile > span {
   position: absolute;
   top: 6px;
+  left: auto;
   right: 6px;
   font-size: var(--ogm-component-font-license-size);
 }

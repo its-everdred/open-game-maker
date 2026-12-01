@@ -20,8 +20,17 @@ function audioSource(asset: Asset): string | undefined {
   return catalogueMediaUrl(asset.previews.source ?? asset.previews.loop ?? asset.previews.clip);
 }
 
-export function CatalogueDetailScreen() {
-  const { assetId = '' } = useParams();
+export function CatalogueDetailScreen({
+  assetIdOverride,
+  onBack,
+  onSelectAsset,
+}: {
+  assetIdOverride?: string;
+  onBack?: () => void;
+  onSelectAsset?: (id: string) => void;
+} = {}) {
+  const { assetId: routeAssetId = '' } = useParams();
+  const assetId = assetIdOverride ?? routeAssetId;
   const [search] = useSearchParams();
   const rigId = search.get('rig') ?? '';
   const navigate = useNavigate();
@@ -153,7 +162,9 @@ export function CatalogueDetailScreen() {
           image: previewUrl(entry),
           selected: entry.id === item.id,
         }))}
-        onSelect={(id) => navigate(`/all/catalogue/asset/${encodeURIComponent(id)}`)}
+        onSelect={(id) =>
+          onSelectAsset ? onSelectAsset(id) : navigate(`/all/catalogue/asset/${encodeURIComponent(id)}`)
+        }
       />
     );
   else if (kind === 'map' && (source || image))
@@ -211,7 +222,7 @@ export function CatalogueDetailScreen() {
       }
       subtitle={kind === 'map' || comparing || audioKinds.has(kind) ? undefined : item.pack.title}
       overlay={kind === 'map'}
-      onBack={() => navigate(`/all/catalogue${rigId ? `?rig=${encodeURIComponent(rigId)}` : ''}`)}
+      onBack={onBack ?? (() => navigate(`/all/catalogue${rigId ? `?rig=${encodeURIComponent(rigId)}` : ''}`))}
     >
       {player}
     </CatalogueDetail>

@@ -10,6 +10,7 @@ vi.mock('./catalog', () => ({
   useCatalog: () => ({ data: [] }),
   useAudioStyles: () => ({ data: [], isLoading: false }),
   styleChoices: () => [],
+  adjustStyleChoices: () => [],
 }));
 vi.mock('./useFontPreview', () => ({ useFontPreview: () => undefined }));
 vi.mock('../../features/scope-chat', () => ({

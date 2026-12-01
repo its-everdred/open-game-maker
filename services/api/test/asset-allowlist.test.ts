@@ -102,10 +102,28 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
     additions: [{ id: 'asset-a', addedBy: creator }],
     removals: [],
   });
+  const remove = (user: string, ids: string[]) =>
+    app.request(url, {
+      method: 'DELETE',
+      headers: { ...asUser(user), 'content-type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    });
+  expect((await app.request(url, { method: 'DELETE' })).status).toBe(401);
+  expect((await remove(other, ['asset-a'])).status).toBe(403);
+  expect((await remove(creator, [])).status).toBe(400);
+  expect((await remove(creator, ['asset-a'])).status).toBe(200);
+  expect(execute).toHaveBeenLastCalledWith({
+    kind: 'update_asset_allowlist',
+    gameId: game,
+    additions: [],
+    removals: ['asset-a'],
+  });
   const listed = await app.request(url, { headers: asUser(creator) });
   expect(await listed.json()).toMatchObject({ assets: [{ id: 'asset-a', asset: { usedIn: [asset.usedIn[0]] } }] });
   execute.mockRejectedValueOnce(new CommitUnavailable('offline'));
   expect((await app.request(url, { headers: asUser(creator) })).status).toBe(502);
   execute.mockRejectedValueOnce(new CommitUnavailable('offline'));
   expect((await post(creator, ['asset-a'])).status).toBe(502);
+  execute.mockRejectedValueOnce(new CommitUnavailable('offline'));
+  expect((await remove(creator, ['asset-a'])).status).toBe(502);
 });
