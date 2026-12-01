@@ -29,6 +29,7 @@ export { AssetTile, CatalogueChip, LicenceBadge, UsedInBadge, type LicenceKind }
 export { CatalogueIcon } from './CatalogueIcon';
 export { CatalogueSearch } from './CatalogueSearch';
 export { AnimationPreview } from './catalogue/AnimationPreview';
+export { EditorPicker, type EditorPickerAsset, type EditorAssetSelection } from './catalogue/EditorPicker';
 export { CatalogueDetail } from './catalogue/CatalogueDetail';
 export { AudioPreview } from './catalogue/AudioPreview';
 export { MapPreview } from './catalogue/MapPreview';

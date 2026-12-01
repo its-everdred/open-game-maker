@@ -16,6 +16,7 @@ type Props = {
   defaultRigSource?: string;
   mannequin?: boolean;
   onCompareChange?(compare: boolean): void;
+  onClipSelect?(index: number): void;
   rigThumbnail?: string;
   resources?: readonly { path: string; url: string }[];
 };
@@ -29,6 +30,7 @@ export function AnimationPreview({
   defaultRigSource,
   mannequin,
   onCompareChange,
+  onClipSelect,
   rigThumbnail,
   resources,
 }: Props) {
@@ -272,7 +274,11 @@ export function AnimationPreview({
             type="button"
             className="ogm-animation-clip"
             aria-pressed={(compare ? other : selected) === index}
-            onClick={() => (compare ? setOther(index) : setSelected(index))}
+            onClick={() => {
+              if (compare) setOther(index);
+              else setSelected(index);
+              onClipSelect?.(index);
+            }}
           >
             {clip.thumb && <img src={clip.thumb} alt="" />}
             <span className="ogm-animation-clip-name">

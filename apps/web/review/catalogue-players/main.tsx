@@ -4,6 +4,7 @@ import {
   AnimationPreview,
   AudioPreview,
   CatalogueDetail,
+  EditorPicker,
   MapPreview,
   ModelPreview,
   SheetPreview,
@@ -92,6 +93,35 @@ function AudioStory({ onKindChange }: { onKindChange?(kind: 'music' | 'sfx' | 'v
   );
 }
 let story = null;
+if (source && kind === 'editor-picker') {
+  const assets = [
+    { id: 'a', source, title, pack: query.get('pack') ?? '', license: license ?? '', duration: 1, clip },
+    ...(second
+      ? [
+          {
+            id: 'b',
+            source: second,
+            title: query.get('secondTitle') ?? 'B',
+            pack: '',
+            license: license ?? '',
+            duration: 1,
+            clip: query.get('secondClip') ?? '',
+          },
+        ]
+      : []),
+  ];
+  story = (
+    <EditorPicker
+      title={query.get('slot') ?? 'Scene · music'}
+      kind={query.get('assetKind') === 'animation' ? 'animation' : 'music'}
+      assets={query.get('assetKind') === 'animation' ? assets : assets.map(({ clip: _clip, ...asset }) => asset)}
+      current={{ id: 'a', ...(query.get('assetKind') === 'animation' ? { clip } : {}) }}
+      onAdd={() => {}}
+      onUndo={() => {}}
+      onSwap={() => {}}
+    />
+  );
+}
 if (source && kind === 'animation' && clip)
   story = (
     <AnimationPreview
