@@ -353,6 +353,9 @@ describe('editor music', () => {
     // Returning to a previous choice reloads it instead of retaining every decoded track.
     localStorage.setItem('ogm.editorMusic', '0');
     sound.set('off', 0);
+    const music = await import('./music');
+    await music.load('music', 'editor-weightlessness');
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/art/music/editor-weightlessness.mp3')).toHaveLength(2);
     sound.set('editor', 0);
     await flush();
     expect(fetchMock.mock.calls.filter(([url]) => url === '/art/music/editor-quasar.mp3')).toHaveLength(2);
