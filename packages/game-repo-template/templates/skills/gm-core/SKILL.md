@@ -11,7 +11,7 @@ Use Aiur's Run/intake workflow for filed work; OGM does not schedule work itself
 1. Read `.gm/context/bundle.json` for the job's brief. If `.gm/context/bundle.missing` exists instead, ask for the
    game's context in the build chat before changing code.
 2. Work in small steps; after each `gm run`, post a still with `gm chat post`.
-3. Done means `gm check`, `gm test` and `gm run` are green.
+3. Done means the change works in the running product, meets the request and approved design, passes regression checks, and has evidence attached. Run `gm check`, `gm test` and `gm run`; return failed verification to implementation.
 4. For image sizing, follow the no-stretch rule in `gm-ui-hud`.
 
 <!-- preferences:start -->
