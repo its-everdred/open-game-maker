@@ -22,7 +22,6 @@ import type { ApiBindings } from '../app/types.js';
 import type { AppDeps } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import { createRateLimiter } from '../auth/rate-limit.js';
-import { requireMeteredDispatch } from '../gameplay/policy.js';
 import { authorizedGameById } from '../games/authorize.js';
 import { findJobRow } from '../jobs/repo.js';
 import { registerVoiceTarget } from './briefing-push.js';
@@ -75,7 +74,6 @@ function internalSecret(given: string | undefined, expected: string | undefined)
 
 async function authorizedTarget(c: Context<ApiBindings>) {
   const principal = requirePrincipal(c, ['user']);
-  requireMeteredDispatch(c);
   const { target } = await parseBody(c, VoiceTokenRequest);
   if (target.kind === 'questions') requireCommandOwner(c);
   const { db } = c.get('deps');

@@ -1,5 +1,5 @@
 import { schema, type Db } from '@ogm/db';
-import { eq } from 'drizzle-orm';
+import { and, eq, gte, isNull, lte, or } from 'drizzle-orm';
 
 import { dayKey } from './reset.js';
 
@@ -8,10 +8,20 @@ import { dayKey } from './reset.js';
 export function draftCharges(db: Db, familyId: string, now: Date, zone: string, userId?: string): number {
   const where = userId ? eq(schema.draftBudget.userId, userId) : eq(schema.draftBudget.familyId, familyId);
   const today = dayKey(now, zone);
+  // Include a wide UTC window around this local day before applying exact local-day checks.
+  const start = new Date(`${today}T00:00:00.000Z`);
+  const from = new Date(start.getTime() - 2 * 86_400_000).toISOString();
+  const to = new Date(start.getTime() + 3 * 86_400_000).toISOString();
   return db
     .select()
     .from(schema.draftBudget)
-    .where(where)
+    .where(
+      and(
+        where,
+        lte(schema.draftBudget.startedAt, to),
+        or(isNull(schema.draftBudget.settledAt), gte(schema.draftBudget.settledAt, from)),
+      ),
+    )
     .all()
     .reduce((total, row) => {
       const started = dayKey(new Date(row.startedAt), zone);

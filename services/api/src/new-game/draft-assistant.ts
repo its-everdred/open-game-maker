@@ -151,5 +151,17 @@ export function createDraftScopeAssistant(input: {
       if (!aiur) return [];
       return (await aiur.ticketTranscript(ticket)).events;
     },
+    async usageAvailable({ repo, ticket }) {
+      const aiur = await clientForRepo(repo);
+      if (!aiur) return false;
+      try {
+        const state = await aiur.state(AbortSignal.timeout(5_000));
+        if (!state.running.some((entry) => entry.issue_identifier === ticket)) return true;
+        const usage = await aiur.usage(ticket);
+        return usage.state === 'available' && usage.totals.api_equivalent.coverage.status === 'complete';
+      } catch {
+        return false;
+      }
+    },
   };
 }

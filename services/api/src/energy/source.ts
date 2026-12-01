@@ -1,6 +1,6 @@
 import type { EnergyCap, EnergyLimits, EnergyResource, EnergyWindowName } from '@ogm/contracts';
 import { schema, type Db } from '@ogm/db';
-import { and, gte, lte } from 'drizzle-orm';
+import { and, gte, isNull, lte, or } from 'drizzle-orm';
 
 import { netCharges } from '../budget/allowance.js';
 import { dayKey, nextReset } from '../budget/reset.js';
@@ -118,6 +118,12 @@ function ledgerUsage(db: Db, now: Date, zone: string): Record<EnergyWindowName, 
   const drafts = db
     .select()
     .from(schema.draftBudget)
+    .where(
+      and(
+        lte(schema.draftBudget.startedAt, `${to}T23:59:59.999Z`),
+        or(isNull(schema.draftBudget.settledAt), gte(schema.draftBudget.settledAt, `${from}T00:00:00.000Z`)),
+      ),
+    )
     .all()
     .map((row) => {
       const familyZone = zones.get(row.familyId) ?? zone;

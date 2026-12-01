@@ -222,9 +222,13 @@ describe('build chat job directory', () => {
     const enqueueTodo = vi.fn(async () => undefined);
     const setSpendCap = vi.fn(async () => ({ state: 'active', cap_amount: '1.000000' }));
     const cancel = vi.fn(async () => ({ process: { status: 'exited' } }));
+    const state = vi.fn().mockResolvedValue({ running: [] });
+    const usage = vi
+      .fn()
+      .mockResolvedValue({ state: 'available', totals: { api_equivalent: { coverage: { status: 'complete' } } } });
     const clientForSlug = vi.fn(async (slug: string) =>
       slug === 'instance-daemon'
-        ? ({ enqueueTodo, setSpendCap, cancel, ticketTranscript } as unknown as AiurClient)
+        ? ({ enqueueTodo, setSpendCap, cancel, ticketTranscript, state, usage } as unknown as AiurClient)
         : null,
     );
     const issues = {
@@ -239,6 +243,15 @@ describe('build chat job directory', () => {
     await assistant.create({ draftId: draft.id, choices: JSON.parse(draft.choices), hardCapMicroUsd: 1_000_000 });
     expect(clientForSlug).toHaveBeenCalledWith('instance-daemon');
     expect(enqueueTodo).toHaveBeenCalledWith(['143']);
+    expect(await assistant.usageAvailable!({ repo: 'owner/instance', ticket: '143' })).toBe(true);
+    expect(usage).not.toHaveBeenCalled();
+    state.mockResolvedValue({ running: [{ issue_identifier: '143' }] });
+    expect(await assistant.usageAvailable!({ repo: 'owner/instance', ticket: '143' })).toBe(true);
+    usage.mockResolvedValueOnce({
+      state: 'unavailable',
+      totals: { api_equivalent: { coverage: { status: 'unknown' } } },
+    });
+    expect(await assistant.usageAvailable!({ repo: 'owner/instance', ticket: '143' })).toBe(false);
     expect(issues.findByMarkers).toHaveBeenCalledWith('owner/instance', draft.id, 'scope');
     await assistant.close({ repo: 'owner/instance', ticket: '143', draftId: draft.id });
     expect(cancel).toHaveBeenCalledWith('143');

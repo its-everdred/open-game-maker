@@ -58,7 +58,62 @@ async function closeDraftAssistant(deps: AppDeps, draft: GameDraft): Promise<voi
   });
 }
 
-export async function sweepExpiredDrafts(deps: AppDeps, now = new Date()): Promise<void> {
+const monitoring = new WeakMap<AppDeps, Set<string>>();
+const lastChecked = new WeakMap<AppDeps, Map<string, number>>();
+const MAX_MONITORING = 16;
+
+async function monitorDrafts(deps: AppDeps): Promise<void> {
+  const checkUsage = deps.registry.draftScopeAssistant?.usageAvailable;
+  if (checkUsage) {
+    const active = deps.db
+      .select({ draft: schema.gameDrafts })
+      .from(schema.gameDrafts)
+      .innerJoin(schema.draftBudget, eq(schema.gameDrafts.id, schema.draftBudget.draftId))
+      .where(
+        and(
+          isNotNull(schema.gameDrafts.ticketRepo),
+          isNotNull(schema.gameDrafts.ticketNumber),
+          isNull(schema.draftBudget.settledAt),
+        ),
+      )
+      .all();
+    let pending = monitoring.get(deps);
+    if (!pending) {
+      pending = new Set();
+      monitoring.set(deps, pending);
+    }
+    let checked = lastChecked.get(deps);
+    if (!checked) {
+      checked = new Map();
+      lastChecked.set(deps, checked);
+    }
+    const activeIds = new Set(active.map(({ draft }) => draft.id));
+    for (const id of checked.keys()) if (!activeIds.has(id)) checked.delete(id);
+    const candidates = active
+      .filter(({ draft }) => !pending.has(draft.id))
+      .sort((a, b) => (checked.get(a.draft.id) ?? 0) - (checked.get(b.draft.id) ?? 0))
+      .slice(0, Math.max(0, MAX_MONITORING - pending.size));
+    await Promise.all(
+      candidates.map(async ({ draft }) => {
+        pending.add(draft.id);
+        checked.set(draft.id, Date.now());
+        try {
+          const available = await Promise.race([
+            checkUsage({ repo: draft.ticketRepo!, ticket: String(draft.ticketNumber) }).catch(() => false),
+            new Promise<false>((resolve) => setTimeout(() => resolve(false), 5_000)),
+          ]);
+          if (!available) await discardGameDraft(deps, draft);
+        } catch (error) {
+          deps.log({ event: 'draft-scope-cleanup-failed', draftId: draft.id, error: (error as Error).name });
+        } finally {
+          pending.delete(draft.id);
+        }
+      }),
+    );
+  }
+}
+
+async function cleanupExpired(deps: AppDeps, now: Date): Promise<void> {
   // Drafts dispatched before the reservation migration have no verified spend cap.
   // Stop them before admitting new agent work; retries leave the public play API available.
   for (const draft of legacyDrafts(deps)) {
@@ -91,6 +146,10 @@ export async function sweepExpiredDrafts(deps: AppDeps, now = new Date()): Promi
   }
 }
 
+export async function sweepExpiredDrafts(deps: AppDeps, now = new Date()): Promise<void> {
+  await Promise.all([monitorDrafts(deps), cleanupExpired(deps, now)]);
+}
+
 export function legacyDrafts(deps: AppDeps): GameDraft[] {
   return deps.db
     .select({ draft: schema.gameDrafts })
@@ -102,16 +161,15 @@ export function legacyDrafts(deps: AppDeps): GameDraft[] {
     .filter((draft) => !isQaVoiceFixture(draft));
 }
 
-export function startDraftCleanup(deps: AppDeps, intervalMs = 60_000): () => void {
-  let running = false;
-  const sweep = async () => {
-    if (running) return;
-    running = true;
-    try {
-      await sweepExpiredDrafts(deps);
-    } finally {
-      running = false;
-    }
+export function startDraftCleanup(deps: AppDeps, intervalMs = 10_000): () => void {
+  let cleaning = false;
+  const sweep = () => {
+    void monitorDrafts(deps);
+    if (cleaning) return;
+    cleaning = true;
+    void cleanupExpired(deps, new Date()).finally(() => {
+      cleaning = false;
+    });
   };
   const timer = setInterval(() => void sweep(), intervalMs);
   timer.unref();

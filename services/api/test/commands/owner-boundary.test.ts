@@ -28,6 +28,9 @@ describe('Command access', () => {
     const routes = [
       ['GET', '/api/v1/games/g/commands'],
       ['GET', '/api/v1/me/commands'],
+      ['GET', '/api/v1/games/g/reviews'],
+      ['GET', '/api/v1/games/g/review-drafts'],
+      ['PUT', '/api/v1/games/g/review-drafts/key'],
       ['POST', '/api/v1/games/g/commands/c/missing-media'],
       ['POST', '/api/v1/games/g/commands/c/answer'],
       ['GET', '/api/v1/jobs/j/commands/budget'],
@@ -44,5 +47,5 @@ describe('Command access', () => {
         expect((await app.request(path, { method, headers: asUser(user) })).status, `${user}: ${path}`).toBe(403);
       }
     }
-  }, 60_000);
+  }, 120_000);
 });

@@ -52,6 +52,55 @@ async function setup() {
 }
 
 describe('temporary game drafts', () => {
+  it('checks another draft while a cancellation is stalled', async () => {
+    const { app, deps, create, close } = await setup();
+    create.mockImplementation(async ({ draftId }) => ({
+      repo: 'owner/instance',
+      ticket: draftId.endsWith('a') ? '41' : '42',
+    }));
+    for (let i = 0; i < 2; i++) {
+      expect(
+        (
+          await app.request('/api/v1/game-drafts', {
+            method: 'POST',
+            headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+            body: JSON.stringify({ choices }),
+          })
+        ).status,
+      ).toBe(201);
+    }
+    const checked: string[] = [];
+    let unblock!: () => void;
+    const stalled = new Promise<void>((resolve) => {
+      unblock = resolve;
+    });
+    deps.registry.draftScopeAssistant!.usageAvailable = vi.fn(async ({ ticket }) => {
+      checked.push(ticket);
+      return false;
+    });
+    close.mockImplementationOnce(async () => stalled);
+    const sweep = sweepExpiredDrafts(deps);
+    await vi.waitFor(() => expect(checked).toHaveLength(2), { timeout: 10_000 });
+    unblock();
+    await sweep;
+  }, 120_000);
+  it('stops a reserved draft if usage coverage becomes unavailable', async () => {
+    const { app, deps, close } = await setup();
+    const response = await app.request('/api/v1/game-drafts', {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ choices }),
+    });
+    expect(response.status).toBe(201);
+    const { draftId } = (await response.json()) as { draftId: string };
+    deps.registry.draftScopeAssistant!.usageAvailable = vi.fn().mockResolvedValue(false);
+    close.mockRejectedValueOnce(new Error('cancel unavailable'));
+    await sweepExpiredDrafts(deps);
+    expect(deps.db.select().from(schema.draftBudget).get()?.settledAt).toBeNull();
+    await sweepExpiredDrafts(deps);
+    expect(close).toHaveBeenCalledWith({ repo: 'owner/instance', ticket: '42', draftId });
+    expect(deps.db.select().from(schema.draftBudget).get()?.settledAt).not.toBeNull();
+  }, 120_000);
   it('blocks agent routes until a legacy draft worker is confirmed stopped', async () => {
     const { app, deps, close } = await setup();
     const draft = gameDrafts.create(deps.db, {

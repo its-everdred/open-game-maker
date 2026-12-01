@@ -24,6 +24,9 @@ The public listener rejects internal paths; only the private listener serves the
 Temporary game-scope tickets reserve their full hard cap against the creator and family before dispatch. The reservation
 stays charged for each day the worker may run, including its confirmed stop day; cleanup retains it if cancellation
 cannot be confirmed. This is conservative when exact draft usage is unavailable.
+The API schedules checks of active draft usage every 10 seconds (up to 16 at once) and requests cancellation if coverage is incomplete or unavailable.
+Aiur can continue a running worker while usage is unavailable, so spending can exceed the reservation during detection,
+cancellation, or an API outage; daemon-side fail-closed enforcement is needed to close that gap.
 The API also reads `OGM_COMMIT_INTERNAL_URL`, `OGM_COMMIT_SERVICE_TOKEN`, `OGM_GAME_TEMPLATE_REF` (defaults to
 `game-2d@1`), `OGM_INSTANCE_REPO` (`owner/repository` of the one repository every game's folder lives in),
 `OGM_VAPID_KEY_FILE`, `OGM_VAPID_SUBJECT`, `OGM_BUILDER_WORKSPACES_ROOT` (optional), and

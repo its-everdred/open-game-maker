@@ -12,6 +12,7 @@ import * as drafts from '../src/game-drafts/routes.js';
 import * as executor from '../src/executor-thread/routes.js';
 import * as workers from '../src/worker-progress/routes.js';
 import * as reviews from '../src/review-rounds/routes.js';
+import * as reviewLedger from '../src/reviews/routes.js';
 
 describe('agent route session boundary', () => {
   const routes = [
@@ -76,7 +77,18 @@ describe('agent route session boundary', () => {
   });
 
   it('classifies every route in the agent-facing contexts', () => {
-    for (const context of [jobs, chat, commands, jobCommands, scope, drafts, executor, workers, reviews]) {
+    for (const context of [
+      jobs,
+      chat,
+      commands,
+      jobCommands,
+      scope,
+      drafts,
+      executor,
+      workers,
+      reviews,
+      reviewLedger,
+    ]) {
       for (const { method, path } of context.default.routes) {
         if (method === 'ALL' || method === 'OPTIONS') continue;
         const base = context.prefix === '/' ? '' : context.prefix.replace(/\/$/u, '');

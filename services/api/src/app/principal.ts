@@ -8,6 +8,7 @@ import { verifyJobToken } from './job-token.js';
 import type { ApiBindings } from './types.js';
 import { isAgentRoute } from './agent-routes.js';
 import { legacyDrafts } from '../game-drafts/cleanup.js';
+import { requireMeteredDispatch } from '../gameplay/policy.js';
 
 type ServiceName = Extract<Principal, { kind: 'service' }>['service'];
 const SERVICES: readonly ServiceName[] = [
@@ -49,6 +50,9 @@ export function principalMiddleware(): MiddlewareHandler<ApiBindings> {
     }
 
     c.set('principal', principal ?? { kind: 'anonymous' });
+    if (c.req.method === 'POST' && /^\/api\/v1\/voice\/(?:token|dictation-token)$/u.test(c.req.path)) {
+      requireMeteredDispatch(c);
+    }
     if (c.req.method !== 'OPTIONS' && isAgentRoute(c.req.path, c.req.method)) {
       if (!principal || principal.kind === 'anonymous') throw new HttpError(401, 'unauthenticated');
       if (principal.kind !== 'user' || principal.capability !== 'creator' || principal.platformRole === 'qa')
