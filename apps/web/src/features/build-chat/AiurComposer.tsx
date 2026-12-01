@@ -32,7 +32,7 @@ interface VoiceTranscript {
 
 type OrderedCaption = CaptionLine & { speaker: 'you' | 'agent' };
 const VOICE_TAG =
-  /\[(?:gentle|warm|curious|whispers?|whispering|laughs?|laughing|chuckles?|sighs?|sighing|excited|sad|angry|sarcastic|surprised|softly|happy|happily|crying|mischievously|shouts?|shouting|clears throat|annoyed|appalled|thoughtful|short pause|long pause|exhales sharply|inhales deeply)\]/gi;
+  /\[(?:gentle|warm|curious|whispers?|whispering|laughs?|laughing|chuckles?|sighs?|sighing|excited|sad|angry|sarcastic|surprised|softly|happy|happily|crying|mischievously|shouts?|shouting|clears throat|annoyed|appalled|thoughtful|short pause|long pause|exhales|inhales|gasps?|nervous|exhales sharply|inhales deeply)\]/gi;
 
 /** Host adapters for the pinned upstream composer; no provider credentials enter the component. */
 export function AiurComposer({
@@ -551,7 +551,12 @@ export function AiurComposer({
                 key={caption.id}
                 aria-label={caption.speaker}
               >
-                {caption.speaker === 'agent' ? caption.text.replace(VOICE_TAG, '').trim() : caption.text}
+                {caption.speaker === 'agent'
+                  ? caption.text
+                      .replace(VOICE_TAG, '')
+                      .replace(/\s+([.,!?])/g, '$1')
+                      .trim()
+                  : caption.text}
               </p>
             ))}
           </section>

@@ -64,7 +64,7 @@ defmodule OgmVoice.TranscriptDeliveryTest do
     send(
       relay,
       {:voice_conversation, "conversation-1",
-       %Events.AgentText{turn_id: "agent-turn", text: "[warm] hi [bridge]", final?: true}}
+       %Events.AgentText{turn_id: "agent-turn", text: "[warm] hi [bridge] [exhales].", final?: true}}
     )
 
     assert_receive {:request, "http://127.0.0.1:4300/internal/voice/transcript", "internal-secret", user}
@@ -83,7 +83,7 @@ defmodule OgmVoice.TranscriptDeliveryTest do
              "actor" => "agent",
              "conversation_id" => "conversation-1",
              "target" => @target,
-             "text" => "hi [bridge]",
+             "text" => "hi [bridge].",
              "turn_id" => "agent-turn"
            }
 

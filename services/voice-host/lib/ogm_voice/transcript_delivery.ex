@@ -109,10 +109,11 @@ defmodule OgmVoice.TranscriptDelivery do
           "target" => conversation.target,
           "text" =>
             Regex.replace(
-              ~r/\[(?:gentle|warm|curious|whispers?|whispering|laughs?|laughing|chuckles?|sighs?|sighing|excited|sad|angry|sarcastic|surprised|softly|happy|happily|crying|mischievously|shouts?|shouting|clears throat|annoyed|appalled|thoughtful|short pause|long pause|exhales sharply|inhales deeply)\]/i,
+              ~r/\[(?:gentle|warm|curious|whispers?|whispering|laughs?|laughing|chuckles?|sighs?|sighing|excited|sad|angry|sarcastic|surprised|softly|happy|happily|crying|mischievously|shouts?|shouting|clears throat|annoyed|appalled|thoughtful|short pause|long pause|exhales|inhales|gasps?|nervous|exhales sharply|inhales deeply)\]/i,
               text,
               ""
             )
+            |> then(&Regex.replace(~r/\s+([.,!?])/, &1, "\\1"))
             |> String.trim(),
           "turn_id" => normalize_turn_id(turn_id)
         }
