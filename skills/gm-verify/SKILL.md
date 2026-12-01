@@ -10,6 +10,7 @@ capture commands, matching loop, binary checklist, and failure handling. Read `c
 Never report a visual result you have not looked at. Logs and numeric scores do not prove a frame looks right.
 A comparison sheet or computed-style assertion alone is not a visual check.
 For archived title-town prototype capture and delivery guidance, read `legacy-prototype-gates.md`.
+For every environment, apply the [setting visual gate](setting-checklist.md); report pass, fail or unchecked with evidence.
 For UI work, follow `gm-design-source` to record the exported source and review status; verify the implementation
 against that design as well as the applicable gates.
 

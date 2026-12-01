@@ -12,6 +12,9 @@ sizes as fractions of a cell, score and judge the settled capture, fix the top d
 or the documented stall procedure applies. Include the score JSON and side-by-side in ready posts.
 Before building from any reference, follow `gm-verify`'s measured feature inventory and item-by-item comparison.
 
+For every environment apply [natural environments](https://github.com/its-everdred/open-game-maker/blob/main/preferences/natural-environments.json) and the concrete
+map, ground and boundary guidance in `gm-map-inspiration`. Verify the rendered setting with `gm-verify` before delivery.
+
 ## The loop
 
 1. **Restate** the ask in one line, plus the constraints already known: the creator's taste and past decisions
