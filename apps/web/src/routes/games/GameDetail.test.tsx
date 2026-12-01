@@ -107,6 +107,13 @@ describe('game detail', () => {
     expect(screen.queryByRole('button', { name: 'Edit Blobs' })).not.toBeInTheDocument();
     expect(view.container.querySelector('.games-spotlight-actions')).toHaveAttribute('data-buttons', '1');
   });
+  // The cog replaced the release button, so an admin releasing a coming-soon game still needs it.
+  it('gives the cog to someone who can release the game without owning it', () => {
+    const onSettings = vi.fn();
+    detail({ ...blobs, canManageAccess: false, canManageRelease: true }, { onSettings });
+    fireEvent.click(screen.getByRole('button', { name: 'Blobs settings' }));
+    expect(onSettings).toHaveBeenCalledOnce();
+  });
   it('does not offer play or edit to a restricted viewer', () => {
     detail({ ...blobs, releaseState: 'coming_soon', canPlay: false, canEdit: false });
     expect(screen.getByRole('button', { name: 'Play Blobs' })).toBeDisabled();

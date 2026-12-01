@@ -104,7 +104,7 @@ export function GameDetail({
   sharedCover?: boolean;
   onPlay(): void;
   onEdit?(): void;
-  /** The owner's settings sheet (Versions, Activity, Access); without it the cog is absent. */
+  /** The settings sheet (Versions, Activity, and Access for the owner); without it the cog is absent. */
   onSettings?(): void;
   onInitialContentSettled?(): void;
   initialContentKey?: string;
@@ -116,7 +116,7 @@ export function GameDetail({
     .filter(Boolean)
     .join(' · ');
   const edit = Boolean(onEdit && game.canEdit !== false);
-  const settings = Boolean(game.canManageAccess && onSettings);
+  const settings = Boolean((game.canManageAccess || game.canManageRelease) && onSettings);
   useLayoutEffect(() => close.current?.focus({ preventScroll: true }), [game.id]);
   return (
     <section

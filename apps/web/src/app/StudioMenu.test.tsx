@@ -453,6 +453,14 @@ describe('StudioMenu', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(menu).toHaveFocus();
   });
+  it('returns focus to the games list menu button when that button closes the menu', () => {
+    renderMenu('/all');
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    fireEvent.click(menu);
+    fireEvent.click(menu);
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    expect(menu).toHaveFocus();
+  });
   it('opens the header menu from the keyboard and returns focus to sound', () => {
     renderMenu('/all');
     const volume = screen.getByRole('button', { name: 'Mute' });

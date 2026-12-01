@@ -17,7 +17,8 @@ const game: GameSummary = {
   ownerId: 'o',
   repo: null,
   createdAt: '',
-  publishedReleaseId: 'r1',
+  canManageAccess: true,
+  // The games list sends the live version in stats and no release pointer.
   stats: { version: '14.0.0' },
 };
 
@@ -54,4 +55,24 @@ it('opens Versions, Activity and Access from the cog sheet, each with its curren
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }));
     expect(callback).toHaveBeenCalledOnce();
   }
+});
+
+// An admin may release another creator's coming-soon game but not manage its people.
+it('leaves Access out of the sheet for someone who can only release the game', () => {
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <GameSettings
+        game={{ ...game, canManageAccess: false, canManageRelease: true }}
+        onVersions={vi.fn()}
+        onActivity={vi.fn()}
+        onAccess={vi.fn()}
+        onClose={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole('button', { name: /^Versions/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Access/ })).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
 });

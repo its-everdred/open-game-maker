@@ -775,7 +775,7 @@ export function StudioMenu() {
         aria-expanded={open}
         aria-controls="studio-menu-panel"
         onClick={() => {
-          openedFromButton.current = !open;
+          openedFromButton.current = true;
           setOpen((current) => !current);
           setSheet(undefined);
         }}

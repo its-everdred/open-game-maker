@@ -60,10 +60,11 @@ export function GameSettings({
     queryKey: ['game-access', game.id],
     queryFn: () => api<{ users: unknown[] }>(`/games/${encodeURIComponent(game.id)}/access`),
     retry: false,
+    enabled: game.canManageAccess === true,
   });
   const people = access.data?.users.length;
   const detail = {
-    versions: game.stats?.version && game.publishedReleaseId ? `v${game.stats.version} live` : undefined,
+    versions: game.stats?.version ? `v${game.stats.version} live` : undefined,
     activity: job ? jobLabel(job) : undefined,
     access: people === undefined ? undefined : people === 1 ? '1 person' : `${people} people`,
   };
@@ -74,7 +75,7 @@ export function GameSettings({
         <Icon name="close" />
       </button>
       <div className="game-settings-rows">
-        {ROWS.map(({ key, label, color, path }) => (
+        {ROWS.filter(({ key }) => key !== 'access' || game.canManageAccess).map(({ key, label, color, path }) => (
           <button
             type="button"
             key={key}
