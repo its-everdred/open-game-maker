@@ -16,7 +16,22 @@ SKIP = ('hold:',)
 LIMITS = {'agent:error': 20, 'agent:human-review': 45, 'agent:ci-wait': 90, 'agent:ci-red': 30,
           'agent:rework': 60, 'agent:todo': 120, 'agent:in-progress': 180, 'agent:blocked': 24 * 60}
 now = datetime.now(timezone.utc)
+CHECKOUT = {'its-everdred/open-game-maker': '~/games/open-game-maker-2000', 'its-everdred/open-games': '~/games/open-games'}
+
+
+def running(repo):
+    """Tickets with a live worker are moving even if their label is old (2026-12-01: 6 of 14 STUCK lines were live)."""
+    import os
+    r = subprocess.run(['aiur-main', 'agents', '--json'], cwd=os.path.expanduser(CHECKOUT[repo]), stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=120, env={**os.environ, 'AIUR_CONTROL_RPC_TIMEOUT_SECONDS': '90'})
+    try:
+        return {str(a.get('identifier')) for a in json.loads(r.stdout).get('running', [])}
+    except (ValueError, AttributeError):
+        return set()
+
+
 for repo in REPOS:
+    live = running(repo)
     out = subprocess.run(['gh', 'issue', 'list', '-R', repo, '--state', 'open', '--limit', '300', '--search', 'label:agent:queued',
                           '--json', 'number,title,labels,updatedAt'], capture_output=True, text=True, timeout=120)
     if out.returncode:
@@ -28,7 +43,7 @@ for repo in REPOS:
             continue
         seen.add(it['number'])
         labels = [l['name'] for l in it['labels']]
-        if 'agent:paused' in labels or any(l.startswith(SKIP) for l in labels):
+        if str(it['number']) in live or 'agent:paused' in labels or any(l.startswith(SKIP) for l in labels):
             continue
         states = [l for l in labels if l in LIMITS]
         if not states:
