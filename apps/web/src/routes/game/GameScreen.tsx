@@ -857,19 +857,6 @@ export function GameScreen() {
       room.snapshot,
     ],
   );
-  const preference = useMutation({
-    mutationFn: (allow: boolean) =>
-      api(`/games/${encodeURIComponent(gameId)}`, {
-        method: 'PATCH',
-        json: { allowAiGeneratedAssets: allow },
-      }),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['game', gameId] }),
-        queryClient.invalidateQueries({ queryKey: ['games'] }),
-      ]),
-    onError: () => pushToast('Could not update AI asset setting'),
-  });
   const demoPreference = useMutation({
     mutationFn: (demo: boolean) => api(`/games/${encodeURIComponent(gameId)}`, { method: 'PATCH', json: { demo } }),
     onSuccess: () =>
@@ -917,21 +904,12 @@ export function GameScreen() {
                   },
                 ]
               : []),
-            {
-              id: 'ai-assets',
-              label: game.data.allowAiGeneratedAssets ? 'Disable AI-generated assets' : 'Enable AI-generated assets',
-              icon: 'other',
-              disabled: preference.isPending,
-              onSelect: () => preference.mutate(!game.data!.allowAiGeneratedAssets),
-            },
           ]
         : [],
     [
       mode,
       canEdit,
       game.data,
-      preference.isPending,
-      preference.mutate,
       demoPreference.isPending,
       demoPreference.mutate,
       releasePreference.isPending,

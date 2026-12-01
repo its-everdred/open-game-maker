@@ -268,7 +268,7 @@ describe('map maker asset library', () => {
 
     app.deps.db.update(schema.games).set({ allowAiGeneratedAssets: false }).run();
 
-    expect(await listed()).not.toContain('t1:rural/tiles/tree-z1@1');
+    expect(await listed()).toContain('t1:rural/tiles/tree-z1@1');
   });
 
   it('reports the library unavailable when the host has no asset library', async () => {
