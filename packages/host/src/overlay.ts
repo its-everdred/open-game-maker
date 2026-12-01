@@ -8,6 +8,7 @@ type TouchMode = RigInputMapping['touch'];
 const EDGE = 24;
 const STICK_SIZE = 100;
 const BUTTON_PITCH = 76;
+const DOUBLE_DROP_MS = 350;
 /* What `@gm/sdk/menu` reads: the first stick moves focus, the first button confirms and the third goes back. */
 const MENU_BUTTONS = [0, 2];
 
@@ -64,6 +65,10 @@ export class TouchOverlay {
   private showTimer: ReturnType<typeof setTimeout> | undefined;
   private keepaliveTimer: ReturnType<typeof setInterval> | undefined;
   private clearDpadPointers: (() => void) | undefined;
+  private lastDownTap: number | undefined;
+  private buttonResets: (() => void)[] = [];
+  private readonly heldButtons = new Set<string>();
+  private shortcutDrop: string | undefined;
 
   constructor(private readonly options: TouchOverlayOptions) {
     this.inputs = options.inputs;
@@ -139,6 +144,7 @@ export class TouchOverlay {
     const layer = this.options.layer;
     layer.replaceChildren();
     this.clearDpadPointers = undefined;
+    this.buttonResets = [];
     this.outsideMenu = [];
     const controls = this.inputs.controls;
     const selected = controls && Object.hasOwn(controls, this.layout) ? controls[this.layout] : undefined;
@@ -381,6 +387,21 @@ export class TouchOverlay {
     const icon = this.hostDocument.createElement('span');
     icon.setAttribute('aria-hidden', 'true');
     const name = declaration?.icon ?? actionIcon(action, this.inputs.icons);
+    const hardDrop =
+      name === 'down' || iconForWords(actionLabel(action)) === 'down'
+        ? Object.keys(this.inputs.actions).find(
+            (candidate) =>
+              this.inputs.actions[candidate] === 'button' &&
+              (actionIcon(candidate, this.inputs.icons) === 'hard-drop' ||
+                iconForWords(actionLabel(candidate)) === 'hard-drop'),
+          )
+        : undefined;
+    let pointerId: number | undefined;
+    let dropping = false;
+    this.buttonResets.push(() => {
+      pointerId = undefined;
+      dropping = false;
+    });
     icon.dataset.icon = name;
     icon.innerHTML = TOUCH_ICON_SVG[name];
     icon.style.display = 'block';
@@ -409,18 +430,38 @@ export class TouchOverlay {
     });
     button.addEventListener('pointerdown', (event) => {
       event.preventDefault();
-      if (!this.shown(button)) return;
+      if (!this.shown(button) || pointerId !== undefined) return;
+      pointerId = event.pointerId;
       try {
         button.setPointerCapture?.(event.pointerId);
       } catch {
         // Match the stick fallback for browsers with partial pointer capture.
       }
+      this.heldButtons.add(action);
       this.actions[action] = true;
+      if (hardDrop && this.layout === 'gameplay') {
+        const at = this.now();
+        dropping = this.lastDownTap !== undefined && at >= this.lastDownTap && at - this.lastDownTap <= DOUBLE_DROP_MS;
+        this.lastDownTap = dropping ? undefined : at;
+        if (dropping) {
+          this.shortcutDrop = hardDrop;
+          this.actions[hardDrop] = true;
+        }
+      }
       this.startKeepalive();
       this.emit();
     });
-    const release = () => {
-      this.actions[action] = false;
+    const release = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      pointerId = undefined;
+      this.heldButtons.delete(action);
+      this.actions[action] = this.shortcutDrop === action;
+      if (hardDrop && dropping) {
+        this.shortcutDrop = undefined;
+        this.actions[hardDrop] = this.heldButtons.has(hardDrop);
+      }
+      if (event.type === 'pointercancel') this.lastDownTap = undefined;
+      dropping = false;
       this.emit();
       this.stopKeepaliveIfIdle();
     };
@@ -475,6 +516,10 @@ export class TouchOverlay {
 
   private deactivate(emitReset: boolean): void {
     this.clearDpadPointers?.();
+    this.lastDownTap = undefined;
+    this.heldButtons.clear();
+    this.shortcutDrop = undefined;
+    for (const reset of this.buttonResets) reset();
     let active = false;
     for (const [action, value] of Object.entries(this.actions)) {
       if (typeof value === 'boolean') {

@@ -36,6 +36,7 @@ import { GizmoOverlay } from '../../features/editor/GizmoOverlay';
 import { changeInstanceCount } from '../../features/editor/instanceCount';
 import {
   hidesHostPause,
+  hostOwnsGameAudio,
   mountGameFrame,
   type GameFrameController,
   type GameFrameState,
@@ -67,6 +68,7 @@ import {
 } from '../../features/editor/transactions';
 import { api } from '../../lib/api/client';
 import { pushToast } from '../../lib/notify/slice';
+import { set as setMusic } from '../../lib/sound';
 import { MapEditor } from '../../features/editor/map/MapEditor';
 import { DiagnosticsOverlay } from '../../net/diagnostics/DiagnosticsOverlay';
 import { RoomLayer } from '../../features/room/RoomLayer';
@@ -109,6 +111,10 @@ type GameTestState = {
 
 type TestHost = OgmHost & { game?: GameTestState };
 
+const LOADING_MUSIC_FADE_S = 1.2;
+/* Where the app plays the game's sound, a game that makes none on its first screen still lets the loading music go. */
+const SILENT_GAME_MS = 4_000;
+
 export function GameScreen() {
   const creatorCapability = useCreatorCapability();
   const account = useCapability();
@@ -138,7 +144,8 @@ export function GameScreen() {
   const canEdit = canCreate && verified && game.isFetchedAfterMount && !game.isError && game.data?.canEdit === true;
   const isAdmin =
     canCreate && verified && (me.data?.platformRole === 'admin' || me.data?.platformRole === 'maintainer');
-  const linkedBuild = canEdit || isAdmin ? requestedBuild : undefined;
+  const canInspect = canEdit || isAdmin || (verified && me.data?.platformRole === 'qa');
+  const linkedBuild = canInspect ? requestedBuild : undefined;
   const accessPending =
     Boolean(sessionPending) ||
     (Boolean(session?.user?.id) && account.isPending) ||
@@ -175,9 +182,16 @@ export function GameScreen() {
     return () => controller.abort();
   }, [gameId, isGameRoute, loadedGameId, mode, queryClient]);
   const design = useQuery({
-    queryKey: ['design', gameId, branch, session?.user?.id, canEdit, isAdmin],
+    queryKey: [
+      'design',
+      gameId,
+      branch,
+      session?.user?.id,
+      canEdit,
+      isAdmin || (verified && me.data?.platformRole === 'qa'),
+    ],
     queryFn: async () => {
-      if (canEdit || isAdmin) return getDesignSnapshot(gameId, branch);
+      if (canInspect) return getDesignSnapshot(gameId, branch);
       const release = await getOptionalPublished(gameId);
       if (!release.available) return { ...(await getDesignSnapshot(gameId, 'main')), legacy: true };
       if (!release.modified || !release.value.buildId) throw new Error('not_published');
@@ -201,6 +215,7 @@ export function GameScreen() {
   const [frameController, setFrameController] = useState<GameFrameController>();
   const [frameState, setFrameState] = useState(initialFrameState);
   const [frameAttempt, setFrameAttempt] = useState(0);
+  const [audioStartedAttempt, setAudioStartedAttempt] = useState<number | null>(null);
   const skipRestore = useRef(false);
   const menuOpenRef = useRef(menuOpen);
   const roomIdRef = useRef(roomId);
@@ -251,10 +266,10 @@ export function GameScreen() {
   const waitingForPreview =
     noBuild && (previews.isPending || (candidatePreview !== undefined && previewDesign.isPending));
   const activePreview = candidatePreview && previewDesign.data ? candidatePreview : undefined;
-  useLayoutEffect(
-    () => setFrameState(initialFrameState),
-    [gameId, branch, activeSnapshot, linkedSnapshot, activePreview?.accessId, frameAttempt],
-  );
+  useLayoutEffect(() => {
+    setFrameState(initialFrameState);
+    setAudioStartedAttempt(null);
+  }, [gameId, branch, activeSnapshot, linkedSnapshot, activePreview?.accessId, frameAttempt]);
   /*
    * A frame that never said hello gets one silent reload before "Try again": on a busy host or a slow link the entry
    * module can outlast the ready timeout once (Dusk Helm, 2026-11-24), and the second load mostly comes from cache.
@@ -322,7 +337,7 @@ export function GameScreen() {
   const previewSource = noBuild && !activePreview && !activeStage ? scenerySource.data : undefined;
   const previewSourceError = noBuild && !activePreview && !activeStage && scenerySource.isError;
   const build =
-    (!canEdit && !isAdmin && !('legacy' in (design.data ?? {})) && design.data?.buildId === runningBuildId) ||
+    (!canInspect && !('legacy' in (design.data ?? {})) && design.data?.buildId === runningBuildId) ||
     (publishedBuildId !== undefined && publishedBuildId === runningBuildId)
       ? 'published'
       : 'draft';
@@ -599,6 +614,7 @@ export function GameScreen() {
               onRoomMessage: room.handleGameMessage,
               onLoadDone: (measurement) => reportGameLoad(measurement, 'ok'),
               onLoadStalled: (measurement) => reportGameLoad(measurement, 'fail'),
+              onAudioStart: () => setAudioStartedAttempt(frameAttempt),
             });
     } catch {
       setFrameState({ bridgeState: 'error', dropped: 0 });
@@ -638,6 +654,28 @@ export function GameScreen() {
     frameGrant,
     grantError,
   ]);
+
+  /*
+   * Loading music (#1668): the game's own loading track, or the title music, plays while the game loads. Where the app
+   * plays the game's sound (iPhone, iPad) it crossfades into the game's first sound; elsewhere, or when the game stays
+   * silent, it fades out once the game is on screen.
+   */
+  const loadingMusicUrl = (game.data ?? listedGame)?.loadingMusicUrl ?? null;
+  const gameShown = frameState.load?.done === true && frameState.firstFrame === true;
+  const gameAudioStarted = audioStartedAttempt === frameAttempt;
+  useEffect(() => {
+    if (mode !== 'play' || frameState.bridgeState === 'error' || gameAudioStarted) {
+      setMusic('off', LOADING_MUSIC_FADE_S);
+      return;
+    }
+    if (!gameShown) {
+      setMusic('loading', LOADING_MUSIC_FADE_S, loadingMusicUrl);
+      return;
+    }
+    const timer = setTimeout(() => setMusic('off', LOADING_MUSIC_FADE_S), hostOwnsGameAudio() ? SILENT_GAME_MS : 0);
+    return () => clearTimeout(timer);
+  }, [mode, frameState.bridgeState, gameAudioStarted, gameShown, loadingMusicUrl]);
+  useEffect(() => () => setMusic('off'), []);
 
   useEffect(() => {
     frameController?.setMode(mode === 'edit' && editorPlaying ? 'play' : mode);
@@ -767,6 +805,7 @@ export function GameScreen() {
       buildId: runningBuildId,
       mode,
       canEdit,
+      canViewVersions: verified && me.data?.platformRole === 'qa',
       authorityMode: frameState.manifest?.net?.authority,
       onNavigate: closeMenu,
       onRoomCreated: activateRoom,
@@ -779,6 +818,8 @@ export function GameScreen() {
       activateRoom,
       branch,
       canEdit,
+      verified,
+      me.data?.platformRole,
       closeMenu,
       frameState.manifest?.net?.authority,
       gameId,
@@ -1316,7 +1357,7 @@ export function GameScreen() {
           }}
         />
       ) : null}
-      {canEdit ? <Outlet /> : null}
+      {canEdit || (verified && me.data?.platformRole === 'qa') ? <Outlet context={{ readOnly: !canEdit }} /> : null}
     </section>
   );
 }

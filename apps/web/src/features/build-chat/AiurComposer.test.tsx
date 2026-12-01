@@ -9,6 +9,7 @@ const fake = vi.hoisted(() => ({
   sendText: vi.fn(),
   start: vi.fn().mockResolvedValue(undefined),
   dictationMuted: vi.fn(),
+  dictationEnd: vi.fn(),
   voiceMuted: vi.fn(),
   voiceLevel: undefined as ((level: number) => void) | undefined,
   defaultUpload: vi.fn(),
@@ -30,7 +31,7 @@ vi.mock('@ogm/voice-client', async (importOriginal) => {
         return () => fake.listeners.delete(name);
       }
       pressStart() {}
-      pressEnd() {}
+      pressEnd = fake.dictationEnd;
       setMuted = fake.dictationMuted;
       cancel() {}
     },
@@ -61,6 +62,47 @@ const voiceTarget = {
   creator_id: 'creator',
   session_id: '29000000-0000-4000-8000-000000000001',
 };
+
+it('keeps a short microphone tap recording when event delivery is delayed', async () => {
+  fake.dictationEnd.mockClear();
+  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  const down = new MouseEvent('pointerdown', { bubbles: true, composed: true, button: 0 });
+  const up = new MouseEvent('pointerup');
+  Object.defineProperty(down, 'timeStamp', { value: 100 });
+  Object.defineProperty(up, 'timeStamp', { value: 103 });
+  let now = 1000;
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+  try {
+    mic.dispatchEvent(down);
+    now = 1520;
+    window.dispatchEvent(up);
+  } finally {
+    clock.mockRestore();
+  }
+  await waitFor(() => expect(composer.hasAttribute('data-recording')).toBe(true));
+  expect(fake.dictationEnd).not.toHaveBeenCalled();
+});
+
+it('disables the muted waveform transition in the stacked layout', async () => {
+  const { container } = render(
+    <AiurComposer jobId="draft" reading="stacked" voiceTarget={voiceTarget} postText={vi.fn()} />,
+  );
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  mic.click();
+  await waitFor(() => expect(composer.hasAttribute('data-recording')).toBe(true));
+  mic.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true, button: 0 }));
+  expect(composer.hasAttribute('data-mic-muted')).toBe(true);
+  expect(
+    [...composer.shadowRoot!.querySelectorAll('style')].some((style) =>
+      style.textContent?.includes(':host([data-mic-muted]) .wave i { transition:none; }'),
+    ),
+  ).toBe(true);
+});
 
 it('sends a draft through the host job adapter', async () => {
   const startJob = vi.fn().mockResolvedValue('job-1');

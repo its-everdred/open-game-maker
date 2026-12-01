@@ -635,20 +635,26 @@ in WebKit with an iPhone profile and Chromium with an Android profile. Launch AP
 the session's identity and relationship to each game are checked before play. A missing path, wrong or expired
 session, bridge error, Try again, game asset 403/404 or browser error fails the check. A game that starts directly
 in play declares `"playArea": { "tap": "" }`; an absent tap path is a failure.
+The report records every HTTP error URL with grants and query strings redacted. Expected read-only denials for
+player and family sessions remain in the report without failing the check; unexpected errors still fail it.
 Canvas-only title controls can use `@x,y` in the tap path, where each coordinate is a fraction from 0 to 1 of the
 visible canvas (for example, `@0.5,0.8`).
 
-Provision `qa-health-owner.env`, `qa-health-player.env` and `qa-health-family.env` in the OGM env directory, mode
-`0600`. Each holds `OGM_QA_SESSION_COOKIE_NAME`, `OGM_QA_SESSION_COOKIE` and `OGM_QA_SESSION_EXPIRES` for an
-authorized account with the named relationship to each game. Renew sessions before expiry. The owner session must
-own the checked games; family must be a different member of the game's family. For games in different families,
-`qa-health-<role>-<game-id>.env` overrides the role's default session. Install the hourly timer with
+Run `ops/bin/ogm-qa-health-sessions` on the host to provision dedicated QA and player sessions and a family session
+for each released game. It writes the session files with mode `0600` and never prints cookies. Repeat before their
+seven-day expiry and after adding a game. The QA account can read games across families but cannot edit, publish,
+delete, change access or spend; its play-record request is refused so QA does not change play counts. The family session
+is a separate member of the game's family. The health report
+records the role actually used for each leg. A shared `qa-health-owner.env` takes precedence over older per-game
+owner files; per-game family files take precedence over a shared family file. Install the hourly timer with
 `ops/bin/ogm-host-setup.sh`. Deploy runs the matrix; game-publish queues it. Failures append P0 lines to the
 configured Executor attention file and retain a still, console and network log in a unique run directory under
 `assets-local/review/app/game-health/`. Missing sessions fail rather than silently reducing coverage.
 Set `OGM_QA_ATTENTION` in `qa-hook.env` to the writable Executor attention file, or configure the remembered
 `attention-path` under the QA state directory. Without a writable destination, requests stay pending and cannot
 alert the Executor.
+For a game whose launch is on hold, set `OGM_QA_HEALTH_HOLDS` in `qa-hook.env` to a comma-separated list of game
+slugs or IDs. The check reports each skip and does not treat it as a failure. Remove the entry when the hold ends.
 `OGM_QA_HEALTH_TIMEOUT_SEC` in `qa-hook.env` limits the deploy hook's matrix in seconds (default 0, no overall limit;
 each individual check remains bounded).
 The release-health timer consumes committed publish, rollback, activation and relisting events, retaining its cursor in

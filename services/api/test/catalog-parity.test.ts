@@ -81,6 +81,25 @@ it('returns the same ids in the same order through the API and gm assets search'
       't1:kenney-mini-dungeon/character-orc@2.0',
       't1:kenney-mini-dungeon/orc-champion@2.0',
     ]);
+    const rightsResponse = await app.request('/api/catalog/assets?q=orc&rights=cc0&use=all', {
+      headers: asUser('u_parity'),
+    });
+    expect(rightsResponse.status).toBe(200);
+    const rightsBody = (await rightsResponse.json()) as { assets: { id: string }[] };
+    const rightsOutput: string[] = [];
+    const rightsCode = await run(['assets', 'search', 'orc', '--rights', 'cc0', '--use', 'all', '--json'], {
+      cwd: root,
+      env: { OGM_ASSETS_ROOT: root },
+      out: (line) => rightsOutput.push(line),
+      err: (line) => errors.push(line),
+    });
+    expect(rightsCode).toBe(0);
+    expect(rightsBody.assets.length).toBeGreaterThan(0);
+    expect(rightsOutput.map((line) => (JSON.parse(line) as { id: string }).id)).toEqual(
+      rightsBody.assets.map((asset) => asset.id),
+    );
+    const invalidRights = await app.request('/api/catalog/assets?rights=unsupported', { headers: asUser('u_parity') });
+    expect(invalidRights.status).toBe(400);
     const aiResponse = await app.request(
       '/api/catalog/assets?q=orc&kind=model&pack=kenney-mini-dungeon&aiGenerated=true',
       { headers: asUser('u_parity') },

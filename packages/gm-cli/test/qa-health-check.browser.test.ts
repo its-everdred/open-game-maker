@@ -17,6 +17,8 @@ let noSignal = false;
 let canvasTitle = false;
 let triggerSave = false;
 let saveWrites = 0;
+let qaSession = false;
+let playerSession = false;
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'health-browser-'));
   server = createServer((req, res) => {
@@ -28,7 +30,30 @@ beforeAll(async () => {
     res.setHeader('access-control-allow-origin', '*');
     res.setHeader('content-type', 'application/json');
     if (path === '/api/v1/me')
-      return res.end(JSON.stringify({ user: { id: 'owner' }, capability: 'creator', family: { id: 'f' } }));
+      return res.end(
+        JSON.stringify({
+          user: { id: qaSession ? 'qa' : playerSession ? 'player' : 'owner' },
+          capability: playerSession ? 'player' : 'creator',
+          platformRole: qaSession ? 'qa' : 'none',
+          family: { id: 'f' },
+        }),
+      );
+    if (path === '/api/v1/games/g1/play' && req.method === 'POST') {
+      res.statusCode = 403;
+      return res.end('{}');
+    }
+    if (
+      ['/api/v1/jobs', '/api/v1/games/g1/commands', '/api/v1/me/core-commands', '/api/v1/me/executor/thread'].includes(
+        path,
+      )
+    ) {
+      res.statusCode = 403;
+      return res.end('{}');
+    }
+    if (path === '/api/v1/games/g1/published') {
+      res.statusCode = 404;
+      return res.end('{}');
+    }
     if (path === '/api/v1/games/g1') return res.end(JSON.stringify({ ownerId: 'owner', familyId: 'f' }));
     if (path === '/g/g1/b1/manifest.json')
       return res.end(
@@ -44,18 +69,22 @@ beforeAll(async () => {
     res.setHeader('content-type', 'text/html');
     if (path === '/g/g1/b1/index.html')
       return res.end(
-        `<style>${animatedNoop ? 'html { animation: pulse .8s steps(2,end) infinite } @keyframes pulse { from { background: red } to { background: blue } }' : ''}</style>${canvasTitle ? '<canvas width="200" height="100" style="width:200px;height:100px" onclick="if(Math.abs(event.offsetX-100)>2||Math.abs(event.offsetY-80)>2)console.error(\'wrong canvas coordinates\');this.remove()"></canvas>' : '<button onclick="this.remove()">Play</button>'}<script>${noSignal ? '' : 'window.__ogmHealth={inputRevision:0};'} document.body.addEventListener("pointerdown",()=>{ ${animatedNoop || noSignal ? '' : 'window.__ogmHealth.inputRevision++; document.body.style.background=document.body.style.background==="red"?"blue":"red";'} }); ${missingAsset ? "fetch('/g/g1/b1/missing.js'); console.error('failed /d/g1/b1/secret/file');" : ''}</script>`,
+        `<style>canvas { display:block; width:200px; height:100px } ${animatedNoop ? 'html { animation: pulse .8s steps(2,end) infinite } @keyframes pulse { from { background: red } to { background: blue } }' : ''}</style>${canvasTitle ? '<canvas width="200" height="100" style="width:200px;height:100px" onclick="if(Math.abs(event.offsetX-100)>2||Math.abs(event.offsetY-80)>2)console.error(\'wrong canvas coordinates\');this.remove()"></canvas>' : '<canvas width="200" height="100"></canvas><button onclick="this.remove()">Play</button>'}<script>const canvas = document.querySelector("canvas"); const ctx = canvas.getContext("2d"); ctx.fillStyle = "red"; ctx.fillRect(0, 0, 100, 100); ctx.fillStyle = "blue"; ctx.fillRect(100, 0, 100, 100); ${noSignal ? '' : 'window.__ogmHealth={inputRevision:0};'} document.body.addEventListener("pointerdown",()=>{ ${animatedNoop || noSignal ? '' : 'window.__ogmHealth.inputRevision++; document.body.style.background=document.body.style.background==="red"?"blue":"red";'} }); ${missingAsset ? "fetch('/g/g1/b1/missing.js'); console.error('failed /d/g1/b1/secret/file');" : ''}</script>`,
       );
     return res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div data-game-id="g1"><button id="tile">Game</button></div><script>
+      ${playerSession ? "fetch('/api/v1/jobs'); fetch('/api/v1/games/g1/commands'); fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread'); fetch('/api/v1/games/g1/published');" : ''}
+      ${qaSession ? "fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread');" : ''}
       document.querySelector('#tile').onclick = () => {
         document.body.insertAdjacentHTML('beforeend', '<div class="games-spotlight"><button class="games-play">Play game</button></div>');
         document.querySelector('.games-play').onclick = () => {
           history.pushState({}, '', '/g/g1');
+          ${qaSession ? "fetch('/api/v1/games/g1/play', { method: 'POST' });" : ''}
           ${
             broken
               ? "document.body.insertAdjacentHTML('beforeend', '<button>Try again</button>');"
               : `
-          window.__ogmHost = { game: { bridgeState: 'ready' } };
+          window.__playTrace.push({ms: 1, dir: 'in', t: 'ready', n: 1});
+          window.__playTrace.push({ms: 1, dir: 'in', t: 'load.done', n: 1});
           window.__playTrace.push({ms: 1, dir: 'in', t: 'load.frame', n: 1});
           document.body.insertAdjacentHTML('beforeend', '<div class="game-frame"><iframe sandbox="allow-scripts" src="/g/g1/b1/index.html"></iframe></div><button id="menu" aria-label="Menu">Menu</button>');
           document.querySelector('#menu').onclick = () => { ${triggerSave ? "fetch('/api/v1/games/g1/saves/auto',{method:'PUT'}).catch(()=>{}); fetch('/api/v1/saves/g1/lease',{method:'POST'}).catch(()=>{});" : ''} document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-label="Paused">Paused</div>'); };`
@@ -75,13 +104,23 @@ beforeAll(async () => {
     'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n',
     { mode: 0o600 },
   );
+  writeFileSync(
+    join(root, 'env', 'qa-health-player.env'),
+    'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n',
+    { mode: 0o600 },
+  );
+  writeFileSync(
+    join(root, 'env', 'qa-health-family.env'),
+    'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n',
+    { mode: 0o600 },
+  );
 });
 afterAll(async () => {
   await new Promise<void>((done) => server.close(() => done()));
   rmSync(root, { recursive: true, force: true });
 });
 
-async function check(device: string, out: string, build = 'b1', expectBuild = false) {
+async function check(device: string, out: string, build = 'b1', expectBuild = false, role = 'owner') {
   const ctx = {
     cwd: root,
     config: { verifySoftwareGl: true, verifyQueue: false, runtimeDir: root },
@@ -89,10 +128,45 @@ async function check(device: string, out: string, build = 'b1', expectBuild = fa
     out: () => {},
     err: () => {},
   } as unknown as GmContext;
-  return command.run(ctx, ['g1', build], { role: 'owner', device, out, 'expect-build': expectBuild });
+  return command.run(ctx, ['g1', build], { role, device, out, 'expect-build': expectBuild });
 }
 
 describe('real tile-to-pause check', () => {
+  it.each([
+    ['player', 'iphone'],
+    ['player', 'android'],
+    ['family', 'iphone'],
+    ['family', 'android'],
+  ])(
+    'records an expected %s jobs 403 on %s without failing a playable game',
+    async (role, device) => {
+      playerSession = true;
+      try {
+        const out = `${role}-${device}`;
+        expect(await check(device, out, 'b1', false, role)).toBe(0);
+        const report = JSON.parse(readFileSync(join(root, out, 'health-check.json'), 'utf8'));
+        expect(report.httpErrors).toContain(`HTTP 403 ${origin}/api/v1/jobs`);
+        expect(report.httpErrors).toContain(`HTTP 403 ${origin}/api/v1/games/g1/commands`);
+        expect(report.httpErrors).toContain(`HTTP 403 ${origin}/api/v1/me/core-commands`);
+        expect(report.httpErrors).toContain(`HTTP 403 ${origin}/api/v1/me/executor/thread`);
+        expect(report.httpErrors).toContain(`HTTP 404 ${origin}/api/v1/games/g1/published`);
+      } finally {
+        playerSession = false;
+      }
+    },
+    120_000,
+  );
+  it('reports a QA session on the owner leg', async () => {
+    qaSession = true;
+    try {
+      expect(await check('android', 'qa')).toBe(0);
+      const report = JSON.parse(readFileSync(join(root, 'qa', 'health-check.json'), 'utf8'));
+      expect(report.actualRole).toBe('qa');
+      expect(report.httpErrors).toContain(`HTTP 403 ${origin}/api/v1/games/g1/play`);
+    } finally {
+      qaSession = false;
+    }
+  }, 120_000);
   it.each(['iphone', 'android'])(
     'passes a working %s path',
     async (device) => {

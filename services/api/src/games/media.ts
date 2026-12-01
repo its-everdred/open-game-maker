@@ -54,11 +54,12 @@ async function manifestMedia(directory: string): Promise<{
   sharedUrls?: Record<string, string>;
   pending?: boolean;
   loading?: { portrait: string; landscape: string };
+  loadingMusic?: string;
 }> {
   try {
     const sidecar = await readDisplayFile(join(directory, '.ogm-display.json'));
     const source =
-      !sidecar || sidecar.description === undefined || sidecar.tags === undefined
+      !sidecar || sidecar.description === undefined || sidecar.tags === undefined || sidecar.loadingMusic === undefined
         ? await readDisplayFile(join(directory, 'manifest.json'))
         : undefined;
     const manifest = { ...source, ...sidecar } as {
@@ -70,6 +71,7 @@ async function manifestMedia(directory: string): Promise<{
       slotImages?: unknown;
       sharedUrls?: Record<string, string>;
       loading?: unknown;
+      loadingMusic?: unknown;
     };
     const logo = manifest.logo;
     const { genres, description, tags } = manifest;
@@ -83,6 +85,11 @@ async function manifestMedia(directory: string): Promise<{
     const portrait = loading?.portrait;
     const landscape = loading?.landscape;
     const loadingValid = (await validLoading(portrait)) && (await validLoading(landscape));
+    const loadingMusic = manifest.loadingMusic;
+    const loadingMusicValid =
+      typeof loadingMusic === 'string' &&
+      /^media\/[a-zA-Z0-9_-]+\.mp3$/u.test(loadingMusic) &&
+      (await exists(join(directory, loadingMusic)));
     const images =
       sidecar?.pending === true
         ? undefined
@@ -92,6 +99,7 @@ async function manifestMedia(directory: string): Promise<{
     return {
       ...(sidecar?.pending === true ? { pending: true } : {}),
       ...(loadingValid ? { loading: { portrait: portrait as string, landscape: landscape as string } } : {}),
+      ...(loadingMusicValid ? { loadingMusic } : {}),
       ...(typeof logo === 'string' &&
       /^media\/[a-zA-Z0-9_-]+\.(png|webp|svg)$/u.test(logo) &&
       (await exists(join(directory, logo)))
@@ -152,6 +160,7 @@ export async function gameMedia(
         logoUrl?: string;
         loadingUrls?: { portrait: string; landscape: string };
         loadingImages?: { portrait: DisplayImage; landscape: DisplayImage };
+        loadingMusicUrl?: string;
         choices?: { genre: string[] };
         tagline?: string;
         tags?: string[];
@@ -303,6 +312,13 @@ export async function gameMedia(
                 : {}),
               ...(loadingPortrait && loadingLandscape
                 ? { loadingImages: { portrait: loadingPortrait, landscape: loadingLandscape } }
+                : {}),
+              ...(manifest.loadingMusic
+                ? {
+                    loadingMusicUrl: manifest.sharedUrls?.[manifest.loadingMusic]
+                      ? assetUrl(manifest.sharedUrls[manifest.loadingMusic]!)
+                      : assetUrl(manifest.loadingMusic),
+                  }
                 : {}),
               ...(manifest.genres ? { choices: { genre: manifest.genres } } : {}),
               ...(manifest.description ? { tagline: manifest.description } : {}),

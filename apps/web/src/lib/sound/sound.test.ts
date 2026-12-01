@@ -280,3 +280,46 @@ describe('mute and volume', () => {
     expect(sound.status()).toBe('off');
   });
 });
+
+// #1668: a game's loading screen plays music at once (the title tap already unlocked audio). A game can name its own
+// track; without one, or when its track will not load, the title music plays rather than silence.
+describe('loading music', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it("plays the game's own loading track from its URL", async () => {
+    window.history.replaceState(null, '', '/g/cellar');
+    const { sound, ctx } = await loadSound();
+    sound.unlock();
+    sound.set('loading', 0, 'https://games.example.test/g/cellar/b1/media/cellar.mp3');
+    await flush();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'https://games.example.test/g/cellar/b1/media/cellar.mp3',
+    ]);
+    expect(ctx.sources.at(-1)!.start).toHaveBeenCalled();
+  });
+
+  it('plays the title music, loop points and all, for a game without its own track', async () => {
+    window.history.replaceState(null, '', '/g/blobs');
+    const { sound, ctx } = await loadSound();
+    sound.unlock();
+    sound.set('loading', 0);
+    await flush();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/art/music/underground.mp3']);
+    expect(ctx.sources.at(-1)!.loopStart).toBe(sound.MUSIC.title.loop[0]);
+  });
+
+  it("falls back to the title music when the game's track will not load", async () => {
+    window.history.replaceState(null, '', '/g/cellar');
+    fetchMock.mockImplementation(async (url) =>
+      url.startsWith('https://') ? new Response('missing', { status: 404 }) : audioResponse(),
+    );
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { sound, ctx } = await loadSound();
+    sound.unlock();
+    sound.set('loading', 0, 'https://games.example.test/g/cellar/b1/media/cellar.mp3');
+    await flush();
+    await flush();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/art/music/underground.mp3');
+    expect(ctx.sources.at(-1)!.start).toHaveBeenCalled();
+  });
+});

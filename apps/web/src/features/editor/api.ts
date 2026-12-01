@@ -40,6 +40,7 @@ export type GameMetadata = {
   logoUrl?: string;
   coverUrl?: string;
   loadingUrls?: { portrait: string; landscape: string };
+  loadingMusicUrl?: string;
   loadingImages?: {
     portrait: import('../../routes/games/types').DisplayImage;
     landscape: import('../../routes/games/types').DisplayImage;

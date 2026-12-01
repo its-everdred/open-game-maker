@@ -150,3 +150,25 @@ describe('asset catalogue projection', () => {
     expect(searchCatalog(catalogue, { kind: 'tile' }).map((asset) => asset.id)).not.toContain(sheet.id);
   });
 });
+
+it('filters effective rights before paging without changing result order', async () => {
+  const cards = await buildIndex(FIXTURE);
+  const catalogue = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+  const assets = catalogue.assets.filter((asset) => asset.cardType !== 'collection');
+  expect(assets.length).toBeGreaterThanOrEqual(2);
+  assets[0]!.rights = { ...assets[0]!.rights, uses: ['in-game'], attribution: 'Credit author' };
+  assets[1]!.rights = { ...assets[1]!.rights, uses: ['in-game', 'style-reference'], attribution: null };
+  assets[0]!.license = 'LicenseRef-restricted';
+  assets[1]!.license = 'CC0-1.0';
+  const ids = (filter: 'cc0' | 'credit' | 'in-game' | 'no-ai') =>
+    searchCatalogPage(catalogue, { rightsFilter: filter }, 100).assets.map((asset) => asset.id);
+  expect(ids('no-ai')).toContain(assets[0]!.id);
+  expect(ids('no-ai')).not.toContain(assets[1]!.id);
+  assets[0]!.rights.uses.push('vision-input');
+  expect(ids('no-ai')).not.toContain(assets[0]!.id);
+  expect(ids('credit')).toContain(assets[0]!.id);
+  expect(ids('credit')).not.toContain(assets[1]!.id);
+  expect(ids('cc0')).toContain(assets[1]!.id);
+  expect(ids('cc0')).not.toContain(assets[0]!.id);
+  expect(ids('in-game')).toEqual(expect.arrayContaining([assets[0]!.id, assets[1]!.id]));
+});

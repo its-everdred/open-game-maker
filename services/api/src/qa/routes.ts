@@ -9,6 +9,7 @@ import { parseBody } from '../app/validate.js';
 import { parseEmailList } from '../auth/access.js';
 import { authContextFor } from '../auth/routes.js';
 import { ensureQaAccount, mintQaSession } from './account.js';
+import { healthSession } from './health-account.js';
 import { activeEnergyProbe, beginEnergyProbe, endEnergyProbe } from './energy-probe.js';
 import { cardGames } from './cards.js';
 import { deleteTicketFixtures, seedTicketFixtures } from './tickets.js';
@@ -24,6 +25,9 @@ export const prefix = '/internal/qa';
 
 const RUN = /^[a-z0-9-]{1,40}$/u;
 const SessionBody = z.object({ email: z.string().email() }).strict();
+const HealthSessionBody = z
+  .object({ email: z.string().email(), role: z.enum(['qa', 'player', 'family']), gameId: z.string().optional() })
+  .strict();
 const Base64 = z.string().min(1).max(4_000_000);
 const RunBody = z.object({ run: z.string().regex(RUN) }).strict();
 const FenceBody = z.object({ owner: z.string().regex(RUN) }).strict();
@@ -180,6 +184,19 @@ export default new Hono<ApiBindings>()
     const session = await mintQaSession(auth.auth, state.userId);
     c.header('cache-control', 'no-store');
     return c.json({ userId: state.userId, email: state.email, gameId: state.gameId, ...session });
+  })
+  .post('/health-session', async (c) => {
+    requireOperator(c);
+    const body = await parseBody(c, HealthSessionBody);
+    const deps = c.get('deps');
+    const auth = authContextFor(deps);
+    if (!auth) throw new HttpError(503, 'auth_unavailable');
+    const session = await healthSession(deps.db, auth.auth, {
+      ...body,
+      maintainers: parseEmailList(auth.env.OGM_MAINTAINER_EMAILS),
+    });
+    c.header('cache-control', 'no-store');
+    return c.json(session);
   })
   .post('/review-fixtures', bodyLimit({ maxSize: 12_000_000 }), async (c) => {
     requireOperator(c);

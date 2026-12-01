@@ -62,7 +62,7 @@ request; the creator's verdict and optional note go back to that ticket. The gam
 ## Post a review round
 
 ```text
-gm review post <submission.json>
+gm review post <submission.json> [--allow-long-clip]
 ```
 
 In a configured worker workspace, the submission uses that ticket's scoped relay credential.
@@ -85,8 +85,10 @@ of later phases when approval creates their tickets. Gameplay submissions need
 a `build` reference from `gm preview` and a `question`. Every `build` item names the `scenario` it reviews, one of
 the game's `GameModule.scenarios`; `gm review post` refuses a build item without one, because the review card plays the
 build from that moment. Sound submissions after mock need a `clip` reference to a
-stored MP4 containing video and audio, with `hasAudio: true`; sound mocks can also use an audio file. Art stills and clips use stored
-blob hashes as `ref`; media entries use `kind` and `ref`.
+MP4 containing video and audio, with `hasAudio: true`; sound mocks can also use an audio file. Clip refs must use
+`file:` paths inside the workspace so their opening can be checked before upload. Clips are limited to 20 seconds;
+use `--allow-long-clip` only when the ticket asks for more. Media entries use `kind` and `ref`.
+Clip validation requires `ffmpeg` and `ffprobe` on the worker.
 To compare against a concept, include one still with `role: "target"` alongside the submitted work. The review shows
 the target and work side by side.
 
@@ -252,6 +254,10 @@ game's deterministic hook so a clip holds exactly duration x fps frames.
 For local captures, `gm run` runs a Vite game build in test mode (including its prebuild asset staging) in a separate
 temporary directory. Other builds use `dist`. A capture of an independently served `--url` uses that server as-is.
 `--verify-source` also requires committed tracked changes and no untracked build inputs; git-ignored files are excluded.
+The download budget measures completed browser response headers and body bytes through the captured frame, using the largest viewport
+measurement. The report lists unrequested manifest assets as `lazyBytes` without gating them; it omits this value when
+missing tier metadata makes the total ambiguous. Incomplete requests leave
+the download budget unknown unless completed responses already exceed the limit, and the run fails either way.
 
 By default `gm run` captures the play screen as a player sees it: the build mounted through `@gm/host` (the app's own
 touch overlay, viewport tracking and bridge) with the app's menu and Pause, styled with the app's own
@@ -673,7 +679,7 @@ gm packs tag --kind audio --only drive-barbarian-chiptune --workers 4 --json
 
 ```text
 gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>] [--pov <id>] [--use <use>]
-                 [--pack <id>] [--style <id>] [--license <id>] [--ai-generated]
+                 [--pack <id>] [--style <id>] [--license <id>] [--rights <category>] [--ai-generated]
                  [--directions <count>] [--exclude-ai-generated]
 ```
 
@@ -685,7 +691,7 @@ them. Specialist card filters retain their existing restrictions.
 Matching collection cards remain searchable; the catalogue API marks them with `cardType: "collection"`.
 `--kind sprite` includes sprite, tile, and sheet cards; `tile` and `sheet` select those kinds specifically.
 `--use all` includes reference-only material (a game lock still applies); specialist filters keep their usual rights rules.
-`--pack`, `--style`, `--license`, and `--ai-generated` filter the shared catalogue index, inside or outside a game repo.
+`--rights` filters effective rights as `cc0`, `credit`, `in-game`, or `no-ai` (neither style-reference nor vision-input use). `--pack`, `--style`, `--license`, and `--ai-generated` filter the shared catalogue index, inside or outside a game repo.
 
 `--set` restricts results to one exact curated compatibility set, such as `smallscaleint`. Inside a game repository,
 the lockfile's family and compatible sets still apply unless the existing `--any-family --reason` escape is used.

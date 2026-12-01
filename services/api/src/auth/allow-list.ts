@@ -7,7 +7,7 @@ import { invalidateArtifactGrants } from '../artifacts/session-grants.js';
 
 // Platform roles, weakest first. A maker may create and edit games; an admin also manages the
 // instance and this list. Players only play. Every role is a signed-in user.
-export const ALLOWED_ROLES = ['player', 'maker', 'admin'] as const;
+export const ALLOWED_ROLES = ['player', 'maker', 'admin', 'qa'] as const;
 export type AllowedRole = (typeof ALLOWED_ROLES)[number];
 
 // `app_meta` key recording that the boot-time env lists have become rows. It is written once, so a
@@ -25,10 +25,20 @@ export type AllowedUserRow = {
 };
 
 export function roleForEmail(db: Db, email: string): AllowedRole | null {
+  const address = normalizeEmail(email);
+  if (
+    db
+      .select({ email: schema.qaUsers.email })
+      .from(schema.qaUsers)
+      .innerJoin(schema.allowedUsers, eq(schema.allowedUsers.email, schema.qaUsers.email))
+      .where(eq(schema.qaUsers.email, address))
+      .get()
+  )
+    return 'qa';
   const row = db
     .select({ role: schema.allowedUsers.role })
     .from(schema.allowedUsers)
-    .where(eq(schema.allowedUsers.email, normalizeEmail(email)))
+    .where(eq(schema.allowedUsers.email, address))
     .get();
   return row?.role ?? null;
 }
@@ -61,7 +71,7 @@ export function seedAllowList(
   const now = input.now ?? new Date().toISOString();
   // Maintainers are the instance's original admins; everyone else on the old allow list kept the
   // creator access they had, which is this platform's `maker`.
-  const rows = new Map<string, AllowedRole>();
+  const rows = new Map<string, Exclude<AllowedRole, 'qa'>>();
   for (const email of input.allowed) rows.set(normalizeEmail(email), 'maker');
   for (const email of input.maintainers) rows.set(normalizeEmail(email), 'admin');
   const values = [...rows.entries()]
@@ -91,11 +101,12 @@ type AllowedUserSqlRow = {
 
 export function listAllowedUsers(db: Db): AllowedUserRow[] {
   const rows = db.all<AllowedUserSqlRow>(sql`
-    SELECT a.email, a.role, a.added_by, a.added_at,
+    SELECT a.email, CASE WHEN q.email IS NOT NULL THEN 'qa' ELSE a.role END AS role, a.added_by, a.added_at,
       (SELECT u.name FROM user u WHERE lower(u.email) = a.email LIMIT 1) AS name,
       (SELECT max(s.created_at) FROM session s JOIN user u ON u.id = s.user_id WHERE lower(u.email) = a.email)
         AS last_sign_in_ms
     FROM allowed_users a
+    LEFT JOIN qa_users q ON q.email = a.email
     ORDER BY a.added_at ASC, a.email ASC
   `);
   return rows.map((row) => ({
@@ -110,7 +121,7 @@ export function listAllowedUsers(db: Db): AllowedUserRow[] {
 
 export function addAllowedUser(
   db: Db,
-  input: { email: string; role: AllowedRole; addedBy: string; now?: string },
+  input: { email: string; role: Exclude<AllowedRole, 'qa'>; addedBy: string; now?: string },
 ): AllowedUserRow | null {
   const email = normalizeEmail(input.email);
   const existing = roleForEmail(db, email);
@@ -136,9 +147,10 @@ export function addAllowedUser(
   return listAllowedUsers(db).find((row) => row.email === email) ?? null;
 }
 
-export function setAllowedRole(db: Db, email: string, role: AllowedRole, actorId = 'system'): boolean {
+export function setAllowedRole(db: Db, email: string, role: Exclude<AllowedRole, 'qa'>, actorId = 'system'): boolean {
   const address = normalizeEmail(email);
-  if (roleForEmail(db, address) === null) return false;
+  const currentRole = roleForEmail(db, address);
+  if (currentRole === null || currentRole === 'qa') return false;
   db.transaction((tx) => {
     const result = tx
       .update(schema.allowedUsers)

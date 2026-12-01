@@ -434,11 +434,13 @@ async function installBuildRoutes(page: Page, options: { brokenPicker?: boolean;
 
 async function openBuildChat(page: Page) {
   await expect
-    .poll(() =>
-      page.evaluate(() => {
-        type TestWindow = Window & { __ogmHost?: { get(name: string): unknown } };
-        return Boolean((window as TestWindow).__ogmHost?.get('jobs'));
-      }),
+    .poll(
+      () =>
+        page.evaluate(() => {
+          type TestWindow = Window & { __ogmHost?: { get(name: string): unknown } };
+          return Boolean((window as TestWindow).__ogmHost?.get('jobs'));
+        }),
+      { timeout: 30_000 },
     )
     .toBe(true);
   await page.evaluate((id) => {
@@ -467,11 +469,13 @@ async function json(route: Route, body: unknown, status = 200) {
   await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 }
 
-test('build composer keeps voice controls at the right through dictation and live voice @quarantine', async ({
+test('build composer keeps voice controls at the right through dictation and live voice', async ({
   page,
 }, testInfo) => {
-  test.skip(testInfo.project.name !== 'phone', 'The review stills use the phone portrait layout.');
+  test.setTimeout(240_000);
+  test.skip(testInfo.project.name !== 'phone', 'Phone portrait layout assertion.');
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/v1/**', (route) => json(route, { error: 'not_found' }, 404));
   await installAuthRoutes(page, { signedIn: true });
   await installBuildRoutes(page);
   await page.addInitScript(() => {
@@ -482,11 +486,11 @@ test('build composer keeps voice controls at the right through dictation and liv
         const oscillator = audio.createOscillator();
         const gain = audio.createGain();
         const destination = audio.createMediaStreamDestination();
-        gain.gain.value = 0.45;
+        gain.gain.value = 0.15;
         const modulation = audio.createOscillator();
         const modulationDepth = audio.createGain();
         modulation.frequency.value = 0.8;
-        modulationDepth.gain.value = 0.2;
+        modulationDepth.gain.value = 0.08;
         modulation.connect(modulationDepth).connect(gain.gain);
         modulation.start();
         oscillator.connect(gain).connect(destination);
@@ -561,15 +565,12 @@ test('build composer keeps voice controls at the right through dictation and liv
   await expect(send).toHaveCSS('border-radius', '999px');
   await expect(send).toHaveCSS('background-color', 'rgb(116, 200, 237)');
   await expect(send).toHaveCSS('opacity', '1');
-  await page.screenshot({ path: 'e2e/screenshots/1087/composer-idle.png', animations: 'disabled' });
 
   await mic.click();
   await expect(composer).toHaveAttribute('data-recording', '');
   await expect(mic).toBeVisible();
   await expect(mic).toHaveAttribute('aria-label', 'Mute microphone');
-  await expect
-    .poll(() => mic.evaluate((button) => getComputedStyle(button).backgroundColor))
-    .toBe('rgb(116, 200, 237)');
+  await expect(mic).toHaveCSS('background-color', 'rgb(116, 200, 237)');
   await expect(input).toHaveValue('Make the moonlight warmer');
   await expect(input).toHaveCSS('overflow-wrap', 'break-word');
   await expect(input).toHaveCSS('word-break', 'normal');
@@ -586,13 +587,15 @@ test('build composer keeps voice controls at the right through dictation and liv
     )
     .toBeGreaterThan(2);
   await expect
-    .poll(() =>
-      composer.evaluate((node) => {
-        const heights = Array.from(node.shadowRoot!.querySelectorAll<HTMLElement>('[part="waveform"] i')).map(
-          (bar) => bar.getBoundingClientRect().height,
-        );
-        return Math.max(...heights) - Math.min(...heights);
-      }),
+    .poll(
+      () =>
+        composer.evaluate((node) => {
+          const heights = Array.from(node.shadowRoot!.querySelectorAll<HTMLElement>('[part="waveform"] i')).map(
+            (bar) => bar.getBoundingClientRect().height,
+          );
+          return Math.max(...heights) - Math.min(...heights);
+        }),
+      { timeout: 15_000 },
     )
     .toBeGreaterThan(1);
   expect(await input.inputValue()).toBe('Make the moonlight warmer');
@@ -607,14 +610,12 @@ test('build composer keeps voice controls at the right through dictation and liv
   const dictationStackBox = await composerStack.boundingBox();
   expect(inputBox!.x).toBeGreaterThanOrEqual(dictationStackBox!.x);
   expect(inputBox!.x + inputBox!.width).toBeLessThanOrEqual(dictationStackBox!.x + dictationStackBox!.width + 1);
-  await page.screenshot({ path: 'e2e/screenshots/1087/composer-dictating.png', animations: 'disabled' });
 
   await mic.click();
   await expect(mic).toHaveAttribute('aria-label', 'Unmute microphone');
   await expect(mic).toHaveAttribute('aria-pressed', 'true');
-  await expect
-    .poll(() => mic.evaluate((button) => getComputedStyle(button).backgroundColor))
-    .toBe('rgb(116, 200, 237)');
+  await expect(composer.locator('[part="waveform"] i').first()).toHaveCSS('transition-duration', '0s');
+  await expect(mic).toHaveCSS('background-color', 'rgb(116, 200, 237)');
   await expect(mic).toHaveCSS('opacity', '0.58');
   await expect
     .poll(() =>
@@ -627,7 +628,6 @@ test('build composer keeps voice controls at the right through dictation and liv
       ),
     )
     .toBeLessThanOrEqual(3);
-  await page.screenshot({ path: 'e2e/screenshots/1087/composer-dictating-muted.png', animations: 'disabled' });
   await mic.click();
   await expect(mic).toHaveAttribute('aria-label', 'Mute microphone');
   await composer.locator('[part="voice"]').click();
@@ -648,13 +648,15 @@ test('build composer keeps voice controls at the right through dictation and liv
     )
     .toBeGreaterThan(2);
   await expect
-    .poll(() =>
-      composer.evaluate((node) => {
-        const heights = Array.from(node.shadowRoot!.querySelectorAll<HTMLElement>('[part="waveform"] i')).map(
-          (bar) => bar.getBoundingClientRect().height,
-        );
-        return Math.max(...heights) - Math.min(...heights);
-      }),
+    .poll(
+      () =>
+        composer.evaluate((node) => {
+          const heights = Array.from(node.shadowRoot!.querySelectorAll<HTMLElement>('[part="waveform"] i')).map(
+            (bar) => bar.getBoundingClientRect().height,
+          );
+          return Math.max(...heights) - Math.min(...heights);
+        }),
+      { timeout: 15_000 },
     )
     .toBeGreaterThan(1);
   await expect(mic).toBeVisible();
@@ -683,6 +685,5 @@ test('build composer keeps voice controls at the right through dictation and liv
   expect(userBubbleBox!.x).toBeGreaterThan(agentBubbleBox!.x);
   expect(userBubbleBox!.y).toBeLessThan(agentBubbleBox!.y);
   expect(userBubbleBox!.y + userBubbleBox!.height).toBeLessThan((await voice.boundingBox())!.y);
-  await page.screenshot({ path: 'e2e/screenshots/1087/composer-two-way-voice.png', animations: 'disabled' });
-  await composer.locator('[part="voice"]').click();
+  await composer.locator('[part="voice"]').click({ timeout: 15_000 });
 });

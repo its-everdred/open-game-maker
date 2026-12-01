@@ -9,9 +9,6 @@ import { commandFixture } from '../src/features/commands-inbox/fixtures';
 test.setTimeout(90_000);
 test.use({ reducedMotion: 'reduce' });
 
-type GamesTestApi = { selected(): string | null; tiles(): string[] };
-type GamesWindow = Window & { __ogmHost?: { get(name: string): object | undefined } };
-
 test.beforeEach(async ({ page }) => {
   await installAuthRoutes(page, { signedIn: true });
   await mockGamesRoutes(page);
@@ -61,27 +58,49 @@ async function capture(page: import('@playwright/test').Page): Promise<Buffer> {
   }
 }
 
-test('browses three real game tiles with the keyboard @quarantine', async ({ page }) => {
+test('keeps keyboard navigation when the initial jobs request finishes late', async ({ page }) => {
+  let releaseJobs!: () => void;
+  const jobsReady = new Promise<void>((resolve) => {
+    releaseJobs = resolve;
+  });
+  await page.route('**/api/v1/jobs?state=active', async (route) => {
+    await jobsReady;
+    const fixture = JSON.parse(readFileSync(new URL('./fixtures/games.json', import.meta.url), 'utf8')) as {
+      jobs: unknown[];
+    };
+    await route.fulfill({ json: { jobs: fixture.jobs } });
+  });
   await page.goto('/all?test');
-
   const tiles = page.locator('.game-tile');
   await expect(tiles).toHaveCount(3);
-  await expect(tiles.getByText('Building 40%')).toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate(() => ((window as GamesWindow).__ogmHost?.get('games') as GamesTestApi | undefined)?.tiles()),
-    )
-    .toContain('g_2');
-  const ids = await page.evaluate(() => ((window as GamesWindow).__ogmHost?.get('games') as GamesTestApi).tiles());
-
   await tiles.first().focus();
   await page.keyboard.press('ArrowRight');
+  await expect(tiles.nth(1)).toBeFocused();
+  const response = page.waitForResponse('**/api/v1/jobs?state=active');
+  releaseJobs();
+  await response;
+  await expect(tiles.getByText('Building 40%')).toBeVisible();
+  await expect(page.locator('.games-spotlight')).toHaveCount(0);
+  await expect(tiles.nth(1)).toBeFocused();
+});
+
+test('browses three real game tiles with the keyboard', async ({ page }) => {
+  await page.goto('/all?test&spotlight=g_1');
+
+  const tiles = page.locator('.game-tile');
+  await expect(tiles).toHaveCount(3, { timeout: 30_000 });
+  await expect(tiles.getByText('Building 40%')).toBeVisible();
+  const cells = page.getByRole('gridcell');
+  const nextId = await cells.nth(1).getAttribute('data-game-id');
+  expect(nextId).toBeTruthy();
+
+  await page.getByRole('button', { name: 'Close game' }).click();
+  await expect(page.locator('.games-spotlight')).toHaveCount(0);
+  await tiles.first().focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tiles.nth(1)).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect
-    .poll(() =>
-      page.evaluate(() => ((window as GamesWindow).__ogmHost?.get('games') as GamesTestApi | undefined)?.selected()),
-    )
-    .toBe(ids[1]);
+  await expect.poll(() => new URL(page.url()).searchParams.get('spotlight')).toBe(nextId);
 
   await page.keyboard.press('Escape');
   await expect.poll(() => page.url()).not.toContain('spotlight');

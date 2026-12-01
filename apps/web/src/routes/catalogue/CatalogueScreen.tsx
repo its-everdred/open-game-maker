@@ -1,0 +1,263 @@
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { ApiError } from '../../lib/api/client';
+import {
+  AssetTile,
+  CatalogueChip,
+  CatalogueIcon,
+  CatalogueSearch,
+  LicenceBadge,
+  type LicenceKind,
+} from '../../components/glass';
+import { cataloguePage, cataloguePacks, previewUrl, type Asset, type Filters } from './api';
+import './catalogue-screen.css';
+
+const kinds = [
+  ['sprite', 'Sprites'],
+  ['model', 'Models'],
+  ['animation', 'Animations'],
+  ['map', 'Maps'],
+  ['effect', 'Effects'],
+  ['music', 'Music'],
+  ['sfx', 'SFX'],
+  ['voice', 'Voices'],
+  ['ui-kit', 'UI'],
+] as const;
+const empty: Filters = { q: '', kind: '', style: '', pack: '', license: '', rights: '' };
+const rightsOptions = [
+  ['cc0', 'CC0'],
+  ['credit', 'Credit'],
+  ['in-game', 'In-game'],
+  ['no-ai', 'NoAI'],
+] as const;
+
+export function assetLicence(asset: Asset): LicenceKind {
+  if (!asset.rights.uses.includes('in-game'))
+    return asset.rights.uses.some((use) => use === 'style-reference' || use === 'vision-input')
+      ? 'Reference'
+      : 'Restricted';
+  if (!asset.rights.uses.includes('style-reference') && !asset.rights.uses.includes('vision-input')) return 'NoAI';
+  if (asset.license.toUpperCase().startsWith('CC0')) return 'CC0';
+  if (asset.rights.attribution) return 'Credit';
+  return 'In-game';
+}
+
+export function CatalogueScreen() {
+  const queryClient = useQueryClient();
+  const [filters, setFilters] = useState<Filters>(empty);
+  const [search, setSearch] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const cursorRecovery = useRef(false);
+  useEffect(() => {
+    if (filters.q === search) return;
+    const timer = window.setTimeout(() => {
+      setSelectedId(null);
+      setFilters((current) => (current.q === search ? current : { ...current, q: search }));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search, filters.q]);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const facets = useQuery({
+    queryKey: ['catalogue-facets'],
+    queryFn: ({ signal }) => cataloguePage(empty, null, signal),
+    staleTime: 60_000,
+  });
+  const packs = useQuery({ queryKey: ['catalogue-packs'], queryFn: ({ signal }) => cataloguePacks(signal) });
+  const packNames = new Map((packs.data?.packs ?? []).map((pack) => [pack.id, pack.title]));
+  const result = useInfiniteQuery({
+    queryKey: ['catalogue', filters],
+    queryFn: ({ pageParam, signal }) =>
+      !pageParam && Object.values(filters).every((value) => !value)
+        ? queryClient.fetchQuery({
+            queryKey: ['catalogue-facets'],
+            queryFn: ({ signal: sharedSignal }) => cataloguePage(empty, null, sharedSignal),
+            staleTime: 60_000,
+          })
+        : cataloguePage(filters, pageParam, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  useEffect(() => {
+    cursorRecovery.current = false;
+  }, [filters]);
+  const resetCatalogue = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['catalogue-facets'], exact: true, refetchType: 'none' });
+    await queryClient.resetQueries({ queryKey: ['catalogue', filters], exact: true });
+  };
+  useEffect(() => {
+    if (
+      result.isFetchNextPageError &&
+      result.error instanceof ApiError &&
+      result.error.status === 409 &&
+      !cursorRecovery.current
+    ) {
+      cursorRecovery.current = true;
+      void (async () => {
+        await queryClient.invalidateQueries({ queryKey: ['catalogue-facets'], exact: true, refetchType: 'none' });
+        await queryClient.resetQueries({ queryKey: ['catalogue', filters], exact: true });
+      })();
+    }
+  }, [result.isFetchNextPageError, result.error, queryClient, filters]);
+  const fetchNextPage = result.fetchNextPage;
+  const canFetch = result.hasNextPage && !result.isFetching && !result.isFetchNextPageError;
+  useEffect(() => {
+    const element = sentinel.current;
+    if (!element || !canFetch || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) void fetchNextPage({ cancelRefetch: false });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [canFetch, fetchNextPage]);
+  const update = (key: keyof Filters, value: string) => {
+    setSelectedId(null);
+    setFilters((current) => ({ ...current, [key]: value }));
+  };
+  const assets = useMemo(() => result.data?.pages.flatMap((page) => page.assets) ?? [], [result.data]);
+  useEffect(() => {
+    if (result.isSuccess && !result.isFetching && selectedId && !assets.some((asset) => asset.id === selectedId))
+      setSelectedId(null);
+  }, [assets, result.isSuccess, result.isFetching, selectedId]);
+  const groups: Asset[][] = [];
+  for (const asset of assets) {
+    const last = groups[groups.length - 1];
+    if (last && last[0]?.pack.id === asset.pack.id) last.push(asset);
+    else groups.push([asset]);
+  }
+  const preview = assets.find((asset) => asset.id === selectedId) ?? assets[0];
+  return (
+    <section className="catalogue-screen">
+      <header className="catalogue-header">
+        <Link to="/all" aria-label="Back" className="catalogue-back">
+          <CatalogueIcon name="back" size={20} />
+        </Link>
+        <h1>Catalogue</h1>
+        <CatalogueSearch value={search} onChange={setSearch} />
+      </header>
+      <div className="catalogue-layout">
+        <aside className="catalogue-filters">
+          <div className="catalogue-kinds" aria-label="Type">
+            {kinds.map(([kind, title]) => (
+              <CatalogueChip
+                key={kind}
+                selected={filters.kind === kind}
+                onClick={() => update('kind', filters.kind === kind ? '' : kind)}
+              >
+                <CatalogueIcon name={kind} />
+                {title}
+              </CatalogueChip>
+            ))}
+          </div>
+          <div className="catalogue-facets">
+            {(['style', 'pack', 'rights'] as const).map((key) => {
+              const label = key === 'rights' ? 'Licence' : key[0]!.toUpperCase() + key.slice(1);
+              const values =
+                key === 'rights'
+                  ? rightsOptions.map(([value]) => value)
+                  : Object.keys(facets.data?.facets[key] ?? {}).sort();
+              const valueLabel = (value: string) =>
+                key === 'rights'
+                  ? (rightsOptions.find(([id]) => id === value)?.[1] ?? value)
+                  : key === 'pack'
+                    ? (packNames.get(value) ?? value)
+                    : value;
+              return (
+                <div className="catalogue-facet" key={key}>
+                  <label className="catalogue-select">
+                    <span>{label}</span>
+                    <select
+                      aria-label={label}
+                      value={filters[key]}
+                      onChange={(event) => update(key, event.target.value)}
+                    >
+                      <option value="">{label}</option>
+                      {values.map((value) => (
+                        <option value={value} key={value}>
+                          {valueLabel(value)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="catalogue-facet-list">
+                    <span>{label}</span>
+                    <div>
+                      {values.map((value) => (
+                        <CatalogueChip
+                          key={value}
+                          selected={filters[key] === value}
+                          onClick={() => update(key, filters[key] === value ? '' : value)}
+                        >
+                          {valueLabel(value)}
+                        </CatalogueChip>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </aside>
+        <div className="catalogue-results" aria-busy={result.isFetching}>
+          {result.isError && !result.isFetchNextPageError && (
+            <div role="alert">
+              <p>Could not load the catalogue.</p>
+              <button type="button" onClick={() => void resetCatalogue()}>
+                Retry
+              </button>
+            </div>
+          )}
+          {!result.isPending && !result.isError && assets.length === 0 && <p>No assets found.</p>}
+          <div className="catalogue-grid">
+            {groups.map((group) => (
+              <div className="catalogue-pack-group" role="group" aria-label={group[0]!.pack.title} key={group[0]!.id}>
+                {group.map((asset) => (
+                  <AssetTile
+                    key={asset.id}
+                    title={asset.title}
+                    pack={asset.pack.title}
+                    image={previewUrl(asset)}
+                    kind={asset.kind}
+                    licence={assetLicence(asset)}
+                    aiGenerated={asset.aiGenerated}
+                    usedInCount={new Set(asset.usedIn.map((entry) => entry.game)).size}
+                    selected={selectedId === asset.id}
+                    onClick={() => setSelectedId(asset.id)}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+          {result.isFetchNextPageError && (
+            <button
+              type="button"
+              onClick={() => {
+                if (result.error instanceof ApiError && result.error.status === 409) void resetCatalogue();
+                else void fetchNextPage({ cancelRefetch: false });
+              }}
+            >
+              Retry
+            </button>
+          )}
+          <div ref={sentinel} />
+        </div>
+        {preview && (
+          <aside className="catalogue-preview">
+            <span className="catalogue-preview-stage">
+              {previewUrl(preview) ? (
+                <img src={previewUrl(preview)} alt="" />
+              ) : (
+                <CatalogueIcon name={preview.kind ?? 'sprite'} size={80} />
+              )}
+              <LicenceBadge kind={assetLicence(preview)} />
+            </span>
+            <h2>{preview.title}</h2>
+            <p>{preview.pack.title}</p>
+          </aside>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router';
 
 import type { Release } from '@ogm/contracts/browser';
 
@@ -14,6 +14,7 @@ import '../versions/versioning.css';
 import './releases.css';
 
 export function ReleasesScreen() {
+  const readOnly = useOutletContext<{ readOnly?: boolean } | undefined>()?.readOnly === true;
   const { gameId = '' } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -44,7 +45,7 @@ export function ReleasesScreen() {
           <button
             className="tap-primary release-publish"
             type="button"
-            disabled={eligibleBuild === undefined || game.data === undefined}
+            disabled={readOnly || eligibleBuild === undefined || game.data === undefined}
             onClick={() => setPublishingBuildId(eligibleBuild?.id)}
           >
             Publish
@@ -99,7 +100,12 @@ export function ReleasesScreen() {
                   </ul>
                 ) : null}
                 {release.id !== published?.id ? (
-                  <button className="tap-secondary" type="button" onClick={() => setRollback(release)}>
+                  <button
+                    className="tap-secondary"
+                    type="button"
+                    disabled={readOnly}
+                    onClick={() => setRollback(release)}
+                  >
                     Roll back to {release.version}
                   </button>
                 ) : null}
