@@ -17,6 +17,7 @@ defmodule OgmVoice.Transport do
   alias OgmVoice.{Delivery, Target, TranscriptDelivery}
   alias VoiceConverse.Ports
   alias VoiceConverse.Transport.WebSock, as: PackageTransport
+  @max_token_bytes 8_192
 
   @impl true
   def init(opts), do: opts
@@ -112,14 +113,26 @@ defmodule OgmVoice.Transport do
   end
 
   defp claims(conn, opts, scope) do
-    with token when is_binary(token) <- token(conn),
+    with token when is_binary(token) and byte_size(token) <= @max_token_bytes <- token(conn),
          {:ok, %{subject: subject, target: target} = claims} when is_binary(subject) and is_map(target) <-
-           Ports.call_port(opts[:token_issuer], :verify, [token, scope, []], :token) do
+           verify(opts[:token_issuer], token, scope) do
       claims
     else
       _ -> nil
     end
   end
+
+  # This issuer only performs local HMAC verification. Scheduling it through the
+  # 50 ms external-port deadline rejects valid tokens when the host is busy.
+  defp verify(OgmVoice.TokenIssuer, token, scope) do
+    OgmVoice.TokenIssuer.verify(token, scope, [])
+  rescue
+    _error -> {:error, :unavailable}
+  catch
+    _kind, _reason -> {:error, :unavailable}
+  end
+
+  defp verify(issuer, token, scope), do: Ports.call_port(issuer, :verify, [token, scope, []], :token)
 
   defp token(conn) do
     case Plug.Conn.get_req_header(conn, "authorization") do
