@@ -107,7 +107,7 @@ const routes = new Hono<ApiBindings>()
         .from(schema.gameAccess)
         .where(and(eq(schema.gameAccess.gameId, game.id), eq(schema.gameAccess.email, email)))
         .get();
-      if (previous?.access === access) return;
+      if (previous?.access === access && access !== 'hide') return;
       tx.insert(schema.gameAccess)
         .values({ gameId: game.id, email, ...updated })
         .onConflictDoUpdate({ target: [schema.gameAccess.gameId, schema.gameAccess.email], set: updated })

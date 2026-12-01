@@ -2,6 +2,8 @@ import { matchesCatalogRights, type CatalogRightsFilter } from './catalog-rights
 import { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js';
 import { ATLAS_COLLECTION_ID, ATLAS_PACK, isAtlasSpriteId, searchAtlasPage } from './atlas.js';
 import { catalogMedia, type CatalogMedia } from './catalog-media.js';
+import { clipMedia } from './catalog-clip-media.js';
+import { sourceMedia } from './catalog-source-media.js';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -53,7 +55,16 @@ export type CatalogAsset = {
   tags: string[];
   previews: CatalogMedia;
   usedIn: UsedInEntry[];
-  clips: { name: string; duration_s: number; loop?: boolean }[];
+  clips: { name: string; duration_s: number; loop?: boolean; thumb?: string; canonical?: string }[];
+  rigId?: string;
+  targetRigId?: string;
+  mannequin?: boolean;
+  durationSeconds?: number;
+  sourceResources?: { path: string; url: string }[];
+  sprite?: {
+    sheet: { frame_w: number; frame_h: number; cols: number; rows: number; spacing_px?: number; margin_px?: number };
+    animations: { name: string; frames: number[]; fps?: number }[];
+  };
 };
 export type CatalogIndex = {
   assets: CatalogAsset[];
@@ -205,7 +216,23 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       !primary.path.split(/[\\/]/).includes('..')
         ? `packs/${pack.id}/${version}/extracted/${primary.path}`
         : undefined;
-    recovered.set(card.id, { rights: card.resolved.rights, previews: card.previews ?? {}, sourcePath });
+    const clipPreviews = clipMedia(
+      card.id,
+      pack.id,
+      card.anim?.clips ?? card.rig?.clips ?? [],
+      card.resolved.rights.uses,
+      sourcePath,
+    );
+    asset.clips = clipPreviews.clips;
+    const sourceResources = sourceMedia(card.id, sourcePath, card.source?.files ?? [], card.resolved.rights.uses);
+    if (sourceResources.resources.length) asset.sourceResources = sourceResources.resources;
+    recovered.set(card.id, {
+      rights: card.resolved.rights,
+      previews: card.previews ?? {},
+      sourcePath,
+      clipThumbs: clipPreviews.paths,
+      sourceFiles: sourceResources.paths,
+    });
   }
   const result = {
     packs: [...packs.values()].sort((a, b) => a.id.localeCompare(b.id)),
@@ -284,6 +311,21 @@ export function toCatalogAsset(
       duration_s,
       ...(loop === undefined ? {} : { loop }),
     })),
+    ...(card.rig?.rig_id ? { rigId: card.rig.rig_id } : {}),
+    ...(card.anim?.target_rig_id ? { targetRigId: card.anim.target_rig_id } : {}),
+    ...(card.audio?.duration_s === undefined ? {} : { durationSeconds: card.audio.duration_s }),
+    ...(card.sprite?.sheet
+      ? {
+          sprite: {
+            sheet: { ...card.sprite.sheet },
+            animations: (card.sprite.animations ?? []).map(({ name, frames, fps }) => ({
+              name,
+              frames,
+              ...(fps === undefined ? {} : { fps }),
+            })),
+          },
+        }
+      : {}),
   };
   if (card.generated && card.resolved.set) generatedSets.set(asset, card.resolved.set);
   const describe = card.describe;

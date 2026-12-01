@@ -102,6 +102,34 @@ function tokenFrom(mail: RecordingMailSender, index = -1): string {
 }
 
 describe('invitation routes', () => {
+  it('accepts an invitation for an existing member without changing their capability', async () => {
+    const { deps, mail } = setup();
+    const { app } = await makeApp(deps);
+    await createInvite(app, admin, { kind: 'member', email: creator.email, capability: 'player' });
+    const token = tokenFrom(mail);
+    for (let i = 0; i < 2; i++) {
+      const response = await app.request(`/api/v1/invites/${token}/accept`, {
+        method: 'POST',
+        headers: asUser(creator.userId),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ kind: 'member', familyId, capability: 'creator' });
+    }
+  });
+
+  it('allows the invitee to reopen a member join link but rejects another user', async () => {
+    const { deps, mail } = setup();
+    const { app } = await makeApp(deps);
+    await createInvite(app, admin, { kind: 'member', email: invitee.email, capability: 'player' });
+    const token = tokenFrom(mail);
+    for (let i = 0; i < 2; i++) {
+      const response = await app.request(`/api/v1/join/${token}`, { headers: asUser(invitee.userId) });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ kind: 'member', familyId });
+    }
+    expect((await app.request(`/api/v1/join/${token}`, { headers: asUser(wrongUser.userId) })).status).not.toBe(200);
+  });
+
   it('stores only a hash and allows the same member to retry acceptance', async () => {
     const { deps, mail } = setup();
     const { app } = await makeApp(deps);

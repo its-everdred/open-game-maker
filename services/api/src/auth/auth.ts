@@ -43,9 +43,10 @@ const signInNotAllowed = () =>
 export interface Auth {
   handler(request: Request): Promise<Response>;
   api: {
-    getSession(input: {
-      headers: Headers;
-    }): Promise<{ user: { id: string; name: string; email: string }; session: { id: string } } | null>;
+    getSession(input: { headers: Headers }): Promise<{
+      user: { id: string; name: string; email: string; emailVerified?: boolean };
+      session: { id: string };
+    } | null>;
   };
   // The QA account (#859) is created and signed in on the host, with no mail round trip.
   $context: Promise<{

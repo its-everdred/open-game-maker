@@ -15,7 +15,7 @@ import { isReviewAdmin } from '../games/review-admin.js';
 import { reviewDecisionFields, reviewProblem } from '../reviews/review-answer.js';
 import { tryRecordReview } from '../reviews/store.js';
 import { toGameCommand } from './aiur.js';
-import { currentRung, deliverAdvance } from './advance.js';
+import { currentRung, deliverQueuedAdvance, discardAdvance, queueAdvance } from './advance.js';
 import coreRoutes, { hasMissingDeclaredMedia } from './core.js';
 import { findCommand, parseCommand } from '../build-chat/store.js';
 import { isForCreator } from '../job-commands/correlate.js';
@@ -230,6 +230,21 @@ export default new Hono<ApiBindings>()
             principal: requirePrincipal(c, ['user']).userId,
             ...(answerOption ? { option: answerOption } : { response: fields!.response }),
           });
+    const pendingAdvance = phase
+      ? {
+          source: { kind: 'game' as const, id: game.id },
+          repo: repo!,
+          ticket: canonical.ticket,
+          phase,
+          key: `${decisionId}:${body.version}`,
+          decisionId,
+          createdAt: new Date().toISOString(),
+          principal: requirePrincipal(c, ['user']).userId,
+          ...(answerOption ? { option: answerOption } : { response: fields!.response }),
+          ...(ledgerInput ? { ledgerInput } : {}),
+        }
+      : undefined;
+    const pendingAdvanceId = pendingAdvance ? queueAdvance(deps, pendingAdvance) : undefined;
     try {
       // The creator's own answer (#631): aiur refuses the supervisor's `decide` on a decision only a human may take.
       // A review's answer is its like/dislike map; aiur takes one of an option or a response, never both.
@@ -245,6 +260,8 @@ export default new Hono<ApiBindings>()
         ...(fields === undefined || singlePick ? { option: body.option_id } : { response: fields.response }),
       });
     } catch (error) {
+      if (pendingAdvanceId && error instanceof AiurHttpError && [400, 403, 404, 422].includes(error.status))
+        discardAdvance(deps, pendingAdvanceId);
       if (guard && error instanceof AiurHttpError && [400, 403, 404, 422].includes(error.status))
         discardReviewAnswer(deps.db, game.id, canonical.ticket, guard);
       // Another writer answered first: aiur's status is final and the inbox refetches.
@@ -281,15 +298,10 @@ export default new Hono<ApiBindings>()
       );
       if (guard) bindReviewEpisode(deps.db, game.id, canonical.ticket, guard, episode);
     }
-    const advanced = phase
-      ? await deliverAdvance(deps, {
-          client,
-          repo: repo!,
-          ticket: canonical.ticket,
-          phase,
-          key: `${decisionId}:${body.version}`,
-        })
-      : undefined;
+    const advanced =
+      pendingAdvance && pendingAdvanceId
+        ? await deliverQueuedAdvance(deps, pendingAdvanceId, pendingAdvance, client)
+        : undefined;
     return c.json(
       {
         status: 'answered' as const,

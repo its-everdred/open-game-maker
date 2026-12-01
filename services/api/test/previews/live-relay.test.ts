@@ -21,6 +21,7 @@ it('posts a live gameplay round from a granted workspace without an uploaded bui
   const home = mkdtempSync(join(tmpdir(), 'live-relay-'));
   try {
     const { deps } = world();
+    deps.registry.reviewHold = async () => false;
     deps.db
       .update(schema.games)
       .set({ slug: 'demo', githubOwner: 'example', githubRepo: 'games', githubPath: 'games/demo' })
@@ -78,6 +79,13 @@ it('posts a live gameplay round from a granted workspace without an uploaded bui
     expect(await liveWorkspaceReady(workspace, 'games/demo')).toBe(true);
     const track = await readTrack(workspace, 'games/demo', sha, 'game');
     expect(track.id).toBe('game');
+    let checks = 0;
+    deps.registry.reviewHold = async () => ++checks > 1;
+    await expect(
+      submitRelayedReview(deps, 'demo', repo, submission, undefined, undefined, true, track),
+    ).rejects.toThrow('review_ticket_held');
+    expect(deps.db.select().from(schema.reviewRounds).all()).toHaveLength(0);
+    deps.registry.reviewHold = async () => false;
     expect(
       await submitRelayedReview(deps, 'demo', repo, submission, undefined, async () => ({ id, round: 1 }), true, track),
     ).toEqual({ id, round: 1 });
@@ -165,7 +173,14 @@ it('posts a live gameplay round from a granted workspace without an uploaded bui
     ).toEqual(track);
     rmSync(workspace, { recursive: true, force: true });
     const integrated = vi.fn().mockResolvedValue(false);
-    const issues = { integrated, setFidelity: vi.fn(), close: vi.fn(), cancel: vi.fn(), legacyStarted: vi.fn() };
+    const issues = {
+      held: vi.fn().mockResolvedValue(false),
+      integrated,
+      setFidelity: vi.fn(),
+      close: vi.fn(),
+      cancel: vi.fn(),
+      legacyStarted: vi.fn(),
+    };
     const log = vi.fn();
     await createReviewSync({ db: deps.db, clientForGame: async () => ({}) as never, issues, log })();
     expect(integrated).toHaveBeenCalledWith('example/games', changedSha, 123);
