@@ -74,6 +74,8 @@ This directory: `~/.aiur/repo/its-everdred/open-game-maker-2000/executor/` (scri
 
 | Glue | Belongs in |
 |---|---|
+| `scripts/meta/ticket-ledger.py` (stuck-ticket list) | aiur ledger + `ticket.*.stalled` events, aiur-team/aiur#8394 |
+| `executor/ship-on-green.sh` + `ogm-ship-on-green.timer` (merge core PRs on green) | aiur `merge_policy` merge on green, aiur-team/aiur#8394 |
 | command-listener | aiur Executor wake on new Commands |
 | release pin, build and swap | `aiur upgrade --pin` |
 | fresh-thread, retry | aiur |
@@ -81,6 +83,7 @@ This directory: `~/.aiur/repo/its-everdred/open-game-maker-2000/executor/` (scri
 | pick pages and the review queue | core #843 (app) and aiur (dashboard review) |
 | Executor raising a prototype review by hand after a publish; `REVIEW_QUEUE` counts in `scripts/meta/review-loop-metric.py` | core #1057 (post-publish review) and #1055 (`gm decisions`, counts from the API) |
 | decide.sh (decision delivery as rework) | aiur: an Executor decision on a Command should resume the worker |
+| `executor/publish-skip.txt` + `og-publish-all.sh` (stopgap 2026-11-29: a shared/core-bump merge skips publishing the listed on-hold games; `og-merge.sh`, `og-batch.sh`; see handoff.md "Stopgaps") | aiur: publish outside the merge lock (`docs/research/2026-11-29-cycle-time/08-solutions.md`, H3); delete the entries after the Monday launch |
 | mock broker reference policy | core gm-image-mock / a core mock service |
 | PC (everdred@100.89.62.105, RTX 4080): 3D render studio, renders only, `~/ogm-render` | Executor host step (no game, aiur or Claude work there) |
 

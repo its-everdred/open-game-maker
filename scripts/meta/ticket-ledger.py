@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Every open agent ticket must be moving. Prints one STUCK line per ticket that is not; silent when all move.
 
+Stopgap: delete this script once aiur ships the ledger (aiur-team/aiur#8394); Kevin 2026-12-01: "the sort of feature that should exist in aiur, not one off".
 Kevin 2026-12-01: "how can we ... ensure you dont let any tickets fall through the cracks". Six tickets sat in
 agent:error for up to 34 h and four waited in human-review for 5-18 h while every hourly pass read only alerts.
 Each STUCK line needs an action in the same pass (resume, rework, merge, hold with a reason); the health audit
