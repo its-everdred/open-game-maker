@@ -106,6 +106,7 @@
 
 .version-row-actions button,
 .version-new,
+.version-publish-go,
 .versioning-dialog button {
   border: 3px solid var(--ink);
   border-radius: 999px;
@@ -117,6 +118,7 @@
 
 .version-row-actions .tap-primary,
 .version-new,
+.version-publish-go,
 .versioning-dialog .tap-primary {
   border-color: transparent;
   background: var(--action-primary);
