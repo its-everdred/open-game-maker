@@ -63,3 +63,16 @@ it('fails instead of silently saving an unavailable set or disallowed asset', as
   sources.asset.mockResolvedValue({ ...asset('x'), rights: { uses: [], attribution: null } });
   await expect(loadAdjustInventory(direct, styles, false, undefined, sources)).rejects.toThrow('cannot be used');
 });
+
+it('does not enumerate the lazy atlas for a group choice', async () => {
+  const atlas = 'angais-pixel-art-atlas';
+  const selection = toggleAdjustChoice(emptyAdjustSelection(), 'pack', atlas, 'want');
+  const atlasStyles = [
+    { ...styles[0]!, packs: [{ id: atlas, name: 'Atlas', thumbnailUrl: null, aiGenerated: false }] },
+  ];
+  const sources = { iterate: vi.fn(async function* () {}), asset: vi.fn() };
+  await expect(loadAdjustInventory(selection, atlasStyles, true, undefined, sources)).rejects.toThrow(
+    'individual atlas',
+  );
+  expect(sources.iterate).not.toHaveBeenCalled();
+});

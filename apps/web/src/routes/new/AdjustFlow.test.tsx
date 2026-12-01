@@ -96,11 +96,13 @@ it('returns from a preview and from each drill-down without losing choices', asy
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  fireEvent.click(await screen.findByRole('button', { name: 'Models' }, { timeout: 10_000 }));
   fireEvent.click(await screen.findByRole('button', { name: 'Want Set' }, { timeout: 10_000 }));
   fireEvent.click(screen.getByRole('button', { name: 'Set' }));
   fireEvent.click(screen.getByRole('button', { name: 'Pack' }));
   fireEvent.click(screen.getByRole('button', { name: 'Preview hero' }));
   fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
+  expect(screen.getByRole('button', { name: 'Models' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByRole('button', { name: 'Preview hero' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));

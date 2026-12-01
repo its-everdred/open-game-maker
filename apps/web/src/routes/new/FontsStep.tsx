@@ -2,7 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ScopeChoices } from '@ogm/contracts';
 
-import { GlassButton, GlassInput, GlassOption, LicenceBadge } from '../../components/glass';
+import { CatalogueSearch, GlassButton, GlassOption, LicenceBadge } from '../../components/glass';
 import { assetLicence } from '../catalogue/licence';
 import {
   changeFontStyle,
@@ -25,35 +25,39 @@ export function FontsStep({
   title,
   subtitle,
   background,
+  allowAiGenerated = true,
   value,
   onChange,
 }: {
   title: string;
   subtitle: string;
   background?: string | null;
+  allowAiGenerated?: boolean;
   value: FontChoices;
   onChange(value: FontChoices): void;
 }) {
   const fonts = useQuery({
-    queryKey: ['catalog', 'fonts'],
-    queryFn: ({ signal }) => fetchFontAssets(signal),
+    queryKey: ['catalog', 'fonts', allowAiGenerated],
+    queryFn: ({ signal }) => fetchFontAssets(signal, allowAiGenerated),
     retry: false,
   });
   const groups = useMemo(() => groupFontAssets(fonts.data ?? []), [fonts.data]);
   const selectedFace = (selection: FontSelection | undefined) =>
     fonts.data?.find(({ id }) => id === selection?.assetId);
-  const titleFamily = useFontPreview(selectedFace(value.title)?.previews.source);
-  const textFamily = useFontPreview(selectedFace(value.gameText)?.previews.source);
+  const titleFace = selectedFace(value.title);
+  const textFace = selectedFace(value.gameText);
+  const titleFamily = useFontPreview(titleFace?.previews.source, fontWeightRange(titleFace), fontFaceStyle(titleFace));
+  const textFamily = useFontPreview(textFace?.previews.source, fontWeightRange(textFace), fontFaceStyle(textFace));
   return (
     <div className="new-fonts">
       <div className="new-font-preview" role="img" aria-label={`${title}. ${subtitle}`}>
         {background && <img src={background} alt="" />}
         <span className="new-font-preview-shade" />
         <div className="new-font-preview-copy">
-          <span className="new-font-preview-title" style={fontStyle(titleFamily)}>
+          <span className="new-font-preview-title" style={fontStyle(titleFamily, value.title)}>
             {title}
           </span>
-          <span className="new-font-preview-subtitle" style={fontStyle(textFamily)}>
+          <span className="new-font-preview-subtitle" style={fontStyle(textFamily, value.gameText)}>
             {subtitle}
           </span>
         </div>
@@ -132,12 +136,11 @@ function FontSection({
           )}
         </span>
       </div>
-      <GlassInput
-        className="new-font-search"
-        aria-label={`Search ${label.toLowerCase()} fonts`}
-        placeholder="Search"
+      <CatalogueSearch
+        searchLabel={`Search ${label.toLowerCase()} fonts`}
+        dictateLabel={`Dictate ${label.toLowerCase()} font search`}
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={setQuery}
       />
       <div className="new-font-categories" role="group" aria-label={`Filter ${label.toLowerCase()} fonts`}>
         {categories.map((item) => (
@@ -185,14 +188,14 @@ function FontTile({
 }) {
   const choice = selectFontGroup(group);
   const face: FontAsset | undefined = group.faces.find(({ id }) => id === choice?.assetId);
-  const family = useFontPreview(face?.previews.source);
+  const family = useFontPreview(face?.previews.source, fontWeightRange(face), fontFaceStyle(face));
   return (
     <div className="new-font-tile">
       <GlassOption
         accent="create"
         material="catalogue"
         label={group.family}
-        icon={<span style={fontStyle(family)}>{sample}</span>}
+        icon={<span style={fontStyle(family, choice)}>{sample}</span>}
         selected={selected}
         onClick={onSelect}
       />
@@ -202,8 +205,21 @@ function FontTile({
   );
 }
 
-function fontStyle(family: string | undefined): CSSProperties | undefined {
+function fontWeightRange(face: FontAsset | undefined): string {
+  return face?.font.weight_range?.join(' ') ?? String(face?.font.weight ?? 400);
+}
+
+function fontFaceStyle(face: FontAsset | undefined): string {
+  return face?.font.italic ? 'italic' : 'normal';
+}
+
+function fontStyle(family: string | undefined, selection?: FontSelection): CSSProperties | undefined {
   return family
-    ? { fontFamily: `"${family}"`, fontWeight: 'normal', fontStyle: 'normal', fontSynthesis: 'none' }
+    ? {
+        fontFamily: `"${family}"`,
+        fontWeight: selection?.bold ? 700 : 400,
+        fontStyle: selection?.italic ? 'italic' : 'normal',
+        fontSynthesis: 'none',
+      }
     : undefined;
 }

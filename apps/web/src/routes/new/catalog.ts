@@ -98,6 +98,14 @@ export function adjustStyleChoices(families: CatalogFamily[], allowAiGenerated =
     families.map((family) => ({ ...family, creationChoice: true })),
     allowAiGenerated,
   );
+  for (const family of families) {
+    if (!family.sets.length) continue;
+    const covered = new Set(family.sets.flatMap((set) => set.packs.map((pack) => pack.id)));
+    const packs = family.packs.filter((pack) => !covered.has(pack.id));
+    if (!packs.length) continue;
+    const choice = allowedChoice({ ...choiceForFamily(family), id: `family:${family.id}`, packs }, allowAiGenerated);
+    if (choice) all.push(choice);
+  }
   return [...new Map(all.map((choice) => [choice.id, choice])).values()];
 }
 

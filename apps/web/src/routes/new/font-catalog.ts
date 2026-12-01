@@ -19,13 +19,14 @@ export type FontGroup = {
 };
 
 /** Load all usable font faces from the same rights-filtered catalogue as the asset picker. */
-export async function fetchFontAssets(signal?: AbortSignal): Promise<FontAsset[]> {
+export async function fetchFontAssets(signal?: AbortSignal, allowAiGenerated = true): Promise<FontAsset[]> {
   const assets: FontAsset[] = [];
   const seenCursors = new Set<string>();
   const seenAssets = new Set<string>();
   let cursor: string | undefined;
   do {
     const query = new URLSearchParams({ kind: 'font', limit: '100' });
+    if (!allowAiGenerated) query.set('aiGenerated', 'false');
     if (cursor) query.set('cursor', cursor);
     const response = await fetch(`/api/catalog/assets?${query}`, { credentials: 'include', signal });
     if (!response.ok) throw new Error('Font catalogue unavailable');

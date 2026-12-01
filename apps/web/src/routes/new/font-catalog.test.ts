@@ -47,6 +47,13 @@ it('reports an unavailable catalogue and rejects a repeated cursor', async () =>
   await expect(fetchFontAssets()).rejects.toThrow('Font catalogue cursor repeated');
 });
 
+it('excludes generated fonts when the game disallows generated assets', async () => {
+  const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ assets: [], nextCursor: null })));
+  vi.stubGlobal('fetch', fetcher);
+  await fetchFontAssets(undefined, false);
+  expect(fetcher.mock.calls[0]![0]).toContain('aiGenerated=false');
+});
+
 it('resolves a selected style only to a face that actually supports it', () => {
   const face = (id: string, weight: number, italic = false, range?: [number, number]) =>
     ({

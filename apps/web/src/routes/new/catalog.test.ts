@@ -33,6 +33,13 @@ const family: CatalogFamily = {
 };
 
 describe('styleChoices', () => {
+  it('keeps family packs that are not part of a set available in Adjust', () => {
+    const direct = { id: 'direct', name: 'Direct', thumbnailUrl: null, aiGenerated: false };
+    const mixed = { ...family, packs: [...family.sets[0]!.packs, direct] };
+    const choices = adjustStyleChoices([mixed]);
+    expect(choices.find((choice) => choice.id === `family:${family.id}`)?.packs).toEqual([direct]);
+    expect(choices.some((choice) => choice.id === family.sets[0]!.id)).toBe(true);
+  });
   it('includes non-creation families in Adjust while respecting the AI preference', () => {
     const nonCreation = { ...family, creationChoice: false };
     expect(styleChoices([nonCreation])).toEqual([]);

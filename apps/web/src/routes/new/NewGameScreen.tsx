@@ -8,7 +8,7 @@ import { registerTestApi } from '../../app/testHook';
 import { ScopeChat } from '../../features/scope-chat';
 import { AudioStyleStep } from './AudioStyleStep';
 import { CatalogueDetailScreen } from '../catalogue-detail/CatalogueDetailScreen';
-import { AdjustStep } from './AdjustStep';
+import { AdjustStep, initialAdjustView } from './AdjustStep';
 import { AdjustSummary } from './AdjustSummary';
 import { emptyAdjustSelection, countAdjustChoices } from './adjust-selection';
 import { loadAdjustInventory } from './adjust-inventory';
@@ -81,6 +81,7 @@ export function NewGameScreen() {
   const [fonts, setFonts] = useState<NonNullable<ScopeChoices['fonts']>>({});
   const [adjust, setAdjust] = useState(emptyAdjustSelection);
   const [adjustLocation, setAdjustLocation] = useState<{ setId?: string; packId?: string }>({});
+  const [adjustView, setAdjustView] = useState(initialAdjustView);
   const [previewId, setPreviewId] = useState<string>();
   const [summaryReady, setSummaryReady] = useState(false);
   const adjustSaveState = useRef(emptyAdjustSaveState());
@@ -299,6 +300,8 @@ export function NewGameScreen() {
               onPreview={(asset) => setPreviewId(asset.id)}
               location={adjustLocation}
               onLocationChange={setAdjustLocation}
+              view={adjustView}
+              onViewChange={setAdjustView}
               worlds={[...choiceLabels('world', choices.world), ...(choices.world?.other ? [choices.world.other] : [])]}
               vibes={[...choiceLabels('vibe', choices.vibe), ...(choices.vibe?.other ? [choices.vibe.other] : [])]}
             />
@@ -326,6 +329,7 @@ export function NewGameScreen() {
               'Your game'
             }
             background={selectedFamily?.packs.find((pack) => pack.thumbnailUrl)?.thumbnailUrl}
+            allowAiGenerated={allowAiGeneratedAssets}
             value={fonts}
             onChange={setFonts}
           />
@@ -364,6 +368,17 @@ export function NewGameScreen() {
                 onAllowAiGeneratedChange={(allowed) => {
                   setAllowAiGeneratedAssets(allowed);
                   if (allowed) return;
+                  setFonts({});
+                  const availableAdjust = adjustStyleChoices(catalog.data ?? [], false);
+                  const availableSets = new Set(availableAdjust.map(({ id }) => id));
+                  const availablePacks = new Set(availableAdjust.flatMap(({ packs }) => packs.map(({ id }) => id)));
+                  setAdjust((current) => ({
+                    set: Object.fromEntries(Object.entries(current.set).filter(([id]) => availableSets.has(id))),
+                    pack: Object.fromEntries(Object.entries(current.pack).filter(([id]) => availablePacks.has(id))),
+                    // Individual choices do not carry provenance; discard them when the policy changes.
+                    asset: Object.create(null),
+                  }));
+                  setAdjustLocation({});
                   const allowedIds = new Set(styleChoices(catalog.data ?? [], false).map(({ id }) => id));
                   setChoices((currentChoices) => {
                     const family = currentChoices.family;

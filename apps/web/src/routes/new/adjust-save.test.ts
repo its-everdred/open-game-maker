@@ -52,3 +52,19 @@ it('restores a pre-existing asset if a later retry clears an avoid choice', asyn
   expect(request).toHaveBeenLastCalledWith('/games/g/assets/allowlist', { method: 'POST', json: { ids: ['one'] } });
   expect(state.removed.size).toBe(0);
 });
+
+it('reconciles a committed write whose response was lost before choices change', async () => {
+  const selection = toggleAdjustChoice(emptyAdjustSelection(), 'asset', 'one', 'want');
+  const state = emptyAdjustSaveState();
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce({ assets: [] })
+    .mockRejectedValueOnce(new Error('response lost'))
+    .mockResolvedValueOnce({ assets: [{ id: 'one' }] })
+    .mockResolvedValueOnce({});
+  await expect(
+    saveAdjustSelection('g', selection, [{ id: 'one', packId: 'p', setIds: [] }], request, state),
+  ).rejects.toThrow('response lost');
+  await saveAdjustSelection('g', emptyAdjustSelection(), [], request, state);
+  expect(request).toHaveBeenLastCalledWith('/games/g/assets/allowlist', { method: 'DELETE', json: { ids: ['one'] } });
+});

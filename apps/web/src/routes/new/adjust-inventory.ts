@@ -33,6 +33,7 @@ export async function loadAdjustInventory(
     for (const pack of style.packs) packs.add(pack.id);
   }
   for (const id of packs) if (!setIdsByPack.has(id)) throw new Error('Selected asset pack is unavailable');
+  if (packs.has('angais-pixel-art-atlas')) throw new Error('Choose individual atlas assets instead');
   const inventory = new Map<string, AdjustInventoryAsset>();
   const add = (asset: AdjustAsset) => {
     if (asset.cardType === 'collection') return;

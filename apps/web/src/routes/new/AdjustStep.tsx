@@ -36,6 +36,14 @@ const kinds = [
   ['ui-kit', 'UI'],
 ] as const;
 
+export type AdjustView = { kind: string; styleOnly: boolean; worldOnly: boolean; vibeOnly: boolean };
+export const initialAdjustView = (): AdjustView => ({
+  kind: 'sprite',
+  styleOnly: true,
+  worldOnly: true,
+  vibeOnly: true,
+});
+
 export function AdjustStep({
   styles,
   selectedStyleId,
@@ -47,6 +55,8 @@ export function AdjustStep({
   onLocationChange,
   worlds = [],
   vibes = [],
+  view: controlledView,
+  onViewChange,
 }: {
   styles: StyleChoice[];
   selectedStyleId?: string;
@@ -58,11 +68,13 @@ export function AdjustStep({
   onLocationChange(value: { setId?: string; packId?: string }): void;
   worlds?: string[];
   vibes?: string[];
+  view?: AdjustView;
+  onViewChange?(view: AdjustView): void;
 }) {
-  const [kind, setKind] = useState<string>('sprite');
-  const [styleOnly, setStyleOnly] = useState(true);
-  const [worldOnly, setWorldOnly] = useState(true);
-  const [vibeOnly, setVibeOnly] = useState(true);
+  const [localView, setLocalView] = useState(initialAdjustView);
+  const view = controlledView ?? localView;
+  const updateView = (patch: Partial<AdjustView>) => (onViewChange ?? setLocalView)({ ...view, ...patch });
+  const { kind, styleOnly, worldOnly, vibeOnly } = view;
   const activeWorlds = worldOnly ? worlds : [];
   const activeVibes = vibeOnly ? vibes : [];
   const matches = useQuery({
@@ -108,7 +120,7 @@ export function AdjustStep({
               aria-label={`Look: ${selectedStyle.label}`}
               selected={styleOnly}
               onClick={() => {
-                setStyleOnly(!styleOnly);
+                updateView({ styleOnly: !styleOnly });
                 onLocationChange({});
               }}
             >
@@ -120,7 +132,7 @@ export function AdjustStep({
               aria-label={`World: ${worlds.join(', ')}`}
               selected={worldOnly}
               onClick={() => {
-                setWorldOnly(!worldOnly);
+                updateView({ worldOnly: !worldOnly });
                 onLocationChange({});
               }}
             >
@@ -132,7 +144,7 @@ export function AdjustStep({
               aria-label={`Vibe: ${vibes.join(', ')}`}
               selected={vibeOnly}
               onClick={() => {
-                setVibeOnly(!vibeOnly);
+                updateView({ vibeOnly: !vibeOnly });
                 onLocationChange({});
               }}
             >
@@ -147,7 +159,7 @@ export function AdjustStep({
             key={value}
             selected={kind === value}
             onClick={() => {
-              setKind(value);
+              updateView({ kind: value });
               onLocationChange({});
             }}
           >
@@ -242,6 +254,7 @@ function Group({
     retry: false,
     staleTime: 60_000,
   });
+  const largeAtlas = packIds.includes('angais-pixel-art-atlas');
   return (
     <div className="adjust-group">
       <div className="adjust-group-media">
@@ -262,6 +275,8 @@ function Group({
             key={value}
             aria-label={`${value === 'want' ? 'Want' : "Don't want"} ${title}`}
             aria-pressed={choice === value}
+            disabled={largeAtlas}
+            title={largeAtlas ? 'Choose individual atlas assets instead' : undefined}
             onClick={() => onChoice(value)}
           >
             <Icon name={value === 'want' ? 'thumbsUp' : 'thumbsDown'} />

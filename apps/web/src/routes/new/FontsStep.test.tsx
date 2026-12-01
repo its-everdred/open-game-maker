@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { ScopeChoices } from '@ogm/contracts';
 import { FontsStep } from './FontsStep';
 
-vi.mock('./useFontPreview', () => ({ useFontPreview: () => undefined }));
+vi.mock('./useFontPreview', () => ({ useFontPreview: () => 'preview' }));
 afterEach(() => vi.unstubAllGlobals());
 
 it('searches owned fonts and selects separate title and game text faces', async () => {
@@ -45,6 +45,7 @@ it('searches owned fonts and selects separate title and game text faces', async 
   );
   const title = await screen.findByRole('region', { name: 'Title font' });
   const { within } = await import('@testing-library/react');
+  expect(within(title).getByRole('button', { name: 'Dictate title font search' })).toBeInTheDocument();
   expect(within(title).getAllByLabelText('No AI reference or vision input').length).toBeGreaterThan(0);
   fireEvent.change(within(title).getByLabelText('Search title fonts'), { target: { value: 'Atlas' } });
   expect(within(title).queryByRole('button', { name: 'Beryl' })).toBeNull();
@@ -52,7 +53,9 @@ it('searches owned fonts and selects separate title and game text faces', async 
   expect(screen.getByTestId('choices').textContent).toContain('regular');
   fireEvent.click(within(title).getByRole('button', { name: 'Bold Title' }));
   expect(screen.getByTestId('choices').textContent).toContain('bold');
+  expect(screen.getByText('My Game', { selector: '.new-font-preview-title' })).toHaveStyle({ fontWeight: '700' });
   const text = screen.getByRole('region', { name: 'Game text font' });
+  expect(within(text).getByRole('button', { name: 'Dictate game text font search' })).toBeInTheDocument();
   fireEvent.click(within(text).getByRole('button', { name: 'Beryl' }));
   await waitFor(() => expect(screen.getByTestId('choices').textContent).toContain('other'));
 });
