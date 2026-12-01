@@ -15,6 +15,7 @@ export interface VoiceClientOptions {
   token: string;
   target: Record<string, unknown>;
   onLevel?: (level: number) => void;
+  captureContext?: AudioContext;
 }
 
 export class VoiceClientError extends Error {
@@ -60,7 +61,16 @@ export class VoiceClient {
     this.endRequested = false;
     this.muted = false;
     const playbackReady = this.player.unlock();
-    const captureReady = startCapture((chunk) => this.sendAudio(chunk), this.options.onLevel);
+    const captureReady = startCapture(
+      (chunk) => this.sendAudio(chunk),
+      this.options.onLevel,
+      this.options.captureContext,
+      () => {
+        if (this.endRequested) return;
+        this.emit({ v: 1, type: 'error', code: 'mic_lost', message: 'Microphone disconnected. Try again.' });
+        this.end();
+      },
+    );
 
     try {
       const capture = await captureReady;

@@ -187,6 +187,25 @@ export function AiurComposer({
     const fileInput = element.shadowRoot?.querySelector<HTMLInputElement>('input[type="file"]');
     const microphone = element.shadowRoot?.querySelector<HTMLButtonElement>('[part="mic"]');
     const twoWay = element.shadowRoot?.querySelector<HTMLButtonElement>('[part="voice"]');
+    let preparedCapture: AudioContext | undefined;
+    let preparedTimer: number | undefined;
+    const discardPrepared = () => {
+      window.clearTimeout(preparedTimer);
+      if (typeof preparedCapture?.close === 'function') void preparedCapture.close();
+      preparedCapture = undefined;
+    };
+    const prepareVoiceCapture = (event: Event) => {
+      if (!twoWay || !event.composedPath().includes(twoWay) || !element.hasAttribute('data-recording')) return;
+      discardPrepared();
+      try {
+        preparedCapture = new AudioContext();
+        void preparedCapture.resume().catch(() => {});
+        preparedTimer = window.setTimeout(discardPrepared, 30_000);
+      } catch {
+        discardPrepared();
+      }
+    };
+    element.addEventListener('click', prepareVoiceCapture, true);
     const transcriptionTarget = dictationTarget ?? voiceTarget;
     const dictation =
       transcriptionTarget && Dictation.isSupported()
@@ -349,12 +368,16 @@ export function AiurComposer({
                 const available = voiceAvailability.current;
                 if (!available.available)
                   throw codedError(available.code ?? 'voice_unavailable', 'Voice is unavailable');
+                setError('');
                 const voice = new VoiceClient({
                   url: available.url,
                   token: available.token,
                   target: voiceTarget,
                   onLevel: (level) => drawComposerWave(element, microphoneMuted.current ? 0 : level),
+                  captureContext: preparedCapture,
                 });
+                preparedCapture = undefined;
+                window.clearTimeout(preparedTimer);
                 microphoneMuted.current = false;
                 setVoiceTranscript({ captions: { you: [], builder: [] }, order: [] });
                 let openingPending = initialText;
@@ -382,6 +405,9 @@ export function AiurComposer({
                 voice.on('interrupted', (frame) =>
                   setVoiceTranscript((current) => reduceVoiceTranscript(current, frame)),
                 );
+                voice.on('error', (frame) => {
+                  if (frame.code === 'mic_lost') setError(frame.message);
+                });
                 const offState = voice.on('state', (frame) => {
                   const capabilities = (frame as unknown as { capabilities?: { text?: boolean } }).capabilities;
                   if (!capabilities?.text) return;
@@ -472,6 +498,7 @@ export function AiurComposer({
       setError('');
     };
     const onError = (event: Event) => {
+      discardPrepared();
       const detail = (event as CustomEvent<ComposerErrorDetail>).detail;
       const failure = describeComposerError(detail);
       setError(failure.text);
@@ -486,6 +513,8 @@ export function AiurComposer({
       element.removeEventListener('aiur-composer-error', onError);
       element.removeEventListener('pointerdown', microphonePointer, true);
       element.removeEventListener('click', microphoneKeyboard, true);
+      element.removeEventListener('click', prepareVoiceCapture, true);
+      discardPrepared();
       stateObserver.disconnect();
       cardStyle.remove();
       element.classList.remove('build-chat-aiur-composer');
@@ -518,7 +547,7 @@ export function AiurComposer({
                 key={caption.id}
                 aria-label={caption.speaker}
               >
-                {caption.text}
+                {caption.speaker === 'agent' ? caption.text.replace(/\[[a-z][a-z\s-]*\]/gi, '').trim() : caption.text}
               </p>
             ))}
           </section>

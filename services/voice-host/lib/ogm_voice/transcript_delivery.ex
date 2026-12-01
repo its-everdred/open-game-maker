@@ -72,8 +72,11 @@ defmodule OgmVoice.TranscriptDelivery do
         state
       )
       when is_binary(text) do
-    case state.conversations do
-      %{^conversation_id => conversation} ->
+    case {String.trim(text), state.conversations} do
+      {empty, _conversations} when empty in ["", "…", "..."] ->
+        {:noreply, state}
+
+      {_text, %{^conversation_id => conversation}} ->
         sequence = conversation.user_sequence + 1
 
         payload = %{
@@ -104,7 +107,7 @@ defmodule OgmVoice.TranscriptDelivery do
           "actor" => "agent",
           "conversation_id" => conversation_id,
           "target" => conversation.target,
-          "text" => text,
+          "text" => Regex.replace(~r/\[[a-z][a-z\s-]*\]/i, text, "") |> String.trim(),
           "turn_id" => normalize_turn_id(turn_id)
         }
 

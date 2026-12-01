@@ -87,6 +87,29 @@ export function voiceE2eStepsPassed(steps: readonly VoiceStep[]): boolean {
   return steps.length === 3 && steps.every((step) => step.ok);
 }
 
+/** Dictation must settle over the socket, not merely leave text in the composer. */
+export function dictationSocketHealth(frames: readonly string[]): boolean {
+  const decoded = frames.flatMap((raw) => {
+    try {
+      const value: unknown = JSON.parse(raw);
+      return value && typeof value === 'object' ? [value as Record<string, unknown>] : [];
+    } catch {
+      return [];
+    }
+  });
+  return (
+    decoded.some(
+      (frame) =>
+        frame.type === 'transcript' &&
+        frame.kind === 'final' &&
+        typeof frame.text === 'string' &&
+        Boolean(frame.text.trim()),
+    ) &&
+    decoded.some((frame) => frame.type === 'ended') &&
+    !decoded.some((frame) => frame.type === 'error')
+  );
+}
+
 export function tallyFrames(frames: readonly string[]): VoiceTally {
   const tally: VoiceTally = {
     states: [],
@@ -427,6 +450,7 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
       const text = await dictateOn(page, page.locator('.talk-host'), 'new-game-dictation', wait, () => {
         cost.audioSentSeconds += CLIP_SECONDS.dictate;
       });
+      if (!dictationSocketHealth(frames)) throw new StepFailed('dictation socket did not settle cleanly');
       await still('new-game-dictation');
       await page.locator('.talk-host textarea').first().fill('');
       steps.push({ name: 'new-game-dictation', ok: true, detail: text });
@@ -437,9 +461,11 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
 
     try {
       await openChat(page, config.origin);
+      frames.length = 0;
       const text = await dictateOn(page, dialog, 'dictation', wait, () => {
         cost.audioSentSeconds += CLIP_SECONDS.dictate;
       });
+      if (!dictationSocketHealth(frames)) throw new StepFailed('dictation socket did not settle cleanly');
       await still('dictation');
       await dialog.locator('textarea').first().fill('');
       steps.push({ name: 'dictation', ok: true, detail: text });

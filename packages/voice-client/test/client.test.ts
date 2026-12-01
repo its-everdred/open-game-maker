@@ -6,6 +6,7 @@ const audio = vi.hoisted(() => ({
   captureMute: vi.fn(),
   onChunk: undefined as ((chunk: string) => void) | undefined,
   onLevel: undefined as ((level: number) => void) | undefined,
+  onFailure: undefined as (() => void) | undefined,
   players: [] as Array<{ enqueue: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }>,
 }));
 
@@ -101,13 +102,20 @@ describe('VoiceClient', () => {
     audio.players.length = 0;
     audio.onChunk = undefined;
     audio.onLevel = undefined;
+    audio.onFailure = undefined;
     audio.captureStop.mockClear();
     audio.captureMute.mockClear();
     audio.startCapture.mockReset();
     audio.startCapture.mockImplementation(
-      async (onChunk: (chunk: string) => void, onLevel?: (level: number) => void) => {
+      async (
+        onChunk: (chunk: string) => void,
+        onLevel?: (level: number) => void,
+        _context?: AudioContext,
+        onFailure?: () => void,
+      ) => {
         audio.onChunk = onChunk;
         audio.onLevel = onLevel;
+        audio.onFailure = onFailure;
         return { stop: audio.captureStop, setMuted: audio.captureMute, context: {} };
       },
     );
@@ -130,6 +138,16 @@ describe('VoiceClient', () => {
 
     audio.onChunk?.('AA==');
     expect(JSON.parse(socket.sent[1]!)).toEqual({ v: 1, type: 'audio', data_b64: 'AA==' });
+  });
+
+  it('ends the conversation when the microphone disconnects', async () => {
+    const { client, socket } = await startedClient();
+    const errors: string[] = [];
+    client.on('error', (frame) => errors.push(frame.code));
+    audio.onFailure!();
+    expect(errors).toEqual(['mic_lost']);
+    expect(socket.sent.map((frame) => JSON.parse(frame))).toContainEqual({ v: 1, type: 'end' });
+    expect(audio.captureStop).toHaveBeenCalledOnce();
   });
 
   it('mutes and resumes microphone audio during a live conversation', async () => {

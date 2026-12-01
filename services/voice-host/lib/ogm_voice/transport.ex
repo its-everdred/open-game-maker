@@ -12,6 +12,8 @@ defmodule OgmVoice.Transport do
   """
   @behaviour Plug
 
+  require Logger
+
   alias OgmVoice.{Delivery, Target, TranscriptDelivery}
   alias VoiceConverse.Ports
   alias VoiceConverse.Transport.WebSock, as: PackageTransport
@@ -60,7 +62,9 @@ defmodule OgmVoice.Transport do
         max_fragmented_message_size: PackageTransport.max_frame_bytes()
       )
     else
-      _unauthorized -> upgrade_unauthorized(conn, opts)
+      _unauthorized ->
+        Logger.warning("dictation socket admission rejected")
+        upgrade_unauthorized(conn, opts)
     end
   end
 

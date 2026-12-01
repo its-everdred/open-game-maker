@@ -2,6 +2,7 @@ defmodule OgmVoice.E2EFakeProviderTest do
   # The whole path with no provider key: API-format token → real WebSocket → FakeProvider session →
   # draft → confirm → the API stub receives the instruct callback → `delivery: delivered`.
   use ExUnit.Case, async: false
+  import ExUnit.CaptureLog
 
   alias OgmVoice.Test.{ApiStub, WsClient}
   alias VoiceConverse.{Events, SessionRegistry}
@@ -226,8 +227,16 @@ defmodule OgmVoice.E2EFakeProviderTest do
   end
 
   test "dictation refuses a conversation token before starting the transcriber", %{port: port} do
-    {:ok, ws} = WsClient.connect(port, "/?mode=dictate&token=" <> token("u1"))
-    assert {{:close, 4401, "unauthorized"}, _} = WsClient.await(ws, &match?({:close, _, _}, &1))
+    value = token("u1")
+
+    log =
+      capture_log(fn ->
+        {:ok, ws} = WsClient.connect(port, "/?mode=dictate&token=" <> value)
+        assert {{:close, 4401, "unauthorized"}, _} = WsClient.await(ws, &match?({:close, _, _}, &1))
+      end)
+
+    assert log =~ "dictation socket admission rejected"
+    refute log =~ value
     refute_receive {:dictation_started, _owner}
   end
 
