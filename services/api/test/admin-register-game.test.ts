@@ -1,3 +1,4 @@
+import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -23,6 +24,7 @@ const blobs = {
     unit: 'ogm-aiur@open-games.service',
     envFile: '/srv/config/ogm-aiur@open-games.env',
   },
+  repoVisibility: 'public',
 };
 
 const gameRow = (deps: Awaited<ReturnType<typeof seededApp>>['deps'], slug: string) =>
@@ -95,6 +97,7 @@ describe('registering a game whose repository already exists', () => {
     });
     expect(registered.status).toBe(201);
 
+    setPlayerCatalogue(deps.db, [gameRow(deps, 'blobs')!.id]);
     const picker = await app.request('/api/v1/games', { headers: asUser(X.player.userId) });
     expect(picker.status).toBe(200);
     const { games } = (await picker.json()) as { games: { slug: string; title: string }[] };
@@ -103,6 +106,18 @@ describe('registering a game whose repository already exists', () => {
     const play = await app.request('/api/v1/games/resolve/blobs', { headers: asUser(X.player.userId) });
     expect(play.status).toBe(200);
     expect((await play.json()) as { game: { title: string } }).toMatchObject({ game: { title: 'Blobs' } });
+  });
+
+  // The publish rights check trusts the row's repository visibility, so a registration that does not name it is
+  // refused instead of recording a private repository as public (#1568).
+  it('refuses a registration that does not say whether the repository is private', async () => {
+    const { call, deps } = await seededApp();
+    const unnamed: Partial<typeof blobs> = { ...blobs };
+    delete unnamed.repoVisibility;
+    const response = await call(X.admin, 'POST', '/games/import', unnamed);
+    expect(response.status).toBe(400);
+    expect(gameRow(deps, 'blobs')).toBeUndefined();
+    expect(daemonRow(deps, 'blobs')).toBeUndefined();
   });
 
   it('refuses a path that is not the game folder under games/', async () => {
@@ -124,6 +139,46 @@ describe('registering a game whose repository already exists', () => {
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ error: 'game_slug_reserved' });
     expect(gameRow(deps, 'settings')).toBeUndefined();
+  });
+
+  it('refuses a hyphenated spelling of a reserved route', async () => {
+    const { call } = await seededApp();
+    const response = await call(X.admin, 'POST', '/games/import', {
+      ...blobs,
+      repo: { ...blobs.repo, path: 'games/do-cs' },
+    });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: 'game_slug_reserved' });
+  });
+
+  it('refuses an alias even when existing legacy slugs are already ambiguous', async () => {
+    const { app, call, deps } = await seededApp();
+    for (const [id, slug] of [
+      ['g-a', 'castle-game'],
+      ['g-b', 'castlegame'],
+    ]) {
+      deps.db
+        .insert(schema.games)
+        .values({
+          id: id!,
+          familyId: X.family,
+          ownerId: X.owner.userId,
+          title: slug!,
+          slug: slug!,
+          visibility: 'private',
+          repoVisibility: 'private',
+          createdAt: new Date().toISOString(),
+        })
+        .run();
+    }
+    const ambiguous = await app.request('/api/v1/games/resolve/cast-le-game', { headers: asUser(X.owner.userId) });
+    expect(ambiguous.status).toBe(404);
+    const response = await call(X.admin, 'POST', '/games/import', {
+      ...blobs,
+      repo: { ...blobs.repo, path: 'games/cast-le-game' },
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: 'game_slug_taken' });
   });
 
   it('refuses a repository and folder already registered', async () => {

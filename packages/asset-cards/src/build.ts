@@ -46,20 +46,31 @@ async function cardFilesFor(root: string, top: string, id: string): Promise<stri
 export async function cardFiles(root: string): Promise<string[]> {
   const files: string[] = [];
   for (const top of TOPS) {
-    for (const id of (await entries(join(root, top))).sort()) {
-      files.push(...(await cardFilesFor(root, top, id)));
+    const ids = (await entries(join(root, top))).sort();
+    for (let at = 0; at < ids.length; at += 32) {
+      const groups = await Promise.all(ids.slice(at, at + 32).map((id) => cardFilesFor(root, top, id)));
+      for (const group of groups) files.push(...group);
     }
   }
   return files;
+}
+
+async function* readCardFiles(files: readonly string[]): AsyncGenerator<{ file: string; contents: string }> {
+  for (let at = 0; at < files.length; at += 32) {
+    const group = files.slice(at, at + 32);
+    const contents = await Promise.all(group.map((file) => readFile(file, 'utf8')));
+    for (let position = 0; position < group.length; position++)
+      yield { file: group[position]!, contents: contents[position]! };
+  }
 }
 
 async function buildFromFiles(root: string, files: readonly string[]): Promise<CardIndex> {
   const errors: IndexError[] = [];
   const valid: AssetCard[] = [];
   const soundSets: SoundSetCard[] = [];
-  for (const file of files) {
+  const roots = new WeakMap<AssetCard, string>();
+  for await (const { file, contents } of readCardFiles(files)) {
     const path = relative(root, file);
-    const contents = await readFile(file, 'utf8');
     let doc: unknown;
     try {
       doc = JSON.parse(contents);
@@ -78,8 +89,10 @@ async function buildFromFiles(root: string, files: readonly string[]): Promise<C
       continue;
     }
     const result = validateCard(doc);
-    if (result.ok) valid.push(result.card);
-    else errors.push({ path, errors: result.errors });
+    if (result.ok) {
+      valid.push(result.card);
+      roots.set(result.card, path.split(/[\\/]/).slice(0, 2).join('/'));
+    } else errors.push({ path, errors: result.errors });
   }
 
   const raw: Record<string, AssetCard> = {};
@@ -90,7 +103,7 @@ async function buildFromFiles(root: string, files: readonly string[]): Promise<C
   for (const card of valid) {
     let resolved: ResolvedCard;
     try {
-      resolved = resolve(card, raw);
+      resolved = { ...resolve(card, raw), library_root: roots.get(card) };
     } catch (error) {
       errors.push({ path: card.id, errors: [error instanceof Error ? error.message : String(error)] });
       continue;
@@ -104,7 +117,16 @@ async function buildFromFiles(root: string, files: readonly string[]): Promise<C
       .map((card) => card.vocab)
       .sort()
       .at(-1) ?? '';
-  return { version: CARD_INDEX_VERSION, built: new Date().toISOString(), vocab, cards, collections, soundSets, errors };
+  return {
+    version: CARD_INDEX_VERSION,
+    built: new Date().toISOString(),
+    vocab,
+    cards,
+    collections,
+    soundSets,
+    errors,
+    inputs: files.map((file) => relative(root, file)),
+  };
 }
 
 export async function buildIndex(root: string): Promise<CardIndex> {
@@ -147,7 +169,8 @@ async function freshIndex(root: string): Promise<CardIndex | null> {
       typeof parsed.collections !== 'object' ||
       parsed.collections === null ||
       !Array.isArray(parsed.soundSets) ||
-      !Array.isArray(parsed.errors)
+      !Array.isArray(parsed.errors) ||
+      (parsed.inputs !== undefined && !Array.isArray(parsed.inputs))
     ) {
       return null;
     }
@@ -157,16 +180,32 @@ async function freshIndex(root: string): Promise<CardIndex | null> {
     return null;
   }
   for (const top of TOPS) {
-    for (const id of await entries(join(root, top))) {
-      try {
-        if ((await stat(join(root, top, id, 'cards'))).mtimeMs > built) return null;
-      } catch {
-        // A pack without a per-asset cards directory has no nested index inputs.
-      }
+    const ids = await entries(join(root, top));
+    for (let at = 0; at < ids.length; at += 32) {
+      const timestamps = await Promise.all(
+        ids.slice(at, at + 32).map(async (id) => {
+          try {
+            return (await stat(join(root, top, id, 'cards'))).mtimeMs;
+          } catch {
+            return 0;
+          }
+        }),
+      );
+      if (timestamps.some((mtime) => mtime > built)) return null;
     }
   }
-  for (const file of await cardFiles(root)) {
-    if ((await stat(file)).mtimeMs > built) return null;
+  const files = await cardFiles(root);
+  const paths = files.map((file) => relative(root, file));
+  // A count alone cannot prove that an older cache describes the same files.
+  if (!index.inputs) return null;
+  if (
+    index.inputs &&
+    (paths.length !== index.inputs.length || paths.some((path, position) => path !== index.inputs![position]))
+  )
+    return null;
+  for (let at = 0; at < files.length; at += 32) {
+    const timestamps = await Promise.all(files.slice(at, at + 32).map(async (file) => (await stat(file)).mtimeMs));
+    if (timestamps.some((mtime) => mtime > built)) return null;
   }
   return index;
 }

@@ -70,7 +70,7 @@ function EnergyDashboard({ view }: { view: EnergyAdminView }) {
   const { binding } = view.pool;
   return (
     <section className="energy-admin">
-      <h2>Energy: {LEVEL_LABELS[view.level]}</h2>
+      <h2>Minerals and Gas: {LEVEL_LABELS[view.level]}</h2>
       {binding ? (
         <p className="energy-binding">
           {binding.label} · {binding.leftPercent}% left{binding.resetsAt ? ` · resets ${day(binding.resetsAt)}` : ''}
@@ -88,7 +88,7 @@ function EnergyDashboard({ view }: { view: EnergyAdminView }) {
 function Resources({ resources }: { resources: EnergyResource[] }) {
   return (
     <div className="admin-table-wrap">
-      <table className="admin-table energy-resources" aria-label="Energy resources">
+      <table className="admin-table energy-resources" aria-label="Resources">
         <thead>
           <tr>
             <th scope="col">Resource</th>
@@ -104,7 +104,10 @@ function Resources({ resources }: { resources: EnergyResource[] }) {
         <tbody>
           {resources.map((resource) => (
             <tr key={resource.id} data-state={resource.state} data-freshness={resource.freshness}>
-              <th scope="row">{resource.label}</th>
+              <th scope="row">
+                {resource.label}
+                {resource.reason ? <small>{resource.reason}</small> : null}
+              </th>
               <td data-label="Used">{amount(resource.used, resource.unit)}</td>
               {/* A window's limit is always 100 %; only a real limit is shown. */}
               <td data-label="Limit">
@@ -122,7 +125,13 @@ function Resources({ resources }: { resources: EnergyResource[] }) {
               <td data-label="Age">
                 {resource.freshness === 'stale' ? `stale ${ageText(resource.ageMs)}` : ageText(resource.ageMs)}
               </td>
-              <td data-label="State">{resource.state}</td>
+              <td data-label="State">
+                {resource.state}
+                {resource.openHolds ? <small>{resource.openHolds} open holds</small> : null}
+                {resource.reservePercent !== undefined && resource.reservePercent !== null ? (
+                  <small>{resource.reservePercent}% reserve</small>
+                ) : null}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -172,7 +181,7 @@ function Limits({ view }: { view: EnergyAdminView }) {
   return (
     <form
       className="admin-card"
-      aria-label="Energy limits"
+      aria-label="Resource limits"
       onSubmit={(event) => {
         event.preventDefault();
         if (limits) saveLimits.mutate(limits);
@@ -222,7 +231,7 @@ function Caps({ caps }: { caps: EnergyCap[] }) {
   return (
     <form
       className="admin-card"
-      aria-label="Energy caps"
+      aria-label="Resource caps"
       onSubmit={(event) => {
         event.preventDefault();
         if (valid) saveCaps.mutate(changed);

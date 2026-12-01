@@ -1,7 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import type { ChatAttachment } from '@ogm/contracts/browser';
 import { Dialog } from '../../components/Dialog';
 import { api } from '../../lib/api/client';
+import { AiurComposer } from '../build-chat/AiurComposer';
+import { ConversationReviews } from './ConversationReviews';
 import '../build-chat/conversation-modal.css';
+import '../build-chat/chat.css';
 
 export type ConversationTarget = { gameId: string; ticket: string; title: string };
 
@@ -14,32 +19,149 @@ export function TicketConversation({
   creatorId?: string;
   onClose(): void;
 }) {
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState(false);
+  const [tab, setTab] = useState<'chat' | 'reviews'>('chat');
+  const queryClient = useQueryClient();
+  // Pasted text never uploads; the composer hands back its id and the words go into the message.
+  const pasted = useRef(new Map<string, string>());
+  const retry = useRef<{ key: string; id: string }>(undefined);
+  const messagesRef = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const path = `/games/${encodeURIComponent(ticket.gameId)}/tickets/${encodeURIComponent(ticket.ticket)}/conversation`;
   const conversation = useQuery({
     queryKey: ['ticket-conversation', creatorId, ticket.gameId, ticket.ticket],
     queryFn: () =>
-      api<{ messages: { text: string }[] }>(
-        `/games/${encodeURIComponent(ticket.gameId)}/tickets/${encodeURIComponent(ticket.ticket)}/conversation`,
-      ),
+      api<{
+        messages: { text: string; pending?: boolean; id?: string; images?: { name: string; url: string }[] }[];
+        workerUnavailable: boolean;
+      }>(path),
     retry: false,
+    refetchInterval: 15000,
   });
+  useEffect(() => {
+    if (messagesRef.current && pinned.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
+  }, [conversation.data, tab]);
+  async function deliver(message: { text: string; id: string; attachments?: string[] }) {
+    await queryClient.cancelQueries({ queryKey: ['ticket-conversation', creatorId, ticket.gameId, ticket.ticket] });
+    try {
+      await api(path, { method: 'POST', json: message });
+    } finally {
+      await conversation.refetch();
+    }
+  }
+  async function resend(message: { text: string; id: string }) {
+    if (sending) return;
+    setSending(true);
+    setSendError(false);
+    try {
+      await deliver(message);
+    } catch {
+      setSendError(true);
+    } finally {
+      setSending(false);
+    }
+  }
+  const upload = async (_ticket: string, file: File, type: string): Promise<ChatAttachment> => {
+    if (type.startsWith('image/'))
+      return api<ChatAttachment>(`${path}/uploads`, {
+        method: 'POST',
+        headers: { 'content-type': type, 'x-file-name': encodeURIComponent(file.name) },
+        body: file,
+      });
+    const id = crypto.randomUUID();
+    pasted.current.set(id, `${file.name}:\n${await file.text()}`);
+    return { id, kind: 'text', name: file.name, mime: 'text/plain', bytes: Math.max(1, file.size) } as ChatAttachment;
+  };
+  const post = async (_ticket: string, text: string, ids: string[] = []) => {
+    const words = [text, ...ids.flatMap((id) => pasted.current.get(id) ?? [])].filter(Boolean).join('\n\n');
+    const attachments = ids.filter((id) => !pasted.current.has(id));
+    // A retry of the same message keeps its id, so a send whose reply was lost is not delivered twice.
+    const key = JSON.stringify([words, attachments]);
+    if (retry.current?.key !== key) retry.current = { key, id: crypto.randomUUID() };
+    await deliver({ text: words, id: retry.current.id, ...(attachments.length ? { attachments } : {}) });
+    retry.current = undefined;
+  };
   return (
     <Dialog
       title={ticket.title}
-      className="job-conversation-dialog"
+      className="job-conversation-dialog ticket-conversation-dialog"
       backdropClassName="job-conversation-backdrop"
       onClose={onClose}
     >
       <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
         ×
       </button>
-      <div className="build-chat-messages">
-        {conversation.data?.messages.map((message, index) => (
-          <p key={index}>{message.text}</p>
-        ))}
-        {conversation.isLoading && <p>Loading conversation…</p>}
-        {conversation.isError && <p role="alert">Could not load this conversation.</p>}
-        {conversation.data?.messages.length === 0 && <p>No creator-visible messages.</p>}
+      <div className="conversation-tabs" role="tablist" aria-label="Conversation">
+        <button
+          className="tap-secondary"
+          type="button"
+          role="tab"
+          aria-selected={tab === 'chat'}
+          onClick={() => setTab('chat')}
+        >
+          Chat
+        </button>
+        <button
+          className="tap-secondary"
+          type="button"
+          role="tab"
+          aria-selected={tab === 'reviews'}
+          onClick={() => setTab('reviews')}
+        >
+          Reviews
+        </button>
       </div>
+      <div
+        className="build-chat-messages"
+        ref={messagesRef}
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 32;
+        }}
+      >
+        {tab === 'chat' &&
+          conversation.data?.messages.map((message, index) => (
+            <p key={index} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {message.text}
+              {message.images?.map((image) => (
+                <img key={image.url} className="ticket-conversation-image" src={image.url} alt={image.name} />
+              ))}
+              {message.pending && (
+                <>
+                  {' '}
+                  (delivery unconfirmed){' '}
+                  {message.id && (
+                    <button
+                      type="button"
+                      disabled={sending}
+                      onClick={() => void resend({ text: message.text, id: message.id! })}
+                    >
+                      Retry
+                    </button>
+                  )}
+                </>
+              )}
+            </p>
+          ))}
+        {tab === 'chat' && conversation.isLoading && <p>Loading conversation…</p>}
+        {tab === 'chat' && conversation.isError && <p role="alert">Could not load this conversation.</p>}
+        {tab === 'chat' && conversation.data?.workerUnavailable && <p role="alert">Worker updates are unavailable.</p>}
+        {tab === 'chat' && conversation.data?.messages.length === 0 && <p>No messages yet.</p>}
+        <ConversationReviews
+          gameId={ticket.gameId}
+          ticket={ticket.ticket}
+          creatorId={creatorId}
+          inline
+          showEmpty={tab === 'reviews'}
+        />
+      </div>
+      {tab === 'chat' && (
+        <>
+          <AiurComposer jobId={ticket.ticket} postText={post} uploadAttachment={upload} />
+          {sendError && <p role="alert">Message delivery could not be confirmed. Try again.</p>}
+        </>
+      )}
     </Dialog>
   );
 }

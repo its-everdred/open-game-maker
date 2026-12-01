@@ -20,7 +20,7 @@ vi.mock('../energy/api', () => ({
       services: [],
       sources: [
         {
-          id: 'claude',
+          id: 'claude:week',
           label: 'Claude',
           usedPercent: 62,
           resetsAt: null,
@@ -99,7 +99,7 @@ describe('edit menu (#1326)', () => {
     const order = within(dialog)
       .getAllByRole('region')
       .map((region) => region.getAttribute('aria-label'));
-    expect(order).toEqual(['Review', 'Work', 'Energy']);
+    expect(order).toEqual(['Review', 'Work', 'Minerals and Gas']);
     expect(within(dialog).getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
   });
 
@@ -195,4 +195,17 @@ describe('edit menu (#1326)', () => {
     expect(screen.queryByRole('dialog', { name: 'Paused' })).toBeNull();
     expect(document.getElementById('studio-editor-tools')).not.toBeNull();
   });
+});
+
+it('renders a persistent editor setting as a switch', () => {
+  const onSelect = vi.fn();
+  const { onClose } = renderMenu({
+    actions: [{ id: 'demo', label: 'Demo', icon: 'settings', checked: false, onSelect }],
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'More' }));
+  const toggle = screen.getByRole('switch', { name: 'Demo' });
+  expect(toggle).toHaveAttribute('aria-checked', 'false');
+  fireEvent.click(toggle);
+  expect(onSelect).toHaveBeenCalledOnce();
+  expect(onClose).not.toHaveBeenCalled();
 });

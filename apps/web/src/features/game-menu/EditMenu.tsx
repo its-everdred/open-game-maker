@@ -16,7 +16,14 @@ import './game-menu.css';
 
 const STATE_LABEL: Record<WorkState, string> = { wait: 'Waiting on you', work: 'Working', done: 'Done' };
 
-export type EditMenuAction = { id: string; label: string; icon: string; disabled?: boolean; onSelect(): void };
+export type EditMenuAction = {
+  id: string;
+  label: string;
+  icon: string;
+  disabled?: boolean;
+  checked?: boolean;
+  onSelect(): void;
+};
 
 type EditMenuProps = {
   open: boolean;
@@ -31,6 +38,7 @@ type EditMenuProps = {
     workers: WorkerBuild[];
     reviews: readonly WorkerReview[];
     commands: readonly ReviewCommand[];
+    readOnlyReviewGames?: readonly string[];
     targets: readonly ReviewTarget[];
     error: boolean;
     incomplete: boolean;
@@ -237,13 +245,16 @@ export function EditMenu({
                     type="button"
                     className="game-menu-mi"
                     disabled={action.disabled}
+                    role={action.checked === undefined ? undefined : 'switch'}
+                    aria-checked={action.checked}
                     onClick={() => {
-                      onClose();
+                      if (action.checked === undefined) onClose();
                       action.onSelect();
                     }}
                   >
                     <Icon name={action.icon} />
                     {action.label}
+                    {action.checked !== undefined && <span className="game-menu-switch" aria-hidden="true" />}
                   </button>
                 ))}
               {onAsk ? (
@@ -301,6 +312,7 @@ export function EditMenu({
           workers={inbox.workers}
           reviews={inbox.reviews}
           commands={inbox.commands}
+          readOnlyReviewGames={inbox.readOnlyReviewGames}
           initialReview={'review' in review ? review.review : undefined}
           initialCommand={'command' in review ? review.command : undefined}
           initialTarget={'target' in review ? review.target : undefined}
@@ -329,9 +341,9 @@ function EnergySection({ onClose }: { onClose(): void }) {
   const meters = energyCards(energy.data);
   if (meters.length === 0) return null;
   return (
-    <section className="game-menu-sec" style={{ gridArea: 'c' }} aria-label="Energy">
-      <h3 className="game-menu-sh">Energy</h3>
-      <Link to="/settings/energy" className="game-menu-energy" aria-label="Energy settings" onClick={onClose}>
+    <section className="game-menu-sec" style={{ gridArea: 'c' }} aria-label="Minerals and Gas">
+      <h3 className="game-menu-sh">Minerals and Gas</h3>
+      <Link to="/settings/energy" className="game-menu-energy" aria-label="Minerals and Gas settings" onClick={onClose}>
         {meters.map((meter) => (
           <span key={meter.key} className="game-menu-en" data-high={(meter.usedPercent ?? 0) >= 80}>
             <span className="game-menu-en-top">

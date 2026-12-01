@@ -228,7 +228,9 @@ test('reviews a queue with swipe, undo, notes and an option pick', async ({ page
   await swipeReviewMedia(page, false);
   await page.getByLabel('Note (optional)').fill('More contrast');
   await page.getByRole('button', { name: 'Send changes' }).click();
-  await expect.poll(() => roundAnswer, { timeout: 10_000 }).toEqual({ verdict: 'needs_work', note: 'More contrast' });
+  await expect
+    .poll(() => roundAnswer, { timeout: 10_000 })
+    .toEqual({ verdict: 'needs_work', note: 'More contrast', reReview: false });
   await expect(dialog.getByRole('status').filter({ hasText: 'sent to agent' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await expect(dialog.getByText('Asked the agent for media in the next round.')).toBeVisible();
@@ -435,14 +437,14 @@ test('rings Energy in the menu and opens its windows, then its settings', async 
   await page.goto('/all');
 
   await page.locator('.studio-library-volume button').click({ button: 'right' });
-  await page.getByRole('button', { name: 'Energy: Limited' }).click();
-  const detail = page.getByRole('link', { name: 'Energy settings' });
+  await page.getByRole('button', { name: 'Minerals and Gas: Limited' }).click();
+  const detail = page.getByRole('link', { name: 'Minerals and Gas settings' });
   await expect(detail).toContainText('20% left');
   await capturePhone(page, testInfo, 'games-menu-energy');
 
   await detail.click();
   await expect(page).toHaveURL(/\/settings\/energy$/);
-  await expect(page.getByRole('heading', { name: 'Energy: Limited' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Minerals and Gas: Limited' })).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Balanced' })).toBeChecked();
   await capturePhone(page, testInfo, 'settings-energy');
 });
@@ -499,7 +501,9 @@ test('keeps the phone menu row clear of style media', async ({ page, isMobile },
   test.skip(!isMobile, 'phone layout acceptance path');
   await installAuthRoutes(page, { signedIn: true });
   await installNewRoutes(page);
-  await page.route('**/api/v1/me', (route) => json(route, { platformRole: 'none' }));
+  await page.route('**/api/v1/me', (route) =>
+    json(route, { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' }),
+  );
   await page.goto('/new?test&step=family');
   await page.waitForFunction(() => window.__ogmHost?.get('new') !== undefined);
   await page.getByRole('button', { name: 'Isometric' }).dispatchEvent('click');
@@ -562,7 +566,8 @@ async function installGamesMenuApi(page: Page, decisions: ReturnType<typeof blob
     if (url.pathname.endsWith('/chat/messages')) return json(route, { messages: [], last_seq: 0 });
     if (url.pathname.endsWith('/chat')) return route.fulfill({ contentType: 'text/event-stream', body: ': open\n\n' });
     if (url.pathname.endsWith('/commands/budget')) return json(route, { used: 0, max: 3 });
-    if (url.pathname === '/api/v1/me') return json(route, { platformRole: 'none' });
+    if (url.pathname === '/api/v1/me')
+      return json(route, { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' });
     if (url.pathname === '/api/v1/energy') return json(route, energyView);
     return json(route, { error: 'not_mocked', path: url.pathname }, 404);
   });

@@ -62,7 +62,8 @@ build report shows the measured bytes and rejects values above those ceilings.
 
 When the host requests iOS audio fallback, enable `GmAudio.relay(true)`. Samples and loops then leave through the
 `audio.relay` bridge while local output is muted; disable relay to return to the same SDK graph. Do not post bridge
-messages yourself.
+messages yourself. On iPhone and iPad the host mirrors this graph, so build nodes only with the context's `create*()`
+methods; set `loadingMusic` in `gm.manifest.json` for a loading track.
 
 ## Verify the mix
 
@@ -75,6 +76,5 @@ unless an operator actually listened on that hardware.
 
 ## Reference
 
-Open `vendor/gamedev/audio-design` for mix and variation practice, and `vendor/phaser/audio-and-sound` only for
-engine facts. The SDK graph wins when a vendor reference suggests a separate context, mixer, unlock path, or asset
-loader.
+Open `vendor/gamedev/audio-design` for mix and variation practice, and `vendor/phaser/audio-and-sound` only for engine
+facts. The SDK graph wins when a vendor reference suggests a separate context, mixer, unlock path, or asset loader.

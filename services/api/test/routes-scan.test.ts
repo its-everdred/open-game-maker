@@ -101,6 +101,8 @@ export default new Hono().get('/seen', (c) => c.text(seen));
       '/api/v1',
       '/api/v1/admin',
       '/api/v1/analytics',
+      '/api/v1/artifacts',
+      '/api/v1',
       '/auth',
       '/api/v1/blobs',
       '/blobs',
@@ -119,6 +121,7 @@ export default new Hono().get('/seen', (c) => c.text(seen));
       '/api/v1/energy',
       '/api/v1',
       '/api/v1',
+      '/api/v1/games',
       '/api/v1/game-drafts',
       '/api/v1/admin/gameplay',
       '/api/v1',
@@ -146,6 +149,7 @@ export default new Hono().get('/seen', (c) => c.text(seen));
       '/api/v1/telemetry',
       '/api/v1/admin/users',
       '/',
+      '/api/v1/web-shell',
       '/api/v1',
     ]);
   });

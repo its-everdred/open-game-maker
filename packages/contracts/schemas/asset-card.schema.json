@@ -40,7 +40,7 @@
     "vfx": { "$ref": "#/$defs/vfx" },
     "map": { "$ref": "#/$defs/map" },
     "collection_info": { "$ref": "#/$defs/collectionInfo" },
-    "style_family": { "enum": ["chunky-low-poly", "detailed-low-poly", "simple-low-poly", "pixel-art", "flat-cartoon", "isometric-2d", "sketch"] },
+    "style_family": { "enum": ["chunky-low-poly", "detailed-low-poly", "simple-low-poly", "pixel-art", "flat-cartoon", "isometric-2d", "sketch", "photoreal"] },
     "cameras": { "type": "array", "items": { "enum": ["isometric", "top-down", "third-person", "first-person", "side"] }, "uniqueItems": true },
     "settings": { "$ref": "#/$defs/packSettings" },
     "scenes": { "type": "array", "items": { "$ref": "#/$defs/packScene" } },
@@ -428,6 +428,7 @@
       "edge": { "enum": ["n", "e", "s", "w", "top", "bottom"] },
       "textureMap": { "enum": ["albedo", "normal", "roughness", "metallic", "ao", "height", "emissive", "opacity", "orm"] },
       "glyphRange": { "enum": ["basic-latin", "latin-1", "latin-ext-a", "latin-ext-b", "greek", "cyrillic", "symbols", "cjk"] },
+      "fontCategory": { "enum": ["pixel", "handwritten", "serif", "sans", "display", "monospace", "blackletter", "condensed"] },
       "mapType": { "enum": ["dungeon", "cave", "castle", "keep", "temple", "crypt", "building", "tavern", "town", "city", "ship", "sewer", "mine", "wilderness", "battlemap", "region"] }
     },
     "subkindByKind": {
@@ -869,6 +870,9 @@
         "family": { "type": "string" },
         "style": { "type": "string" },
         "weight": { "type": "integer", "minimum": 100, "maximum": 900 },
+        "weight_range": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 1000 }, "minItems": 2, "maxItems": 2, "description": "A variable font's wght axis [min, max]; it can draw any weight in it." },
+        "italic": { "type": "boolean", "description": "This face is italic or oblique." },
+        "categories": { "type": "array", "items": { "$ref": "#/$defs/vocab/fontCategory" }, "uniqueItems": true, "description": "Style filters read from the font itself (OS/2 class and PANOSE, outlines, names) at measure time." },
         "glyph_ranges": { "type": "array", "items": { "$ref": "#/$defs/vocab/glyphRange" }, "uniqueItems": true },
         "glyph_count": { "type": "integer", "minimum": 0 },
         "monospace": { "type": "boolean" },

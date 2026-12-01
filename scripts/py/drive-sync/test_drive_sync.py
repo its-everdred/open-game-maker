@@ -359,6 +359,43 @@ class ReChange(Base):
         self.assertEqual(self.drop("REFOLDER0001")["status"], "downloaded")
         self.assertEqual(len(self.queue()), 1)
 
+    def test_unchanged_archive_keeps_its_earlier_findings_in_a_new_revision(self):
+        # A broken zip stays broken until Kevin re-uploads it. If a later revision only fetched
+        # other files and reported integrity_ok, intake would unpack a drop with a corrupt archive.
+        # Its licence files must stay listed too, or intake would treat the pack as unlicensed.
+        self.drive.add_file("REFILE000003", "broken.zip", "REFOLDER0001", data=b"PK\x03\x04 truncated")
+        self.drive.add_file("REFILE000004", "pack.zip", "REFOLDER0001",
+                            data=zip_bytes([("Pack/License.txt", b"CC0")]))
+        self.poll(10)
+        self.poll(200)
+        self.assertFalse(self.manifest("REFOLDER0001")["integrity_ok"])
+        broken_q = self.drop("REFOLDER0001")["quarantine"]
+        self.drive.set_content("REFILE000001", b"v2")
+        self.poll(10)
+        self.poll(200)
+        self.assertEqual(self.drive.downloads[-1], "REFILE000001")
+        m = self.manifest("REFOLDER0001")
+        self.assertEqual(m["revision"], 2)
+        self.assertFalse(m["integrity_ok"])
+        self.assertTrue(any(p.startswith("Props/broken.zip: ") and broken_q in p for p in m["problems"]),
+                        m["problems"])
+        self.assertIn("Props/pack.zip!/Pack/License.txt", m["license_files"])
+        self.assertFalse(self.queue()[-1]["integrity_ok"])
+
+    def test_unchanged_archive_whose_earlier_quarantine_is_gone_is_flagged_not_failed(self):
+        # Quarantine folders are deleted after intake; that must not block every later revision.
+        self.drive.add_file("REFILE000004", "pack.zip", "REFOLDER0001",
+                            data=zip_bytes([("Pack/License.txt", b"CC0")]))
+        self.poll(10)
+        self.poll(200)
+        shutil.rmtree(self.cfg["inbox"] / "quarantine" / self.drop("REFOLDER0001")["quarantine"])
+        self.drive.set_content("REFILE000001", b"v2")
+        self.poll(10)
+        self.poll(200)
+        m = self.manifest("REFOLDER0001")
+        self.assertTrue(m["integrity_ok"], m["problems"])
+        self.assertTrue(any(w.startswith("Props/pack.zip: unchanged") for w in m["warnings"]), m["warnings"])
+
     def test_removed_and_readded_file_with_same_bytes_is_not_fetched_again(self):
         self.drive.trash("REFILE000002")
         self.poll(10)

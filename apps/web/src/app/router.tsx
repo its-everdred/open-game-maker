@@ -3,6 +3,7 @@ import { createBrowserRouter, matchPath, Navigate, useLocation, type RouteObject
 
 import { BuildChatDock } from '../features/build-chat/BuildChatDock';
 import { useSession } from '../lib/api/session';
+import { useCapability } from '../lib/api/capability';
 import { Toasts, useNotificationFeed } from '../lib/notify';
 import { ScreenErrorBoundary } from './ScreenErrorBoundary';
 import { GameMenuProvider } from './GameMenu';
@@ -80,9 +81,32 @@ function sessionReturnPath(pathname: string, search: string): string {
 }
 
 function AppChrome({ children }: { children: ReactNode }) {
+  const capability = useCapability();
+  const canCreate = capability.data?.capability === 'creator';
   const { data: session } = useSession();
   useNotificationFeed(session?.user.id);
   const location = useLocation();
+  let path = location.pathname;
+  try {
+    path = decodeURI(path);
+  } catch {
+    // An invalid URL cannot name a valid route.
+  }
+  const creatorPage =
+    matchPath('/new', path) !== null ||
+    (matchPath('/g/:gameId', path) !== null && new URLSearchParams(location.search).get('mode') === 'edit') ||
+    Boolean(
+      matchPath('/game/:gameId/review/:commandId', path) ||
+      matchPath('/g/showcase/:id', path) ||
+      matchPath('/:slug/review/*', path) ||
+      matchPath('/:slug/review', path) ||
+      matchPath('/:slug/edit', path) ||
+      matchPath('/g/:gameId/versions', path) ||
+      matchPath('/g/:gameId/releases', path) ||
+      matchPath('/g/:gameId/merge/*', path),
+    );
+  if (creatorPage && capability.isPending) return null;
+  if (creatorPage && !canCreate) return <Navigate replace to="/all" />;
   const gamePlay =
     matchPath('/g/:gameId', location.pathname) !== null && new URLSearchParams(location.search).get('mode') !== 'edit';
   return (
@@ -92,9 +116,7 @@ function AppChrome({ children }: { children: ReactNode }) {
       <StudioMenu />
       <main>{children}</main>
       <Toasts />
-      <div id="chat-dock-slot">
-        <BuildChatDock />
-      </div>
+      <div id="chat-dock-slot">{canCreate && <BuildChatDock />}</div>
     </div>
   );
 }
