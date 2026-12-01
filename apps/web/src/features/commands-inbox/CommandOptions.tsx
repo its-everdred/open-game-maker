@@ -56,46 +56,67 @@ export function CommandOptions({
         </div>
       )}
       {command.options.map((option) => (
-        <button
-          aria-label={withoutLinks(option.label)}
-          className="build-chat-option"
-          disabled={disabled}
-          key={option.id}
-          onClick={() => {
-            if (
-              option.id === 'needs_work' ||
-              ((note.trim() || reReview) && command.options.some((item) => item.id === 'needs_work'))
-            )
-              onAnswer(option.id, {
-                likes: [option.id],
-                dislikes: [],
-                ...(note.trim() ? { notes: note.trim() } : {}),
-                reReview,
-              });
-            else onAnswer(option.id);
-          }}
-          type="button"
-        >
-          {option.media && (
-            <span className="command-option-media" aria-hidden="true">
-              {mediaKindOf(option.media) === 'image' ? (
-                <img alt="" src={option.media.url} />
-              ) : (
-                <video
-                  data-review-loop
-                  loop
-                  muted
-                  playsInline
-                  poster={option.media.poster}
-                  preload="metadata"
-                  src={option.media.url}
-                />
-              )}
-            </span>
+        <div className="command-option-group" key={option.id}>
+          <button
+            aria-label={withoutLinks(option.label)}
+            className="build-chat-option"
+            disabled={disabled}
+            onClick={() => {
+              if (
+                option.id === 'needs_work' ||
+                ((note.trim() || reReview) && command.options.some((item) => item.id === 'needs_work'))
+              )
+                onAnswer(option.id, {
+                  likes: [option.id],
+                  dislikes: [],
+                  ...(note.trim() ? { notes: note.trim() } : {}),
+                  reReview,
+                });
+              else onAnswer(option.id);
+            }}
+            type="button"
+          >
+            {option.media && mediaKindOf(option.media) !== 'audio' && (
+              <span className="command-option-media" aria-hidden="true">
+                {mediaKindOf(option.media) === 'image' ? (
+                  <img alt="" src={option.media.url} />
+                ) : (
+                  <video
+                    data-review-loop
+                    loop
+                    muted
+                    playsInline
+                    poster={option.media.poster}
+                    preload="metadata"
+                    src={option.media.url}
+                  />
+                )}
+              </span>
+            )}
+            <span className="command-option-label">{withoutLinks(option.label)}</span>
+            {option.id === command.recommend && <span className="command-recommended">Builder&apos;s pick</span>}
+          </button>
+          {option.media && mediaKindOf(option.media) === 'audio' && (
+            <audio controls preload="metadata" src={option.media.url} aria-label={withoutLinks(option.label)} />
           )}
-          <span className="command-option-label">{withoutLinks(option.label)}</span>
-          {option.id === command.recommend && <span className="command-recommended">Builder&apos;s pick</span>}
-        </button>
+          {option.audio && (
+            <audio
+              controls
+              preload="metadata"
+              src={option.audio.url}
+              aria-label={`${withoutLinks(option.label)} audio`}
+            />
+          )}
+          {option.audioClips?.map((clip, index) => (
+            <audio
+              key={clip.url}
+              controls
+              preload="metadata"
+              src={clip.url}
+              aria-label={`${withoutLinks(option.label)} audio ${index + 1}`}
+            />
+          ))}
+        </div>
       ))}
     </div>
   );

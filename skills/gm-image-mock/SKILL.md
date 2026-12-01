@@ -104,18 +104,18 @@ A painted mock can promise what the engine cannot draw. Before the picked mock b
 
 ## Show
 
-Raise one `decision.requested` Command with `blocking: false` only once every option has media: the mocks in `media[]` (option ids A to D), recommendation first, each option described as what the player sees
+Raise one `decision.requested` Command with `blocking: false` only once every option has media: about ten mocks in `media[]`, recommendation first, each option described as what the player sees
 in one line. The creator answers per option (like or dislike, a note each) and with notes on the whole set; apply both.
 Label them as mock-ups. Build and ship the recommendation while the pick is pending; silence is a provisional default, never approval. Record the pick in the decision log; the pick is the visual target for the diorama and build
 work that follows. A mock answers how the game looks; how it feels (speed, chain pause, controls) is never a still or a
-link: offer playable options instead (`gm decide --playable <id>=<scenario query>`), which the review deck plays one
+link: offer playable options instead (`gm decide --playable <id>=<scenario query> --preview <id>=<captured PNG> --choice-kind gameplay`), which the review deck plays one
 after another in the card.
 
 ## Voice samples
 
 Same rule for audio: sample before you mint. `request-mock.py --kind voices --out <dir>` lists the voices;
 `--kind voice --voice-id <id> --prompt-file <line.txt> --out <dir>` makes one short sample (one line, under 300
-characters). Offer six voices per character choice, each speaking the same two lines in character, and let the
+characters). Offer about ten voices per character choice, each speaking the same two lines in character, and let the
 creator like or dislike them in the review deck before generating any full set. Voices must be expressive, never
 monotone: use `--voice-model eleven_v3 --stability 0.0` with emotion tags in the line (`[excited] Nice one!`,
 `[laughs]`, `[shouting]`) and pick character or animation voices.
