@@ -420,7 +420,7 @@ export function StudioMenu() {
         aria-expanded={sheet === 'builds'}
         aria-controls="studio-menu-builds"
         onClick={() => {
-          readUpdates();
+          readUpdates(gameId);
           if (visibleFinished.length)
             setAcknowledged((prior) => ({
               creatorId,

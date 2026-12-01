@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Job } from '@ogm/contracts';
 import { BuildPanel, BuildTracker } from './BuildTracker';
 import { useNotificationFeed } from '../../lib/notify/feed';
+import { pushUpdate, setUpdateOwner } from '../../lib/notify/slice';
 
 vi.mock('./MissingMedia', () => ({ MissingMedia: ({ path }: { path: string }) => <span>{path}</span> }));
 vi.mock('./ReviewInbox', () => ({
@@ -278,4 +279,21 @@ describe('build tracker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(screen.getByText('Detail: Forest backdrop g_1/12')).toBeVisible();
   });
+});
+
+it('shows the store link, description and private screenshot in the existing updates panel', () => {
+  setUpdateOwner('asset-owner');
+  pushUpdate('New version: KayKit — 7 → 8', undefined, {
+    noticeId: 'n_example',
+    text: 'New models',
+    storeUrl: 'https://example.test/product',
+  });
+  render(<BuildPanel id="builds" workers={[]} creatorId="asset-owner" />);
+  expect(screen.getByText('New models')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'View update' })).toHaveAttribute('href', 'https://example.test/product');
+  expect(screen.getByRole('img', { name: 'Store page' })).toHaveAttribute(
+    'src',
+    '/api/v1/asset-updates/n_example/screenshot',
+  );
+  setUpdateOwner(undefined);
 });
