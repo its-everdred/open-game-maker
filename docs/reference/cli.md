@@ -62,7 +62,7 @@ request; the creator's verdict and optional note go back to that ticket. The gam
 ## Post a review round
 
 ```text
-gm review post <submission.json>
+gm review post <submission.json> [--allow-long-clip]
 ```
 
 In a configured worker workspace, the submission uses that ticket's scoped relay credential.
@@ -85,8 +85,10 @@ of later phases when approval creates their tickets. Gameplay submissions need
 a `build` reference from `gm preview` and a `question`. Every `build` item names the `scenario` it reviews, one of
 the game's `GameModule.scenarios`; `gm review post` refuses a build item without one, because the review card plays the
 build from that moment. Sound submissions after mock need a `clip` reference to a
-stored MP4 containing video and audio, with `hasAudio: true`; sound mocks can also use an audio file. Art stills and clips use stored
-blob hashes as `ref`; media entries use `kind` and `ref`.
+MP4 containing video and audio, with `hasAudio: true`; sound mocks can also use an audio file. Clip refs must use
+`file:` paths inside the workspace so their opening can be checked before upload. Clips are limited to 20 seconds;
+use `--allow-long-clip` only when the ticket asks for more. Media entries use `kind` and `ref`.
+Clip validation requires `ffmpeg` and `ffprobe` on the worker.
 To compare against a concept, include one still with `role: "target"` alongside the submitted work. The review shows
 the target and work side by side.
 
@@ -174,20 +176,23 @@ gm work pr-check --body <file> --base <ref> --pr <number> [--json]
 gate result. `--phase` supplies the current look rung when evaluating provisional look scopes; it defaults to
 `prototype` when no provisional scope is declared. A provisional scope requires the caller to pass the current rung, so
 expiry cannot remain green because a command defaulted to an earlier phase.
-`gm work search` reads matching aiur features and their members, associated open and recently updated PRs and files,
-ticket branches, matching tracked paths, local decisions, matching active creator preferences, and available asset
-cards. Run it from the game's repository;
-when its aiur daemon is keyed to a separate launch directory, supply `--aiur-root`. Read the reported limitations
+`gm work search` reads matching aiur features and their members, matching tickets (including tickets not yet assigned
+to a feature), associated open and recently updated PRs and files, ticket branches, matching tracked paths in
+packages, services and skills, local decisions, matching active creator preferences, and available asset cards. Run
+it from the relevant repository; when its aiur daemon is keyed to a separate launch directory, supply `--aiur-root`.
+If no feature matches, use the matching ticket and path results; each ticket match includes its GitHub assignee as
+`owner`, or `null` when unassigned. An empty feature list does not mean no related work. Read the reported limitations
 before concluding that no work overlaps. PR bodies checked with `gm check --body` need `## Related work` with
 `Reused:`, `Overlap:`, and `Verdict:` lines; documentation-only diffs are exempt.
 Passing `--work-bundle <file>` with `--body` additionally checks the PR's files against open PRs in a JSON bundle
 captured with `gm work search --json`; `--pr <number>` excludes the current PR. A shared file requires the related-work
 section to name the other PR. This is only as current and complete as the supplied bundle.
-`gm work pr-check` obtains feature labels and open PR files directly from GitHub for CI. It fails when the linked
-tickets have no projected feature label, since their file overlap cannot be checked. It also requires the related-work
-section to address the target of the newest trusted Aiur overlap-review note on each linked ticket; comments from
-untrusted authors do not count. Generated game CI runs this check on PR changes and body edits; existing game
-repositories need their CI template updated to enable it.
+`gm work pr-check` obtains feature labels and open PR files directly from GitHub for CI. It checks overlap with open PRs
+for tickets in the same feature and, when a linked ticket has no projected feature label, checks open PRs linked to
+that ticket and warns that cross-ticket overlap was not checked. It also requires the related-work section to address
+the target of the newest trusted Aiur overlap-review note on each linked ticket; comments from untrusted authors do not
+count. Core CI and generated game CI run this check on PR changes and body edits; existing game repositories need their
+CI template updated to enable it.
 Labels may omit imported or also-affects memberships, and a review note may arrive after CI starts; the check is not
 proof that the registry and reviewer found no other overlap.
 In ticket PR mode, pass `--body <file>` and `--base <ref>` to also reject open creator decisions and
@@ -247,6 +252,10 @@ game's deterministic hook so a clip holds exactly duration x fps frames.
 For local captures, `gm run` runs a Vite game build in test mode (including its prebuild asset staging) in a separate
 temporary directory. Other builds use `dist`. A capture of an independently served `--url` uses that server as-is.
 `--verify-source` also requires committed tracked changes and no untracked build inputs; git-ignored files are excluded.
+The download budget measures completed browser response headers and body bytes through the captured frame, using the largest viewport
+measurement. The report lists unrequested manifest assets as `lazyBytes` without gating them; it omits this value when
+missing tier metadata makes the total ambiguous. Incomplete requests leave
+the download budget unknown unless completed responses already exceed the limit, and the run fails either way.
 
 By default `gm run` captures the play screen as a player sees it: the build mounted through `@gm/host` (the app's own
 touch overlay, viewport tracking and bridge) with the app's menu and Pause, styled with the app's own
@@ -669,7 +678,7 @@ gm packs tag --kind audio --only drive-barbarian-chiptune --workers 4 --json
 ```text
 gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>] [--pov <id>] [--use <use>]
                  [--pack <id>] [--style <id>] [--license <id>] [--rights <category>] [--ai-generated]
-                 [--directions <count>] [--exclude-ai-generated]
+                 [--directions <count>] [--exclude-ai-generated] [--allowed]
 ```
 
 Catalogue searches accept `--kind sprite`, `sheet`, `model`, `animation`, `map`, `tile`, `effect`, `music`, `sfx`,
@@ -692,6 +701,20 @@ the typed `generation: { "method": "ai", "tool": "..." }` object.
 Measured audio cards are searchable before model tagging and their text rows show `measured [low-confidence]`.
 `--exclude-ai-generated` removes every card with that typed marker. A game whose **AI-generated assets** setting is off
 applies the same filter automatically, and `gm assets use` refuses a flagged asset in that game.
+
+`--allowed` restricts results to the current game's allowlist, before applying the result limit.
+
+## Choose allowed assets
+
+```text
+gm assets allow <id...> [--added-by <name>] [--note <text>]
+gm assets allow --remove <id...>
+gm assets allow --list [--json]
+```
+
+Run these from a game workspace. The commands read or update `docs/<slug>/assets.allow.json`, the same versioned list
+used by the app. Additions must exist in the catalogue and respect the game's AI-generated asset setting. The
+allowlist records permitted choices; `assets.lock.json` separately records assets actually used by the game.
 
 ## Reference and vendor game assets
 
