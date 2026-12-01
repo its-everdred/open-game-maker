@@ -1,6 +1,6 @@
 # Game Audio Collection intake
 
-The Holiday Encore Game Audio Collection contains 49 downloaded audio archives. The bundle page identifies the GameDev Market Pro Licence as the governing terms. The library is restricted to private use; standalone redistribution is not permitted.
+The Holiday Encore Game Audio Collection contains 49 downloaded audio archives. The bundle page identifies the GameDev Market Pro Licence as the governing terms. The library is restricted to private use; standalone redistribution is not permitted. All 49 archive integrity tests exited successfully; the Ultimate Game Music Loops archive has a 32-bit header overflow warning and needs an extractor that handles it.
 
 Intake is in progress. The Fantasy Action RPG collection has 143 locally measured audio cards. Its publisher's license permits synchronization and editing, and prohibits standalone distribution. The cards include duration, tempo, key, energy, folder-derived search tags, and candidate loop points where the detector found a valid range. These automated measurements are low confidence and have not been auditioned. The collection awaits the shared catalog and index rebuild before its intake can be verified.
 
