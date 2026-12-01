@@ -22,6 +22,23 @@ export const AssetAllowlist = z
 export type AssetAllowlist = z.infer<typeof AssetAllowlist>;
 export type AssetAllowlistEntry = z.infer<typeof AssetAllowlistEntry>;
 
+/** Stored separately so older strict readers can continue reading assets.allow.json. */
+export const AssetPackRules = z
+  .object({
+    version: z.literal(1),
+    packs: z.array(AssetAllowlistEntry),
+    excluded: z.array(z.string().min(1)),
+    revision: z.string().min(1).optional(),
+  })
+  .strict()
+  .refine((rules) => new Set(rules.packs.map(({ id }) => id)).size === rules.packs.length, {
+    message: 'duplicate pack id',
+  })
+  .refine((rules) => new Set(rules.excluded).size === rules.excluded.length, {
+    message: 'duplicate excluded asset id',
+  });
+export type AssetPackRules = z.infer<typeof AssetPackRules>;
+
 /** Stable serialization shared by the app and CLI. Existing entries retain their attribution. */
 export function updateAssetAllowlist(
   current: AssetAllowlist,
@@ -38,6 +55,36 @@ export function updateAssetAllowlist(
     version: 1,
     assets: [...entries.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
   });
+}
+
+export function updateAssetPackRules(
+  current: AssetPackRules,
+  policy: {
+    packAdditions?: readonly AssetAllowlistEntry[];
+    packRemovals?: readonly string[];
+    exclusions?: readonly string[];
+    restore?: readonly string[];
+  },
+): AssetPackRules {
+  const packs = new Map(AssetPackRules.parse(current).packs.map((entry) => [entry.id, entry]));
+  for (const id of policy.packRemovals ?? []) packs.delete(id);
+  for (const entry of policy.packAdditions ?? []) {
+    const checked = AssetAllowlistEntry.parse(entry);
+    if (!packs.has(checked.id)) packs.set(checked.id, checked);
+  }
+  const excluded = new Set(current.excluded);
+  for (const id of policy.restore ?? []) excluded.delete(id);
+  for (const id of policy.exclusions ?? []) excluded.add(id);
+  return AssetPackRules.parse({
+    version: 1,
+    ...(current.revision ? { revision: current.revision } : {}),
+    packs: [...packs.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    excluded: [...excluded].sort(),
+  });
+}
+
+export function serializeAssetPackRules(rules: AssetPackRules): string {
+  return `${JSON.stringify(AssetPackRules.parse(rules), null, 2)}\n`;
 }
 
 export function serializeAssetAllowlist(list: AssetAllowlist): string {

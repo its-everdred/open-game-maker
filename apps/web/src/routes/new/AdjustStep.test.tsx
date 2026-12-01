@@ -107,3 +107,36 @@ it('filters by the earlier world and vibe and lets the player broaden the result
   fireEvent.click(screen.getByRole('button', { name: 'World: Forest' }));
   await waitFor(() => expect(matchPacks).toHaveBeenCalledWith('sprite', [], ['Cozy'], true, expect.anything()));
 });
+
+it('allows selecting an atlas group without expanding its sprites', async () => {
+  const atlas = 'angais-pixel-art-atlas';
+  matchPacks.mockResolvedValueOnce([atlas]);
+  const onChange = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AdjustStep
+        styles={[
+          {
+            id: 'atlas-set',
+            label: 'Atlas',
+            familyId: 'f',
+            views: [],
+            packs: [{ id: atlas, name: 'Atlas', thumbnailUrl: null, aiGenerated: true }],
+          },
+        ]}
+        allowAiGenerated
+        selection={emptyAdjustSelection()}
+        onChange={onChange}
+        onPreview={() => {}}
+        location={{}}
+        onLocationChange={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  const want = await screen.findByRole('button', { name: 'Want Atlas' });
+  expect(want).toBeEnabled();
+  fireEvent.click(want);
+  expect(onChange).toHaveBeenCalledWith(
+    expect.objectContaining({ set: expect.objectContaining({ 'atlas-set': 'want' }) }),
+  );
+});

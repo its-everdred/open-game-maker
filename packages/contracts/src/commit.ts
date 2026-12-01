@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AssetAllowlist, AssetAllowlistEntry } from './assets-allowlist.js';
+import { AssetAllowlist, AssetAllowlistEntry, AssetPackRules } from './assets-allowlist.js';
 
 const Visibility = z.enum(['public', 'private']);
 const Identifier = z.string().min(1);
@@ -50,6 +50,10 @@ export const CommitOp = z.discriminatedUnion('kind', [
       gameId: Identifier,
       additions: z.array(AssetAllowlistEntry).max(100),
       removals: z.array(Identifier).max(100),
+      packAdditions: z.array(AssetAllowlistEntry).max(100).optional(),
+      packRemovals: z.array(Identifier).max(100).optional(),
+      exclusions: z.array(Identifier).max(100).optional(),
+      restore: z.array(Identifier).max(100).optional(),
     })
     .strict(),
   z
@@ -134,7 +138,14 @@ export const CommitOp = z.discriminatedUnion('kind', [
 export type CommitOp = z.infer<typeof CommitOp>;
 
 export const CommitResult = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), sha: z.string().min(1), allowlist: AssetAllowlist.optional() }).strict(),
+  z
+    .object({
+      ok: z.literal(true),
+      sha: z.string().min(1),
+      allowlist: AssetAllowlist.optional(),
+      packRules: AssetPackRules.optional(),
+    })
+    .strict(),
   z.object({ ok: z.literal(false), verdict: BoundaryVerdict }).strict(),
 ]);
 

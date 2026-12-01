@@ -71,8 +71,21 @@ it('does not enumerate the lazy atlas for a group choice', async () => {
     { ...styles[0]!, packs: [{ id: atlas, name: 'Atlas', thumbnailUrl: null, aiGenerated: false }] },
   ];
   const sources = { iterate: vi.fn(async function* () {}), asset: vi.fn() };
-  await expect(loadAdjustInventory(selection, atlasStyles, true, undefined, sources)).rejects.toThrow(
-    'individual atlas',
-  );
+  expect(await loadAdjustInventory(selection, atlasStyles, true, undefined, sources)).toEqual([]);
   expect(sources.iterate).not.toHaveBeenCalled();
+});
+
+it('keeps an atlas exclusion when the sprite is no longer eligible', async () => {
+  const atlas = 'angais-pixel-art-atlas';
+  const id = `t1:${atlas}/sprites/1@1.4m`;
+  let selection = toggleAdjustChoice(emptyAdjustSelection(), 'pack', atlas, 'want');
+  selection = toggleAdjustChoice(selection, 'asset', id, 'avoid');
+  const atlasStyles = [{ ...styles[0]!, packs: [{ id: atlas, name: 'Atlas', thumbnailUrl: null, aiGenerated: true }] }];
+  const sources = {
+    iterate: vi.fn(async function* () {}),
+    asset: vi.fn().mockResolvedValue({ ...asset(id, atlas), rights: { uses: [], attribution: null } }),
+  };
+  expect(await loadAdjustInventory(selection, atlasStyles, true, undefined, sources)).toEqual([
+    { id, packId: '', setIds: [] },
+  ]);
 });

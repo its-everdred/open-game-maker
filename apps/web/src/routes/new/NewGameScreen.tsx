@@ -146,7 +146,7 @@ export function NewGameScreen() {
     try {
       gameId = await ensureGame(choices, allowAiGeneratedAssets);
       const inventory = await loadAdjustInventory(adjust, adjustStyles, allowAiGeneratedAssets);
-      await saveAdjustSelection(gameId, adjust, inventory, api, adjustSaveState.current);
+      await saveAdjustSelection(gameId, adjust, inventory, api, adjustSaveState.current, adjustStyles);
     } catch (error) {
       const refusal = admissionRefusal(error);
       if (refusal) return refusal;

@@ -6,6 +6,41 @@ import type { OperationContext } from '../src/ops/context.js';
 import { GitHubRequestError } from '../src/github-request.js';
 
 describe('update asset allowlist', () => {
+  it('does not discard a pack-rule-only change as a no-op', async () => {
+    const request = vi.fn(async (route: string, _args: Record<string, unknown> = {}) => {
+      if (route.includes('/git/ref/')) return { data: { object: { sha: 'base' } } };
+      if (route.includes('/contents/')) throw new GitHubRequestError('missing', 404);
+      if (route.includes('/git/commits/{commit_sha}')) return { data: { tree: { sha: 'tree' } } };
+      if (route.includes('/git/trees')) return { data: { sha: 'tree2' } };
+      if (route.endsWith('/git/commits')) return { data: { sha: 'commit' } };
+      if (route.includes('/git/refs/')) return { data: {} };
+      throw new Error(`unexpected ${route}`);
+    });
+    const context = {
+      repos: { resolve: async () => ({ owner: 'owner', name: 'repo', visibility: 'private', path: 'games/sample' }) },
+      app: { forOwner: async () => ({ request }), identity: async () => ({ name: 'bot', email: 'bot@example.test' }) },
+      gate: { evaluate: async () => ({ allowed: true, reasons: [] }) },
+    } as unknown as OperationContext;
+    const pack = { id: 'atlas', addedBy: 'creator' };
+    const result = await updateAssetAllowlist(
+      {
+        kind: 'update_asset_allowlist',
+        gameId: 'game',
+        additions: [],
+        removals: [],
+        packAdditions: [pack],
+        exclusions: ['atlas/one'],
+      },
+      context,
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      allowlist: { assets: [] },
+      packRules: { packs: [pack], excluded: ['atlas/one'] },
+    });
+    const tree = request.mock.calls.find(([route]) => route.includes('/git/trees'))?.[1].tree as { path: string }[];
+    expect(tree.map(({ path }) => path)).toEqual(['docs/sample/assets.pack-rules.json']);
+  });
   it('does not write a tree when the boundary gate denies the change', async () => {
     const request = vi.fn(async (route: string) => {
       if (route.includes('/git/ref/')) return { data: { object: { sha: 'base' } } };
@@ -27,7 +62,7 @@ describe('update asset allowlist', () => {
       context,
     );
     expect(result.ok).toBe(false);
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(3);
   });
 
   it('commits only the game allowlist and returns its shared shape', async () => {
@@ -80,9 +115,10 @@ describe('update asset allowlist', () => {
 
   it('re-reads a concurrent update after a non-fast-forward', async () => {
     let attempt = 0;
-    const request = vi.fn(async (route: string) => {
+    const request = vi.fn(async (route: string, args: Record<string, unknown> = {}) => {
       if (route.includes('/git/ref/')) return { data: { object: { sha: attempt === 0 ? 'base' : 'moved' } } };
       if (route.includes('/contents/')) {
+        if (args.path === 'docs/sample/assets.pack-rules.json') throw new GitHubRequestError('missing', 404);
         if (attempt === 0) throw new GitHubRequestError('missing', 404);
         return {
           data: {
@@ -134,8 +170,10 @@ describe('update asset allowlist', () => {
 
   it('does not create a second commit when the asset is already present', async () => {
     const entry = { id: 'asset-a', addedBy: 'creator' };
-    const request = vi.fn(async (route: string) => {
+    const request = vi.fn(async (route: string, args: Record<string, unknown> = {}) => {
       if (route.includes('/git/ref/')) return { data: { object: { sha: 'base' } } };
+      if (route.includes('/contents/') && args.path === 'docs/sample/assets.pack-rules.json')
+        throw new GitHubRequestError('missing', 404);
       if (route.includes('/contents/'))
         return {
           data: {
@@ -162,6 +200,6 @@ describe('update asset allowlist', () => {
       context,
     );
     expect(result).toEqual({ ok: true, sha: 'base', allowlist: { version: 1, assets: [entry] } });
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(3);
   });
 });

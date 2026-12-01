@@ -1,10 +1,18 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { cardById, loadCatalog, loadIndex } from '@ogm/asset-cards';
-import { updateAssetAllowlist } from '@ogm/contracts';
+import { cardById, loadCatalog, loadIndex, packOf } from '@ogm/asset-cards';
+import { updateAssetAllowlist, updateAssetPackRules } from '@ogm/contracts';
 
-import { allowlistPath, readAllowlist, withAllowlistLock, writeAllowlist } from '../../assets-allowlist.js';
+import {
+  allowlistPath,
+  readAllowlist,
+  readPackRules,
+  readSelection,
+  withAllowlistLock,
+  writeAllowlist,
+  writeSelection,
+} from '../../assets-allowlist.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
 import { allowsAiGeneratedAssets } from '../../game-settings.js';
@@ -25,9 +33,18 @@ export const command: GmCommand = {
       if (args.length || flags.remove === true || flags.note !== undefined) {
         throw new UsageError('--list cannot be combined with changes', 'gm assets allow --list');
       }
-      for (const entry of readAllowlist(file).assets) {
+      const { list, rules } = readSelection(file);
+      for (const entry of list.assets) {
         if (ctx.json) printJson(ctx, entry);
         else ctx.out(`${entry.id}  ${entry.addedBy}${entry.note ? `  ${entry.note}` : ''}`);
+      }
+      for (const entry of rules.packs) {
+        if (ctx.json) printJson(ctx, { ...entry, kind: 'pack' });
+        else ctx.out(`pack:${entry.id}  ${entry.addedBy}${entry.note ? `  ${entry.note}` : ''}`);
+      }
+      for (const id of rules.excluded) {
+        if (ctx.json) printJson(ctx, { id, kind: 'excluded' });
+        else ctx.out(`excluded:${id}`);
       }
       return EXIT.ok;
     }
@@ -64,12 +81,21 @@ export const command: GmCommand = {
       }
     }
     withAllowlistLock(file, () => {
+      const current = readAllowlist(allowlistPath(ctx.cwd));
+      const rules = readPackRules(file);
+      const packs = new Set(rules.packs.map(({ id }) => id));
+      const inherited = args.filter((id) => packs.has(packOf(id) ?? ''));
       const next = updateAssetAllowlist(
-        readAllowlist(allowlistPath(ctx.cwd)),
+        current,
         flags.remove === true ? [] : args.map((id) => ({ id, addedBy, ...(note ? { note } : {}) })),
         flags.remove === true ? args : [],
       );
-      writeAllowlist(file, next);
+      const nextRules = updateAssetPackRules(
+        rules,
+        flags.remove === true ? { exclusions: inherited } : { restore: args },
+      );
+      if (JSON.stringify(nextRules) !== JSON.stringify(rules)) writeSelection(file, next, nextRules);
+      else writeAllowlist(file, next);
     });
     return EXIT.ok;
   },

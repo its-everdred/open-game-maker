@@ -715,6 +715,13 @@ gm assets allow --list [--json]
 Run these from a game workspace. The commands read or update `docs/<slug>/assets.allow.json`, the same versioned list
 used by the app. Additions must exist in the catalogue and respect the game's AI-generated asset setting. The
 allowlist records permitted choices; `assets.lock.json` separately records assets actually used by the game.
+When the app admits a whole pack, its rules live separately in `docs/<slug>/assets.pack-rules.json` and `--list` shows
+a `pack:` entry. Removing one of its assets records an `excluded:`
+exception; adding that asset again clears the exception. `assets search --allowed` respects both.
+Because those choices were explicitly approved, `--allowed` searches them even when they sit outside the game's initial
+style lock.
+If an interrupted update leaves a lock, first confirm no `gm assets allow` is running; remove the reported stale lock
+and retry the command to recover the pending update.
 
 ## Reference and vendor game assets
 

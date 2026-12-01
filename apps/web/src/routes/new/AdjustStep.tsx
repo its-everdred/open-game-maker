@@ -259,7 +259,6 @@ function Group({
     retry: false,
     staleTime: 60_000,
   });
-  const largeAtlas = packIds.includes('angais-pixel-art-atlas');
   return (
     <div className="adjust-group">
       <div className="adjust-group-media">
@@ -280,8 +279,6 @@ function Group({
             key={value}
             aria-label={`${value === 'want' ? 'Want' : "Don't want"} ${title}`}
             aria-pressed={choice === value}
-            disabled={largeAtlas}
-            title={largeAtlas ? 'Choose individual atlas assets instead' : undefined}
             onClick={() => onChoice(value)}
           >
             <Icon name={value === 'want' ? 'thumbsUp' : 'thumbsDown'} />

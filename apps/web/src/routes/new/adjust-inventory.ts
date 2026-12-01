@@ -1,4 +1,6 @@
 import { catalogueAsset } from '../catalogue/api';
+import { ApiError } from '../../lib/api/client';
+import { ATLAS_PACK, atlasGroupChoice, isAtlasAsset } from './adjust-atlas';
 import type { StyleChoice } from './catalog';
 import { iterateAdjustAssets, type AdjustAsset, type AdjustCatalogFilters } from './adjust-catalog';
 import type { AdjustInventoryAsset } from './adjust-resolve';
@@ -33,7 +35,7 @@ export async function loadAdjustInventory(
     for (const pack of style.packs) packs.add(pack.id);
   }
   for (const id of packs) if (!setIdsByPack.has(id)) throw new Error('Selected asset pack is unavailable');
-  if (packs.has('angais-pixel-art-atlas')) throw new Error('Choose individual atlas assets instead');
+  packs.delete(ATLAS_PACK);
   const inventory = new Map<string, AdjustInventoryAsset>();
   const add = (asset: AdjustAsset) => {
     if (asset.cardType === 'collection') return;
@@ -53,6 +55,19 @@ export async function loadAdjustInventory(
   }
   for (const id of Object.keys(selection.asset)) {
     // Removal must still work if the selected asset was deleted or its rights changed.
+    if (
+      !inventory.has(id) &&
+      selection.asset[id] === 'avoid' &&
+      isAtlasAsset(id) &&
+      atlasGroupChoice(selection, styles) === 'want'
+    ) {
+      try {
+        const asset = await sources.asset(id, signal);
+        if (asset.rights.uses.includes('in-game') && (allowAiGenerated || !asset.aiGenerated)) add(asset);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 404) throw error;
+      }
+    }
     if (!inventory.has(id) && selection.asset[id] === 'avoid') {
       inventory.set(id, { id, packId: '', setIds: [] });
       continue;

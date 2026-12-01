@@ -4,7 +4,8 @@ import { CatalogueIcon, GlassButton, GlassPane, UsedInBadge } from '../../compon
 import { Icon } from '../../components/Icon';
 import type { StyleChoice } from './catalog';
 import { loadAdjustInventory } from './adjust-inventory';
-import { fetchAdjustUsage } from './adjust-catalog';
+import { fetchAdjustPage, fetchAdjustUsage } from './adjust-catalog';
+import { ATLAS_PACK, atlasGroupChoice, isAtlasAsset } from './adjust-atlas';
 import { resolveAdjustAssets } from './adjust-resolve';
 import type { AdjustSelection } from './adjust-selection';
 import './adjust-summary.css';
@@ -36,16 +37,38 @@ export function AdjustSummary({
     queryFn: ({ signal }) => loadAdjustInventory(selection, styles, allowAiGenerated, signal),
     retry: false,
   });
-  useEffect(() => onReady(inventory.isSuccess), [inventory.isSuccess, onReady]);
-  if (inventory.isPending) return <p>Loading assets…</p>;
-  if (inventory.isError)
+  const atlasChoice = atlasGroupChoice(selection, styles);
+  const atlas = useQuery({
+    queryKey: ['adjust-atlas-count', allowAiGenerated],
+    queryFn: ({ signal }) => fetchAdjustPage({ kind: 'sprite', pack: ATLAS_PACK, allowAiGenerated }, undefined, signal),
+    enabled: atlasChoice === 'want',
+    retry: false,
+  });
+  const ready = inventory.isSuccess && (atlasChoice !== 'want' || atlas.isSuccess);
+  useEffect(() => onReady(ready), [ready, onReady]);
+  if (inventory.isPending || (atlasChoice === 'want' && atlas.isPending)) return <p>Loading assets…</p>;
+  if (inventory.isError || (atlasChoice === 'want' && atlas.isError))
     return (
       <p role="alert">
-        Assets are unavailable. <GlassButton onClick={() => void inventory.refetch()}>Retry</GlassButton>
+        Assets are unavailable.{' '}
+        <GlassButton
+          onClick={() => {
+            void inventory.refetch();
+            if (atlasChoice === 'want') void atlas.refetch();
+          }}
+        >
+          Retry
+        </GlassButton>
       </p>
     );
   const wanted = new Set(resolveAdjustAssets(selection, inventory.data).want);
-  const chosen = inventory.data.filter((asset) => wanted.has(asset.id));
+  const chosen = inventory.data.filter(
+    (asset) => wanted.has(asset.id) && !(atlasChoice === 'want' && isAtlasAsset(asset.id)),
+  );
+  const atlasExcluded = inventory.data.filter(
+    (asset) => isAtlasAsset(asset.id) && asset.kind && selection.asset[asset.id] === 'avoid',
+  ).length;
+  const atlasCount = atlasChoice === 'want' ? Math.max(0, (atlas.data?.facets?.kind?.sprite ?? 0) - atlasExcluded) : 0;
   const sets = new Map(styles.map((style) => [style.id, style]));
   const packs = new Map(styles.flatMap((style) => style.packs.map((pack) => [pack.id, pack] as const)));
   const assets = new Map(inventory.data.map((asset) => [asset.id, asset]));
@@ -68,9 +91,9 @@ export function AdjustSummary({
     <section className="adjust-summary" aria-label="Selected assets">
       <div className="adjust-summary-counts" role="list" aria-label="Assets by type">
         {groups.map(([label, icon, kinds]) => {
-          const count = chosen.filter(
-            (asset) => asset.kind && (kinds as readonly string[]).includes(asset.kind),
-          ).length;
+          const count =
+            chosen.filter((asset) => asset.kind && (kinds as readonly string[]).includes(asset.kind)).length +
+            (label === 'Sprites' ? atlasCount : 0);
           return (
             <GlassPane key={label} role="listitem" aria-label={`${label}: ${count}`}>
               <CatalogueIcon name={icon} size={18} />

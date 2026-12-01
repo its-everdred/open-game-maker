@@ -366,6 +366,8 @@ export function toCatalogAsset(
 export type CatalogQuery = {
   /** Restrict results before paging, for a game's allowlist. */
   allowedIds?: string[];
+  allowedPacks?: string[];
+  excludedIds?: string[];
   words?: string;
   kind?: CatalogKind;
   pack?: string;
@@ -486,9 +488,13 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
   }
   lists.sort((a, b) => a.length - b.length);
   const candidates = lists[0];
-  const allowedIds = query.allowedIds === undefined ? undefined : new Set(query.allowedIds);
+  const allowedIds =
+    query.allowedIds === undefined && query.allowedPacks === undefined ? undefined : new Set(query.allowedIds ?? []);
+  const allowedPacks = new Set(query.allowedPacks ?? []);
+  const excludedIds = new Set(query.excludedIds ?? []);
   const matches = (asset: CatalogAsset, tokensVerified = false) => {
-    if (allowedIds && !allowedIds.has(asset.id)) return false;
+    if (excludedIds.has(asset.id)) return false;
+    if (allowedIds && !allowedIds.has(asset.id) && !allowedPacks.has(asset.pack.id)) return false;
     if (searchableStatus.get(asset) === false) return false;
     if (query.kind && !kindMatches(query.kind, asset.kind) && !hasKind(collectionKinds.get(asset), query.kind))
       return false;
@@ -602,7 +608,12 @@ export function searchCatalogPage(
         limit + 1,
         !query.use,
         includeFacets,
-        query.allowedIds?.map(atlasRow).filter((row): row is number => row !== undefined),
+        query.allowedPacks?.includes(pack.id)
+          ? undefined
+          : query.allowedIds === undefined && query.allowedPacks !== undefined
+            ? []
+            : query.allowedIds?.map(atlasRow).filter((row): row is number => row !== undefined),
+        query.excludedIds?.map(atlasRow).filter((row): row is number => row !== undefined),
       );
       if (includeFacets) count(exemplar, result.total);
       for (const card of result.cards) {

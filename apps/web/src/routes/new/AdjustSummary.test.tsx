@@ -4,14 +4,29 @@ import { expect, it, vi } from 'vitest';
 import { AdjustSummary } from './AdjustSummary';
 import { emptyAdjustSelection, toggleAdjustChoice } from './adjust-selection';
 
+const inventory = vi.hoisted(() => ({ atlasOverride: false }));
 vi.mock('./adjust-inventory', () => ({
   loadAdjustInventory: async () => [
     { id: 'sprite', title: 'Hero', kind: 'sprite', packId: 'p', setIds: ['set'] },
     { id: 'sheet', title: 'Sheet', kind: 'sheet', packId: 'p', setIds: ['set'] },
     { id: 'map', title: 'Map', kind: 'map', packId: 'p', setIds: ['set'] },
+    ...(inventory.atlasOverride
+      ? [
+          {
+            id: 't1:angais-pixel-art-atlas/sprites/1@1.4m',
+            title: 'Sprite',
+            kind: 'sprite',
+            packId: 'angais-pixel-art-atlas',
+            setIds: ['set'],
+          },
+        ]
+      : []),
   ],
 }));
-vi.mock('./adjust-catalog', () => ({ fetchAdjustUsage: async () => 2 }));
+vi.mock('./adjust-catalog', () => ({
+  fetchAdjustUsage: async () => 2,
+  fetchAdjustPage: async () => ({ facets: { kind: { sprite: 1_400_000 } } }),
+}));
 
 it('counts the wanted inventory by type and returns to editing', async () => {
   let selection = toggleAdjustChoice(emptyAdjustSelection(), 'set', 'set', 'want');
@@ -43,4 +58,32 @@ it('counts the wanted inventory by type and returns to editing', async () => {
   fireEvent.click(screen.getByRole('button', { name: /Set/ }));
   expect(onEdit).toHaveBeenCalled();
   await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true));
+});
+
+it('counts an admitted atlas without downloading its sprites', async () => {
+  const atlas = 'angais-pixel-art-atlas';
+  inventory.atlasOverride = true;
+  let selection = toggleAdjustChoice(emptyAdjustSelection(), 'pack', atlas, 'want');
+  selection = toggleAdjustChoice(selection, 'asset', `t1:${atlas}/sprites/1@1.4m`, 'avoid');
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AdjustSummary
+        styles={[
+          {
+            id: 'set',
+            label: 'Set',
+            familyId: 'f',
+            views: [],
+            packs: [{ id: atlas, name: 'Atlas', thumbnailUrl: null, aiGenerated: true }],
+          },
+        ]}
+        selection={selection}
+        allowAiGenerated
+        onEdit={() => {}}
+        onReady={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByLabelText('Sprites: 1399999')).toBeInTheDocument();
+  inventory.atlasOverride = false;
 });
