@@ -106,6 +106,8 @@ export function GameDetail({
   releaseError,
   onClose,
   sharedCover,
+  onInitialContentSettled,
+  initialContentKey,
 }: {
   game: GameSummary;
   job?: JobView;
@@ -120,6 +122,8 @@ export function GameDetail({
   onComingSoon?(): void;
   releasePending?: boolean;
   releaseError?: boolean;
+  onInitialContentSettled?(): void;
+  initialContentKey?: string;
   onClose(): void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
@@ -127,7 +131,7 @@ export function GameDetail({
   const [mask, setMask] = useState<string>();
   const { description, tags, stats } = detailOf(game);
   const hasStats = Object.values(stats).some((value) => value !== undefined);
-  useLayoutEffect(() => close.current?.focus(), [game.id]);
+  useLayoutEffect(() => close.current?.focus({ preventScroll: true }), [game.id]);
   useEffect(() => {
     let active = true;
     void splatMask(FRAME_SEED).then((value) => {
@@ -158,7 +162,13 @@ export function GameDetail({
         {description && <p className="games-tagline">{description}</p>}
         {job && <p className="games-spotlight-job">{jobLabel(job)}</p>}
         {!game.id.startsWith('showcase:') && (
-          <CommandsInbox gameId={game.id} slug={game.slug} onOpenJob={openConversation} />
+          <CommandsInbox
+            gameId={game.id}
+            slug={game.slug}
+            onOpenJob={openConversation}
+            onInitialSettled={onInitialContentSettled}
+            initialSelectionKey={initialContentKey}
+          />
         )}
         {tags.length > 0 && (
           <ul className="games-detail-tags" aria-label="Tags">
@@ -221,29 +231,19 @@ export function GameDetail({
           </dl>
         )}
         <div className={`games-spotlight-actions${game.canManageAccess ? ' games-owner-primary' : ''}`}>
-          {game.releaseState === 'coming_soon' && game.canPlay === false ? (
-            <span>Coming Soon</span>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="tap-primary games-play"
-                aria-label={`Play ${game.title}`}
-                onClick={onPlay}
-              >
-                {game.canManageAccess ? 'Play' : '▶'}
-              </button>
-              {onEdit && game.canEdit !== false && (
-                <button
-                  type="button"
-                  className="tap-primary games-edit"
-                  aria-label={`Edit ${game.title}`}
-                  onClick={onEdit}
-                >
-                  {game.canManageAccess ? 'Edit' : <Icon name="pencil" />}
-                </button>
-              )}
-            </>
+          <button
+            type="button"
+            className="tap-primary games-play"
+            aria-label={`Play ${game.title}`}
+            onClick={onPlay}
+            disabled={game.canPlay === false}
+          >
+            {game.canManageAccess ? 'Play' : '▶'}
+          </button>
+          {onEdit && game.canEdit !== false && (
+            <button type="button" className="tap-primary games-edit" aria-label={`Edit ${game.title}`} onClick={onEdit}>
+              {game.canManageAccess ? 'Edit' : <Icon name="pencil" />}
+            </button>
           )}
           {game.releaseState === 'coming_soon' && game.canManageRelease && onRelease && (
             <button type="button" className="tap-secondary" onClick={onRelease} disabled={releasePending}>

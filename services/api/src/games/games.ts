@@ -82,6 +82,7 @@ export function requireGameFamilyVisibility(game: GameRow, familyId: string): vo
 
 export function findGameForPlay(db: Db, id: string, actor: Actor): GameRow {
   const game = findGame(db, id);
+  if (actor.platformRole === 'qa' && game.delistedAt === null) return game;
   if (game.ownerId !== actor.userId && getGameAccess(db, id, actor.userId) === 'hide')
     throw new HttpError(403, 'game_hidden');
   /* A delisted game stays reachable to its own family, as before, and to no one outside it. */
@@ -165,11 +166,15 @@ export function hasGameAccess(db: Db, gameId: string, userId: string, capability
 
 export function listPlayerGames(db: Db, userId: string): GameRow[] {
   const ids = playerCatalogue(db);
-  if (ids.length === 0) return [];
   return db
     .select()
     .from(schema.games)
-    .where(and(inArray(schema.games.id, ids), isNull(schema.games.delistedAt)))
+    .where(
+      and(
+        or(inArray(schema.games.id, ids), eq(schema.games.releaseState, 'coming_soon')),
+        isNull(schema.games.delistedAt),
+      ),
+    )
     .all()
     .filter((game) => game.ownerId === userId || getGameAccess(db, game.id, userId) !== 'hide');
 }

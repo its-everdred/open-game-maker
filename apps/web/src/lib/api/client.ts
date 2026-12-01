@@ -43,7 +43,7 @@ export async function apiFetch(path: string, init: ApiInit = {}): Promise<Respon
     path !== '/me' &&
     userId &&
     (capability === 'player' || capability === 'creator') &&
-    (platformRole === 'none' || platformRole === 'admin' || platformRole === 'maintainer')
+    (platformRole === 'none' || platformRole === 'admin' || platformRole === 'maintainer' || platformRole === 'qa')
   ) {
     window.dispatchEvent(new CustomEvent('ogm:access-state', { detail: { userId, capability, platformRole } }));
   }

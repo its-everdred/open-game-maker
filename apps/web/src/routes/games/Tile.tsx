@@ -46,7 +46,7 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
         className="game-tile showcase-tile"
         aria-label={`${unavailable || comingSoon ? accessibleName : `${game.title}: ${game.showcase.tagline}`}${game.demo ? ', Demo' : ''}`}
         aria-pressed={selected}
-        disabled={unavailable}
+        disabled={unavailable && !comingSoon}
         tabIndex={tabIndex}
         onClick={onClick}
         onFocus={onFocus}
@@ -113,7 +113,7 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
       className="game-tile"
       aria-label={`${label}${game.demo ? ', Demo' : ''}`}
       aria-pressed={selected}
-      disabled={unavailable}
+      disabled={unavailable && !comingSoon}
       tabIndex={tabIndex}
       onClick={onClick}
       onFocus={onFocus}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { GameCommand } from '@ogm/contracts';
 import { reviewPath } from '@ogm/contracts/browser';
@@ -21,12 +21,27 @@ export function CommandsInbox({
   gameId,
   slug,
   onOpenJob,
+  onInitialSettled,
+  initialSelectionKey,
 }: {
   gameId: string;
   slug?: string | null;
   onOpenJob(jobId: string): void;
+  onInitialSettled?(): void;
+  initialSelectionKey?: string;
 }) {
-  const { commands } = useGameCommands(gameId);
+  const { commands, isPending, isFetching } = useGameCommands(gameId);
+  const notified = useRef<{ gameId: string; key: string | undefined } | null>(null);
+  useEffect(() => {
+    if (
+      isPending ||
+      isFetching ||
+      (notified.current?.gameId === gameId && notified.current.key === initialSelectionKey)
+    )
+      return;
+    notified.current = { gameId, key: initialSelectionKey };
+    onInitialSettled?.();
+  }, [gameId, initialSelectionKey, isPending, isFetching, onInitialSettled]);
   const [answering, setAnswering] = useState<string>();
 
   if (commands.length === 0) return null;

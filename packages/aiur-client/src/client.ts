@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { AiurConfigError, AiurHttpError, AiurUnavailableError } from './errors.js';
 import {
   CancelResultSchema,
+  CapacityViewSchema,
   CommandScopeSchema,
   ControlResultSchema,
   DecisionMutationSchema,
@@ -19,6 +20,7 @@ import {
   UsageAccountsSchema,
   parseContract,
   type CancelResult,
+  type CapacityView,
   type AiurState,
   type Decision,
   type EventPage,
@@ -118,6 +120,7 @@ export interface AiurClient {
     nextCursor: string | null;
   }>;
   accounts(): Promise<UsageAccounts>;
+  capacity(): Promise<CapacityView>;
   // `after` undefined reads at the head: aiur defaults the cursor to head_seq, so the page is empty and costs no replay.
   events(after: number | undefined, limit: number, patterns: string[]): Promise<EventPage>;
   eventsToken(): Promise<{ token: string; expires_in_seconds: number }>;
@@ -375,6 +378,10 @@ export function createAiurClient(
     async accounts() {
       const { body } = await fetchResponse('GET', '/api/v1/usage/accounts');
       return parseContract(UsageAccountsSchema, body);
+    },
+    async capacity() {
+      const { body } = await fetchResponse('GET', '/api/v1/capacity');
+      return parseContract(CapacityViewSchema, body);
     },
     async events(after, limit, patterns) {
       const query = new URLSearchParams({

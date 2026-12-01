@@ -78,6 +78,15 @@ function shape(element: Element): string {
 }
 
 describe('game detail', () => {
+  it('focuses the close control without scrolling the page', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      detail(blobs);
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    } finally {
+      focus.mockRestore();
+    }
+  });
   it('offers Access to the owner and hides Edit from a play-only user', () => {
     const onAccess = vi.fn();
     const view = detail({ ...blobs, canManageAccess: true, canEdit: true }, { onAccess });
@@ -102,9 +111,8 @@ describe('game detail', () => {
     expect(onRelease).toHaveBeenCalledOnce();
   });
   it('does not offer play or edit to a restricted viewer', () => {
-    detail({ ...blobs, releaseState: 'coming_soon', canPlay: false });
-    expect(screen.getByText('Coming Soon')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Play Blobs' })).not.toBeInTheDocument();
+    detail({ ...blobs, releaseState: 'coming_soon', canPlay: false, canEdit: false });
+    expect(screen.getByRole('button', { name: 'Play Blobs' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Edit Blobs' })).not.toBeInTheDocument();
   });
   it('can dismiss with Escape as soon as the detail is committed', () => {

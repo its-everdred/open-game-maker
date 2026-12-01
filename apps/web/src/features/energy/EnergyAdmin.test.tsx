@@ -86,6 +86,21 @@ const view: EnergyAdminView = {
       state: 'available',
     }),
     resource({
+      id: 'claude/default',
+      label: 'claude',
+      used: 73,
+      left: 27,
+      basis: 'reported',
+      origin: 'aiur.capacity',
+      freshness: 'fresh',
+      state: 'reserved',
+      reason: 'reserve',
+      reservePercent: 30,
+      projectedPercent: 27,
+      openHolds: 2,
+      account: 'default',
+    }),
+    resource({
       id: 'codex/primary',
       label: 'Codex',
       resetsAt: '2026-11-25T16:28:48.000Z',
@@ -234,6 +249,9 @@ describe('EnergyAdmin', () => {
       expect(cells[2]).toBe('Unknown');
     }
     expect(rowOf('Claude')).toHaveTextContent(/^Claude53%47%Nov 27reported2 minavailable$/);
+    expect(
+      within(screen.getByRole('table', { name: 'Resources' })).getByRole('row', { name: /claudereserve/ }),
+    ).toHaveTextContent(/reserved2 open holds30% reserve/);
   });
 
   it('marks every estimate with its range or the word estimate, and calls nothing billed', async () => {

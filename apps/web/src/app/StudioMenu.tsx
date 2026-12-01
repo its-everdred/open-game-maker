@@ -94,7 +94,8 @@ export function StudioMenu() {
   const admin = useAdminMe(Boolean(session));
   const adminReviewGames = useAdminReviewGames(
     creatorId,
-    admin.data?.capability === 'creator' && admin.data.platformRole !== 'none',
+    admin.data?.capability === 'creator' &&
+      (admin.data.platformRole === 'admin' || admin.data.platformRole === 'maintainer'),
   );
   const reviewViewKey = `${creatorId ?? 'signed-out'}:${adminReviewGames.data ? 'all' : 'own'}:${admin.data?.capability ?? 'unknown'}`;
   const reviewPrincipal = admin.data?.capability === 'creator' && admin.attested !== false ? creatorId : undefined;
@@ -517,6 +518,7 @@ export function StudioMenu() {
   // The pause panel's More page carries only the game's own extras: play mode shows no tickets or agent context (#1326).
   const renderedCircles = trayOpen && !inPause ? circles : (controls?.extras ?? []);
   if (session) {
+    circles.push(<MenuLink key="catalogue" label="Catalogue" icon="games" to="/all/catalogue" close={close} />);
     circles.push(<MenuLink key="credits" label="Credits" icon="credits" to="/settings/credits" close={close} />);
     if (requireAdmin(admin.data ?? null) === 'ok') {
       circles.push(<MenuLink key="admin" label="Admin" icon="admin" to="/admin" close={close} />);

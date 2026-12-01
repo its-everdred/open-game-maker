@@ -67,6 +67,39 @@ afterEach(() => {
 });
 
 describe('CommandsInbox', () => {
+  it('reports initial command loading only once', async () => {
+    const onInitialSettled = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CommandsInbox gameId="g_1" onOpenJob={vi.fn()} onInitialSettled={onInitialSettled} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(onInitialSettled).toHaveBeenCalledOnce());
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CommandsInbox gameId="g_1" onOpenJob={vi.fn()} onInitialSettled={onInitialSettled} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(onInitialSettled).toHaveBeenCalledOnce();
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CommandsInbox
+            gameId="g_1"
+            onOpenJob={vi.fn()}
+            onInitialSettled={onInitialSettled}
+            initialSelectionKey="reopened"
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(onInitialSettled).toHaveBeenCalledTimes(2));
+  });
   it('clears a prior note and checkbox when the same decision gets a new version', async () => {
     const review = commandFixture({
       options: [

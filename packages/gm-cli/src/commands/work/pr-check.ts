@@ -86,8 +86,8 @@ export const command: GmCommand = {
       );
       for (const issue of issues)
         if (!issue.labels.some((label) => label.name.startsWith('feature:')))
-          problems.push(
-            `No feature label is projected on linked ticket #${issue.number}; assign its feature before checking overlap.`,
+          warnings.push(
+            `No feature label is projected on linked ticket #${issue.number}; cross-ticket file overlap could not be checked.`,
           );
       if (features.size)
         warnings.push(
@@ -109,25 +109,24 @@ export const command: GmCommand = {
           throw new CommandError(`feature projection ${feature} is inconsistent; cannot verify overlap`);
         for (const row of rows) peers.add(row.number);
       }
-      if (features.size) {
-        const open = lines<Pull>(
-          await invoke(ctx, 'gh', [
-            'api',
-            '--paginate',
-            'repos/{owner}/{repo}/pulls?state=open&per_page=100',
-            '--jq',
-            '.[] | tojson',
-          ]),
-        );
-        const candidates = open.filter(
-          (pull) => pull.number !== flags.pr && matchesWorkTicket(pull.body ?? '', pull.head.ref, peers),
-        );
-        const pulls: { number: number; state: string; files: string[] }[] = [];
-        for (const pull of candidates) {
-          pulls.push({ number: pull.number, state: pull.state, files: await pullFiles(ctx, pull.number) });
-        }
-        problems.push(...overlapProblems(body, changed, pulls, flags.pr));
+      const open = lines<Pull>(
+        await invoke(ctx, 'gh', [
+          'api',
+          '--paginate',
+          'repos/{owner}/{repo}/pulls?state=open&per_page=100',
+          '--jq',
+          '.[] | tojson',
+        ]),
+      );
+      const overlapTickets = new Set([...peers, ...ticketIds]);
+      const candidates = open.filter(
+        (pull) => pull.number !== flags.pr && matchesWorkTicket(pull.body ?? '', pull.head.ref, overlapTickets),
+      );
+      const pulls: { number: number; state: string; files: string[] }[] = [];
+      for (const pull of candidates) {
+        pulls.push({ number: pull.number, state: pull.state, files: await pullFiles(ctx, pull.number) });
       }
+      problems.push(...overlapProblems(body, changed, pulls, flags.pr));
     }
     if (ctx.json) ctx.out(JSON.stringify({ ok: problems.length === 0, problems, warnings }));
     else {

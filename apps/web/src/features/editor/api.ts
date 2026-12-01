@@ -30,6 +30,8 @@ export type GameMetadata = {
   familyId: string;
   ownerId: string;
   canEdit?: boolean;
+  canManageRelease?: boolean;
+  releaseState?: 'released' | 'coming_soon';
   title: string;
   visibility: 'listed' | 'private';
   repoVisibility: 'public' | 'private';
@@ -38,6 +40,7 @@ export type GameMetadata = {
   logoUrl?: string;
   coverUrl?: string;
   loadingUrls?: { portrait: string; landscape: string };
+  loadingMusicUrl?: string;
   loadingImages?: {
     portrait: import('../../routes/games/types').DisplayImage;
     landscape: import('../../routes/games/types').DisplayImage;

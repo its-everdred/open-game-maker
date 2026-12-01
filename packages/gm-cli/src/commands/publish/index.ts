@@ -1001,8 +1001,8 @@ export const command: GmCommand = {
             hook,
             hookArgs,
             coreRoot,
-            env.OGM_INTERNAL_TOKEN ? { OGM_INTERNAL_TOKEN: env.OGM_INTERNAL_TOKEN } : {},
-            1_200_000 /* the hook plays the game (#1272): two plays of up to 540 s each, capture-slot wait included */,
+            { HOME: home, ...(env.OGM_INTERNAL_TOKEN ? { OGM_INTERNAL_TOKEN: env.OGM_INTERNAL_TOKEN } : {}) },
+            9_000_000 /* allow bounded review, boot, and both replay attempts to finish */,
           );
           if (publishAttention) ctx.err(`attention: ${publishAttention}`);
           if (!checked.ok && checked.out.trim() && !ctx.json) ctx.out(checked.out.trim());

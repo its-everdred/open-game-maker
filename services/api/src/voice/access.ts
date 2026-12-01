@@ -15,7 +15,7 @@ export function voiceActor(db: Db, target: VoiceTarget): Actor | null {
   const user = db.select().from(schema.user).where(eq(schema.user.id, target.creator_id)).get();
   if (!user) return null;
   const role = roleForEmail(db, user.email);
-  if (!role || role === 'player') return null;
+  if (!role || role === 'player' || role === 'qa') return null;
   const member = db.select().from(schema.familyMembers).where(eq(schema.familyMembers.userId, user.id)).get();
   if (member?.capability === 'player') return null;
   const env = loadEnv('api', { OGM_MAINTAINER_EMAILS: { kind: 'string', required: false } });
