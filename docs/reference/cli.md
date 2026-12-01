@@ -74,8 +74,8 @@ After applying clear notes from an unchecked Re-review verdict, run `gm review c
 Host merge tools can call `gm review close-check <game> <ticket> <sha>` before closing a ticket. It exits successfully
 only when the API confirms that the ticket's review phases permit closure; missing configuration and API errors refuse it.
 
-A review Command can also be tied to the round with `gm decide --key <round-id>` and the explicit option IDs
-`approved`, `needs_work`, and `kill`. Only the game owner's answer is applied to the round.
+A review Command can also be tied to the round with `gm decide --key <round-id> --choice-kind verdict` and the explicit
+option IDs `approved`, `needs_work`, and `kill`, each carrying the same preview. Only the game owner's answer is applied to the round.
 
 The JSON carries a stable UUID `id` (reuse it when retrying), the `track`, `phase`, `category` (`art`, `gameplay`,
 or `sound`), owning `ticket`, commit `sha`, optional `prNumber`, and `media` array. Track definitions live in the
@@ -414,12 +414,12 @@ an unknown topic exits 2 with a list hint. Pattern retrieval is offline and neve
 ```text
 gm chat post --job <id> --text "<one line>" [--image <png>]
 gm chat post --job <id> --text "<one line>" --clip <mp4> --poster <png>
-gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--media <id>=<chat-message-id>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
+gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--choice-kind media|gameplay|confirmation|verdict] [--media <id>=<chat-message-id> | --audio <id>=<workspace-file> | --preview <id>=<workspace-png>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
 gm command wait <command-id|decision-id> [--timeout <seconds>]
 ```
 
 `gm chat post` copies media into `.gm/outbox/media/` and prints the chat message id. `gm command request` requires
-image, audio, video, or playable media for each option, then prints
+an image, audio, or video attachment for each option, then prints
 the Command id and the `decision.requested` `emit_event` call the agent must make. `gm command wait` prints
 the selected option id, exits 3 on timeout, and exits 4 when the Command becomes moot.
 `gm command request` and `gm decide` raise every creator Command with `blocking: true`, with or without
@@ -427,8 +427,13 @@ the selected option id, exits 3 on timeout, and exits 4 when the Command becomes
 deployed.
 
 Without a build job (no `--job`, `GM_JOB` or `.gm/context/job.json`), `gm command request` writes nothing to the outbox
-and refuses `--media`; the printed call carries each `--playable` slice, so the Command shows as playable cards in the
+and refuses `--media`; pass `--preview` with a workspace PNG for every `--playable` slice. The printed call carries the slices and previews, so the Command shows as playable cards in the
 game's review deck (see `packages/gm-cli/src/commands/command/README.md`). `gm decide` does the same.
+
+Media picks require at least eight choices; aim for ten. Use `--choice-kind gameplay` for playable-feel choices or
+`--choice-kind confirmation` for two responses to the same preview. `--audio` validates workspace audio before staging it
+under the current ticket's review directory; `--preview` stages PNGs there too. Use `--choice-kind verdict` for the
+three review actions on the same preview.
 
 `--key <decision-key>` (also on `gm decide`) names the Command for tickets that wait on it (`gm build park --on`), so
 a ticket can be parked before the question is asked. Name a key after its game, such as `blobs/diorama`: several games
