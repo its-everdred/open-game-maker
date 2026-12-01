@@ -395,7 +395,7 @@ await fleet
 const server = serve({ fetch: app.fetch, hostname: API_HOST, port: env.OGM_API_PORT });
 const publicServer = serve({ fetch: publicFetch(app.fetch), hostname: API_HOST, port: env.OGM_PUBLIC_API_PORT });
 server.once('listening', () => log({ event: 'listening', host: API_HOST, port: env.OGM_API_PORT }));
-publicServer.once('listening', () => log({ event: 'public_listening', host: API_HOST, port: env.OGM_PUBLIC_API_PORT }));
+publicServer.once('listening', () => log({ event: 'public_listening', host: API_HOST }));
 process.once('SIGTERM', () => {
   clearInterval(resourceMailTimer);
   intake.stop();
