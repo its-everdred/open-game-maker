@@ -9,6 +9,7 @@ export type AdjustCatalogFilters = {
   style?: string;
   pack?: string;
   query?: string;
+  limit?: number;
   allowAiGenerated: boolean;
 };
 
@@ -36,24 +37,30 @@ export async function fetchAdjustMatches(
   signal?: AbortSignal,
 ): Promise<string[]> {
   const kinds = kind === 'sprite' ? ['sprite', 'sheet', 'tile'] : [kind];
-  async function findPacks(terms: readonly string[]): Promise<Set<string>> {
-    const packs = new Set<string>();
-    for (const assetKind of kinds) {
-      for (const term of terms.length ? terms : ['']) {
-        const page = await fetchAdjustPage(
-          { kind: assetKind, query: term.trim().slice(0, 200), allowAiGenerated },
+  const axes = worlds.length && vibes.length ? [worlds, vibes] : [worlds.length ? worlds : vibes];
+  const jobs = axes.flatMap((terms, axis) =>
+    kinds.flatMap((assetKind) => (terms.length ? terms : ['']).map((term) => ({ axis, assetKind, term }))),
+  );
+  const found = axes.map(() => new Set<string>());
+  for (let offset = 0; offset < jobs.length; offset += 4) {
+    const batch = jobs.slice(offset, offset + 4);
+    const pages = await Promise.all(
+      batch.map(({ assetKind, term }) =>
+        fetchAdjustPage(
+          { kind: assetKind, query: term.trim().slice(0, 200), allowAiGenerated, limit: 1 },
           undefined,
           signal,
-        );
-        for (const [id, count] of Object.entries(page.facets?.pack ?? {})) if (count > 0) packs.add(id);
-      }
-    }
-    return packs;
+        ),
+      ),
+    );
+    pages.forEach((page, index) => {
+      for (const [id, count] of Object.entries(page.facets?.pack ?? {}))
+        if (count > 0) found[batch[index]!.axis]!.add(id);
+    });
   }
-  if (!worlds.length) return [...(await findPacks(vibes))].sort();
-  const worldPacks = await findPacks(worlds);
-  if (!vibes.length) return [...worldPacks].sort();
-  const vibePacks = await findPacks(vibes);
+  const worldPacks = found[0]!;
+  if (found.length === 1) return [...worldPacks].sort();
+  const vibePacks = found[1]!;
   return [...vibePacks].filter((id) => worldPacks.has(id)).sort();
 }
 
@@ -63,7 +70,7 @@ export async function fetchAdjustPage(
   cursor?: string,
   signal?: AbortSignal,
 ): Promise<AdjustPage> {
-  const params = new URLSearchParams({ use: 'in-game', limit: '100' });
+  const params = new URLSearchParams({ use: 'in-game', limit: String(filters.limit ?? 100) });
   if (filters.kind) params.set('kind', filters.kind);
   if (filters.style) params.set('style', filters.style);
   if (filters.pack) params.set('pack', filters.pack);

@@ -77,7 +77,7 @@ export function AdjustAssetGrid({
       !result.isFetching &&
       !result.isFetchNextPageError
     )
-      void result.fetchNextPage();
+      void result.fetchNextPage({ cancelRefetch: false });
   }, [result.data, result.hasNextPage, result.isFetching, result.isFetchNextPageError, result.fetchNextPage]);
   useEffect(() => {
     const node = sentinel.current;
@@ -91,7 +91,7 @@ export function AdjustAssetGrid({
       return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) void result.fetchNextPage();
+        if (entries.some((entry) => entry.isIntersecting)) void result.fetchNextPage({ cancelRefetch: false });
       },
       { root: node.parentElement },
     );
@@ -125,7 +125,7 @@ export function AdjustAssetGrid({
       onScroll={(event) => {
         const node = event.currentTarget;
         if (node.scrollHeight - node.scrollTop - node.clientHeight < 160 && result.hasNextPage && !result.isFetching)
-          void result.fetchNextPage();
+          void result.fetchNextPage({ cancelRefetch: false });
       }}
     >
       {assets.length === 0 && <p>No matching assets.</p>}

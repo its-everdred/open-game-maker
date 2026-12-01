@@ -145,9 +145,9 @@ it('removes existing atlas assets for an avoided pack while retaining explicit w
     .mockResolvedValue({ assets: [{ id: one }, { id: two }], packRules: { packs: [], excluded: [] } });
   const state = emptyAdjustSaveState();
   await saveAdjustSelection('g', selection, [{ id: two, packId: atlas, setIds: ['set'] }], request, state, styles);
-  expect(request).toHaveBeenLastCalledWith('/games/g/assets/allowlist', { method: 'DELETE', json: { ids: [one] } });
+  expect(request).toHaveBeenCalledWith('/games/g/assets/allowlist', { method: 'DELETE', json: { ids: [one] } });
   await saveAdjustSelection('g', emptyAdjustSelection(), [], request, state, styles);
-  expect(request).toHaveBeenLastCalledWith('/games/g/assets/allowlist', { method: 'POST', json: { ids: [one] } });
+  expect(request).toHaveBeenCalledWith('/games/g/assets/allowlist', { method: 'POST', json: { ids: [one] } });
 });
 
 it('tracks exclusion changes made by individual asset writes before a later pack choice', async () => {
@@ -248,4 +248,59 @@ it('clears an exclusion when an already listed atlas sprite is explicitly wanted
     method: 'PATCH',
     json: { packAdditions: [], packRemovals: [], exclusions: [], restore: [id] },
   });
+});
+
+it('restores neutral exclusion state after undoing an individual atlas want', async () => {
+  const atlas = 'angais-pixel-art-atlas';
+  const id = `t1:${atlas}/sprites/1@1.4m`;
+  const assets = new Set<string>();
+  const excluded = new Set<string>();
+  const request = vi.fn(
+    async (
+      path: string,
+      options?: {
+        method?: string;
+        json: {
+          ids: string[];
+          packAdditions: string[];
+          packRemovals: string[];
+          exclusions: string[];
+          restore: string[];
+        };
+      },
+    ) => {
+      if (!options)
+        return { assets: [...assets].map((item) => ({ id: item })), packRules: { packs: [], excluded: [...excluded] } };
+      if (path.endsWith('/rules')) {
+        for (const item of options.json.exclusions) excluded.add(item);
+        for (const item of options.json.restore) excluded.delete(item);
+      } else
+        for (const item of options.json.ids) {
+          if (options.method === 'POST') {
+            assets.add(item);
+            excluded.delete(item);
+          } else {
+            assets.delete(item);
+            excluded.add(item);
+          }
+        }
+      return {};
+    },
+  );
+  const state = emptyAdjustSaveState();
+  const want = toggleAdjustChoice(emptyAdjustSelection(), 'asset', id, 'want');
+  await saveAdjustSelection('g', want, [{ id, packId: atlas, setIds: [] }], request as never, state);
+  await saveAdjustSelection('g', emptyAdjustSelection(), [], request as never, state);
+  expect(assets.has(id)).toBe(false);
+  expect(excluded.has(id)).toBe(false);
+});
+
+it('reasserts a wanted asset on a later finish after another writer removes it', async () => {
+  const selection = toggleAdjustChoice(emptyAdjustSelection(), 'asset', 'one', 'want');
+  const request = vi.fn().mockResolvedValue({ assets: [] });
+  const state = emptyAdjustSaveState();
+  const inventory = [{ id: 'one', packId: 'p', setIds: [] }];
+  await saveAdjustSelection('g', selection, inventory, request, state);
+  await saveAdjustSelection('g', selection, inventory, request, state);
+  expect(request.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(2);
 });

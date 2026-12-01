@@ -206,6 +206,7 @@ function FontTile({
         onClick={onSelect}
       />
       {face && <LicenceBadge kind={assetLicence(face)} />}
+      {face && /^(?:SIL-)?OFL(?:-|$)/i.test(face.license) && <LicenceBadge kind="OFL" />}
       <small>{group.categories[0] ?? group.pack.title}</small>
     </div>
   );

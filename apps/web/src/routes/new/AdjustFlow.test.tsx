@@ -53,7 +53,11 @@ vi.mock('./catalog', () => ({
 }));
 vi.mock('../../features/scope-chat', () => ({
   ScopeChat: ({ onFinish }: { onFinish(input: unknown): Promise<unknown> }) => (
-    <button onClick={() => void onFinish({ sessionId: 's', scope: {}, attempt: 1, start: 'now', retainDraft() {} })}>
+    <button
+      onClick={() =>
+        void onFinish({ sessionId: 's', scope: {}, attempt: 1, start: 'now', retainDraft() {} }).catch(() => {})
+      }
+    >
       Finish
     </button>
   ),
@@ -107,4 +111,50 @@ it('returns from a preview and from each drill-down without losing choices', asy
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(screen.getByRole('button', { name: 'Want Set' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('blocks navigation and duplicate finishes until the save is complete', async () => {
+  let complete!: () => void;
+  calls.save.mockClear().mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        complete = resolve;
+      }),
+  );
+  calls.admit.mockClear();
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/new?step=talk']}>
+        <Routes>
+          <Route path="/new" element={<NewGameScreen />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+  await waitFor(() => expect(calls.save).toHaveBeenCalledTimes(1));
+  expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+  expect(calls.save).toHaveBeenCalledTimes(1);
+  expect(calls.admit).not.toHaveBeenCalled();
+  complete();
+  await waitFor(() => expect(calls.admit).toHaveBeenCalledTimes(1));
+});
+
+it('does not admit a game when saving its asset choices fails', async () => {
+  calls.save.mockClear().mockRejectedValueOnce(new Error('offline'));
+  calls.admit.mockClear();
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/new?step=talk']}>
+        <Routes>
+          <Route path="/new" element={<NewGameScreen />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+  await waitFor(() => expect(calls.save).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Back' })).toBeEnabled());
+  expect(calls.admit).not.toHaveBeenCalled();
 });

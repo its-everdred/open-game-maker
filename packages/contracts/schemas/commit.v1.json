@@ -95,6 +95,9 @@
             "type": "string",
             "minLength": 1
           }
+        },
+        "includePackRules": {
+          "type": "boolean"
         }
       },
       "required": [

@@ -64,6 +64,44 @@ export async function saveAdjustSelection(
     state.currentExcluded = new Set(current.packRules?.excluded ?? []);
     state.rulesPending = false;
   }
+  const wanted = new Set(choices.want);
+  const avoided = new Set(choices.avoid);
+  if (atlasChoice === 'avoid')
+    for (const id of [...baseline, ...state.added]) if (isAtlasAsset(id) && !wanted.has(id)) avoided.add(id);
+  const removals = [...new Set([...avoided, ...[...state.added].filter((id) => !wanted.has(id))])];
+  const additions = [...new Set([...choices.want, ...[...state.removed].filter((id) => !avoided.has(id))])];
+  for (const [method, ids] of [
+    ['DELETE', removals],
+    ['POST', additions],
+  ] as const) {
+    for (let start = 0; start < ids.length; start += 100) {
+      const batch = ids.slice(start, start + 100);
+      for (const id of batch) state.pending.add(id);
+      const atlasIds = batch.filter(isAtlasAsset);
+      for (const id of atlasIds) state.managedExclusions.add(id);
+      if (atlasIds.length) state.rulesPending = true;
+      await request(path, { method, json: { ids: batch } });
+      if (atlasIds.length) {
+        const excluded = state.currentExcluded ?? new Set<string>();
+        for (const id of atlasIds) {
+          if (method === 'POST') excluded.delete(id);
+          else excluded.add(id);
+        }
+        state.currentExcluded = excluded;
+        state.rulesPending = false;
+      }
+      for (const id of batch) {
+        state.pending.delete(id);
+        if (method === 'POST') {
+          if (baseline.has(id)) state.removed.delete(id);
+          else state.added.add(id);
+        } else {
+          if (baseline.has(id)) state.removed.add(id);
+          state.added.delete(id);
+        }
+      }
+    }
+  }
   if (atlasChoice) state.packManaged = true;
   const desiredPack = atlasChoice ? atlasChoice === 'want' : (state.baselinePack ?? false);
   const desiredExcluded = new Set(state.currentExcluded);
@@ -113,45 +151,5 @@ export async function saveAdjustSelection(
     for (const id of remove) currentExcluded.delete(id);
     state.currentExcluded = currentExcluded;
     state.rulesPending = false;
-  }
-  const wanted = new Set(choices.want);
-  const avoided = new Set(choices.avoid);
-  if (atlasChoice === 'avoid')
-    for (const id of [...baseline, ...state.added]) if (isAtlasAsset(id) && !wanted.has(id)) avoided.add(id);
-  const removals = [...new Set([...avoided, ...[...state.added].filter((id) => !wanted.has(id))])];
-  const additions = [...new Set([...choices.want, ...[...state.removed].filter((id) => !avoided.has(id))])].filter(
-    (id) => !state.added.has(id) && (!baseline.has(id) || state.removed.has(id)),
-  );
-  for (const [method, ids] of [
-    ['DELETE', removals],
-    ['POST', additions],
-  ] as const) {
-    for (let start = 0; start < ids.length; start += 100) {
-      const batch = ids.slice(start, start + 100);
-      for (const id of batch) state.pending.add(id);
-      const atlasIds = batch.filter(isAtlasAsset);
-      for (const id of atlasIds) state.managedExclusions.add(id);
-      if (atlasIds.length) state.rulesPending = true;
-      await request(path, { method, json: { ids: batch } });
-      if (atlasIds.length) {
-        const excluded = state.currentExcluded ?? new Set<string>();
-        for (const id of atlasIds) {
-          if (method === 'POST') excluded.delete(id);
-          else excluded.add(id);
-        }
-        state.currentExcluded = excluded;
-        state.rulesPending = false;
-      }
-      for (const id of batch) {
-        state.pending.delete(id);
-        if (method === 'POST') {
-          if (baseline.has(id)) state.removed.delete(id);
-          else state.added.add(id);
-        } else {
-          if (baseline.has(id)) state.removed.add(id);
-          state.added.delete(id);
-        }
-      }
-    }
   }
 }

@@ -102,6 +102,10 @@
   right: 6px;
   font-size: var(--ogm-component-font-license-size);
 }
+.new-font-tile > span + span {
+  left: 6px;
+  right: auto;
+}
 .new-font-tile > small {
   display: block;
   text-transform: capitalize;

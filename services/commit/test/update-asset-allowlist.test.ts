@@ -6,6 +6,33 @@ import type { OperationContext } from '../src/ops/context.js';
 import { GitHubRequestError } from '../src/github-request.js';
 
 describe('update asset allowlist', () => {
+  it('keeps legacy commit responses unchanged unless pack rules are requested', async () => {
+    const rules = { version: 1, packs: [{ id: 'atlas', addedBy: 'creator' }], excluded: [] };
+    const request = vi.fn(async (route: string, args: Record<string, unknown> = {}) => {
+      if (route.includes('/git/ref/')) return { data: { object: { sha: 'base' } } };
+      if (route.includes('/contents/'))
+        return {
+          data: {
+            encoding: 'base64',
+            content: Buffer.from(
+              JSON.stringify(args.path === 'docs/sample/assets.pack-rules.json' ? rules : { version: 1, assets: [] }),
+            ).toString('base64'),
+          },
+        };
+      throw new Error(`unexpected ${route}`);
+    });
+    const context = {
+      repos: { resolve: async () => ({ owner: 'owner', name: 'repo', visibility: 'private', path: 'games/sample' }) },
+      app: { forOwner: async () => ({ request }), identity: async () => ({ name: 'bot', email: 'bot@example.test' }) },
+    } as unknown as OperationContext;
+    const op = { kind: 'update_asset_allowlist' as const, gameId: 'game', additions: [], removals: [] };
+    expect(await updateAssetAllowlist(op, context)).toEqual({
+      ok: true,
+      sha: 'base',
+      allowlist: { version: 1, assets: [] },
+    });
+    expect(await updateAssetAllowlist({ ...op, includePackRules: true }, context)).toMatchObject({ packRules: rules });
+  });
   it('does not discard a pack-rule-only change as a no-op', async () => {
     const request = vi.fn(async (route: string, _args: Record<string, unknown> = {}) => {
       if (route.includes('/git/ref/')) return { data: { object: { sha: 'base' } } };
@@ -30,6 +57,7 @@ describe('update asset allowlist', () => {
         removals: [],
         packAdditions: [pack],
         exclusions: ['atlas/one'],
+        includePackRules: true,
       },
       context,
     );

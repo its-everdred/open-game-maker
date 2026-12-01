@@ -66,6 +66,7 @@ export function allowlistRoutes(
           gameId: game.id,
           additions: [],
           removals: [],
+          includePackRules: true,
         })
         .catch((error: unknown) => {
           if (error instanceof CommitUnavailable) return null;

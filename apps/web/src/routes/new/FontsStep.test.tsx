@@ -47,6 +47,7 @@ it('searches owned fonts and selects separate title and game text faces', async 
   const { within } = await import('@testing-library/react');
   expect(within(title).getByRole('button', { name: 'Dictate title font search' })).toBeInTheDocument();
   expect(within(title).getAllByLabelText('No AI reference or vision input').length).toBeGreaterThan(0);
+  expect(within(title).getAllByLabelText('SIL Open Font License, free to use').length).toBeGreaterThan(0);
   fireEvent.change(within(title).getByLabelText('Search title fonts'), { target: { value: 'Atlas' } });
   expect(within(title).queryByRole('button', { name: 'Beryl' })).toBeNull();
   fireEvent.click(within(title).getByRole('button', { name: 'Atlas' }));

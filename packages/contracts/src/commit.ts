@@ -54,6 +54,7 @@ export const CommitOp = z.discriminatedUnion('kind', [
       packRemovals: z.array(Identifier).max(100).optional(),
       exclusions: z.array(Identifier).max(100).optional(),
       restore: z.array(Identifier).max(100).optional(),
+      includePackRules: z.boolean().optional(),
     })
     .strict(),
   z

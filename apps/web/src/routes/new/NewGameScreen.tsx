@@ -86,6 +86,8 @@ export function NewGameScreen() {
   const [adjustView, setAdjustView] = useState(initialAdjustView);
   const [previewId, setPreviewId] = useState<string>();
   const [summaryReady, setSummaryReady] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const finishInFlight = useRef<Promise<AdmissionResult> | null>(null);
   const adjustSaveState = useRef(emptyAdjustSaveState());
   const [limitFeedback, setLimitFeedback] = useState(0);
   const [allowAiGeneratedAssets, setAllowAiGeneratedAssets] = useState(true);
@@ -128,7 +130,7 @@ export function NewGameScreen() {
     testApiRegistered = true;
   }, []);
 
-  const finish = async ({
+  const finishOnce = async ({
     sessionId,
     scope,
     attempt,
@@ -165,6 +167,17 @@ export function NewGameScreen() {
       navigate(`/games?spotlight=${encodeURIComponent(gameId)}`);
     }
     return result;
+  };
+
+  const finish: typeof finishOnce = (input) => {
+    if (finishInFlight.current) return finishInFlight.current;
+    setFinishing(true);
+    const pending = finishOnce(input).finally(() => {
+      finishInFlight.current = null;
+      setFinishing(false);
+    });
+    finishInFlight.current = pending;
+    return pending;
   };
 
   useEffect(() => {
@@ -205,6 +218,7 @@ export function NewGameScreen() {
   };
 
   const back = () => {
+    if (finishInFlight.current) return;
     if (step === 'adjust' && previewId) {
       setPreviewId(undefined);
       return;
@@ -238,7 +252,7 @@ export function NewGameScreen() {
     <section className="new-game-screen">
       <header className="new-game-head">
         <div className="new-head-back">
-          <button className="new-back tap-secondary" type="button" onClick={back}>
+          <button className="new-back tap-secondary" type="button" onClick={back} disabled={finishing}>
             Back
           </button>
         </div>

@@ -40,6 +40,23 @@ it('unions packs matching the selected world alternatives and vibe', async () =>
   ]);
 });
 
+it('bounds concurrent facet lookups and requests only one asset per page', async () => {
+  let active = 0;
+  let maximum = 0;
+  const fetcher = vi.fn(async (url: string) => {
+    expect(new URL(url, 'https://example.invalid').searchParams.get('limit')).toBe('1');
+    maximum = Math.max(maximum, ++active);
+    await Promise.resolve();
+    active--;
+    return Response.json({ assets: [], nextCursor: null, facets: { pack: { pack: 1 } } });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  expect(await fetchAdjustMatches('sprite', ['a', 'b', 'c'], ['x', 'y', 'z'], true)).toEqual(['pack']);
+  expect(fetcher).toHaveBeenCalledTimes(18);
+  expect(maximum).toBeGreaterThan(1);
+  expect(maximum).toBeLessThanOrEqual(4);
+});
+
 it('requests a page scoped to the selected style and in-game rights', async () => {
   const fetcher = vi.fn().mockResolvedValue(Response.json({ assets: [], facets: {}, nextCursor: null }));
   vi.stubGlobal('fetch', fetcher);

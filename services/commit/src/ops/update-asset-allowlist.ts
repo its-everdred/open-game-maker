@@ -74,7 +74,12 @@ export async function updateAssetAllowlist(
       !op.exclusions?.length &&
       !op.restore?.length
     )
-      return { ok: true, sha: base, allowlist: current, ...(hasRules ? { packRules: rules } : {}) };
+      return {
+        ok: true,
+        sha: base,
+        allowlist: current,
+        ...(hasRules && op.includePackRules ? { packRules: rules } : {}),
+      };
     const next = updateList(current, op.additions, op.removals);
     const nextRules = updateAssetPackRules(rules, {
       packAdditions: op.packAdditions,
@@ -87,7 +92,12 @@ export async function updateAssetAllowlist(
     const listChanged = content !== serializeAssetAllowlist(current);
     const rulesChanged = rulesContent !== serializeAssetPackRules(rules);
     if (!listChanged && !rulesChanged)
-      return { ok: true, sha: base, allowlist: current, ...(hasRules ? { packRules: rules } : {}) };
+      return {
+        ok: true,
+        sha: base,
+        allowlist: current,
+        ...(hasRules && op.includePackRules ? { packRules: rules } : {}),
+      };
     const files = [
       ...(listChanged ? [{ path, content }] : []),
       ...(rulesChanged ? [{ path: rulesPath, content: rulesContent }] : []),
@@ -119,7 +129,12 @@ export async function updateAssetAllowlist(
         sha,
         force: false,
       });
-      return { ok: true, sha, allowlist: next, ...(hasRules || rulesChanged ? { packRules: nextRules } : {}) };
+      return {
+        ok: true,
+        sha,
+        allowlist: next,
+        ...((hasRules || rulesChanged) && op.includePackRules ? { packRules: nextRules } : {}),
+      };
     } catch (error) {
       if (!(
         error instanceof GitHubRequestError &&

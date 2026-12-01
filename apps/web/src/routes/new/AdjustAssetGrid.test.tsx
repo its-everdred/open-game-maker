@@ -1,9 +1,51 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AdjustAssetGrid } from './AdjustAssetGrid';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('coalesces competing pagination triggers while the next page is pending', async () => {
+  let notify!: IntersectionObserverCallback;
+  class Observer {
+    constructor(callback: IntersectionObserverCallback) {
+      notify = callback;
+    }
+    observe() {}
+    disconnect() {}
+  }
+  vi.stubGlobal('IntersectionObserver', Observer);
+  let finish!: (response: Response) => void;
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ assets: [], nextCursor: 'next' }))
+    .mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    );
+  vi.stubGlobal('fetch', fetcher);
+  const { container } = render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AdjustAssetGrid
+        filters={{ kind: 'model', allowAiGenerated: true }}
+        choices={{}}
+        onChoice={() => {}}
+        onPreview={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  await screen.findByText('No matching assets.');
+  await waitFor(() => expect(typeof notify).toBe('function'));
+  act(() => {
+    fireEvent.scroll(container.querySelector('.adjust-assets')!);
+    notify([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+  });
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+  await act(async () => finish(Response.json({ assets: [], nextCursor: null })));
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
 
 it('offers individual in-game assets and reports want, avoid and preview actions', async () => {
   const asset = {
