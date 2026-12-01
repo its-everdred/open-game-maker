@@ -348,7 +348,14 @@ describe('editor music', () => {
     sound.set('editor', 0);
     await flush();
     expect(fetchMock).toHaveBeenCalledWith('/art/music/editor-weightlessness.mp3');
+    expect(ctx.gains.at(-1)!.gain.setTargetAtTime).toHaveBeenCalledWith(1.778, expect.anything(), expect.anything());
     expect(localStorage.getItem('ogm.editorMusic')).toBe('2');
+    // Returning to a previous choice reloads it instead of retaining every decoded track.
+    localStorage.setItem('ogm.editorMusic', '0');
+    sound.set('off', 0);
+    sound.set('editor', 0);
+    await flush();
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/art/music/editor-quasar.mp3')).toHaveLength(2);
     window.history.replaceState(null, '', '/');
   });
 });

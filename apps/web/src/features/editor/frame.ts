@@ -63,6 +63,7 @@ export type GameFrameController = {
   state(): GameFrameState;
   setMode(mode: 'play' | 'edit'): void;
   setSettings(settings: PlayerSettings): void;
+  setEditorMusicMuted?(muted: boolean, defaults: PlayerSettings): void;
   applyDesign(rev: number, doc: DesignDoc, patches: readonly Patch[]): void;
   editorAction?(id: string): void;
   pick(x: number, y: number): void;
@@ -456,6 +457,12 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     ] as const
   ).map((type) => frame.on(type, (payload) => emitRoomMessage(type, payload)));
 
+  let currentSettings: PlayerSettings | undefined;
+  let editorMusicMuted = false;
+  const sendSettings = () => {
+    if (currentSettings) frame.setSettings(editorMusicMuted ? { ...currentSettings, musicVolume: 0 } : currentSettings);
+  };
+
   return {
     state: snapshot,
     setMode: (mode) => {
@@ -466,7 +473,15 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       }
       frame.setMode(mode);
     },
-    setSettings: (settings) => frame.setSettings(settings),
+    setSettings: (settings) => {
+      currentSettings = settings;
+      sendSettings();
+    },
+    setEditorMusicMuted: (muted, defaults) => {
+      currentSettings ??= defaults;
+      editorMusicMuted = muted;
+      sendSettings();
+    },
     applyDesign: (rev, doc, patches) => {
       frame.send('design.apply', { rev, doc, patches: [...patches] });
     },

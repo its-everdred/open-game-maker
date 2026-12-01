@@ -38,6 +38,9 @@ async function fixture(): Promise<{ destination: string; prototype: string; shel
     writeFile(join(prototype, 'art', 'music', 'sidetrax-theme.mp3'), 'private'),
     writeFile(join(prototype, 'art', 'music', 'camelot.mp3'), 'private'),
     writeFile(join(prototype, 'art', 'music', 'underground.mp3'), 'private'),
+    ...['distance', 'quasar', 'weightlessness', 'cosmic-space', 'painful', 'avalanche'].map((name) =>
+      writeFile(join(prototype, 'art', 'music', `editor-${name}.mp3`), 'private'),
+    ),
     writeFile(join(prototype, 'demo', 'index.html'), 'demo'),
     writeFile(join(prototype, 'town', 'index.html'), 'town'),
     writeFile(join(shell, 'favicon.ico'), 'icon'),
@@ -82,6 +85,12 @@ describe('prototype deploy staging', () => {
     ]);
     expect(await readdir(join(destination, 'art', 'music'))).toEqual([
       'camelot.mp3',
+      'editor-avalanche.mp3',
+      'editor-cosmic-space.mp3',
+      'editor-distance.mp3',
+      'editor-painful.mp3',
+      'editor-quasar.mp3',
+      'editor-weightlessness.mp3',
       'sidetrax-theme.mp3',
       'underground.mp3',
     ]);

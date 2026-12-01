@@ -137,7 +137,13 @@ function chooseEditorTrack(): MusicDef {
 let loadingTrack: string | null = null;
 /** `loading` plays a game's own loading track (a URL), or the title music when it has none. */
 export function set(next: MusicMode, fade = 1.6, track: string | null = null): void {
-  if (next === 'editor' && want !== 'editor') editorTrack = chooseEditorTrack();
+  if (next === 'editor' && want !== 'editor') {
+    editorTrack = chooseEditorTrack();
+    // Keep only the selected editor buffer; the fading source retains its buffer until it stops.
+    for (const candidate of EDITOR_MUSIC) {
+      if (candidate.file !== editorTrack.file) files.delete(`music/${candidate.file}`);
+    }
+  }
   want = next;
   loadingTrack = next === 'loading' ? track : null;
   const request = ++generation;
