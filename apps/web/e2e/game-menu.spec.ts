@@ -62,6 +62,7 @@ async function installMenuData(page: Page) {
         ownerId: 'u1',
         title: 'Goblin Cellar',
         visibility: 'private',
+        canEdit: true,
         repoVisibility: 'private',
       });
     if (path === '/games/game/workers') return json({ workers });
@@ -164,9 +165,10 @@ for (const viewport of viewports) {
     await expect(menu.locator('.studio-menu-badge')).toHaveCount(0);
     await menu.click();
     const dialog = page.getByRole('dialog', { name: 'Paused' });
-    for (const name of ['Resume', 'Restart', 'Leave', 'Mute', 'File a bug']) {
+    for (const name of ['Resume', 'Restart', 'Leave', 'Sound', 'File a bug']) {
       await expect(dialog.getByRole('button', { name, exact: true })).toBeInViewport();
     }
+    await dialog.getByRole('button', { name: 'Sound' }).click();
     await expect(dialog.getByRole('slider', { name: 'Volume' })).toBeVisible();
     await expect(dialog).not.toContainText('Work');
     await page.screenshot({ path: testInfo.outputPath(`play-menu-${viewport.name}.png`), timeout: 400_000 });

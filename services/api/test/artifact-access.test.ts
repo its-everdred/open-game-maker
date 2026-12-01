@@ -11,9 +11,10 @@ import { issueSessionGrant } from '../src/artifacts/session-grants.js';
 import { setCapability } from '../src/accounts/families.js';
 import { setAllowedRole } from '../src/auth/allow-list.js';
 import { signIn } from './auth-helpers.js';
-import { makeApp } from './helpers.js';
+import { INTERNAL_TOKEN, makeApp } from './helpers.js';
 import { registerExistingGame } from '../src/games/register.js';
 import { gameMedia } from '../src/games/media.js';
+import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { ensureMainBranch } from '../src/design/store.js';
 import { publish } from '../src/releases/service.js';
 import { designDoc, hash, ids, insertBuild, now, setup, sha } from './release-fixtures.js';
@@ -22,6 +23,33 @@ const buildId = 'b_01BX5ZZKBKACTAV9WEVGEMMVRZ';
 const blob = `${'a'.repeat(64)}.png`;
 
 describe('artifact access', () => {
+  it('lets QA use another family’s private draft grant and revokes it on delisting', async () => {
+    const { deps, source } = setup();
+    insertBuild(deps, source, { id: buildId });
+    const { app } = await makeApp(deps);
+    const response = await app.request('/internal/qa/health-session', {
+      method: 'POST',
+      headers: { 'x-ogm-internal': INTERNAL_TOKEN, 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'health-draft@example.test', role: 'qa' }),
+    });
+    expect(response.status).toBe(200);
+    const { cookie } = (await response.json()) as { cookie: { name: string; value: string } };
+    const headers = { cookie: `${cookie.name}=${cookie.value}`, 'content-type': 'application/json' };
+    const grantResponse = await app.request('/api/v1/artifacts/grant', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ gameId: ids.game, buildId }),
+    });
+    expect(grantResponse.status).toBe(200);
+    const { grant } = (await grantResponse.json()) as { grant: string };
+    expect(await validGrant(deps, grant, ids.game, buildId)).toBe(true);
+    deps.db
+      .update(schema.games)
+      .set({ delistedAt: new Date().toISOString() })
+      .where(eq(schema.games.id, ids.game))
+      .run();
+    expect(await validGrant(deps, grant, ids.game, buildId)).toBe(false);
+  }, 60_000);
   it('issues a restart-safe capability from a real authenticated session', async () => {
     const { deps, source } = setup();
     insertBuild(deps, source, { id: buildId });
@@ -176,6 +204,7 @@ describe('artifact access', () => {
       title: 'Imported',
       repo: { owner: 'example', name: 'games', path: 'games/imported' },
       visibility: 'listed',
+      repoVisibility: 'public',
       daemon: { port: 43210, checkoutPath: '/srv/game', unit: 'example', envFile: '/srv/env' },
     });
     const app = createApp(deps);
@@ -222,6 +251,7 @@ describe('artifact access', () => {
   });
   it('requires a release or a live creator session and limits shared blobs to release references', async () => {
     const { deps, source } = setup();
+    deps.config.artifactReleaseGate = true;
     insertBuild(deps, source, { id: buildId });
     const dir = join(deps.config.gamesRoot, ids.game, buildId);
     mkdirSync(join(dir, 'assets'), { recursive: true });
@@ -281,6 +311,7 @@ describe('artifact access', () => {
       appOrigin: 'https://app.example.test',
       version: 'test',
       workerScript: join(dir, 'unused'),
+      releaseGate: true,
       authorize: allowed,
       resolvePreview: async (gameId, preview) => {
         const response = await post('authorize', { gameId, preview });
@@ -388,6 +419,8 @@ describe('artifact access', () => {
       JSON.stringify({ description: 'Draft' }),
     );
     deps.db.update(schema.branches).set({ latestBuildId: ids.build2 }).where(eq(schema.branches.id, ids.main)).run();
+    deps.db.insert(schema.gameEarlyAccess).values({ gameId: ids.game, userId: ids.user }).run();
+    setPlayerCatalogue(deps.db, [ids.game]);
     const viewer = {
       principal: {
         kind: 'user' as const,
@@ -397,9 +430,14 @@ describe('artifact access', () => {
         platformRole: 'none' as const,
         capability: 'player' as const,
       },
-      headers: new Headers(),
+      headers: new Headers({ cookie: 'session=owner' }),
     };
     expect((await gameMedia(deps, [ids.game], viewer)).get(ids.game)).toMatchObject({ tagline: 'Released' });
+    mkdirSync(join(dir, 'media'), { recursive: true });
+    writeFileSync(join(dir, 'media/thumbnail.png'), 'cover');
+    deps.config.requireGameGrants = true;
+    expect((await gameMedia(deps, [ids.game], viewer)).get(ids.game)?.coverUrl).toContain(`/d/${ids.game}/${buildId}/`);
+    deps.config.requireGameGrants = false;
     deps.db.update(schema.builds).set({ status: 'failed' }).where(eq(schema.builds.id, buildId)).run();
     expect((await gameMedia(deps, [ids.game], viewer)).get(ids.game)).toEqual({});
     deps.db.update(schema.builds).set({ status: 'tested' }).where(eq(schema.builds.id, buildId)).run();
@@ -430,7 +468,8 @@ describe('artifact access', () => {
           }
         : null,
     );
-    expect((await post('grant', { gameId: ids.game, buildId }, 'session=player')).status).toBe(404);
+    // Catalogue membership grants every Player access, even without an individual invitation.
+    expect((await post('grant', { gameId: ids.game, buildId }, 'session=player')).status).toBe(200);
     deps.db
       .insert(schema.invitations)
       .values({
@@ -451,7 +490,21 @@ describe('artifact access', () => {
     ).grant;
     expect(await allowed({ gameId: ids.game, buildId, grant: otherGrant })).toBe(true);
     deps.db.delete(schema.gameGrants).where(eq(schema.gameGrants.userId, otherUser)).run();
+    expect(await allowed({ gameId: ids.game, buildId, grant: otherGrant })).toBe(true);
+    const privateHost = createGamesHost({
+      root: deps.config.gamesRoot,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript: join(dir, 'unused'),
+      requireGameGrants: true,
+      authorize: allowed,
+    });
+    expect((await privateHost.request(`/g/${ids.game}/${buildId}/`)).status).toBe(404);
+    expect((await privateHost.request(`/d/${ids.game}/${buildId}/${otherGrant}/`)).status).toBe(200);
+    setPlayerCatalogue(deps.db, []);
     expect(await allowed({ gameId: ids.game, buildId, grant: otherGrant })).toBe(false);
+    expect((await privateHost.request(`/d/${ids.game}/${buildId}/${otherGrant}/`)).status).toBe(404);
+    setPlayerCatalogue(deps.db, [ids.game]);
     const playerGrantResponse = await post('grant', { gameId: ids.game, buildId }, 'session=owner');
     expect(playerGrantResponse.status).toBe(200);
     const playerGrant = ((await playerGrantResponse.json()) as { grant: string }).grant;
@@ -461,6 +514,7 @@ describe('artifact access', () => {
   });
   it('keeps a coming soon build off the public path and serves it only to an early-access tester', async () => {
     const { deps, source } = setup();
+    deps.config.artifactReleaseGate = true;
     insertBuild(deps, source, { id: buildId });
     deps.db
       .insert(schema.overrideSnapshots)
@@ -499,7 +553,7 @@ describe('artifact access', () => {
       .set({ visibility: 'listed', publishedReleaseId: 'rel_soon' })
       .where(eq(schema.games.id, ids.game))
       .run();
-    // A tester in the owner's family: a player who is not the owner, so only early access lets them in.
+    // A Player needs the game in the instance catalogue.
     const tester = 'u_00000000-0000-4000-8000-000000000077';
     deps.registry.principalResolvers = [
       async (c) =>
@@ -529,6 +583,7 @@ describe('artifact access', () => {
       appOrigin: 'https://app.example.test',
       version: 'test',
       workerScript: join(deps.config.gamesRoot, 'unused'),
+      releaseGate: true,
       authorize: allowed,
     });
 
@@ -540,13 +595,15 @@ describe('artifact access', () => {
     expect((await post('grant', { gameId: ids.game, buildId }, 'session=tester')).status).toBe(404);
 
     deps.db.insert(schema.gameEarlyAccess).values({ gameId: ids.game, userId: tester }).run();
+    expect((await post('grant', { gameId: ids.game, buildId }, 'session=tester')).status).toBe(404);
+    setPlayerCatalogue(deps.db, [ids.game]);
     const grantResponse = await post('grant', { gameId: ids.game, buildId }, 'session=tester');
     expect(grantResponse.status).toBe(200);
     const { grant } = (await grantResponse.json()) as { grant: string };
     expect((await host.request(`/d/${ids.game}/${buildId}/${grant}/`)).status).toBe(200);
 
-    // Revoking early access revokes the URL already in the tester's frame.
-    deps.db.delete(schema.gameEarlyAccess).where(eq(schema.gameEarlyAccess.userId, tester)).run();
+    // Removing the game from the catalogue revokes the URL already in the tester's frame.
+    setPlayerCatalogue(deps.db, []);
     expect(await allowed({ gameId: ids.game, buildId, grant })).toBe(false);
     expect((await host.request(`/d/${ids.game}/${buildId}/${grant}/`)).status).toBe(404);
 

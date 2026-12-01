@@ -23,7 +23,7 @@ export type Action = (typeof ACTIONS)[number];
 
 export type Actor = {
   userId: string;
-  platformRole: 'maintainer' | 'admin' | 'none';
+  platformRole: 'maintainer' | 'admin' | 'qa' | 'none';
   capability: 'creator' | 'player';
   familyId: string;
 };
@@ -37,6 +37,7 @@ export type Resource = {
   inviteKind?: 'member' | 'play' | 'room';
   targetRole?: 'owner' | 'admin' | 'member';
   granted?: boolean;
+  gameAccess?: 'hide' | 'play' | 'edit';
   audit?: boolean;
 };
 

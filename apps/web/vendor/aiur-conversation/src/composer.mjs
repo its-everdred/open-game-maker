@@ -165,14 +165,14 @@ export class AiurComposer extends HTMLElementBase {
     mic.addEventListener('pointerdown', (event) => {
       if (event.button > 0) return;
       event.preventDefault();
-      const pressedAt = Date.now();
+      const pressedAt = event.timeStamp;
       this.#startDictation();
       const dictation = this.#dictation;
       const win = this.ownerDocument.defaultView;
-      const release = () => {
+      const release = (event) => {
         win.removeEventListener('pointerup', release);
         win.removeEventListener('pointercancel', release);
-        if (Date.now() - pressedAt >= HOLD_MS && this.#dictation === dictation) this.#endDictation('stop');
+        if (event.timeStamp - pressedAt >= HOLD_MS && this.#dictation === dictation) this.#endDictation('stop');
       };
       win.addEventListener('pointerup', release);
       win.addEventListener('pointercancel', release);

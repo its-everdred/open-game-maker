@@ -2,6 +2,18 @@
 
 Purchased and downloaded asset packs live in `assets-local/` at the repo root. Git ignores the folder, because some packs are personal licenses and none of the raw files may be committed. `gm packs import` writes this layout, and the originals here are the off-Railway backup that B11 asks for.
 
+Signed-in clients can browse `GET /api/catalog/assets`, filter with `q`, `kind`, `pack`, `style`, `license`, `use`, and
+`aiGenerated`, and follow `nextCursor` with the `cursor` parameter. Results default to the `in-game` use; pass `use=all`
+to include reference-only material. `GET /api/catalog/assets/<encoded-id>` and `GET /api/catalog/packs/<id>` return
+details, while `GET /api/catalog/packs` lists packs and their counts. Media URLs in an asset response require a signed-in
+session; audio and model sources support byte ranges. The catalogue reads the local index and pack metadata, and does not
+copy their files.
+Search results can include collection cards, marked `cardType: "collection"`, with their covered kinds in `kinds` and
+`kind: null` when none are classified;
+facet counts count individual assets.
+Use the returned `nextCursor` as an opaque value for the next page of the same search. A cursor from another search, or
+one issued before the catalogue was rebuilt, returns `409` with `restart: true`: fetch the first page again.
+
 ## Layout
 
 ```
@@ -148,7 +160,7 @@ assets-local/packs/<pack-id>/
   `node packages/asset-cards/scripts/farm-composites.mjs <pack-directory>` for example farmer sheets and layer order.
   Tool sheets have a different grid and need animation-specific alignment.
 - `preprocess_kaykit.py`: validates every canonical KayKit glTF or GLB, prefers glTF when both formats exist, and emits model cards plus standalone animation cards with target rigs and searchable clip metadata. Each card carries the layer-1 tags a name and a measurement can carry (`describe.description`, `objects`, `keywords`) and the measured texture sizes (`geometry.texture_sizes`, `max_texture_px`); a character lists the clips of every clip library that shares its rig, so search and `gm assets info` answer without opening a file. It attaches source variants and resources, renders thumbnails, per-pack lineups and paginated set-wide lineups per category (`derived/kaykit/lineups/`), writes a QA report (load failures, categories, texture budget, characters with no clip library, pivots, scale, missing variants and previews), and rebuilds the catalog and card index. Pass `--root <asset-library>` when the library is not at `assets-local/`; the root must already contain `packs/`.
-- `preprocess_3d.py`: the vendor-agnostic 3D pipeline. It reads `packages/asset-cards/data/style-families.json` for each pack's `style_family`, `set` and creation-choice order, converts any model that ships only as FBX/OBJ/DAE/BLEND to a self-contained GLB with headless Blender, then cards every canonical glTF/GLB with the measured 3D facts (triangles, bounds, footprint in cells, materials, rig id and clips), its thumbnail and its pack lineup, and rebuilds the catalog and card index. Run it with `--dry-run` first to print the conversion plan, and pass `--only <pack-id-glob>` or `--pack <id>` to work one family at a time; `--skip-convert` cards the glTFs that already exist, `--scale` sets the source unit scale, and `--no-normalize` leaves a converted model where the vendor put it instead of standing it on Y = 0.
+- `preprocess_3d.py`: the vendor-agnostic 3D pipeline. It reads `packages/asset-cards/data/style-families.json` for each pack's `style_family`, `set` and creation-choice order, converts any model that ships only as FBX/OBJ/DAE/BLEND to a self-contained GLB with headless Blender (up to four at a time, each failure printed as it happens), then cards every canonical glTF/GLB with the measured 3D facts (triangles, bounds, footprint in cells, materials, rig id and clips), its thumbnail and its pack lineup, and rebuilds the catalog and card index. Run it through the managed image Python (`gm py -- -I scripts/assets/preprocess_3d.py`), which gives Blender's FBX importer numpy. Helper meshes (helper, cube, collision, `UCX_`, LOD1+, blockout, cobweb, skybox, camera) are left out of conversion and cards. For a pack installed from a `.unitypackage`, each FBX material is bound to its base-colour texture (from the Unity `.mat` slots, else `T_<name>_color`) as a 512 px copy, and the GLB lands in `.ogm-unity-glb/` so vendor files are never overwritten. Run it with `--dry-run` first to print the conversion plan, and pass `--only <pack-id-glob>` or `--pack <id>` to work one family at a time; `--skip-convert` cards the glTFs that already exist, `--scale` sets the source unit scale, and `--no-normalize` leaves a converted model where the vendor put it instead of standing it on Y = 0.
 - `blender_fbx_to_glb.py`: the Blender side of that conversion, run as `blender -b --factory-startup --python-exit-code 1 --python scripts/assets/blender_fbx_to_glb.py -- --input <file> --output <model.glb> [--scale 1.0] [--normalize] [--report <facts.json>]`. Blender runs on the operator's host: it is not a CI dependency, and nothing leaves the machine.
 - `apps/web/tools/thumbnail-scene.mjs`: fetches local vendor references, builds deterministic card-backed specimen sheets, and renders 2D still/living dioramas. See [Thumbnail scenes](thumbnail-scenes.md) for the private output layout and commands.
 - `apps/web/tools/thumbnail-scene-3d.mjs`: plans square glTF pack scenes and continuous 3D set showcases from 3D cards, then renders stills, H.264/GIF loops, sheets, and a manifest. See [3D thumbnail scenes](thumbnail-scenes-3d.md) for the private output layout and commands.
@@ -195,6 +207,27 @@ pack. Run it with `--dry-run` first to print the plans without encoding; the API
 tile only where the contract lists the direction (`AUDIO_STYLES`) and the file exists, so a style whose audio is not
 carded yet shows no tile. The montage is for the creator to judge the direction; the build's audio is still chosen card
 by card. See `docs/research/audio-style-selection-2026-11-06.md`.
+
+## Fonts: style categories and the faces a family ships
+
+Measuring a font (`measureFont`, run on every font card at intake) records its `font.categories`, the New Game Fonts
+step's filters: `pixel`, `handwritten`, `serif`, `sans`, `display`, `monospace`, `blackletter`, `condensed`. They come
+from the font itself: its OS/2 class and PANOSE when the foundry set them, else its outlines (straight edges on a grid
+are pixel; feet on the I are serif; ends tapering to points, or a lowercase that repeats the capitals, are display;
+capitals off a shared baseline are handwritten), plus words in its name (Mono, Narrow, Fraktur, Hand). Each face also
+records `italic` and its `weight`, or `weight_range` for a variable font.
+
+```sh
+gm assets fonts                              # every .ttf/.otf under packs/: family  categories  faces  toggles
+gm assets fonts packs/kenney-fonts --json    # one family per line
+```
+
+A family offers the Bold toggle only when it has a face under weight 600 and one at 600 or more (a variable font whose
+range spans both counts), and Italic only when it has both upright and italic faces. Duplicate copies of a face (a UI
+kit bundling Kenney Future) are listed once.
+
+Known limits: a pixel font drawn with fully rounded pixels, and a decorative face with no metadata, can land in `sans`
+or `serif`; the vision tagging step can propose more.
 
 ## Drive inbox (`scripts/drive-sync/`)
 

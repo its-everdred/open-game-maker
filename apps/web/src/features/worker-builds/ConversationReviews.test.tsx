@@ -92,3 +92,26 @@ it('does not render review errors while the panel is hidden', async () => {
   );
   expect(await screen.findByRole('alert')).toHaveTextContent('Some reviews could not be loaded.');
 });
+
+it('shows a standalone preview completion returned by history after reload', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async (url: RequestInfo | URL) =>
+        new Response(
+          JSON.stringify(
+            String(url).includes('review-rounds')
+              ? { rounds: [], previewChanges: [{ id: 'preview-id', postedAt: '2026-01-01', sha: 'b'.repeat(40) }] }
+              : { reviews: [] },
+          ),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    ),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ConversationReviews gameId="game" ticket="12" creatorId="owner" />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText('Changed per notes', {}, { timeout: 30000 })).toBeTruthy();
+});

@@ -10,7 +10,7 @@ import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
 import { createRateLimiter } from '../auth/rate-limit.js';
-import { findGameForFamily, findGameForPlay, hasGameGrant, type GameRow } from '../games/games.js';
+import { findGameForFamily, findGameForPlay, getGameAccess, hasGameAccess, type GameRow } from '../games/games.js';
 import { ingestPlayEvents } from './ingest.js';
 import { queryAttempts, queryFunnel, queryOverview, queryReleases, type AnalyticsRange } from './query.js';
 
@@ -46,7 +46,8 @@ function playableGame(c: Parameters<typeof requirePrincipal>[0]): { principal: U
       ownerId: game.ownerId,
       visibility: game.visibility,
       releaseState: game.releaseState,
-      granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
+      granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
+      gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
     }),
   );
   return { principal, game };

@@ -283,7 +283,7 @@ describe('worker progress route', () => {
     expect((await send('12', outsider)).status).toBeGreaterThanOrEqual(400);
     expect(sendMessage).not.toHaveBeenCalled();
     expect((await send('12', user)).status).toBe(200);
-    expect(sendMessage).toHaveBeenCalledWith('12', 'Hello worker', 'message-1', expect.any(AbortSignal));
+    expect(sendMessage).toHaveBeenCalledWith('12', 'Hello worker', 'message-1', expect.any(AbortSignal), []);
     expect((await send('12', user)).status).toBe(200);
     expect(sendMessage).toHaveBeenCalledOnce();
     sendMessage.mockResolvedValueOnce({ request_id: 'receipt', warning: 'outcome_unknown' });
@@ -303,7 +303,7 @@ describe('worker progress route', () => {
       workerUnavailable: true,
     });
     expect((await send('12', user, 'message-2')).status).toBe(200);
-    expect(sendMessage).toHaveBeenLastCalledWith('12', 'Hello worker', 'message-2', expect.any(AbortSignal));
+    expect(sendMessage).toHaveBeenLastCalledWith('12', 'Hello worker', 'message-2', expect.any(AbortSignal), []);
     deps.db.update(schema.games).set({ githubRepo: 'new-repo' }).where(eq(schema.games.id, game)).run();
     const relinked = await app.request(`/api/v1/games/${game}/tickets/12/conversation`, { headers: asUser(user) });
     expect((await relinked.json()).messages).not.toContainEqual({ text: 'Hello worker' });

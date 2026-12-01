@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# systemd serializes this service; a failed infrastructure run keeps its request for the next activation.
+set -uo pipefail
+[[ $# == 2 && $1 == --repo && -n $2 ]] || exit 64
+repo=$2
+queue=${OGM_QA_ROOT:-$HOME/.local/state/ogm/qa}/game-health-requests
+mkdir -p "$queue"
+shopt -s nullglob
+requests=("$queue"/tick.*)
+while ((${#requests[@]})); do
+  mapfile -t request < "${requests[0]}"
+  args=(--repo "$repo")
+  if [[ -n ${request[0]:-} || -n ${request[1]:-} ]]; then
+    [[ ${request[0]:-} =~ ^[A-Za-z0-9_-]+$ && ${request[1]:-} =~ ^[A-Za-z0-9_-]+$ ]] || exit 64
+    args+=(--game "${request[0]}" --build "${request[1]}")
+  fi
+  "${OGM_QA_GAME_HEALTH:-$repo/ops/bin/ogm-qa-game-health}" "${args[@]}"
+  rc=$?
+  ((rc <= 1)) || exit "$rc"
+  rm -- "${requests[0]}" || exit 1
+  requests=("$queue"/tick.*)
+done

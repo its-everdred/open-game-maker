@@ -51,6 +51,13 @@ describe('createAiurClient', () => {
     expect(fetchImpl.mock.calls[0]?.[1]?.signal).toBe(signal);
     expect(fetchImpl.mock.calls[1]?.[1]?.signal).toBe(signal);
   });
+  it('reads aiur.capacity with the client token and validates its versioned contract', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(fixture('capacity')));
+    const view = await createAiurClient(daemon, fetchImpl).capacity();
+    expect(view.energy.level).toBe(0.62);
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe('http://127.0.0.1:4000/api/v1/capacity');
+    expect(new Headers(fetchImpl.mock.calls[0]?.[1]?.headers).get('authorization')).toBe('Bearer client-secret');
+  });
   it('sends the spend-cap write with the required method, path, headers, and body', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       jsonResponse({
@@ -144,6 +151,19 @@ describe('createAiurClient', () => {
     await createAiurClient(daemon, fetchImpl).message('142', 'hello', 'stable-id', signal);
 
     expect(fetchImpl.mock.calls[0]![1]?.signal).toBe(signal);
+  });
+
+  it('sends message attachments in the body aiur writes into the worker inbox', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(fixture('message'), 202));
+    const image = { name: 'sky.webp', mime_type: 'image/webp', data: 'UklGRg==' };
+
+    await createAiurClient(daemon, fetchImpl).message('142', 'look', 'stable-id', undefined, [image]);
+
+    expect(JSON.parse(String(fetchImpl.mock.calls[0]![1]?.body))).toEqual({
+      text: 'look',
+      message_id: 'stable-id',
+      attachments: [image],
+    });
   });
 
   it('sends stable rework keys and encodes the reason as data', async () => {
@@ -456,6 +476,14 @@ describe('createAiurClient', () => {
     );
   });
 
+  it('omits the cursor for a head read, so aiur starts at head_seq instead of replaying from 0', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(fixture('events-page')));
+
+    await createAiurClient(daemon, fetchImpl).events(undefined, 1, ['operator.notify.*']);
+
+    expect(fetchImpl.mock.calls[0]![0]).toBe('http://127.0.0.1:4000/api/v1/events?limit=1&topics=operator.notify.*');
+  });
+
   it('covers every read, control, extension, and health route', async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
@@ -466,6 +494,7 @@ describe('createAiurClient', () => {
       .mockResolvedValueOnce(jsonResponse({ action: 'resume' }, 202))
       .mockResolvedValueOnce(jsonResponse(fixture('cancel-exited')))
       .mockResolvedValueOnce(jsonResponse(fixture('accounts')))
+      .mockResolvedValueOnce(jsonResponse(fixture('capacity')))
       .mockResolvedValueOnce(jsonResponse(fixture('events-page')))
       .mockResolvedValueOnce(jsonResponse({ token: 'short-lived', expires_in_seconds: 300 }))
       .mockResolvedValueOnce(jsonResponse({ decisions: [] }))
@@ -481,6 +510,7 @@ describe('createAiurClient', () => {
     await client.resume('142');
     await client.cancel('142');
     await client.accounts();
+    await client.capacity();
     await client.events(10, 20, ['ticket.142.#']);
     await client.eventsToken();
     await client.decisions();
@@ -504,6 +534,7 @@ describe('createAiurClient', () => {
       [`${daemon.baseUrl}/api/v1/142/resume`, 'POST'],
       [`${daemon.baseUrl}/api/v1/142/cancel`, 'POST'],
       [`${daemon.baseUrl}/api/v1/usage/accounts`, 'GET'],
+      [`${daemon.baseUrl}/api/v1/capacity`, 'GET'],
       [`${daemon.baseUrl}/api/v1/events?after=10&limit=20&topics=ticket.142.%23`, 'GET'],
       [`${daemon.baseUrl}/api/v1/events/token`, 'POST'],
       [`${daemon.baseUrl}/api/v1/decisions`, 'GET'],
@@ -512,13 +543,13 @@ describe('createAiurClient', () => {
       [`${daemon.baseUrl}/healthz`, 'GET'],
     ]);
 
-    for (const index of [3, 4, 5, 8, 11]) {
+    for (const index of [3, 4, 5, 9, 12]) {
       const headers = new Headers(fetchImpl.mock.calls[index]![1]?.headers);
       expect(headers.get('origin')).toBe(daemon.baseUrl);
       expect(headers.get('x-aiur-request')).toBe('1');
     }
-    expect(new Headers(fetchImpl.mock.calls[11]![1]?.headers).get('authorization')).toBe('Bearer supervisor-secret');
-    expect(JSON.parse(String(fetchImpl.mock.calls[11]![1]?.body))).toEqual({
+    expect(new Headers(fetchImpl.mock.calls[12]![1]?.headers).get('authorization')).toBe('Bearer supervisor-secret');
+    expect(JSON.parse(String(fetchImpl.mock.calls[12]![1]?.body))).toEqual({
       option_id: 'approve',
       expected_version: 2,
       idempotency_key: 'answer-1',

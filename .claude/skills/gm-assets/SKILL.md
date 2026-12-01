@@ -5,6 +5,8 @@ description: Use whenever a scene or game needs a model, character, creature, bu
 
 # gm-assets
 
+In a game workspace, select assets from that game's `docs/<slug>/assets.allow.json` allowlist. Use `gm assets search --allowed` to search it and `gm assets allow --list` to inspect it; only use an asset outside the allowlist when the ticket explicitly permits it. `gm assets allow <id...>` adds selections and `gm assets allow --remove <id...>` removes them.
+
 Order: **installed packs → free online packs → variants of what we have → made from scratch.**
 
 ## Search what we have
@@ -18,10 +20,11 @@ Order: **installed packs → free online packs → variants of what we have → 
 
 ## Record what the game uses
 
-Use anything in the library. The moment the game's code names an asset, record it: `gm assets use <id>` (an asset you
+Use permitted assets from the library. The moment the game's code names an asset, record it: `gm assets use <id>` (an asset you
 made: `gm assets register <path>`). That writes the game's asset list (`assets.lock.json`: id, licence, set) and its
 credits; the build ships only listed assets and fails naming any id the code uses that the list lacks. Before a
-release, run `gm assets unused` (entries the code no longer names) and say in your report why each one stays.
+release, run `gm assets unused` (entries the code no longer names) and say in your report why each one stays. Before
+swapping or dropping an asset, `gm assets used-in <id>` lists every file and line that names it.
 Register optional match assets with `--phase lazy:<group>` so they load only when needed.
 Each match bundle has its own lazy-group budget. Trim an over-budget boot set instead of waiting. Register every kept
 agent-made or derived asset in the blob store as you go with `gm assets register <path> --made-by-agent`, and push the

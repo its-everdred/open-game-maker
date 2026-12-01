@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
-import { withBrowser } from '../../qa.js';
+import { withGamesCacheBrowser } from '../../qa.js';
 import {
   buildGamesCacheReport,
   buildAfterPublishReport,
@@ -72,7 +72,7 @@ export const command: GmCommand = {
       return EXIT.failed;
     }
 
-    const report = await withBrowser(ctx, async (browser) => {
+    const report = await withGamesCacheBrowser(ctx, async (browser) => {
       const context = await browser.newContext({
         viewport: { width: 390, height: 844 },
         deviceScaleFactor: 3,
@@ -149,7 +149,8 @@ export const command: GmCommand = {
           const label = new RegExp(game.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'), 'iu');
           const tile = page.getByRole('button', { name: label }).first();
           await tile.waitFor({ state: 'visible', timeout: 30_000 });
-          await tile.scrollIntoViewIfNeeded();
+          // The tile can animate continuously; native scrolling does not wait for an actionability-stable box.
+          await tile.evaluate((element) => element.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
           await page.waitForFunction(
             (slug) => {
               const target = [...document.querySelectorAll<HTMLElement>('.game-tile')].find((el) =>

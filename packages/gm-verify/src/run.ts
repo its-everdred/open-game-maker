@@ -2,10 +2,10 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { assetManifestSchema, type Tier, type ViewId } from '@ogm/contracts';
-import type { Browser } from 'playwright';
+import { assetManifestSchema, cachePlanSchema, type Tier, type ViewId } from '@ogm/contracts';
+import type { Browser, Request } from 'playwright';
 
-import { measureBudgets, manifestBytes, type Measured, type TierBudgetOverrides } from './budgets.js';
+import { measureBudgets, type Measured, type TierBudgetOverrides } from './budgets.js';
 import { hostFrameUrl, launch, openGame, type AppFrame, type OpenedGame } from './browser.js';
 import {
   FfmpegMissingError,
@@ -74,7 +74,12 @@ export function newRunId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-async function downloadBytes(game: OpenedGame, url: string, tier: Tier): Promise<number | undefined> {
+async function lazyBytes(
+  game: OpenedGame,
+  url: string,
+  tier: Tier,
+  requested: Set<string>,
+): Promise<number | undefined> {
   const manifestUrl = new URL('assets/manifest.json', url).href;
   let raw: unknown;
   try {
@@ -84,7 +89,36 @@ async function downloadBytes(game: OpenedGame, url: string, tier: Tier): Promise
     raw = null;
   }
   const parsed = assetManifestSchema.safeParse(raw);
-  return parsed.success ? manifestBytes(parsed.data, tier) : undefined;
+  if (!parsed.success) return undefined;
+  const files = new Set<string>();
+  for (const asset of Object.values(parsed.data.assets)) {
+    const file = asset.file[tier] ?? asset.file['*'];
+    if (file) files.add(file);
+  }
+  // Cache-plan entries include companion files, including those also used by another tier.
+  let hasPlan = false;
+  try {
+    const response = await game.page.request.get(new URL('assets/cache-plan.json', url).href);
+    const plan = cachePlanSchema.safeParse(response.ok() ? await response.json() : null);
+    if (plan.success) {
+      hasPlan = true;
+      for (const entry of plan.data.entries) {
+        if (entry.tiers.includes('*') || entry.tiers.includes(tier)) files.add(entry.url);
+      }
+    }
+  } catch {
+    /* Older builds may not have a cache plan. */
+  }
+  if (!hasPlan) {
+    // Without tier metadata, companion files cannot be assigned to this tier reliably.
+    if (Object.keys(parsed.data.files).some((file) => !files.has(file))) return undefined;
+  }
+  let total = 0;
+  for (const file of files) {
+    const assetUrl = new URL(file, new URL('assets/', game.game.url()));
+    if (!requested.has(assetUrl.origin + assetUrl.pathname)) total += parsed.data.files[file]?.bytes ?? 0;
+  }
+  return total;
 }
 
 /**
@@ -112,6 +146,8 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
   let browser: Browser | undefined;
   let timedOut = false;
   let shellServer: Awaited<ReturnType<typeof serveStatic>> | undefined;
+  let lazy: number | undefined;
+  let incompleteDownloads = false;
   const frame = options.frame ?? 'host';
 
   playtesting(options, 'start');
@@ -136,11 +172,23 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
     const primary = viewports.includes('phone') ? 'phone' : viewports.at(-1);
     for (const viewport of viewports) {
       const last = viewport === primary;
+      const requests: Request[] = [];
+      const pending = new Set<Request>();
+      const failed: Request[] = [];
       const game = await openGame(browser, options.url, {
         viewport,
         tier: options.tier,
         rig: options.rig,
         console: collector,
+        onRequest: (request) => pending.add(request),
+        onRequestFinished: (request) => {
+          pending.delete(request);
+          requests.push(request);
+        },
+        onRequestFailed: (request) => {
+          pending.delete(request);
+          failed.push(request);
+        },
         readyTimeoutMs: options.readyTimeoutMs,
         ...(shell ? { app: shell } : {}),
       });
@@ -185,8 +233,49 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
           if (info.textureBytes !== undefined)
             measured.textureBytes = Math.max(measured.textureBytes ?? 0, info.textureBytes);
         }
+        const gameFrame = game.game === game.page ? game.page.mainFrame() : game.game;
+        const belongsToGame = (request: Request): boolean => {
+          try {
+            let frame = request.frame();
+            while (frame) {
+              if (frame === gameFrame) return true;
+              const parent = frame.parentFrame();
+              if (!parent) break;
+              frame = parent;
+            }
+          } catch {
+            /* Requests without a frame cannot be attributed safely. */
+            incompleteDownloads = true;
+          }
+          return false;
+        };
+        const snapshot = requests.filter(belongsToGame);
+        const pendingGame = [...pending].filter(belongsToGame);
+        const failedGame = failed.filter(belongsToGame);
+        if (pendingGame.length || failedGame.length) incompleteDownloads = true;
+        const sizes = await Promise.all(snapshot.map((request) => request.sizes().catch(() => undefined)));
+        const bytes = sizes.reduce(
+          (sum, size) => sum + Math.max(0, size?.responseBodySize ?? 0) + Math.max(0, size?.responseHeadersSize ?? 0),
+          0,
+        );
+        const largest = bytes >= (measured.downloadBytes ?? 0);
+        measured.downloadBytes = Math.max(measured.downloadBytes ?? 0, bytes);
+        if (sizes.some((size) => !size || size.responseBodySize < 0 || size.responseHeadersSize < 0))
+          incompleteDownloads = true;
+        if (largest) {
+          lazy = await lazyBytes(
+            game,
+            options.url,
+            options.tier,
+            new Set(
+              [...snapshot, ...pendingGame, ...failedGame].map((request) => {
+                const url = new URL(request.url());
+                return url.origin + url.pathname;
+              }),
+            ),
+          );
+        }
         if (last) {
-          measured.downloadBytes = await downloadBytes(game, options.url, options.tier);
           if (options.inputs) await replayInputs(game.hooks, options.inputs);
           textState = await game.hooks.text();
           probes = await game.hooks.probes();
@@ -209,7 +298,12 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
     slot?.release();
   }
 
+  // Completed responses are a lower bound even when another request is incomplete.
+  // Preserve a definite over-budget result instead of turning it into a pass.
+  if (incompleteDownloads && measureBudgets(options.tier, measured, options.budgets).downloadBytes[2] !== 'over')
+    delete measured.downloadBytes;
   const budgets = error ? unknownBudgets() : measureBudgets(options.tier, measured, options.budgets);
+  if (incompleteDownloads) unchecked.add('incomplete download requests');
   if (budgets.downloadBytes[2] === 'unknown') unchecked.add('download size');
   if (budgets.drawCalls[2] === 'unknown') unchecked.add('draw calls');
   if (budgets.textureBytes[2] === 'unknown') unchecked.add('texture memory');
@@ -229,11 +323,12 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
     ...(clipPath ? { clip: clipPath } : {}),
     console: consoleEntries,
     budgets,
+    ...(lazy !== undefined ? { lazyBytes: lazy } : {}),
     probes,
     clients: 1,
     seats: [],
     unchecked: [...unchecked],
-    verdict: error ? 'error' : verdictFor({ budgets, console: consoleEntries }),
+    verdict: error ? 'error' : incompleteDownloads ? 'fail' : verdictFor({ budgets, console: consoleEntries }),
     ...(error ? { error } : {}),
     startedAt,
     endedAt: new Date().toISOString(),

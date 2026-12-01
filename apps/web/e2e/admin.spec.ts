@@ -117,6 +117,8 @@ test('persists confirmed admin changes, retries failures, and refetches their vi
   const requests = await installAdminRoutes(page);
 
   await page.goto('/admin/invites?test');
+  await expect(page.getByRole('heading', { name: 'Invitations' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: /Friends can receive play invites/ })).toHaveCount(0);
   await page.getByLabel('Email').fill('new-member@example.com');
   await activate(page.getByRole('button', { name: 'Create invite' }));
   requests.failInviteCreates = true;
@@ -223,6 +225,7 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
         user: { id: 'u1', email: owner.email },
         family: { id: ids.family, name: 'Door Family', role: 'owner', capability: 'creator' },
         platformRole,
+        capability: 'creator',
       });
     }
     if (path === '/api/v1/admin/members' && request.method() === 'GET') {
@@ -244,7 +247,7 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
         kind: 'member' as const,
         email: payload.email,
         capability: payload.capability,
-        expiresAt: '2026-12-01T00:00:00.000Z',
+        expiresAt: '2099-12-01T00:00:00.000Z',
         acceptedAt: null,
         revokedAt: null,
         createdAt: '2026-11-01T00:00:00.000Z',

@@ -123,14 +123,14 @@ export function insertBuild(
 
 export function insertManualTransaction(
   deps: ReturnType<typeof makeDeps>,
-  input: { id: string; rev: number; label: string; buildId?: string },
+  input: { id: string; rev: number; label: string; buildId?: string; commands?: unknown[] },
 ) {
   deps.sqlite
     .prepare(
       `INSERT INTO design_transactions
         (id, game_id, branch_id, rev, base_rev, lease_token, actor, kind, label, base_build_id,
          commands_json, patches_json, inverse_json, created_at)
-       VALUES (?, ?, ?, ?, ?, 1, ?, 'manual', ?, ?, '[]', '[]', '[]', ?)`,
+       VALUES (?, ?, ?, ?, ?, 1, ?, 'manual', ?, ?, ?, '[]', '[]', ?)`,
     )
     .run(
       input.id,
@@ -141,6 +141,7 @@ export function insertManualTransaction(
       ids.user,
       input.label,
       input.buildId ?? ids.build,
+      JSON.stringify(input.commands ?? []),
       now,
     );
 }

@@ -1,0 +1,206 @@
+.allowlist-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  background: var(--surface-page);
+  color: var(--text);
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --body: 'Nunito', system-ui, sans-serif;
+  --display: 'Fredoka', sans-serif;
+}
+.allowlist-screen * {
+  box-sizing: border-box;
+}
+.allowlist-screen .gb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border: 1px solid;
+  border-color: var(--catalogue-border-light) var(--access-art-47);
+  border-radius: 999px;
+  background: var(--catalogue-control-fill);
+  color: var(--ink);
+  box-shadow: 0 6px 18px var(--access-art-37);
+  backdrop-filter: blur(16px) saturate(1.3);
+  font: 700 14px/1 var(--body);
+  white-space: nowrap;
+}
+.allowlist-screen .gb.round {
+  width: 44px;
+  padding: 0;
+}
+.allowlist-screen .gb.lg {
+  width: 56px;
+  height: 56px;
+}
+.allowlist-screen .gb.acc {
+  background: var(--blue-b);
+  color: var(--catalogue-on-blue);
+}
+.allowlist-screen .gb.on {
+  background: color-mix(in srgb, var(--blue-b) 26%, var(--catalogue-control-fill));
+  color: var(--catalogue-white);
+}
+.allowlist-screen .gf {
+  border-radius: 24px;
+  border: 1px solid;
+  border-color: var(--catalogue-border-light) var(--access-art-47);
+  background: var(--catalogue-panel-fill);
+  box-shadow: 0 6px 18px var(--access-art-37);
+  backdrop-filter: blur(22px) saturate(1.3);
+}
+.allowlist-screen .glows {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.allowlist-screen .glows i {
+  position: absolute;
+  width: 330px;
+  height: 330px;
+  border-radius: 50%;
+  translate: -50% -50%;
+  filter: blur(8px);
+}
+.allowlist-screen .glows i:nth-child(1) {
+  top: 10%;
+  left: 10%;
+  background: var(--access-art-43);
+}
+.allowlist-screen .glows i:nth-child(2) {
+  top: 16%;
+  left: 92%;
+  background: var(--access-art-44);
+}
+.allowlist-screen .glows i:nth-child(3) {
+  top: 92%;
+  left: 30%;
+  background: var(--access-art-45);
+}
+.allowlist-screen .glows i:nth-child(4) {
+  top: 86%;
+  left: 88%;
+  background: var(--access-art-46);
+}
+.allowlist-head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 72px;
+  padding: 14px 14px 0;
+}
+.allowlist-head h1 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 24px/1.1 var(--display);
+  margin: 0;
+}
+.allowlist-screen .corner {
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  background: var(--blue-b);
+  color: var(--catalogue-on-blue);
+}
+.allowlist-tabs,
+.allowlist-filters {
+  position: absolute;
+  left: 14px;
+  right: 0;
+  top: 80px;
+}
+.allowlist-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.allowlist-filters .catalogue-search {
+  margin-right: 14px;
+}
+.allowlist-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+.allowlist-kind-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+.allowlist-kind-tabs .catalogue-chip {
+  flex: none;
+}
+.allowlist-tiles {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 138px;
+  bottom: 0;
+  overflow: auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  display: grid;
+  gap: 10px;
+}
+.allowlist-tiles.is-adding {
+  top: 212px;
+}
+.allowlist-add {
+  position: absolute !important;
+  right: 18px;
+  bottom: 280px;
+  border-radius: 50%;
+  padding: 0;
+  font-size: 26px !important;
+}
+.allowlist-add-selected {
+  position: absolute !important;
+  left: 50%;
+  bottom: 26px;
+  translate: -50% 0;
+  height: 56px !important;
+  padding: 0 26px !important;
+  font: 600 20px var(--display) !important;
+}
+.allowlist-detail {
+  position: absolute !important;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  height: 252px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+}
+.allowlist-detail h2 {
+  font: 600 18px var(--display);
+  margin: 0;
+}
+.allowlist-detail .catalogue-used {
+  position: static;
+  align-self: flex-end;
+}
+.allowlist-detail .row {
+  min-height: 48px;
+  padding: 6px 10px;
+  border-radius: 14px;
+}

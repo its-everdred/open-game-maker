@@ -20,7 +20,8 @@ export type AdminMe = {
     role: 'owner' | 'admin' | 'member';
     capability: 'creator' | 'player';
   } | null;
-  platformRole: 'maintainer' | 'admin' | 'none';
+  platformRole: 'maintainer' | 'admin' | 'qa' | 'none';
+  capability: 'creator' | 'player';
 };
 
 export type AdminMember = {
@@ -38,10 +39,11 @@ export type AllowListRole = 'player' | 'maker' | 'admin';
 // One row of `GET /admin/users`: the instance sign-in allow list, not the family roster.
 export type AdminAllowedUser = {
   email: string;
-  role: AllowListRole;
+  role: AllowListRole | 'qa';
   addedBy: string;
   addedAt: string;
   lastSignInAt: string | null;
+  name?: string | null;
   weeklyBudget?: { newGames: number | null; edits: number | null };
 };
 

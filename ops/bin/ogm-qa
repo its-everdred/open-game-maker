@@ -3,6 +3,7 @@
 # directory with the stills, clips, look requests and qa-report.md.
 #
 # usage: ogm-qa <game-slug> [--build <buildId>] [--clients 2-4] [--out <dir>] [--checkout <path>] [--api <url>]
+#        ogm-qa launch [...]   the launch go/no-go, ops/bin/ogm-qa-launch (#1423)
 #
 #   --build     the build to play (default: the newest build on the game's main branch)
 #   --clients   clients for each room journey (default 2)
@@ -19,6 +20,8 @@
 # The internal token is read from ~/.config/ogm/env/api.env (or OGM_INTERNAL_TOKEN); nothing here prints it.
 
 set -uo pipefail
+
+[[ ${1:-} == launch ]] && shift && exec "$(dirname -- "${BASH_SOURCE[0]}")/ogm-qa-launch" "$@"
 
 usage() {
   printf 'usage: ogm-qa <game-slug> [--build <buildId>] [--clients 2-4] [--out <dir>] [--checkout <path>] [--api <url>]\n' >&2

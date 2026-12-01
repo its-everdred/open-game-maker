@@ -2,6 +2,7 @@ import { DisplayImage } from './DisplayImage';
 import type { CSSProperties } from 'react';
 import records from './showcase-data.json';
 import { Icon } from '../../components/Icon';
+import { Pill } from '../../components/Pill';
 import { Cover } from './Cover';
 import { gameGenres, genreIcon, type GameSummary, type JobView } from './types';
 
@@ -43,14 +44,15 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
       <button
         type="button"
         className="game-tile showcase-tile"
-        aria-label={unavailable || comingSoon ? accessibleName : `${game.title}: ${game.showcase.tagline}`}
+        aria-label={`${unavailable || comingSoon ? accessibleName : `${game.title}: ${game.showcase.tagline}`}${game.demo ? ', Demo' : ''}`}
         aria-pressed={selected}
-        disabled={unavailable}
+        disabled={unavailable && !comingSoon}
         tabIndex={tabIndex}
         onClick={onClick}
         onFocus={onFocus}
       >
         <span className="game-cover">
+          {game.demo && <Pill className="game-demo-pill">Demo</Pill>}
           {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
           {job && <span className="game-building-chip">{jobLabel(job)}</span>}
           {unavailable && (
@@ -109,14 +111,15 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
     <button
       type="button"
       className="game-tile"
-      aria-label={label}
+      aria-label={`${label}${game.demo ? ', Demo' : ''}`}
       aria-pressed={selected}
-      disabled={unavailable}
+      disabled={unavailable && !comingSoon}
       tabIndex={tabIndex}
       onClick={onClick}
       onFocus={onFocus}
     >
       <span className="game-cover">
+        {game.demo && <Pill className="game-demo-pill">Demo</Pill>}
         {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
         {job && <span className="game-building-chip">{jobLabel(job)}</span>}
         {unavailable && (

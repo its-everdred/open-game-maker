@@ -138,7 +138,7 @@ test('plays each fall speed in the card, compares them, and sends the pick', asy
   await expect(page.getByRole('heading', { name: 'Saved' })).toBeVisible();
   await capture(page, testInfo, 'playable-sent');
   expect(answerBodies).toEqual([
-    { option_id: 'slow', review: { likes: ['slow', 'fast'], dislikes: [{ option_id: 'medium' }] } },
+    { option_id: 'slow', review: { likes: ['slow', 'fast'], dislikes: [{ option_id: 'medium' }], reReview: false } },
   ]);
 });
 
@@ -177,13 +177,13 @@ async function installApi(page: Page) {
     if (path === '/api/v1/notifications/stream') {
       return route.fulfill({ contentType: 'text/event-stream', body: 'retry: 60000\n\n' });
     }
-    if (path === '/api/v1/me') return json(route, { platformRole: 'none' });
+    if (path === '/api/v1/me') return json(route, { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' });
     if (path === '/api/v1/games/resolve/fall') {
       return json(route, {
         game: {
           id: gameId,
           familyId: 'f_1',
-          ownerId: 'u_1',
+          ownerId: 'u1',
           title: 'Block Fall',
           slug: 'fall',
           repo: null,

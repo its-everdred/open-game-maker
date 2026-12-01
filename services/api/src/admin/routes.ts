@@ -26,6 +26,7 @@ import { markOpened } from '../auth/mail-admin-inbox.js';
 import { allowanceRemaining } from '../budget/allowance.js';
 import { getBudgetSettings } from '../budget/settings.js';
 import { findGame, findGameForFamily, gameResponse } from '../games/games.js';
+import { playerCatalogue, setPlayerCatalogue } from '../games/player-catalogue.js';
 import { registerExistingGame } from '../games/register.js';
 import { invitationResponse } from '../invites/invites.js';
 import {
@@ -52,12 +53,16 @@ export const prefix = '/api/v1/admin';
 
 const flag = z.enum(['0', '1']).optional();
 
-// Every route acts on the caller's own family; no route takes a family id. Without an `ownerId`,
-// `game.delist` is admin-only, so a game's owner cannot relist what an admin delisted.
+// Without an `ownerId`, `game.delist` is admin-only, so a game's owner cannot relist what an admin delisted.
 function admin(c: Context<ApiBindings>, action: Action): Actor {
   const actor = actorFromPrincipal(requirePrincipal(c, ['user']));
   requireAuthorization(authorize(actor, action, { familyId: actor.familyId }));
   return actor;
+}
+
+/* Admin > Games lists every family's games to a platform admin, so its row actions must reach them too. */
+function oversightGame(db: Parameters<typeof findGame>[0], actor: Actor, id: string) {
+  return actor.platformRole !== 'none' ? findGame(db, id) : findGameForFamily(db, id, actor.familyId);
 }
 
 function allowanceResponse(c: Context<ApiBindings>, familyId: string, userId: string) {
@@ -74,6 +79,28 @@ function budgetChanged(c: Context<ApiBindings>, familyId: string, userIds: strin
 }
 
 const routes = new Hono<ApiBindings>()
+  .get('/player-catalogue', (c) => {
+    admin(c, 'admin.members.manage');
+    const db = c.get('deps').db;
+    const games = db
+      .select({ id: schema.games.id, title: schema.games.title })
+      .from(schema.games)
+      .where(isNull(schema.games.delistedAt))
+      .all();
+    return c.json({ gameIds: playerCatalogue(db), games });
+  })
+  .put('/player-catalogue', async (c) => {
+    admin(c, 'admin.members.manage');
+    const { gameIds } = await parseBody(
+      c,
+      z.object({ gameIds: z.array(z.string().min(1).max(128)).max(100) }).strict(),
+    );
+    if (new Set(gameIds).size !== gameIds.length) throw new HttpError(400, 'duplicate_game');
+    const db = c.get('deps').db;
+    for (const id of gameIds) findGame(db, id);
+    setPlayerCatalogue(db, gameIds);
+    return c.json({ gameIds });
+  })
   .get('/members', async (c) => {
     const actor = admin(c, 'admin.members.manage');
     return c.json({ members: await memberRows(c.get('deps'), actor.familyId, new Date()) });
@@ -204,7 +231,7 @@ const routes = new Hono<ApiBindings>()
   .get('/games', (c) => {
     const actor = admin(c, 'game.delist');
     const query = parseQuery(c, z.object({ includeDelisted: flag }));
-    const family = eq(schema.games.familyId, actor.familyId);
+    const family = actor.platformRole !== 'none' ? undefined : eq(schema.games.familyId, actor.familyId);
     const games = c
       .get('deps')
       .db.select()
@@ -300,7 +327,7 @@ const routes = new Hono<ApiBindings>()
       repo: body.repo,
       daemon: { ...body.daemon, unit, envFile },
       ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
-      ...(body.repoVisibility === undefined ? {} : { repoVisibility: body.repoVisibility }),
+      repoVisibility: body.repoVisibility,
     });
     // The daemon row is the registration's other half: the operator sees which port and checkout now answer for it.
     return c.json(
@@ -319,7 +346,7 @@ const routes = new Hono<ApiBindings>()
   .post('/games/:id/delist', (c) => {
     const { db } = c.get('deps');
     const actor = admin(c, 'game.delist');
-    const game = findGameForFamily(db, c.req.param('id'), actor.familyId);
+    const game = oversightGame(db, actor, c.req.param('id'));
     db.transaction((tx) => {
       tx.update(schema.games)
         .set({ delistedAt: game.delistedAt ?? new Date().toISOString() })
@@ -332,19 +359,25 @@ const routes = new Hono<ApiBindings>()
   .post('/games/:id/relist', (c) => {
     const { db } = c.get('deps');
     const actor = admin(c, 'game.delist');
-    const game = findGameForFamily(db, c.req.param('id'), actor.familyId);
-    db.update(schema.games).set({ delistedAt: null }).where(eq(schema.games.id, game.id)).run();
+    const game = oversightGame(db, actor, c.req.param('id'));
+    db.transaction((tx) => {
+      tx.update(schema.games).set({ delistedAt: null }).where(eq(schema.games.id, game.id)).run();
+      if (game.delistedAt && game.releaseState === 'released')
+        tx.insert(schema.gameHealthEvents)
+          .values({ gameId: game.id, gameSlug: game.slug, createdAt: new Date().toISOString() })
+          .run();
+    });
     return c.json(gameResponse(findGame(db, game.id)));
   })
   .post('/games/:id/flag-abuse', async (c) => {
     const { db } = c.get('deps');
     const actor = admin(c, 'game.flag_abuse');
-    const game = findGameForFamily(db, c.req.param('id'), actor.familyId);
+    const game = oversightGame(db, actor, c.req.param('id'));
     const { reason } = await parseBody(c, FlagGameAbuseBody);
     const flag = {
       id: `af_${randomUUID()}`,
       gameId: game.id,
-      familyId: actor.familyId,
+      familyId: game.familyId,
       flaggedBy: actor.userId,
       reason,
       createdAt: new Date().toISOString(),
@@ -360,7 +393,9 @@ const routes = new Hono<ApiBindings>()
   })
   .get('/builds', async (c) => {
     const actor = admin(c, 'admin.analytics.read');
-    return c.json({ builds: await familyBuilds(c.get('deps'), actor.familyId) });
+    return c.json({
+      builds: await familyBuilds(c.get('deps'), actor.platformRole !== 'none' ? undefined : actor.familyId),
+    });
   })
   .get('/intake', (c) => {
     admin(c, 'admin.settings.set');

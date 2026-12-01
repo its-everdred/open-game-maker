@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -12,13 +12,14 @@ export const command: GmCommand = {
   name: 'games register',
   summary: 'register a game already in an instance repository',
   usage:
-    '<slug> --repo <owner/repo> --folder <games/slug> --title <title> [--owner <user-id>] [--visibility <listed|private>] [--checkout <path>] [--api <url>]',
+    '<slug> --repo <owner/repo> --folder <games/slug> --title <title> [--owner <user-id>] [--visibility <listed|private>] [--repo-visibility <public|private>] [--checkout <path>] [--api <url>]',
   flags: {
     repo: { type: 'string', help: 'GitHub repository owner/name' },
     folder: { type: 'string', help: 'game folder in the repository' },
     title: { type: 'string', help: 'game title' },
     owner: { type: 'string', help: 'app user id (default the instance family owner)' },
     visibility: { type: 'string', help: 'listed or private' },
+    'repo-visibility': { type: 'string', help: 'public or private (default read from GitHub)' },
     checkout: { type: 'string', help: 'repository checkout (default ~/games/<repo>)' },
     api: { type: 'string', help: 'API base URL' },
   },
@@ -30,6 +31,9 @@ export const command: GmCommand = {
       throw new UsageError('folder must match the slug', 'use --folder games/<slug>');
     if (flags.visibility !== undefined && flags.visibility !== 'private' && flags.visibility !== 'listed')
       throw new UsageError('invalid visibility', 'use listed or private');
+    const repoFlag = flags['repo-visibility'];
+    if (repoFlag !== undefined && repoFlag !== 'public' && repoFlag !== 'private')
+      throw new UsageError('invalid repo visibility', 'use public or private');
     const home = ctx.home ?? homedir();
     const checkout = resolve(
       ctx.cwd,
@@ -59,6 +63,23 @@ export const command: GmCommand = {
     }
     if (!Number.isInteger(port) || (port as number) < 1 || (port as number) > 65535)
       throw new UsageError('Aiur configuration has no valid server port', 'set server.port in the checkout');
+    // The publish rights check trusts this value, so it comes from GitHub or the operator, never a default.
+    let repoVisibility = repoFlag;
+    if (repoVisibility === undefined) {
+      const answer = spawnSync('gh', ['api', `repos/${repo[1]}/${repo[2]}`, '--jq', '.visibility'], {
+        env: { ...ctx.env, GH_PROMPT_DISABLED: '1' },
+        encoding: 'utf8',
+        timeout: 20_000,
+      });
+      const seen = answer.status === 0 ? answer.stdout.trim() : '';
+      if (seen === 'public') repoVisibility = 'public';
+      else if (seen === 'private' || seen === 'internal') repoVisibility = 'private';
+      else
+        throw new UsageError(
+          `cannot read ${repo[1]}/${repo[2]}'s visibility from GitHub: ${`${answer.stderr ?? ''}${answer.error?.message ?? ''}`.trim().split('\n')[0] || seen || 'no answer'}`,
+          'pass --repo-visibility public or private',
+        );
+    }
     const env = hostEnv(ctx, home);
     if (!env.OGM_INTERNAL_TOKEN) throw new UsageError('no internal token', 'set OGM_INTERNAL_TOKEN in api.env');
     const api = (
@@ -75,6 +96,7 @@ export const command: GmCommand = {
         daemon: { port, checkoutPath: checkout },
         ...(typeof flags.owner === 'string' ? { ownerId: flags.owner } : {}),
         ...(typeof flags.visibility === 'string' ? { visibility: flags.visibility } : {}),
+        repoVisibility,
       }),
       signal: AbortSignal.timeout(20_000),
     });

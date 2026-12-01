@@ -67,18 +67,27 @@ export async function readJourneyFlag(
 }
 
 /** One capture slot and one browser for the command, both released however it ends. */
-export async function withBrowser<T>(ctx: GmContext, run: (browser: Browser) => Promise<T>): Promise<T> {
+export async function withBrowser<T>(
+  ctx: GmContext,
+  run: (browser: Browser) => Promise<T>,
+  extraArgs: readonly string[] = [],
+): Promise<T> {
   const verify = await import('@ogm/gm-verify');
   niceCapture();
   const slot = await verify.acquireSlot({ runtimeDir: ctx.config.runtimeDir });
   let browser: Browser | undefined;
   try {
-    browser = await verify.launch(ctx.config.verifySoftwareGl);
+    browser = await verify.launch(ctx.config.verifySoftwareGl, false, true, extraArgs);
     return await run(browser);
   } finally {
     await browser?.close();
     slot.release();
   }
+}
+
+/** Chromium needs this for the app's tailnet-hosted art, as in qa play-check. */
+export function withGamesCacheBrowser<T>(ctx: GmContext, run: (browser: Browser) => Promise<T>): Promise<T> {
+  return withBrowser(ctx, run, ['--disable-features=LocalNetworkAccessChecks']);
 }
 
 /** The creator's rules from the game's feedback ledger; none when the command runs outside a game workspace. */

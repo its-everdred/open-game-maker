@@ -11,8 +11,11 @@ import { gameHeaders, healthHeaders } from './headers.js';
 import { FRAME_OBSERVER, FRAME_OBSERVER_FILE, observeFrameHtml } from './frame-observer.js';
 import { BadBlobName, BadId, blobPath, buildDir, isComplete, resolveFile } from './layout.js';
 import { isCompressiblePath, mimeForPath } from './mime.js';
+import { liveAsset, liveEntry } from './live-route.js';
 import { bootstrapPreviewHtml, PREVIEW_BOOTSTRAP, PREVIEW_BOOTSTRAP_FILE } from './preview-bootstrap.js';
 import { artifactBlobIndex } from './blob-index.js';
+import { AUDIO_DIAG_HTML, AUDIO_DIAG_JS } from './audio-diag.js';
+import { AUDIO_OUTPUT, AUDIO_OUTPUT_FILE } from './audio-output.js';
 import { rewriteRootReferences } from './root-references.js';
 import { scanLegacyText } from './text-scan.js';
 
@@ -22,6 +25,10 @@ export interface GamesHostOptions {
   uptimeSec?: () => number;
   version: string;
   workerScript: string;
+  /** Off (the default until #1505 ships private releases and their backfill): /g/ and /a/ serve every complete
+   * build as they did before #1473; draft grants (/d/) and previews (/p/) are checked either way. */
+  releaseGate?: boolean;
+  requireGameGrants?: boolean;
   authorize?: (request: {
     gameId?: string;
     buildId?: string;
@@ -30,25 +37,57 @@ export interface GamesHostOptions {
     preview?: string;
   }) => Promise<boolean>;
   resolvePreview?: (gameId: string, accessId: string) => Promise<string | null>;
+  /** Off only to switch the iPhone audio hand-off off without a deploy (audio-output.ts; OGM_GAMES_AUDIO_OUTPUT=false). */
+  audioOutput?: boolean;
+  /** This host's public origin. A sandboxed frame's policy names it beside 'self' (see secureResponse). */
+  gamesOrigin?: string;
 }
 
 export function createApp(options: GamesHostOptions): Hono {
   const app = new Hono();
   const gameHeaderEntries = Object.entries(gameHeaders(options.appOrigin));
   const uptimeSec = options.uptimeSec ?? (() => process.uptime());
+  /* A game boot fetches hundreds of files through one draft grant at once; each used to make its own API call, and on a
+   * loaded host most timed out and 404ed (Blobs: 264 of 329 blobs, 2026-11-29). Identical checks in flight share one call;
+   * a check that settles is never reused, so every later request is checked again. */
+  const inFlight = new Map<string, Promise<boolean>>();
+  const authorize = options.authorize
+    ? (request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0]): Promise<boolean> => {
+        const key = JSON.stringify(request);
+        const existing = inFlight.get(key);
+        if (existing) return existing;
+        const check = options.authorize!(request).finally(() => inFlight.delete(key));
+        inFlight.set(key, check);
+        return check;
+      }
+    : undefined;
 
   const secureResponse: MiddlewareHandler = async (context, next) => {
     await next();
     for (const [name, value] of gameHeaderEntries) {
       context.res.headers.set(name, value);
     }
-    if (/^\/(?:p|d)\//u.test(new URL(context.req.url).pathname)) {
+    /* /a/ too: a sandboxed draft frame has an opaque origin, and a game that builds a shared-blob URL at runtime
+     * (Goblin Cellar's asset manifest) fetches it cross-origin from there. */
+    if (/^\/a\//u.test(new URL(context.req.url).pathname)) context.res.headers.set('Access-Control-Allow-Origin', '*');
+    /* A game's loading track: the app fetches and plays it on its own AudioContext while the game loads (#1668). */
+    if (/^\/g\/[^/]+\/[^/]+\/media\/[a-zA-Z0-9_-]+\.mp3$/u.test(new URL(context.req.url).pathname))
+      context.res.headers.set('Access-Control-Allow-Origin', '*');
+    if (/^\/(?:p|d|l)\/|^\/diag\/audio\/sandboxed\.html$/u.test(new URL(context.req.url).pathname)) {
       context.res.headers.set('Access-Control-Allow-Origin', '*');
       const policy = context.res.headers.get('Content-Security-Policy');
-      if (policy)
-        context.res.headers.set('Content-Security-Policy', `${policy}; sandbox allow-scripts allow-pointer-lock`);
+      /* A sandboxed frame has an opaque origin, and WebKit (every iPhone browser) then matches 'self' against nothing:
+       * Safari refused the draft frame's own asset manifest and files, and every game showed "Try again" for its owner
+       * (2026-11-29). Chromium matches 'self' to the URL's origin, so only WebKit failed. Name this host explicitly. */
+      const scoped =
+        policy && options.gamesOrigin ? policy.replaceAll("'self'", `'self' ${options.gamesOrigin}`) : policy;
+      if (scoped)
+        context.res.headers.set('Content-Security-Policy', `${scoped}; sandbox allow-scripts allow-pointer-lock`);
     }
-    if (context.res.status !== 200 || /^(?:\/p\/|\/d\/|\/g\/|\/a\/)/u.test(new URL(context.req.url).pathname)) {
+    if (
+      context.res.status !== 200 ||
+      /^(?:\/p\/|\/d\/|\/l\/|\/g\/|\/a\/|\/diag\/)/u.test(new URL(context.req.url).pathname)
+    ) {
       context.res.headers.set('Cache-Control', 'no-store');
     } else if (new URL(context.req.url).pathname === '/game-cache.js') {
       context.res.headers.set('Cache-Control', 'no-cache');
@@ -57,9 +96,21 @@ export function createApp(options: GamesHostOptions): Hono {
   };
   app.use('/g/*', secureResponse);
   app.use('/p/*', secureResponse);
+  app.use('/l/*', secureResponse);
   app.use('/d/*', secureResponse);
   app.use('/a/*', secureResponse);
   app.use('/game-cache.js', secureResponse);
+  app.use('/diag/*', secureResponse);
+  app.get('/diag/audio/frame.js', (c) =>
+    c.body(AUDIO_DIAG_JS, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }),
+  );
+  app.get('/diag/audio/:mode', (c) =>
+    ['sandboxed.html', 'open.html'].includes(c.req.param('mode')) ? c.html(AUDIO_DIAG_HTML) : c.text('Not Found', 404),
+  );
+
+  // Private launch mode only serves builds and shared assets through a checked /d/ grant.
+  app.use('/g/*', async (c, next) => (options.requireGameGrants ? c.text('Not Found', 404) : next()));
+  app.use('/a/*', async (c, next) => (options.requireGameGrants ? c.text('Not Found', 404) : next()));
 
   app.get('/healthz', (context) =>
     context.json(
@@ -107,7 +158,8 @@ export function createApp(options: GamesHostOptions): Hono {
     if (isDraft && (!grant || !/^[A-Za-z0-9_-]{43,2048}$/u.test(grant))) return context.text('Not Found', 404);
     if (
       !new URL(context.req.url).pathname.startsWith('/p/') &&
-      !(await options.authorize?.({ gameId, buildId, ...(grant ? { grant } : {}) }).catch(() => false))
+      (options.releaseGate || isDraft) &&
+      !(await authorize?.({ gameId, buildId, ...(grant ? { grant } : {}) }).catch(() => false))
     ) {
       return context.text('Not Found', 404);
     }
@@ -145,6 +197,8 @@ export function createApp(options: GamesHostOptions): Hono {
     }
     if (urlPath === FRAME_OBSERVER_FILE)
       return context.body(FRAME_OBSERVER, 200, { 'content-type': 'text/javascript; charset=utf-8' });
+    if (urlPath === AUDIO_OUTPUT_FILE)
+      return context.body(AUDIO_OUTPUT, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     if ((isPreview || isDraft) && urlPath === PREVIEW_BOOTSTRAP_FILE)
       return context.body(PREVIEW_BOOTSTRAP, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     let file = await resolveFile(directory, urlPath);
@@ -165,7 +219,7 @@ export function createApp(options: GamesHostOptions): Hono {
       let html = await readFile(file, 'utf8').catch(() => null);
       if (html === null) return context.text('Not Found', 404);
       if (isPreview || isDraft) html = bootstrapPreviewHtml(html);
-      if (observeFrame) html = observeFrameHtml(html);
+      if (observeFrame) html = observeFrameHtml(html, options.audioOutput !== false);
       if (isDraft) html = scopeLegacyAssets(html, gameId, buildId, 'index.html', draftIndex?.source);
       else if (forkSource) html = scopeForkAssets(html, gameId, buildId, forkSource, false, true);
       context.header('content-type', 'text/html; charset=utf-8');
@@ -224,7 +278,8 @@ export function createApp(options: GamesHostOptions): Hono {
       throw error;
     }
 
-    if (!(await options.authorize?.({ blob: file }).catch(() => false))) return context.text('Not Found', 404);
+    if (options.releaseGate && !(await authorize?.({ blob: file }).catch(() => false)))
+      return context.text('Not Found', 404);
     return serveFile(context, path, { ETag: `"${file.slice(0, 64)}"` });
   };
 
@@ -239,12 +294,16 @@ export function createApp(options: GamesHostOptions): Hono {
       }
       throw error;
     }
-    if (!(await options.authorize?.({ gameId, buildId }).catch(() => false))) return context.text('Not Found', 404);
+    if (options.releaseGate && !(await authorize?.({ gameId, buildId }).catch(() => false)))
+      return context.text('Not Found', 404);
     return context.redirect(`/g/${gameId}/${buildId}/`, 308);
   });
   app.on(['GET', 'HEAD'], '/g/:gameId/:buildId/*', serveGame);
   app.on(['GET', 'HEAD'], '/d/:gameId/:buildId/:grant/*', serveGame);
   app.on(['GET', 'HEAD'], '/p/:gameId/:buildId/*', serveGame);
+  app.on(['GET', 'HEAD'], '/l/:gameId/:accessId', liveEntry(options.root, options.resolvePreview));
+  app.on(['GET', 'HEAD'], '/l/:gameId/:accessId/', liveEntry(options.root, options.resolvePreview));
+  app.on(['GET', 'HEAD'], '/l/:gameId/:accessId/:version/*', liveAsset(options.root, options.resolvePreview));
   app.on(['GET', 'HEAD'], '/a/:file', serveBlob);
   app.on(['GET', 'HEAD'], '/game-cache.js', (context) =>
     serveFile(context, options.workerScript, { 'Service-Worker-Allowed': '/g/' }),
