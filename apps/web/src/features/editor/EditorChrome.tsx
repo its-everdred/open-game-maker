@@ -13,7 +13,8 @@ import {
 import type { EditorSessionState } from './session';
 import { DevPanelHost, type PanelChange } from './DevPanelHost';
 import { HintStrip } from './HintStrip';
-import { Inspector } from './Inspector';
+import { Inspector, type ControlContext } from './Inspector';
+import { EditorAssetPicker } from './EditorAssetPicker';
 import type { InstanceCountChange } from './instanceCount';
 import { Palette } from './Palette';
 import { Rail } from './Rail';
@@ -82,6 +83,7 @@ export function EditorChrome({
   const [pickedPrefab, setPickedPrefab] = useState<string>();
   const [snap, setSnap] = useState<SnapPrefs>(() => loadSnapPrefs(gameId, manifest.grid?.size ?? 1));
   const [toolsTarget, setToolsTarget] = useState<HTMLElement | null>(null);
+  const [assetSlot, setAssetSlot] = useState<ControlContext>();
   const allControls = useMemo(() => manifestControls(manifest), [manifest]);
   const controls = useMemo(
     () =>
@@ -148,6 +150,7 @@ export function EditorChrome({
       selectedIds={session.selection}
       controls={controls}
       onCommand={onCommand}
+      onPickAsset={session.readOnly ? undefined : setAssetSlot}
       onDelete={onDelete}
       onDuplicate={onDuplicate}
       onInstanceCount={onInstanceCount}
@@ -159,6 +162,26 @@ export function EditorChrome({
   );
   return (
     <div className="editor-chrome">
+      {assetSlot
+        ? createPortal(
+            <div className="editor-asset-picker">
+              <EditorAssetPicker
+                gameId={gameId}
+                context={assetSlot}
+                onAdd={() => window.location.assign(`/g/${encodeURIComponent(gameId)}/assets?add=1`)}
+                onUndo={() => {
+                  onUndo();
+                  setAssetSlot(undefined);
+                }}
+                onSwap={(value) => {
+                  onCommand({ op: 'set', control: assetSlot.control.id, targets: assetSlot.targets, value });
+                  setAssetSlot(undefined);
+                }}
+              />
+            </div>,
+            document.body,
+          )
+        : null}
       {manifest.editorPanels && defaults && onPanelAction && onPanelRevert && onPanelSave
         ? createPortal(
             <DevPanelHost

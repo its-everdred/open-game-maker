@@ -13,6 +13,7 @@ export type EditorPickerAsset = {
   duration: number;
   thumb?: string;
   clip?: string;
+  resources?: readonly { path: string; url: string }[];
 };
 export type EditorAssetSelection = { id: string; clip?: string };
 const sameSelection = (a: EditorAssetSelection, b: EditorAssetSelection) => a.id === b.id && a.clip === b.clip;
@@ -26,6 +27,8 @@ export function EditorPicker({
   onAdd,
   onUndo,
   onSwap,
+  rigSource,
+  mannequin,
 }: {
   title: string;
   kind: 'animation' | 'music' | 'sfx';
@@ -34,6 +37,8 @@ export function EditorPicker({
   onAdd(): void;
   onUndo(): void;
   onSwap(selection: EditorAssetSelection): void;
+  rigSource?: string;
+  mannequin?: boolean;
 }) {
   const [selectedId, setSelectedId] = useState<EditorAssetSelection>(current);
   useEffect(() => setSelectedId({ id: current.id, clip: current.clip }), [current.id, current.clip]);
@@ -69,11 +74,14 @@ export function EditorPicker({
         <AnimationPreview
           key={`${current.id}:${current.clip ?? ''}`}
           source={clips[0]!.source}
+          defaultRigSource={rigSource}
+          mannequin={mannequin}
           clips={clips.map((asset) => ({
             name: asset.clip!,
             duration_s: asset.duration,
             thumb: asset.thumb,
             source: asset.source,
+            resources: asset.resources,
           }))}
           onClipSelect={(index) => setSelectedId({ id: clips[index]!.id, clip: clips[index]!.clip })}
         />

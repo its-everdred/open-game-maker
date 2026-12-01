@@ -38,6 +38,7 @@ export type Widget =
   | { kind: 'color'; palette?: string[] }
   | { kind: 'count'; min: number; max: number; semantics: 'param' | 'instances'; prefab?: string }
   | { kind: 'text'; maxLength: number }
+  | { kind: 'asset'; assetKind: 'animation' | 'music' | 'sfx'; rigId?: string }
   | { kind: 'place'; prefab: string }
   | { kind: 'path' }
   | { kind: 'tilemap'; tileset: string }
@@ -68,6 +69,11 @@ export const widgetSchema: z.ZodType<Widget> = z.lazy(() =>
       prefab: z.string().min(1).max(200).optional(),
     }),
     z.looseObject({ kind: z.literal('text'), maxLength: z.number().int().positive() }),
+    z.looseObject({
+      kind: z.literal('asset'),
+      assetKind: z.enum(['animation', 'music', 'sfx']),
+      rigId: z.string().min(1).max(200).optional(),
+    }),
     z.looseObject({ kind: z.literal('place'), prefab: z.string().min(1) }),
     z.looseObject({ kind: z.literal('path') }),
     z.looseObject({ kind: z.literal('tilemap'), tileset: z.string().min(1) }),

@@ -307,3 +307,11 @@
     display: none;
   }
 }
+.editor-asset-picker {
+  position: fixed;
+  z-index: 20;
+  inset: auto 0 0;
+  max-height: 60vh;
+  overflow-y: auto;
+  pointer-events: auto;
+}

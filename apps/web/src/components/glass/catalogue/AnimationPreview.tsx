@@ -7,7 +7,13 @@ import { PlaybackClock } from './playback-clock';
 import './preview-license.css';
 import './animation-preview.css';
 
-type Clip = { name: string; duration_s: number; thumb?: string; source?: string };
+type Clip = {
+  name: string;
+  duration_s: number;
+  thumb?: string;
+  source?: string;
+  resources?: readonly { path: string; url: string }[];
+};
 type Props = {
   source: string;
   clips: readonly Clip[];
@@ -80,8 +86,10 @@ export function AnimationPreview({
       stages.map((stage, index) => {
         const clipSource = index === 0 ? activeSource : secondarySource;
         const name = (index === 0 ? activeName : secondaryName)!;
-        return resources?.length && clipSource === source
-          ? stage.load(clipSource, name, activeRig, resources)
+        const clipResources =
+          (index === 0 ? active?.resources : secondary?.resources) ?? (clipSource === source ? resources : undefined);
+        return clipResources?.length
+          ? stage.load(clipSource, name, activeRig, clipResources)
           : activeRig
             ? stage.load(clipSource, name, activeRig)
             : stage.load(clipSource, name);
@@ -112,7 +120,19 @@ export function AnimationPreview({
       cancelAnimationFrame(frame);
       stages.forEach((stage) => stage.dispose());
     };
-  }, [activeSource, secondarySource, activeName, secondaryName, compare, activeRig, resources, source, mannequin]);
+  }, [
+    activeSource,
+    secondarySource,
+    activeName,
+    secondaryName,
+    active?.resources,
+    secondary?.resources,
+    compare,
+    activeRig,
+    resources,
+    source,
+    mannequin,
+  ]);
 
   if (!active) return null;
   const duration = active.duration_s > 0 ? active.duration_s : 1;

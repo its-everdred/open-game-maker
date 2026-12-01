@@ -46,6 +46,18 @@ it('uses the supplied compatible stand-in as the default animation model', () =>
   view.unmount();
 });
 
+it('loads the resources belonging to each selected animation source', () => {
+  const clips = [
+    { name: 'Idle', duration_s: 1, source: '/one.gltf', resources: [{ path: 'one.bin', url: '/one.bin' }] },
+    { name: 'Attack', duration_s: 1, source: '/two.gltf', resources: [{ path: 'two.bin', url: '/two.bin' }] },
+  ];
+  const view = render(<AnimationPreview source="/one.gltf" clips={clips} />);
+  expect(stages.instances.at(-1)!.load).toHaveBeenCalledWith('/one.gltf', 'Idle', undefined, clips[0]!.resources);
+  fireEvent.click(screen.getByRole('button', { name: /Attack/ }));
+  expect(stages.instances.at(-1)!.load).toHaveBeenCalledWith('/two.gltf', 'Attack', undefined, clips[1]!.resources);
+  view.unmount();
+});
+
 it('sends the same playhead to both views and releases them on unmount', () => {
   let callback: FrameRequestCallback = () => {};
   vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => {
