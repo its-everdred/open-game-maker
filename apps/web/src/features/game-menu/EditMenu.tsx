@@ -307,29 +307,35 @@ export function EditMenu({
           <section className="game-menu-sec" style={{ gridArea: 'd' }}>
             <div className="game-menu-places">
               {onActivity ? (
-                <GlassMenuItem className="game-menu-activity" onClick={onActivity}>
+                <GlassMenuItem aria-label="Activity" className="game-menu-activity" onClick={onActivity}>
                   <Icon name="activity" />
                   Activity
                 </GlassMenuItem>
               ) : null}
               {gamePath && canCreate ? (
-                <Link className="ogm-glass-row game-menu-place" to={`${gamePath}/versions`} onClick={onClose}>
+                <Link
+                  aria-label="Versions"
+                  className="ogm-glass-row game-menu-place"
+                  to={`${gamePath}/versions`}
+                  onClick={onClose}
+                >
                   <Icon name="versions" />
                   Versions
                 </Link>
               ) : null}
-              <Link className="ogm-glass-row game-menu-place" to="/settings" onClick={onClose}>
+              <Link aria-label="Settings" className="ogm-glass-row game-menu-place" to="/settings" onClick={onClose}>
                 <Icon name="settings" />
                 Settings
               </Link>
               {admin ? (
-                <Link className="ogm-glass-row game-menu-place" to="/admin" onClick={onClose}>
+                <Link aria-label="Admin" className="ogm-glass-row game-menu-place" to="/admin" onClick={onClose}>
                   <Icon name="admin" />
                   Admin
                 </Link>
               ) : null}
               {games ? (
                 <GlassMenuItem
+                  aria-label="Games"
                   disabled={games.disabled}
                   onClick={() => {
                     onClose();
@@ -340,7 +346,7 @@ export function EditMenu({
                   Games
                 </GlassMenuItem>
               ) : (
-                <Link className="ogm-glass-row game-menu-place" to="/all" onClick={onClose}>
+                <Link aria-label="Games" className="ogm-glass-row game-menu-place" to="/all" onClick={onClose}>
                   <Icon name="games" />
                   Games
                 </Link>
