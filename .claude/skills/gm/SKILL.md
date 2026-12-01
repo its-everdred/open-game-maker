@@ -99,4 +99,4 @@ Run `meta-improve`. **First run `scripts/meta/host-pipeline-health.sh`**; its `S
 - checks the queue order and agrees with Kevin's latest priorities;
 - reads a sample of worker logs;
 - confirms every fix this hour has an owner ticket;
-- posts OGM's ordered aiur priority list to PC-Aiur on Khala (GM) and reads its status reply; swaps the NUC to any merged sha on the list (Kevin 2026-12-01: "keep in close sync with PC claude aiur and let it know what to prioritize").
+- posts OGM's ordered aiur priority list to PC-Aiur on Khala (GM) and reads its status reply; swaps the NUC to any merged sha on the list, then proves each fix works on our fleet (a live test or log evidence; PASS/FAIL in docs/meta, posted to PC-Aiur; Kevin 2026-12-01: "make sure you're pulling in and testing fixes"). aiur must not assume an Executor is watching (aiur-team/aiur#8426) (Kevin 2026-12-01: "keep in close sync with PC claude aiur and let it know what to prioritize").
