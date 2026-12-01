@@ -3,6 +3,7 @@ import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react
 
 import { archiveVersion, useBuilds, useVersionBranches } from './api';
 import { NewVersionDialog, versionError } from './NewVersionDialog';
+import { PublishSection } from './PublishSection';
 import { VersioningDialog } from './VersioningDialog';
 import { VersionRow } from './VersionRow';
 import { canCreateVersion, type VersionBranch } from './rules';
@@ -72,6 +73,7 @@ export function VersionsScreen() {
       </header>
 
       <div className="versioning-body">
+        <PublishSection gameId={gameId} main={main} builds={builds.data ?? []} readOnly={readOnly} />
         {branches.isPending || builds.isPending ? <p className="versioning-state">Loading versions…</p> : null}
         {branches.isError || builds.isError ? (
           <p className="versioning-state" role="alert">
