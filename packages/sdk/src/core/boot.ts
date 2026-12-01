@@ -9,7 +9,7 @@ import { linkedHd2d, watchHd2d } from './hd2d-link.js';
 import { SdkHostApi, type SendEnvelope } from './host-api.js';
 import { RuntimeImpl, type BuildKind, type Runtime } from './runtime.js';
 import { GM_PAUSED_FLAG, GM_PAUSE_EVENT } from '../audio/unlock.js';
-import { deliverMenuFrame, setMenuActionKinds } from '../menu/host-frames.js';
+import { deliverMenuFrame, setMenuControlInputs } from '../menu/host-frames.js';
 import { createNetController } from '../net/index.js';
 import { createSaveMachine, type SaveMachine } from '../saves/machine.js';
 import { createSaveThumbnailCache } from '../saves/thumbnail.js';
@@ -74,7 +74,7 @@ function readyManifest<D, S>(
 
 export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions = {}): Promise<Runtime<D, S>> {
   const configuredHostOrigin = options.hostOrigin ?? module.manifest.hostOrigin;
-  setMenuActionKinds(module.manifest.inputs.actions);
+  setMenuControlInputs(module.manifest.inputs);
   const hostOrigin = configuredHostOrigin ? canonicalOrigin(configuredHostOrigin) : originFromDocument();
   const marks: [string, number][] = [['start', markNow()]];
   const queued: HostToGame[] = [];
@@ -372,6 +372,21 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               // Preserve the original apply failure when game rollback also fails.
             }
             send('error', { code: 'apply_failed', message: String(error) }, envelope.id);
+          }
+          return;
+        }
+        case 'editor.action': {
+          const declared = module.manifest.editorPanels?.some((panel) =>
+            panel.actions?.some((action) => action.id === envelope.payload.id),
+          );
+          if (active.mode !== 'edit' || !declared || !active.instance.editorAction) {
+            send('error', { code: 'unsupported', message: 'editor action is unavailable' }, envelope.id);
+            return;
+          }
+          try {
+            active.instance.editorAction(envelope.payload.id);
+          } catch (error) {
+            send('error', { code: 'editor_action_failed', message: String(error) }, envelope.id);
           }
           return;
         }

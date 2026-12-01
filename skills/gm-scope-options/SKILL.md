@@ -43,7 +43,7 @@ ticket body. Product only, fine-grained. Format and how they are raised: `../gm-
 
 ## Offer one bounded choice
 
-For a vague creation brief, offer three clearly different takes in one question. Give each take one line with its
+For a vague creation brief, offer about ten clearly different takes in one question. Give each take one line with its
 core verb, short loop, and boundary; recommend one. Different palettes or names are not different takes.
 
 Record each option's provenance first (the packs and assets it used, its generator, and when it was built) as a JSON
@@ -51,8 +51,8 @@ file per option, post a still or clip of each with `gm chat post`, then run the 
 question:
 
 ```text
-gm options check --option "a=Gather and craft" --option "b=Race and deliver" --option "c=Defend and repair" --provenance a=@provenance/a.json --provenance b=@provenance/b.json --provenance c=@provenance/c.json
-gm decide --topic "Core game loop" --question "Which game loop should I build?" --option "a=Gather and craft" --option "b=Race and deliver" --option "c=Defend and repair" --media a=<msg> --media b=<msg> --media c=<msg> --recommend a --reason "Fits the cozy pitch" --provenance a=@provenance/a.json --provenance b=@provenance/b.json --provenance c=@provenance/c.json --blocking
+gm options check --option "a=Gather and craft" --option "b=Race and deliver" --option "c=Defend and repair" --option "d=Grow and trade" --option "e=Explore and map" --option "f=Cook and serve" --option "g=Build and share" --option "h=Fish and collect" --provenance a=@provenance/a.json --provenance b=@provenance/b.json --provenance c=@provenance/c.json --provenance d=@provenance/d.json --provenance e=@provenance/e.json --provenance f=@provenance/f.json --provenance g=@provenance/g.json --provenance h=@provenance/h.json
+gm decide --topic "Core game loop" --question "Which game loop should I build?" --option "a=Gather and craft" --option "b=Race and deliver" --option "c=Defend and repair" --option "d=Grow and trade" --option "e=Explore and map" --option "f=Cook and serve" --option "g=Build and share" --option "h=Fish and collect" --media a=<a> --media b=<b> --media c=<c> --media d=<d> --media e=<e> --media f=<f> --media g=<g> --media h=<h> --recommend a --reason "Fits the cozy pitch" --provenance a=@provenance/a.json --provenance b=@provenance/b.json --provenance c=@provenance/c.json --provenance d=@provenance/d.json --provenance e=@provenance/e.json --provenance f=@provenance/f.json --provenance g=@provenance/g.json --provenance h=@provenance/h.json --blocking
 ```
 
 Open at most three Commands during an edit or a single-ticket build, not counting the ticket's inventory decisions

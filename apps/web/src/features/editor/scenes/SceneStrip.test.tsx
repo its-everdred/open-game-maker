@@ -206,3 +206,29 @@ describe('declared scenarios', () => {
     expect(screen.queryByRole('button', { name: 'Goo chain, changed by an agent' })).toBeNull();
   });
 });
+
+it('opens and closes the scene chooser from the editor panel rail', async () => {
+  getEditorScenes.mockResolvedValue({
+    scenes: [{ id: 'crypt', rev: 1, author: 'owner', updatedAt: '2026-11-21T00:00:00Z', agents: {} }],
+  });
+  const view = render(
+    <MemoryRouter>
+      <SceneStrip gameId="game" panelOpen={false} hideToggle />
+    </MemoryRouter>,
+  );
+  await act(async () => {});
+  expect(screen.getByRole('group', { name: 'Scenes', hidden: true })).toHaveAttribute('inert');
+  view.rerender(
+    <MemoryRouter>
+      <SceneStrip gameId="game" panelOpen hideToggle />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole('group', { name: 'Scenes' })).not.toHaveAttribute('inert');
+  expect(screen.getByRole('button', { name: /Crypt/ })).toBeVisible();
+  view.rerender(
+    <MemoryRouter>
+      <SceneStrip gameId="game" panelOpen={false} hideToggle />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole('group', { name: 'Scenes', hidden: true })).toHaveAttribute('inert');
+});

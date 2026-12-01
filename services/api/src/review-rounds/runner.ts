@@ -19,6 +19,7 @@ import { settlePublishedChanges } from './published-changed.js';
 import { settlePreviewChanges } from './preview-changed.js';
 import { dispatchPublishedPrototypeVerdict } from './publish-verdict.js';
 import { grantedLiveWorkspace } from '../previews/live-workspace.js';
+import { isQaGame, QA_TICKET } from '../qa/state.js';
 
 function isLiveRound(round: { id: string; media: string }): boolean {
   try {
@@ -42,6 +43,23 @@ export function createReviewSync(deps: {
   publishReminder?: (notification: Notification) => Promise<void>;
 }) {
   const now = deps.now ?? Date.now;
+  const deliveryFor = (client: AiurClient, gameId: string, roundId: string, verdictAt: string) => {
+    const delivery = aiurReworkDelivery(client, roundId, verdictAt);
+    return {
+      ...delivery,
+      async rework(ticket: string, reason: string) {
+        if (ticket === QA_TICKET && isQaGame(deps.db, gameId)) {
+          await delivery.rework(ticket, reason);
+          return;
+        }
+        const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
+        if (!game?.githubOwner || !game.githubRepo) throw new Error('review_game_not_configured');
+        if (await deps.issues.held(`${game.githubOwner}/${game.githubRepo}`, ticket))
+          throw new Error('review_ticket_held');
+        await delivery.rework(ticket, reason);
+      },
+    };
+  };
   return async () => {
     recordReconcileHeartbeat(deps.db, now());
     await syncCommandVerdicts(deps.db, deps.clientForGame, () => new Date(now()).toISOString(), deps.log);
@@ -81,7 +99,7 @@ export function createReviewSync(deps: {
           await dispatchPublishedPrototypeVerdict(
             deps.db,
             round,
-            aiurReworkDelivery(client, round.id, round.verdictAt ?? new Date(now()).toISOString()),
+            deliveryFor(client, round.gameId, round.id, round.verdictAt ?? new Date(now()).toISOString()),
             () => new Date(now()).toISOString(),
           );
           continue;
@@ -119,7 +137,7 @@ export function createReviewSync(deps: {
             track,
             repo: `${game.githubOwner}/${game.githubRepo}`,
             issues: deps.issues,
-            delivery: aiurReworkDelivery(client, `${round.id}:changed`, round.verdictAt!),
+            delivery: deliveryFor(client, round.gameId, `${round.id}:changed`, round.verdictAt!),
           });
         } else if (round.verdict === 'needs_work') {
           if (otherPhaseInProgress(deps.db, round)) continue;
@@ -156,6 +174,8 @@ export function createReviewSync(deps: {
             const parsed = FidelityPhase.safeParse(phase.id);
             const rung = parsed.success ? parsed.data : (FidelityPhase.options[index] ?? 'polish');
             if (!rung) throw new Error('review_phase_rung_unknown');
+            if (await deps.issues.held(`${game.githubOwner}/${game.githubRepo}`, round.ticket))
+              throw new Error('review_ticket_held');
             await deps.issues.setFidelity(
               `${game.githubOwner}/${game.githubRepo}`,
               round.ticket,
@@ -163,7 +183,7 @@ export function createReviewSync(deps: {
               phaseEffort(phase, index),
             );
           }
-          const delivery = aiurReworkDelivery(client, round.id, round.verdictAt!);
+          const delivery = deliveryFor(client, round.gameId, round.id, round.verdictAt!);
           await dispatchRework(deps.db, round, delivery, () => new Date(now()).toISOString());
         } else {
           const game = deps.db.select().from(schema.games).where(eq(schema.games.id, round.gameId)).get();
@@ -203,7 +223,7 @@ export function createReviewSync(deps: {
               repo: `${game.githubOwner}/${game.githubRepo}`,
               issues: deps.issues,
               enqueueLegacy: (ticket) => client.enqueueTodo([ticket]),
-              delivery: aiurReworkDelivery(client, round.id, round.verdictAt!),
+              delivery: deliveryFor(client, round.gameId, round.id, round.verdictAt!),
               now: () => new Date(now()).toISOString(),
             });
         }

@@ -8,6 +8,12 @@ to include reference-only material. `GET /api/catalog/assets/<encoded-id>` and `
 details, while `GET /api/catalog/packs` lists packs and their counts. Media URLs in an asset response require a signed-in
 session; audio and model sources support byte ranges. The catalogue reads the local index and pack metadata, and does not
 copy their files.
+For glTF models with separate buffers or textures, `sourceResources` maps the card's declared relative resource names
+to authenticated media URLs. Only in-game assets expose these resources.
+Rig identifiers and canonical clip roles, when present in a card, let clients select compatible animation previews.
+An editor can link to the catalogue with `?rig=<encoded-asset-id>` to offer that in-game model as an animation preview rig.
+Selecting an asset opens its catalogue preview. Available animation, model, audio, map and sprite players use the
+card's media and playback metadata; assets without suitable media show their available image or an unavailable message.
 Search results can include collection cards, marked `cardType: "collection"`, with their covered kinds in `kinds` and
 `kind: null` when none are classified;
 facet counts count individual assets.
@@ -65,6 +71,7 @@ After agent-side selection, `gm maps info <map-card-id> --json` reads the chosen
 returns no source file or preview path; rendering comes from the game's chosen visual set, not the inspiration source.
 
 ## Hash blocklist and preview blobs
+
 `gm packs blocklist` hashes every file of each collection whose resolved `redistribution` is `none`: `packs/<id>/<version>/{originals,extracted}` (or all of `inspiration/<id>/`), every preview its cards reference, `derived/<id>/`, and the lines of its `collection_info.hash_manifest` (re-prefixed `manifest/<id>/`). It writes one sorted `sha256  bytes  path` line per file to `$OGM_BLOCKLIST_FILE`, else `private/blocklist/redistribution-none.txt`, with paths relative to `assets-local/`. The commit service refuses any file whose sha256 is listed. Re-runs only hash files whose size or mtime changed (`private/blocklist/cache.json`); `--no-cache` rehashes everything. Rights come from a fresh read of the cards, and an unreadable collection card makes the command exit 1.
 
 `gm packs index --import-previews` copies `previews/`, `private/previews/` and `private/hash-manifests/` into the blob store at `$OGM_BLOB_ROOT` (content-addressed, idempotent) and records `previews.blob` and `visibility` (`private` for `private/` keys) on the index entries. Card files and originals are never written or moved.
@@ -84,7 +91,7 @@ Existing packs can be inspected for discovery metadata with `python3 -I scripts/
   "license": "synty-personal",
   "license_source": "Synty personal-use licence",
   "attribution": "none required",
-  "source": {"label": "Synty Studios", "url": "https://example.com/vendor-pack"},
+  "source": { "label": "Synty Studios", "url": "https://example.com/vendor-pack" },
   "requires": ["synty-polygon-shops"],
   "current": "v2",
   "versions": {
@@ -92,7 +99,7 @@ Existing packs can be inspected for discovery metadata with `python3 -I scripts/
       "format": "source-zip",
       "originals": ["POLYGON_Shopping_Plaza_Map_SourceFiles_v2.zip", "Read_Me_Shopping_Plaza_Map.txt"],
       "extracted_files": 464,
-      "file_types": {"fbx": 416, "png": 43, "tga": 3, "txt": 2},
+      "file_types": { "fbx": 416, "png": 43, "tga": 3, "txt": 2 },
       "added": "2026-10-25"
     }
   }
@@ -111,12 +118,12 @@ Existing packs can be inspected for discovery metadata with `python3 -I scripts/
 
 ## Which download to take
 
-| Vendor format | Take it? |
-|---|---|
-| Synty **SourceFiles** / **Source_Sprites** | Yes, first choice. Plain FBX/OBJ/PNG. |
-| Synty **Unity** `.unitypackage` | Only when there is no SourceFiles option. It is a tar.gz with raw FBX/PNG inside. |
-| Synty **Unreal** zip, Sidekick Character Tool (UE) | No. Only `.uasset` files, which need the Unreal Editor (B12). |
-| Kenney All-in-1 | Yes. CC0; each pack already ships GLB/OBJ/FBX/PNG/OGG. |
+| Vendor format                                      | Take it?                                                                          |
+| -------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Synty **SourceFiles** / **Source_Sprites**         | Yes, first choice. Plain FBX/OBJ/PNG.                                             |
+| Synty **Unity** `.unitypackage`                    | Only when there is no SourceFiles option. It is a tar.gz with raw FBX/PNG inside. |
+| Synty **Unreal** zip, Sidekick Character Tool (UE) | No. Only `.uasset` files, which need the Unreal Editor (B12).                     |
+| Kenney All-in-1                                    | Yes. CC0; each pack already ships GLB/OBJ/FBX/PNG/OGG.                            |
 
 ## 3D packs
 
@@ -139,7 +146,7 @@ assets-local/packs/<pack-id>/
   GLB. Source units vary by vendor, so `--scale` is explicit; the QA report flags a pack whose models
   disagree with their neighbours so a wrong scale is visible rather than silent.
 - Cards carry numbers, not prose: triangles, bounds, footprint in cells, material slots, rig id and
-  clips. `oversized-for-mobile` marks a model over the mobile triangle budget. Device-tier *files* are
+  clips. `oversized-for-mobile` marks a model over the mobile triangle budget. Device-tier _files_ are
   not made here — `gm build assets` (OGM-063) produces them from the polycount the card records.
 - Output is deterministic apart from `provenance.*.at`; re-running with unchanged sources rewrites no
   card. Locked human fields (`provenance` entries with `"locked": true`) survive a re-run.
@@ -268,3 +275,13 @@ gm packs sync --list
 `gm packs sync kaykit`, `lpc`, `game-icons`, or `fontsource:<font>` fetches only the pinned public source into `~/Downloads/ogm-mirrors/`, verifies the commit or package version, writes `sources.json`, and imports the kept files as `t2:` cards. A real sync requires `--confirmed-by <human>`; inspect its network-free plan first with `--dry-run`. LPC share-alike items are excluded unless the operator passes `--include-sa`; GPL items and anything without a machine-readable licence are always dropped.
 
 The command is operator-only: it refuses game repositories, `GM_JOB` jobs, and Aiur ticket workspaces. It never runs package scripts or reads provider keys. The underlying importer accepts `--tier 2 --license <SPDX> --license-map <json> --confirmed-by <human>` for the mirror handoff; normal local and Drive imports remain tier 1.
+
+### Checking owned-pack updates
+
+The asset watcher reads pack and bundle manifests from `OGM_ASSETS_ROOT` and checks supported public store pages without signing in or making model calls. Missing product pages and pages without a comparable version are reported as unknown; add verified public product pages to the private manifests. A dry run does not change state or send notifications:
+
+```sh
+node scripts/assets/version-watch/dry-run.ts <assets-local>
+```
+
+The host installer enables `ogm-asset-watch.timer`, a daily check with a randomized delay. Its service reads `OGM_ASSETS_ROOT`, `OGM_DATA_DIR`, `OGM_API_PORT` and `OGM_INTERNAL_TOKEN` from the API environment file. The installer generates `OGM_ASSET_WATCH_TOKEN` in `~/.config/ogm/env/asset-watch.env` with mode `0600`; the API and watcher both read it. Restart an already-running API after installing the updated unit so it reads this credential. State and screenshots stay private. Check `journalctl --user -u ogm-asset-watch` for failures; successful new-version notices appear in the owner's updates panel with the page text, link and screenshot. An unavailable or unreadable store page is not evidence that a pack is current.

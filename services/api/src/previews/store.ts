@@ -86,7 +86,20 @@ export async function createPreview(
   branchId = 'main',
 ) {
   checkKey(deps, gameId, ticket);
+  const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
+  if (!game?.githubOwner || !game.githubRepo || !deps.registry.reviewHold)
+    throw new BadArchive('review_hold_unavailable');
+  const assertAllowed = async () => {
+    try {
+      if (await deps.registry.reviewHold!(`${game.githubOwner}/${game.githubRepo}`, ticket))
+        throw new BadArchive('review_ticket_held');
+    } catch (error) {
+      if (error instanceof BadArchive) throw error;
+      throw new BadArchive('review_hold_unavailable');
+    }
+  };
   return withArtifactMutation(async () => {
+    await assertAllowed();
     const buildId = `preview-${randomUUID()}`;
     const directory = root(deps, gameId);
     const temporary = join(directory, `.${buildId}`);
@@ -135,6 +148,7 @@ export async function createPreview(
         answered: false,
         ...access(),
       };
+      await assertAllowed();
       if (previous && /^preview-[0-9a-f-]{36}$/u.test(previous.buildId)) {
         const history = join(directory, '.history');
         await mkdir(history, { recursive: true });
@@ -157,6 +171,19 @@ export async function createPreview(
 }
 
 // Serialize posting against preview replacement and recheck the exact current build under the same lock.
+export async function assertReviewMayPost(deps: AppDeps, gameId: string, submission: ReviewSubmission): Promise<void> {
+  if (getRound(deps.db, gameId, submission.id)) return;
+  const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
+  if (!game?.githubOwner || !game.githubRepo || !deps.registry.reviewHold) throw new Error('review_hold_unavailable');
+  let held: boolean;
+  try {
+    held = await deps.registry.reviewHold(`${game.githubOwner}/${game.githubRepo}`, submission.ticket);
+  } catch {
+    throw new Error('review_hold_unavailable');
+  }
+  if (held) throw new Error('review_ticket_held');
+}
+
 export async function submitReviewRound(
   deps: AppDeps,
   gameId: string,
@@ -177,6 +204,7 @@ export async function submitReviewRound(
       )
         throw new Error('preview_not_found');
     }
+    await assertReviewMayPost(deps, gameId, submission);
     return submitRound(deps.db, gameId, submission, effort, audioVerified);
   });
 }

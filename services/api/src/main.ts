@@ -43,6 +43,7 @@ import { ticketJobResolver } from './internal/ticket-job.js';
 import { markPaused, markRunning, markTerminal } from './jobs/spend-cap.js';
 import { createDecisionWaitPoller } from './decision-waits/poller.js';
 import { createReviewSync } from './review-rounds/runner.js';
+import { reconcileAdvances } from './commands/advance.js';
 import { recordReconcileHeartbeat } from './review-rounds/heartbeat.js';
 import { createReadyReviewNotifier, startReadyReviewNotifier } from './review-rounds/ready-notifications.js';
 import { createFirstPlayableNotifier } from './builds/first-playable-notifications.js';
@@ -112,6 +113,7 @@ const deps: AppDeps = {
     artifactReleaseGate: env.OGM_ARTIFACT_RELEASE_GATE === true,
     requireGameGrants: env.OGM_REQUIRE_GAME_GRANTS !== false,
     vapidKeyFile: env.OGM_VAPID_KEY_FILE,
+    assetWatchToken: env.OGM_ASSET_WATCH_TOKEN,
     vapidSubject: `mailto:${env.OGM_VAPID_SUBJECT}`,
     builderWorkspacesRoot: env.OGM_BUILDER_WORKSPACES_ROOT,
     chatPollMs: env.OGM_CHAT_POLL_MS,
@@ -189,6 +191,8 @@ deps.registry.reviewEpisode = createReviewEpisodeReader(env.OGM_INTAKE_GITHUB_TO
 deps.registry.ticketConversation = createTicketConversationReader(env.OGM_INTAKE_GITHUB_TOKEN);
 deps.registry.issueStateWriter = issues;
 deps.registry.fidelityWriter = createReviewIssues(env.OGM_INTAKE_GITHUB_TOKEN);
+deps.registry.reviewHold = createReviewIssues(env.OGM_INTAKE_GITHUB_TOKEN).held;
+deps.registry.reviewLabels = createReviewIssues(env.OGM_INTAKE_GITHUB_TOKEN).labels!;
 deps.registry.plannerBaseVerifier = plannerBaseVerifier(env.OGM_INTAKE_GITHUB_TOKEN);
 deps.registry.ticketJobResolver = ticketJobResolver(db);
 startPreviewRelay(deps, previewTicketVerifier(env.OGM_INTAKE_GITHUB_TOKEN));
@@ -264,6 +268,14 @@ const stopEstimateRefinement = startEstimateRefinement({ db, events: deps.events
 const stopAppCheckQueue = startAppCheckQueue(deps);
 const stopBuildSweep = startBuildSweep(deps, { graceMs: 30 * 60_000, intervalMs: 60_000 });
 // Tickets parked on a decision start as soon as it is answered, with no Executor step (#680).
+const syncReviewRounds = createReviewSync({
+  db,
+  sqlite,
+  publishReminder: (notification) => getNotifyRuntime(deps).deliverStored(notification),
+  clientForGame: withQaAiur(db, qaAiur, reviewClientForGame(db, fleet)),
+  issues: createReviewIssues(env.OGM_INTAKE_GITHUB_TOKEN),
+  log,
+});
 const decisionWaits = createDecisionWaitPoller({
   daemons: async () =>
     (await fleet.listDaemons())
@@ -271,14 +283,13 @@ const decisionWaits = createDecisionWaitPoller({
       .map(({ slug, repo }) => ({ slug, repo })),
   clientFor: daemonDirectory.clientForSlug,
   tickets: createWaitTickets(env.OGM_INTAKE_GITHUB_TOKEN),
-  syncReviewRounds: createReviewSync({
-    db,
-    sqlite,
-    publishReminder: (notification) => getNotifyRuntime(deps).deliverStored(notification),
-    clientForGame: withQaAiur(db, qaAiur, reviewClientForGame(db, fleet)),
-    issues: createReviewIssues(env.OGM_INTAKE_GITHUB_TOKEN),
-    log,
-  }),
+  syncReviewRounds: async () => {
+    try {
+      await syncReviewRounds();
+    } finally {
+      await reconcileAdvances(deps);
+    }
+  },
   log,
 });
 const stopBriefingPush =
