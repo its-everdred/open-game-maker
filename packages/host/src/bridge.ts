@@ -111,7 +111,10 @@ export class HostBridge {
   }
 
   send<T extends HostType>(type: T, payload: HostPayload<T>): boolean {
-    if ((type === 'design.apply' || type === 'hd2d.apply' || type === 'mode.set') && !canApply(this.options.role())) {
+    if (
+      (type === 'design.apply' || type === 'hd2d.apply' || type === 'mode.set' || type === 'editor.action') &&
+      !canApply(this.options.role())
+    ) {
       this.report({ code: 'forbidden', message: `${type} is not allowed for the current role` });
       return false;
     }
@@ -219,7 +222,19 @@ export class HostBridge {
       this.readyPayload = parsed.data.payload;
       if (this.readyTimer) clearTimeout(this.readyTimer);
       this.resolveReady(parsed.data.payload);
-      for (const queued of this.queued.splice(0)) this.transport.send(queued);
+      for (const queued of this.queued.splice(0)) {
+        if (
+          (queued.t === 'design.apply' ||
+            queued.t === 'hd2d.apply' ||
+            queued.t === 'mode.set' ||
+            queued.t === 'editor.action') &&
+          !canApply(this.options.role())
+        ) {
+          this.report({ code: 'forbidden', message: `${queued.t} is not allowed for the current role` });
+          continue;
+        }
+        this.transport.send(queued);
+      }
     }
     /*
      * A game still downloading its startup assets reports load.progress before ready. Each report restarts the

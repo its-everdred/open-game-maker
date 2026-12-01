@@ -221,6 +221,10 @@ export function buildRoutes(opts: {
           );
           return c.json({ gameId: preview.gameId, buildId: preview.buildId }, 201);
         } catch (error) {
+          if (error instanceof BadArchive && error.message === 'review_ticket_held')
+            return c.json({ error: { code: 'review_ticket_held' } }, 409);
+          if (error instanceof BadArchive && error.message === 'review_hold_unavailable')
+            return c.json({ error: { code: 'review_hold_unavailable' } }, 503);
           if (error instanceof BadArchive || error instanceof BuildCacheError)
             return c.json({ error: { code: error.message } }, 422);
           throw error;
@@ -345,6 +349,15 @@ export function buildRoutes(opts: {
         const index = track.phases.findIndex((phase) => phase.id === parsed.data.phase);
         const effort = phaseEffort(track.phases[index]!, index);
         const wasPublished = getRound(deps.db, game.id, parsed.data.id) !== undefined;
+        if (!wasPublished) {
+          try {
+            if (!deps.registry.reviewHold) throw new Error('review_hold_unavailable');
+            if (await deps.registry.reviewHold(`${game.githubOwner}/${game.githubRepo}`, parsed.data.ticket))
+              return c.json({ error: { code: 'review_ticket_held' } }, 409);
+          } catch {
+            return c.json({ error: { code: 'review_hold_unavailable' } }, 503);
+          }
+        }
         const round = await (opts.submitReview ?? submitReviewRound)(
           deps,
           game.id,
@@ -369,6 +382,10 @@ export function buildRoutes(opts: {
           );
         return c.json({ id: round.id, round: round.round }, 201);
       } catch (error) {
+        if (error instanceof Error && error.message === 'review_ticket_held')
+          return c.json({ error: { code: 'review_ticket_held' } }, 409);
+        if (error instanceof Error && error.message === 'review_hold_unavailable')
+          return c.json({ error: { code: 'review_hold_unavailable' } }, 503);
         if (error instanceof Error && error.message === 'preview_not_found')
           return c.json({ error: { code: 'preview_not_found' } }, 422);
         if (

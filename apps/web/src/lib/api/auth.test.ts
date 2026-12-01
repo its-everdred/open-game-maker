@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   AUTH_REQUEST_TIMEOUT_MS,
+  authFetch,
   getAuthCapabilities,
   connectGitHubInstallation,
   getGitHubStatus,
@@ -37,6 +38,39 @@ describe('auth client helpers', () => {
     expect(fetch).toHaveBeenCalledWith('/auth/providers', expect.objectContaining({ credentials: 'include' }));
   });
 
+  it('retries an aborted auth request once', async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException('fetch aborted', 'AbortError'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ providers: ['magic-link'] }), {
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    vi.stubGlobal('fetch', fetch);
+    await expect(getAuthCapabilities()).resolves.toEqual({ providers: ['magic-link'] });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    '/auth/sign-in/magic-link',
+    '/auth/passkey/generate-authenticate-options',
+    '/auth/passkey/generate-register-options',
+  ])('retries an aborted %s request once', async (path) => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException('aborted', 'AbortError'))
+      .mockResolvedValueOnce(new Response('ok'));
+    vi.stubGlobal('fetch', fetch);
+    expect((await authFetch(path)).status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    fetch.mockReset().mockRejectedValue(new DOMException('fetch aborted', 'AbortError'));
+    await expect(authFetch('/auth/passkey/verify-registration', { method: 'POST' })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('aborts a stalled same-origin auth request at the client deadline', async () => {
     vi.useFakeTimers();
     const fetch = vi.fn(
@@ -48,7 +82,7 @@ describe('auth client helpers', () => {
     vi.stubGlobal('fetch', fetch);
 
     const request = expect(getAuthCapabilities()).rejects.toMatchObject({ name: 'TimeoutError' });
-    await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS * 2);
 
     await request;
     vi.useRealTimers();

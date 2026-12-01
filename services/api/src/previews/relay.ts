@@ -16,7 +16,7 @@ import { ARCHIVE_LIMITS } from '../builds/untar.js';
 import { mintPreviewToken, verifyPreviewToken } from '../builds/preview-token.js';
 import { findGameBySlugOrId } from '../games/slug.js';
 import { hookPreviewToken } from '../internal/bundle.js';
-import { createPreview } from './store.js';
+import { assertReviewMayPost, createPreview } from './store.js';
 import { submitRelayedReview } from '../review-rounds/relay.js';
 import { reviewDaemonForGame } from '../review-rounds/daemon.js';
 import { readTrack, reviewCheckout } from '../review-rounds/tracks.js';
@@ -548,6 +548,7 @@ async function processRequest(
               data.submission,
               new Set(staged.filter((item) => item.mime.startsWith('audio/')).map((item) => item.hash)),
               async (_deps, gameId, value, effort, audioVerified) => {
+                await assertReviewMayPost(deps, gameId, value);
                 try {
                   deps.db.transaction((tx) => {
                     throw new Rollback(submitRound(tx, gameId, value, effort, audioVerified));
@@ -568,8 +569,10 @@ async function processRequest(
               `${game.githubOwner}/${game.githubRepo}`,
               data.submission,
               new Set(staged.filter((item) => item.mime.startsWith('audio/')).map((item) => item.hash)),
-              async (_deps, gameId, value, effort, audioVerified) =>
-                submitRound(deps.db, gameId, value, effort, audioVerified),
+              async (_deps, gameId, value, effort, audioVerified) => {
+                await assertReviewMayPost(deps, gameId, value);
+                return submitRound(deps.db, gameId, value, effort, audioVerified);
+              },
               authorizedLive,
               track,
             );
@@ -609,9 +612,11 @@ async function processRequest(
           'invalid_planner_base',
         ].includes(error.code)
           ? error.code
-          : error instanceof AdmissionRefused
-            ? error.body.error
-            : 'preview upload refused';
+          : error instanceof Error && ['review_ticket_held', 'review_hold_unavailable'].includes(error.message)
+            ? error.message
+            : error instanceof AdmissionRefused
+              ? error.body.error
+              : 'preview upload refused';
       result = { state: 'failed', error: code };
     }
     const output = Buffer.from(JSON.stringify(result));

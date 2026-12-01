@@ -116,6 +116,7 @@ export const hostToGameSchema = z
       'design.apply',
       z.looseObject({ rev: z.number().int().min(0), doc: z.unknown(), patches: z.array(patchSchema) }),
     ),
+    envelope('editor.action', z.looseObject({ id: z.string().min(1).max(64) })),
     envelope('editor.select', z.looseObject({ ids: z.array(z.string()) })),
     /** Normalized 0..1 of the frame. */
     envelope('editor.pick', z.looseObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })),
@@ -266,6 +267,8 @@ export type HostToGame = z.infer<typeof hostToGameSchema>;
 const sharedMedia = (extensions: string) => z.string().regex(new RegExp(`^/a/[0-9a-f]{64}\\.(${extensions})$`, 'u'));
 const buildLoading = gameManifestSchema.shape.loading.unwrap().shape;
 const readyManifestSchema = gameManifestSchema.extend({
+  // Published builds embed their original manifest and cannot be rewritten. New manifests still reject this field.
+  inputs: gameManifestSchema.shape.inputs.extend({ touch: z.literal('self').optional() }),
   logo: gameManifestSchema.shape.logo.unwrap().or(sharedMedia('png|webp|svg')).optional(),
   loading: z
     .looseObject({

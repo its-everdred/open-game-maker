@@ -5,11 +5,13 @@ import {
   controlDeclSchema,
   type ControlDecl,
   type EditorCommand,
+  type DesignDoc,
   type GameManifest,
   type PlacementResult,
 } from '@ogm/contracts/browser';
 
 import type { EditorSessionState } from './session';
+import { DevPanelHost, type PanelChange } from './DevPanelHost';
 import { HintStrip } from './HintStrip';
 import { Inspector } from './Inspector';
 import type { InstanceCountChange } from './instanceCount';
@@ -26,6 +28,14 @@ type EditorChromeProps = {
   session: EditorSessionState;
   sceneryAssets?: readonly { id: string; sha256: string; url: string }[];
   buildPinnedAssets?: boolean;
+  defaults?: DesignDoc;
+  propertyDefaults?: DesignDoc;
+  baselineReady?: boolean;
+  overrideKeys?: string[];
+  baselineError?: string;
+  onPanelAction?(id: string): void;
+  onPanelRevert?(changes: readonly PanelChange[]): void;
+  onPanelSave?(changes: readonly PanelChange[]): void;
   onCommand(command: EditorCommand): void;
   onTool(tool: string): void;
   onUndo(): void;
@@ -45,6 +55,14 @@ export function EditorChrome({
   sceneryAssets,
   buildPinnedAssets,
   onCommand,
+  defaults,
+  propertyDefaults,
+  baselineReady = true,
+  overrideKeys,
+  baselineError,
+  onPanelAction,
+  onPanelRevert,
+  onPanelSave,
   onTool,
   onUndo,
   onRedo,
@@ -64,7 +82,14 @@ export function EditorChrome({
   const [pickedPrefab, setPickedPrefab] = useState<string>();
   const [snap, setSnap] = useState<SnapPrefs>(() => loadSnapPrefs(gameId, manifest.grid?.size ?? 1));
   const [toolsTarget, setToolsTarget] = useState<HTMLElement | null>(null);
-  const controls = useMemo(() => manifestControls(manifest), [manifest]);
+  const allControls = useMemo(() => manifestControls(manifest), [manifest]);
+  const controls = useMemo(
+    () =>
+      allControls.filter(
+        (control) => !['scenery.lighting', 'scenery.terrain', 'scenery.backdrop'].includes(control.id),
+      ),
+    [allControls],
+  );
   const palette = useMemo(() => {
     if (!session.doc.globals['scenery.backdrop'] || !sceneryAssets) return manifest.palette;
     const images = sceneryAssets.filter((asset) => /\.(png|jpe?g|webp)(?:\?|$)/i.test(asset.url));
@@ -134,6 +159,34 @@ export function EditorChrome({
   );
   return (
     <div className="editor-chrome">
+      {manifest.editorPanels && defaults && onPanelAction && onPanelRevert && onPanelSave
+        ? createPortal(
+            <DevPanelHost
+              panels={manifest.editorPanels}
+              controls={allControls}
+              doc={session.doc}
+              shipped={defaults}
+              propertyBaseline={propertyDefaults ?? defaults}
+              overrideKeys={overrideKeys}
+              selectedIds={session.selection}
+              readOnly={session.readOnly}
+              saving={
+                !baselineReady ||
+                session.saved === 'saving' ||
+                session.saved === 'retrying' ||
+                (!session.ephemeral && session.saved !== 'saved')
+              }
+              saveDisabled={session.ephemeral}
+              error={session.error ?? baselineError}
+              onCommand={onCommand}
+              onInstanceCount={onInstanceCount}
+              onAction={onPanelAction}
+              onRevert={onPanelRevert}
+              onSave={onPanelSave}
+            />,
+            document.body,
+          )
+        : null}
       <Rail
         categories={palette.categories}
         items={palette.items}
@@ -229,10 +282,11 @@ export function EditorChrome({
 function manifestControls(manifest: GameManifest): ControlDecl[] {
   const value = (manifest as GameManifest & { controls?: unknown }).controls;
   if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
   return value.flatMap((candidate) => {
     const parsed = controlDeclSchema.safeParse(candidate);
-    return parsed.success && !['scenery.lighting', 'scenery.terrain', 'scenery.backdrop'].includes(parsed.data.id)
-      ? [parsed.data]
-      : [];
+    if (!parsed.success || seen.has(parsed.data.id)) return [];
+    seen.add(parsed.data.id);
+    return [parsed.data];
   });
 }

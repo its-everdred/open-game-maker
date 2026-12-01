@@ -134,7 +134,8 @@ describe('/api/v1/admin/users', () => {
       expect((await made.app.request(`/api/v1/games/${game.id}`, { headers })).status).toBe(200);
     for (const game of [first, second])
       expect((await made.app.request(`/api/v1/web-shell/g/${game.id}`, { headers })).status).toBe(200);
-    expect((await made.app.request(`/api/v1/games/${other.id}`, { headers })).status).toBe(404);
+    // The recovered member is in the family; policy still refuses games outside the catalogue.
+    expect((await made.app.request(`/api/v1/games/${other.id}`, { headers })).status).toBe(403);
     expect((await setAccess(first.id, 'hide')).status).toBe(200);
     expect((await made.app.request(`/api/v1/games/${first.id}`, { headers })).status).toBe(403);
     expect((await made.app.request(`/api/v1/web-shell/g/${first.id}`, { headers })).status).toBe(403);
