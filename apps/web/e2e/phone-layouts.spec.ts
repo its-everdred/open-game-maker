@@ -110,13 +110,20 @@ for (const [device, viewport] of Object.entries(landscapes)) {
     await expect(spotlight.getByRole('button', { name: 'Play Goblin Cellar' })).toBeInViewport({ ratio: 1 });
     if (viewport.height < 600) {
       // Kevin, approved 2026-12-01: on a phone held sideways the opened game fills the screen, details on the left,
-      // cover on the right; the X brings back the list and the menu.
+      // cover on the right. The menu stays reachable over it ("make menu accessible from game select").
       expect(await spotlight.boundingBox()).toEqual({ x: 0, y: 0, width: viewport.width, height: viewport.height });
       const [copy, media] = [
         (await spotlight.locator('.games-spotlight-copy').boundingBox())!,
         (await cover.boundingBox())!,
       ];
       expect(copy.x + copy.width).toBeLessThanOrEqual(media.x + 1);
+      for (const control of [
+        page.getByRole('button', { name: 'Menu', exact: true }),
+        page.locator('.studio-library-volume button'),
+      ]) {
+        await expect(control).toBeVisible();
+        await expectApart(close, control);
+      }
     } else {
       // A tablet keeps the cover rail beside the opened game, with the next game always on screen.
       await expectApart(close, page.locator('.studio-library-volume button'));

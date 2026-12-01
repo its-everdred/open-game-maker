@@ -495,9 +495,14 @@
   }
 }
 
-/* Phone landscape, open: full screen, the details in a thin left column, the cover filling the right. */
+/* Phone landscape, open: full screen, the details in a thin left column, the cover filling the right. The top
+   controls and the menu stay over it (Kevin 2026-12-01: "make menu accessible from game select"), so the X takes the
+   cover's top-left corner. */
 @media (orientation: landscape) and (max-height: 599px) {
-  .app-chrome:has(.games-screen.is-open) :is(.studio-logo, .studio-menu-control),
+  .games-screen {
+    --column: clamp(250px, 34vw, 300px);
+  }
+
   .games-screen.is-open::before,
   .games-screen.is-open .games-grid [role='gridcell']:not(.is-selected),
   .games-screen.is-open .games-grid [role='gridcell'].is-selected > .game-cell-tile {
@@ -520,9 +525,15 @@
   }
 
   .games-screen .games-spotlight-copy {
+    flex: none;
     justify-content: safe center;
-    width: clamp(250px, 34vw, 300px);
-    padding: 14px 16px calc(14px + var(--safe-b)) calc(16px + var(--safe-l));
+    width: var(--column);
+    padding: var(--bar) 16px calc(14px + var(--safe-b)) calc(16px + var(--safe-l));
+  }
+
+  .games-screen.is-open .games-close {
+    right: auto;
+    left: calc(var(--column) + 10px);
   }
 
   .games-screen .games-spotlight h1 {
