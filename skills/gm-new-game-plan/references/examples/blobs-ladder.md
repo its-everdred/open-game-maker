@@ -20,7 +20,7 @@ into a new clear chains, and chains send garbage to the opponent. A worked examp
 
 ## 1. Concepts
 
-Review: pick or reject per concept (A/B/C with images and audio)
+Review: pick or reject per concept (about ten options with images or audio)
 Roles: role:game-design, role:audio
 
 | Feature | Concepts | Ticket | Decision |

@@ -74,8 +74,8 @@ After applying clear notes from an unchecked Re-review verdict, run `gm review c
 Host merge tools can call `gm review close-check <game> <ticket> <sha>` before closing a ticket. It exits successfully
 only when the API confirms that the ticket's review phases permit closure; missing configuration and API errors refuse it.
 
-A review Command can also be tied to the round with `gm decide --key <round-id>` and the explicit option IDs
-`approved`, `needs_work`, and `kill`. Only the game owner's answer is applied to the round.
+A review Command can also be tied to the round with `gm decide --key <round-id> --choice-kind verdict` and the explicit
+option IDs `approved`, `needs_work`, and `kill`, each carrying the same preview. Only the game owner's answer is applied to the round.
 
 The JSON carries a stable UUID `id` (reuse it when retrying), the `track`, `phase`, `category` (`art`, `gameplay`,
 or `sound`), owning `ticket`, commit `sha`, optional `prNumber`, and `media` array. Track definitions live in the
@@ -148,6 +148,7 @@ gm qa games-cache [--origin <app origin>] [--game <slug>] [--after-publish <buil
 gm check [--body <file>] [--base <ref>] [--work-bundle <file>] [--pr <number>] [--lane <creative|clone>] [--phase mock|prototype|build|polish] [--json]
 gm check static [--json]
 gm check hooks [--json]
+gm check controls [--json]
 gm check images [--json]
 gm images compose
 gm check boot [--dist <dir>] [--viewport both|phone|tablet-landscape] [--json]
@@ -206,6 +207,10 @@ checked-in review decisions with an approval `phase` (`mock`, `prototype`, `buil
 attached originals, numeric scores and passing `gate_results`.
 `gm publish` requires a prototype review round for the commit when the game has a decision inventory; games without an
 inventory continue with a reported gate line.
+
+`gm check controls` validates the host control sets in `gm.manifest.json` and flags recognizable game-owned controller
+markup and lettered prompts. `gm check` runs it for games with a manifest. Source scanning cannot prove that arbitrary
+canvas drawing contains no controller; inspect the game as part of visual review.
 
 `gm check images` validates creator-visible image slots against `@ogm/contracts`; `gm check` runs the same check for
 games with a manifest. It checks required viewport variants, display aspect ratios, layered safe areas, and phone text
@@ -417,12 +422,12 @@ an unknown topic exits 2 with a list hint. Pattern retrieval is offline and neve
 ```text
 gm chat post --job <id> --text "<one line>" [--image <png>]
 gm chat post --job <id> --text "<one line>" --clip <mp4> --poster <png>
-gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--media <id>=<chat-message-id>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
+gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--choice-kind media|gameplay|confirmation|verdict] [--media <id>=<chat-message-id> | --audio <id>=<workspace-file> | --preview <id>=<workspace-png>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
 gm command wait <command-id|decision-id> [--timeout <seconds>]
 ```
 
 `gm chat post` copies media into `.gm/outbox/media/` and prints the chat message id. `gm command request` requires
-image, audio, video, or playable media for each option, then prints
+an image, audio, or video attachment for each option, then prints
 the Command id and the `decision.requested` `emit_event` call the agent must make. `gm command wait` prints
 the selected option id, exits 3 on timeout, and exits 4 when the Command becomes moot.
 `gm command request` and `gm decide` raise every creator Command with `blocking: true`, with or without
@@ -430,8 +435,13 @@ the selected option id, exits 3 on timeout, and exits 4 when the Command becomes
 deployed.
 
 Without a build job (no `--job`, `GM_JOB` or `.gm/context/job.json`), `gm command request` writes nothing to the outbox
-and refuses `--media`; the printed call carries each `--playable` slice, so the Command shows as playable cards in the
+and refuses `--media`; pass `--preview` with a workspace PNG for every `--playable` slice. The printed call carries the slices and previews, so the Command shows as playable cards in the
 game's review deck (see `packages/gm-cli/src/commands/command/README.md`). `gm decide` does the same.
+
+Media picks require at least eight choices; aim for ten. Use `--choice-kind gameplay` for playable-feel choices or
+`--choice-kind confirmation` for two responses to the same preview. `--audio` validates workspace audio before staging it
+under the current ticket's review directory; `--preview` stages PNGs there too. Use `--choice-kind verdict` for the
+three review actions on the same preview.
 
 `--key <decision-key>` (also on `gm decide`) names the Command for tickets that wait on it (`gm build park --on`), so
 a ticket can be parked before the question is asked. Name a key after its game, such as `blobs/diorama`: several games
@@ -650,6 +660,17 @@ gm packs scenes [--setting <setting>] [--json]
 ```
 
 Pack search matches all supplied filters against non-quarantined collection cards with effective `in-game` rights. Cameras are `isometric`, `top-down`, `third-person`, `first-person` and `side`; settings use the controlled pack settings in the asset-card schema. Scene search lists matching pre-assembled sources and their preview paths; `null` means no scene preview has been made. Unknown metadata does not match a filter. Intake preserves Unity scenes, prefabs and metadata sidecars and proposes settings from their names; these tags should be reviewed against the content. Supply `--style <family>` and `--cameras <comma-separated cameras>` to `gm packs import` when the pack's style or views are known and are not in the registry. Mixed-license imports discard scene and prefab sources until those sources can carry individual rights.
+
+## Assemble a Unity building
+
+```text
+gm packs assemble <pack-id> <source-relative-path> --id <slug> --title <title> [--object <name> | --pieces <ids>] [--binary2text <path>] [--json]
+gm packs assemble <pack-id> <source-relative-path> --list [--binary2text <path>] [--json]
+```
+
+The source is a prefab or scene within the pack version's extracted tree. Use `--list --json` to list scoped transform IDs, names and parents without exporting. For a scene, use `--object` to name a unique building object or a listed ID. For a modular building without a common parent, use `--pieces` with comma-separated scoped transform IDs. The command preserves ancestor transforms and includes only the selected objects and their descendants. The command writes a GLB under `extracted/assembled/` and a measured `model/building` card inheriting the collection's rights. It requires a confirmed tier-1 collection with in-game rights and refuses packs with per-asset rights overrides. It never replaces an existing output. Binary Unity sources also require `--binary2text` pointing to the standalone tool bundled with Unity Editor. Unity metadata sidecars for referenced prefabs, FBX models, materials, shader graphs and textures must be present; import an older pack under a new version if those sidecars were discarded. Blender with its FBX and glTF add-ons and NumPy is required; provision the managed Python environment with `gm py setup` and expose its site-packages to Blender via `PYTHONPATH` when Blender lacks NumPy.
+
+The exported model is centered at its base. Materials currently preserve base color only; cards are marked `needs-review` for surface shading. The converter supports transform hierarchies, prefab instances, material slots, standard base-color maps, and shader graphs or nested subgraphs that multiply or blend texture samples and color or scalar properties. Texture channels may also multiply color, including supported scalar interpolation with an unconnected default; blend weights may use fixed values or supported scalar and RGB arithmetic over texture channels. Supported color graphs include nonnegative gain and contrast, nonnegative saturation, and positive scalar powers of blend-free inputs. Unassigned white texture slots may supply constant color-adjustment or multiplication values; null black texture properties may supply RGB mask values, but not alpha. Sampled opacity is preserved for supported blend settings and texture importers. Simple Fresnel opacity is approximated by its front-facing value with a warning. Constant alpha clipping is approximated per baked texel, and additive emission uses alpha blending with clipped brightness; filtered edges, alpha-to-coverage and effects require visual review. Textures can use UV0 through UV7; absent higher UV sets reuse the last available set. It supports affine UV graphs for tiling, offsets and rotation, absolute-world planar projections, and blend weights from world-normal or vertex-color components (missing vertex colors default to white). These projections, normal-based blends, version-zero Simple Noise on an unconnected UV input, or different UV channels or transforms in one material are baked to a new per-mesh UV layer. Mesh baking requires Cycles and a spare UV layer, and rejects division by a variable or zero divisor. It uses the highest-detail LOD. It reports stale overrides targeting missing objects in a non-nested prefab and, when modern FBX metadata has no file-ID name table, reports inferred mesh names and marks the card for review and refuses other missing references, unsupported overrides or shader nodes, unsupported transparent or alpha-clipped materials, ambiguous mesh names, and unsupported texture sampling; a refusal means no card or GLB was published. Inspect assembled models before use.
 
 ## Tag local asset packs
 

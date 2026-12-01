@@ -212,7 +212,21 @@ export function BuildPanel({
       {updates.length > 0 && (
         <ul>
           {updates.map((update) => (
-            <li key={update.id}>{update.text}</li>
+            <li key={update.id}>
+              {update.text}
+              {update.asset && (
+                <div>
+                  <p>{update.asset.text}</p>
+                  <a href={update.asset.storeUrl} target="_blank" rel="noreferrer">
+                    View update
+                  </a>
+                  <img
+                    src={`/api/v1/asset-updates/${encodeURIComponent(update.asset.noticeId)}/screenshot`}
+                    alt="Store page"
+                  />
+                </div>
+              )}
+            </li>
           ))}
         </ul>
       )}

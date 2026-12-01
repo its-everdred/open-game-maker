@@ -38,6 +38,7 @@ A report budget whose status is `over` blocks the PR. Name the tier and measured
 - Treat the sheet as the source of truth. Do not infer appearance from scene objects or source code.
 - A model looks black, flat, or wrong? Open `.claude/skills/vendor/gamedev/threejs-materials-lighting/SKILL.md`.
 - Judge asset sets together; follow the set rubric in `close-the-gap.md`.
+- For every environment, apply the [setting visual gate](setting-checklist.md); report pass, fail or unchecked with evidence.
 
 ## Matching concept art
 

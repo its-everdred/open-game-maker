@@ -30,8 +30,10 @@ const test = base.extend<{ system: System }>({
       // Forward browser requests to the local API; no auth or API response is stubbed.
       await page.route(/\/(auth|api)\//, async (route) => {
         const incoming = new URL(route.request().url());
+        if (!/^\/(auth|api)\//.test(incoming.pathname)) return route.continue();
         if (incoming.origin !== new URL(baseURL).origin) return route.continue();
         const target = new URL(incoming.pathname + incoming.search, system.origin);
+        target.hostname = new URL(baseURL).hostname;
         // A live event stream must not be buffered by route.fetch.
         if (
           incoming.pathname === '/api/v1/notifications/stream' ||
@@ -139,6 +141,199 @@ for (const viewport of [
       const commands = await page.evaluate(() => fetch('/api/v1/me/commands').then((response) => response.status));
       expect(commands).toBe(200);
       expect(system.reviewLog()).toContain('creator_commands');
+    });
+
+    test.describe('member invitation', () => {
+      // eslint-disable-next-line no-restricted-properties -- local test server port.
+      test.use({ baseURL: `http://localhost:${process.env.OGM_WEB_E2E_PORT ?? '23170'}` });
+      test('a member signs in through a slow cached invite page and reopens it', async ({ page, system, browser }) => {
+        test.setTimeout(600_000);
+        await signIn(page, system);
+        system.seedChat();
+        system.makeAdmin('player@example.test');
+        const sent = system.outbox().length;
+        const created = await page.evaluate(
+          async () =>
+            (
+              await fetch('/api/v1/invites', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ kind: 'member', email: 'peer@example.test', capability: 'player' }),
+              })
+            ).status,
+        );
+        expect(created).toBe(201);
+        const invitation = system.outbox()[sent]?.text.match(/https?:\/\/\S+/)?.[0];
+        if (!invitation) throw new Error('missing member invitation');
+        const invitePath = new URL(invitation).pathname;
+        const shellUrl = new URL(`/api/v1/web-shell${invitePath}`, system.origin);
+        const originalFetch = globalThis.fetch;
+        expect((await originalFetch(shellUrl)).status).toBe(200);
+        const context = await browser.newContext({ baseURL: new URL(page.url()).origin, viewport, hasTouch: true });
+        try {
+          const peer = await context.newPage();
+          await peer.route(/\/(auth|api)\//, async (route) => {
+            const incoming = new URL(route.request().url());
+            if (!/^\/(auth|api)\//.test(incoming.pathname)) return route.continue();
+            const target = new URL(incoming.pathname + incoming.search, system.origin);
+            target.hostname = new URL(page.url()).hostname;
+            if (target.pathname === '/api/v1/notifications/stream' || target.pathname === '/auth/get-session')
+              return route.continue({ url: target.href });
+            try {
+              await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0 }) });
+            } catch {
+              await route.abort('failed').catch(() => undefined);
+            }
+          });
+          const cdp = await context.newCDPSession(peer);
+          await cdp.send('WebAuthn.enable');
+          await cdp.send('WebAuthn.addVirtualAuthenticator', {
+            options: {
+              protocol: 'ctap2',
+              transport: 'internal',
+              hasResidentKey: true,
+              hasUserVerification: true,
+              isUserVerified: true,
+              automaticPresenceSimulation: true,
+            },
+          });
+          await peer.route(
+            '**/join/*',
+            async (route) => {
+              await route.fulfill({ response: await route.fetch({ url: shellUrl.href }) });
+            },
+            { times: 1 },
+          );
+          try {
+            globalThis.fetch = async (input, init) => {
+              const target = new URL(input instanceof Request ? input.url : input.toString());
+              if (target.origin === new URL(page.url()).origin && target.pathname === '/')
+                await new Promise((resolve) => setTimeout(resolve, 6_000));
+              return originalFetch(input, init);
+            };
+            await peer.goto(invitePath, { waitUntil: 'domcontentloaded' });
+          } finally {
+            globalThis.fetch = originalFetch;
+          }
+          await expect(peer).toHaveURL(/\/signin\?next=/);
+          await peer.getByLabel('Email').fill('peer@example.test');
+          const beforeSignIn = system.outbox().length;
+          await peer.getByRole('button', { name: 'Send sign-in link' }).tap();
+          await expect(peer.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+          const magic = system.outbox()[beforeSignIn]?.text.match(/https?:\/\/\S+/)?.[0];
+          if (!magic) throw new Error('missing sign-in link');
+          await peer.goto(magic, { waitUntil: 'domcontentloaded' });
+          await peer.getByRole('button', { name: 'Add a passkey' }).tap();
+          await expect(peer).not.toHaveURL(/\/signin/, { timeout: 120_000 });
+          await peer.evaluate((path) => {
+            history.pushState(null, '', path);
+            dispatchEvent(new PopStateEvent('popstate'));
+          }, invitePath);
+          await expect(peer).not.toHaveURL(/\/join\//, { timeout: 120_000 });
+          await expect(peer.getByText('Link expired or already used')).toHaveCount(0);
+        } finally {
+          await context.close();
+        }
+      });
+
+      test('a member recovers from a failed join page and reopens the invitation', async ({
+        page,
+        system,
+        browser,
+      }) => {
+        test.setTimeout(600_000);
+        await signIn(page, system);
+        system.seedChat();
+        system.makeAdmin('player@example.test');
+        const sent = system.outbox().length;
+        const status = await page.evaluate(
+          async () =>
+            (
+              await fetch('/api/v1/invites', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ kind: 'member', email: 'peer@example.test', capability: 'player' }),
+              })
+            ).status,
+        );
+        expect(status).toBe(201);
+        const inviteUrl = system.outbox()[sent]?.text.match(/https?:\/\/\S+/)?.[0];
+        if (!inviteUrl) throw new Error('missing member invitation');
+        const invitePath = new URL(inviteUrl).pathname;
+        const shellUrl = new URL(`/api/v1/web-shell${invitePath}`, system.origin);
+        const originalFetch = globalThis.fetch;
+        expect((await originalFetch(shellUrl)).status).toBe(200);
+        try {
+          globalThis.fetch = async (input, init) => {
+            const target = new URL(input instanceof Request ? input.url : input.toString());
+            if (target.origin === new URL(page.url()).origin && target.pathname === '/') {
+              await new Promise((resolve) => setTimeout(resolve, 6_000));
+            }
+            return originalFetch(input, init);
+          };
+          const started = Date.now();
+          expect((await originalFetch(shellUrl)).status).toBe(200);
+          expect(Date.now() - started).toBeLessThan(5_000);
+        } finally {
+          globalThis.fetch = originalFetch;
+        }
+        const context = await browser.newContext({ baseURL: new URL(page.url()).origin, viewport, hasTouch: true });
+        try {
+          const peer = await context.newPage();
+          await peer.route(/\/(auth|api)\//, async (route) => {
+            const incoming = new URL(route.request().url());
+            if (!/^\/(auth|api)\//.test(incoming.pathname)) return route.continue();
+            const target = new URL(incoming.pathname + incoming.search, system.origin);
+            target.hostname = new URL(page.url()).hostname;
+            if (incoming.pathname === '/api/v1/notifications/stream' || incoming.pathname === '/auth/get-session')
+              return route.continue({ url: target.href });
+            try {
+              await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0 }) });
+            } catch {
+              await route.abort('failed').catch(() => undefined);
+            }
+          });
+          const cdp = await context.newCDPSession(peer);
+          await cdp.send('WebAuthn.enable');
+          await cdp.send('WebAuthn.addVirtualAuthenticator', {
+            options: {
+              protocol: 'ctap2',
+              transport: 'internal',
+              hasResidentKey: true,
+              hasUserVerification: true,
+              isUserVerified: true,
+              automaticPresenceSimulation: true,
+            },
+          });
+          // Model a join page that could not load; independent email sign-in must recover membership.
+          await peer.route('**/join/*', (route) => route.fulfill({ status: 503, body: 'Application unavailable' }), {
+            times: 1,
+          });
+          await peer.goto(invitePath, { waitUntil: 'domcontentloaded' });
+          await peer.goto('/signin', { waitUntil: 'domcontentloaded' });
+          await peer.getByLabel('Email').fill('peer@example.test');
+          const beforeSignIn = system.outbox().length;
+          await peer.getByRole('button', { name: 'Send sign-in link' }).tap();
+          await expect(peer.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+          const magic = system.outbox()[beforeSignIn]?.text.match(/https?:\/\/\S+/)?.[0];
+          if (!magic) throw new Error('missing sign-in link');
+          await peer.goto(magic, { waitUntil: 'domcontentloaded' });
+          await peer.getByRole('button', { name: 'Add a passkey' }).tap();
+          await expect(peer).not.toHaveURL(/\/signin/, { timeout: 120_000 });
+          const me = await peer.evaluate(() => fetch('/api/v1/me').then((response) => response.json()));
+          expect(me.family).toBeTruthy();
+          const games = await peer.evaluate(() => fetch('/api/v1/games').then((response) => response.json()));
+          expect(JSON.stringify(games)).toContain('Test game');
+          await peer.evaluate((path) => {
+            history.pushState(null, '', path);
+            dispatchEvent(new PopStateEvent('popstate'));
+          }, invitePath);
+          await expect(peer).not.toHaveURL(/\/join\//, { timeout: 120_000 });
+          await expect(peer.getByText('Link expired or already used')).toHaveCount(0);
+        } finally {
+          await context.close();
+        }
+      });
     });
 
     test('room invites admit a separate signed-in player', async ({ page, system, browser }) => {

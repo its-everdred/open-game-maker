@@ -420,7 +420,9 @@ describe('StudioMenu', () => {
   it.each(['/all', '/all/', '/new', '/new/'])('keeps the sound control directly available on %s', (path) => {
     renderMenu(path);
     const volume = screen.getByRole('button', { name: 'Mute' });
-    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
+    // Kevin, 2026-12-01: "make menu accessible from game select". Only the games list adds its own menu button.
+    if (path.startsWith('/all')) expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument();
+    else expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
     fireEvent.click(volume);
     expect(sound.setMuted).toHaveBeenCalledWith(true);
     fireEvent.contextMenu(volume);
@@ -441,6 +443,23 @@ describe('StudioMenu', () => {
     else fireEvent.pointerDown(document.body);
     expect(volume).toHaveAttribute('aria-expanded', 'false');
     expect(volume).toHaveFocus();
+  });
+  it('opens the games list menu from its own button and returns focus to it', () => {
+    renderMenu('/all');
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    expect(menu).toHaveAttribute('data-library', 'true');
+    fireEvent.click(menu);
+    expect(screen.getByRole('group', { name: 'Menu' })).toBeVisible();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(menu).toHaveFocus();
+  });
+  it('returns focus to the games list menu button when that button closes the menu', () => {
+    renderMenu('/all');
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    fireEvent.click(menu);
+    fireEvent.click(menu);
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    expect(menu).toHaveFocus();
   });
   it('opens the header menu from the keyboard and returns focus to sound', () => {
     renderMenu('/all');

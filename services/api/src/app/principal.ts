@@ -8,7 +8,15 @@ import { verifyJobToken } from './job-token.js';
 import type { ApiBindings } from './types.js';
 
 type ServiceName = Extract<Principal, { kind: 'service' }>['service'];
-const SERVICES: readonly ServiceName[] = ['intake', 'voice-host', 'commit', 'builder', 'rooms', 'repair'];
+const SERVICES: readonly ServiceName[] = [
+  'intake',
+  'voice-host',
+  'commit',
+  'builder',
+  'rooms',
+  'repair',
+  'asset-watch',
+];
 
 function bearer(c: Context): string | null {
   const match = /^Bearer\s+(\S+)$/i.exec(c.req.header('authorization') ?? '');

@@ -381,6 +381,50 @@
             },
             "t": {
               "type": "string",
+              "const": "editor.action"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
               "const": "editor.select"
             },
             "payload": {
@@ -721,6 +765,9 @@
                     "gamepad",
                     "network"
                   ]
+                },
+                "cancelPending": {
+                  "type": "boolean"
                 },
                 "actions": {
                   "type": "object",
@@ -2905,6 +2952,9 @@
                     "network"
                   ]
                 },
+                "cancelPending": {
+                  "type": "boolean"
+                },
                 "actions": {
                   "type": "object",
                   "propertyNames": {
@@ -3132,6 +3182,67 @@
                 "manifest": {
                   "type": "object",
                   "properties": {
+                    "editorPanels": {
+                      "maxItems": 6,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "enum": [
+                              "map",
+                              "arena",
+                              "visuals",
+                              "characters",
+                              "tuning",
+                              "audio"
+                            ]
+                          },
+                          "controls": {
+                            "maxItems": 100,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9]*)+$"
+                            }
+                          },
+                          "actions": {
+                            "maxItems": 100,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "maxLength": 64,
+                                  "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9]*)+$"
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "group": {
+                                  "type": "string",
+                                  "maxLength": 200
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "label"
+                              ],
+                              "additionalProperties": {}
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "controls"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
                     "id": {
                       "type": "string",
                       "minLength": 1,
@@ -3272,6 +3383,103 @@
                           "type": "string",
                           "const": "self"
                         },
+                        "controls": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "layout": {
+                                "type": "string",
+                                "enum": [
+                                  "stick",
+                                  "two-stick",
+                                  "dpad",
+                                  "tap"
+                                ]
+                              },
+                              "stick": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 32
+                              },
+                              "secondStick": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 32
+                              },
+                              "buttons": {
+                                "maxItems": 5,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "action": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 32
+                                    },
+                                    "icon": {
+                                      "type": "string",
+                                      "enum": [
+                                        "attack",
+                                        "talk",
+                                        "run",
+                                        "heavy-attack",
+                                        "block",
+                                        "roll",
+                                        "use",
+                                        "cast",
+                                        "potion",
+                                        "map",
+                                        "inventory",
+                                        "jump",
+                                        "confirm",
+                                        "back",
+                                        "rotate-cw",
+                                        "rotate-ccw",
+                                        "down",
+                                        "hard-drop",
+                                        "left",
+                                        "right",
+                                        "swap",
+                                        "pause",
+                                        "action"
+                                      ]
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 80
+                                    },
+                                    "behavior": {
+                                      "type": "string",
+                                      "enum": [
+                                        "tap",
+                                        "hold"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "action",
+                                    "icon",
+                                    "label",
+                                    "behavior"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "layout",
+                              "buttons"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "icons": {
                           "type": "object",
                           "propertyNames": {
@@ -3283,6 +3491,8 @@
                             "type": "string",
                             "enum": [
                               "attack",
+                              "talk",
+                              "run",
                               "heavy-attack",
                               "block",
                               "roll",
@@ -4560,11 +4770,7 @@
               "properties": {
                 "layout": {
                   "type": "string",
-                  "enum": [
-                    "none",
-                    "menu",
-                    "gameplay"
-                  ]
+                  "pattern": "^[a-z][a-z0-9_-]{0,31}$"
                 }
               },
               "required": [
