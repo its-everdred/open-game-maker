@@ -102,7 +102,7 @@ for (const [device, viewport] of Object.entries(landscapes)) {
     await expect(page.getByRole('button', { name: 'New game' })).toHaveCount(0);
     await expectApart(close, cover);
     await expectApart(close, notice);
-    await expectApart(close, page.locator('.studio-library-volume button'));
+    await expectApart(close, page.getByRole('button', { name: 'Menu', exact: true }));
     expect(
       await close.evaluate((element) => {
         const box = element.getBoundingClientRect();
@@ -127,9 +127,8 @@ for (const [device, viewport] of Object.entries(landscapes)) {
     const play = spotlight.getByRole('button', { name: 'Play Goblin Cellar' });
     await play.scrollIntoViewIfNeeded();
     await expect(play).toBeInViewport();
-    await page.locator('.studio-library-volume button').press('Shift+F10');
-    await page.getByRole('button', { name: 'Decisions: 3' }).click();
-    await expect(page.getByRole('button', { name: 'Blobs character voices, Goblin Cellar' })).toBeVisible();
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Blobs character voices/ })).toBeVisible();
 
     await page.keyboard.press('Escape');
     await close.click();

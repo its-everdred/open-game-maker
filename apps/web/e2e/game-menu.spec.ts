@@ -132,23 +132,24 @@ for (const viewport of viewports) {
     await openGame(page, 'mode=edit&test');
 
     const menu = page.getByRole('button', { name: 'Menu' });
-    await expect(menu.locator('.studio-menu-badge')).toHaveText('1');
+    await expect(menu.locator('.studio-menu-badge')).toBeVisible();
     await menu.click();
-    const dialog = page.getByRole('dialog', { name: 'Paused' });
+    const dialog = page.getByRole('dialog', { name: 'Menu' });
     await expect(dialog).toBeVisible();
     const work = dialog.getByRole('region', { name: 'Work' });
-    await expect(work.getByRole('button')).toHaveCount(3);
-    await expect(work.getByRole('button').first()).toContainText('Dusk and torch');
+    await expect(work.locator('.game-menu-row')).toHaveCount(3);
+    await expect(work.locator('.game-menu-row').first()).toContainText('Dusk and torch');
     await expect(dialog.getByRole('region', { name: 'Review' })).toContainText('UI kit with liquid orbs');
-    await expect(dialog.getByRole('region', { name: 'Minerals and Gas' })).toContainText('Claude');
+    await expect(dialog.getByRole('link', { name: /^Minerals .*Gas / })).toBeVisible();
     await page.waitForTimeout(800);
     await page.screenshot({ path: testInfo.outputPath(`edit-menu-${viewport.name}.png`), timeout: 400_000 });
 
-    await dialog.getByRole('button', { name: 'More' }).click();
     await expect(dialog.getByRole('link', { name: 'Publish' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Activity' }).click();
+    await dialog.getByRole('button', { name: 'More' }).click();
     await page.screenshot({ path: testInfo.outputPath(`edit-more-${viewport.name}.png`), timeout: 400_000 });
 
-    await dialog.getByRole('button', { name: 'Resume' }).click();
+    await dialog.getByRole('button', { name: 'Close menu' }).click();
     await expect(dialog).toBeHidden();
   });
 

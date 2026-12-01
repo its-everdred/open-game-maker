@@ -73,7 +73,7 @@ test('phone build dock opens the streamed chat and posts text once', async ({ pa
   await installBuildRoutes(page);
   await page.goto('/all?test');
 
-  await expect(page.locator('.studio-library-volume button')).toHaveAttribute('data-building', 'true');
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toHaveAttribute('data-building', 'true');
   await openBuildChat(page);
 
   const title = page.locator('.build-chat-chat-head h3');
@@ -243,7 +243,7 @@ test('a broken picker leaves the chat dock mounted', async ({ page }) => {
   await page.goto('/all?test');
 
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-  await expect(page.locator('.studio-library-volume button')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
 });
 
 test('asking for a change with no build running starts an edit job and streams it', async ({ page }) => {
@@ -308,7 +308,7 @@ test('asking for a change with no build running starts an edit job and streams i
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Edit' }).click();
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Ask for a change' }).first().click();
+  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Ask for a change' }).first().click();
   await expect(page.getByRole('heading', { name: 'Goblin Cellar' })).toBeVisible();
 
   // The clock jump triggers a poll; finish it before admission, then keep polling frozen.
@@ -329,7 +329,7 @@ test('asking for a change with no build running starts an edit job and streams i
   // The editor's menu lists the job with its stage (#1326).
   await expect(
     page
-      .getByRole('dialog', { name: 'Paused' })
+      .getByRole('dialog', { name: 'Menu' })
       .getByRole('region', { name: 'Work' })
       .getByText('Waiting for a free slot'),
   ).toBeVisible({ timeout: 2_000 });
