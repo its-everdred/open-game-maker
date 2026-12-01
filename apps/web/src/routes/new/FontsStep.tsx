@@ -2,7 +2,8 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ScopeChoices } from '@ogm/contracts';
 
-import { GlassButton, GlassInput, GlassOption } from '../../components/glass';
+import { GlassButton, GlassInput, GlassOption, LicenceBadge } from '../../components/glass';
+import { assetLicence } from '../catalogue/licence';
 import {
   changeFontStyle,
   fetchFontAssets,
@@ -195,7 +196,7 @@ function FontTile({
         selected={selected}
         onClick={onSelect}
       />
-      <span>{face?.license}</span>
+      {face && <LicenceBadge kind={assetLicence(face)} />}
       <small>{group.categories[0] ?? group.pack.title}</small>
     </div>
   );

@@ -5,7 +5,7 @@ export type FontAsset = {
   title: string;
   pack: { id: string; title: string };
   license: string;
-  rights: { uses: string[] };
+  rights: { uses: string[]; attribution?: string | null };
   font: Font;
   previews: { source: string };
 };

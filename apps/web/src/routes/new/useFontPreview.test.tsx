@@ -66,3 +66,15 @@ it('does not install a font when its request completes after unmount', async () 
   await act(async () => finish(new Response(new Uint8Array([1]))));
   expect(add).not.toHaveBeenCalled();
 });
+
+it('does not request a font from outside the catalogue media path', () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  vi.stubGlobal('FontFace', class {});
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { add: vi.fn(), delete: vi.fn() } });
+  const { rerender } = renderHook(({ url }) => useFontPreview(url), {
+    initialProps: { url: 'https://example.invalid/font.ttf' },
+  });
+  rerender({ url: '/api/catalog/../../outside.ttf' });
+  expect(fetcher).not.toHaveBeenCalled();
+});

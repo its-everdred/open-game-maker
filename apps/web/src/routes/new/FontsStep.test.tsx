@@ -45,6 +45,7 @@ it('searches owned fonts and selects separate title and game text faces', async 
   );
   const title = await screen.findByRole('region', { name: 'Title font' });
   const { within } = await import('@testing-library/react');
+  expect(within(title).getAllByLabelText('No AI reference or vision input').length).toBeGreaterThan(0);
   fireEvent.change(within(title).getByLabelText('Search title fonts'), { target: { value: 'Atlas' } });
   expect(within(title).queryByRole('button', { name: 'Beryl' })).toBeNull();
   fireEvent.click(within(title).getByRole('button', { name: 'Atlas' }));
