@@ -358,10 +358,11 @@ describe('gm command request', () => {
       built_at: '2026-11-09T00:00:00.000Z',
     });
 
+    const media = await mediaFlags(root);
     const result = await gm(
       [
         ...args,
-        ...(args[0] === 'command' ? await mediaFlags(root) : []),
+        ...(args[0] === 'command' ? media : [...media.slice(0, -2), '--choice-kind', 'gameplay']),
         '--option',
         'a=Generated',
         '--option',
