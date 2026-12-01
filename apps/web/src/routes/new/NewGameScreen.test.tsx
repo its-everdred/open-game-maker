@@ -118,7 +118,7 @@ describe('NewGameScreen', () => {
     renderScreen();
     expect(button('Shooter')).toHaveClass('ogm-glass-option', 'ogm-tone-info');
     expect(button('Adventure')).toHaveClass('ogm-glass-option', 'ogm-tone-info');
-    expect(button('Shooter').querySelector('svg')).toHaveAttribute('viewBox', '0 0 24 24');
+    expect(button('Shooter').querySelector('svg')).toHaveAttribute('viewBox', '0 0 256 256');
     expect(button('Shooter').querySelectorAll('circle')).toHaveLength(2);
   });
 

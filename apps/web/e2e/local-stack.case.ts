@@ -160,6 +160,13 @@ for (const viewport of [
         await tap('Next');
         await tap('Solo');
         await tap('Next');
+        await expect(page.getByRole('heading', { name: 'Adjust' })).toBeVisible();
+        await tap('Skip');
+        await expect(page.getByRole('heading', { name: 'Start with' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeEnabled({ timeout: 90_000 });
+        await tap('Skip');
+        await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
+        await tap('Skip');
         const message = page.getByRole('textbox', { name: 'Message the builder' });
         await expect(message).toBeVisible({ timeout: 90_000 });
         await message.fill(scopeMessage);
