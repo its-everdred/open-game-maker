@@ -72,6 +72,19 @@ const put = (app: Awaited<ReturnType<typeof makeApp>>['app'], actor: string, ema
   });
 
 describe('game access', () => {
+  it('records an explicit hide even when the generated default is already hidden', async () => {
+    const { app, deps } = await setup();
+    deps.sqlite
+      .prepare(
+        "INSERT OR REPLACE INTO game_access (game_id, email, access, updated_by, updated_at) VALUES ('game', 'invited@example.test', 'hide', 'system', '2026-01-01')",
+      )
+      .run();
+    expect((await put(app, owner.userId, 'invited@example.test', 'hide')).status).toBe(200);
+    expect(
+      deps.sqlite.prepare("SELECT access, actor_id FROM game_access_audit WHERE email = 'invited@example.test'").get(),
+    ).toEqual({ access: 'hide', actor_id: owner.userId });
+  });
+
   it('allows a granted editor to update Demo and rejects them after revocation', async () => {
     const { app } = await setup();
     expect((await put(app, owner.userId, outsider.email, 'edit')).status).toBe(200);
