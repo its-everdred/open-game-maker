@@ -6,6 +6,7 @@ import {
   costLine,
   cancelFailedDictation,
   dictationFailure,
+  dictationAttemptHealth,
   dictationSocketHealth,
   endVoiceConversation,
   elevenLabsUsage,
@@ -29,6 +30,11 @@ it('requires a final transcript and clean end on the dictation socket', () => {
   const ended = frame({ type: 'ended' });
   expect(dictationSocketHealth([final, ended])).toBe(true);
   expect(dictationSocketHealth([final])).toBe(false);
+  expect(dictationSocketHealth([ended, final])).toBe(false);
+  expect(dictationSocketHealth([ended, final, ended])).toBe(false);
+  expect(dictationAttemptHealth([[final], [ended]])).toBe(false);
+  expect(dictationAttemptHealth([[final, ended], [final]])).toBe(false);
+  expect(dictationAttemptHealth([[final, ended]])).toBe(true);
   expect(dictationSocketHealth([final, ended, frame({ type: 'error' })])).toBe(false);
   expect(dictationSocketHealth([frame({ type: 'transcript', kind: 'final', text: ' ' }), ended])).toBe(false);
 });

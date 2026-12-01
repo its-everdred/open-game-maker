@@ -31,6 +31,8 @@ interface VoiceTranscript {
 }
 
 type OrderedCaption = CaptionLine & { speaker: 'you' | 'agent' };
+const VOICE_TAG =
+  /\[(?:gentle|warm|curious|whispers?|whispering|laughs?|laughing|chuckles?|sighs?|sighing|excited|sad|angry|sarcastic|surprised|softly|happy|happily|crying|mischievously|shouts?|shouting|clears throat|annoyed|appalled|thoughtful|short pause|long pause|exhales sharply|inhales deeply)\]/gi;
 
 /** Host adapters for the pinned upstream composer; no provider credentials enter the component. */
 export function AiurComposer({
@@ -51,6 +53,8 @@ export function AiurComposer({
   const microphoneMuted = useRef(false);
   const voiceStarting = useRef(false);
   const cancelDictation = useRef<(() => void) | undefined>(undefined);
+  const preparedCapture = useRef<AudioContext | undefined>(undefined);
+  const preparedTimer = useRef<number | undefined>(undefined);
   const voiceAvailability = useRef<VoiceAvailability>({ available: false });
   const pendingAdmission = useRef<{ text: string; jobId: string } | undefined>(undefined);
   const admissionInFlight = useRef(false);
@@ -76,6 +80,9 @@ export function AiurComposer({
     () => () => {
       voiceRef.current?.end();
       cancelDictation.current?.();
+      window.clearTimeout(preparedTimer.current);
+      if (typeof preparedCapture.current?.close === 'function') void preparedCapture.current.close();
+      preparedCapture.current = undefined;
     },
     [],
   );
@@ -187,20 +194,18 @@ export function AiurComposer({
     const fileInput = element.shadowRoot?.querySelector<HTMLInputElement>('input[type="file"]');
     const microphone = element.shadowRoot?.querySelector<HTMLButtonElement>('[part="mic"]');
     const twoWay = element.shadowRoot?.querySelector<HTMLButtonElement>('[part="voice"]');
-    let preparedCapture: AudioContext | undefined;
-    let preparedTimer: number | undefined;
     const discardPrepared = () => {
-      window.clearTimeout(preparedTimer);
-      if (typeof preparedCapture?.close === 'function') void preparedCapture.close();
-      preparedCapture = undefined;
+      window.clearTimeout(preparedTimer.current);
+      if (typeof preparedCapture.current?.close === 'function') void preparedCapture.current.close();
+      preparedCapture.current = undefined;
     };
     const prepareVoiceCapture = (event: Event) => {
       if (!twoWay || !event.composedPath().includes(twoWay) || !element.hasAttribute('data-recording')) return;
       discardPrepared();
       try {
-        preparedCapture = new AudioContext();
-        void preparedCapture.resume().catch(() => {});
-        preparedTimer = window.setTimeout(discardPrepared, 30_000);
+        preparedCapture.current = new AudioContext();
+        void preparedCapture.current.resume().catch(() => {});
+        preparedTimer.current = window.setTimeout(discardPrepared, 30_000);
       } catch {
         discardPrepared();
       }
@@ -374,10 +379,10 @@ export function AiurComposer({
                   token: available.token,
                   target: voiceTarget,
                   onLevel: (level) => drawComposerWave(element, microphoneMuted.current ? 0 : level),
-                  captureContext: preparedCapture,
+                  captureContext: preparedCapture.current,
                 });
-                preparedCapture = undefined;
-                window.clearTimeout(preparedTimer);
+                preparedCapture.current = undefined;
+                window.clearTimeout(preparedTimer.current);
                 microphoneMuted.current = false;
                 setVoiceTranscript({ captions: { you: [], builder: [] }, order: [] });
                 let openingPending = initialText;
@@ -514,7 +519,6 @@ export function AiurComposer({
       element.removeEventListener('pointerdown', microphonePointer, true);
       element.removeEventListener('click', microphoneKeyboard, true);
       element.removeEventListener('click', prepareVoiceCapture, true);
-      discardPrepared();
       stateObserver.disconnect();
       cardStyle.remove();
       element.classList.remove('build-chat-aiur-composer');
@@ -547,7 +551,7 @@ export function AiurComposer({
                 key={caption.id}
                 aria-label={caption.speaker}
               >
-                {caption.speaker === 'agent' ? caption.text.replace(/\[[a-z][a-z\s-]*\]/gi, '').trim() : caption.text}
+                {caption.speaker === 'agent' ? caption.text.replace(VOICE_TAG, '').trim() : caption.text}
               </p>
             ))}
           </section>
@@ -563,9 +567,11 @@ let optimisticCount = 0;
 
 function reduceVoiceTranscript(state: VoiceTranscript, frame: ServerFrame): VoiceTranscript {
   const captions = captionsReducer(state.captions, frame);
-  const existing = new Set(state.order);
+  const surviving = new Set([...captions.you, ...captions.builder].map(({ id }) => id));
+  const order = state.order.filter((id) => surviving.has(id));
+  const existing = new Set(order);
   const added = [...captions.you, ...captions.builder].map(({ id }) => id).filter((id) => !existing.has(id));
-  return { captions, order: [...state.order, ...added] };
+  return { captions, order: [...order, ...added] };
 }
 
 function drawComposerWave(element: ComposerElement, level: number): void {

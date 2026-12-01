@@ -107,7 +107,13 @@ defmodule OgmVoice.TranscriptDelivery do
           "actor" => "agent",
           "conversation_id" => conversation_id,
           "target" => conversation.target,
-          "text" => Regex.replace(~r/\[[a-z][a-z\s-]*\]/i, text, "") |> String.trim(),
+          "text" =>
+            Regex.replace(
+              ~r/\[(?:gentle|warm|curious|whispers?|whispering|laughs?|laughing|chuckles?|sighs?|sighing|excited|sad|angry|sarcastic|surprised|softly|happy|happily|crying|mischievously|shouts?|shouting|clears throat|annoyed|appalled|thoughtful|short pause|long pause|exhales sharply|inhales deeply)\]/i,
+              text,
+              ""
+            )
+            |> String.trim(),
           "turn_id" => normalize_turn_id(turn_id)
         }
 

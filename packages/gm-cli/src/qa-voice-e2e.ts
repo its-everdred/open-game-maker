@@ -97,17 +97,22 @@ export function dictationSocketHealth(frames: readonly string[]): boolean {
       return [];
     }
   });
+  const final = decoded.findIndex(
+    (frame) =>
+      frame.type === 'transcript' &&
+      frame.kind === 'final' &&
+      typeof frame.text === 'string' &&
+      Boolean(frame.text.trim()),
+  );
   return (
-    decoded.some(
-      (frame) =>
-        frame.type === 'transcript' &&
-        frame.kind === 'final' &&
-        typeof frame.text === 'string' &&
-        Boolean(frame.text.trim()),
-    ) &&
-    decoded.some((frame) => frame.type === 'ended') &&
+    final >= 0 &&
+    decoded.findIndex((frame) => frame.type === 'ended') > final &&
     !decoded.some((frame) => frame.type === 'error')
   );
+}
+
+export function dictationAttemptHealth(sockets: readonly (readonly string[])[]): boolean {
+  return sockets.length === 1 && dictationSocketHealth(sockets[0]!);
 }
 
 export function tallyFrames(frames: readonly string[]): VoiceTally {
@@ -402,6 +407,7 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
   const stills: string[] = [];
   const steps: VoiceStep[] = [];
   const frames: string[] = [];
+  const dictationSockets: string[][] = [];
   const cost: VoiceCost = { characters: null, audioSentSeconds: 0, callSeconds: 0 };
   let callStarted: number | undefined;
   const clips = Object.fromEntries(
@@ -421,8 +427,14 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
     const page = await context.newPage();
     page.on('websocket', (socket) => {
       if (!socket.url().includes('/ws/voice')) return;
+      const dictationFrames: string[] | undefined =
+        new URL(socket.url()).searchParams.get('mode') === 'dictate' ? [] : undefined;
+      if (dictationFrames) dictationSockets.push(dictationFrames);
       socket.on('framereceived', ({ payload }) => {
-        if (typeof payload === 'string') frames.push(payload);
+        if (typeof payload === 'string') {
+          frames.push(payload);
+          dictationFrames?.push(payload);
+        }
       });
     });
     const still = async (label: string) => {
@@ -447,10 +459,12 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
 
     try {
       await openNewGameChat(page, context, config.origin, fixture.draftId);
+      const firstSocket = dictationSockets.length;
       const text = await dictateOn(page, page.locator('.talk-host'), 'new-game-dictation', wait, () => {
         cost.audioSentSeconds += CLIP_SECONDS.dictate;
       });
-      if (!dictationSocketHealth(frames)) throw new StepFailed('dictation socket did not settle cleanly');
+      if (!dictationAttemptHealth(dictationSockets.slice(firstSocket)))
+        throw new StepFailed('dictation socket did not settle cleanly');
       await still('new-game-dictation');
       await page.locator('.talk-host textarea').first().fill('');
       steps.push({ name: 'new-game-dictation', ok: true, detail: text });
@@ -462,10 +476,12 @@ export async function voiceE2e(browser: Browser, config: VoiceE2eConfig): Promis
     try {
       await openChat(page, config.origin);
       frames.length = 0;
+      const firstSocket = dictationSockets.length;
       const text = await dictateOn(page, dialog, 'dictation', wait, () => {
         cost.audioSentSeconds += CLIP_SECONDS.dictate;
       });
-      if (!dictationSocketHealth(frames)) throw new StepFailed('dictation socket did not settle cleanly');
+      if (!dictationAttemptHealth(dictationSockets.slice(firstSocket)))
+        throw new StepFailed('dictation socket did not settle cleanly');
       await still('dictation');
       await dialog.locator('textarea').first().fill('');
       steps.push({ name: 'dictation', ok: true, detail: text });

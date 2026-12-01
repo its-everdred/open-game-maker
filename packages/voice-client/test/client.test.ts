@@ -150,6 +150,42 @@ describe('VoiceClient', () => {
     expect(audio.captureStop).toHaveBeenCalledOnce();
   });
 
+  it('rejects startup if the microphone disconnects while the socket is connecting', async () => {
+    const client = new VoiceClient({ url: 'ws://127.0.0.1/voice', token: 't', target: {} });
+    const started = client.startFromGesture();
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    audio.onFailure!();
+    await expect(started).rejects.toMatchObject({ code: 'mic_lost' });
+  });
+
+  it('uses a prepared audio context only for its first session', async () => {
+    const context = {} as AudioContext;
+    const client = new VoiceClient({ url: 'ws://127.0.0.1/voice', token: 't', target: {}, captureContext: context });
+    const first = client.startFromGesture();
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    FakeWebSocket.instances[0]!.open();
+    await first;
+    client.end();
+    const second = client.startFromGesture();
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+    FakeWebSocket.instances[1]!.open();
+    await second;
+    expect(audio.startCapture.mock.calls[0]![2]).toBe(context);
+    expect(audio.startCapture.mock.calls[1]![2]).toBeUndefined();
+  });
+
+  it('closes an unused prepared context when the client ends before starting', () => {
+    const close = vi.fn().mockResolvedValue(undefined);
+    const client = new VoiceClient({
+      url: 'ws://127.0.0.1/voice',
+      token: 't',
+      target: {},
+      captureContext: { close } as unknown as AudioContext,
+    });
+    client.end();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it('mutes and resumes microphone audio during a live conversation', async () => {
     const { client, socket } = await startedClient();
     client.setMuted(true);

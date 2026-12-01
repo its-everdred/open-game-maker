@@ -43,8 +43,12 @@ export class VoiceClient {
   private stoppedAt: number | undefined;
   private ended = false;
   private endRequested = false;
+  private startFailure: VoiceClientError | undefined;
+  private preparedCapture: AudioContext | undefined;
 
-  constructor(private readonly options: VoiceClientOptions) {}
+  constructor(private readonly options: VoiceClientOptions) {
+    this.preparedCapture = options.captureContext;
+  }
 
   startFromGesture(): Promise<void> {
     if (this.socket?.readyState === WebSocket.OPEN) return Promise.resolve();
@@ -59,14 +63,18 @@ export class VoiceClient {
   private async start(): Promise<void> {
     this.ended = false;
     this.endRequested = false;
+    this.startFailure = undefined;
     this.muted = false;
     const playbackReady = this.player.unlock();
+    const preparedCapture = this.preparedCapture;
+    this.preparedCapture = undefined;
     const captureReady = startCapture(
       (chunk) => this.sendAudio(chunk),
       this.options.onLevel,
-      this.options.captureContext,
+      preparedCapture,
       () => {
         if (this.endRequested) return;
+        this.startFailure = new VoiceClientError('mic_lost', 'Microphone disconnected. Try again.');
         this.emit({ v: 1, type: 'error', code: 'mic_lost', message: 'Microphone disconnected. Try again.' });
         this.end();
       },
@@ -77,20 +85,28 @@ export class VoiceClient {
       if (this.endRequested) {
         capture.stop();
         await playbackReady.catch(() => undefined);
+        if (this.startFailure) throw this.startFailure;
         return;
       }
       this.capture = capture;
       if (this.muted) capture.setMuted(true);
       await playbackReady;
-      if (this.endRequested) return;
+      if (this.endRequested) {
+        if (this.startFailure) throw this.startFailure;
+        return;
+      }
       await this.connect();
-      if (this.endRequested) return;
+      if (this.endRequested) {
+        if (this.startFailure) throw this.startFailure;
+        return;
+      }
       this.startedAt = Date.now();
       this.stoppedAt = undefined;
       this.send({ type: 'start', target: this.options.target });
       this.watchVisibility();
     } catch (error) {
       this.stopCapture();
+      if (this.startFailure) throw this.startFailure;
       if (this.endRequested) return;
       this.player.close();
       const mapped = this.startError(error);
@@ -102,6 +118,8 @@ export class VoiceClient {
   end(): void {
     if (this.ended && !this.socket) return;
     this.endRequested = true;
+    if (this.preparedCapture) void this.preparedCapture.close();
+    this.preparedCapture = undefined;
     if (this.socket?.readyState === WebSocket.OPEN) this.send({ type: 'end' });
     this.ended = true;
     this.finishSession(true);

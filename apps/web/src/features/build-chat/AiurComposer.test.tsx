@@ -331,6 +331,50 @@ it('unlocks capture on the voice tap before waiting for the final transcript', a
   }
 });
 
+it('keeps the unlocked capture context when the job refreshes during settlement', async () => {
+  const context = { resume: vi.fn().mockResolvedValue(undefined), close: vi.fn().mockResolvedValue(undefined) };
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      constructor() {
+        return context;
+      }
+    },
+  );
+  try {
+    const { container, rerender } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+    const composer = container.querySelector('aiur-composer') as ComposerElement;
+    await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+    composer.shadowRoot!.querySelector<HTMLButtonElement>('.mic')!.click();
+    await waitFor(() => expect(fake.listeners.has('transcript')).toBe(true));
+    composer.shadowRoot!.querySelector<HTMLButtonElement>('.voice')!.click();
+    rerender(<AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={vi.fn()} />);
+    expect(context.close).not.toHaveBeenCalled();
+    fake.listeners.get('transcript')!({ kind: 'final', text: 'Hello' });
+    await waitFor(() => expect(fake.captureContext).toBe(context));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('keeps a new user caption after an intervening agent reply', async () => {
+  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
+  await waitFor(async () =>
+    expect(await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' })).toBeDefined(),
+  );
+  fake.listeners.get('voice:transcript')!({ type: 'transcript', kind: 'partial', text: 'old' });
+  fake.listeners.get('voice:transcript')!({ type: 'transcript', kind: 'final', text: '' });
+  fake.listeners.get('voice:agent_text')!({ type: 'agent_text', turn_id: 'one', text: 'Hello', final: true });
+  fake.listeners.get('voice:transcript')!({ type: 'transcript', kind: 'final', text: 'New words' });
+  await waitFor(() =>
+    expect(
+      Array.from(container.querySelectorAll('.build-chat-voice .build-chat-row')).map((line) => line.textContent),
+    ).toEqual(['Hello', 'New words']),
+  );
+});
+
 it('shows a microphone-disconnected error during conversation', async () => {
   const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
   const composer = container.querySelector('aiur-composer') as ComposerElement;
@@ -386,12 +430,14 @@ it('keeps the microphone as a mute control and shows both live voice transcripts
   fake.listeners.get('voice:agent_text')!({
     type: 'agent_text',
     turn_id: 'turn-1',
-    text: '[warm] Run started.',
+    text: '[warm] Run [bridge] started.',
     final: true,
   });
   await waitFor(() => expect(container.querySelector('[aria-label="Live voice conversation"]')).not.toBeNull());
   expect(container).toHaveTextContent('Start run');
-  expect(container).toHaveTextContent('Run started.');
+  expect(container).toHaveTextContent('Run [bridge] started.');
+  expect(container).toHaveTextContent('[bridge]');
+  expect(container).not.toHaveTextContent('[warm]');
   const transcript = container.querySelector('[aria-label="Live voice conversation"]')!;
   const lines = Array.from(transcript.querySelectorAll('.build-chat-row'));
   expect(lines.map((line) => line.classList.contains('creator'))).toEqual([true, false]);
