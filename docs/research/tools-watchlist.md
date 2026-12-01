@@ -64,3 +64,14 @@ These are interesting tools only. Nothing here is approved for use, purchase or 
 - **Link:** https://github.com/finktheartist/aura-clash-ui (MIT; JavaScript, WebGL2, no dependencies)
 - **What it is:** twelve drop-in web controls (custom elements) with real-time anime fighting-game effects.
 - **For OGM:** a reference, or a source, for high-energy game UI: fighting or action menus, HUD buttons, hit and charge effects on controls. MIT, so the code can be adapted with attribution. Not adopted: no tickets and no use until Kevin asks.
+
+## LutLight2D (2026-12-01)
+
+- **Link:** https://github.com/NullTale/LutLight2D (Unity URP 2D package).
+- **What it is:** 2D lighting that passes the lit colour through a palette LUT, so every lit pixel snaps to a colour in the art's palette instead of blending into muddy in-between tones.
+- **For OGM:** Kevin flagged it for Dusk Helm, where lighting makes the pixel sprites muddy (his crisp-pixel-finish rule). Dusk Helm runs on Phaser 4 (WebGL), so the package itself doesn't drop in, but the technique ports to a Phaser shader:
+  1. compute light at the art's native pixel grid (low-res light map, nearest sampling, no sub-pixel gradients);
+  2. quantise the light into a few hard bands;
+  3. map base colour × light band through a palette LUT (a 2D ramp per palette colour, or a 3D LUT) so the output is always a palette colour.
+- **Compare with:** xprite-phase (above), which does palette-preserving relighting in TypeScript/WebGL and is the closer fit for a web game. It's a young repo, so check how mature it is first.
+- Not adopted: Dusk Helm is on hold. When it resumes, a bake-off of LUT-shader vs xprite-phase on one lit scene, judged by a side-by-side look.
