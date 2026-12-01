@@ -114,7 +114,7 @@ or revising tickets so the answer changes the plan.
    `references/examples/blobs-ladder.md` and `scripts/check-ladder.ts` for the plan.
 7. **Non-blocking picks.** Give every option its media and ship the recommended provisional choice while the
    creator decides. Silence is not approval. For feel, supply playable slices (`gm decide --playable
-   <id>=<scenario query>`); incorporate later answers on the same ticket.
+   <id>=<scenario query> --preview <id>=<captured PNG> --choice-kind gameplay`); incorporate later answers on the same ticket.
    Before queueing tickets, render and validate `docs/<slug>/decisions.json` with `gm decisions render` and
    `gm decisions check --game <slug>`. Every ticket body must list its IDs under `## Creator decisions`; verify the
    tickets with `gm plan check --tickets <issues.json> --game <slug>`.

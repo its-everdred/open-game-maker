@@ -95,6 +95,13 @@ describe('check-ladder', () => {
   });
 
   it('fails a stage whose review Command or roles are changed or dropped', () => {
+    const oldConceptReview = BLOBS.replace(
+      'pick or reject per concept (about ten options with images or audio)',
+      'pick or reject per concept (A/B/C with images and audio)',
+    );
+    expect(checkLadder(oldConceptReview)).toContain(
+      '1. Concepts: Review line must read "Review: pick or reject per concept (about ten options with images or audio)"',
+    );
     const vague = BLOBS.replace('Review: pick per clip (phone-ready MP4)', 'Review: TBD');
     expect(checkLadder(vague)).toEqual([
       '3. Rendered gameplay clips: Review line must read "Review: pick per clip (phone-ready MP4)"',

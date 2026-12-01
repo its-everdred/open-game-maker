@@ -32,7 +32,7 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
   const comingSoon = game.releaseState === 'coming_soon';
   const statusLabel = game.creationStatus === 'creating' ? 'Creating' : 'Setup failed';
   const accessibleName = comingSoon
-    ? `${game.title}: Coming Soon`
+    ? `${game.title}: Coming soon`
     : unavailable
       ? `${game.title}: ${statusLabel}`
       : game.tagline
@@ -61,7 +61,7 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
             </span>
           )}
           {comingSoon ? (
-            <span className="game-new-badge">Coming Soon</span>
+            <span className="game-new-badge">Coming soon</span>
           ) : (
             game.showcase.badge && <span className="game-new-badge">{game.showcase.badge}</span>
           )}
@@ -128,7 +128,7 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
           </span>
         )}
         {comingSoon ? (
-          <span className="game-new-badge">Coming Soon</span>
+          <span className="game-new-badge">Coming soon</span>
         ) : (
           !game.publishedReleaseId && <span className="game-new-badge">New</span>
         )}

@@ -30,12 +30,12 @@ it('marks a restricted coming soon game for its viewer', () => {
     canPlay: false,
   };
   const { rerender } = render(<Tile game={game} selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />);
-  expect(screen.getByText('Coming Soon')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Soon: Coming Soon' })).toBeInTheDocument();
+  expect(screen.getByText('Coming soon')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Soon: Coming soon' })).toBeInTheDocument();
   rerender(
     <Tile game={{ ...game, canPlay: true }} selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />,
   );
-  expect(screen.getByText('Coming Soon')).toBeVisible();
+  expect(screen.getByText('Coming soon')).toBeVisible();
 });
 
 describe('showcase tile', () => {

@@ -41,6 +41,8 @@ ticket supplies the missing media. The creator review feed (`GET /api/v1/me/comm
 `missing_media_commands` descriptors for those hidden reviews; the web review screen uses them to request repair from the
 owning ticket. The game inbox response also includes these descriptors for the game owner. Product questions marked
 text-only remain eligible for their separate question queue.
+`gm decisions raise` requires at least eight media-backed options for a new inventory choice; prepare about ten.
+Previously submitted decisions can still be synchronized without being asked again.
 
 ### Player-facing only
 
@@ -66,6 +68,10 @@ review-deck decision (`gm decide`) and carries the thing itself on every option.
 `OGM_VOICE_QUESTIONS_AT` (default 5) queued, `GET /api/v1/me/commands` lists it once in `question_sessions`
 (`game_id`, `game_title`, `count`), and the menu shows that game as one entry offering a quick voice chat. It is never
 pushed or opened on its own.
+
+For a look or sound pick, `gm decide` and `gm command request` require at least eight options; aim for ten.
+Use `--choice-kind gameplay` for gameplay-feel choices, or `--choice-kind confirmation` for two responses to the
+same preview. Playable choices also carry a PNG preview (`--preview`) or a chat attachment (`--media`).
 
 Opening the entry starts two-way voice on the `questions` target (`{ kind: "questions", game_id, creator_id }`). The
 agent is briefed with the queued questions, oldest first, and the game's decision record, and asks them one at a time.
@@ -108,7 +114,7 @@ preview before asking the agent.
 ## Track review rounds
 
 The Review view shows open art and sound rounds posted with `gm review post`, using their stored stills, capture clips, or mock audio. Gameplay mocks may use a still or clip; later gameplay rounds use a playable preview. A host publish also posts one prototype round for the published build when its merged PRs include creator-visible work; the card links to that exact build and shows the merged works, known limitations, decision ids and capture status. Every 10 minutes, the deployed QA review hook checks that a published build has a recorded round and raises an operator attention when it does not.
-Mock audio must be uploaded as a local file through the ticket-scoped preview relay.
+Mock audio must be uploaded as a local file through the ticket-scoped preview relay. `gm review post` uses ffmpeg to verify that it decodes before upload.
 The game owner can answer Looks right or Needs work with a note; the answer is recorded against that round. Gameplay
 rounds appear as playable previews and include their design question. Needs work includes an unchecked Re-review option: check it to request another round; otherwise the worker applies clear notes without another review and asks again when the notes are ambiguous.
 When a round names a concept target, the Review view places it beside the work or playable preview.
