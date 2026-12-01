@@ -148,6 +148,7 @@ gm qa games-cache [--origin <app origin>] [--game <slug>] [--after-publish <buil
 gm check [--body <file>] [--base <ref>] [--work-bundle <file>] [--pr <number>] [--lane <creative|clone>] [--phase mock|prototype|build|polish] [--json]
 gm check static [--json]
 gm check hooks [--json]
+gm check controls [--json]
 gm check images [--json]
 gm images compose
 gm check boot [--dist <dir>] [--viewport both|phone|tablet-landscape] [--json]
@@ -176,20 +177,23 @@ gm work pr-check --body <file> --base <ref> --pr <number> [--json]
 gate result. `--phase` supplies the current look rung when evaluating provisional look scopes; it defaults to
 `prototype` when no provisional scope is declared. A provisional scope requires the caller to pass the current rung, so
 expiry cannot remain green because a command defaulted to an earlier phase.
-`gm work search` reads matching aiur features and their members, associated open and recently updated PRs and files,
-ticket branches, matching tracked paths, local decisions, matching active creator preferences, and available asset
-cards. Run it from the game's repository;
-when its aiur daemon is keyed to a separate launch directory, supply `--aiur-root`. Read the reported limitations
+`gm work search` reads matching aiur features and their members, matching tickets (including tickets not yet assigned
+to a feature), associated open and recently updated PRs and files, ticket branches, matching tracked paths in
+packages, services and skills, local decisions, matching active creator preferences, and available asset cards. Run
+it from the relevant repository; when its aiur daemon is keyed to a separate launch directory, supply `--aiur-root`.
+If no feature matches, use the matching ticket and path results; each ticket match includes its GitHub assignee as
+`owner`, or `null` when unassigned. An empty feature list does not mean no related work. Read the reported limitations
 before concluding that no work overlaps. PR bodies checked with `gm check --body` need `## Related work` with
 `Reused:`, `Overlap:`, and `Verdict:` lines; documentation-only diffs are exempt.
 Passing `--work-bundle <file>` with `--body` additionally checks the PR's files against open PRs in a JSON bundle
 captured with `gm work search --json`; `--pr <number>` excludes the current PR. A shared file requires the related-work
 section to name the other PR. This is only as current and complete as the supplied bundle.
-`gm work pr-check` obtains feature labels and open PR files directly from GitHub for CI. It fails when the linked
-tickets have no projected feature label, since their file overlap cannot be checked. It also requires the related-work
-section to address the target of the newest trusted Aiur overlap-review note on each linked ticket; comments from
-untrusted authors do not count. Generated game CI runs this check on PR changes and body edits; existing game
-repositories need their CI template updated to enable it.
+`gm work pr-check` obtains feature labels and open PR files directly from GitHub for CI. It checks overlap with open PRs
+for tickets in the same feature and, when a linked ticket has no projected feature label, checks open PRs linked to
+that ticket and warns that cross-ticket overlap was not checked. It also requires the related-work section to address
+the target of the newest trusted Aiur overlap-review note on each linked ticket; comments from untrusted authors do not
+count. Core CI and generated game CI run this check on PR changes and body edits; existing game repositories need their
+CI template updated to enable it.
 Labels may omit imported or also-affects memberships, and a review note may arrive after CI starts; the check is not
 proof that the registry and reviewer found no other overlap.
 In ticket PR mode, pass `--body <file>` and `--base <ref>` to also reject open creator decisions and
@@ -203,6 +207,10 @@ checked-in review decisions with an approval `phase` (`mock`, `prototype`, `buil
 attached originals, numeric scores and passing `gate_results`.
 `gm publish` requires a prototype review round for the commit when the game has a decision inventory; games without an
 inventory continue with a reported gate line.
+
+`gm check controls` validates the host control sets in `gm.manifest.json` and flags recognizable game-owned controller
+markup and lettered prompts. `gm check` runs it for games with a manifest. Source scanning cannot prove that arbitrary
+canvas drawing contains no controller; inspect the game as part of visual review.
 
 `gm check images` validates creator-visible image slots against `@ogm/contracts`; `gm check` runs the same check for
 games with a manifest. It checks required viewport variants, display aspect ratios, layered safe areas, and phone text
@@ -648,6 +656,17 @@ gm packs scenes [--setting <setting>] [--json]
 
 Pack search matches all supplied filters against non-quarantined collection cards with effective `in-game` rights. Cameras are `isometric`, `top-down`, `third-person`, `first-person` and `side`; settings use the controlled pack settings in the asset-card schema. Scene search lists matching pre-assembled sources and their preview paths; `null` means no scene preview has been made. Unknown metadata does not match a filter. Intake preserves Unity scenes, prefabs and metadata sidecars and proposes settings from their names; these tags should be reviewed against the content. Supply `--style <family>` and `--cameras <comma-separated cameras>` to `gm packs import` when the pack's style or views are known and are not in the registry. Mixed-license imports discard scene and prefab sources until those sources can carry individual rights.
 
+## Assemble a Unity building
+
+```text
+gm packs assemble <pack-id> <source-relative-path> --id <slug> --title <title> [--object <name> | --pieces <ids>] [--binary2text <path>] [--json]
+gm packs assemble <pack-id> <source-relative-path> --list [--binary2text <path>] [--json]
+```
+
+The source is a prefab or scene within the pack version's extracted tree. Use `--list --json` to list scoped transform IDs, names and parents without exporting. For a scene, use `--object` to name a unique building object or a listed ID. For a modular building without a common parent, use `--pieces` with comma-separated scoped transform IDs. The command preserves ancestor transforms and includes only the selected objects and their descendants. The command writes a GLB under `extracted/assembled/` and a measured `model/building` card inheriting the collection's rights. It requires a confirmed tier-1 collection with in-game rights and refuses packs with per-asset rights overrides. It never replaces an existing output. Binary Unity sources also require `--binary2text` pointing to the standalone tool bundled with Unity Editor. Unity metadata sidecars for referenced prefabs, FBX models, materials, shader graphs and textures must be present; import an older pack under a new version if those sidecars were discarded. Blender with its FBX and glTF add-ons and NumPy is required; provision the managed Python environment with `gm py setup` and expose its site-packages to Blender via `PYTHONPATH` when Blender lacks NumPy.
+
+The exported model is centered at its base. Materials currently preserve base color only; cards are marked `needs-review` for surface shading. The converter supports transform hierarchies, prefab instances, material slots, standard base-color maps, and shader graphs or nested subgraphs that multiply or blend texture samples and color or scalar properties. Texture channels may also multiply color, including supported scalar interpolation with an unconnected default; blend weights may use fixed values or supported scalar and RGB arithmetic over texture channels. Supported color graphs include nonnegative gain and contrast, nonnegative saturation, and positive scalar powers of blend-free inputs. Unassigned white texture slots may supply constant color-adjustment or multiplication values; null black texture properties may supply RGB mask values, but not alpha. Sampled opacity is preserved for supported blend settings and texture importers. Simple Fresnel opacity is approximated by its front-facing value with a warning. Constant alpha clipping is approximated per baked texel, and additive emission uses alpha blending with clipped brightness; filtered edges, alpha-to-coverage and effects require visual review. Textures can use UV0 through UV7; absent higher UV sets reuse the last available set. It supports affine UV graphs for tiling, offsets and rotation, absolute-world planar projections, and blend weights from world-normal or vertex-color components (missing vertex colors default to white). These projections, normal-based blends, version-zero Simple Noise on an unconnected UV input, or different UV channels or transforms in one material are baked to a new per-mesh UV layer. Mesh baking requires Cycles and a spare UV layer, and rejects division by a variable or zero divisor. It uses the highest-detail LOD. It reports stale overrides targeting missing objects in a non-nested prefab and, when modern FBX metadata has no file-ID name table, reports inferred mesh names and marks the card for review and refuses other missing references, unsupported overrides or shader nodes, unsupported transparent or alpha-clipped materials, ambiguous mesh names, and unsupported texture sampling; a refusal means no card or GLB was published. Inspect assembled models before use.
+
 ## Tag local asset packs
 
 ```text
@@ -675,7 +694,7 @@ gm packs tag --kind audio --only drive-barbarian-chiptune --workers 4 --json
 ```text
 gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>] [--pov <id>] [--use <use>]
                  [--pack <id>] [--style <id>] [--license <id>] [--rights <category>] [--ai-generated]
-                 [--directions <count>] [--exclude-ai-generated]
+                 [--directions <count>] [--exclude-ai-generated] [--allowed]
 ```
 
 Catalogue searches accept `--kind sprite`, `sheet`, `model`, `animation`, `map`, `tile`, `effect`, `music`, `sfx`,
@@ -698,6 +717,20 @@ the typed `generation: { "method": "ai", "tool": "..." }` object.
 Measured audio cards are searchable before model tagging and their text rows show `measured [low-confidence]`.
 `--exclude-ai-generated` removes every card with that typed marker. A game whose **AI-generated assets** setting is off
 applies the same filter automatically, and `gm assets use` refuses a flagged asset in that game.
+
+`--allowed` restricts results to the current game's allowlist, before applying the result limit.
+
+## Choose allowed assets
+
+```text
+gm assets allow <id...> [--added-by <name>] [--note <text>]
+gm assets allow --remove <id...>
+gm assets allow --list [--json]
+```
+
+Run these from a game workspace. The commands read or update `docs/<slug>/assets.allow.json`, the same versioned list
+used by the app. Additions must exist in the catalogue and respect the game's AI-generated asset setting. The
+allowlist records permitted choices; `assets.lock.json` separately records assets actually used by the game.
 
 ## Reference and vendor game assets
 

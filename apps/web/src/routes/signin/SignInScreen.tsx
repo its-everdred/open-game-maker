@@ -11,6 +11,7 @@ export function SignInScreen() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'), '/all');
+  const fromInvite = next.startsWith('/join/') || next.startsWith('/welcome');
   const magicCompleted = params.get('magic') === '1';
   // An expired invite link also returns here with `error`, but with `magic=1`.
   const googleFailed = params.has('error') && !magicCompleted;
@@ -55,7 +56,7 @@ export function SignInScreen() {
     let current = true;
     setPasskeyAvailable(true);
     // Passkey autofill hangs off the email field, which only the fallback form has.
-    if (sessionPending || session || googleAvailable !== false) return () => undefined;
+    if (fromInvite || sessionPending || session || googleAvailable !== false) return () => undefined;
     const conditional = PublicKeyCredential.isConditionalMediationAvailable;
     if (!conditional) return () => undefined;
     void conditional.call(PublicKeyCredential).then(async (available) => {
@@ -65,7 +66,7 @@ export function SignInScreen() {
     return () => {
       current = false;
     };
-  }, [googleAvailable, session, sessionPending]);
+  }, [fromInvite, googleAvailable, session, sessionPending]);
 
   useEffect(() => {
     if (!sessionPending && session && !magicCompleted) finish();
@@ -140,7 +141,7 @@ export function SignInScreen() {
     </p>
   );
 
-  if (googleAvailable) {
+  if (googleAvailable && !fromInvite) {
     const errorCallback = new URL('/signin', window.location.origin);
     errorCallback.searchParams.set('next', next);
     return (
@@ -189,7 +190,7 @@ export function SignInScreen() {
           <label>
             <span>Email</span>
             <input
-              autoComplete="email webauthn"
+              autoComplete={fromInvite ? 'email' : 'email webauthn'}
               className="auth-field"
               required
               type="email"

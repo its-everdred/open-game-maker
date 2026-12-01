@@ -364,7 +364,7 @@ export function StudioMenu() {
   const gamePath = gameId === undefined ? undefined : `/g/${encodeURIComponent(gameId)}`;
   const toggleSheet = (next: Sheet) => setSheet((current) => (current === next ? undefined : next));
   const acknowledgeBuilds = () => {
-    readUpdates();
+    readUpdates(gameId);
     if (visibleFinished.length)
       setAcknowledged((prior) => ({
         creatorId,

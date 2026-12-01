@@ -13,7 +13,7 @@ import { useDeckDraft, useReviewDraft } from '../features/commands-inbox/drafts'
 import { GameMenuProvider, useGameMenuControls, type GameMenuControls } from './GameMenu';
 import { StudioMenu } from './StudioMenu';
 import { queryClient } from './query';
-import { pushUpdate, setUpdateOwner } from '../lib/notify/slice';
+import { notifyState, pushUpdate, scopedUpdates, setUpdateOwner } from '../lib/notify/slice';
 
 function TestStudioMenu() {
   return (
@@ -383,6 +383,21 @@ describe('StudioMenu', () => {
     expect(screen.queryByText('1', { selector: '.studio-menu-badge' })).toBeNull();
     expect(screen.queryByText(job.plan.title)).toBeNull();
   });
+  it('acknowledges only the current game’s updates from Activity', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'none', capability: 'creator' } };
+    setUpdateOwner('user-1');
+    renderMenu('/g/game-blobs');
+    act(() => {
+      pushUpdate('Blobs update', 'game-blobs');
+      pushUpdate('Other update', 'game-other');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+    expect(scopedUpdates(notifyState(), 'user-1', 'game-blobs').unread).toBe(0);
+    expect(scopedUpdates(notifyState(), 'user-1', 'game-other').unread).toBe(1);
+  });
+
   it('hides a cached build update when an open Builds sheet is demoted to player', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.admin = { data: { platformRole: 'none', capability: 'creator' } };

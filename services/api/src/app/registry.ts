@@ -132,6 +132,8 @@ export interface Registry {
   issueStateWriter: IssueStateWriter | null;
   // Swaps a ticket's `phase:`/`model:` labels when the creator approves its rung from a review card (#1124).
   fidelityWriter: Pick<import('../review-rounds/issues.js').ReviewIssues, 'setFidelity'> | null;
+  reviewHold: ((repo: string, ticket: string) => Promise<boolean>) | null;
+  reviewLabels: ((repo: string, ticket: string) => Promise<string[]>) | null;
   // Provider readings for Energy (#1217); null leaves them out (tests, or no host to read).
   energyReadings: import('../energy/providers.js').ProviderReadings | null;
   // The production deploy log `deploy.sh` appends to (#1219); null leaves Netlify unknown.
@@ -161,6 +163,8 @@ export function createRegistry(): Registry {
     plannerBaseVerifier: null,
     issueStateWriter: null,
     fidelityWriter: null,
+    reviewHold: null,
+    reviewLabels: null,
     energyReadings: null,
     energyNetlifyLog: null,
   };
