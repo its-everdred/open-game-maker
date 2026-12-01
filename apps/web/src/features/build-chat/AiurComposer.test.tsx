@@ -430,7 +430,7 @@ it('keeps the microphone as a mute control and shows both live voice transcripts
   fake.listeners.get('voice:agent_text')!({
     type: 'agent_text',
     turn_id: 'turn-1',
-    text: '[warm] Run [bridge] started [exhales].',
+    text: '[warm] Run [bridge] started [exhales] [resigned tone] [hesitates].',
     final: true,
   });
   await waitFor(() => expect(container.querySelector('[aria-label="Live voice conversation"]')).not.toBeNull());
