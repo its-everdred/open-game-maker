@@ -39,7 +39,8 @@ test('keeps logos inside the card and clear of its controls', async ({ page }, t
     }
     const failures = await page.locator('.game-tile').evaluateAll((tiles) => {
       const failures: string[] = [];
-      for (const tile of tiles) {
+      // On a phone held sideways the opened game fills the screen and the other cards are not drawn.
+      for (const tile of tiles.filter((item) => item.checkVisibility())) {
         const logo = tile.querySelector('.game-logo')!;
         const cover = tile.querySelector('.game-cover')!.getBoundingClientRect();
         const rect = logo.getBoundingClientRect();
