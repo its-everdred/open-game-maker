@@ -90,7 +90,7 @@ export function renderMarkdown(source: string): { html: string; headings: Headin
     while (
       index < lines.length &&
       (lines[index] ?? '').trim() !== '' &&
-      !/^(```|##|\||-\s|\d+\.\s)/.test(lines[index] ?? '')
+      !/^(```|#{2,3} .+|\||(-|\d+\.) )/.test(lines[index] ?? '')
     )
       paragraph.push((lines[index++] ?? '').trim());
     out.push(`<p>${inline(paragraph.join(' '))}</p>`);

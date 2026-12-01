@@ -71,3 +71,25 @@ describe('published docs', () => {
     for (const page of loadPages(contentRoot)) expect(page.body, page.slug).not.toMatch(/\bpacks?\b/i);
   });
 });
+
+it('includes runtime and package skills in the generated index', async () => {
+  const { skillsReference } = await import('../src/docs/generate.js');
+  const reference = skillsReference(repositoryRoot);
+  expect(reference).toContain('`gm-assets`');
+  expect(reference).toContain('`gm-design-loop`');
+  expect(reference).toContain('`gm-audio`');
+});
+
+it('renders unsupported heading syntax as text without hanging', async () => {
+  const { renderMarkdown } = await import('../src/docs/markdown.js');
+  expect(renderMarkdown('#### Deep heading\n##missing space').html).toContain('#### Deep heading ##missing space');
+});
+
+it('uses assets in generated skill descriptions while preserving skill names', async () => {
+  const { skillsReference } = await import('../src/docs/generate.js');
+  const reference = skillsReference(repositoryRoot);
+  expect(reference).toContain('`gm-pack-scout`');
+  for (const row of reference.split('\n').slice(4)) {
+    expect(row.split('|')[2]).not.toMatch(/\bpacks?\b/i);
+  }
+});

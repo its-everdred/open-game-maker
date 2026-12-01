@@ -13,8 +13,15 @@ export function publicText(text: string): string {
     .replace(/\bKevin\b/g, 'the creator');
 }
 
+function publicProse(text: string): string {
+  // Keep literal identifiers and examples intact while using creator-facing terminology in prose.
+  return publicText(text).split(/(`[^`]*`)/g).map((part, index) =>
+    index % 2 ? part : part.replace(/\bpacks\b/gi, 'assets').replace(/\bpack\b/gi, 'asset'),
+  ).join('');
+}
+
 function escapeCell(text: string): string {
-  return publicText(text).replaceAll('|', '\\|').replace(/\s+/g, ' ').trim();
+  return publicProse(text).replaceAll('|', '\\|').replace(/\s+/g, ' ').trim();
 }
 
 async function gmLines(gm: GmRun, argv: string[]): Promise<string[]> {
@@ -69,15 +76,21 @@ function frontmatter(path: string): Record<string, string> {
 }
 
 export function skillsReference(repositoryRoot: string): string {
-  const root = join(repositoryRoot, 'skills');
-  const rows = readdirSync(root)
-    .filter((name) => name.startsWith('gm-'))
-    .sort()
-    .map((name) => {
-      const meta = frontmatter(join(root, name, 'SKILL.md'));
-      return `| \`${meta.name}\` | ${escapeCell(meta.description ?? '')} |`;
-    });
-  return [`${rows.length} skills, generated from each \`skills/gm-*/SKILL.md\`.`, '', '| Skill | Load it when |', '|---|---|', ...rows].join(
+  // Both directories contain tracked skills. The runtime skill directory is authoritative
+  // for duplicates; the package directory supplies skills that exist only there.
+  const roots = [join(repositoryRoot, '.claude', 'skills'), join(repositoryRoot, 'skills')];
+  const paths = new Map<string, string>();
+  for (const root of roots) {
+    for (const name of readdirSync(root).filter((entry) => entry.startsWith('gm-')).sort()) {
+      const path = join(root, name, 'SKILL.md');
+      if (!paths.has(name)) paths.set(name, path);
+    }
+  }
+  const rows = [...paths.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, path]) => {
+    const meta = frontmatter(path);
+    return `| \`${meta.name}\` | ${escapeCell(meta.description ?? '')} |`;
+  });
+  return [`${rows.length} skills, generated from tracked skill frontmatter.`, '', '| Skill | Load it when |', '|---|---|', ...rows].join(
     '\n',
   );
 }
@@ -90,7 +103,7 @@ export function firstTable(path: string): string {
   const end = lines.findIndex((line, index) => index > start && !line.startsWith('|'));
   return lines
     .slice(start, end < 0 ? undefined : end)
-    .map(publicText)
+    .map(publicProse)
     .join('\n');
 }
 
