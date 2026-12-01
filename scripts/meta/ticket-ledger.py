@@ -22,7 +22,11 @@ for repo in REPOS:
     if out.returncode:
         print(f'LEDGER-UNREADABLE {repo}: {out.stderr.strip()[:120]}')
         continue
+    seen = set()
     for it in json.loads(out.stdout or '[]'):
+        if it['number'] in seen:  # gh search pages can repeat an issue
+            continue
+        seen.add(it['number'])
         labels = [l['name'] for l in it['labels']]
         if 'agent:paused' in labels or any(l.startswith(SKIP) for l in labels):
             continue
