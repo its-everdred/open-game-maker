@@ -230,6 +230,53 @@ it('carries the checkbox and note with a text-only needs-work verdict', () => {
   });
 });
 
+it('renders audio choices with a playable control outside the answer button', () => {
+  const answer = vi.fn();
+  render(
+    <CommandOptions
+      command={command({
+        options: [
+          {
+            id: 'a',
+            label: 'Voice A',
+            media: { url: 'https://media.example.test/a.wav', kind: 'audio', width: 640, height: 360 },
+          },
+        ],
+      })}
+      disabled={false}
+      onAnswer={answer}
+    />,
+  );
+  const player = screen.getByLabelText('Voice A', { selector: 'audio' });
+  expect(player).toHaveAttribute('controls');
+  expect(player.closest('button')).toBeNull();
+  expect(player.parentElement).toBe(screen.getByRole('button', { name: 'Voice A' }).parentElement);
+  fireEvent.click(screen.getByRole('button', { name: 'Voice A' }));
+  expect(answer).toHaveBeenCalledWith('a');
+});
+
+it('renders sounds attached to an image choice', () => {
+  render(
+    <CommandOptions
+      command={command({
+        options: [
+          {
+            id: 'a',
+            label: 'Portrait',
+            media: { url: 'https://media.example.test/a.png', width: 320, height: 320 },
+            audio: { url: 'https://media.example.test/a.wav', width: 640, height: 360 },
+            audioClips: [{ url: 'https://media.example.test/b.wav', width: 640, height: 360 }],
+          },
+        ],
+      })}
+      disabled={false}
+      onAnswer={() => {}}
+    />,
+  );
+  expect(screen.getByLabelText('Portrait audio', { selector: 'audio' })).toHaveAttribute('controls');
+  expect(screen.getByLabelText('Portrait audio 1', { selector: 'audio' })).toHaveAttribute('controls');
+});
+
 it.each([false, true])('carries an approval note with re-review %s', (checked) => {
   const answer = vi.fn();
   render(

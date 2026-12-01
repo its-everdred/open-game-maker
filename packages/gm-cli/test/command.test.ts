@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 import { AgentOutboxLine, decisionKeyFromMarker, playablesFromMarker, reviewMetaFromMarker } from '@ogm/contracts';
@@ -13,6 +22,8 @@ const JOB_ID = 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f';
 function workspace(): string {
   const root = tempDir('gm-command-');
   execFileSync('git', ['init', '-q'], { cwd: root });
+  mkdirSync(join(root, '.gm', 'context'), { recursive: true });
+  writeFileSync(join(root, '.gm', 'context', 'ticket'), '71');
   return root;
 }
 
@@ -21,17 +32,35 @@ function commandLine(root: string) {
   return AgentOutboxLine.parse(JSON.parse(raw));
 }
 
+function previews(root: string, ids: string[]): string[] {
+  const file = join(root, 'playable-preview.png');
+  writeFileSync(
+    file,
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  );
+  return ids.flatMap((id) => ['--preview', `${id}=${file}`]);
+}
+
 async function mediaFlags(root: string, options: string[] = ['a', 'b']): Promise<string[]> {
   const flags: string[] = [];
+  let shared: string | undefined;
   for (const option of options) {
+    if (options.length === 2 && shared) {
+      flags.push('--media', `${option}=${shared}`);
+      continue;
+    }
     const image = join(root, `${option}.png`);
     writeFileSync(image, `preview ${option}`);
     const post = await gm(['chat', 'post', '--job', JOB_ID, '--text', `${option} preview`, '--image', image], {
       cwd: root,
     });
+    shared = post.out[0]!;
     flags.push('--media', `${option}=${post.out[0]}`);
   }
-  return flags;
+  return options.length === 2 ? [...flags, '--choice-kind', 'confirmation'] : flags;
 }
 
 describe('gm command request', () => {
@@ -380,6 +409,9 @@ describe('gm command request', () => {
         JOB_ID,
         '--question',
         'Which fall speed?',
+        ...previews(root, ['slow', 'fast']),
+        '--choice-kind',
+        'gameplay',
         '--option',
         'slow=Slow',
         '--option',
@@ -402,10 +434,13 @@ describe('gm command request', () => {
     expect(result).toMatchObject({ code: 0, err: [] });
     // aiur's own copy of the Command says the options are played, not previews in the chat.
     const printed = JSON.parse(result.out[0]) as { emit_event: { payload: Record<string, unknown> } };
-    expect(printed.emit_event.payload.options).toEqual([
+    expect(printed.emit_event.payload.options).toMatchObject([
       { id: 'slow', label: 'Slow', description: 'Play Slow for 8s' },
       { id: 'fast', label: 'Fast', description: 'Play Fast for 5s' },
     ]);
+    expect(
+      (printed.emit_event.payload.options as { media: unknown[] }[]).every((option) => option.media.length > 0),
+    ).toBe(true);
     expect(JSON.stringify(printed.emit_event.payload.context)).toContain('slices of the game');
     // The slices also ride in aiur's own copy, so the Command plays wherever it is read from.
     const context = printed.emit_event.payload.context as { long_context_markdown: string };
@@ -431,6 +466,9 @@ describe('gm command request', () => {
       'request',
       '--question',
       'Which diorama?',
+      ...previews(root, ['a', 'b']),
+      '--choice-kind',
+      'gameplay',
       '--option',
       'a=Meadow',
       '--option',
@@ -460,6 +498,9 @@ describe('gm command request', () => {
         'request',
         '--question',
         'Which fall speed feels right?',
+        ...previews(root, ['a', 'b']),
+        '--choice-kind',
+        'gameplay',
         '--option',
         'a=Slow',
         '--option',
@@ -495,6 +536,9 @@ describe('gm command request', () => {
         'Blobs fall speed',
         '--question',
         'Which fall speed feels right?',
+        ...previews(root, ['a', 'b']),
+        '--choice-kind',
+        'gameplay',
         '--option',
         'a=Slow',
         '--option',
@@ -603,7 +647,276 @@ describe('gm command request', () => {
       { cwd: workspace() },
     );
     expect(result.code).toBe(2);
-    expect(result.err[0]).toContain('2-5 options');
+    expect(result.err[0]).toContain('2-12 options');
+  });
+
+  it('accepts eight media options in one Command', async () => {
+    const root = workspace();
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const result = await gm(
+      [
+        'command',
+        'request',
+        '--job',
+        JOB_ID,
+        '--question',
+        'Which look?',
+        ...ids.flatMap((id) => ['--option', `${id}=${id}`]),
+        ...(await mediaFlags(root, ids)),
+        '--json',
+      ],
+      { cwd: root },
+    );
+    expect(result.code, result.err.join('\n')).toBe(0);
+    expect(commandLine(root).payload.options).toHaveLength(8);
+    const printed = JSON.parse(result.out[0]!) as {
+      emit_event: { payload: { options: { media: { locator: string; mime_type: string }[] }[] } };
+    };
+    expect(printed.emit_event.payload.options).toHaveLength(8);
+    for (const option of printed.emit_event.payload.options) {
+      expect(option.media[0]?.mime_type).toBe('image/png');
+      expect(existsSync(option.media[0]!.locator)).toBe(true);
+      expect(option.media[0]!.locator).toContain('/review/71/');
+    }
+  });
+
+  it('requires real previews for media picks even when all eight choices are playable', async () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const result = await gm(
+      [
+        'command',
+        'request',
+        '--question',
+        'Which look?',
+        ...ids.flatMap((id) => ['--option', `${id}=${id}`, '--playable', `${id}=look=${id}`]),
+      ],
+      { cwd: workspace() },
+    );
+    expect(result.code).toBe(2);
+    expect(result.err.join('\n')).toContain('attachment for every option');
+  });
+
+  it('does not allow ordinary image choices to be classified as gameplay', async () => {
+    const root = workspace();
+    const flags = await mediaFlags(root, ['a', 'b']);
+    const result = await gm(
+      [
+        'command',
+        'request',
+        '--job',
+        JOB_ID,
+        '--question',
+        'Which look?',
+        '--option',
+        'a=First',
+        '--option',
+        'b=Second',
+        ...flags.slice(0, -2),
+        '--choice-kind',
+        'gameplay',
+      ],
+      { cwd: root },
+    );
+    expect(result.code).toBe(2);
+    expect(result.err.join('\n')).toContain('playable slice for every option');
+  });
+
+  it('allows the three review verdicts when they share one preview', async () => {
+    const root = workspace();
+    const preview = join(root, 'review.png');
+    writeFileSync(
+      preview,
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    );
+    const ids = ['approved', 'needs_work', 'kill'];
+    const result = await gm(
+      [
+        'command',
+        'request',
+        '--question',
+        'Keep this?',
+        '--choice-kind',
+        'verdict',
+        ...ids.flatMap((id) => ['--option', `${id}=${id}`, '--preview', `${id}=${preview}`]),
+        '--json',
+      ],
+      { cwd: root },
+    );
+    expect(result.code, result.err.join('\n')).toBe(0);
+    expect(JSON.parse(result.out[0]!).emit_event.payload.options).toHaveLength(3);
+  });
+
+  it('does not stage previews for a rejected media pick', async () => {
+    const root = workspace();
+    const result = await gm(
+      [
+        'command',
+        'request',
+        '--question',
+        'Which look?',
+        ...['a', 'b', 'c'].flatMap((id) => ['--option', `${id}=${id}`]),
+        ...previews(root, ['a', 'b', 'c']),
+      ],
+      { cwd: root },
+    );
+    expect(result.code).toBe(2);
+    expect(existsSync(join(root, 'review'))).toBe(false);
+  });
+
+  it('preflights every preview before staging any of them', async () => {
+    const root = workspace();
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const flags = previews(root, ids);
+    const large = join(root, 'large.png');
+    writeFileSync(large, readFileSync(join(root, 'playable-preview.png')));
+    truncateSync(large, 26 * 1024 * 1024);
+    const result = await gm(
+      [
+        'command',
+        'request',
+        '--question',
+        'Which look?',
+        ...[...ids, 'h'].flatMap((id) => ['--option', `${id}=${id}`]),
+        ...flags,
+        '--preview',
+        `h=${large}`,
+      ],
+      { cwd: root },
+    );
+    expect(result.code).not.toBe(0);
+    expect(existsSync(join(root, 'review'))).toBe(false);
+  });
+
+  it.skipIf(typeof process.getuid === 'function' && process.getuid() === 0)(
+    'does not stage earlier previews when a chat attachment is unreadable',
+    async () => {
+      const root = workspace();
+      const image = join(root, 'chat.png');
+      writeFileSync(image, 'chat image');
+      const posted = await gm(['chat', 'post', '--job', JOB_ID, '--text', 'preview', '--image', image], { cwd: root });
+      const line = JSON.parse(readFileSync(join(root, '.gm', 'outbox', 'chat.jsonl'), 'utf8').trim()) as {
+        payload: { file: string };
+      };
+      const file = join(root, line.payload.file);
+      chmodSync(file, 0);
+      try {
+        const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+        const result = await gm(
+          [
+            'command',
+            'request',
+            '--job',
+            JOB_ID,
+            '--question',
+            'Which look?',
+            ...[...ids, 'h'].flatMap((id) => ['--option', `${id}=${id}`]),
+            ...previews(root, ids),
+            '--media',
+            `h=${posted.out[0]}`,
+          ],
+          { cwd: root },
+        );
+        expect(result.code).not.toBe(0);
+        expect(result.err.join('\n')).toContain('review media cannot be read');
+        expect(existsSync(join(root, 'review'))).toBe(false);
+      } finally {
+        chmodSync(file, 0o600);
+      }
+    },
+    120_000,
+  );
+
+  it('does not create a ticket directory through an external review symlink', async () => {
+    const root = workspace();
+    const outside = tempDir('gm-review-outside-');
+    symlinkSync(outside, join(root, 'review'));
+    const result = await gm(
+      [
+        'command',
+        'request',
+        '--question',
+        'Keep this?',
+        '--choice-kind',
+        'confirmation',
+        '--option',
+        'yes=Yes',
+        '--option',
+        'no=No',
+        ...previews(root, ['yes', 'no']),
+      ],
+      { cwd: root },
+    );
+    expect(result.code).not.toBe(0);
+    expect(existsSync(join(outside, '71'))).toBe(false);
+  });
+
+  it('refuses three distinct attachments before writing a Command', async () => {
+    const root = workspace();
+    const ids = ['a', 'b', 'c'];
+    const result = await gm(
+      [
+        'command',
+        'request',
+        '--job',
+        JOB_ID,
+        '--question',
+        'Which look?',
+        ...ids.flatMap((id) => ['--option', `${id}=${id}`]),
+        ...(await mediaFlags(root, ids)),
+      ],
+      { cwd: root },
+    );
+    expect(result.code).toBe(2);
+    expect(result.err.join('\n')).toContain('at least eight options');
+    expect(existsSync(join(root, '.gm', 'outbox', 'command.jsonl'))).toBe(false);
+
+    const sharedImage = join(root, 'shared.png');
+    writeFileSync(sharedImage, 'same preview');
+    const first = await gm(['chat', 'post', '--job', JOB_ID, '--text', 'preview', '--image', sharedImage], {
+      cwd: root,
+    });
+    const second = await gm(['chat', 'post', '--job', JOB_ID, '--text', 'preview again', '--image', sharedImage], {
+      cwd: root,
+    });
+    const sharedPick = await gm(
+      [
+        'command',
+        'request',
+        '--job',
+        JOB_ID,
+        '--question',
+        'Which look?',
+        ...ids.flatMap((id) => ['--option', `${id}=${id}`, '--media', `${id}=${first.out[0]}`]),
+      ],
+      { cwd: root },
+    );
+    expect(sharedPick.code).toBe(2);
+    expect(sharedPick.err.join('\n')).toContain('at least eight options');
+    const confirmation = await gm(
+      [
+        'command',
+        'request',
+        '--job',
+        JOB_ID,
+        '--question',
+        'Approve this look?',
+        '--choice-kind',
+        'confirmation',
+        '--option',
+        'yes=Yes',
+        '--option',
+        'no=No',
+        '--media',
+        `yes=${first.out[0]}`,
+        '--media',
+        `no=${second.out[0]}`,
+      ],
+      { cwd: root },
+    );
+    expect(confirmation.code, confirmation.err.join('\n')).toBe(0);
   });
 });
 

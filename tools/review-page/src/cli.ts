@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { isReviewable, selectCards, renderPage } from './build.ts';
 import { filesDelta } from './bundle.ts';
 import type { Card } from './cards.ts';
-import { commandMedia, encodeMedia, hashFile, MediaStager } from './media.ts';
+import { commandMedia, encodeMedia, hashFile, MediaStager, stageTextPaths } from './media.ts';
 import { phaseFor, updatePhase } from './phase.ts';
 import { isComplete, readPicks, relayPicks, validatePick, type Pick } from './relay.ts';
 import { collectCommands, collectReviewTickets, feedCards, type Source } from './sources.ts';
@@ -90,13 +90,16 @@ function build(config: Config): void {
   );
   const paths = pathsFromLogs(config.decisionsLogs ?? []);
   const media = (items: unknown[]) => commandMedia(items, paths, stager);
+  const invalidTextAudio: string[] = [];
   const textMedia = (text: string) => {
-    const local = [
-      ...text.matchAll(/(?<![\w/:])(?:file:)?(\/[\w./@%+-]+\.(?:png|jpe?g|webp|gif|mp4|webm|mp3|wav|ogg|m4a))/gi),
-    ].flatMap((match) => {
-      const item = stager.stage(match[1]!);
-      return item ? [item] : [];
-    });
+    const local = stageTextPaths(
+      text,
+      (path) => stager.stage(path),
+      (path) => {
+        invalidTextAudio.push(path);
+        console.error(`Quarantined invalid audio evidence: ${path}`);
+      },
+    );
     const remote = [
       ...text.matchAll(/https:\/\/[^\s)<>]+\.(png|jpe?g|webp|gif|mp4|webm|mp3|wav|ogg|m4a)(?:\?[^\s)<>]*)?/gi),
     ].map((match) => ({
@@ -113,8 +116,37 @@ function build(config: Config): void {
     }));
     return [...local, ...remote, ...markdownImages];
   };
+  const quarantined: {
+    repo: string;
+    source?: string;
+    ticket: number;
+    decision: string;
+    version?: number;
+    reason: string;
+  }[] = [];
   const open = config.sources.flatMap((source) => {
-    const commands = collectCommands(source, run, media);
+    const commands = collectCommands(source, run, media, (entry) => {
+      quarantined.push(entry);
+      writeState(join(config.state, 'quarantined-commands.json'), quarantined);
+      console.error(`Quarantined historical audio Command ${entry.decision}: ${entry.reason}`);
+      if (!source.repair || !entry.ticket || !Number.isSafeInteger(entry.version) || entry.version! < 1)
+        throw new Error(
+          `Cannot route repair for Command ${entry.decision}; configure a private repair adapter and decision version`,
+        );
+      const receipt = JSON.parse(
+        run(
+          source.repair,
+          [
+            JSON.stringify({ ...entry, message_id: `review-media:${entry.decision}:${entry.version}` }),
+            source.repairConfig ?? '',
+          ],
+          source.checkout,
+        ),
+      ) as { status?: string; warning?: string };
+      if (receipt.status !== 'accepted' || receipt.warning)
+        throw new Error(`Repair for Command ${entry.decision} was not confirmed`);
+      throw new Error(`Repair for Command ${entry.decision} is pending; previous page remains available`);
+    });
     const mediaPaths = (card: Card): Set<string> => {
       const paths = new Set<string>();
       const visit = (value: unknown): void => {
@@ -177,6 +209,14 @@ function build(config: Config): void {
   const previous = previousCards(config);
   const baselines = readJson<Record<string, { at: number; card: Card }>>(join(config.state, 'baselines.json'), {});
   const selected = selectCards(open, previous, picks, Date.now(), baselines);
+  writeFileSync(join(config.state, 'quarantined-commands.json'), JSON.stringify(quarantined, null, 2) + '\n', {
+    mode: 0o600,
+  });
+  writeFileSync(
+    join(config.state, 'quarantined-text-audio.json'),
+    JSON.stringify([...new Set(invalidTextAudio)], null, 2) + '\n',
+    { mode: 0o600 },
+  );
   const cards = selected.filter(isReviewable);
   const skipped = selected.filter((card) => !isReviewable(card));
   if (skipped.length) console.error(`Skipped ${skipped.length} cards without media or a review link`);

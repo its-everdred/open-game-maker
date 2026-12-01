@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 export const STAGES = [
   {
     title: 'Concepts',
-    review: 'pick or reject per concept (A/B/C with images and audio)',
+    review: 'pick or reject per concept (about ten options with images or audio)',
     roles: 'role:game-design, role:audio',
   },
   {

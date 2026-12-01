@@ -21,11 +21,12 @@ export const command: GmCommand = {
   usage:
     '--topic <2-5 words> --question <q> --option <id>=<label> --media <id>=<chat-message-id> ... --recommend <id> --reason <why>',
   example:
-    'decide --topic "Hero jump feel" --question "How should the hero jump?" --option a=Tight --option b=Floaty --media a=<msg> --media b=<msg> --recommend a --reason "The tower is vertical"',
+    'decide --topic "Approve look" --question "Keep this look?" --choice-kind confirmation --option yes=Keep --option no=Revise --media yes=<msg> --media no=<msg> --recommend yes --reason "Matches the approved direction"',
   flags: {
     job: { type: 'string', help: 'build job id (defaults to GM_JOB, then .gm/context/job.json)' },
     topic: { type: 'string', help: '2-5 word title for the inbox; related questions share one' },
     question: { type: 'string', help: 'the player-facing question, in plain words' },
+    'choice-kind': { type: 'string', help: 'media (default), gameplay, confirmation, or verdict' },
     option: {
       type: 'string',
       multiple: true,
@@ -34,8 +35,10 @@ export const command: GmCommand = {
     media: {
       type: 'string',
       multiple: true,
-      help: 'option id and its chat message id; one per option (or --playable)',
+      help: 'option id and its chat message id; one per option (or --preview / --audio)',
     },
+    audio: { type: 'string', multiple: true, help: 'option id and workspace audio file; repeat per option' },
+    preview: { type: 'string', multiple: true, help: 'option id and workspace PNG preview; repeat per option' },
     provenance: {
       type: 'string',
       multiple: true,
