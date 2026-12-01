@@ -51,6 +51,7 @@ export function AdjustStep({
   selection,
   onChange,
   onPreview,
+  onAssetProvenance,
   location,
   onLocationChange,
   worlds = [],
@@ -64,6 +65,7 @@ export function AdjustStep({
   selection: AdjustSelection;
   onChange(value: AdjustSelection): void;
   onPreview(asset: Asset): void;
+  onAssetProvenance?(asset: Asset): void;
   location: { setId?: string; packId?: string };
   onLocationChange(value: { setId?: string; packId?: string }): void;
   worlds?: string[];
@@ -178,7 +180,10 @@ export function AdjustStep({
         <AdjustAssetGrid
           filters={{ kind, style: currentSet.familyId, pack: packId, allowAiGenerated }}
           choices={selection.asset}
-          onChoice={(id, choice) => choose('asset', id, choice)}
+          onChoice={(id, choice, asset) => {
+            onAssetProvenance?.(asset);
+            choose('asset', id, choice);
+          }}
           onPreview={onPreview}
         />
       ) : currentSet ? (

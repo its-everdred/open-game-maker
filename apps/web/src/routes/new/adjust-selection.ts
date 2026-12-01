@@ -28,3 +28,13 @@ export function countAdjustChoices(selection: AdjustSelection): Record<AdjustCho
   }
   return counts;
 }
+
+/** Keep exclusions and known authored individual choices when generated assets are disabled. */
+export function authoredAssetChoices(
+  choices: Readonly<Record<string, AdjustChoice>>,
+  provenance: ReadonlyMap<string, boolean>,
+): Record<string, AdjustChoice> {
+  return Object.fromEntries(
+    Object.entries(choices).filter(([id, choice]) => choice === 'avoid' || provenance.get(id) === false),
+  );
+}

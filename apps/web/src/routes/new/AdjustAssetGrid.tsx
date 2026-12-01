@@ -20,7 +20,7 @@ export function AdjustAssetGrid({
 }: {
   filters: AdjustCatalogFilters;
   choices: Readonly<Record<string, AdjustChoice>>;
-  onChoice(id: string, choice: AdjustChoice): void;
+  onChoice(id: string, choice: AdjustChoice, asset: Asset): void;
   onPreview(asset: Asset): void;
 }) {
   const queryClient = useQueryClient();
@@ -147,7 +147,7 @@ export function AdjustAssetGrid({
                 key={choice}
                 aria-label={`${choice === 'want' ? 'Want' : "Don't want"} ${asset.title}`}
                 aria-pressed={choices[asset.id] === choice}
-                onClick={() => onChoice(asset.id, choice)}
+                onClick={() => onChoice(asset.id, choice, asset)}
               >
                 <Icon name={choice === 'want' ? 'thumbsUp' : 'thumbsDown'} />
               </GlassButton>

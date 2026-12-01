@@ -5,6 +5,7 @@ export type FontAsset = {
   title: string;
   pack: { id: string; title: string };
   license: string;
+  aiGenerated: boolean;
   rights: { uses: string[]; attribution?: string | null };
   font: Font;
   previews: { source: string };

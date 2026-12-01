@@ -10,7 +10,7 @@ import { AudioStyleStep } from './AudioStyleStep';
 import { CatalogueDetailScreen } from '../catalogue-detail/CatalogueDetailScreen';
 import { AdjustStep, initialAdjustView } from './AdjustStep';
 import { AdjustSummary } from './AdjustSummary';
-import { emptyAdjustSelection, countAdjustChoices } from './adjust-selection';
+import { emptyAdjustSelection, countAdjustChoices, authoredAssetChoices } from './adjust-selection';
 import { loadAdjustInventory } from './adjust-inventory';
 import { emptyAdjustSaveState, saveAdjustSelection } from './adjust-save';
 import { FontsStep } from './FontsStep';
@@ -79,7 +79,9 @@ export function NewGameScreen() {
   const [search, setSearch] = useSearchParams();
   const [choices, setChoices] = useState<NewGameChoices>({});
   const [fonts, setFonts] = useState<NonNullable<ScopeChoices['fonts']>>({});
+  const fontProvenance = useRef(new Map<string, boolean>());
   const [adjust, setAdjust] = useState(emptyAdjustSelection);
+  const assetProvenance = useRef(new Map<string, boolean>());
   const [adjustLocation, setAdjustLocation] = useState<{ setId?: string; packId?: string }>({});
   const [adjustView, setAdjustView] = useState(initialAdjustView);
   const [previewId, setPreviewId] = useState<string>();
@@ -298,6 +300,7 @@ export function NewGameScreen() {
               selection={adjust}
               onChange={setAdjust}
               onPreview={(asset) => setPreviewId(asset.id)}
+              onAssetProvenance={(asset) => assetProvenance.current.set(asset.id, asset.aiGenerated)}
               location={adjustLocation}
               onLocationChange={setAdjustLocation}
               view={adjustView}
@@ -332,6 +335,7 @@ export function NewGameScreen() {
             allowAiGenerated={allowAiGeneratedAssets}
             value={fonts}
             onChange={setFonts}
+            onFontProvenance={(asset) => fontProvenance.current.set(asset.id, asset.aiGenerated)}
           />
         ) : (
           <>
@@ -368,15 +372,21 @@ export function NewGameScreen() {
                 onAllowAiGeneratedChange={(allowed) => {
                   setAllowAiGeneratedAssets(allowed);
                   if (allowed) return;
-                  setFonts({});
+                  setFonts((current) => ({
+                    ...(current.title && fontProvenance.current.get(current.title.assetId) === false
+                      ? { title: current.title }
+                      : {}),
+                    ...(current.gameText && fontProvenance.current.get(current.gameText.assetId) === false
+                      ? { gameText: current.gameText }
+                      : {}),
+                  }));
                   const availableAdjust = adjustStyleChoices(catalog.data ?? [], false);
                   const availableSets = new Set(availableAdjust.map(({ id }) => id));
                   const availablePacks = new Set(availableAdjust.flatMap(({ packs }) => packs.map(({ id }) => id)));
                   setAdjust((current) => ({
                     set: Object.fromEntries(Object.entries(current.set).filter(([id]) => availableSets.has(id))),
                     pack: Object.fromEntries(Object.entries(current.pack).filter(([id]) => availablePacks.has(id))),
-                    // Individual choices do not carry provenance; discard them when the policy changes.
-                    asset: Object.create(null),
+                    asset: authoredAssetChoices(current.asset, assetProvenance.current),
                   }));
                   setAdjustLocation({});
                   const allowedIds = new Set(styleChoices(catalog.data ?? [], false).map(({ id }) => id));

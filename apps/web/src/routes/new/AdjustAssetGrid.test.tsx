@@ -42,7 +42,7 @@ it('offers individual in-game assets and reports want, avoid and preview actions
   expect(screen.queryByRole('button', { name: /Group/ })).toBeNull();
   expect(screen.getByRole('button', { name: 'Want Hero' })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: "Don't want Hero" }));
-  expect(choose).toHaveBeenCalledWith('hero', 'avoid');
+  expect(choose).toHaveBeenCalledWith('hero', 'avoid', asset);
   fireEvent.click(screen.getByRole('button', { name: 'Hero, Pack' }));
   expect(preview).toHaveBeenCalledWith(asset);
 });

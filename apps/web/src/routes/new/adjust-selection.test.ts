@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { countAdjustChoices, emptyAdjustSelection, toggleAdjustChoice } from './adjust-selection';
+import { authoredAssetChoices, countAdjustChoices, emptyAdjustSelection, toggleAdjustChoice } from './adjust-selection';
+
+it('retains authored selections and explicit exclusions when generated assets are disabled', () => {
+  expect(
+    authoredAssetChoices(
+      { authored: 'want', generated: 'want', excluded: 'avoid', unknown: 'want' },
+      new Map([
+        ['authored', false],
+        ['generated', true],
+        ['excluded', true],
+      ]),
+    ),
+  ).toEqual({ authored: 'want', excluded: 'avoid' });
+});
 
 describe('Adjust selections', () => {
   it('keeps independent set, pack and asset choices through changes', () => {

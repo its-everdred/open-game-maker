@@ -28,6 +28,7 @@ export function FontsStep({
   allowAiGenerated = true,
   value,
   onChange,
+  onFontProvenance,
 }: {
   title: string;
   subtitle: string;
@@ -35,6 +36,7 @@ export function FontsStep({
   allowAiGenerated?: boolean;
   value: FontChoices;
   onChange(value: FontChoices): void;
+  onFontProvenance?(asset: FontAsset): void;
 }) {
   const fonts = useQuery({
     queryKey: ['catalog', 'fonts', allowAiGenerated],
@@ -79,7 +81,11 @@ export function FontsStep({
               sample={slot === 'title' ? title : subtitle}
               groups={groups}
               value={value[slot]}
-              onChange={(choice) => onChange({ ...value, [slot]: choice })}
+              onChange={(choice) => {
+                const face = fonts.data?.find(({ id }) => id === choice.assetId);
+                if (face) onFontProvenance?.(face);
+                onChange({ ...value, [slot]: choice });
+              }}
             />
           ))}
         </div>
