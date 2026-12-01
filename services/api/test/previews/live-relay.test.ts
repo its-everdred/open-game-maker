@@ -79,6 +79,13 @@ it('posts a live gameplay round from a granted workspace without an uploaded bui
     expect(await liveWorkspaceReady(workspace, 'games/demo')).toBe(true);
     const track = await readTrack(workspace, 'games/demo', sha, 'game');
     expect(track.id).toBe('game');
+    let checks = 0;
+    deps.registry.reviewHold = async () => ++checks > 1;
+    await expect(
+      submitRelayedReview(deps, 'demo', repo, submission, undefined, undefined, true, track),
+    ).rejects.toThrow('review_ticket_held');
+    expect(deps.db.select().from(schema.reviewRounds).all()).toHaveLength(0);
+    deps.registry.reviewHold = async () => false;
     expect(
       await submitRelayedReview(deps, 'demo', repo, submission, undefined, async () => ({ id, round: 1 }), true, track),
     ).toEqual({ id, round: 1 });

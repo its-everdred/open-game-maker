@@ -169,6 +169,8 @@ export function createReviewSync(deps: {
             const parsed = FidelityPhase.safeParse(phase.id);
             const rung = parsed.success ? parsed.data : (FidelityPhase.options[index] ?? 'polish');
             if (!rung) throw new Error('review_phase_rung_unknown');
+            if (await deps.issues.held(`${game.githubOwner}/${game.githubRepo}`, round.ticket))
+              throw new Error('review_ticket_held');
             await deps.issues.setFidelity(
               `${game.githubOwner}/${game.githubRepo}`,
               round.ticket,
@@ -215,11 +217,7 @@ export function createReviewSync(deps: {
               track,
               repo: `${game.githubOwner}/${game.githubRepo}`,
               issues: deps.issues,
-              enqueueLegacy: async (ticket) => {
-                if (await deps.issues.held(`${game.githubOwner}/${game.githubRepo}`, ticket))
-                  throw new Error('review_ticket_held');
-                await client.enqueueTodo([ticket]);
-              },
+              enqueueLegacy: (ticket) => client.enqueueTodo([ticket]),
               delivery: deliveryFor(client, round.gameId, round.id, round.verdictAt!),
               now: () => new Date(now()).toISOString(),
             });

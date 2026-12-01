@@ -116,11 +116,24 @@ function enableTracks(deps: ReturnType<typeof setup>['deps']) {
 
 describe('review round previews', () => {
   it('keeps an existing preview reachable while refusing a new preview for a held ticket', async () => {
-    const { deps, upload, list } = setup();
+    const { deps, app, upload, list } = setup();
     expect((await upload()).status).toBe(201);
     const before = await (await list()).json();
     deps.registry.reviewHold = async () => true;
-    expect((await upload()).status).toBe(422);
+    expect((await upload()).status).toBe(409);
+    expect(await (await list()).json()).toEqual(before);
+    let checks = 0;
+    deps.registry.reviewHold = async () => ++checks > 1;
+    expect((await upload()).status).toBe(409);
+    expect(await (await list()).json()).toEqual(before);
+    const history = await app.request(`http://example.test/api/v1/games/${ids.game}/editor/preview-history`, {
+      headers: { ...asUser(ids.user), cookie: 'session=test' },
+    });
+    expect(await history.json()).toMatchObject({ previews: [] });
+    deps.registry.reviewHold = async () => {
+      throw new Error('offline');
+    };
+    expect((await upload()).status).toBe(503);
     expect(await (await list()).json()).toEqual(before);
   });
 
@@ -500,6 +513,9 @@ describe('review round previews', () => {
         }),
       });
     deps.registry.reviewHold = async () => true;
+    expect((await post()).status).toBe(409);
+    let checks = 0;
+    deps.registry.reviewHold = async () => ++checks > 1;
     expect((await post()).status).toBe(409);
     deps.registry.reviewHold = async () => false;
     expect((await post()).status).toBe(201);

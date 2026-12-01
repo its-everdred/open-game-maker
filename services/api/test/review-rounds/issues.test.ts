@@ -8,12 +8,14 @@ it('checks current hold labels and fails closed on invalid responses', async () 
     .mockResolvedValueOnce(Response.json({ labels: [{ name: 'agent:paused' }] }))
     .mockResolvedValueOnce(Response.json({ labels: [{ name: 'hold:creator' }] }))
     .mockResolvedValueOnce(Response.json({ labels: [{ name: 'agent:in-progress' }] }))
-    .mockResolvedValueOnce(Response.json({ labels: [{}] }));
+    .mockResolvedValueOnce(Response.json({ labels: [{}] }))
+    .mockResolvedValueOnce(Response.json({ labels: [{ name: 'phase:build' }] }));
   const issues = createReviewIssues('fixture-token', fetchImpl);
   expect(await issues.held('owner/repo', '42')).toBe(true);
   expect(await issues.held('owner/repo', '42')).toBe(true);
   expect(await issues.held('owner/repo', '42')).toBe(false);
   await expect(issues.held('owner/repo', '42')).rejects.toThrow('github_review_invalid_response');
+  expect(await issues.labels!('owner/repo', '42')).toEqual(['phase:build']);
 });
 
 it('closes a killed review as not planned', async () => {

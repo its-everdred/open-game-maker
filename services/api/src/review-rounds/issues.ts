@@ -2,6 +2,7 @@ import { createIssuesClient } from '@ogm/builder';
 
 export type ReviewIssues = {
   held(repo: string, ticket: string): Promise<boolean>;
+  labels?(repo: string, ticket: string): Promise<string[]>;
   setFidelity(repo: string, ticket: string, phase: string, effort: string): Promise<void>;
   legacyStarted(repo: string, ticket: string): Promise<boolean>;
   integrated(repo: string, sha: string, pr: number | null): Promise<boolean>;
@@ -27,24 +28,25 @@ export function createReviewIssues(token: string, fetchImpl: typeof fetch = glob
     if (!response.ok) throw new Error(`github_review_http_${response.status}`);
     return response.status === 204 ? null : ((await response.json()) as unknown);
   }
-  return {
-    async held(repo, ticket) {
-      if (!/^[1-9]\d{0,15}$/u.test(ticket)) throw new Error('invalid_ticket');
-      const value = await request('GET', `${repoPath(repo)}/issues/${ticket}`);
-      if (
-        !value ||
-        typeof value !== 'object' ||
-        !('labels' in value) ||
-        !Array.isArray(value.labels) ||
-        value.labels.some(
-          (label: unknown) =>
-            !label || typeof label !== 'object' || !('name' in label) || typeof label.name !== 'string',
-        )
+  async function readLabels(repo: string, ticket: string): Promise<string[]> {
+    if (!/^[1-9]\d{0,15}$/u.test(ticket)) throw new Error('invalid_ticket');
+    const value = await request('GET', `${repoPath(repo)}/issues/${ticket}`);
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      !('labels' in value) ||
+      !Array.isArray(value.labels) ||
+      value.labels.some(
+        (label: unknown) => !label || typeof label !== 'object' || !('name' in label) || typeof label.name !== 'string',
       )
-        throw new Error('github_review_invalid_response');
-      return value.labels.some(
-        (label: { name: string }) => label.name === 'agent:paused' || label.name.startsWith('hold:'),
-      );
+    )
+      throw new Error('github_review_invalid_response');
+    return value.labels.map((label: { name: string }) => label.name);
+  }
+  return {
+    labels: readLabels,
+    async held(repo, ticket) {
+      return (await readLabels(repo, ticket)).some((label) => label === 'agent:paused' || label.startsWith('hold:'));
     },
     async legacyStarted(repo, ticket) {
       if (!/^[1-9]\d{0,15}$/u.test(ticket)) throw new Error('invalid_ticket');

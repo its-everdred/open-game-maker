@@ -12,7 +12,7 @@ export async function advanceApproval(input: {
   round: ReviewRound;
   track: ReviewTrack;
   repo: string;
-  issues: Pick<ReviewIssues, 'setFidelity' | 'close' | 'legacyStarted' | 'integrated'>;
+  issues: Pick<ReviewIssues, 'setFidelity' | 'close' | 'legacyStarted' | 'integrated' | 'held'>;
   enqueueLegacy: (ticket: string) => Promise<void>;
   delivery: ReworkDelivery;
   now: () => string;
@@ -63,6 +63,7 @@ export async function advanceApproval(input: {
       if (!intent.runId) {
         if (!(await issues.legacyStarted(repo, previous.ticket))) {
           if (!(await issues.integrated(repo, round.sha, round.prNumber))) return;
+          if (await issues.held(repo, previous.ticket)) throw new Error('review_ticket_held');
           await enqueueLegacy(previous.ticket);
         }
         db.update(schema.reviewDispatchIntents)
@@ -87,6 +88,7 @@ export async function advanceApproval(input: {
         .run();
       return;
     }
+    if (await issues.held(repo, round.ticket)) throw new Error('review_ticket_held');
     assignPhaseOwner(db, {
       gameId: round.gameId,
       track: round.track,

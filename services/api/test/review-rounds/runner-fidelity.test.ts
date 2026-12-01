@@ -92,7 +92,7 @@ it('reconciles the two-rung track on one issue without any thread operation', as
   expect(message).toContain('integrate approved art');
   add('last', 'build', 'xhigh');
   await sync();
-  expect(issues.close).toHaveBeenCalledWith('owner/repo', '42');
+  expect(issues.close).not.toHaveBeenCalled();
 });
 
 it('restores a rejected shared track before delivering its note', async () => {

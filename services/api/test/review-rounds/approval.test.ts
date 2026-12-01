@@ -275,7 +275,7 @@ it.each(['pending', 'queued', 'ambiguous'])('reconciles a legacy follow-up (%s)'
   if (state === 'ambiguous') issues.legacyStarted.mockResolvedValue(true);
   const enqueueLegacy = vi.fn();
   const delivery = { rework: vi.fn(), findMarker: vi.fn().mockResolvedValue({ runId: 'run-1' }) };
-  await advanceApproval({
+  const input = {
     db: deps.db,
     round: getRound(deps.db, GAME, 'r')!,
     track,
@@ -284,7 +284,13 @@ it.each(['pending', 'queued', 'ambiguous'])('reconciles a legacy follow-up (%s)'
     delivery,
     enqueueLegacy,
     now: () => '2026-01-03',
-  });
+  };
+  if (state === 'pending') {
+    issues.held.mockResolvedValueOnce(true);
+    await expect(advanceApproval(input)).rejects.toThrow('review_ticket_held');
+    expect(enqueueLegacy).not.toHaveBeenCalled();
+  }
+  await advanceApproval(input);
   expect(enqueueLegacy).toHaveBeenCalledTimes(state === 'pending' ? 1 : 0);
   expect(issues.cancel).not.toHaveBeenCalled();
   expect(delivery.rework).not.toHaveBeenCalled();

@@ -139,6 +139,9 @@ it('accepts only the granted ticket for a worker review submission', async () =>
       return JSON.parse(readFileSync(join(dir, `${id}.response`), 'utf8')) as { state: string; id?: string };
     };
     expect(await send('13')).toMatchObject({ state: 'failed' });
+    deps.registry.reviewHold = async () => true;
+    expect(await send('12')).toMatchObject({ state: 'failed', error: 'review_ticket_held' });
+    deps.registry.reviewHold = async () => false;
     expect(await send('12', { ...submission, ticket: '13' })).toMatchObject({ state: 'failed' });
     expect(await send('12', submission, Buffer.from('tampered'))).toMatchObject({ state: 'failed' });
     const limit = deps.config.blobPutMaxBytes;
