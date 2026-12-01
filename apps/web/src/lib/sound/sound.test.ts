@@ -325,6 +325,38 @@ describe('loading music', () => {
 });
 
 describe('editor music', () => {
+  it('keeps the menu track until the editor track is ready', async () => {
+    window.history.replaceState(null, '', '/all');
+    localStorage.setItem('ogm.editorMusic', '0');
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    let release!: (response: Response) => void;
+    fetchMock.mockImplementation(async (url) =>
+      url.includes('editor-quasar')
+        ? new Promise<Response>((resolve) => {
+            release = resolve;
+          })
+        : audioResponse(),
+    );
+    const { sound, ctx } = await loadSound();
+    sound.unlock();
+    sound.set('menu', 0);
+    await flush();
+    const menu = ctx.sources.at(-1)!;
+    const before = ctx.sources.length;
+    sound.set('off', 0);
+    sound.set('editor', 0);
+    await flush();
+    expect(menu.stop).not.toHaveBeenCalled();
+    expect(ctx.sources).toHaveLength(before);
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/art/music/underground.mp3');
+    release(audioResponse());
+    await flush();
+    expect(ctx.sources).toHaveLength(before + 1);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(menu.stop).toHaveBeenCalledOnce();
+    window.history.replaceState(null, '', '/');
+  });
+
   it('selects a different track on each editor session and preserves it on resume', async () => {
     window.history.replaceState(null, '', '/all');
     localStorage.setItem('ogm.editorMusic', '0');
