@@ -16,6 +16,40 @@ function membership(sqlite: Sqlite, userId: string): Membership | undefined {
     .get(userId);
 }
 
+// Recover an email-bound invitation after the join page failed. Ambiguous families require the link.
+function recoverMembership(sqlite: Sqlite, userId: string, email: string, role: string): void {
+  sqlite.transaction(() => {
+    if (membership(sqlite, userId)) return;
+    const now = new Date().toISOString();
+    const invites = sqlite
+      .prepare(
+        `SELECT id, family_id, capability FROM invitations
+      WHERE kind = 'member' AND lower(email) = ? AND accepted_at IS NULL AND revoked_at IS NULL
+        AND expires_at > ? ORDER BY created_at DESC`,
+      )
+      .all(email, now) as { id: string; family_id: string; capability: string }[];
+    if (
+      !invites.length ||
+      new Set(invites.map((invite) => invite.family_id)).size !== 1 ||
+      new Set(invites.map((invite) => invite.capability)).size !== 1
+    )
+      return;
+    const invite = invites[0]!;
+    const capability = role === 'player' ? 'player' : invite.capability;
+    sqlite
+      .prepare(
+        "INSERT INTO family_members (family_id, user_id, role, capability, joined_at) VALUES (?, ?, 'member', ?, ?)",
+      )
+      .run(invite.family_id, userId, capability, now);
+    sqlite
+      .prepare(
+        `UPDATE invitations SET accepted_at = ?, accepted_by = ? WHERE kind = 'member'
+        AND family_id = ? AND lower(email) = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?`,
+      )
+      .run(now, userId, invite.family_id, email, now);
+  })();
+}
+
 export function sessionDisplayName(name: string, email: string): string {
   const trimmed = name.trim().slice(0, 40);
   return trimmed && trimmed.toLowerCase() !== email.trim().toLowerCase() ? trimmed : FALLBACK_DISPLAY_NAME;
@@ -40,7 +74,19 @@ export function sessionResolver(
     const role = roleFor(email);
     if (role === null) return null;
 
-    const member = membership(sqlite, session.user.id);
+    let member = membership(sqlite, session.user.id);
+    if (!member && session.user.emailVerified) {
+      recoverMembership(sqlite, session.user.id, email, role);
+      member = membership(sqlite, session.user.id);
+    }
+    if (role === 'player' || member?.capability === 'player') {
+      // Generated defaults have no audit record; preserve deliberate access changes.
+      const generated = `email = ? AND access = 'hide' AND NOT EXISTS
+        (SELECT 1 FROM game_access_audit a WHERE a.game_id = game_access.game_id AND a.email = game_access.email)`;
+      if (sqlite.prepare(`SELECT 1 FROM game_access WHERE ${generated} LIMIT 1`).get(email)) {
+        sqlite.prepare(`DELETE FROM game_access WHERE ${generated}`).run(email);
+      }
+    }
     const platformRole: Extract<Principal, { kind: 'user' }>['platformRole'] =
       role === 'qa' ? 'qa' : maintainers.has(email) ? 'maintainer' : role === 'admin' ? 'admin' : 'none';
     return {

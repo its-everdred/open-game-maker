@@ -141,6 +141,32 @@ describe('HostBridge', () => {
     owner.bridge.close();
   });
 
+  it('restricts editor actions to editors', async () => {
+    const watcher = harness(() => 'watcher');
+    watcher.inbound(ready());
+    await watcher.bridge.whenReady;
+    expect(watcher.bridge.send('editor.action', { id: 'enemy.clear' })).toBe(false);
+    expect(watcher.sent).toHaveLength(0);
+    watcher.bridge.close();
+    const editor = harness(() => 'editor');
+    editor.inbound(ready());
+    await editor.bridge.whenReady;
+    expect(editor.bridge.send('editor.action', { id: 'enemy.clear' })).toBe(true);
+    expect(editor.sent).toEqual([expect.objectContaining({ t: 'editor.action' })]);
+    editor.bridge.close();
+  });
+
+  it('drops an action queued before a role is revoked', async () => {
+    let role: 'editor' | 'watcher' = 'editor';
+    const test = harness(() => role);
+    test.bridge.send('editor.action', { id: 'enemy.clear' });
+    role = 'watcher';
+    test.inbound(ready());
+    await test.bridge.whenReady;
+    expect(test.sent).toHaveLength(0);
+    test.bridge.close();
+  });
+
   // HD-2D edits change the scene the way a design edit does: a room watcher must not relight it for everyone.
   it('blocks hd2d.apply for a watcher and sends it for an editor', async () => {
     const watcherError = vi.fn();

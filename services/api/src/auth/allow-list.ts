@@ -82,7 +82,7 @@ export function seedAllowList(
     if (values.length > 0) tx.insert(schema.allowedUsers).values(values).onConflictDoNothing().run();
     tx.run(sql`INSERT OR IGNORE INTO game_access (game_id, email, access, updated_by, updated_at)
       SELECT g.id, a.email, 'hide', ${SEEDED_BY}, ${now} FROM games g CROSS JOIN allowed_users a
-      WHERE NOT EXISTS (SELECT 1 FROM user u WHERE lower(u.email) = a.email)`);
+      WHERE a.role != 'player' AND NOT EXISTS (SELECT 1 FROM user u WHERE lower(u.email) = a.email)`);
     tx.insert(schema.appMeta).values({ key: ALLOW_LIST_SEEDED_KEY, value: now }).onConflictDoNothing().run();
   });
   return values.length;

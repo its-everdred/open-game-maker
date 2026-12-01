@@ -388,6 +388,18 @@ describe('game folder rule', () => {
     expect(evaluateDiff(input({ files, gamePath }))).toEqual({ allowed: true, reasons: [] });
   });
 
+  it('allows only the matching game allowlist outside the game folder', () => {
+    expect(evaluateDiff(input({ files: [file('docs/castle-game/assets.allow.json')], gamePath }))).toEqual({
+      allowed: true,
+      reasons: [],
+    });
+    for (const path of ['docs/castle-game/other.json', 'docs/other/assets.allow.json']) {
+      expect(evaluateDiff(input({ files: [file(path)], gamePath })).reasons).toEqual(
+        expect.arrayContaining([expect.objectContaining({ code: 'path', path })]),
+      );
+    }
+  });
+
   it("refuses a file in another game's folder", () => {
     const files = [file(`${gamePath}/index.html`), file('games/puzzle-game/index.html')];
     const [reason] = evaluateDiff(input({ files, gamePath })).reasons;

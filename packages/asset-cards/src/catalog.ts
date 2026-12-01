@@ -1,7 +1,9 @@
 import { matchesCatalogRights, type CatalogRightsFilter } from './catalog-rights.js';
 import { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js';
-import { ATLAS_COLLECTION_ID, ATLAS_PACK, ATLAS_VERSION, isAtlasSpriteId, searchAtlasPage } from './atlas.js';
+import { ATLAS_COLLECTION_ID, ATLAS_PACK, isAtlasSpriteId, searchAtlasPage } from './atlas.js';
 import { catalogMedia, type CatalogMedia } from './catalog-media.js';
+import { clipMedia } from './catalog-clip-media.js';
+import { sourceMedia } from './catalog-source-media.js';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -11,6 +13,7 @@ import {
   encodeCatalogCursor,
 } from './catalog-cursor.js';
 import { catalogRank, compareCatalogRank, type CatalogRank } from './catalog-ranking.js';
+import { atlasRow, compareIds } from './catalog-ids.js';
 import type { RecoveredMedia } from './catalog-recover.js';
 import { packOf, setFor } from './families.js';
 import { kindsOf, prepareSearchRank, statusAllowed, type PreparedSearchRank } from './search.js';
@@ -52,7 +55,16 @@ export type CatalogAsset = {
   tags: string[];
   previews: CatalogMedia;
   usedIn: UsedInEntry[];
-  clips: { name: string; duration_s: number; loop?: boolean }[];
+  clips: { name: string; duration_s: number; loop?: boolean; thumb?: string; canonical?: string }[];
+  rigId?: string;
+  targetRigId?: string;
+  mannequin?: boolean;
+  durationSeconds?: number;
+  sourceResources?: { path: string; url: string }[];
+  sprite?: {
+    sheet: { frame_w: number; frame_h: number; cols: number; rows: number; spacing_px?: number; margin_px?: number };
+    animations: { name: string; frames: number[]; fps?: number }[];
+  };
 };
 export type CatalogIndex = {
   assets: CatalogAsset[];
@@ -204,7 +216,23 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       !primary.path.split(/[\\/]/).includes('..')
         ? `packs/${pack.id}/${version}/extracted/${primary.path}`
         : undefined;
-    recovered.set(card.id, { rights: card.resolved.rights, previews: card.previews ?? {}, sourcePath });
+    const clipPreviews = clipMedia(
+      card.id,
+      pack.id,
+      card.anim?.clips ?? card.rig?.clips ?? [],
+      card.resolved.rights.uses,
+      sourcePath,
+    );
+    asset.clips = clipPreviews.clips;
+    const sourceResources = sourceMedia(card.id, sourcePath, card.source?.files ?? [], card.resolved.rights.uses);
+    if (sourceResources.resources.length) asset.sourceResources = sourceResources.resources;
+    recovered.set(card.id, {
+      rights: card.resolved.rights,
+      previews: card.previews ?? {},
+      sourcePath,
+      clipThumbs: clipPreviews.paths,
+      sourceFiles: sourceResources.paths,
+    });
   }
   const result = {
     packs: [...packs.values()].sort((a, b) => a.id.localeCompare(b.id)),
@@ -283,6 +311,21 @@ export function toCatalogAsset(
       duration_s,
       ...(loop === undefined ? {} : { loop }),
     })),
+    ...(card.rig?.rig_id ? { rigId: card.rig.rig_id } : {}),
+    ...(card.anim?.target_rig_id ? { targetRigId: card.anim.target_rig_id } : {}),
+    ...(card.audio?.duration_s === undefined ? {} : { durationSeconds: card.audio.duration_s }),
+    ...(card.sprite?.sheet
+      ? {
+          sprite: {
+            sheet: { ...card.sprite.sheet },
+            animations: (card.sprite.animations ?? []).map(({ name, frames, fps }) => ({
+              name,
+              frames,
+              ...(fps === undefined ? {} : { fps }),
+            })),
+          },
+        }
+      : {}),
   };
   if (card.generated && card.resolved.set) generatedSets.set(asset, card.resolved.set);
   const describe = card.describe;
@@ -316,6 +359,8 @@ export function toCatalogAsset(
 }
 
 export type CatalogQuery = {
+  /** Restrict results before paging, for a game's allowlist. */
+  allowedIds?: string[];
   words?: string;
   kind?: CatalogKind;
   pack?: string;
@@ -436,7 +481,9 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
   }
   lists.sort((a, b) => a.length - b.length);
   const candidates = lists[0];
+  const allowedIds = query.allowedIds === undefined ? undefined : new Set(query.allowedIds);
   const matches = (asset: CatalogAsset, tokensVerified = false) => {
+    if (allowedIds && !allowedIds.has(asset.id)) return false;
     if (searchableStatus.get(asset) === false) return false;
     if (query.kind && !kindMatches(query.kind, asset.kind) && !hasKind(collectionKinds.get(asset), query.kind))
       return false;
@@ -475,21 +522,6 @@ export function searchCatalog(index: CatalogIndex, query: CatalogQuery, usePosti
 }
 
 const NO_RIGS = new Set<string>();
-const ATLAS_PREFIX = `t1:${ATLAS_PACK}/sprites/`;
-function atlasRow(id: string): number | undefined {
-  if (!id.startsWith(ATLAS_PREFIX) || !id.endsWith(`@${ATLAS_VERSION}`)) return;
-  const value = id.slice(ATLAS_PREFIX.length, -`@${ATLAS_VERSION}`.length);
-  if (!/^\d+$/.test(value)) return;
-  const number = Number(value);
-  return Number.isSafeInteger(number) && String(number) === value ? number : undefined;
-}
-
-function compareIds(a: string, b: string): number {
-  const left = atlasRow(a);
-  const right = atlasRow(b);
-  return left !== undefined && right !== undefined ? left - right : a.localeCompare(b);
-}
-
 /** Merge bounded, relevance-ordered atlas pages with ranked indexed cards into one stable cursor order. */
 export function searchCatalogPage(
   index: CatalogIndex,
@@ -565,6 +597,7 @@ export function searchCatalogPage(
         limit + 1,
         !query.use,
         includeFacets,
+        query.allowedIds?.map(atlasRow).filter((row): row is number => row !== undefined),
       );
       if (includeFacets) count(exemplar, result.total);
       for (const card of result.cards) {

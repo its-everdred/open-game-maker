@@ -6,7 +6,6 @@ import {
   openSync,
   readFileSync,
   readSync,
-  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -14,7 +13,7 @@ import {
 import { lstat, mkdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { countAtlasMatches } from './atlas-counts.js';
+import { queryAtlasPage } from './atlas-page-query.js';
 
 import sharp from 'sharp';
 
@@ -312,8 +311,10 @@ export function searchAtlasPage(
   limit: number,
   allUses = false,
   includeTotal = true,
+  allowedRows?: number[],
 ): { cards: ResolvedCard[]; total: number } {
   if (query.excludeAiGenerated) return { cards: [], total: 0 };
+  if (allowedRows?.length === 0) return { cards: [], total: 0 };
   const collection = index.collections[ATLAS_COLLECTION_ID];
   if (!collection) return { cards: [], total: 0 };
   const use = allUses && !query.use ? collection.resolved.rights.uses[0] : query.use;
@@ -323,18 +324,15 @@ export function searchAtlasPage(
   const db = openAtlas(assetsRoot);
   if (!db) return { cards: [], total: 0 };
   try {
-    const rows = (
-      match
-        ? db
-            .prepare(
-              'WITH page AS (SELECT rowid, rank FROM sprites_fts WHERE sprites_fts MATCH ? ORDER BY rank, rowid LIMIT ? OFFSET ?) SELECT s.row_id AS rowId, s.caption, s.subject FROM page JOIN sprites s ON s.row_id = page.rowid ORDER BY page.rank, page.rowid',
-            )
-            .all(match, limit, Math.max(0, after))
-        : db
-            .prepare('SELECT row_id AS rowId, caption, subject FROM sprites WHERE row_id > ? ORDER BY row_id LIMIT ?')
-            .all(after, limit)
-    ) as AtlasRow[];
-    const total = includeTotal ? countAtlasMatches(db, realpathSync(atlasDatabasePath(assetsRoot)), match) : 0;
+    const { rows, total } = queryAtlasPage(
+      db,
+      atlasDatabasePath(assetsRoot),
+      match,
+      after,
+      limit,
+      includeTotal,
+      allowedRows,
+    );
     const files = storageFiles(db);
     return { cards: rows.map((row) => atlasCard(row, collection, files)), total };
   } finally {
