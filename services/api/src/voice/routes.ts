@@ -32,6 +32,7 @@ import { mintVoiceToken, VOICE_DICTATION_TOKEN_SCOPE } from './token.js';
 import { appendVoiceTranscript } from './transcript.js';
 import { gameDrafts } from '../new-game/drafts.js';
 import { voiceActor } from './access.js';
+import { requireCommandOwner } from '../commands/owner.js';
 
 export const prefix = '/';
 
@@ -76,6 +77,7 @@ async function authorizedTarget(c: Context<ApiBindings>) {
   const principal = requirePrincipal(c, ['user']);
   requireMeteredDispatch(c);
   const { target } = await parseBody(c, VoiceTokenRequest);
+  if (target.kind === 'questions') requireCommandOwner(c);
   const { db } = c.get('deps');
   if (target.creator_id !== principal.userId) throw new HttpError(403, 'not_target_creator');
   if (target.kind === 'scope') {

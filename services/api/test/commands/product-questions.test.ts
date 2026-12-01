@@ -23,6 +23,7 @@ const QUESTION = `${CREATOR_AUDIENCE_MARKER}\n${CREATOR_TEXT_ONLY_MARKER}`;
 
 function seed() {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = ids.user;
   // Product questions queue only where they can be asked: the voice host is configured.
   Object.assign(deps.config, { voiceTokenSecret: 'v'.repeat(32), voiceWsUrl: 'wss://voice.example.test' });
   deps.db

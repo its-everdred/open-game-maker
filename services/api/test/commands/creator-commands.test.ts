@@ -31,6 +31,7 @@ const AT = '2026-11-08T10:00:00.000Z';
 
 function seed() {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = ids.user;
   for (const [family, owner] of [
     [ids.family, ids.user],
     [ids.otherFamily, ids.outsider],
@@ -131,18 +132,21 @@ describe('the creator’s decision inbox', () => {
     const deps = seed();
     deps.sqlite.prepare("UPDATE family_members SET capability = 'player' WHERE user_id = ?").run(ids.user);
     deps.registry.principalResolvers = [
-      async () => ({
-        kind: 'user',
-        userId: ids.user,
-        familyId: ids.family,
-        platformRole: 'none',
-        capability: 'creator',
-      }),
+      async (c) => {
+        c.set('agentAuthenticated', true);
+        return {
+          kind: 'user',
+          userId: ids.user,
+          familyId: ids.family,
+          platformRole: 'none',
+          capability: 'creator',
+        };
+      },
     ];
     serveAiur(deps, { [ids.blobs]: [decision('d_private')] });
     const { app } = await makeApp(deps);
     const request = (path: string) => app.request(`/api/v1${path}`, { headers: asUser(ids.user) });
-    expect(await (await request('/me/commands?includeQuestions=1')).json()).toMatchObject({ commands: [] });
+    expect((await request('/me/commands?includeQuestions=1')).status).toBe(403);
     expect((await request(`/games/${ids.blobs}/commands`)).status).toBe(403);
     expect((await request(`/games/${ids.blobs}/review-rounds`)).status).toBe(403);
     for (const path of [
@@ -158,7 +162,7 @@ describe('the creator’s decision inbox', () => {
       expect(response.status).toBe(403);
     }
   });
-  it('lists every game for an administrator and only the creator’s games for other users', async () => {
+  it('lists the owner’s games and rejects another creator’s Command access', async () => {
     const deps = seed();
     deps.registry.principalResolvers.length = 0;
     installUsers(deps, [
@@ -192,10 +196,7 @@ describe('the creator’s decision inbox', () => {
       commands: Array<{ decision_id: string }>;
     };
     expect(ownReview.commands.map((item) => item.decision_id)).toEqual(['d_blobs']);
-    const creator = (await (await request('/me/commands', ids.outsider)).json()) as {
-      commands: Array<{ decision_id: string }>;
-    };
-    expect(creator.commands.map((item) => item.decision_id)).toEqual(['d_foreign']);
+    expect((await request('/me/commands', ids.outsider)).status).toBe(403);
     expect((await request('/me/review-games', ids.outsider)).status).toBe(403);
     const games = (await (await request('/me/review-games')).json()) as { games: Array<{ id: string }> };
     expect(games.games.map((game) => game.id)).toContain(ids.foreign);

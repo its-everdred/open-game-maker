@@ -29,7 +29,7 @@ export type RepoProvisioner = {
   }): Promise<{ owner: string; repo: string; url: string; path: string; sha: string }>;
 };
 export type DraftScopeAssistant = {
-  create(input: { draftId: string; choices: import('@ogm/contracts').ScopeChoices }): Promise<{
+  create(input: { draftId: string; choices: import('@ogm/contracts').ScopeChoices; hardCapMicroUsd: number }): Promise<{
     repo: string;
     ticket: string;
   }>;

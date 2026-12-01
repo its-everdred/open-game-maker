@@ -1,6 +1,8 @@
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-import type { AiurClient } from '@ogm/aiur-client';
+import { AiurHttpError, type AiurClient } from '@ogm/aiur-client';
 import { daemonPaths } from '@ogm/builder';
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
@@ -218,20 +220,49 @@ describe('build chat job directory', () => {
       .run();
     const ticketTranscript = vi.fn(async () => ({ events: [] }));
     const enqueueTodo = vi.fn(async () => undefined);
+    const setSpendCap = vi.fn(async () => ({ state: 'active', cap_amount: '1.000000' }));
+    const cancel = vi.fn(async () => ({ process: { status: 'exited' } }));
     const clientForSlug = vi.fn(async (slug: string) =>
-      slug === 'instance-daemon' ? ({ enqueueTodo, ticketTranscript } as unknown as AiurClient) : null,
+      slug === 'instance-daemon'
+        ? ({ enqueueTodo, setSpendCap, cancel, ticketTranscript } as unknown as AiurClient)
+        : null,
     );
     const issues = {
       ensureLabel: vi.fn(async () => undefined),
-      findByMarkers: vi.fn(async () => ({ number: 143, url: 'https://example.test/143' })),
+      findByMarkers: vi.fn(async () => ({ number: 143, url: 'https://example.test/143', labels: [] })),
       create: vi.fn(),
       close: vi.fn(),
+      setStateLabel: vi.fn(),
+      labels: vi.fn(async () => ['agent:cancelled']),
     };
     const assistant = createDraftScopeAssistant({ db: deps.db, repo: 'owner/instance', issues, clientForSlug });
-    await assistant.create({ draftId: draft.id, choices: JSON.parse(draft.choices) });
+    await assistant.create({ draftId: draft.id, choices: JSON.parse(draft.choices), hardCapMicroUsd: 1_000_000 });
     expect(clientForSlug).toHaveBeenCalledWith('instance-daemon');
     expect(enqueueTodo).toHaveBeenCalledWith(['143']);
     expect(issues.findByMarkers).toHaveBeenCalledWith('owner/instance', draft.id, 'scope');
+    await assistant.close({ repo: 'owner/instance', ticket: '143', draftId: draft.id });
+    expect(cancel).toHaveBeenCalledWith('143');
+    expect(issues.close.mock.invocationCallOrder[0]).toBeLessThan(cancel.mock.invocationCallOrder[0]!);
+    cancel.mockResolvedValueOnce({ process: { status: 'still_running' } });
+    await expect(assistant.close({ repo: 'owner/instance', ticket: '143', draftId: draft.id })).rejects.toThrow(
+      'draft_scope_cancel_unconfirmed',
+    );
+    const checkout = mkdtempSync(join(tmpdir(), 'draft-daemon-'));
+    mkdirSync(join(checkout, '.aiur'));
+    writeFileSync(join(checkout, '.aiur', 'config'), 'tracker:\n  github:\n    label_prefix: agent\n');
+    deps.db
+      .update(schema.gameDaemons)
+      .set({ checkoutPath: checkout })
+      .where(eq(schema.gameDaemons.slug, 'instance-daemon'))
+      .run();
+    cancel.mockRejectedValueOnce(new AiurHttpError(409, 'agent_not_running', 'not running', 'instance'));
+    await assistant.close({ repo: 'owner/instance', ticket: '143', draftId: draft.id });
+    expect(issues.setStateLabel).toHaveBeenCalledWith('owner/instance', 143, 'cancelled', 'agent');
+    cancel.mockRejectedValueOnce(new AiurHttpError(409, 'agent_not_running', 'not running', 'instance'));
+    cancel.mockResolvedValueOnce({ process: { status: 'still_running' } });
+    await expect(assistant.close({ repo: 'owner/instance', ticket: '143', draftId: draft.id })).rejects.toThrow(
+      'draft_scope_cancel_unconfirmed',
+    );
     await assistant.transcript({ repo: 'owner/instance', ticket: '143' });
     expect(ticketTranscript).toHaveBeenCalledWith('143');
     expect(clientForSlug).toHaveBeenLastCalledWith('instance-daemon');
@@ -253,9 +284,9 @@ describe('build chat job directory', () => {
       .where(eq(schema.gameDaemons.slug, 'other-daemon'))
       .run();
     expect(await directory.get(`draft:${draft.id}`)).toMatchObject({ aiur: null });
-    await expect(assistant.create({ draftId: draft.id, choices: JSON.parse(draft.choices) })).rejects.toThrow(
-      'shared_aiur_unavailable',
-    );
+    await expect(
+      assistant.create({ draftId: draft.id, choices: JSON.parse(draft.choices), hardCapMicroUsd: 1_000_000 }),
+    ).rejects.toThrow('shared_aiur_unavailable');
     deps.db.update(schema.gameDaemons).set({ repo: 'owner/other' }).run();
     expect(await directory.get(`draft:${draft.id}`)).toMatchObject({ aiur: null });
     expect(await directory.active()).toMatchObject([{ aiur: null }]);

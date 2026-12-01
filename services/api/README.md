@@ -1,9 +1,9 @@
 # `@ogm/api`
 
-The platform API: Hono on `127.0.0.1:$OGM_API_PORT`, the only process that opens the SQLite database
+The platform API: Hono on private `127.0.0.1:$OGM_API_PORT` and public-ingress `127.0.0.1:$OGM_PUBLIC_API_PORT`, the only process that opens the SQLite database
 (`$OGM_DATA_DIR/ogm.sqlite3`). Boot runs the `@ogm/db` migrations, then mounts every context.
 
-Env (through `@ogm/config`): `OGM_API_PORT`, `OGM_ANALYTICS_RETENTION_DAYS` (default `90`), `OGM_DATA_DIR`,
+Env (through `@ogm/config`): `OGM_API_PORT`, `OGM_PUBLIC_API_PORT`, `OGM_ANALYTICS_RETENTION_DAYS` (default `90`), `OGM_DATA_DIR`,
 `OGM_GAMES_ROOT` (optional; defaults to the `games` directory beside `OGM_DATA_DIR`),
 `OGM_GAMES_ORIGIN`, `OGM_INTERNAL_TOKEN`, `OGM_JOB_TOKEN_SECRET`, `OGM_BLOB_ROOT`, `OGM_BLOB_SIGNING_KEY`,
 `OGM_PUBLIC_ORIGIN`; the auth
@@ -18,6 +18,12 @@ nothing and an empty table admits nobody (one `auth-allow-list-empty` warning at
 `OGM_MAINTAINER_EMAILS` also stays a break-glass platform role read from the environment on every boot.
 Roles reach the API as `capability` (a `player` cannot create or edit) and `platformRole` (`admin` manages users),
 never as hidden buttons.
+Agent-facing routes require a creator session authenticated by passkey or magic link within the past 24 hours.
+Commands and the Executor thread also require the configured instance owner. Players can still play and submit reports.
+The public listener rejects internal paths; only the private listener serves them. See `docs/ops/ingress.md` for rollout order.
+Temporary game-scope tickets reserve their full hard cap against the creator and family before dispatch. The reservation
+stays charged for each day the worker may run, including its confirmed stop day; cleanup retains it if cancellation
+cannot be confirmed. This is conservative when exact draft usage is unavailable.
 The API also reads `OGM_COMMIT_INTERNAL_URL`, `OGM_COMMIT_SERVICE_TOKEN`, `OGM_GAME_TEMPLATE_REF` (defaults to
 `game-2d@1`), `OGM_INSTANCE_REPO` (`owner/repository` of the one repository every game's folder lives in),
 `OGM_VAPID_KEY_FILE`, `OGM_VAPID_SUBJECT`, `OGM_BUILDER_WORKSPACES_ROOT` (optional), and

@@ -473,6 +473,10 @@ address, origin or database.
 
 ## Check new game creation on prod
 
+The internally minted `ogm-qa-session` session does not have passkey or magic-link proof and cannot call agent-facing
+routes. The automated QA creator checks below require an updated sign-in workflow before they can run under this policy.
+The QA player sign-in remains usable for play and for checking that agent routes are denied.
+
 On the host after deploy, run `gm qa new-game-e2e --sha <deployed sha>` with the QA creator session from
 `ops/bin/ogm-qa-session`. The host needs ffmpeg, its user service manager, and a `gh` credential with write access to
 the QA repository (and the instance repository when cleaning older runs). The command creates a game at each phone orientation, sends two text messages,

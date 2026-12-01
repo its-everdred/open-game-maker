@@ -14,6 +14,7 @@ import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 
 import { requireAuthorization } from '../accounts/families.js';
 import { allowanceRemaining, familyDayTotal, platformRemaining } from '../budget/allowance.js';
+import { draftCharges } from '../budget/draft-charges.js';
 import { reserve } from '../budget/ledger.js';
 import { weeklyJobs } from '../budget/weekly-jobs.js';
 import { dayKey, nextReset } from '../budget/reset.js';
@@ -236,7 +237,9 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
         defaults: deps.defaults,
       });
       if (
-        (deps.defaults.defaultAllowanceConfigured || hasExplicitAllowance(deps.db, game.familyId, actor.userId)) &&
+        (deps.defaults.defaultAllowanceConfigured ||
+          hasExplicitAllowance(deps.db, game.familyId, actor.userId) ||
+          draftCharges(deps.db, game.familyId, targetAt, settings.resetZone, actor.userId) > 0) &&
         reservation.amountMicroUsd > allowance.remainingMicroUsd
       ) {
         refusal(
@@ -248,7 +251,9 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
       }
       const platformLeft = platformRemaining(deps.db, game.familyId, targetAt, deps.defaults);
       if (
-        (deps.defaults.defaultAllowanceConfigured || hasExplicitPlatformCap(deps.db, game.familyId)) &&
+        (deps.defaults.defaultAllowanceConfigured ||
+          hasExplicitPlatformCap(deps.db, game.familyId) ||
+          draftCharges(deps.db, game.familyId, targetAt, settings.resetZone) > 0) &&
         familyDayTotal(deps.db, game.familyId, targetAt, deps.defaults) + reservation.amountMicroUsd >
           settings.platformCapMicroUsd
       ) {

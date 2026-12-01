@@ -124,6 +124,23 @@ describe('jobs routes', () => {
       .run();
     expect((await createJob(app, { ...request, gameId: ids.otherGame })).status).toBe(409);
   });
+  it('limits job creation attempts per user', async () => {
+    const deps = setup();
+    installUsers(deps, [
+      {
+        kind: 'user',
+        userId: 'other',
+        familyId: ids.family,
+        platformRole: 'none',
+        capability: 'creator',
+        email: 'other@example.test',
+      },
+    ]);
+    const { app } = await makeApp(deps);
+    for (let i = 0; i < 10; i++) expect((await createJob(app, { kind: 'scope' })).status).toBe(403);
+    expect((await createJob(app, { kind: 'scope' })).status).toBe(429);
+    expect((await createJob(app, { kind: 'scope' }, 'other')).status).toBe(403);
+  }, 60_000);
 
   it('only exposes development jobs to editors, and hides delisted games across families', async () => {
     const deps = setup();
@@ -196,9 +213,7 @@ describe('jobs routes', () => {
     const { jobId } = (await created.json()) as { jobId: string };
     expect((await app.request(`/api/v1/jobs?gameId=${ids.game}`, { headers: asUser(player) })).status).toBe(403);
     expect((await app.request(`/api/v1/jobs/${jobId}`, { headers: asUser(player) })).status).toBe(403);
-    expect(await (await app.request('/api/v1/jobs?state=active', { headers: asUser(player) })).json()).toEqual({
-      jobs: [],
-    });
+    expect((await app.request('/api/v1/jobs?state=active', { headers: asUser(player) })).status).toBe(403);
     deps.db
       .update(schema.familyMembers)
       .set({ capability: 'player' })

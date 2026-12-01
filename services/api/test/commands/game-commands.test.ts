@@ -29,6 +29,7 @@ const MEDIA_ID = '01JBX2Q7M3K8V5N4R6T9W0YZAC';
 
 function seed() {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = ids.user;
   deps.db
     .insert(schema.families)
     .values({ id: ids.family, name: 'Family', ownerUserId: ids.user, createdAt: AT })
@@ -358,7 +359,7 @@ describe('game commands inbox', () => {
   it('refuses a game outside the caller’s family', async () => {
     const { app } = await appWithJobs();
 
-    expect((await get(app, ids.game, ids.outsider)).status).toBe(404);
+    expect((await get(app, ids.game, ids.outsider)).status).toBe(403);
   });
 
   it('refuses an anonymous caller', async () => {
@@ -1158,6 +1159,7 @@ it('retries a held Core advance on the named daemon after its answer', async () 
 it('lists and answers core Commands only for the instance owner', async () => {
   const { app, deps } = await appWithAiur([]);
   deps.registry.coreAiurClient = {} as AiurClient;
+  delete deps.config.instanceOwnerId;
   expect((await app.request('/api/v1/me/core-commands', { headers: asUser(ids.user) })).status).toBe(403);
   deps.config.instanceOwnerId = ids.user;
   deps.config.coreRepo = { owner: 'fixture', name: 'core' };

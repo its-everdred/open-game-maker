@@ -3,16 +3,49 @@ import { describe, expect, it, vi } from 'vitest';
 import { createDraftScopeTicket } from '../../src/new-game/draft-assistant.js';
 
 describe('draft scope assistant ticket', () => {
+  it('does not dispatch when the spend cap cannot be verified', async () => {
+    const close = vi.fn().mockResolvedValue(undefined);
+    const enqueueTodo = vi.fn();
+    await expect(
+      createDraftScopeTicket({
+        repo: 'owner/instance',
+        draftId: 'd_uncapped',
+        hardCapMicroUsd: 1_000_000,
+        choices: {
+          genre: 'platformer',
+          vibe: 'cozy',
+          family: 'chunky-low-poly',
+          world: 'island',
+          players: 'single',
+          pov: 'isometric',
+        },
+        issues: {
+          create: vi.fn().mockResolvedValue({ number: 45, url: '' }),
+          ensureLabel: vi.fn(),
+          findByMarkers: vi.fn().mockResolvedValue(null),
+          close,
+        },
+        aiur: {
+          enqueueTodo,
+          setSpendCap: vi.fn().mockResolvedValue({ state: 'budget_exhausted', cap_amount: '1.000000' }),
+        },
+      }),
+    ).rejects.toThrow('draft_scope_cap_unavailable');
+    expect(enqueueTodo).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledWith('owner/instance', 45);
+  });
   it('creates a scope-only shared ticket without game repository or commit work', async () => {
     const create = vi.fn().mockResolvedValue({ number: 42, url: 'https://example.test/issues/42' });
     const ensureLabel = vi.fn().mockResolvedValue(undefined);
     const findByMarkers = vi.fn().mockResolvedValue(null);
     const close = vi.fn().mockResolvedValue(undefined);
     const enqueueTodo = vi.fn().mockResolvedValue(undefined);
+    const setSpendCap = vi.fn().mockResolvedValue({ state: 'active', cap_amount: '1.000000' });
 
     const result = await createDraftScopeTicket({
       repo: 'owner/instance',
       draftId: 'd_draft-1',
+      hardCapMicroUsd: 1_000_000,
       choices: {
         genre: 'platformer',
         vibe: 'cozy',
@@ -22,14 +55,14 @@ describe('draft scope assistant ticket', () => {
         pov: 'isometric',
       },
       issues: { create, ensureLabel, findByMarkers, close },
-      aiur: { enqueueTodo },
+      aiur: { enqueueTodo, setSpendCap },
     });
 
     expect(result).toEqual({ repo: 'owner/instance', ticket: '42' });
     expect(create).toHaveBeenCalledWith(
       'owner/instance',
       expect.objectContaining({
-        labels: ['agent:todo', 'complexity:1', 'feature:gm-d_draft-1'],
+        labels: ['complexity:1', 'feature:gm-d_draft-1'],
         body: expect.stringContaining('Do not create or modify files, branches, commits, or pull requests.'),
       }),
     );
@@ -40,15 +73,19 @@ describe('draft scope assistant ticket', () => {
       'Temporary scope session',
     );
     expect(enqueueTodo).toHaveBeenCalledWith(['42']);
+    expect(setSpendCap).toHaveBeenCalledWith('42', '1.000000');
+    expect(setSpendCap.mock.invocationCallOrder[0]).toBeLessThan(enqueueTodo.mock.invocationCallOrder[0]!);
   });
 
-  it('reuses an issue after an ambiguous create instead of duplicating the draft session', async () => {
+  it('reuses an issue and relies on Aiur to hold dispatch while usage is unavailable', async () => {
     const create = vi.fn();
     const enqueueTodo = vi.fn().mockResolvedValue(undefined);
+    const setSpendCap = vi.fn().mockResolvedValue({ state: 'unavailable', cap_amount: '1.000000' });
 
     const result = await createDraftScopeTicket({
       repo: 'owner/instance',
       draftId: 'd_draft-2',
+      hardCapMicroUsd: 1_000_000,
       choices: {
         genre: 'platformer',
         vibe: 'cozy',
@@ -63,7 +100,7 @@ describe('draft scope assistant ticket', () => {
         findByMarkers: vi.fn().mockResolvedValue({ number: 43, url: '', labels: [] }),
         close: vi.fn().mockResolvedValue(undefined),
       },
-      aiur: { enqueueTodo },
+      aiur: { enqueueTodo, setSpendCap },
     });
 
     expect(result.ticket).toBe('43');
@@ -71,14 +108,16 @@ describe('draft scope assistant ticket', () => {
     expect(enqueueTodo).toHaveBeenCalledWith(['43']);
   });
 
-  it('closes the temporary issue if dispatch fails', async () => {
+  it('leaves an indeterminate dispatch for the caller to cancel before closing', async () => {
     const close = vi.fn().mockResolvedValue(undefined);
     const enqueueTodo = vi.fn().mockRejectedValue(new Error('dispatch unavailable'));
+    const setSpendCap = vi.fn().mockResolvedValue({ state: 'active', cap_amount: '1.000000' });
 
     await expect(
       createDraftScopeTicket({
         repo: 'owner/instance',
         draftId: 'd_draft-3',
+        hardCapMicroUsd: 1_000_000,
         choices: {
           genre: 'platformer',
           vibe: 'cozy',
@@ -93,10 +132,10 @@ describe('draft scope assistant ticket', () => {
           findByMarkers: vi.fn().mockResolvedValue(null),
           close,
         },
-        aiur: { enqueueTodo },
+        aiur: { enqueueTodo, setSpendCap },
       }),
-    ).rejects.toThrow('dispatch unavailable');
+    ).rejects.toMatchObject({ message: 'draft_scope_dispatch_unconfirmed', ticket: '44' });
 
-    expect(close).toHaveBeenCalledWith('owner/instance', 44);
+    expect(close).not.toHaveBeenCalled();
   });
 });

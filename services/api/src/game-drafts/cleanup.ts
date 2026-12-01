@@ -2,14 +2,29 @@ import type { AppDeps } from '../app/types.js';
 import { gameDrafts, type GameDraft } from '../new-game/drafts.js';
 import { updateQaState } from '../qa/state.js';
 import { isQaVoiceFixture } from '../qa/voice.js';
+import { schema } from '@ogm/db';
+import { eq } from 'drizzle-orm';
+import { withJobDispatchLock } from '@ogm/builder';
 
 export async function discardGameDraft(deps: AppDeps, draft: GameDraft): Promise<void> {
+  return withJobDispatchLock(`draft:${draft.id}`, async () => {
+    const current = gameDrafts.get(deps.db, draft.id);
+    if (current) await discardLocked(deps, current);
+  });
+}
+
+async function discardLocked(deps: AppDeps, draft: GameDraft): Promise<void> {
   const qaVoiceFixture = isQaVoiceFixture(draft);
   await closeDraftAssistant(deps, draft);
   const jobId = `draft:${draft.id}`;
   let discarded = false;
   deps.sqlite
     .transaction(() => {
+      deps.db
+        .update(schema.draftBudget)
+        .set({ settledAt: new Date().toISOString() })
+        .where(eq(schema.draftBudget.draftId, draft.id))
+        .run();
       if (!gameDrafts.deleteUnfinished(deps.db, draft.id)) {
         const latest = gameDrafts.get(deps.db, draft.id);
         if (latest && latest.gameId !== null) gameDrafts.clearTicket(deps.db, draft.id);
@@ -47,8 +62,17 @@ export async function sweepExpiredDrafts(deps: AppDeps, now = new Date()): Promi
   for (const draft of gameDrafts.expired(deps.db, now)) {
     try {
       if (draft.gameId !== null) {
-        await closeDraftAssistant(deps, draft);
-        gameDrafts.clearTicket(deps.db, draft.id, now.toISOString());
+        await withJobDispatchLock(`draft:${draft.id}`, async () => {
+          const current = gameDrafts.get(deps.db, draft.id);
+          if (!current) return;
+          await closeDraftAssistant(deps, current);
+          deps.db
+            .update(schema.draftBudget)
+            .set({ settledAt: new Date().toISOString() })
+            .where(eq(schema.draftBudget.draftId, draft.id))
+            .run();
+          gameDrafts.clearTicket(deps.db, draft.id, now.toISOString());
+        });
       } else {
         await discardGameDraft(deps, draft);
       }

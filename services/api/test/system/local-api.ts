@@ -57,6 +57,7 @@ export async function startLocalApi(
         commitServiceToken: 'commit-service-token-for-tests',
         gameTemplateRef: 'game-2d@1',
         instanceRepo: { owner: 'instance', name: 'games' },
+        instanceOwnerId: user.userId,
         gamesRoot: join(root, 'games'),
         vapidKeyFile: join(root, 'vapid.json'),
         vapidSubject: 'mailto:operator@example.test',

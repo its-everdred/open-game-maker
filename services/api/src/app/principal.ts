@@ -6,6 +6,7 @@ import { HttpError } from './errors.js';
 import { sameSecret } from './internal-auth.js';
 import { verifyJobToken } from './job-token.js';
 import type { ApiBindings } from './types.js';
+import { isAgentRoute } from './agent-routes.js';
 
 type ServiceName = Extract<Principal, { kind: 'service' }>['service'];
 const SERVICES: readonly ServiceName[] = [
@@ -27,6 +28,7 @@ function bearer(c: Context): string | null {
 // registered resolver in order; anything else is anonymous (fail closed).
 export function principalMiddleware(): MiddlewareHandler<ApiBindings> {
   return async (c, next) => {
+    c.set('agentAuthenticated', false);
     const deps = c.get('deps');
     const token = bearer(c);
     let principal: Principal | null = null;
@@ -46,6 +48,12 @@ export function principalMiddleware(): MiddlewareHandler<ApiBindings> {
     }
 
     c.set('principal', principal ?? { kind: 'anonymous' });
+    if (c.req.method !== 'OPTIONS' && isAgentRoute(c.req.path, c.req.method)) {
+      if (!principal || principal.kind === 'anonymous') throw new HttpError(401, 'unauthenticated');
+      if (principal.kind !== 'user' || principal.capability !== 'creator' || principal.platformRole === 'qa')
+        throw new HttpError(403, 'forbidden');
+      if (!c.get('agentAuthenticated')) throw new HttpError(401, 'fresh_sign_in_required');
+    }
     if (principal?.kind === 'user' && principal.platformRole === 'qa') {
       if (/^\/api\/v1\/games\/[^/]+\/branches\/[^/]+\/reapply\/[^/]+$/u.test(c.req.path))
         throw new HttpError(403, 'qa_read_only');

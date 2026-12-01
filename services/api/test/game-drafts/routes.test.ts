@@ -8,6 +8,7 @@ import { insertChatRow } from '../../src/build-chat/store.js';
 import { sweepExpiredDrafts } from '../../src/game-drafts/cleanup.js';
 import { createGameRow } from '../../src/games/games.js';
 import { gameDrafts } from '../../src/new-game/drafts.js';
+import { DraftScopeNotDispatched } from '../../src/new-game/draft-assistant.js';
 
 const user = {
   kind: 'user' as const,
@@ -51,6 +52,65 @@ async function setup() {
 }
 
 describe('temporary game drafts', () => {
+  it('does not release a draft reservation while dispatch is still in flight', async () => {
+    const { app, deps, create, close } = await setup();
+    let release!: () => void;
+    let started!: (id: string) => void;
+    const seen = new Promise<string>((resolve) => {
+      started = resolve;
+    });
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    create.mockImplementationOnce(async ({ draftId }) => {
+      started(draftId);
+      await pending;
+      return { repo: 'owner/instance', ticket: '42' };
+    });
+    const creation = app.request('/api/v1/game-drafts', {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ choices }),
+    });
+    const draftId = await seen;
+    const abandon = app.request(`/api/v1/game-drafts/${draftId}/abandon`, {
+      method: 'POST',
+      headers: asUser(user.userId),
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(close).not.toHaveBeenCalled();
+    expect(deps.db.select().from(schema.draftBudget).get()).toMatchObject({ settledAt: null });
+    release();
+    expect((await creation).status).toBe(201);
+    expect((await abandon).status).toBe(204);
+    expect(close).toHaveBeenCalledWith({ repo: 'owner/instance', ticket: '42', draftId });
+    expect(deps.db.select().from(schema.draftBudget).get()?.settledAt).not.toBeNull();
+  }, 60_000);
+  it('releases the reservation when the agent was definitely not dispatched', async () => {
+    const { app, deps, create, close } = await setup();
+    create.mockRejectedValueOnce(new DraftScopeNotDispatched('cap unavailable'));
+    const response = await app.request('/api/v1/game-drafts', {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ choices }),
+    });
+    expect(response.status).toBe(503);
+    expect(deps.db.select().from(schema.draftBudget).all()).toEqual([]);
+    expect(close).not.toHaveBeenCalled();
+  }, 60_000);
+  it('atomically reserves the per-user budget before starting concurrent draft agents', async () => {
+    const { app, deps, create } = await setup();
+    const start = () =>
+      app.request('/api/v1/game-drafts', {
+        method: 'POST',
+        headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+        body: JSON.stringify({ choices }),
+      });
+    const responses = await Promise.all([start(), start(), start(), start()]);
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 201, 201, 402]);
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(deps.db.select().from(schema.draftBudget).all()).toHaveLength(3);
+  }, 60_000);
   it('starts scope chat without creating a games row or per-game daemon', async () => {
     const { deps, app, create } = await setup();
     const response = await app.request('/api/v1/game-drafts', {
@@ -64,7 +124,7 @@ describe('temporary game drafts', () => {
     expect(result.jobId).toBe(`draft:${result.draftId}`);
     expect(deps.db.select().from(schema.games).all()).toEqual([]);
     expect(deps.db.select().from(schema.gameDaemons).all()).toEqual([]);
-    expect(create).toHaveBeenCalledWith({ draftId: result.draftId, choices });
+    expect(create).toHaveBeenCalledWith({ draftId: result.draftId, choices, hardCapMicroUsd: expect.any(Number) });
   });
 
   it('does not spend a new-game unit when scope drafts are abandoned', async () => {
@@ -118,6 +178,7 @@ describe('temporary game drafts', () => {
     expect(response.status).toBe(503);
     const [draft] = deps.db.select().from(schema.gameDrafts).all();
     expect(draft).toMatchObject({ ticketRepo: 'instance/games', ticketNumber: null });
+    expect(deps.db.select().from(schema.draftBudget).get()).toMatchObject({ settledAt: null });
     expect(close).toHaveBeenCalledWith({ repo: 'instance/games', draftId: draft!.id });
   });
 

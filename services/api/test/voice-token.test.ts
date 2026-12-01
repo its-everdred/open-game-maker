@@ -42,6 +42,7 @@ async function setup(
 ) {
   const deps = makeDeps();
   Object.assign(deps.config, config);
+  deps.config.instanceOwnerId = creator.userId;
   installUsers(deps, [creator, sibling]);
   deps.db
     .insert(schema.families)
@@ -244,6 +245,14 @@ describe('POST /api/v1/voice/token', () => {
     expect(response.status).toBe(200);
     expect(decode(((await response.json()) as { token: string }).token).claims.target).toEqual(questions);
     expect((await request(sibling, { ...questions, creator_id: sibling.userId })).status).toBe(403);
+  });
+
+  it('refuses a question-session token to a game editor who is not the instance owner', async () => {
+    const { request, deps, gameId } = await setup();
+    deps.config.instanceOwnerId = sibling.userId;
+    expect((await request(creator, { kind: 'questions', game_id: gameId, creator_id: creator.userId })).status).toBe(
+      403,
+    );
   });
 
   it("refuses another game's job (403): the host reads briefings and sends instructions by job_id alone", async () => {

@@ -115,10 +115,29 @@ function ledgerUsage(db: Db, now: Date, zone: string): Record<EnergyWindowName, 
   const placed = rows.map((row) => ({ row, windows: windowsFor(zones.get(row.familyId) ?? zone) }));
   const sum = (inWindow: (key: string, windows: Windows) => boolean) =>
     netCharges(placed.filter(({ row, windows }) => inWindow(row.dayKey, windows)).map(({ row }) => row));
+  const drafts = db
+    .select()
+    .from(schema.draftBudget)
+    .all()
+    .map((row) => {
+      const familyZone = zones.get(row.familyId) ?? zone;
+      return {
+        cap: row.capMicroUsd,
+        start: dayKey(new Date(row.startedAt), familyZone),
+        end: row.settledAt === null ? null : dayKey(new Date(row.settledAt), familyZone),
+        windows: windowsFor(familyZone),
+      };
+    });
+  const draftSum = (intersects: (start: string, end: string | null, windows: Windows) => boolean) =>
+    drafts.reduce((total, draft) => total + (intersects(draft.start, draft.end, draft.windows) ? draft.cap : 0), 0);
   return {
-    day: sum((key, w) => key === w.day),
-    week: sum((key, w) => key >= w.week && key < w.weekEnd),
-    month: sum((key, w) => key.startsWith(`${w.month}-`)),
+    day: sum((key, w) => key === w.day) + draftSum((start, end, w) => start <= w.day && (end === null || end >= w.day)),
+    week:
+      sum((key, w) => key >= w.week && key < w.weekEnd) +
+      draftSum((start, end, w) => start < w.weekEnd && (end === null || end >= w.week)),
+    month:
+      sum((key, w) => key.startsWith(`${w.month}-`)) +
+      draftSum((start, end, w) => start < nextMonthStart(w.day) && (end === null || end >= `${w.month}-01`)),
   };
 }
 
