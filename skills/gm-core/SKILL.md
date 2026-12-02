@@ -109,6 +109,7 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 | gm-prototype | Follow the current rung of a creator request carrying a `phase:*` label; see [gm-prototype](../gm-prototype/SKILL.md). |
 | gm-scene-clone | Rebuilding an approved scene mock in the real game and comparing the capture with it. |
 | gm-new-game-plan | Executor: turning a new-game spec into a prototype ladder of staged tickets and a Build Order. |
+| gm-new-game-create | Executor: the whole new-game pipeline (design conversation, deep research ticket, plan with a track per context, one aiur Build Order, lane workflows, aiur run). |
 | gm-editor-tuning | Exposing safe creator-tunable values. |
 | gm-repair | Repairing a failed build or verification gate. |
 | gm-set-<set> | Using a set's adapter named by `gm.lock.json`. |
