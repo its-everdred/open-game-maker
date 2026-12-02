@@ -84,6 +84,19 @@ export function createInternalApp(options: InternalAppOptions): Hono {
     }
   });
 
+  app.get('/internal/rooms/:roomId/options', async (context) => {
+    try {
+      const result = await matchMaker.remoteRoomCall<GameRoom, 'optionsForReuse'>(
+        context.req.param('roomId'),
+        'optionsForReuse',
+        [],
+      );
+      return context.json(result);
+    } catch {
+      return context.body(null, 404);
+    }
+  });
+
   app.post('/internal/rooms/:roomId/invalidate-user', async (context) => {
     const body = z
       .object({ userId: z.string().min(1) })

@@ -16,6 +16,8 @@ it('keeps room sends on the reviewed literal-message allowlist', () => {
 
   expect(calls).toEqual([
     "src/features/room/RoomControls.tsx: roomSession.send({ t: 'kick', userId });",
+    // This reply goes to the game frame, not the room wire.
+    'src/features/room/game-room-request.ts: options.send({',
     'src/features/room/session.ts: send: (message) => client.send(message),',
     "src/features/room/useMenuRoomPause.ts: if (!pauseRequested.current) room.session.send({ t: 'match.pause.request' });",
     "src/features/room/useMenuRoomPause.ts: if (awayIntent.current && !awayRequested.current) room.session.send({ t: 'match.pause.request', away: true });",
