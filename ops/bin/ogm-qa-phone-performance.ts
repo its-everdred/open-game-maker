@@ -54,7 +54,7 @@ async function main(): Promise<number> {
   );
   const report = {
     measuredAt: new Date().toISOString(),
-    profile: 'Android 390x844, CPU 4x slowdown, 4G 150ms/1.6Mbps',
+    profile: 'Android 390x844, CPU 4x slowdown, 4G 150ms/1.6Mbps; service workers blocked',
     ...result,
   };
   writeFileSync(join(out, 'latest.json'), `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });

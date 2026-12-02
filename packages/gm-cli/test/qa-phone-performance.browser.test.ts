@@ -9,10 +9,17 @@ it('measures a cold and warm shell and game through a real browser bridge', asyn
   const requests: string[] = [];
   server = createServer((req, res) => {
     requests.push(`${req.method} ${req.url ?? ''}`);
-    if (req.url === '/asset.js') {
+    if (req.url === '/sw.js') {
+      res.setHeader('content-type', 'text/javascript');
+      res.end(
+        `self.addEventListener('install', () => fetch('http://127.0.0.1:${address.port}/api/v1/saves/blobs', {method:'POST', mode:'no-cors'}));`,
+      );
+      return;
+    }
+    if (req.url === '/asset.js' || req.url === '/frame-asset.js') {
       res.setHeader('content-type', 'text/javascript');
       res.setHeader('cache-control', 'public, max-age=3600');
-      res.end('window.assetLoaded = true');
+      res.end(req.url === '/frame-asset.js' ? `/*${'x'.repeat(300_000)}*/` : 'window.assetLoaded = true');
       return;
     }
     res.setHeader('content-type', 'text/html');
@@ -20,13 +27,14 @@ it('measures a cold and warm shell and game through a real browser bridge', asyn
       req.url === '/all'
         ? '<script src="/asset.js"></script><div data-game-id="blobs"><button>Blobs</button></div>'
         : req.url === '/g/blobs'
-          ? `<script src="/asset.js"></script><div class="game-frame"><iframe src="/frame"></iframe></div><script>
-          fetch('/api/v1/games/blobs/saves', {method:'POST'}).catch(() => {});
+          ? `<script src="/asset.js"></script><div class="game-frame"><iframe src="http://localhost:${address.port}/frame"></iframe></div><script>
           const channel = new MessageChannel();
           channel.port1.onmessage = () => {};
-          setTimeout(() => channel.port2.postMessage({t:'load.frame'}), 100);
+          document.querySelector('iframe').onload = () => channel.port2.postMessage({t:'load.frame'});
         </script>`
-          : `<canvas width="100" height="100"></canvas><button id="step">Play</button><script>
+          : `<script src="/frame-asset.js"></script><canvas width="100" height="100"></canvas><button id="step">Play</button><script>
+          fetch('http://127.0.0.1:${address.port}/api/v1/games/blobs/saves', {method:'POST', mode:'no-cors'}).catch(() => {});
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
           const names = ['Endless', 'Blobs', 'Play', 'Play', 'Playing']; let n = 0;
           document.querySelector('#step').onclick = (event) => { event.target.textContent = names[n++]; };
         </script>`,
@@ -42,7 +50,11 @@ it('measures a cold and warm shell and game through a real browser bridge', asyn
   expect(requests.filter((path) => path === 'GET /all')).toHaveLength(2);
   expect(requests.filter((path) => path === 'GET /g/blobs')).toHaveLength(2);
   expect(requests.filter((path) => path === 'GET /asset.js')).toHaveLength(2);
+  expect(requests.filter((path) => path === 'GET /frame-asset.js')).toHaveLength(1);
   expect(requests).not.toContain('POST /api/v1/games/blobs/saves');
+  expect(requests).not.toContain('POST /api/v1/saves/blobs');
+  expect(requests).not.toContain('GET /sw.js');
+  expect(measured.blobs?.coldMs).toBeGreaterThan(1200);
   for (const surface of [measured.shell, measured.blobs]) {
     expect(surface.coldMs).toBeGreaterThan(0);
     expect(surface.warmMs).toBeGreaterThan(0);

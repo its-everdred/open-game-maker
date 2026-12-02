@@ -542,7 +542,8 @@ the app sends to aiur for it is recorded on the host instead of starting an agen
 
    Every app deploy also measures phone performance after minting the QA session. The check uses a fresh Chromium
    context for each surface, an Android-sized viewport, 4x CPU slowdown and a 4G network profile (150 ms latency,
-   1.6 Mbps down); it is an emulation, not a physical-phone benchmark. It records cold and repeat loads of the games
+   1.6 Mbps down); it is an emulation, not a physical-phone benchmark. Service workers are blocked to prevent writes
+   outside the QA save guard, so the repeat load does not measure service-worker caching. It records cold and repeat loads of the games
    list and Blobs' first frame, then samples animation-frame intervals on the list and in Blobs Endless. A Blobs cold
    load above 8 seconds or repeat load above 2 seconds fails the hook. The report is
    `~/.local/state/ogm/qa/phone-performance/latest.json`, with the deploy log in `phone-performance-e2e/<sha>.log`.

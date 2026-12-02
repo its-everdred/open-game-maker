@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { env } from 'node:process';
 import { acquireSlot } from '../../packages/gm-verify/src/semaphore.ts';
+import { configureIsolatedTargets } from './qa-phone-performance-targets.ts';
 import { frameP95, type PartialPhonePerformanceMeasurements } from './qa-phone-performance-budget.ts';
 
 // Resolve the browser already installed by gm-verify; this script adds no dependency.
@@ -53,12 +54,13 @@ async function configure(page: Page, app: string, gameId: string): Promise<void>
     connectionType: 'cellular4g',
   });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  const patterns = [
+    { urlPattern: `${app}/api/v1/games/${gameId}/saves*` },
+    { urlPattern: `${app}/api/v1/saves/${gameId}*` },
+  ];
   // Intercept only save endpoints through CDP; Playwright routing disables the HTTP cache.
   await cdp.send('Fetch.enable', {
-    patterns: [
-      { urlPattern: `${app}/api/v1/games/${gameId}/saves*` },
-      { urlPattern: `${app}/api/v1/saves/${gameId}*` },
-    ],
+    patterns,
   });
   cdp.on('Fetch.requestPaused', (event) => {
     const method = event.request.method;
@@ -68,6 +70,7 @@ async function configure(page: Page, app: string, gameId: string): Promise<void>
         : cdp.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'BlockedByClient' })
     ).catch(() => {});
   });
+  await configureIsolatedTargets(cdp, page, patterns);
 }
 
 async function frameIntervals(page: Page, game: boolean): Promise<number> {
@@ -105,6 +108,8 @@ async function runSurface(
     deviceScaleFactor: 2.75,
     isMobile: true,
     hasTouch: true,
+    // Workers can issue writes outside page-target interception. Keep the QA run read-only.
+    serviceWorkers: 'block',
     userAgent:
       'Mozilla/5.0 (Linux; Android 12; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
   });
@@ -170,6 +175,7 @@ export async function measurePhonePerformance(
           ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
           : ['--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blocklist']),
         '--disable-features=LocalNetworkAccessChecks',
+        '--site-per-process',
       ],
     });
     const measurements: PartialPhonePerformanceMeasurements = { shell: {}, blobs: {} };
