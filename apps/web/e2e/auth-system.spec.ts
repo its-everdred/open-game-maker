@@ -178,7 +178,9 @@ for (const viewport of [
             if (target.pathname === '/api/v1/notifications/stream' || target.pathname === '/auth/get-session')
               return route.continue({ url: target.href });
             try {
-              await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0 }) });
+              await route.fulfill({
+                response: await route.fetch({ url: target.href, maxRedirects: 0, maxRetries: 2 }),
+              });
             } catch {
               await route.abort('failed').catch(() => undefined);
             }
@@ -286,7 +288,9 @@ for (const viewport of [
             if (incoming.pathname === '/api/v1/notifications/stream' || incoming.pathname === '/auth/get-session')
               return route.continue({ url: target.href });
             try {
-              await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0 }) });
+              await route.fulfill({
+                response: await route.fetch({ url: target.href, maxRedirects: 0, maxRetries: 2 }),
+              });
             } catch {
               await route.abort('failed').catch(() => undefined);
             }
