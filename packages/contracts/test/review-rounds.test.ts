@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ReviewSubmission, ReviewTrack } from '../src/review-rounds.js';
+import { PlaytestNotes, ReviewSubmission, ReviewTrack } from '../src/review-rounds.js';
 
 const base = {
   id: 'd9428888-122b-4b0e-b1c8-9f7900000001',
@@ -27,6 +27,18 @@ describe('review submissions', () => {
           { kind: 'still', ref: 'target.png', role: 'target' },
           { kind: 'still', ref: 'work.png', meta: value },
         ],
+      }).success,
+    ).toBe(true);
+  });
+  it('validates concise playtest notes on build media', () => {
+    expect(PlaytestNotes.safeParse(['controls responded']).success).toBe(true);
+    expect(PlaytestNotes.safeParse([]).success).toBe(false);
+    expect(
+      ReviewSubmission.safeParse({
+        ...base,
+        category: 'gameplay',
+        media: [{ kind: 'build', ref: 'preview-1', notes: ['controls responded'] }],
+        question: 'Does this feel clear?',
       }).success,
     ).toBe(true);
   });
