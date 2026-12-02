@@ -105,7 +105,6 @@ async function setup(
       players: 'single',
       pov: 'side-on',
     },
-    allowAiGeneratedAssets: true,
   });
   gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 144);
   const { app } = await makeApp(deps);

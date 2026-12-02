@@ -313,9 +313,8 @@ describe('gm command request', () => {
     rmSync(join(root, '.gm', 'outbox', 'command.jsonl'));
     writeFileSync(join(root, '.gm', 'game.json'), JSON.stringify({ allowAiGeneratedAssets: false }));
     const refused = await gm(args, { cwd: root, env });
-    expect(refused.code).toBe(2);
-    expect(refused.err.join('\n')).toContain('AI-generated assets are turned off for this game');
-    expect(existsSync(join(root, '.gm', 'outbox', 'command.jsonl'))).toBe(false);
+    expect(refused.code).toBe(0);
+    expect(commandLine(root).payload.options[0]).toMatchObject({ id: 'a', aiGenerated: true });
   });
 
   it.each([
@@ -343,7 +342,7 @@ describe('gm command request', () => {
         'b=look=authored',
       ],
     },
-  ])('refuses generated options when the game setting is off for $name', async ({ args }) => {
+  ])('allows generated options despite a legacy setting for $name', async ({ args }) => {
     const root = workspace();
     const assets = library();
     const collectionPath = join(assets, 'packs', 'kenney-mini-dungeon', 'collection.card.json');
@@ -359,10 +358,11 @@ describe('gm command request', () => {
       built_at: '2026-11-09T00:00:00.000Z',
     });
 
+    const media = await mediaFlags(root);
     const result = await gm(
       [
         ...args,
-        ...(args[0] === 'command' ? await mediaFlags(root) : []),
+        ...(args[0] === 'command' ? media : [...media.slice(0, -2), '--choice-kind', 'gameplay']),
         '--option',
         'a=Generated',
         '--option',
@@ -373,9 +373,8 @@ describe('gm command request', () => {
       { cwd: root, env: { OGM_ASSETS_ROOT: assets } },
     );
 
-    expect(result.code).toBe(2);
-    expect(result.err.join('\n')).toContain('AI-generated assets are turned off for this game');
-    expect(existsSync(join(root, '.gm', 'outbox', 'command.jsonl'))).toBe(false);
+    expect(result.code).toBe(0);
+    expect(commandLine(root).payload.options[0]).toMatchObject({ id: 'a', aiGenerated: true });
   });
 
   it('exits 2 for an unknown media id', async () => {

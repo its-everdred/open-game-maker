@@ -44,14 +44,12 @@ async function catalogue(
   kind: string,
   style: string | undefined,
   license: string,
-  allowAi: boolean,
   cursor?: string,
   pack?: string,
 ): Promise<CatalogResult> {
   const params = new URLSearchParams({ q: query, kind, limit: '100' });
   if (style) params.set('style', style);
   if (license) params.set('license', license);
-  if (!allowAi) params.set('aiGenerated', 'false');
   if (cursor) params.set('cursor', cursor);
   if (pack) {
     params.set('pack', pack);
@@ -104,54 +102,27 @@ export function AllowlistScreen() {
   });
   const gameStyle = families.data?.find((family) => family.sets.some((set) => set.id === library.data?.set))?.id;
   const searchKey = useMemo(
-    () => [
-      'catalogue-allow',
-      query,
-      kind,
-      styleOnly ? gameStyle : undefined,
-      license,
-      game.data?.allowAiGeneratedAssets,
-    ],
-    [query, kind, styleOnly, gameStyle, license, game.data?.allowAiGeneratedAssets],
+    () => ['catalogue-allow', query, kind, styleOnly ? gameStyle : undefined, license],
+    [query, kind, styleOnly, gameStyle, license],
   );
   useEffect(() => {
     cursorRecovery.current = false;
   }, [searchKey]);
   const search = useInfiniteQuery({
     queryKey: searchKey,
-    queryFn: ({ pageParam }) =>
-      catalogue(
-        query,
-        kind,
-        styleOnly ? gameStyle : undefined,
-        license,
-        game.data?.allowAiGeneratedAssets === true,
-        pageParam,
-      ),
+    queryFn: ({ pageParam }) => catalogue(query, kind, styleOnly ? gameStyle : undefined, license, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: adding && !game.isPending && !library.isPending && !families.isPending,
   });
   const atlasAdmitted = list.data?.packRules?.packs.some(({ id }) => id === 'angais-pixel-art-atlas') ?? false;
-  const atlasKey = useMemo(
-    () => ['allowlist-atlas', gameId, userId, kind, game.data?.allowAiGeneratedAssets],
-    [gameId, userId, kind, game.data?.allowAiGeneratedAssets],
-  );
+  const atlasKey = useMemo(() => ['allowlist-atlas', gameId, userId, kind], [gameId, userId, kind]);
   useEffect(() => {
     atlasCursorRecovery.current = null;
   }, [atlasKey]);
   const atlas = useInfiniteQuery({
     queryKey: atlasKey,
-    queryFn: ({ pageParam }) =>
-      catalogue(
-        '',
-        'sprite',
-        undefined,
-        '',
-        game.data?.allowAiGeneratedAssets === true,
-        pageParam,
-        'angais-pixel-art-atlas',
-      ),
+    queryFn: ({ pageParam }) => catalogue('', 'sprite', undefined, '', pageParam, 'angais-pixel-art-atlas'),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: !adding && atlasAdmitted && kind === 'sprite' && !game.isPending,
@@ -354,7 +325,6 @@ export function AllowlistScreen() {
             kind={asset.kind}
             image={previewUrl(asset)}
             licence={assetLicence(asset)}
-            aiGenerated={asset.aiGenerated}
             usedInCount={adding ? new Set(asset.usedIn.map((place) => place.game)).size : asset.usedIn.length}
             usedInUnit={adding ? 'game' : 'place'}
             selected={adding ? selected.includes(asset.id) : chosen?.id === asset.id}

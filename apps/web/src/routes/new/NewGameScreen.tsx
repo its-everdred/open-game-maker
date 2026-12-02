@@ -10,7 +10,7 @@ import { AudioStyleStep } from './AudioStyleStep';
 import { CatalogueDetailScreen } from '../catalogue-detail/CatalogueDetailScreen';
 import { AdjustStep, initialAdjustView } from './AdjustStep';
 import { AdjustSummary } from './AdjustSummary';
-import { emptyAdjustSelection, countAdjustChoices, authoredAssetChoices } from './adjust-selection';
+import { emptyAdjustSelection, countAdjustChoices } from './adjust-selection';
 import { loadAdjustInventory } from './adjust-inventory';
 import { emptyAdjustSaveState, saveAdjustSelection } from './adjust-save';
 import { FontsStep } from './FontsStep';
@@ -79,9 +79,7 @@ export function NewGameScreen() {
   const [search, setSearch] = useSearchParams();
   const [choices, setChoices] = useState<NewGameChoices>({});
   const [fonts, setFonts] = useState<NonNullable<ScopeChoices['fonts']>>({});
-  const fontProvenance = useRef(new Map<string, boolean>());
   const [adjust, setAdjust] = useState(emptyAdjustSelection);
-  const assetProvenance = useRef(new Map<string, boolean>());
   const [adjustLocation, setAdjustLocation] = useState<{ setId?: string; packId?: string }>({});
   const [adjustView, setAdjustView] = useState(initialAdjustView);
   const [previewId, setPreviewId] = useState<string>();
@@ -90,18 +88,11 @@ export function NewGameScreen() {
   const finishInFlight = useRef<Promise<AdmissionResult> | null>(null);
   const adjustSaveState = useRef(emptyAdjustSaveState());
   const [limitFeedback, setLimitFeedback] = useState(0);
-  const [allowAiGeneratedAssets, setAllowAiGeneratedAssets] = useState(true);
   const ensureGame = useCreateGame();
   const catalog = useCatalog();
   const audio = useAudioStyles();
-  const families = useMemo(
-    () => styleChoices(catalog.data ?? [], allowAiGeneratedAssets),
-    [allowAiGeneratedAssets, catalog.data],
-  );
-  const adjustStyles = useMemo(
-    () => adjustStyleChoices(catalog.data ?? [], allowAiGeneratedAssets),
-    [allowAiGeneratedAssets, catalog.data],
-  );
+  const families = useMemo(() => styleChoices(catalog.data ?? []), [catalog.data]);
+  const adjustStyles = useMemo(() => adjustStyleChoices(catalog.data ?? []), [catalog.data]);
   const audioFamilies = audio.data ?? [];
   const step = validStep(search.get('step'));
   const stepIndex = step === 'sound' ? 2 : step === 'view' ? 4 : PROTOTYPE_STEPS.indexOf(step);
@@ -146,8 +137,8 @@ export function NewGameScreen() {
     retainDraft();
     let gameId: string;
     try {
-      gameId = await ensureGame(choices, allowAiGeneratedAssets);
-      const inventory = await loadAdjustInventory(adjust, adjustStyles, allowAiGeneratedAssets);
+      gameId = await ensureGame(choices);
+      const inventory = await loadAdjustInventory(adjust, adjustStyles, true);
       await saveAdjustSelection(gameId, adjust, inventory, api, adjustSaveState.current, adjustStyles);
     } catch (error) {
       const refusal = admissionRefusal(error);
@@ -284,7 +275,6 @@ export function NewGameScreen() {
             choices={choices}
             fonts={fonts}
             familyViews={selectedFamily?.views}
-            allowAiGeneratedAssets={allowAiGeneratedAssets}
             onFinish={finish}
             onSession={(sessionId) => {
               testState.sessionId = sessionId;
@@ -310,11 +300,10 @@ export function NewGameScreen() {
             <AdjustStep
               styles={adjustStyles}
               selectedStyleId={choices.family?.picks[0]}
-              allowAiGenerated={allowAiGeneratedAssets}
+              allowAiGenerated={true}
               selection={adjust}
               onChange={setAdjust}
               onPreview={(asset) => setPreviewId(asset.id)}
-              onAssetProvenance={(asset) => assetProvenance.current.set(asset.id, asset.aiGenerated)}
               location={adjustLocation}
               onLocationChange={setAdjustLocation}
               view={adjustView}
@@ -327,7 +316,7 @@ export function NewGameScreen() {
           <AdjustSummary
             styles={adjustStyles}
             selection={adjust}
-            allowAiGenerated={allowAiGeneratedAssets}
+            allowAiGenerated={true}
             onEdit={() => {
               setAdjustLocation({});
               go('adjust');
@@ -346,10 +335,9 @@ export function NewGameScreen() {
               'Your game'
             }
             background={selectedFamily?.packs.find((pack) => pack.thumbnailUrl)?.thumbnailUrl}
-            allowAiGenerated={allowAiGeneratedAssets}
+            allowAiGenerated={true}
             value={fonts}
             onChange={setFonts}
-            onFontProvenance={(asset) => fontProvenance.current.set(asset.id, asset.aiGenerated)}
           />
         ) : (
           <>
@@ -380,39 +368,8 @@ export function NewGameScreen() {
                 selected={selected?.picks ?? []}
                 other={selected?.other}
                 full={count >= (current?.max ?? 1)}
-                allowAiGenerated={allowAiGeneratedAssets}
                 suggestedTags={suggestedTags}
                 suggestedBy={suggestedBy}
-                onAllowAiGeneratedChange={(allowed) => {
-                  setAllowAiGeneratedAssets(allowed);
-                  if (allowed) return;
-                  setFonts((current) => ({
-                    ...(current.title && fontProvenance.current.get(current.title.assetId) === false
-                      ? { title: current.title }
-                      : {}),
-                    ...(current.gameText && fontProvenance.current.get(current.gameText.assetId) === false
-                      ? { gameText: current.gameText }
-                      : {}),
-                  }));
-                  const availableAdjust = adjustStyleChoices(catalog.data ?? [], false);
-                  const availableSets = new Set(availableAdjust.map(({ id }) => id));
-                  const availablePacks = new Set(availableAdjust.flatMap(({ packs }) => packs.map(({ id }) => id)));
-                  setAdjust((current) => ({
-                    set: Object.fromEntries(Object.entries(current.set).filter(([id]) => availableSets.has(id))),
-                    pack: Object.fromEntries(Object.entries(current.pack).filter(([id]) => availablePacks.has(id))),
-                    asset: authoredAssetChoices(current.asset, assetProvenance.current),
-                  }));
-                  setAdjustLocation({});
-                  const allowedIds = new Set(styleChoices(catalog.data ?? [], false).map(({ id }) => id));
-                  setChoices((currentChoices) => {
-                    const family = currentChoices.family;
-                    if (!family) return currentChoices;
-                    return {
-                      ...currentChoices,
-                      family: { ...family, picks: family.picks.filter((id) => allowedIds.has(id)) },
-                    };
-                  });
-                }}
                 onFull={rejectLimit}
                 onOtherChange={(other) =>
                   setChoice('family', { picks: selected?.picks ?? [], ...(other ? { other } : {}) })
@@ -521,14 +478,12 @@ function TalkStep({
   choices,
   fonts,
   familyViews,
-  allowAiGeneratedAssets,
   onFinish,
   onSession,
 }: {
   choices: NewGameChoices;
   fonts: NonNullable<ScopeChoices['fonts']>;
   familyViews?: string[];
-  allowAiGeneratedAssets: boolean;
   onFinish(input: {
     gameId: string;
     sessionId: string;
@@ -570,7 +525,6 @@ function TalkStep({
       <ScopeChat
         gameId="new-draft"
         choices={scopeChoicesFrom(choices, familyViews, Object.keys(fonts).length ? fonts : undefined)}
-        allowAiGeneratedAssets={allowAiGeneratedAssets}
         onFinish={onFinish}
         onSession={onSession}
       />

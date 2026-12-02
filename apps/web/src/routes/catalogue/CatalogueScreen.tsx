@@ -209,7 +209,6 @@ export function CatalogueScreen() {
                     image={previewUrl(asset)}
                     kind={asset.kind}
                     licence={assetLicence(asset)}
-                    aiGenerated={asset.aiGenerated}
                     usedInCount={new Set(asset.usedIn.map((entry) => entry.game)).size}
                     selected={selectedId === asset.id}
                     onClick={() =>

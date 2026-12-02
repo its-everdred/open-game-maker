@@ -92,8 +92,7 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
   expect((await app.request(url)).status).toBe(401);
   expect((await post(other, ['asset-a'])).status).toBe(403);
   expect((await post(creator, ['missing'])).status).toBe(400);
-  deps.db.update(schema.games).set({ allowAiGeneratedAssets: false }).run();
-  expect((await post(creator, ['generated'])).status).toBe(400);
+
   expect(execute).not.toHaveBeenCalled();
   expect((await post(creator, ['asset-a'])).status).toBe(200);
   expect(execute).toHaveBeenCalledWith({
@@ -149,6 +148,7 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
   expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ exclusions: [atlasSprite] }));
   const listed = await app.request(url, { headers: asUser(creator) });
   expect(await listed.json()).toMatchObject({ assets: [{ id: 'asset-a', asset: { usedIn: [asset.usedIn[0]] } }] });
+  expect((await post(creator, ['generated'])).status).toBe(200);
   execute.mockRejectedValueOnce(new CommitUnavailable('offline'));
   expect((await app.request(url, { headers: asUser(creator) })).status).toBe(502);
   execute.mockRejectedValueOnce(new CommitUnavailable('offline'));

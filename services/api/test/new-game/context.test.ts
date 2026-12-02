@@ -303,7 +303,7 @@ describe('POST /internal/new-game/requests/:requestId/token', () => {
           players: 'single',
           pov: 'isometric',
         }),
-        allowAiGeneratedAssets: true,
+
         status: 'promoted',
         revision: 1,
         ticketRepo: 'owner/game',

@@ -24,7 +24,6 @@ import {
 import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, toQuery } from '../../assets-query.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
-import { allowsAiGeneratedAssets } from '../../game-settings.js';
 import { allowlistPath, readSelection } from '../../assets-allowlist.js';
 
 /** The game's style family and compatibility sets inferred from `./assets.lock.json`. */
@@ -86,7 +85,6 @@ export const command: GmCommand = {
     const excluded = new Set(rules?.excluded ?? []);
     const allUses = flags.use === 'all';
     const q = toQuery('assets search', args, allUses ? { ...flags, use: 'in-game' } : flags);
-    if (!(await allowsAiGeneratedAssets(ctx))) q.excludeAiGenerated = true;
     // R55: inside a game repo, search stays in the lockfile's family (plus `any`) unless an exception is logged.
     const anyFamily = flags['any-family'] === true;
     const reason = typeof flags.reason === 'string' ? flags.reason.trim() : '';

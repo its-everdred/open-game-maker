@@ -737,8 +737,7 @@ of its `sprite.directions` list, in the order its sheet rows or per-direction fi
 AI-generated assets are included by default. Text results carry an `AI-generated: <tool>` marker; JSON results expose
 the typed `generation: { "method": "ai", "tool": "..." }` object.
 Measured audio cards are searchable before model tagging and their text rows show `measured [low-confidence]`.
-`--exclude-ai-generated` removes every card with that typed marker. A game whose **AI-generated assets** setting is off
-applies the same filter automatically, and `gm assets use` refuses a flagged asset in that game.
+`--exclude-ai-generated` removes every card with that typed marker.
 
 `--allowed` restricts results to the current game's allowlist, before applying the result limit.
 
@@ -751,7 +750,7 @@ gm assets allow --list [--json]
 ```
 
 Run these from a game workspace. The commands read or update `docs/<slug>/assets.allow.json`, the same versioned list
-used by the app. Additions must exist in the catalogue and respect the game's AI-generated asset setting. The
+used by the app. Additions must exist in the catalogue. The
 allowlist records permitted choices; `assets.lock.json` separately records assets actually used by the game.
 When the app admits a whole pack, its rules live separately in `docs/<slug>/assets.pack-rules.json` and `--list` shows
 a `pack:` entry. Removing one of its assets records an `excluded:`

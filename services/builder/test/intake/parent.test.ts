@@ -274,7 +274,7 @@ describe('New Game parent issue', () => {
         familyId: 'f_1',
         creatorId: 'u_1',
         choices: JSON.stringify(CHOICES),
-        allowAiGeneratedAssets: true,
+
         status: 'promoted',
         revision: 1,
         scope: JSON.stringify({ ...PLAN, session_id: 'd_88000000-0000-4000-8000-000000000042', revision: 1 }),

@@ -21,7 +21,7 @@ it('selects a catalogue asset and commits it to the game allowlist', async () =>
     pack: { id: 'pack', title: 'Pack' },
     license: 'CC0-1.0',
     rights: { uses: ['in-game', 'style-reference'], attribution: null },
-    aiGenerated: false,
+    aiGenerated: true,
     previews: {},
     usedIn: [],
   };
@@ -57,6 +57,12 @@ it('selects a catalogue asset and commits it to the game allowlist', async () =>
   );
   fireEvent.click(await screen.findByRole('button', { name: 'Knight, Pack' }, { timeout: 30_000 }));
   expect(screen.queryByRole('button', { name: 'Collection, Pack' })).not.toBeInTheDocument();
+  expect(
+    fetcher.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.startsWith('/api/catalog/assets'))
+      .every((url) => !url.includes('aiGenerated')),
+  ).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add from the catalogue' }));
   expect(await screen.findByRole('button', { name: 'Add 0 to Sample' })).toBeDisabled();
@@ -137,8 +143,7 @@ it('shows admitted atlas sprites and omits exclusions', async () => {
           assets: [],
           packRules: { packs: [{ id: atlas }], excluded: [`t1:${atlas}/sprites/2@1.4m`] },
         });
-      if (url.endsWith('/games/game'))
-        return Response.json({ id: 'game', title: 'Sample', allowAiGeneratedAssets: true });
+      if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
       if (url.startsWith('/api/catalog/assets'))
         return Response.json({
           assets: [asset, { ...asset, id: `t1:${atlas}/sprites/2@1.4m`, title: 'Excluded' }],
@@ -186,8 +191,7 @@ it('allows an excluded atlas sprite to be added again', async () => {
     if (init?.method === 'POST') return Response.json({ ok: true, sha: 'commit' });
     if (url.endsWith('/assets/allowlist'))
       return Response.json({ assets: [], packRules: { packs: [{ id: atlas }], excluded: [id] } });
-    if (url.endsWith('/games/game'))
-      return Response.json({ id: 'game', title: 'Sample', allowAiGeneratedAssets: true });
+    if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
     if (url.endsWith('/editor/library')) return Response.json({});
     if (url === '/api/catalog/style-families') return Response.json([]);
     if (url.startsWith('/api/catalog/assets'))
@@ -238,8 +242,7 @@ it('restarts atlas paging when a catalogue cursor expires', async () => {
       const url = String(input);
       if (url.endsWith('/assets/allowlist'))
         return Response.json({ assets: [], packRules: { packs: [{ id: atlas }], excluded: [] } });
-      if (url.endsWith('/games/game'))
-        return Response.json({ id: 'game', title: 'Sample', allowAiGeneratedAssets: true });
+      if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
       if (url.startsWith('/api/catalog/assets')) {
         if (url.includes('cursor=')) return new Response('', { status: 409 });
         firstPages++;
@@ -268,7 +271,7 @@ it('restarts atlas paging when a catalogue cursor expires', async () => {
   fireEvent.scroll(container.querySelector('.allowlist-tiles')!);
   await waitFor(() => expect(firstPages).toBe(2));
   await waitFor(() =>
-    expect(client.getQueryData(['allowlist-atlas', 'game', undefined, 'sprite', true])).toMatchObject({
+    expect(client.getQueryData(['allowlist-atlas', 'game', undefined, 'sprite'])).toMatchObject({
       pages: [{ nextCursor: 'stale-2' }],
     }),
   );

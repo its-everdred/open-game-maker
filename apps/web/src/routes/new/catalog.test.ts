@@ -40,10 +40,10 @@ describe('styleChoices', () => {
     expect(choices.find((choice) => choice.id === `family:${family.id}`)?.packs).toEqual([direct]);
     expect(choices.some((choice) => choice.id === family.sets[0]!.id)).toBe(true);
   });
-  it('includes non-creation families in Adjust while respecting the AI preference', () => {
+  it('includes all packs from non-creation families in Adjust', () => {
     const nonCreation = { ...family, creationChoice: false };
     expect(styleChoices([nonCreation])).toEqual([]);
-    expect(adjustStyleChoices([nonCreation], false)[0]?.packs.map((pack) => pack.id)).toEqual(['authored']);
+    expect(adjustStyleChoices([nonCreation])[0]?.packs.map((pack) => pack.id)).toEqual(['authored', 'generated']);
   });
   it('uses each catalog set as one creation choice', () => {
     expect(styleChoices([family])).toEqual([
@@ -69,16 +69,9 @@ describe('styleChoices', () => {
     expect(pickerFamilies([{ ...family, creationChoice: false }])).toEqual([]);
   });
 
-  it('removes generated packs and choices when the game setting is off', () => {
-    const choices = setsForFamily([family], 'isometric-2d', false);
-
-    expect(choices.map(({ id }) => id)).toEqual(['public-set', 'licensed-set']);
-    expect(choices[0]?.packs).toEqual([
-      { id: 'authored', name: 'Authored', thumbnailUrl: '/authored.png', aiGenerated: false },
-    ]);
-    expect(setsForFamily([family], 'isometric-2d', true)[0]?.packs).toHaveLength(2);
-    expect(choices[0]?.showcase).toBeUndefined();
-    expect(setsForFamily([family], 'isometric-2d', true)[0]?.showcase).toBeUndefined();
+  it('keeps generated packs and their showcase available', () => {
+    const choices = setsForFamily([family], 'isometric-2d');
+    expect(choices[0]?.packs).toHaveLength(2);
   });
 });
 
@@ -116,19 +109,19 @@ describe('genre suggestions (#1540)', () => {
   const all = [pixel, lowPoly, flat];
 
   it('leads with every style that holds tabletop packs, whatever its look', () => {
-    expect(pickerFamilies(all, true, ['use:tabletop']).map(({ id }) => id)).toEqual([
+    expect(pickerFamilies(all, ['use:tabletop']).map(({ id }) => id)).toEqual([
       'chunky-low-poly',
       'flat-cartoon',
       'pixel-art',
     ]);
-    expect(pickerFamilies(all, true, ['use:tabletop']).map(({ suggested }) => suggested)).toEqual([true, true, false]);
+    expect(pickerFamilies(all, ['use:tabletop']).map(({ suggested }) => suggested)).toEqual([true, true, false]);
   });
 
   it('puts tabletop sets and their tabletop packs first, so the preview shows them', () => {
-    const sets = setsForFamily(all, 'chunky-low-poly', true, ['use:tabletop']);
+    const sets = setsForFamily(all, 'chunky-low-poly', ['use:tabletop']);
     expect(sets.map(({ id }) => id)).toEqual(['tabletop', 'forest']);
     expect(sets[0]?.packs.map(({ id }) => id)).toEqual(['dice', 'trees']);
-    expect(setsForFamily(all, 'flat-cartoon', true, ['use:tabletop'])[0]?.packs[0]?.id).toBe('cards');
+    expect(setsForFamily(all, 'flat-cartoon', ['use:tabletop'])[0]?.packs[0]?.id).toBe('cards');
   });
 
   it('keeps the curated order when the genre suggests nothing', () => {

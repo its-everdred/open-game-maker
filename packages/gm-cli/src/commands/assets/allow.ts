@@ -15,7 +15,6 @@ import {
 } from '../../assets-allowlist.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
-import { allowsAiGeneratedAssets } from '../../game-settings.js';
 
 export const command: GmCommand = {
   name: 'assets allow',
@@ -59,7 +58,6 @@ export const command: GmCommand = {
       const root = requireAssetsRoot(ctx);
       const index = await loadIndex(root);
       const catalog = existsSync(join(root, 'catalog.json')) ? await loadCatalog(root, index) : undefined;
-      const allowAi = await allowsAiGeneratedAssets(ctx);
       for (const id of args) {
         const asset = catalog?.assets.find((item) => item.id === id && item.cardType !== 'collection');
         const card = asset ? undefined : cardById(root, index, id);
@@ -74,9 +72,6 @@ export const command: GmCommand = {
             collection?.status === 'rejected')
         ) {
           throw new UsageError(`unknown asset id ${id}`, 'gm assets search <words>');
-        }
-        if (!allowAi && (asset?.aiGenerated || card?.generation?.method === 'ai')) {
-          throw new UsageError(`AI-generated asset ${id} is disabled for this game`, 'choose an allowed asset');
         }
       }
     }

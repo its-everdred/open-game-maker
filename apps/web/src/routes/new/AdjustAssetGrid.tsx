@@ -137,7 +137,6 @@ export function AdjustAssetGrid({
             image={previewUrl(asset)}
             kind={asset.kind}
             licence={assetLicence(asset)}
-            aiGenerated={asset.aiGenerated}
             usedInCount={distinctGameCount(asset.usedIn)}
             onClick={() => onPreview(asset)}
           />

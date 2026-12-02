@@ -146,7 +146,7 @@ describe('build chat job directory', () => {
         players: 'single',
         pov: 'isometric',
       },
-      allowAiGeneratedAssets: true,
+
       at: new Date(NOW),
     });
     gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 143, NOW);
