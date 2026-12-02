@@ -813,7 +813,7 @@ describe('games routes', () => {
     const { app } = await makeApp(deps);
     const response = await createGame(app, player);
     expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: 'creator_required' });
+    expect(await response.json()).toEqual({ error: 'forbidden' });
     expect(provisioner.calls).toEqual([]);
   });
 
