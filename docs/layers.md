@@ -22,6 +22,19 @@ interface: when to ask, blocking vs non-blocking, raising, answering, relaying a
 post`, playable rounds, never blocking and verdicts. `roles.ts` maps it to every `game:<slug>` ticket and every
 `phase:*` and `lane:creative` label; `gm-design-loop`, `gm-verify`, `gm-core` and the decision inventory point to it.
 
+## Design skills by role
+
+Each design track has one owning skill, inlined by its `role:*` label from `skills/gm-core/references/roles.md` (the
+one table; `gm skills config` derives aiur's `by_label` from it): combat (`gm-combat`, `gm-game-feel`), progression
+(`gm-progression`), setting (`gm-level-design`, `gm-map-inspiration`), concept (`gm-design-mock`, `gm-image-mock`),
+sprite (`gm-sprite-animation`), ui (`gm-ui-hud`, `gm-input`), vfx (`gm-vfx`, `gm-performance`), 3d (`gm-3d`,
+`gm-reference-qa`), audio (`gm-audio`, `gm-voiceover`), qa (`gm-qa`, `gm-playtest`). gm-core's "Load when…" table is
+the one index of every skill; `gm-design-loop` and roles.md link to it rather than copying it. A rule lives in its
+owner and others link to it (hit feedback: gm-game-feel; damage indicator and low-health screen: gm-ui-hud; sound
+recipes: gm-audio; frame budget and pools: gm-performance; generation rights: gm-asset-variants Generation).
+`.claude/skills/<gm-*>` entries are symlinks into `skills/`, except the Executor-only skills (`gm-asset-intake`,
+`gm-pack-scout`) and the `gm-verify` redirect.
+
 ## App domains
 
 `OGM_PUBLIC_APP_ORIGIN` in `~/.config/ogm/env/web.env` is the one app origin. Any other domain the Netlify site

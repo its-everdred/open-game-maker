@@ -48,9 +48,9 @@ it('requires a published build before gameplay decisions reach review', () => {
 });
 
 it('asks for about ten visual and voice samples', () => {
-  const mock = read('skills/gm-image-mock/SKILL.md');
-  expect(mock).toContain('about ten mocks in `media[]`');
-  expect(mock).toContain('Offer about ten voices per character choice');
+  /* The mock step owns the option count; voice samples live once, in gm-voiceover (2026-12-02). */
+  expect(read('skills/gm-design-mock/SKILL.md')).toContain('Make about ten options per screen');
+  expect(read('skills/gm-voiceover/SKILL.md')).toContain('Offer about ten voices per character choice');
 });
 
 it('includes provenance for every option in both scope-choice commands', () => {

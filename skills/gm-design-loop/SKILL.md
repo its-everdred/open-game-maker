@@ -13,14 +13,16 @@ verdict does live in `gm-design-review`, which every game ticket and every step 
 | Step (label) | Effort | Skill | Tool | Delivers |
 |---|---|---|---|---|
 | Mock (`phase:mock`) | low | `gm-design-mock` | Codex image generation (`gm-image-mock`, the mock broker) from real pack assets | About ten image mocks, rough sound takes, a clip or paper mock of the gameplay |
-| Prototype (`phase:prototype`) | medium | `gm-design-prototype` | Claude on a Claude Design canvas | About ten variations of the approved mock, in context, with exported source |
-| Implement (`phase:build`, then `phase:polish`) | xhigh, then high | `gm-design-implement` | The game or app code, from the exported source | The real thing at every screen size, then polish rounds on the live build |
+| Prototype (`phase:prototype`) | medium | `gm-design-prototype` | Claude on a Claude Design canvas | About ten variations of the approved mock in context: the UI, a kit composition with its feasibility list, a gameplay greybox; exported source |
+| Implement (`phase:build`, then `phase:polish`) | xhigh, then high | `gm-design-implement` | The game or app code, from the exported source | The in-engine diorama, clips and playable slice, then the real thing at every screen size and polish rounds on the live build |
 
 Each step uses the best tool for its job (Kevin, 2026-12-02: "mocking should always use the codex image generation
 tool, prototyping should always use claude + claude design"). No step is skipped: a prototype needs the creator's
 approved mock, an implementation needs the approved prototype. Every `lane:creative` ticket (towns, settings, UI
 screens, HUD, menus, title, loading and end screens, logos, thumbnails) starts at `phase:mock`. Lessons and evidence:
-`references/lessons.md`. New-game staging: `../gm-new-game-plan/references/prototype-ladder.md`.
+`references/lessons.md`. How the five ladder stages sit inside these steps:
+`../gm-new-game-plan/references/prototype-ladder.md` ("Steps and activities"). Every skill, with when to load it, is in
+gm-core's one index ([Load when…](../gm-core/SKILL.md#load-when)); your labels inlined some, open the rest as you need them.
 
 ## The system moves the steps
 - **Approval advances the step.** When the creator approves a round, the review relay (`tools/review-page/src/phase.ts`)
@@ -57,7 +59,7 @@ screens, HUD, menus, title, loading and end screens, logos, thumbnails) starts a
    (`gm-design-review`, "What a round shows").
 8. **Verify by looking** (`gm-verify`) before anything is sent: stills at 390x844, 844x390, 820x1180 and 1180x820, a
    timeline of the motion, a look at every frame you cite. Never post estimates, fixture tests or a still that stopped
-   short of the screen.
+   short of the screen. Every playable round also runs the `gm-playtest` pass.
 9. **Post one round, then end the turn** in human-review, and ship each round that beats prod
    (`gm-design-review`, "Post a round"). Engineering choices are yours; only what a player would notice goes to the
    creator.
@@ -68,10 +70,12 @@ screens, HUD, menus, title, loading and end screens, logos, thumbnails) starts a
     through `meta-improve`.
 
 ## Building motion (any step)
-- A one-shot clip (punch, swipe, hit) plays **once** and holds; slow clips with a rate for big creatures, crossfade
-  ~0.3 s between moves, fire impacts on the contact frame, and let targets react.
+- Attacks, hits and reactions: `gm-combat` ("Animation and timing").
 - Pace from distance (a walk ~3.5 m/s, a sprint ~10+), never a fixed slot; route paths along open streets and keep
   characters on top of rubble and fliers above landmarks for the whole path.
 - Every moving thing runs on its own loop with a capture mode (time set from outside) so recordings are exact.
 - Sharing a ShaderMaterial's live uniforms: `{ ...mat.uniforms, own: {...} }`; `clone()` copies them frozen.
 - Show as you go: post a still or short clip at each visible milestone and fold notes in at the next step.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm work`.

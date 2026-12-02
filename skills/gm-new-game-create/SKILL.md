@@ -24,7 +24,7 @@ This skill is the Executor's pipeline (Kevin, 2026-12-02). It only fixes the ord
    - Assets: `gm-assets`, `gm-asset-variants`, `gm-sprite-forge`.
    - Motion: `gm-video` and `video2dsprite`.
    - Settings: `gm-map-inspiration`.
-   - Checks: `gm-verify`, `gm-reference-qa`.
+   - Checks: `gm-verify`, `gm-reference-qa`; every playable round: `gm-playtest`.
 5. **One Build Order of all tickets:** `aiur-build`. It covers the epic, the features and lanes, typed dependencies, waves, and the critical path to the first playable. Check it with `aiur build-orders <root>` and `gm plan check`.
 6. **Workflows per lane:** if the running aiur has workflows (`aiur-main help | grep -i workflow`), attach each lane to its ladder workflow. Otherwise the `phase:*` and `model:*` labels carry the ladder.
 7. **Run it:** `aiur-run`, with the OGM rules in `gm` (build queues, the review page and loop). Tell the creator in plain words what runs first and when the first playable will reach them.
@@ -34,3 +34,6 @@ This skill is the Executor's pipeline (Kevin, 2026-12-02). It only fixes the ord
 - the research ticket blocks implementation;
 - the plan passes `gm plan check`;
 - the Build Order is published and the queue is dispatching.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets search`, `gm maps search`, `gm plan`.

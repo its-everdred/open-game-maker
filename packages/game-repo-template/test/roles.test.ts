@@ -13,11 +13,25 @@ describe('ticket roles', () => {
     const byLabel = Object.fromEntries(readRoles().map((role) => [role.label, role.skills]));
     expect(byLabel).toEqual({
       'role:visual': ['gm-core', 'gm-verify', 'gm-ui-hud', 'gm-image-mock', 'gm-dream-loop'],
-      'role:3d': ['gm-core', 'gm-3d', 'gm-verify', 'gm-dream-loop'],
-      'role:gameplay': ['gm-core', 'gm-input', 'gm-verify', 'gm-qa', 'gm-map-inspiration'],
-      'role:setting': ['gm-core', 'gm-map-inspiration', 'gm-assets', 'gm-design-loop', 'gm-verify'],
+      'role:3d': ['gm-core', 'gm-3d', 'gm-reference-qa', 'gm-verify'],
+      'role:gameplay': [
+        'gm-core',
+        'gm-input',
+        'gm-verify',
+        'gm-qa',
+        'gm-map-inspiration',
+        'gm-game-feel',
+        'gm-playtest',
+      ],
+      'role:combat': ['gm-core', 'gm-combat', 'gm-game-feel', 'gm-input', 'gm-editor-tuning', 'gm-verify', 'gm-qa'],
+      'role:progression': ['gm-core', 'gm-progression', 'gm-editor-tuning', 'gm-playtest', 'gm-qa'],
+      'role:setting': ['gm-core', 'gm-map-inspiration', 'gm-level-design', 'gm-assets', 'gm-design-loop', 'gm-verify'],
       'role:audio': ['gm-core', 'gm-audio', 'gm-voiceover'],
-      'role:qa': ['gm-core', 'gm-qa', 'gm-verify'],
+      'role:concept': ['gm-core', 'gm-design-mock', 'gm-image-mock', 'gm-assets', 'gm-verify'],
+      'role:sprite': ['gm-core', 'gm-sprite-animation', 'gm-asset-variants', 'gm-verify'],
+      'role:ui': ['gm-core', 'gm-ui-hud', 'gm-input', 'gm-verify'],
+      'role:vfx': ['gm-core', 'gm-vfx', 'gm-performance', 'gm-verify'],
+      'role:qa': ['gm-core', 'gm-qa', 'gm-verify', 'gm-playtest'],
       'role:multiplayer': ['gm-core', 'gm-multiplayer-ready', 'gm-qa'],
       'role:game-design': ['gm-core', 'gm-new-game-design', 'gm-new-game-plan', 'gm-image-mock', 'gm-scope-options'],
       'role:assets': [
@@ -29,6 +43,20 @@ describe('ticket roles', () => {
         'gm-dream-loop',
       ],
     });
+  });
+
+  it('fits every role, with its game label and set skill, within the preload limit', () => {
+    /* 2026-12-02 skills overhaul: each design track's skill is inlined by its role, so a role that outgrows the preload
+       budget would silently start a worker without part of its mandatory set. */
+    const limit = skillsConfig(readRoles()).preload_max_bytes;
+    const bytes = (skill: string) => readFileSync(join(WORKSPACE_ROOT, 'skills', skill, 'SKILL.md')).byteLength;
+    for (const role of readRoles()) {
+      const size = [...new Set([...role.skills, 'gm-design-review', 'gm-set-smallscaleint'])].reduce(
+        (total, skill) => total + bytes(skill),
+        0,
+      );
+      expect(size, role.label).toBeLessThanOrEqual(limit);
+    }
   });
 
   it('names only skills the platform pack ships, so a mandatory skill can never be missing at dispatch', () => {
