@@ -3,10 +3,11 @@ import { join, relative, resolve, sep } from 'node:path';
 import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
 
-import { ImageProvenance, ReviewSubmission, type ViewportId } from '@ogm/contracts';
+import { ReviewSubmission, type ViewportId } from '@ogm/contracts';
 import { validateReviewClip } from '@ogm/gm-verify';
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
+import { verifyImageProvenance } from '../../image-provenance.js';
 import { submitReviewRelay } from '../../review-relay.js';
 import { putBlob } from '../../blobs.js';
 import { buildComposites } from '../../review-composites.js';
@@ -75,48 +76,11 @@ export const command: GmCommand = {
       } catch {
         throw new CommandError(`invalid image provenance record: ${sidecarRelative}`);
       }
-      const checked = ImageProvenance.safeParse(provenance);
-      if (!checked.success) throw new CommandError(`invalid image provenance record: ${sidecarRelative}`);
-      const sourcePath = realpathSync(resolve(root, checked.data.source_record));
-      const sourceRelative = relative(root, sourcePath);
-      if (
-        !sourceRelative ||
-        sourceRelative === '..' ||
-        sourceRelative.startsWith(`..${sep}`) ||
-        sourceRelative.split(sep).includes('.gm')
-      )
-        throw new CommandError(`image provenance source is outside the workspace: ${sidecarRelative}`);
-      const imageBytes = readFileSync(imagePath);
-      const recordBytes = readFileSync(sourcePath);
-      let sourceRecord: { kind?: unknown; out?: unknown; file?: unknown };
       try {
-        sourceRecord = JSON.parse(recordBytes.toString('utf8')) as { kind?: unknown; out?: unknown; file?: unknown };
-      } catch {
-        throw new CommandError(`invalid source image record: ${sourceRelative}`);
+        media.provenance = verifyImageProvenance(root, imagePath, provenance, sidecarRelative);
+      } catch (error) {
+        throw new CommandError(error instanceof Error ? error.message : String(error));
       }
-      if (
-        sourceRecord.kind !== 'image' ||
-        typeof sourceRecord.out !== 'string' ||
-        typeof sourceRecord.file !== 'string'
-      )
-        throw new CommandError(`invalid source image record: ${sourceRelative}`);
-      const sourceImagePath = realpathSync(resolve(root, sourceRecord.out, sourceRecord.file));
-      const sourceImageRelative = relative(root, sourceImagePath);
-      if (
-        !sourceImageRelative ||
-        sourceImageRelative === '..' ||
-        sourceImageRelative.startsWith(`..${sep}`) ||
-        sourceImageRelative.split(sep).includes('.gm')
-      )
-        throw new CommandError(`image provenance source image is outside the workspace: ${sidecarRelative}`);
-      const sourceImageBytes = readFileSync(sourceImagePath);
-      if (
-        createHash('sha256').update(imageBytes).digest('hex') !== checked.data.image_sha256 ||
-        createHash('sha256').update(recordBytes).digest('hex') !== checked.data.record_sha256 ||
-        createHash('sha256').update(sourceImageBytes).digest('hex') !== checked.data.source_image_sha256
-      )
-        throw new CommandError(`image provenance changed: ${sidecarRelative}`);
-      media.provenance = checked.data;
     }
     const slottedStills = parsed.data.media.filter(
       (media): media is Extract<(typeof parsed.data.media)[number], { kind: 'still' }> =>

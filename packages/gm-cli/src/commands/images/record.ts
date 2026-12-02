@@ -1,23 +1,8 @@
-import { createHash } from 'node:crypto';
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { relative, resolve, sep } from 'node:path';
+import { realpathSync, writeFileSync } from 'node:fs';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
+import { createCompositeProvenance } from '../../image-provenance.js';
 import { workspaceRoot } from '../../outbox.js';
-
-type ImageRecord = { kind?: unknown; out?: unknown; file?: unknown };
-
-function hash(bytes: Buffer): string {
-  return createHash('sha256').update(bytes).digest('hex');
-}
-
-function workspaceFile(root: string, cwd: string, path: string): { absolute: string; relative: string } {
-  const absolute = realpathSync(resolve(cwd, path));
-  const local = relative(root, absolute);
-  if (!local || local === '..' || local.startsWith(`..${sep}`) || local.split(sep).includes('.gm'))
-    throw new Error('image and source record must be inside the workspace outside .gm');
-  return { absolute, relative: local.split(sep).join('/') };
-}
 
 export const command: GmCommand = {
   name: 'images record',
@@ -32,21 +17,7 @@ export const command: GmCommand = {
       throw new UsageError('provide one composite and --from <image-record.json>', 'gm help images record');
     try {
       const root = realpathSync(workspaceRoot(ctx.cwd));
-      const image = workspaceFile(root, ctx.cwd, args[0]!);
-      const source = workspaceFile(root, ctx.cwd, flags.from);
-      const imageBytes = readFileSync(image.absolute);
-      const recordBytes = readFileSync(source.absolute);
-      const record = JSON.parse(recordBytes.toString('utf8')) as ImageRecord;
-      if (record.kind !== 'image' || typeof record.out !== 'string' || typeof record.file !== 'string')
-        throw new Error('source record is not an image-generation record');
-      const generated = workspaceFile(root, root, resolve(root, record.out, record.file));
-      const sourceImage = readFileSync(generated.absolute);
-      const provenance = {
-        source_record: source.relative,
-        record_sha256: hash(recordBytes),
-        source_image_sha256: hash(sourceImage),
-        image_sha256: hash(imageBytes),
-      };
+      const { image, provenance } = createCompositeProvenance(root, ctx.cwd, args[0]!, flags.from);
       writeFileSync(`${image.absolute}.provenance.json`, `${JSON.stringify(provenance, null, 2)}\n`, { flag: 'wx' });
       if (ctx.json) ctx.out(JSON.stringify({ image: image.relative, ...provenance }));
       else ctx.out(`recorded image provenance: ${image.relative}`);
