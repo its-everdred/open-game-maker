@@ -161,6 +161,7 @@ gm check static [--json]
 gm check hooks [--json]
 gm check controls [--json]
 gm check images [--json]
+gm check audio --file <audio-file> [--json]
 gm images compose
 gm images record <composite> --from <image-record.json>
 gm check boot [--dist <dir>] [--viewport both|phone|tablet-landscape] [--json]
@@ -184,6 +185,10 @@ gm decisions sync
 gm work search <topic or feature> [--aiur-root <launch directory>] [--json]
 gm work pr-check --body <file> --base <ref> --pr <number> [--json]
 ```
+
+`gm check audio` measures an audio render with ffmpeg's EBU R128 analyzer. It passes integrated loudness from -20 to
+-16 LUFS and true peak at or below -1 dBFS. When the game has a built asset manifest, it also reports each packed
+audio cue's peak against the -1 dBFS ceiling.
 
 `gm check` runs TypeScript, deterministic simulation-source, test-hook, and registered asset gates. Use `static` or
 `hooks` to select only that gate group. Failures name `file:line` where available and exit 1; `--json` emits the L0

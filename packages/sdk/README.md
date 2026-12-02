@@ -99,6 +99,35 @@ line.play({ onSentence: (_index, sentence) => showCaption(sentence) });
 Use `SpokenText.fromText(text, lang)` when rendered audio is unavailable. It keeps sentence callbacks and uses the
 browser's `speechSynthesis` voice.
 
+Preload packed cues before a busy scene and avoid an immediate repeated sample when choosing a variation:
+
+```ts
+await audio.preload(['theme', 'pickup-a', 'pickup-b']);
+audio.playOneOf(['pickup-a', 'pickup-b'], { pan: -0.4 });
+```
+
+`pan` ranges from `-1` (left) to `1` (right); values outside that range are clamped. `playOneOf()` does not repeat the
+same choice twice in a row when the candidate list stays the same.
+
+Loop stems can share a fade and loop range while keeping independent gain and pan:
+
+```ts
+audio.musicStems(
+  [
+    { id: 'drums', gain: 0.7 },
+    { id: 'melody', gain: 0.35, pan: 0.2 },
+  ],
+  { fade: 1.2, vol: 0.45, loop: [8, 40] },
+);
+```
+
+For pattern songs, `audio.song(song, { onBar })` reports 1-based bar numbers and wraps them at `loopBars`; stopping the
+returned handle clears the callback.
+
+Shape the shared music bus without constructing another audio graph: `audio.musicBus.lowPass(1_200)` softens the
+music, `duck(0.25)` lowers it under voice or a major effect, and `unduck()` restores it. Trailer captures preserve
+these controls with the other music bus automation.
+
 ## Editor integration
 
 Games describe their palette in the manifest: categories have an `id`, `label`, and `kind`; items name a `prefab`,

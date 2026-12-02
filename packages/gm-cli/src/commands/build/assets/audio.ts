@@ -9,24 +9,58 @@ import { manifestAsset, type BuildJob, type FreshJobResult } from './types.js';
 
 const execFileAsync = promisify(execFile);
 
-/** Encode `source` to an MP3 at `target`; rejects with the process error (its `stderr` included) on failure. */
-export type Mp3Encoder = (source: string, target: string) => Promise<unknown>;
+/**
+ * Encode `source` to an MP3 at `target`, applying `gainDb` (one-shots) or loudnorm when it is null (music, voice);
+ * rejects with the process error (its `stderr` included) on failure.
+ */
+export type Mp3Encoder = (source: string, target: string, gainDb: number | null) => Promise<unknown>;
 
-const ffmpeg: Mp3Encoder = (source, target) =>
+const ffmpeg: Mp3Encoder = (source, target, gainDb) =>
   execFileAsync(
     'ffmpeg',
-    ['-nostdin', '-y', '-i', source, '-af', 'loudnorm=I=-16:TP=-1.5', '-codec:a', 'libmp3lame', '-q:a', '4', target],
+    [
+      '-nostdin',
+      '-y',
+      '-i',
+      source,
+      '-af',
+      gainDb === null ? 'loudnorm=I=-16:TP=-1.5' : `volume=${gainDb.toFixed(3)}dB`,
+      '-codec:a',
+      'libmp3lame',
+      '-q:a',
+      '4',
+      target,
+    ],
     { maxBuffer: 4 * 1024 * 1024, timeout: 120_000, killSignal: 'SIGKILL' },
   );
+
+export type PeakProbe = (source: string) => Promise<number | null>;
+
+const probePeak: PeakProbe = async (source) => {
+  const { stderr } = await execFileAsync(
+    'ffmpeg',
+    ['-nostdin', '-i', source, '-af', 'volumedetect', '-f', 'null', '-'],
+    { maxBuffer: 4 * 1024 * 1024, timeout: 120_000, killSignal: 'SIGKILL' },
+  );
+  const match = /max_volume:\s*(-?(?:\d+(?:\.\d+)?|inf))\s*dB/i.exec(stderr);
+  if (!match) throw new Error(`ffmpeg did not report a peak level for ${source}`);
+  return match[1]!.toLowerCase() === '-inf' ? null : Number(match[1]);
+};
+
+/** Aim one-shot peaks at -1.5 dBFS; cap boosts so silence and very quiet tails do not amplify noise without bound. */
+export function oneShotGainDb(peakDb: number | null): number {
+  if (peakDb === null || !Number.isFinite(peakDb)) return 0;
+  return Math.min(24, -1.5 - peakDb);
+}
 
 /**
  * One attempt: ffmpeg under load sometimes exits with "Conversion failed" or leaves a 0-byte file, so an empty output is
  * a failure too, and never reaches the manifest or the shared cache.
  */
-async function attempt(source: string, target: string, encode: Mp3Encoder): Promise<Buffer> {
+async function attempt(source: string, target: string, encode: Mp3Encoder, gainDb: number | null): Promise<Buffer> {
   await rm(target, { force: true });
   try {
-    await encode(source, target);
+    await encode(source, target, gainDb);
   } catch (error) {
     throw new Error((error as { stderr?: string }).stderr?.trim() || String(error), { cause: error });
   }
@@ -40,18 +74,36 @@ export async function buildAudio(
   job: BuildJob,
   log: (line: string) => void = () => {},
   encode: Mp3Encoder = ffmpeg,
+  measurePeak: PeakProbe = probePeak,
 ): Promise<FreshJobResult> {
   const item = job.items[0]!;
   const scratch = await mkdtemp(join(tmpdir(), 'gm-build-audio-'));
   const target = join(scratch, 'output.mp3');
   try {
+    let gainDb: number | null = null;
+    if (job.cacheKind === 'sfx') {
+      try {
+        gainDb = oneShotGainDb(await measurePeak(item.source));
+      } catch (first) {
+        log(`${item.entry.id}: ffmpeg peak probe failed, retrying once. stderr:\n${(first as Error).message}`);
+        try {
+          gainDb = oneShotGainDb(await measurePeak(item.source));
+        } catch (second) {
+          const detail = (second as Error).message;
+          log(`${item.entry.id}: ffmpeg peak probe retry failed. stderr:\n${detail}`);
+          throw new Error(`${item.entry.id}: ffmpeg peak probe failed: ${detail.split('\n').slice(-2).join(' ')}`, {
+            cause: second,
+          });
+        }
+      }
+    }
     let bytes: Buffer;
     try {
-      bytes = await attempt(item.source, target, encode);
+      bytes = await attempt(item.source, target, encode, gainDb);
     } catch (first) {
       log(`${item.entry.id}: ffmpeg failed, retrying once. stderr:\n${(first as Error).message}`);
       try {
-        bytes = await attempt(item.source, target, encode);
+        bytes = await attempt(item.source, target, encode, gainDb);
       } catch (second) {
         const detail = (second as Error).message;
         log(`${item.entry.id}: ffmpeg retry failed. stderr:\n${detail}`);
