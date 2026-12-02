@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { GameCommand } from '@ogm/contracts';
@@ -285,6 +285,28 @@ afterEach(() => {
 });
 
 describe('StudioMenu', () => {
+  it('keeps the menu open when a room is created and closes it when changing pages', () => {
+    function Navigation() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button onClick={() => navigate('/g/game-1?room=room-1')}>Create room</button>
+          <button onClick={() => navigate('/all')}>Leave game</button>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/g/game-1']}>
+        <TestStudioMenu />
+        <Navigation />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create room' }));
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Leave game' }));
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
+  });
   it('offers players only resume, exit and report a bug', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.admin = { data: { platformRole: 'none', capability: 'player' }, attested: true };

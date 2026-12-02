@@ -84,13 +84,13 @@ export function StudioMenu() {
   const location = useLocation();
   const { controls, moreHost, pausePanelVisible, setOpen: setGameMenuOpen, setGlobalOpen } = useGameMenu();
   const [open, setOpen] = useState(false);
-  const lastLocationKey = useRef(location.key);
+  const lastPathname = useRef(location.pathname);
   useEffect(() => {
-    if (lastLocationKey.current !== location.key) {
-      lastLocationKey.current = location.key;
+    if (lastPathname.current !== location.pathname) {
+      lastPathname.current = location.pathname;
       setOpen(false);
     }
-  }, [location.key]);
+  }, [location.pathname]);
   // Before paint, so the tray never shows a frame in the place it just left.
   useLayoutEffect(() => {
     const destination = moreHost ?? traySlot.current;
