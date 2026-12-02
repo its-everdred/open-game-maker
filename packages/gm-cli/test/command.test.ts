@@ -362,7 +362,9 @@ describe('gm command request', () => {
     const result = await gm(
       [
         ...args,
-        ...(args[0] === 'command' ? media : [...media.slice(0, -2), '--choice-kind', 'gameplay']),
+        ...(args[0] === 'command'
+          ? media
+          : [...media.slice(0, -2), '--choice-kind', 'gameplay', '--play-link', 'https://example.test/play/demo']),
         '--option',
         'a=Generated',
         '--option',
