@@ -221,7 +221,7 @@
   }
 }
 
-/* Camera and World (#1351): image tiles; camera is one column of rows. */
+/* Camera and World (ticket 1351): image tiles; camera is one column of rows. */
 .new-option-grid[data-layout='tiles'] {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   width: min(100%, 720px);
@@ -248,7 +248,7 @@
   aspect-ratio: 4 / 3;
   border-radius: 15px;
   overflow: hidden;
-  background: rgb(0 0 0 / 0.2);
+  background: var(--option-media-fill);
 }
 
 .new-glass-option.new-media-option .ogm-option-icon img {
