@@ -211,6 +211,29 @@ describe('gm check ticket lanes', () => {
     expect(rejected.err.join('\n')).toContain('needs at least two assets-local/packs or assets-local/sets refs');
   });
 
+  it('accepts the game logo alongside other references for a title mock', async () => {
+    const { cwd, git } = repo();
+    mkdirSync(join(cwd, 'review/mocks'), { recursive: true });
+    writeFileSync(join(cwd, 'review/mocks/title.png'), 'mock');
+    writeFileSync(
+      join(cwd, 'review/mocks/request.json'),
+      JSON.stringify({
+        kind: 'image',
+        out: 'review/mocks',
+        file: 'title.png',
+        refs: ['assets-local/logo/game-logo.png', 'assets-local/packs/kit/frame.png'],
+        prompt: 'Title screen using the provided game logo',
+      }),
+    );
+    git('add', '-A');
+    git('commit', '-qm', 'add logo mock with references');
+    writeFileSync(join(cwd, 'pr.md'), 'Labels: lane:creative phase:mock');
+
+    const result = await gm(['check', '--body', 'pr.md', '--base', 'origin/main'], { cwd });
+
+    expect(result.err.join('\n')).not.toContain('needs at least two assets-local/packs or assets-local/sets refs');
+  });
+
   it('requires a matching request-mock record for changed image files', async () => {
     const { cwd, git } = repo();
     mkdirSync(join(cwd, 'review/mocks'), { recursive: true });

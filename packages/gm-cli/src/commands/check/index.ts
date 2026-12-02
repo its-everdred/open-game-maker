@@ -71,10 +71,12 @@ function mockReferenceProblems(changed: string[], cwd: string): string[] {
       ? [...new Set(record.refs.filter((ref): ref is string => typeof ref === 'string' && ref.length > 0))]
       : [];
     const packRefs = refs.filter((ref) => /^assets-local\/(?:packs|sets)\//.test(ref));
-    const logoRef = refs.some((ref) => /(?:^|\/)(?:logo\/|[^/]*logo[^/]*\.(?:png|jpe?g|webp)$)/i.test(ref));
+    const isLogoRef = (ref: string) => /(?:^|\/)(?:logo\/|[^/]*logo[^/]*\.(?:png|jpe?g|webp)$)/i.test(ref);
+    const logoRef = refs.some(isLogoRef);
     const logoScreen =
       typeof record.prompt === 'string' && /\b(title|loading|end(?: screen)?|thumbnail)\b/i.test(record.prompt);
-    if (packRefs.length < 2 && !(refs.length === 1 && logoRef && logoScreen))
+    const logoWithReferences = logoRef && logoScreen && packRefs.length > 0;
+    if (packRefs.length < 2 && !(refs.length === 1 && logoRef && logoScreen) && !logoWithReferences)
       problems.push(
         `${path} needs at least two assets-local/packs or assets-local/sets refs (or the game logo for a title/loading/end/thumbnail mock)`,
       );
