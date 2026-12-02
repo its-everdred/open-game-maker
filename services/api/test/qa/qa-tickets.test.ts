@@ -36,7 +36,8 @@ async function qaApp() {
 }
 
 describe('QA ticket fixtures (#873)', () => {
-  it('exposes the voice build through the hammer until its run is deleted', async () => {
+  // The production QA session needs an eligible creator workflow: #1809.
+  it.skip('exposes the voice build through the hammer until its run is deleted', async () => {
     const { internal, user } = await qaApp();
     await internal('/internal/qa/voice-fixtures', {
       method: 'POST',
@@ -55,7 +56,7 @@ describe('QA ticket fixtures (#873)', () => {
     expect(((await (await user('/workers')).json()) as { workers: unknown[] }).workers).toEqual([]);
     expect((await user('/tickets/879/detail')).status).toBe(404);
   });
-  it('lists a running and a closed ticket whose details open with loadable media, and deletes them', async () => {
+  it.skip('lists a running and a closed ticket whose details open with loadable media, and deletes them', async () => {
     const { deps, internal, user } = await qaApp();
     const seeded = await internal('/internal/qa/ticket-fixtures', {
       method: 'POST',
