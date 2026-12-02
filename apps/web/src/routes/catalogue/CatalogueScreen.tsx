@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '../../lib/api/client';
 import { AssetTile, CatalogueChip, CatalogueIcon, CatalogueSearch, LicenceBadge } from '../../components/glass';
+import { AudioPacks } from './AudioPacks';
 import { cataloguePage, cataloguePacks, previewUrl, type Asset, type Filters } from './api';
 import { assetLicence } from './licence';
 import './catalogue-screen.css';
@@ -30,10 +31,29 @@ const rightsOptions = [
 
 export function CatalogueScreen() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const rigId = searchParams.get('rig');
   const queryClient = useQueryClient();
-  const [filters, setFilters] = useState<Filters>(empty);
+  const linkedKind = searchParams.get('kind') ?? '';
+  const audio = linkedKind === 'sfx' || linkedKind === 'music';
+  // In audio views `pack` names the expanded pack; elsewhere it filters.
+  const [filters, setFilters] = useState<Filters>(() => ({
+    ...empty,
+    kind: kinds.some(([kind]) => kind === linkedKind) ? linkedKind : '',
+    pack: audio ? '' : (searchParams.get('pack') ?? ''),
+  }));
+  const linkParams = (next: Record<string, string | null>) =>
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        for (const [key, value] of Object.entries(next)) {
+          if (value) params.set(key, value);
+          else params.delete(key);
+        }
+        return params;
+      },
+      { replace: true },
+    );
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const cursorRecovery = useRef(false);
@@ -115,7 +135,13 @@ export function CatalogueScreen() {
     if (last && last[0]?.pack.id === asset.pack.id) last.push(asset);
     else groups.push([asset]);
   }
-  const preview = assets.find((asset) => asset.id === selectedId) ?? assets[0];
+  const audioView = filters.kind === 'sfx' || filters.kind === 'music';
+  const expandedPack = audioView ? searchParams.get('pack') : null;
+  const audioPacks = Object.entries(result.data?.pages[0]?.facets.pack ?? {})
+    .filter(([, count]) => count > 0)
+    .map(([id, count]) => ({ id, title: packNames.get(id) ?? id, count }))
+    .sort((a, b) => a.title.localeCompare(b.title));
+  const preview = audioView ? undefined : (assets.find((asset) => asset.id === selectedId) ?? assets[0]);
   return (
     <section className="catalogue-screen">
       <header className="catalogue-header">
@@ -132,7 +158,11 @@ export function CatalogueScreen() {
               <CatalogueChip
                 key={kind}
                 selected={filters.kind === kind}
-                onClick={() => update('kind', filters.kind === kind ? '' : kind)}
+                onClick={() => {
+                  const next = filters.kind === kind ? '' : kind;
+                  update('kind', next);
+                  linkParams({ kind: next || null, pack: null });
+                }}
               >
                 <CatalogueIcon name={kind} />
                 {title}
@@ -198,7 +228,16 @@ export function CatalogueScreen() {
             </div>
           )}
           {!result.isPending && !result.isError && assets.length === 0 && <p>No assets found.</p>}
-          <div className="catalogue-grid">
+          {audioView && (
+            <AudioPacks
+              filters={filters}
+              packs={audioPacks}
+              expanded={expandedPack}
+              onToggle={(id) => linkParams({ pack: expandedPack === id ? null : id })}
+              detailSearch={rigId ? `?rig=${encodeURIComponent(rigId)}` : ''}
+            />
+          )}
+          <div className="catalogue-grid" hidden={audioView}>
             {groups.map((group) => (
               <div className="catalogue-pack-group" role="group" aria-label={group[0]!.pack.title} key={group[0]!.id}>
                 {group.map((asset) => (
@@ -221,7 +260,7 @@ export function CatalogueScreen() {
               </div>
             ))}
           </div>
-          {result.isFetchNextPageError && (
+          {!audioView && result.isFetchNextPageError && (
             <button
               type="button"
               onClick={() => {
@@ -232,7 +271,7 @@ export function CatalogueScreen() {
               Retry
             </button>
           )}
-          <div ref={sentinel} />
+          {!audioView && <div ref={sentinel} />}
         </div>
         {preview && (
           <aside className="catalogue-preview">
