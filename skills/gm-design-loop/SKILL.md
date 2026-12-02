@@ -1,13 +1,14 @@
 ---
 name: gm-design-loop
-description: Use for every creator request to make or change part of a game or the app (a scene, screen, HUD, menu, art, sound, gameplay or effect), whether it comes from New Game creation or the editor chat, and on every ticket labelled phase:mock, phase:prototype, phase:build or phase:polish. The three-step wrapper: mock, prototype, implement, one creator review per round, the next step loaded automatically on approval.
+description: Use for every creator request to make or change part of a game or the app (a scene, screen, HUD, menu, art, sound, gameplay or effect), whether it comes from New Game creation or the editor chat, and on every ticket labelled phase:mock, phase:prototype, phase:build or phase:polish. The three-step wrapper: mock, prototype, implement; each step ends in a creator review round (gm-design-review), and approval loads the next step automatically.
 ---
 
 # gm-design-loop
 
 The creator talks; the agent designs. A creator request climbs three steps on **one ticket**, each step reviewed by
 the creator. This skill holds what every step shares; each step's own rules live in its skill, which the step's
-`phase:*` label loads for you.
+`phase:*` label loads for you. When a round is due, what it shows, how to post it, why it never blocks and what each
+verdict does live in `gm-design-review`, which every game ticket and every step loads.
 
 | Step (label) | Effort | Skill | Tool | Delivers |
 |---|---|---|---|---|
@@ -42,9 +43,7 @@ screens, HUD, menus, title, loading and end screens, logos, thumbnails) starts a
    --body <pr-body> --work-bundle <file> --pr <number>`; name what this work extends in `## Related work`; then run
    `gm work pr-check --body <pr-body> --base origin/main --pr <number>`, the check CI runs first: it also needs the
    `Closes`/`Refs` ticket link and the overlap-review note's target named (in the core repo, use the command in AGENTS.md).
-3. **Raise decisions.** On the first turn, raise the ticket's `open` inventory decisions (the ids under
-   `## Creator decisions`; when there are none, first add the feature's decisions to `docs/<slug>/decisions.json`),
-   one non-blocking Command each, and record answers back: `../gm-core/references/decision-inventory.md`.
+3. **Raise decisions** on the first turn: the ticket's `open` inventory decisions, non-blocking (`gm-design-review`).
 4. **Assets first** (`gm-assets`): search the packs, render a lineup, pick from it. Missing? Fetch a free pack or clone
    a variant (`gm-asset-variants`). Building a model procedurally is the last resort, and you say so. For every
    environment apply [natural environments](https://github.com/its-everdred/open-game-maker/blob/main/preferences/natural-environments.json)
@@ -52,29 +51,17 @@ screens, HUD, menus, title, loading and end screens, logos, thumbnails) starts a
 5. **Start from the last approved output:** the approved round's sha and media, never your own last trial. Score against
    the creator's real target (his concept crop or the approved media) with `gm-verify`'s measured feature inventory and
    matching-concept loop; include the score JSON and side-by-side in ready posts.
-6. **Fold in every note.** An approval that carries a note ("looks good, but add X") is a change request first: do X as
-   the next round on this step. Carry earlier notes forward; never close one while it is still unmet. A "needs changes"
-   verdict with Re-review checked requires another round on the same step. When unchecked, apply clear notes with
-   `gm review changed <ticket> <round-id> <sha> <pr>`, keep the PR limited to them and add `Changed per notes:
-   <round-id>` to its body; post another round if the notes are ambiguous.
-7. **Show, don't tell.** Each option gets its own media, a one-line caption saying what it decides, and readable
-   close-ups (each item at least 150 px). Motion goes up as MP4 or GIF, sound as audio. Options differ on what matters,
-   and each is a visible step toward the concept, never a near-copy of the current screen. For a look he dislikes, give
-   about ten options rendered in the real game, starting from other games' screens. One choice per screen: a round
-   that covers several screens gives each screen its own option set, never one option that bundles screens.
+6. **Fold in every note** from the last verdict and carry earlier notes forward (`gm-design-review`, "The verdict
+   comes back").
+7. **Show the thing itself:** about ten options, each with its own media and caption, one option set per screen
+   (`gm-design-review`, "What a round shows").
 8. **Verify by looking** (`gm-verify`) before anything is sent: stills at 390x844, 844x390, 820x1180 and 1180x820, a
    timeline of the motion, a look at every frame you cite. Never post estimates, fixture tests or a still that stopped
    short of the screen.
-9. **Post one round and one question per screen, then end the turn** in human-review. Use `gm review post` so the round
-   reaches the review screen and its verdict returns to you. Raise picks non-blocking with media on every option; keep
-   building and ship your recommendation as provisional meanwhile. Never re-polish and re-ask before his verdict, and
-   never ask the same question twice.
-10. **Ship each round that beats prod.** Mark the PR ready with `Refs #<ticket>` so it merges and publishes, and keep
-    iterating on a new branch; the ticket stays open until the last step is approved. A playable round that changes
-    what the creator can do or see carries its prototype review: play link (a declared `scenarios` entry named with
-    `&scenario=`), phone clip, works now, known limitations, 3–6 decisions to weigh in on.
-11. **Decide engineering yourself.** Only taste and product choices go to the creator, and every one of those does: never settle an inventory decision silently.
-12. **Persist what was decided:** record what the approved round leaves to build on (`gm decisions answer <id> <label>
+9. **Post one round, then end the turn** in human-review, and ship each round that beats prod
+   (`gm-design-review`, "Post a round"). Engineering choices are yours; only what a player would notice goes to the
+   creator.
+10. **Persist what was decided:** record what the approved round leaves to build on (`gm decisions answer <id> <label>
     --reuse <path> --generator <script>`), keep `games/<game>/design/MEDIA.md` current, and send process lessons
     through `meta-improve`.
 
