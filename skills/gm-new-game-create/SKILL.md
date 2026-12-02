@@ -34,6 +34,10 @@ Follow `gm-new-game-plan` (systems as epics, streams as lanes, flow diagram and 
 
 Leave out a context the game truly lacks, and say why in the plan.
 
+**UI/UX tickets are prototyped in Claude, on a Claude Design canvas** (Kevin, 2026-11-29). This covers forms, HUDs, menus, settings, overlays and every New Game or app screen. Each one is filed as two linked tickets:
+- **Design step** (`role:design`, `model:claude`, loads `gm-design-source`): extend the approved design (the game's design canvas, or the consolidated OGM app canvas for app screens). Never build from old components or a screenshot. Then export the source to `games/<slug>/design/<name>/` (or core `prototypes/<name>/`). Fleet workers have no Claude Design tool yet, so the Executor takes this step in its own session.
+- **Build step** (`role:ui`, blocked by the design step): implements from the exported source and shared components, and passes `gm design parity` against the canvas.
+
 **Epics, features and icons.**
 - **The game epic:** one aiur epic per game, `aiur-main epic create <slug> --label "<Game title>" --icon <heroicon> --hue <0-359>`. Pick an icon and hue that read as this game, distinct from the other games' epics (`aiur-main epic list`).
 - **Features:** one aiur feature per system or product feature, each with its own fitting icon and colour, added to the epic (`epic add`), with a lane per track (`feature … --lane`).
