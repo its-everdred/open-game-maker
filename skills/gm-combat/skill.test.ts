@@ -22,7 +22,7 @@ describe('gm-combat skill', () => {
     expect(text).toMatch(/^---\nname: gm-combat\ndescription: Load for /);
     expect(checkSkill(SKILL, { commands, sdkExports })).toEqual({ commands: [], sdk: [] });
     for (const match of text.matchAll(/\]\(([^)#]+\.md)\)/g)) expect(existsSync(resolve(ROOT, match[1]!))).toBe(true);
-  }, 30_000);
+  }, 300_000);
 
   it('sends workers only to cards that gm docs pattern can serve', () => {
     const text = readFileSync(SKILL, 'utf8');

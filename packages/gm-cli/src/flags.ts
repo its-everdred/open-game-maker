@@ -30,7 +30,7 @@ export function parseFlags(
   );
   let parsed: ReturnType<typeof parseArgs>;
   try {
-    parsed = parseArgs({ args: argv, options, allowPositionals: true, strict: true });
+    parsed = parseArgs({ args: argv, options, allowPositionals: true, allowNegative: true, strict: true });
   } catch (error) {
     const cause = (error instanceof Error ? error.message : String(error)).split('\n')[0].replace(/\.$/, '');
     throw new UsageError(cause, `gm help ${name}`);

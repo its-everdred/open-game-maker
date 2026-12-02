@@ -471,9 +471,9 @@ Gameplay, rules, feel and controls choices require `--play-link` with an HTTPS p
 an image, audio, or video attachment for each option, then prints
 the Command id and the `decision.requested` `emit_event` call the agent must make. `gm command wait` prints
 the selected option id, exits 3 on timeout, and exits 4 when the Command becomes moot.
-`gm command request` and `gm decide` raise every creator Command with `blocking: true`, with or without
-`--blocking`, so aiur never retires a creator's pick unseen; revert to non-blocking by default once aiur #7872 is
-deployed.
+`gm command request` raises every creator Command with `blocking: true`. `gm decide` raises picks non-blocking
+(gm-design-review); pass `--blocking` only for spend, accounts, licences or an irreversible step. Boolean flags also
+accept `--no-<flag>`.
 
 Without a build job (no `--job`, `GM_JOB` or `.gm/context/job.json`), `gm command request` writes nothing to the outbox
 and refuses `--media`; pass `--preview` with a workspace PNG for every `--playable` slice. The printed call carries the slices and previews, so the Command shows as playable cards in the

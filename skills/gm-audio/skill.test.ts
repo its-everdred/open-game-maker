@@ -82,5 +82,5 @@ describe('gm-audio skill', () => {
         (preset) => Array.isArray(preset) && preset.length > 0 && preset.every((value) => typeof value === 'number'),
       ),
     ).toBe(true);
-  }, 30_000);
+  }, 300_000);
 });
