@@ -49,4 +49,24 @@ describe('SceneryThumbnail', () => {
     });
     expect(renderModel).toHaveBeenCalledTimes(2);
   });
+  it('gives up after three retries and stops retrying once unmounted', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('IntersectionObserver', undefined);
+      renderModel.mockRejectedValue(new Error('broken model'));
+      render(<SceneryThumbnail url="/locked/tree.glb" />);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(renderModel).toHaveBeenCalledTimes(4);
+
+      renderModel.mockClear();
+      const { unmount } = render(<SceneryThumbnail url="/locked/rock.glb" />);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(renderModel).toHaveBeenCalledOnce();
+      unmount();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(renderModel).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
