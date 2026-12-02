@@ -121,8 +121,10 @@ The post-publish check runs through `ops/bin/ogm-qa-review-hook`; it also plays 
 shell with `gm qa play-check <game id> <build id> --out <dir>` (first frame, first tap path, one input; see the ops
 runbook), after `gm qa frame-check <frame url> --app <origin>...` frames that build in WebKit on every app domain and
 `gm qa cards-check [<cards.json>] --app <origin> --out <dir>` checks every games-list card's thumbnail and logo load
-and stay visible for 5 s (`--hold`; `--load` caps the wait for each, 30 s) in WebKit. For a direct check, use
-`gm qa health-check <game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir>` to
+and stay visible for 5 s (`--hold`; `--load` caps the wait for each, 30 s) in WebKit. Use
+`gm qa resume-check --app <origin> --out <dir>` to measure the selected game after simulated 30-second and five-minute
+background periods on phone and tablet WebKit. It uses the QA session and real network; physical iOS suspension remains unchecked.
+Use `gm qa health-check <game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir>` to
 exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates. See the ops
 runbook for session provisioning and the hourly matrix.
 For review reconciliation, use
