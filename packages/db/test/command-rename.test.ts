@@ -69,7 +69,7 @@ describe('command rename migration', () => {
       '20261201112231_report_delivery.sql',
       '20261201190859_remove_ai_asset_preference.sql',
       '20261202054415_report_approval.sql',
-      '20261201203115_draft_budget.sql',
+      '20261202020911_draft_budget.sql',
     ]);
 
     expect(sqlite.prepare('SELECT decision_id, version, status FROM commands').all()).toEqual([
