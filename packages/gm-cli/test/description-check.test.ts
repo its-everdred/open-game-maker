@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -117,7 +118,13 @@ it('reports an overlong description from gm check', async () => {
     join(game, 'gm.manifest.json'),
     JSON.stringify({ description: 'x'.repeat(GAME_DESCRIPTION_MAX_LENGTH + 1) }),
   );
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: game });
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'fixture');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   const result = await gm(['check'], { cwd: game });
-  expect(result.code).toBe(1);
+  expect(result.code, result.err.join('\n')).toBe(1);
   expect(result.err.join('\n')).toContain('description must be');
 }, 90_000);
