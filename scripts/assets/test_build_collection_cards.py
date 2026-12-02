@@ -190,6 +190,63 @@ class Library(unittest.TestCase):
         self.assertIn('refusing to replace other card data', report['failures'][pid][0])
         self.assertEqual(other.read_text(), 'keep')
 
+    def test_new_limezu_pack_can_create_its_collection_first(self):
+        pid = 'limezu-modern-exteriors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+        self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
+        self.assertTrue((pack / 'collection.card.json').exists())
+        self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
+        self.assertEqual(len(list((pack / 'cards').rglob('*.card.json'))), 1)
+
+    def test_source_reader_rejects_mismatched_collection_version(self):
+        pid = 'limezu-modern-exteriors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+        collection = add_collection(pack)
+        collection['collection_info']['version'] = '../other'
+        (pack / 'collection.card.json').write_text(json.dumps(collection))
+        self.assertIn(pid, bcc.run(self.root, only=pid)['failures'])
+        self.assertFalse((pack / 'cards').exists())
+
+    def test_source_reader_rejects_symlinked_cards_or_source_root(self):
+        for target in ('cards', '1.0/extracted'):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                pid = 'limezu-modern-exteriors'
+                pack = add_pack(root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+                add_collection(pack)
+                outside = root / 'outside'
+                outside.mkdir()
+                link = pack / target
+                if link.exists():
+                    import shutil
+                    shutil.rmtree(link)
+                link.symlink_to(outside, target_is_directory=True)
+                self.assertIn(pid, bcc.run(root, only=pid)['failures'])
+                self.assertTrue(link.is_symlink())
+                self.assertEqual(list(outside.iterdir()), [])
+
+    def test_source_reader_preserves_interrupted_backup(self):
+        pid = 'limezu-modern-exteriors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+        add_collection(pack)
+        backup = pack / '.smallscaleint-cards-backup'
+        backup.mkdir()
+        (backup / 'old.card.json').write_text('previous data')
+        self.assertIn(pid, bcc.run(self.root, only=pid)['failures'])
+        self.assertEqual((backup / 'old.card.json').read_text(), 'previous data')
+
+    def test_source_reader_rejects_symlinked_pack_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outside = root / 'outside'
+            pid = 'limezu-modern-exteriors'
+            pack = add_pack(outside, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+            add_collection(pack)
+            (root / 'packs').mkdir()
+            (root / 'packs' / pid).symlink_to(pack, target_is_directory=True)
+            self.assertIn(pid, bcc.run(root, only=pid)['failures'])
+            self.assertFalse((pack / 'cards').exists())
+
     def test_unrecognized_pack_contents_fail_without_replacing_existing_cards(self):
         pack = add_pack(self.root, 'limezu-modern-farm', 'limezu', 'limezu-standard', {
             'unexpected.png': png(32, 32),

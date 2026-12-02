@@ -1,7 +1,7 @@
 import { matchesCatalogRights, type CatalogRightsFilter } from './catalog-rights.js';
-import { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js';
+import { CATALOG_KINDS, catalogKind, sourceFileKind, type CatalogKind } from './catalog-kind.js';
 import { ATLAS_COLLECTION_ID, ATLAS_PACK, isAtlasSpriteId, searchAtlasPage } from './atlas.js';
-import { catalogMedia, type CatalogMedia } from './catalog-media.js';
+import { catalogMedia, catalogMediaRefs, type CatalogMedia } from './catalog-media.js';
 import { clipMedia } from './catalog-clip-media.js';
 import { sourceMedia } from './catalog-source-media.js';
 import { randomUUID } from 'node:crypto';
@@ -192,7 +192,11 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       }
       continue;
     }
-    const kind = catalogKind(card.kind ?? '', card.subkind);
+    const primaryFile = card.source?.files.find((file) => file.role === 'primary');
+    const sourceOnly = card.provenance?.['*']?.tool === 'limezu-source-cards@0.1';
+    const kind =
+      (sourceOnly && primaryFile ? sourceFileKind(primaryFile.path, pack) : undefined) ??
+      catalogKind(card.kind ?? '', card.subkind);
     const collection = card.collection ? index.collections[card.collection] : undefined;
     if (
       !kind ||
@@ -217,6 +221,11 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       !primary.path.split(/[\\/]/).includes('..')
         ? `packs/${pack.id}/${version}/extracted/${primary.path}`
         : undefined;
+    const sourcePreview =
+      sourceOnly && sourcePath && !card.previews?.thumb && card.resolved.rights.uses.includes('in-game')
+        ? { thumb: sourcePath }
+        : {};
+    if (sourcePreview.thumb) asset.previews = { ...asset.previews, ...catalogMediaRefs(card.id, sourcePreview, true) };
     const clipPreviews = clipMedia(
       card.id,
       pack.id,
@@ -229,7 +238,7 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
     if (sourceResources.resources.length) asset.sourceResources = sourceResources.resources;
     recovered.set(card.id, {
       rights: card.resolved.rights,
-      previews: card.previews ?? {},
+      previews: { ...card.previews, ...sourcePreview },
       sourcePath,
       clipThumbs: clipPreviews.paths,
       sourceFiles: sourceResources.paths,

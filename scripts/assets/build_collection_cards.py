@@ -13,6 +13,7 @@ import argparse
 import copy
 import fnmatch
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -346,25 +347,39 @@ def run(root: Path, only: str = "*", dry_run: bool = False, table: dict | None =
         if not fnmatch.fnmatch(pid, only):
             continue
         cc = pj.parent / "collection.card.json"
+        if pj.parent.is_symlink():
+            vendor_of[pid] = 'unknown'
+            errors[pid] = ['pack directory must not be a symlink']
+            continue
         vendor_of[pid] = json.loads(pj.read_text())["vendor"]
         try:
-            built[pid] = card(pj, tags, table, json.loads(cc.read_text()) if cc.exists() else None)
+            builder = ITEM_BUILDERS.get(vendor_of[pid], {}).get(pid)
+            source_backfill = builder is limezu_source_cards.build_cards and cc.exists()
+            built[pid] = (json.loads(cc.read_text()) if source_backfill
+                          else card(pj, tags, table, json.loads(cc.read_text()) if cc.exists() else None))
             if pid in smallscaleint.PACKS:
                 items[pid] = smallscaleint.build_cards(pj.parent, built[pid])
-            elif builder := ITEM_BUILDERS.get(vendor_of[pid], {}).get(pid):
+            elif builder and (builder is not limezu_source_cards.build_cards or source_backfill):
                 if builder is limezu_source_cards.build_cards:
-                    if not cc.exists():
-                        raise ValueError('source-card backfill requires an existing collection card')
-                    built[pid] = json.loads(cc.read_text())
-                    if built[pid].get('id') != f"t1:{pid}@{json.loads(pj.read_text())['current']}":
+                    version = json.loads(pj.read_text())['current']
+                    if (not isinstance(version, str) or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._-]*', version)
+                            or version in ('.', '..') or built[pid].get('collection_info', {}).get('version') != version
+                            or built[pid].get('id') != f't1:{pid}@{version}'):
                         raise ValueError('collection card does not match current pack version')
+                    if (pj.parent / version).is_symlink() or (pj.parent / version / 'extracted').is_symlink():
+                        raise ValueError('source version and extracted directory must not be symlinks')
+                    if (pj.parent / 'cards').is_symlink():
+                        raise ValueError('cards directory must not be a symlink')
+                    backup = pj.parent / '.smallscaleint-cards-backup'
+                    if backup.exists() or backup.is_symlink():
+                        raise ValueError('existing card backup requires recovery before backfill')
+                    for existing in (pj.parent / 'cards').rglob('*'):
+                        if existing.is_symlink() or (existing.is_file() and not existing.name.endswith('.card.json')):
+                            raise ValueError(f'refusing to replace other card data: {existing.relative_to(pj.parent)}')
                     for existing in (pj.parent / 'cards').rglob('*.card.json'):
                         old = json.loads(existing.read_text())
                         if old.get('provenance', {}).get('*', {}).get('tool') != limezu_source_cards.TOOL:
                             raise ValueError(f'refusing to replace curated item card: {existing.relative_to(pj.parent)}')
-                    for existing in (pj.parent / 'cards').rglob('*'):
-                        if existing.is_symlink() or (existing.is_file() and not existing.name.endswith('.card.json')):
-                            raise ValueError(f'refusing to replace other card data: {existing.relative_to(pj.parent)}')
                 cards = builder(pj.parent / built[pid]["collection_info"]["version"] / "extracted", built[pid])
                 if not cards:
                     raise ValueError(f'no recognized assets in {pid}')
