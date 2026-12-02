@@ -7,6 +7,8 @@
 import { createGameFrame } from '@gm/host';
 
 import '../../../apps/web/src/tokens.css';
+import '../../../apps/web/src/glass-tokens.css';
+import '../../../apps/web/src/components/glass/glass.css';
 import '../../../apps/web/src/app/chrome.css';
 import '../../../apps/web/src/routes/game/game.css';
 import '../../../apps/web/src/routes/game/game-prototype.css';

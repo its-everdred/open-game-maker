@@ -8,6 +8,7 @@ const hostTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 export const apiEnvSpec = {
   OGM_API_PORT: { kind: 'port' },
+  OGM_PUBLIC_API_PORT: { kind: 'port' },
   AIUR_API_URL: { kind: 'url', required: false },
   AIUR_API_TOKEN: { kind: 'secret', required: false },
   OGM_CORE_PC_AIUR_URL: { kind: 'url', required: false },
@@ -77,6 +78,9 @@ export const apiEnvSpec = {
 
 export function loadApiEnv(source?: Record<string, string | undefined>) {
   const env = loadEnv('api', apiEnvSpec, source);
+  if (env.OGM_PUBLIC_API_PORT === env.OGM_API_PORT) {
+    throw new ConfigError('api', [], [{ name: 'OGM_PUBLIC_API_PORT', reason: 'must differ from OGM_API_PORT' }]);
+  }
   if (env.OGM_CREATOR_JOB_LIMIT < 0) {
     throw new ConfigError('api', [], [{ name: 'OGM_CREATOR_JOB_LIMIT', reason: 'must be a non-negative integer' }]);
   }

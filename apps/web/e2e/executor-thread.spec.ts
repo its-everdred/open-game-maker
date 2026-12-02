@@ -158,7 +158,10 @@ test('asks the Executor from a game, reads the reply with media, and sees each g
     return json(route, { error: 'not_mocked', path: url.pathname }, 404);
   });
 
-  await page.goto('/all');
+  // #1787: once the games load, an open game's Close button takes focus (a one-row library opens the first game by
+  // itself). A Shift+F10 sent before then lands on Close and the menu never opens, so open Blobs and wait for it.
+  await page.goto(`/all?spotlight=${blobs}`);
+  await expect(page.getByRole('button', { name: 'Close game' })).toBeFocused();
   await openMenu(page);
   await page.getByRole('button', { name: 'Ask' }).click();
   const thread = page.getByRole('dialog', { name: 'Executor' });
@@ -199,15 +202,16 @@ test('asks the Executor from a game, reads the reply with media, and sees each g
   await expect(
     status.getByRole('group', { name: 'Goblin Cellar builds' }).getByRole('link', { name: 'Live' }),
   ).toBeVisible();
-  const sheet = (await page.locator('.studio-menu-sheet').boundingBox())!;
+  const sheet = (await page.locator('.game-menu-detail').boundingBox())!;
   expect(sheet.x).toBeGreaterThanOrEqual(0);
   expect(sheet.x + sheet.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await capture(page, testInfo, 'status');
 });
 
-// On the library the menu opens from the sound control (long press, or Shift+F10).
 async function openMenu(page: Page) {
-  await page.locator('.studio-library-volume button').press('Shift+F10');
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: 'Activity', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
 }
 
 async function capture(page: Page, testInfo: TestInfo, name: string) {

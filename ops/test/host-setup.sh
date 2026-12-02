@@ -45,7 +45,7 @@ watch_hash=$(sha256sum "$watch_env" | cut -d' ' -f1)
 unit_dir=$config_home/systemd/user
 [[ -x $repo/ops/bin/ogm-run ]] || fail "ogm-run should be executable"
 unit_count=$(find "$unit_dir" -maxdepth 1 -type f | wc -l)
-assert_eq "29" "$unit_count" "installer should render all twenty-nine unit files"
+assert_eq "31" "$unit_count" "installer should render all thirty-one unit files"
 
 if grep -R -Fq -- '@REPO@' "$unit_dir"; then
   fail "rendered unit files still contain @REPO@"
@@ -137,15 +137,53 @@ assert_grep 'TimeoutStartSec=5min' "$unit_dir/ogm-qa-publish-review.service"
 assert_grep 'OnCalendar=hourly' "$unit_dir/ogm-qa-game-health.timer"
 assert_grep 'Persistent=true' "$unit_dir/ogm-qa-game-health.timer"
 assert_grep "ExecStart=$repo/ops/bin/ogm-qa-game-health-drain --repo $repo" "$unit_dir/ogm-qa-game-health.service"
+assert_grep "ExecStart=$repo/ops/bin/ogm-qa-catalogue-drain --repo $repo" "$unit_dir/ogm-qa-catalogue.service"
 assert_grep 'Unit=ogm-qa-game-health-trigger.service' "$unit_dir/ogm-qa-game-health.timer"
 assert_grep "ExecStart=$repo/ops/bin/ogm-qa-game-health-queue --repo $repo" "$unit_dir/ogm-qa-game-health-trigger.service"
 assert_grep 'OnUnitInactiveSec=1min' "$unit_dir/ogm-qa-release-health.timer"
 assert_grep "ExecStart=$repo/ops/bin/ogm-qa-release-health --repo $repo" "$unit_dir/ogm-qa-release-health.service"
 
+node_dir=$(dirname -- "$(type -P node)")
+for file in "$unit_dir"/*.service; do
+  assert_grep "Environment=\"PATH=$node_dir:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"" "$file"
+done
+
+# A host whose PATH has no node (#1778): only the tools the installer needs, never node.
+bare_bin=$scratch/bare-bin
+mkdir -p "$bare_bin"
+for tool in bash git dirname install chmod mktemp sed cmp mv rm; do
+  ln -s "$(type -P "$tool")" "$bare_bin/$tool"
+done
+nvm_bin=$scratch/nvm/bin
+mkdir -p "$nvm_bin"
+ln -s "$(node -p process.execPath)" "$nvm_bin/node"
+bare_setup() {
+  OGM_NODE=${1:-} \
+    HOME=$scratch/bare-home \
+    XDG_CONFIG_HOME=$scratch/bare-config \
+    OGM_SYSTEMCTL=$fake_bin/systemctl \
+    OGM_SYSTEMCTL_LOG=$scratch/bare-systemctl.log \
+    PATH=$fake_bin:$bare_bin \
+    "$repo/ops/bin/ogm-host-setup.sh"
+}
+
+if bare_setup > "$scratch/bare.out" 2> "$scratch/bare.err"; then
+  fail 'setup without node should fail'
+fi
+assert_grep 'no node found' "$scratch/bare.err"
+[[ ! -e $scratch/bare-config/systemd/user ]] || fail 'setup without node should render no units'
+
+bare_setup "$nvm_bin/node" > "$scratch/bare.out"
+health=$scratch/bare-config/systemd/user/ogm-qa-game-health.service
+assert_grep "Environment=\"PATH=$nvm_bin:" "$health"
+rendered_path=$(sed -n 's/^Environment="PATH=\(.*\)"$/\1/p' "$health")
+[[ $(env -i PATH="$rendered_path" bash -c 'type -P node') == "$nvm_bin/node" ]] ||
+  fail 'the rendered unit PATH should resolve node'
+
 env_mode=$(stat -c '%a' "$home/.config/ogm/env")
 assert_eq "700" "$env_mode" "environment directory should be private"
 
-expected_log=$'--user daemon-reload\n--user enable --now ogm-api ogm-review-watchdog ogm-rooms ogm-games ogm-commit ogm-voice-host ogm-intake ogm-drive-sync ogm-backup.timer ogm-asset-watch.timer ogm-core-bump.timer ogm-qa-new-game.timer ogm-qa-publish-review.timer ogm-qa-game-health.timer ogm-qa-game-health-retry.timer ogm-qa-release-health.timer ogm-telemetry-listen\n--user list-units ogm-* --no-pager'
+expected_log=$'--user daemon-reload\n--user enable --now ogm-api ogm-review-watchdog ogm-rooms ogm-games ogm-commit ogm-voice-host ogm-intake ogm-drive-sync ogm-backup.timer ogm-asset-watch.timer ogm-core-bump.timer ogm-qa-new-game.timer ogm-qa-publish-review.timer ogm-qa-game-health.timer ogm-qa-game-health-retry.timer ogm-qa-catalogue-retry.timer ogm-qa-release-health.timer ogm-telemetry-listen\n--user list-units ogm-* --no-pager'
 actual_log=$(cat "$systemctl_log")
 assert_eq "$expected_log" "$actual_log" "systemctl calls should follow the required order"
 
@@ -181,7 +219,7 @@ HOME=$home \
   OGM_SYSTEMCTL_LOG=$stop_log \
   PATH=$fake_bin:$PATH \
   "$repo/ops/bin/ogm-host-setup.sh" --stop
-expected_stop='--user disable --now ogm-api ogm-review-watchdog ogm-rooms ogm-games ogm-commit ogm-voice-host ogm-intake ogm-drive-sync ogm-backup.timer ogm-asset-watch.timer ogm-core-bump.timer ogm-qa-new-game.timer ogm-qa-publish-review.timer ogm-qa-game-health.timer ogm-qa-game-health-retry.timer ogm-qa-release-health.timer ogm-telemetry-listen'
+expected_stop='--user disable --now ogm-api ogm-review-watchdog ogm-rooms ogm-games ogm-commit ogm-voice-host ogm-intake ogm-drive-sync ogm-backup.timer ogm-asset-watch.timer ogm-core-bump.timer ogm-qa-new-game.timer ogm-qa-publish-review.timer ogm-qa-game-health.timer ogm-qa-game-health-retry.timer ogm-qa-catalogue-retry.timer ogm-qa-release-health.timer ogm-telemetry-listen'
 actual_stop=$(cat "$stop_log")
 assert_eq "$expected_stop" "$actual_stop" "stop mode should disable every enabled unit"
 

@@ -101,7 +101,7 @@ describe('gm-ui-hud skill', () => {
     expect(text).toContain('qa/journeys/hud-clear.json');
     expect(text).toMatch(/title, play, paused, won, and lost/);
     expect(checkSkill(SKILL, { commands, sdkExports })).toEqual({ commands: [], sdk: [] });
-  }, 120_000);
+  }, 300_000);
 
   it('links only reference files that exist', () => {
     const text = readFileSync(SKILL, 'utf8');

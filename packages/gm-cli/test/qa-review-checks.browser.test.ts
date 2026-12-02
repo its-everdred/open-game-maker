@@ -193,7 +193,7 @@ describe('opening the inline review group', () => {
     const context = await browser.newContext();
     const page = await context.newPage();
     try {
-      await page.setContent(`<button class="worker-tracker-button">Builds</button>
+      await page.setContent(`<button aria-label="Menu">Menu</button><button>Activity</button>
         <section role="region" aria-label="Builds">
           <button>2 need review</button>
           <div class="worker-tracker-list">

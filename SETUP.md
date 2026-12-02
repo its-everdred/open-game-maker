@@ -173,7 +173,7 @@ Command:
 pnpm --filter @ogm/config build
 for unit in api rooms games voice-host intake backup drive-sync; do pnpm --filter @ogm/config exec ogm-env-init "$unit"; done
 cp services/commit/ops/ogm-commit.env.example ~/.config/ogm/env/ogm-commit.env
-# Fill OGM_API_PORT=4300, OGM_COMMIT_PORT=4301,
+# Fill OGM_API_PORT=4300, OGM_PUBLIC_API_PORT=4306, OGM_COMMIT_PORT=4301,
 # OGM_ROOMS_PORT=4302, OGM_GAMES_PORT=<unused-loopback-port>,
 # OGM_VOICE_PORT=40400, and OGM_VOICE_INTERNAL_PORT=40401.
 # Set OGM_API_INTERNAL_URL=http://127.0.0.1:4300 in games.env.

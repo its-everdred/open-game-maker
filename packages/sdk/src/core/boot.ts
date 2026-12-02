@@ -85,6 +85,12 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   let reportScreenshot: (() => string | undefined) | undefined;
   let eventCursor = 0;
   let lifecyclePaused = false;
+  let menuResumePending = false;
+  const deliverMenuResume = () => {
+    if (!menuResumePending || typeof window === 'undefined') return;
+    menuResumePending = false;
+    window.dispatchEvent(new Event('gm-menu-resume'));
+  };
   let networkPaused = false;
   let networkProbing = false;
   const deferredRecoveries: Array<Extract<HostToGame, { t: 'net.recovery' }>['payload']> = [];
@@ -332,6 +338,10 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         case 'navigation.back':
           host.dispatchBack();
           return;
+        case 'navigation.menuResume':
+          menuResumePending = true;
+          if (!lifecyclePaused && !networkPaused && !cancelPausePreparation) deliverMenuResume();
+          return;
         case 'lifecycle.pause':
           if (lifecyclePaused) return;
           lifecyclePaused = true;
@@ -352,6 +362,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           active.discardPendingInput();
           active.instance.resume();
           active.clock.resume();
+          if (!cancelPausePreparation) deliverMenuResume();
           for (const recovery of deferredRecoveries.splice(0)) active.handleNet('net.recovery', recovery);
           events.push(++eventCursor, 'resume');
           return;
@@ -612,6 +623,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
             networkPaused = false;
             active.handleNet(envelope.t, envelope.payload);
             if (!lifecyclePaused) {
+              deliverMenuResume();
               for (const recovery of deferredRecoveries.splice(0)) active.handleNet('net.recovery', recovery);
             }
           };

@@ -452,6 +452,18 @@ describe('operator publish', () => {
     expect(deps.db.select().from(schema.builds).all()).toEqual([]);
     expect(branchRow(deps).latestBuildId).toBeNull();
   });
+
+  // #1786: a publish whose connection dropped reads its gate refusals back by request id.
+  it('returns a failed publish job its stored refusals', async () => {
+    const { app, deps } = operator();
+    const response = await publish(app, 'castle-game', SHA, archiveOf(builtFiles(undefined, { manifest: false })));
+    const { jobId } = (await response.json()) as { jobId: string };
+    deps.db.update(schema.jobs).set({ failureReasons: '["games/x.png: missing"]' }).run();
+    const status = await app.request(`${operatorPrefix}/games/castle-game/builds/${jobId}`, {
+      headers: { 'x-ogm-internal': INTERNAL_TOKEN },
+    });
+    expect(await status.json()).toEqual({ state: 'failed', buildId: null, failureReasons: ['games/x.png: missing'] });
+  });
 });
 
 it('records app checks separately from game checks and requires the operator credential', async () => {

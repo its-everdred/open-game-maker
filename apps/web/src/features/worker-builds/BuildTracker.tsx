@@ -128,7 +128,7 @@ export function BuildTracker({
         }}
       >
         <MenuRing percent={workers.length ? (combinedPercent(workers) ?? undefined) : undefined} />
-        <Icon name="hammer" />
+        <Icon name="versions" />
         <span className="worker-tracker-count" aria-hidden="true">
           {pending +
             missingTargets.length +

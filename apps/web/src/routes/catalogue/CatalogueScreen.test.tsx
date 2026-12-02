@@ -8,6 +8,73 @@ import type { Asset } from './api';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('catalogue screen', () => {
+  it('shows a loading state while the catalogue request is pending', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CatalogueScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Loading assets');
+  });
+  it('applies search and kind from a catalogue link', async () => {
+    const requests: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        requests.push(new URL(input, 'http://localhost'));
+        return new Response(JSON.stringify({ assets: [], facets: {}, packs: [], nextCursor: null }));
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/all/catalogue?kind=music&q=dungeon']}>
+          <CatalogueScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('textbox', { name: 'Search the catalogue' })).toHaveValue('dungeon');
+    await waitFor(() =>
+      expect(
+        requests.some((url) => url.searchParams.get('kind') === 'music' && url.searchParams.get('q') === 'dungeon'),
+      ).toBe(true),
+    );
+  }, 60_000);
+  it('refreshes facets as well as results when retrying a filtered link', async () => {
+    let facets = 0;
+    let results = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const url = new URL(input, 'http://localhost');
+        if (url.pathname.endsWith('/packs')) return new Response(JSON.stringify({ packs: [] }));
+        const count = url.searchParams.has('kind') ? ++results : ++facets;
+        return count === 1
+          ? new Response('{}', { status: 503 })
+          : new Response(JSON.stringify({ assets: [], facets: {}, nextCursor: null }));
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/all/catalogue?kind=music']}>
+          <CatalogueScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }, { timeout: 30_000 }));
+    await waitFor(() => {
+      expect(facets).toBe(2);
+      expect(results).toBe(2);
+    });
+  }, 60_000);
   it('carries the selected game rig into an asset detail', async () => {
     const asset = {
       id: 'motion',

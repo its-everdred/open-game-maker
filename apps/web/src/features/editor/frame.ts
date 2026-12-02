@@ -85,6 +85,8 @@ export type GameFrameController = {
   ): () => void;
   /** Send Back to a running game; static editor previews do not implement it. */
   back?(): void;
+  /** Tell an external game that the player resumed from the host menu. */
+  menuResume?(): void;
   pause(): void;
   resume(): void;
   restoreSave(save: SaveData<unknown>): Promise<SaveData<unknown>>;
@@ -301,7 +303,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       gateEntryAudio: options.gateEntryAudio,
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
-      capabilities: [...(options.hostBack ? ['host.back'] : []), ...(options.onPauseRequest ? ['host.pause'] : [])],
+      capabilities: [
+        ...(options.hostBack ? ['host.back'] : []),
+        ...(options.onPauseRequest ? ['host.pause', 'host.menuResume'] : []),
+      ],
       ...(hostAudio
         ? {
             audioOutput: {
@@ -546,6 +551,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         sendNextPlacement();
       }),
     back: () => frame.send('navigation.back', {}),
+    menuResume: () => frame.send('navigation.menuResume', {}),
     onPicked: (callback) => frame.on('editor.picked', ({ targets }) => callback(targets)),
     onScreen: (callback) => frame.on('editor.screen', callback),
     pause: () => {

@@ -107,6 +107,7 @@ export const hostToGameSchema = z
       }),
     ),
     envelope('navigation.back', empty),
+    envelope('navigation.menuResume', empty),
     envelope('lifecycle.pause', empty),
     envelope('lifecycle.resume', empty),
     envelope(

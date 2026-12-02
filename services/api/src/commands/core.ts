@@ -12,6 +12,7 @@ import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import { reviewMediaUrl } from '../blobs/review-url.js';
 import { isForCreator } from '../job-commands/correlate.js';
+import { requireCommandOwner } from './owner.js';
 import { reviewDecisionFields, reviewProblem } from '../reviews/review-answer.js';
 import { logReviewFeedRefresh } from '../review-rounds/feed-log.js';
 import { optionMediaFromAiur } from './aiur-media.js';
@@ -42,6 +43,7 @@ export function owner(c: import('hono').Context<ApiBindings>): {
   daemon: 'core' | 'pc';
   repo?: { owner: string; name: string };
 } {
+  requireCommandOwner(c);
   const deps = c.get('deps');
   const user = requirePrincipal(c, ['user']);
   const principal = user.userId;
@@ -89,6 +91,7 @@ function validated(decision: Decision): GameCommand {
 
 export default new Hono<ApiBindings>()
   .get('/me/core-commands', async (c) => {
+    requireCommandOwner(c);
     const user = requirePrincipal(c, ['user']);
     const principal = user.userId;
     const deps = c.get('deps');

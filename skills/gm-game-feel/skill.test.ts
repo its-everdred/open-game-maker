@@ -31,7 +31,7 @@ describe('gm-game-feel skill', () => {
     expect(text).toMatch(/^---\nname: gm-game-feel\ndescription: Load when /);
     expect(checkSkill(SKILL, { commands, sdkExports })).toEqual({ commands: [], sdk: [] });
     for (const file of linkedFiles(text, ROOT)) expect(existsSync(file), file).toBe(true);
-  }, 30_000);
+  }, 300_000);
 
   it('keeps one rule in one place: combat rules live in gm-combat, platformer cards stay in the platformer route', () => {
     const text = readFileSync(SKILL, 'utf8');

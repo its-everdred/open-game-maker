@@ -538,6 +538,9 @@ const routes = new Hono<ApiBindings>()
       state: job.state,
       buildId: job.state === 'done' && build ? build.id : null,
       ...(job.state === 'done' && build ? { publishResult: releaseOutcome(deps, build.id) } : {}),
+      ...(job.state === 'failed' && job.failureReasons
+        ? { failureReasons: JSON.parse(job.failureReasons) as string[] }
+        : {}),
     });
   })
   // The operator's host script builds the game and posts the same archive the daemon's hook uploads, so the publisher
@@ -586,7 +589,7 @@ const routes = new Hono<ApiBindings>()
           201,
         );
       }
-      return c.json({ state: 'failed', jobId: result.jobId, reason: result.reason }, 422);
+      return c.json({ ...result, state: 'failed' }, 422);
     },
   );
 

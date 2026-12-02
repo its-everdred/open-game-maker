@@ -32,6 +32,7 @@ export function crash(gameId: string = ids.game, file = `/g/${gameId}/b_1f2e3d4c
 
 export async function reportsApp(input: { ownerDaily?: number } = {}) {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = ids.owner;
   deps.db
     .insert(schema.families)
     .values({ id: ids.family, name: 'Family', ownerUserId: ids.owner, createdAt: AT })

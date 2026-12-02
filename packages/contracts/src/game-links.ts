@@ -12,6 +12,7 @@ export const RESERVED_GAME_SLUGS: ReadonlySet<string> = new Set([
   'audio-debug',
   'auth',
   'captures',
+  'catalogue',
   'connect',
   'docs',
   'docs-prototype',

@@ -4,6 +4,7 @@ import { APP_ORIGIN, followLink, requestMagicLink, SESSION_COOKIE, cookiePair, s
 import { createAuth, createAuthLogger } from '../src/auth/auth.js';
 import { loadAuthEnv } from '../src/auth/env.js';
 import { makeApp, makeDeps } from './helpers.js';
+import { hasAgentProof } from '../src/auth/agent-proof.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -79,6 +80,34 @@ describe('allow-list enforcement on Better Auth', () => {
     const verified = await followLink(app, mails[0].text);
     expect(cookiePair(verified, SESSION_COOKIE)).toBeDefined();
     expect(users(deps)).toEqual([{ email: 'kim@example.com', age_band: null, age_attested_at: null }]);
+    const session = deps.sqlite.prepare('SELECT id, user_id FROM session').get() as { id: string; user_id: string };
+    expect(hasAgentProof(deps.db, session.id, session.user_id)).toBe(true);
+    expect(hasAgentProof(deps.db, session.id, 'other')).toBe(false);
+    expect(hasAgentProof(deps.db, session.id, session.user_id, new Date(Date.now() + 25 * 60 * 60 * 1000))).toBe(false);
+  });
+
+  it('requires a fresh magic-link session for agent routes while keeping play routes public', async () => {
+    const { app, deps } = await makeApp();
+    const { session } = await signIn(app, outbox(deps), 'kim@example.com');
+    const headers = { cookie: session };
+    expect((await app.request('/auth/get-session', { headers })).headers.get('x-ogm-capability')).toBe('creator');
+    expect((await app.request('/api/v1/jobs?state=active', { headers })).status).toBe(200);
+    deps.sqlite.prepare("DELETE FROM verification WHERE identifier LIKE 'ogm-agent-session:%'").run();
+    expect((await app.request('/api/v1/jobs?state=active', { headers })).status).toBe(401);
+    expect((await app.request('/healthz')).status).toBe(200);
+  }, 60_000);
+
+  it('does not grant agent access to a session minted outside passkey or magic-link sign-in', async () => {
+    const { auth, deps } = mutableAllowListAuth();
+    const ctx = await auth.$context;
+    const user = await ctx.internalAdapter.createUser(
+      { email: 'kim@example.com', name: 'Kim', emailVerified: true },
+      { method: 'admin' },
+    );
+    const session = await ctx.internalAdapter.createSession(user.id);
+    expect(session).not.toBeNull();
+    const row = deps.sqlite.prepare('SELECT id FROM session WHERE token = ?').get(session!.token) as { id: string };
+    expect(hasAgentProof(deps.db, row.id, user.id)).toBe(false);
   });
 
   it('keeps the retired age endpoint as a side-effect-free compatibility no-op', async () => {

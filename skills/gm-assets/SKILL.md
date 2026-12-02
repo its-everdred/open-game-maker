@@ -63,6 +63,8 @@ craft and pixel standards: `gm-sprite-animation`. Effects: `gm-vfx` (pixelfx is 
 `scripts/fx-sheet.mjs`). Spinnable stacked sprites from four orthographic views: `gm-sprite-forge`
 `references/pipeline-commands.md` (sprite stacking). Run image Python tools with `gm py --`.
 
+For phone review of the title-town pixelfx gallery, run `node apps/web/title-town/tools/pixelfx-previews.mjs --out <directory>` while the gallery is served; it writes a looping GIF and H.264 MP4 for each effect plus an index. Requires local Chromium and ffmpeg. For sheet timing and per-sheet QA, use `gm sprite check <sheet.png> --rows N --cols N`.
+
 ## Structures are assembled, not placed
 
 Fences, walls, buildings, paths and dressing in a SmallScaleInt scene come from the adapter's assemblers
