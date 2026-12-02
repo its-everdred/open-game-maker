@@ -621,6 +621,27 @@ describe('gm publish', () => {
     expect(run.err).toEqual([`not published (${remoteSha}): {"error":{"code":"manifest_invalid"}}`]);
   });
 
+  // #1786: the release gate's refusals were only in the API log; the publish log said auto_publish_failed.
+  it('prints each refused file when the release gate blocks the publish', async () => {
+    uploadAnswer = {
+      status: 422,
+      body: JSON.stringify({
+        state: 'failed',
+        jobId: 'j_9',
+        reason: 'auto_publish_failed',
+        errors: ['games/blobs/card.png: blobs/card: locked asset file is missing'],
+      }),
+    };
+
+    const run = await publish(['blobs', '--api', api]);
+
+    expect(run.code).toBe(1);
+    expect(run.err).toEqual([
+      `not published (${remoteSha}): auto_publish_failed`,
+      '  games/blobs/card.png: blobs/card: locked asset file is missing',
+    ]);
+  });
+
   // #646: the first upload after a long build failed with "fetch failed" and an immediate rerun published.
   it('sends the upload once more when the connection drops before an answer, and publishes', async () => {
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_3","buildId":"build_3"}' };

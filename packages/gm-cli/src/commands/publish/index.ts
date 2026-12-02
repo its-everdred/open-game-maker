@@ -1043,7 +1043,10 @@ export const command: GmCommand = {
       if (upload.status === 422) {
         if (ctx.json)
           printJson(ctx, { state: 'failed', slug: facts.slug, gameId: facts.gameId, sha: commit, ...answer });
-        else ctx.err(`not published (${commit}): ${upload.body || 'no answer'}`);
+        else if (Array.isArray(answer.errors) && answer.errors.length > 0) {
+          ctx.err(`not published (${commit}): ${String(answer.reason ?? 'failed')}`);
+          for (const line of answer.errors) ctx.err(`  ${String(line)}`);
+        } else ctx.err(`not published (${commit}): ${upload.body || 'no answer'}`);
         return EXIT.failed;
       }
       throw new CommandError(`the API answered HTTP ${upload.status}: ${upload.body || 'no answer'}`);
