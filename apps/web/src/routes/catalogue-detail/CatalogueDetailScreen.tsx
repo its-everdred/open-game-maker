@@ -10,15 +10,18 @@ import {
   SheetPreview,
 } from '../../components/glass';
 import { assetLicence } from '../catalogue/CatalogueScreen';
-import { catalogueAsset, catalogueMediaUrl, cataloguePage, previewUrl, type Asset } from '../catalogue/api';
+import {
+  audioSource,
+  catalogueAsset,
+  catalogueMediaUrl,
+  cataloguePage,
+  previewUrl,
+  type Asset,
+} from '../catalogue/api';
 import { gameRigSource } from './game-rig';
 
 const audioKinds = new Set(['music', 'sfx', 'voice']);
 const emptyFilters = { q: '', kind: '', style: '', pack: '', license: '', rights: '' };
-
-function audioSource(asset: Asset): string | undefined {
-  return catalogueMediaUrl(asset.previews.source ?? asset.previews.loop ?? asset.previews.clip);
-}
 
 export function CatalogueDetailScreen({
   assetIdOverride,
