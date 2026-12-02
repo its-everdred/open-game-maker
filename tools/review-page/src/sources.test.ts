@@ -329,4 +329,7 @@ it('requires published play links on gameplay review tickets', () => {
     () => [],
   );
   expect(playOnly[0]?.play).toBe('https://example.test/play/demo');
+  const blocked = collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, makeRun(''), () => []);
+  expect(blocked[0]).toMatchObject({ requiresPlay: true });
+  expect(isReviewable(blocked[0]!)).toBe(false);
 });
