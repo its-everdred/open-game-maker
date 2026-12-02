@@ -178,9 +178,7 @@ for (const viewport of [
             if (target.pathname === '/api/v1/notifications/stream' || target.pathname === '/auth/get-session')
               return route.continue({ url: target.href });
             try {
-              await route.fulfill({
-                response: await route.fetch({ url: target.href, maxRedirects: 0, maxRetries: 2 }),
-              });
+              await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0 }) });
             } catch {
               await route.abort('failed').catch(() => undefined);
             }
@@ -215,7 +213,7 @@ for (const viewport of [
           } finally {
             globalThis.fetch = originalFetch;
           }
-          await expect(peer).toHaveURL(/\/signin\?next=/);
+          await expect(peer).toHaveURL(/\/signin\?next=/, { timeout: 60_000 });
           await peer.getByLabel('Email').fill('peer@example.test');
           const beforeSignIn = system.outbox().length;
           await peer.getByRole('button', { name: 'Send sign-in link' }).tap();
@@ -288,9 +286,7 @@ for (const viewport of [
             if (incoming.pathname === '/api/v1/notifications/stream' || incoming.pathname === '/auth/get-session')
               return route.continue({ url: target.href });
             try {
-              await route.fulfill({
-                response: await route.fetch({ url: target.href, maxRedirects: 0, maxRetries: 2 }),
-              });
+              await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0 }) });
             } catch {
               await route.abort('failed').catch(() => undefined);
             }

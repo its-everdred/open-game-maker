@@ -140,7 +140,7 @@ describe('JoinScreen', () => {
     mockedApi.mockRejectedValue(error);
     renderJoin();
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(message));
-    expect(screen.queryByRole('button', { name: /join/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['reopen']);
   });
 
   it('retries the join when the same invitation is reopened after a failure', async () => {
@@ -148,6 +148,17 @@ describe('JoinScreen', () => {
     mockedApi.mockResolvedValueOnce({ kind: 'member', familyId: 'family' });
     renderJoin();
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Could not join right now'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'reopen' }));
+    await screen.findByText('/');
+    expect(mockedApi).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries the join when the same invitation is reopened while the first join is stalled', async () => {
+    mockedApi.mockReturnValueOnce(new Promise(() => undefined));
+    mockedApi.mockResolvedValueOnce({ kind: 'member', familyId: 'family' });
+    renderJoin();
+    await waitFor(() => expect(mockedApi).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByRole('button', { name: 'reopen' }));
     await screen.findByText('/');
