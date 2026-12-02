@@ -26,7 +26,7 @@ function lattice(pieces: readonly Piece[]): boolean {
   return even(xs) && even(ys) && new Set(pieces.map(cellKey)).size >= 0.8 * slots;
 }
 
-const TREE = /tree|pine|oak|birch|spruce|fir\b|palm|willow|maple|conifer/i;
+const TREE = /(?<!s)tree|(?<!s)pine|oak|birch|spruce|fir\b|palm|willow|maple|conifer/i;
 /** Fewest trees in one line before it reads as planted. */
 const LINE = 5;
 const DIRECTIONS: readonly (readonly [number, number])[] = [
