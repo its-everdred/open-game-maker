@@ -355,9 +355,13 @@ export const command: GmCommand = {
                 const frame = await (await iframe.elementHandle())?.contentFrame();
                 const canvases = frame ? await frame.locator('canvas:visible').all() : [];
                 let painted = false;
+                const loadingVisible = await page
+                  .locator('.game-loading-layer')
+                  .isVisible()
+                  .catch(() => true);
                 for (const canvas of canvases.slice(0, 8)) {
                   const image = await canvas.screenshot({ timeout: 5_000 }).catch(() => undefined);
-                  if (image && healthFrameReady(trace, await frameStddev(image), BLANK_STDDEV)) {
+                  if (image && healthFrameReady(trace, await frameStddev(image), BLANK_STDDEV, loadingVisible)) {
                     painted = true;
                     break;
                   }
