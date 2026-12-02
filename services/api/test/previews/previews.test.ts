@@ -556,7 +556,7 @@ describe('review round previews', () => {
     ).toEqual({ rounds: [] });
   });
 
-  it('accepts and lists a gameplay mock without a preview build', async () => {
+  it('refuses a gameplay mock without a preview build', async () => {
     const { deps, app } = setup();
     enableTracks(deps);
     const image = await deps.blobStore.put(
@@ -578,26 +578,35 @@ describe('review round previews', () => {
         media: [{ kind: 'still', ref: image.hash }],
       }),
     });
-    expect(response.status).toBe(201);
+    expect(response.status).toBe(400);
     const list = await app.request(`http://example.test/api/v1/games/${ids.game}/review-rounds`, {
       headers: asUser(ids.user),
     });
-    expect(await list.json()).toMatchObject({
-      rounds: [
-        {
-          id,
-          media: [{ kind: 'still', url: expect.stringContaining('https://app.example.test/api/v1/blobs/sha256/') }],
-        },
-      ],
+    expect(await list.json()).toEqual({ rounds: [] });
+  });
+
+  it('hides legacy gameplay mocks without builds even when gameplay is included', async () => {
+    const { deps, app } = setup();
+    deps.db
+      .insert(schema.reviewRounds)
+      .values({
+        id: 'legacy-gameplay-mock',
+        gameId: ids.game,
+        track: 'game',
+        phase: 'mock',
+        category: 'gameplay',
+        round: 1,
+        ticket: '12',
+        sha: SHA,
+        media: JSON.stringify([{ kind: 'still', ref: 'sha256:' + 'a'.repeat(64) }]),
+        question: 'How?',
+        postedAt: '2026-11-01T00:00:00Z',
+      })
+      .run();
+    const response = await app.request(`http://example.test/api/v1/games/${ids.game}/review-rounds?includeGameplay=1`, {
+      headers: asUser(ids.user),
     });
-    const answer = await app.request(`http://example.test/api/v1/games/${ids.game}/review-rounds/${id}/answer`, {
-      method: 'POST',
-      headers: { ...asUser(ids.user), 'content-type': 'application/json' },
-      body: JSON.stringify({ verdict: 'needs_work', note: 'Make it faster' }),
-    });
-    expect(answer.status).toBe(200);
-    // A client that never sends the flag (an older bundle, voice) still requires a re-review.
-    expect(deps.db.select().from(schema.reviewRounds).where(eq(schema.reviewRounds.id, id)).get()?.reReview).toBeNull();
+    expect(await response.json()).toEqual({ rounds: [] });
   });
 
   it('refuses a round from a ticket that does not own the phase', async () => {

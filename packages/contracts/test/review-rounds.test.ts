@@ -75,7 +75,7 @@ describe('review submissions', () => {
       false,
     );
   });
-  it('accepts audio and stills for mock rounds while keeping later rung requirements', () => {
+  it('accepts audio for sound mocks and requires a build for gameplay mocks', () => {
     expect(
       ReviewSubmission.safeParse({
         ...base,
@@ -91,7 +91,8 @@ describe('review submissions', () => {
       media: [{ kind: 'still', ref: 'mock.png' }],
       question: 'Which?',
     };
-    expect(ReviewSubmission.safeParse(mock).success).toBe(true);
+    expect(ReviewSubmission.safeParse(mock).success).toBe(false);
+    expect(ReviewSubmission.safeParse({ ...mock, media: [{ kind: 'build', ref: 'build_1' }] }).success).toBe(true);
     expect(ReviewSubmission.safeParse({ ...mock, phase: 'build' }).success).toBe(false);
   });
   it('rejects ambiguous track phases', () => {

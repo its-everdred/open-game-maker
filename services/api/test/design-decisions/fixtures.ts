@@ -94,6 +94,7 @@ export function insertOpenDesignCommand(deps: AppDeps, overrides: OpenCommand = 
       command_id: overrides.commandId ?? CP_ID,
       decision_id: overrides.decisionId ?? DECISION_ID,
       version: overrides.version ?? 2,
+      choice_kind: 'media',
       question: overrides.question ?? 'Which door?',
       options: overrides.options ?? [
         { id: 'wood', label: 'Wooden' },
