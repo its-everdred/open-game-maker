@@ -23,7 +23,7 @@ awk -v c="$(date -u -d '24 hours ago' +%FT%TZ)" '/^20[0-9][0-9]-[0-9][0-9]-[0-9]
 
 # 3. Loops whose log went quiet (a dead loop stops everything downstream).
 for l in host-steps.log auto-update.log; do  # automerge.log only logs events; check its pid instead
-pgrep -f "^bash .*executor/automerge.sh" >/dev/null || echo "LOOP-DEAD automerge.sh not running"
+systemctl --user is-active -q ogm-automerge.service || echo "LOOP-DEAD ogm-automerge.service not active (systemctl --user start ogm-automerge)"
  f="$E/$l"; [ -f "$f" ] && [ $(( ($(date +%s) - $(stat -c %Y "$f")) / 60 )) -gt 45 ] && echo "LOOP-QUIET $l last write $(( ($(date +%s) - $(stat -c %Y "$f")) / 60 )) min ago"; done
 
 # 4. Long-lived preview or dev servers (orphans hold ports).
