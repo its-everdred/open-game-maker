@@ -7,7 +7,7 @@ description: The art-route layer of the Forge skills. route_media.py is the one 
 ---
 
 > Game Maker: before generating anything, follow the Sprite Forge rules in `.claude/skills/gm-asset-variants/SKILL.md`
-> (no provider key, `--route codex-cli` only, ask first); they win over this text.
+> (images only through gm-image-mock's `request-mock.py`, no provider key, no ask needed); they win over this text.
 
 # Generate 2D Media
 

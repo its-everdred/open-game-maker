@@ -29,7 +29,8 @@ four long snippets, no hook, menus-length pauses, cuts that ignore the music and
    points (scenarios, saves, debug scene entry); never mock a frame. `scripts/capture.mjs` loads the game once and
    advances it one frame per step (smooth footage on a loaded host), reads the canvas each frame and logs sound cues
    by frame; you write the shots module that plays each take. Record more than you need and pick the liveliest
-   window of each take.
+   window of each take. Pin the quality tier and turn the frame governors off (HD-2D `budget: false`; Effekseer:
+   gm-vfx `references/effekseer.md`): a stepped capture reads as slow frames and they switch effects off mid-shot.
 5. **Frame like a camera.** Every crop is 16:9 and scaled uniformly (nearest-neighbour for pixel art), never
    stretched. Use the game's own camera moves (scrolling, follow, shake) and add pans across the frame and punch-ins
    on impacts; a HUD or menu panel may be cropped out when the action reads without it.

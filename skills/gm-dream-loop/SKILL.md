@@ -1,6 +1,6 @@
 ---
 name: gm-dream-loop
-description: Compare concept art to a game render with a gated visual judge and iterate on the largest mismatches.
+description: Use when a game render must match an approved concept or target image (a look round, a diorama against its concept, a screen against its mock) and a scored, gated comparison is needed. Runs gm look score and gm look judge in tiers (silhouette, light, material, detail), iterates on the largest mismatch, and detects stalls.
 license: MIT
 ---
 

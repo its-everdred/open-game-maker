@@ -43,7 +43,8 @@ result string so an editor change cannot appear accepted while the game keeps st
 
 ## Tune from outcomes
 
-Use [Tune by outcome](references/tune-by-outcome.md). Name the observed problem, change one knob within its card range,
+Use [Tune by outcome](references/tune-by-outcome.md); gm-game-feel and gm-combat translate creator feel notes into
+these rows and own the cards behind the knobs. Name the observed problem, change one knob within its card range,
 run the same scenario, and keep or revert the change before touching another knob. Tune interactions only after the
 single-knob result is understood.
 

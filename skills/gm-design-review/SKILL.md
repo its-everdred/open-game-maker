@@ -71,7 +71,8 @@ system carries his verdict back to you. A Command is the transport: how to raise
    **Weigh in on:** enemies-first-biome, town-shop-building, inventory-ui-grid
    ```
 
-   Play opens the build in the reviewed slice (`/live/…?scenario=` or `<app>/g/<gameId>?mode=edit&build=<id>&scenario=<name>`
+   Works now and Known limitations come from the `gm-playtest` pass on this build, and its playtest notes go with the
+   round. Play opens the build in the reviewed slice (`/live/…?scenario=` or `<app>/g/<gameId>?mode=edit&build=<id>&scenario=<name>`
    for an owner), never the games-host build URL. Works now and Known limitations are checked in that build; a
    limitation hit in the first minute is always listed. Weigh in on names 3–6 inventory ids, each raised as its own
    decision. `gm check` fails a Play link with no scenario, and `gm review post` a build item without one.

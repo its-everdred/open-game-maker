@@ -1,11 +1,12 @@
 ---
 name: gm-scene-clone
-description: Use when rebuilding an approved visual scene mock in a real game, especially during prototype work. Identify available assets and gaps, preserve scene intent and compare an in-engine capture with the approved mock.
+description: Use when an approved scene mock or canvas prototype is rebuilt in the real game engine: the in-engine diorama, the first phase:build round of a scene or setting (gm-design-implement; ladder stage 2). Identify available assets and gaps with gm scene match and identify, place real scene data, register the ground plane and compare an in-engine capture with the approved target.
 ---
 
 # Rebuild an approved scene
 
-Start from the creator's approved image and notes. Record its identity and image dimensions, the game revision,
+Start from the creator's approved image and notes, plus the canvas prototype's feasibility list when the scene went
+through `phase:prototype` (`gm-design-prototype`). Record its identity and image dimensions, the game revision,
 viewport and camera; keep private images and pack files local. Follow `gm-assets` for pack search and rights,
 `gm-asset-variants` for derived pieces, and `gm-verify` for real-game captures and review media.
 
@@ -31,6 +32,7 @@ viewport and camera; keep private images and pack files local. Follow `gm-assets
    Keep score history and rank
    concrete differences such as missing elements, facing, scale, sparse dressing and broken structures; do not
    infer their cause from SSIM alone. Fix the worst observed difference, recapture and repeat.
-5. Deliver the real-game comparison and playable evidence required by the current prototype rung. State what was
+5. Deliver the real-game comparison and playable evidence required by the current rung
+   (`../gm-new-game-plan/references/prototype-ladder.md`; playable rounds also run `gm-playtest`). State what was
    inferred, checked by eye, measured or left unknown. Do not call a scene complete solely because it rendered or
    a metric improved. Follow the current creator-review workflow on the same ticket.

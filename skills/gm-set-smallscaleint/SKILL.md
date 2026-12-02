@@ -9,20 +9,16 @@ Confirm `gm.lock.json` has `set: "smallscaleint"`. Inspect chosen cards with `gm
 `gm assets search --set smallscaleint`, and compare candidates with `gm assets sheet`. Fetch one implementation
 pattern at a time with `gm docs pattern <topic>`.
 
-Before you offer or build an option set, read `design/feedback.json`, the game's creator rejection ledger (#567), and
-keep its rules in front of you. A rejected option never comes back: run `gm options check` on the set first, and record a
-rejection you hear with `gm options reject`.
-
 ## Adapter exports
 
 | Export | Use |
 |---|---|
-| `smallscaleintConventions` | verified grid, direction, footprint, and sequence facts |
-| `smallscaleintVocabulary` | canonical action role to sheet sequence |
-| `SpriteActor` | eight-direction sheet binding over plain state |
-| `IsoMap` | Tiled isometric layers, wall collision, and depth |
-| `LayeredSprite` | creator-piece composition using verified order |
-| `smallscaleintPalette` | card-derived editor prefabs and placement checks |
+| `conventions`, `vocabulary`, `layerForCategory` | verified grid, direction, footprint and sequence facts; action role to sheet sequence |
+| `createSpriteActor`, `facing8` | eight-direction sheet binding over plain state |
+| `IsoMap`, `isoToWorld`, `worldToIso` | Tiled isometric layers, wall collision, depth; 2:1 projection |
+| `TerrainMap`, `renderTerrain` | dual-grid 16 ground transitions layered by priority, brush paint/undo |
+| `edgeRun`, `building`, `path`, `scatter`, `assemblyMap` | fences, walls, buildings, stepping stones, natural dressing |
+| `paletteFrom`, `validatePlacement` | card-derived editor prefabs and placement checks |
 | `smallScaleIntSceneAdapter` | scene-document facings, placement, snap, layers and brushes |
 | `sceneToIsoMap` / `isoMapToScene` | scene document ⇄ the Tiled map `IsoMap` reads |
 
@@ -36,6 +32,11 @@ asset; set `props.solid` only to override the layer default (walls block, the re
 `spawns` layer named `spawn-<id>`, posed in cells. The game loads `scenes/<scene>.scene.json` and draws it with
 `new IsoMap(sceneToIsoMap(head.doc))`. Moving an old TS map: run its Tiled JSON through `isoMapToScene` once, push
 the result, and delete the TS map.
+
+Plan the layout before placing anything (`gm-level-design`). Ground is one terrain id per cell drawn by `TerrainMap`
+and `renderTerrain` (dual-grid, layered by priority; paint paths 4-connected); fences, walls, buildings, paths and
+dressing come from the assemblers (`gm-assets`, "Structures are assembled, not placed"). Check the placed scene with
+`gm verify scene <game> <scene>` before any capture.
 
 Rows and per-frame folders are pack facts; do not infer them from file names in game code. Loop locomotion and idle
 sequences; treat impact, use, and defeat sequences as one-shot-and-hold when the card says so. Keep shadow variants
