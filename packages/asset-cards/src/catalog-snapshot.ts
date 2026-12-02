@@ -16,22 +16,22 @@ import { USED_IN_PATH } from './used-in.js';
 
 /** The persisted search projection: rebuilt by `gm packs index` or the first search after an input changes. */
 export const CATALOG_SNAPSHOT_PATH = join('index', 'catalog-search.sqlite');
-const SNAPSHOT_VERSION = '2';
+const SNAPSHOT_VERSION = '4';
 const TOPS = ['packs', 'inspiration', 'sets'];
 
 type Dep = [path: string, mtimeMs: number, size: number];
 type RowState = {
-  text: string;
   status?: boolean;
   kinds?: CatalogKind[];
   allowedKinds?: CatalogKind[];
   set?: string;
-  rank?: Omit<PreparedSearchRank, 'names'> & { names: string[] };
+  // Field tokens never hold spaces; one joined string per field parses far faster than a token array.
+  rank?: Omit<PreparedSearchRank, 'names' | 'fields'> & { names: string[]; fields: [number, string][] };
 };
 type Row = { asset: CatalogAsset; state: RowState };
 export type CatalogHit = { asset: CatalogAsset; card?: ResolvedCard };
 
-const LEAN_EMPTY = ['tags', 'previews', 'usedIn', 'clips'];
+const LEAN_REDUCED = ['tags', 'previews', 'usedIn', 'clips', 'pack'];
 /** Only what filtering and ranking read; media, clips and the card load for the final page alone. */
 function leanOf(asset: CatalogAsset): CatalogAsset {
   const { id, title, kind, cardType, kinds, pack, license, rights, aiGenerated, style } = asset;
@@ -41,7 +41,7 @@ function leanOf(asset: CatalogAsset): CatalogAsset {
     kind,
     ...(cardType ? { cardType } : {}),
     ...(kinds ? { kinds } : {}),
-    pack,
+    pack: { id: pack.id } as CatalogAsset['pack'],
     license,
     rights,
     aiGenerated,
@@ -111,13 +111,13 @@ export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, inde
       CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE rows (
         position INTEGER PRIMARY KEY, collection INTEGER NOT NULL, status INTEGER NOT NULL, kind TEXT NOT NULL,
-        lean TEXT NOT NULL, asset TEXT NOT NULL);
+        lean TEXT NOT NULL);
+      CREATE TABLE assets (position INTEGER PRIMARY KEY, rest TEXT NOT NULL);
       CREATE TABLE cards (id TEXT PRIMARY KEY, data TEXT NOT NULL) WITHOUT ROWID;
       CREATE VIRTUAL TABLE words USING fts5(text, content='', detail=none);`);
     db.exec('BEGIN');
-    const row = db.prepare(
-      'INSERT INTO rows (position, collection, status, kind, lean, asset) VALUES (?, ?, ?, ?, ?, ?)',
-    );
+    const row = db.prepare('INSERT INTO rows (position, collection, status, kind, lean) VALUES (?, ?, ?, ?, ?)');
+    const full = db.prepare('INSERT INTO assets (position, rest) VALUES (?, ?)');
     const word = db.prepare('INSERT INTO words (rowid, text) VALUES (?, ?)');
     const card = db.prepare('INSERT OR IGNORE INTO cards (id, data) VALUES (?, ?)');
     const assetIds = new Set(catalogue.assets.map((asset) => asset.id));
@@ -128,17 +128,20 @@ export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, inde
       const kinds = state.collectionKinds.get(asset);
       const allowedKinds = state.collectionAllowedKinds.get(asset);
       const saved: RowState = {
-        text,
         status: state.searchableStatus.get(asset),
         kinds: kinds && [...kinds],
         allowedKinds: allowedKinds && [...allowedKinds],
         set: state.generatedSets.get(asset),
-        rank: rank && { ...rank, names: [...rank.names] },
+        rank: rank && {
+          ...rank,
+          names: [...rank.names],
+          fields: rank.fields.map(([weight, tokens]) => [weight, tokens.join(' ')]),
+        },
       };
       const lean = leanOf(asset);
       // The full asset is the lean row plus the fields it dropped, in the asset's own key order.
       const rest = Object.fromEntries(
-        Object.entries(asset).filter(([key]) => !(key in lean) || LEAN_EMPTY.includes(key)),
+        Object.entries(asset).filter(([key]) => !(key in lean) || LEAN_REDUCED.includes(key)),
       );
       // Unranked (uncarded) rows rank as collection 0, status 2 when there are no words (catalogRank).
       row.run(
@@ -147,8 +150,8 @@ export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, inde
         rank?.status ?? 2,
         asset.cardType === 'collection' ? '*' : (asset.kind ?? ''),
         JSON.stringify({ asset: lean, state: saved } satisfies Row),
-        JSON.stringify([Object.keys(asset), rest]),
       );
+      full.run(position, JSON.stringify([Object.keys(asset), rest]));
       word.run(position, text);
     });
     db.exec('CREATE INDEX rows_unranked ON rows (collection, status DESC, position)');
@@ -210,36 +213,27 @@ function openFresh(root: string): { db: DatabaseSync; meta: Record<string, strin
   return undefined;
 }
 
-/** The same test as the card index's freshness check: identical card file list, none modified since `built`. */
+/** The card index's freshness test: an identical card file list (adds, removes, renames), none modified since `built`. */
 function unchangedCards(root: string, inputs: string[], built: number): boolean {
-  for (const top of TOPS) {
-    let ids: string[] = [];
-    try {
-      ids = readdirSync(join(root, top));
-    } catch {
-      continue;
-    }
-    for (const id of ids) {
-      try {
-        if (statSync(join(root, top, id, 'cards')).mtimeMs > built) return false;
-      } catch {
-        /* no cards directory */
-      }
-    }
-  }
   const files = cardFilesSync(root);
   if (files.length !== inputs.length || files.some((file, at) => file !== inputs[at])) return false;
   return files.every((file) => statSync(join(root, file)).mtimeMs <= built);
 }
 
-function restore(row: Row): CatalogAsset {
+/** FTS already proved the row holds every query token, so those tokens stand in for its search text. */
+function restore(row: Row, text: string): CatalogAsset {
   const { asset, state: saved } = row;
-  state.searchableText.set(asset, saved.text);
+  state.searchableText.set(asset, text);
   if (saved.status !== undefined) state.searchableStatus.set(asset, saved.status);
   if (saved.kinds) state.collectionKinds.set(asset, new Set(saved.kinds));
   if (saved.allowedKinds) state.collectionAllowedKinds.set(asset, new Set(saved.allowedKinds));
   if (saved.set) state.generatedSets.set(asset, saved.set);
-  if (saved.rank) state.rankDocuments.set(asset, { ...saved.rank, names: new Set(saved.rank.names) });
+  if (saved.rank)
+    state.rankDocuments.set(asset, {
+      ...saved.rank,
+      names: new Set(saved.rank.names),
+      fields: saved.rank.fields.map(([weight, tokens]) => [weight, tokens ? tokens.split(' ') : []]),
+    });
   return asset;
 }
 
@@ -253,10 +247,11 @@ function searchSnapshot(
 ): CatalogHit[] {
   const tokens = [...new Set(searchTokens(query.words ?? ''))];
   if (query.words?.trim() && !tokens.length) return [];
+  const tokenText = ` ${tokens.join(' ')} `;
   const positions = new Map<CatalogAsset, number>();
   const parse = (row: unknown) => {
     const { position, lean } = row as { position: number; lean: string };
-    const asset = restore(JSON.parse(lean) as Row);
+    const asset = restore(JSON.parse(lean) as Row, tokenText);
     positions.set(asset, position);
     return asset;
   };
@@ -308,13 +303,13 @@ function searchSnapshot(
     }
     flush();
   }
-  const fullAsset = db.prepare('SELECT asset FROM rows WHERE position = ?');
+  const fullAsset = db.prepare('SELECT rest FROM assets WHERE position = ?');
   const fullCard = db.prepare('SELECT data FROM cards WHERE id = ?');
   return searchCatalogPage(catalogue(assets), query, limit, undefined, false).assets.map((hit) => {
     const position = positions.get(hit);
     let asset = hit;
     if (position !== undefined) {
-      const [keys, rest] = JSON.parse((fullAsset.get(position) as { asset: string }).asset) as [
+      const [keys, rest] = JSON.parse((fullAsset.get(position) as { rest: string }).rest) as [
         string[],
         Record<string, unknown>,
       ];
