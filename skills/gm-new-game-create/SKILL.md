@@ -67,6 +67,8 @@ Publish the whole plan as one Build Order, registering the epic, its features (w
 Validate it (`aiur build-orders <root>`), then `gm plan check --tickets <file> --game <slug>`.
 
 ## 5. Workflows per lane
+The mock → prototype → implement process is defined in the **`gm-prototype`** skill (the fidelity ladder, core #830). It loads on every `phase:*` ticket, and the full-game ladder is in `gm-new-game-plan/references/prototype-ladder.md`. Every creator-facing ticket is filed on its first rung (`phase:mock model:low`) and climbs on the same issue as each rung is approved.
+
 Give each lane its fidelity ladder as a workflow: mock (`model:low`) → prototype (`model:medium`) → build (`model:xhigh`) → polish (`model:high`), with a creator review between rungs that never blocks the fleet.
 - If the running aiur has workflows (`aiur-main help | grep -i workflow`), define one per lane type and attach each lane's tickets to it.
 - Until then, the `phase:*` and `model:*` labels on each ticket carry the ladder, as `gm-new-game-plan` describes.
