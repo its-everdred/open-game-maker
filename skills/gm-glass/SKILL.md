@@ -1,12 +1,50 @@
 ---
 name: gm-glass
-description: Apply the approved OGM Glass system when changing the Open Game Maker web shell, menus, editor chrome, or app screens; it does not govern game-owned art or HUDs.
+description: Load when changing the Open Game Maker web app itself (apps/web): shell, catalogue, menus, settings, chat, editor chrome, review or play-view chrome. Applies the approved OGM Glass system and the creator's app UI rules; it does not govern a game's own art, HUD or controls (gm-ui-hud, gm-input).
 ---
 
 # OGM Glass web work
 
-Open `prototypes/ogm-glass/index.html` and inspect the relevant approved artboard. Read `docs/design/ogm-glass/tokens.json`, `components.md`, `screens.md`, and `glass.css` for its implementation contract. Load the existing [impeccable skill](../vendor/impeccable/impeccable/SKILL.md) for the web work; the approved artboard and creator decisions control the visual result. Do not create a competing design system or change a game's own art to match app chrome.
+## Source of truth
 
-Use the shared Glass components and generated tokens for new or changed app surfaces. Keep content and states aligned with the relevant artboard. Compare captures with the approved artboard and inspect details at phone and desktop sizes. When a real device or build is unavailable, record the exact post-deploy check under `## Local tests` instead of claiming it ran.
+Open `prototypes/ogm-glass/index.html` (serve the repo root with `python3 -m http.server 8000 --bind 127.0.0.1`, stop it
+when done) and inspect the artboard of the screen you change, at 390×844, 844×390 and desktop. Read
+`docs/design/ogm-glass/README.md` (navigation principles), `tokens.json`, `components.md`, `screens.md` and `glass.css`
+for its implementation contract. The live design canvas is linked from that README; a canvas change is exported to
+`prototypes/ogm-glass/` by `gm-design-prototype` before anyone builds from it.
 
-Kevin's later single-accent decision supersedes the older prototype colours: chat uses blue for its interactive elements and messages, including where an older artboard shows green or purple. Apply the same one-accent rule to each other context.
+Match the artboard exactly: layout, spacing, sizes, colours, type, radii and glass effects (preference
+`approved-design-parity`: "i care about replicating even the smallest details"). Build from the shared components in
+`apps/web/src/components/glass/` and the generated tokens; after editing `tokens.json`, run
+`node apps/web/tools/generate-glass-tokens.mjs` and commit the regenerated `apps/web/src/glass-tokens.css` (`--check`
+verifies it is current). Never create a competing design system or change a game's own art to match app chrome.
+
+For web craft, load the [impeccable skill](../vendor/impeccable/impeccable/SKILL.md) (`critique`, `audit`, `polish`,
+`layout`, `typeset`, `adapt`; gm-core sets its environment). The artboard and the creator's decisions win over its
+suggestions.
+
+## Creator rules for app UI
+
+- One accent per context; chat is blue (preference `context-accent-colour`). It supersedes older artboards that show
+  green or purple chat; show states by shape, icon or opacity.
+- Play view hides all chrome except the glass Menu orb top right, plus Back top left when the game enables it (core
+  #688). Never add chrome there; a game's HUD layout depends on those zones (gm-ui-hud).
+- Never hide, remove or move a functional control (menu, pause, back) as a visual fix without the creator's request or a
+  decision card (preference `preserve-functional-controls`).
+- On-screen game controls are the host overlay and always icons (preferences `controller-icons`, `controller-layer`).
+- No buttons, toggles, badges or accessible labels for AI-generated assets in app screens (preferences
+  `ai-asset-controls`, `ai-asset-markers`, 2026-12-01); the metadata still records it.
+- Icon buttons carry no visible label (words in `aria-label`); no taglines, captions or helper sentences.
+- Never stretch an image: the rule and its gate are in gm-ui-hud's image-distortion reference.
+
+## Verify
+
+Capture the changed screen at 390×844, 844×390, 820×1180, 1180×820 and desktop with the app's Playwright setup, and put
+each capture beside its artboard at the same size; any visible deviation is a defect. The gm design parity check does not exist
+yet (core #1449); until it lands, record the side-by-side images and the deviations you fixed under `## Local tests`.
+Check keyboard focus order and a visible focus style on every new control. When a real device or build is unavailable,
+record the exact post-deploy check instead of claiming it ran. App deploys are capped (Netlify, once an hour, never
+23:00–05:00 Pacific); merging is not a deploy, and the Executor deploys.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools).

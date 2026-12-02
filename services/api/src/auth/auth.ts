@@ -80,7 +80,7 @@ export function createAuth(deps: {
       : {};
 
   return betterAuth({
-    appName: 'Open Game Maker 2000',
+    appName: 'Open Game Maker',
     baseURL: appOrigin,
     basePath: '/auth',
     secret: env.OGM_SESSION_SECRET,
@@ -105,7 +105,7 @@ export function createAuth(deps: {
           try {
             await mail.send({
               to: email,
-              subject: 'Your Open Game Maker 2000 sign-in link',
+              subject: 'Your Open Game Maker sign-in link',
               text: `Open this link to sign in (it works once, for 15 minutes):\n\n${url}\n`,
             });
           } catch {
@@ -117,7 +117,7 @@ export function createAuth(deps: {
           }
         },
       }),
-      passkey({ rpID: new URL(appOrigin).hostname, rpName: 'Open Game Maker 2000', origin: appOrigin }),
+      passkey({ rpID: new URL(appOrigin).hostname, rpName: 'Open Game Maker', origin: appOrigin }),
       bearer(),
     ],
     hooks: {

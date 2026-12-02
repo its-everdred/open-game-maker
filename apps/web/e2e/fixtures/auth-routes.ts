@@ -71,7 +71,7 @@ export async function installAuthRoutes(page: Page, fixture: AuthFixture = {}) {
 function registrationOptions(rpId: string) {
   return {
     challenge: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8',
-    rp: { id: rpId, name: 'Open Game Maker 2000' },
+    rp: { id: rpId, name: 'Open Game Maker' },
     user: { id: 'dTE', name: 'kim@example.com', displayName: 'Kim' },
     pubKeyCredParams: [
       { type: 'public-key', alg: -7 },
