@@ -66,6 +66,11 @@ export function CatalogueScreen() {
     return () => window.clearTimeout(timer);
   }, [search, filters.q]);
   const sentinel = useRef<HTMLDivElement>(null);
+  const kindRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // A deep-linked kind may sit off-screen in the scrolling chip row.
+    kindRow.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, []);
   const facets = useQuery({
     queryKey: ['catalogue-facets'],
     queryFn: ({ signal }) => cataloguePage(empty, null, signal),
@@ -153,7 +158,7 @@ export function CatalogueScreen() {
       </header>
       <div className="catalogue-layout">
         <aside className="catalogue-filters">
-          <div className="catalogue-kinds" aria-label="Type">
+          <div className="catalogue-kinds" aria-label="Type" ref={kindRow}>
             {kinds.map(([kind, title]) => (
               <CatalogueChip
                 key={kind}
@@ -227,7 +232,9 @@ export function CatalogueScreen() {
               </button>
             </div>
           )}
-          {!result.isPending && !result.isError && assets.length === 0 && <p>No assets found.</p>}
+          {!result.isPending && !result.isError && (audioView ? audioPacks : assets).length === 0 && (
+            <p>No assets found.</p>
+          )}
           {audioView && (
             <AudioPacks
               filters={filters}
