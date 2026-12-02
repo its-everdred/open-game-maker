@@ -9,6 +9,7 @@ import { buildIndex, loadCatalog, writeCatalogSnapshot, writeIndex } from '../di
 const root = resolve(process.argv.slice(2).find((argument) => argument !== '--') ?? fileURLToPath(new URL('../../../assets-local', import.meta.url)));
 const packs = await stat(join(root, 'packs')).catch(() => null);
 if (!packs?.isDirectory()) throw new Error(`asset root must contain an existing packs directory: ${join(root, 'packs')}`);
+const started = Date.now();
 const index = await buildIndex(root);
 if (index.errors.length) {
   for (const error of index.errors) {
@@ -20,5 +21,5 @@ const output = await writeIndex(root, index);
 process.stdout.write(`${index.cards.length} cards, ${index.errors.length} errors -> ${output}\n`);
 // Searches read this persisted snapshot instead of rebuilding the catalogue per call (#1771).
 if (await stat(join(root, 'catalog.json')).catch(() => null)) {
-  process.stdout.write(`catalogue search snapshot -> ${writeCatalogSnapshot(root, await loadCatalog(root, index), index)}\n`);
+  process.stdout.write(`catalogue search snapshot -> ${writeCatalogSnapshot(root, await loadCatalog(root, index), index, started)}\n`);
 }

@@ -16,7 +16,7 @@ import { USED_IN_PATH } from './used-in.js';
 
 /** The persisted search projection: rebuilt by `gm packs index` or the first search after an input changes. */
 export const CATALOG_SNAPSHOT_PATH = join('index', 'catalog-search.sqlite');
-const SNAPSHOT_VERSION = '4';
+const SNAPSHOT_VERSION = '5';
 const TOPS = ['packs', 'inspiration', 'sets'];
 
 type Dep = [path: string, mtimeMs: number, size: number];
@@ -98,13 +98,20 @@ function dependencies(root: string, catalogue: CatalogIndex): string[] {
   ];
 }
 
-/** Write the snapshot atomically beside the card index. Throws when the library is read-only. */
-export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, index: CardIndex): string {
+/**
+ * Write the snapshot atomically beside the card index. `built` is when the caller started reading the inputs: an
+ * input changed after it was read during the build, so the write is refused rather than stamped fresh (#1771 review).
+ * Throws when the library is read-only or an input changed.
+ */
+export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, index: CardIndex, built: number): string {
+  // The card index is derived and rewritten by this same build; card files themselves are checked against `built`.
+  const deps = dependencies(root, catalogue).map((path) => stamp(root, path));
+  const changed = deps.find(([path, mtimeMs]) => path !== INDEX_PATH && mtimeMs > built);
+  if (changed) throw new Error(`${changed[0]} changed while the catalogue snapshot was being built`);
   const directory = join(root, 'index');
   mkdirSync(directory, { recursive: true });
   const target = join(root, CATALOG_SNAPSHOT_PATH);
   const temporary = join(directory, `.catalog-search.${process.pid}.${randomUUID()}.tmp`);
-  const built = Date.now();
   const db = new DatabaseSync(temporary);
   try {
     db.exec(`PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;
@@ -154,7 +161,8 @@ export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, inde
       full.run(position, JSON.stringify([Object.keys(asset), rest]));
       word.run(position, text);
     });
-    db.exec('CREATE INDEX rows_unranked ON rows (collection, status DESC, position)');
+    db.exec(`CREATE INDEX rows_unranked ON rows (collection, status DESC, position);
+      CREATE INDEX rows_kind ON rows (kind, collection, status DESC, position);`);
     const atlas = index.collections[ATLAS_COLLECTION_ID];
     const meta = {
       version: SNAPSHOT_VERSION,
@@ -165,7 +173,7 @@ export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, inde
       atlas: JSON.stringify(atlas ?? null),
       cardIndex: JSON.stringify({ version: index.version, built: index.built, vocab: index.vocab }),
       inputs: JSON.stringify(index.inputs ?? []),
-      deps: JSON.stringify(dependencies(root, catalogue).map((path) => stamp(root, path))),
+      deps: JSON.stringify(deps),
     };
     const put = db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)');
     for (const [key, value] of Object.entries(meta)) put.run(key, value);
@@ -288,20 +296,16 @@ function searchSnapshot(
       .map(parse);
   } else {
     // Without words every row ranks by (collection, status, id), so walk that order and stop after a full page.
+    // The order comes from the covering index alone; rows are read by key only as the walk reaches them.
+    const order = db
+      .prepare(`SELECT position FROM rows WHERE ${kindFilter} ORDER BY collection, status DESC, position`)
+      .all(...kinds) as { position: number }[];
+    const lean = db.prepare('SELECT position, lean FROM rows WHERE position = ?');
     assets = [];
-    let chunk: CatalogAsset[] = [];
-    const flush = () => {
+    for (let at = 0; at < order.length && assets.length < limit; at += 2000) {
+      const chunk = order.slice(at, at + 2000).map(({ position }) => parse(lean.get(position)));
       assets.push(...searchCatalog(catalogue(chunk), query, false));
-      chunk = [];
-    };
-    for (const row of db
-      .prepare(`SELECT position, lean FROM rows WHERE ${kindFilter} ORDER BY collection, status DESC, position`)
-      .iterate(...kinds)) {
-      chunk.push(parse(row));
-      if (chunk.length === 2000) flush();
-      if (assets.length >= limit) break;
     }
-    flush();
   }
   const fullAsset = db.prepare('SELECT rest FROM assets WHERE position = ?');
   const fullCard = db.prepare('SELECT data FROM cards WHERE id = ?');
@@ -330,18 +334,21 @@ export async function searchCatalogue(root: string, query: CatalogQuery, limit: 
   if (open) {
     try {
       return searchSnapshot(root, open.db, open.meta, query, limit);
+    } catch {
+      /* A damaged snapshot is rebuilt like a stale one. */
     } finally {
       open.db.close();
     }
   }
+  const started = Date.now();
   const index = await loadIndex(root);
   const catalogue = await loadCatalog(root, index);
   try {
-    writeCatalogSnapshot(root, catalogue, index);
+    writeCatalogSnapshot(root, catalogue, index, started);
   } catch (error) {
     process.emitWarning(
-      `catalogue search snapshot could not be written; searching in memory (${error instanceof Error ? error.message : String(error)})`,
-      { code: 'OGM_CATALOG_SNAPSHOT_READ_ONLY' },
+      `catalogue search snapshot not written; searching in memory (${error instanceof Error ? error.message : String(error)})`,
+      { code: 'OGM_CATALOG_SNAPSHOT_NOT_WRITTEN' },
     );
   }
   const byId = new Map(index.cards.map((card) => [card.id, card]));

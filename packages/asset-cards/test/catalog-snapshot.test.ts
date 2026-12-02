@@ -18,6 +18,7 @@ import {
   loadIndex,
   searchCatalogPage,
   searchCatalogue,
+  writeCatalogSnapshot,
   type CatalogQuery,
 } from '../src/index.js';
 import { FIXTURE, libraryCopy } from './helpers.js';
@@ -126,8 +127,36 @@ describe('persisted catalogue search snapshot', () => {
     const hits = await searchCatalogue(root, { words: 'orc' }, 10);
     expect(hits.map((hit) => JSON.stringify(hit.asset))).toEqual(await inMemory(root, { words: 'orc' }, 10));
     expect(
-      warn.mock.calls.some(([, options]) => (options as { code?: string })?.code === 'OGM_CATALOG_SNAPSHOT_READ_ONLY'),
+      warn.mock.calls.some(
+        ([, options]) => (options as { code?: string })?.code === 'OGM_CATALOG_SNAPSHOT_NOT_WRITTEN',
+      ),
     ).toBe(true);
     expect(existsSync(join(root, CATALOG_SNAPSHOT_PATH))).toBe(false);
+  });
+
+  it('refuses to stamp a snapshot fresh when an input changed while it was being built', async () => {
+    const root = library();
+    const started = Date.now();
+    const index = await loadIndex(root);
+    const catalogue = await loadCatalog(root, index);
+    const later = new Date(started + 5_000);
+    utimesSync(join(root, 'packs', 'loose-music', 'pack.json'), later, later);
+    expect(() => writeCatalogSnapshot(root, catalogue, index, started)).toThrow(/pack\.json changed/);
+    expect(existsSync(join(root, CATALOG_SNAPSHOT_PATH))).toBe(false);
+  });
+
+  it('rebuilds a damaged snapshot and finds a newly added card', async () => {
+    const root = library();
+    await searchCatalogue(root, { words: 'orc' }, 1);
+    writeFileSync(join(root, CATALOG_SNAPSHOT_PATH), 'not a database');
+    expect((await searchCatalogue(root, { words: 'orc' }, 1))[0]!.asset.title).toBe('Orc');
+    const cards = join(root, 'packs', 'kenney-mini-dungeon', 'cards');
+    writeFileSync(
+      join(cards, 'character-ogre.card.json'),
+      readFileSync(join(cards, 'character-orc.card.json'), 'utf8')
+        .replace('"title": "Orc"', '"title": "Ogre"')
+        .replaceAll('character-orc@', 'character-ogre@'),
+    );
+    expect((await searchCatalogue(root, { words: 'ogre' }, 1))[0]?.asset.title).toBe('Ogre');
   });
 });
