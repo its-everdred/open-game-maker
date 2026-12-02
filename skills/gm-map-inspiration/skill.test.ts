@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { COMMANDS_DIR, checkSkill, loadCommands } from '@ogm/gm-cli';
 import { describe, expect, it } from 'vitest';
 
+import { TerrainMap } from '@gm/pack-smallscaleint';
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL = join(HERE, 'SKILL.md');
 const DESIGN = join(HERE, '../gm-new-game-design/SKILL.md');
@@ -34,7 +36,7 @@ describe('agent-only map building', () => {
     expect(text).toContain('source layout id');
     expect(text).toContain('tileset card id');
     expect(text).not.toContain('gm decide');
-    expect(checkSkill(SKILL, { commands, sdkExports: {} })).toEqual({ commands: [], sdk: [] });
+    expect(checkSkill(SKILL, { commands, sdkExports: { TerrainMap } })).toEqual({ commands: [], sdk: [] });
   });
 
   it('keeps map sources and tilesets out of every creator-facing creation choice', () => {

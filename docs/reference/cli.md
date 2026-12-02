@@ -74,8 +74,8 @@ After applying clear notes from an unchecked Re-review verdict, run `gm review c
 Host merge tools can call `gm review close-check <game> <ticket> <sha>` before closing a ticket. It exits successfully
 only when the API confirms that the ticket's review phases permit closure; missing configuration and API errors refuse it.
 
-A review Command can also be tied to the round with `gm decide --key <round-id>` and the explicit option IDs
-`approved`, `needs_work`, and `kill`. Only the game owner's answer is applied to the round.
+A review Command can also be tied to the round with `gm decide --key <round-id> --choice-kind verdict` and the explicit
+option IDs `approved`, `needs_work`, and `kill`, each carrying the same preview. Only the game owner's answer is applied to the round.
 
 The JSON carries a stable UUID `id` (reuse it when retrying), the `track`, `phase`, `category` (`art`, `gameplay`,
 or `sound`), owning `ticket`, commit `sha`, optional `prNumber`, and `media` array. Track definitions live in the
@@ -323,6 +323,23 @@ tiers` sends the sheet and its unchanged sources through the existing look broke
 restrictions. Its JSON reports the four tier scores and concrete differences. Later tiers are uncounted until preceding
 tiers reach 7, and the verdict passes only when all reach 8.
 
+`gm look profile <reference> <render> --shape circle|capsule --ref-box x,y,w,h --cand-box x,y,w,h` compares
+control boxes in pixels. Its JSON contains 24 rim samples, centre row and column luminance, the largest axis gaps,
+and mean windowed edge-band SSIM. It exits 1 when the reference has no measurable angular rim variation, rim correlation
+is below 0.8, or the modulation gap exceeds 0.25.
+Boxes need enough surrounding pixels for the edge samples. The metric supplements visual inspection.
+
+To include control profiles in `gm look check`, add `design/look-profiles.json` as an array of entries, for example:
+`[{"screen":"play","reference":"design/target.png","render":"shots/t2.png","shape":"circle","refBox":[20,20,100,100],"candBox":[20,20,100,100]}]`.
+Paths are relative to the game folder. The reference must be the screen's approved target and both images must match
+the current `gm look sheet` sidecar or verified recorded scope evidence. `--changed` selects profiles for affected
+screens and reports other failures as inherited. A missing profile manifest is reported as unchecked.
+When changing profiles for a screen with recorded scope, refresh and commit that scope with `gm look scope add` so
+clean checkouts can replay the current images.
+The screen and reference box identify each control. To retire one, replace its entry for one change with
+`{"screen":"play","refBox":[20,20,100,100],"retired":true,"reason":"control removed"}`; the check reports the
+reason. Removing a declaration without a retirement entry fails the changed-scope check.
+
 `gm look check --changed` gates the PR on changed stills and targets against `origin/main` (or the supplied base), plus repeatable `--screen` IDs. Other failures are reported as inherited and do not fail the gate. Git-ignored renders cannot be attributed by a diff: the scope selects this ticket's renders, and other renders are reported as inherited. Visual path and game entry-point changes require a current `design/look-scope.json`: after committing visual changes, capturing fresh stills with `gm run --verify-source`, and committing any tracked stills, use `gm look scope add <screen> --still <png>` for each screen and its looked-at stills, then commit the manifest. CI can replay its recorded images, answers and look references. The manifest is reviewable evidence, not a cryptographically authenticated broker signature. `--all` audits everything. `gm look check` gates on the vision look requests (`gm-image-mock`, `request-mock.py --kind look`), which log
 each answer or broker error to `.gm-mock/looks.jsonl` with the git blob id of every image they judged. It judges each
 `tN.png` still committed at HEAD in the game folder (outside `review/`, which holds PR evidence), or, when none is committed (an instance repository ignores
@@ -422,12 +439,12 @@ an unknown topic exits 2 with a list hint. Pattern retrieval is offline and neve
 ```text
 gm chat post --job <id> --text "<one line>" [--image <png>]
 gm chat post --job <id> --text "<one line>" --clip <mp4> --poster <png>
-gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--media <id>=<chat-message-id>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
+gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--choice-kind media|gameplay|confirmation|verdict] [--media <id>=<chat-message-id> | --audio <id>=<workspace-file> | --preview <id>=<workspace-png>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
 gm command wait <command-id|decision-id> [--timeout <seconds>]
 ```
 
 `gm chat post` copies media into `.gm/outbox/media/` and prints the chat message id. `gm command request` requires
-image, audio, video, or playable media for each option, then prints
+an image, audio, or video attachment for each option, then prints
 the Command id and the `decision.requested` `emit_event` call the agent must make. `gm command wait` prints
 the selected option id, exits 3 on timeout, and exits 4 when the Command becomes moot.
 `gm command request` and `gm decide` raise every creator Command with `blocking: true`, with or without
@@ -435,8 +452,13 @@ the selected option id, exits 3 on timeout, and exits 4 when the Command becomes
 deployed.
 
 Without a build job (no `--job`, `GM_JOB` or `.gm/context/job.json`), `gm command request` writes nothing to the outbox
-and refuses `--media`; the printed call carries each `--playable` slice, so the Command shows as playable cards in the
+and refuses `--media`; pass `--preview` with a workspace PNG for every `--playable` slice. The printed call carries the slices and previews, so the Command shows as playable cards in the
 game's review deck (see `packages/gm-cli/src/commands/command/README.md`). `gm decide` does the same.
+
+Media picks require at least eight choices; aim for ten. Use `--choice-kind gameplay` for playable-feel choices or
+`--choice-kind confirmation` for two responses to the same preview. `--audio` validates workspace audio before staging it
+under the current ticket's review directory; `--preview` stages PNGs there too. Use `--choice-kind verdict` for the
+three review actions on the same preview.
 
 `--key <decision-key>` (also on `gm decide`) names the Command for tickets that wait on it (`gm build park --on`), so
 a ticket can be parked before the question is asked. Name a key after its game, such as `blobs/diorama`: several games

@@ -38,6 +38,7 @@ it('reconciles a live verdict without a registered daemon', async () => {
   });
   answerRound(deps.db, GAME, 'r', { verdict: 'kill', notes: null, source: 'command', at: '2026-01-01T01:00:00Z' });
   const issues = {
+    held: vi.fn().mockResolvedValue(false),
     legacyStarted: vi.fn(),
     integrated: vi.fn(),
     setFidelity: vi.fn(),

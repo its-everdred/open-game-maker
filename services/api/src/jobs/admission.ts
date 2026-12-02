@@ -48,6 +48,8 @@ export type AdmissionDeps = {
   defaults: BudgetDefaults;
   now?: () => Date;
   qaEnergyProbe?: boolean;
+  // The HTTP job route admits typed editor messages; voice admission stores its own transcript.
+  recordTypedOpening?: boolean;
   newGameDailyLimit?: number;
   plannerChild?: { parentJobId: string; limit: number };
 };
@@ -157,12 +159,26 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
             plannerContent(JSON.parse(existing.plan)) !== plannerContent(request.plan))
         )
           throw new HttpError(409, 'planner_child_conflict');
-        if (existing)
+        if (existing) {
+          if (
+            existing.gameId !== request.gameId ||
+            existing.branchId !== request.branchId ||
+            existing.kind !== request.kind
+          )
+            throw new HttpError(409, 'idempotency_key_conflict');
+          const previous = JSON.parse(existing.plan) as CreateJobRequest['plan'];
+          const typedVoiceEdit = deps.recordTypedOpening && request.idempotencyKey.startsWith('voice-edit:');
+          const sameOpening =
+            previous.scope?.included?.length === 1 &&
+            request.plan.scope.included.length === 1 &&
+            previous.scope.included[0] === request.plan.scope.included[0];
+          const samePlan = previous.summary === request.plan.summary && (!typedVoiceEdit || sameOpening);
           return {
             created: false,
             response: acceptedFor(deps.db, existing, now),
-            samePlan: JSON.parse(existing.plan).summary === request.plan.summary,
+            samePlan,
           };
+        }
       }
 
       if (deps.plannerChild) {
@@ -319,13 +335,21 @@ export async function admit(deps: AdmissionDeps, request: CreateJobRequest, acto
       // The typed edit chat's first message becomes the job (its plan and its ticket body), so it is also the
       // conversation's first message: stored with the job, already delivered by the ticket (#1270). A voice edit's
       // opening turn is stored in full by the voice transcript, so it gets no row here.
-      if (request.idempotencyKey?.startsWith('edit:')) {
+      if (
+        request.idempotencyKey?.startsWith('edit:') ||
+        (deps.recordTypedOpening && request.idempotencyKey?.startsWith('voice-edit:'))
+      ) {
+        const included = request.plan.scope.included;
+        const original =
+          included.length === 1 && included[0]?.slice(0, 4000) === request.plan.summary
+            ? included[0]
+            : request.plan.summary;
         insertChatRow(deps.sqlite, {
           jobId: id,
           at,
           actor: 'creator',
           kind: 'text',
-          text: request.plan.summary,
+          text: original,
           mirrorState: 'sent',
         });
       }

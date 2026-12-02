@@ -32,6 +32,7 @@ const archive = () => execFileSync('tar', ['--format=ustar', '-czf', '-', '-C', 
 
 function setup(authorizedLive = false) {
   const { deps } = world();
+  deps.registry.reviewHold = async () => false;
   deps.registry.principalResolvers.push(async (c) =>
     c.req.header('cookie') === 'session=test'
       ? {
@@ -114,6 +115,28 @@ function enableTracks(deps: ReturnType<typeof setup>['deps']) {
 }
 
 describe('review round previews', () => {
+  it('keeps an existing preview reachable while refusing a new preview for a held ticket', async () => {
+    const { deps, app, upload, list } = setup();
+    expect((await upload()).status).toBe(201);
+    const before = await (await list()).json();
+    deps.registry.reviewHold = async () => true;
+    expect((await upload()).status).toBe(409);
+    expect(await (await list()).json()).toEqual(before);
+    let checks = 0;
+    deps.registry.reviewHold = async () => ++checks > 1;
+    expect((await upload()).status).toBe(409);
+    expect(await (await list()).json()).toEqual(before);
+    const history = await app.request(`http://example.test/api/v1/games/${ids.game}/editor/preview-history`, {
+      headers: { ...asUser(ids.user), cookie: 'session=test' },
+    });
+    expect(await history.json()).toMatchObject({ previews: [] });
+    deps.registry.reviewHold = async () => {
+      throw new Error('offline');
+    };
+    expect((await upload()).status).toBe(503);
+    expect(await (await list()).json()).toEqual(before);
+  });
+
   it('records creator notes and reports delivery after the reconciler sends them to the worker', async () => {
     const { deps, app } = setup();
     postRound(deps.db, {
@@ -163,7 +186,14 @@ describe('review round previews', () => {
       db: deps.db,
       clientForGame: async () => client,
       log: () => {},
-      issues: { legacyStarted: vi.fn(), integrated: vi.fn(), setFidelity: vi.fn(), close: vi.fn(), cancel: vi.fn() },
+      issues: {
+        held: vi.fn().mockResolvedValue(false),
+        legacyStarted: vi.fn(),
+        integrated: vi.fn(),
+        setFidelity: vi.fn(),
+        close: vi.fn(),
+        cancel: vi.fn(),
+      },
       now: () => Date.parse('2026-11-14T01:01:00Z'),
     });
     await sync();
@@ -465,23 +495,32 @@ describe('review round previews', () => {
       'image/png',
     );
     const id = 'd9428888-122b-4b0e-b1c8-9f7900000010';
-    const posted = await app.request('http://example.test/internal/games/castle-game/review-rounds', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${SECRET}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        id,
-        track: 'art',
-        phase: 'concept',
-        category: 'art',
-        ticket: '12',
-        sha: SHA,
-        media: [
-          { kind: 'still', ref: image.hash },
-          { kind: 'still', ref: image.hash, role: 'target' },
-        ],
-      }),
-    });
-    expect(posted.status).toBe(201);
+    const post = () =>
+      app.request('http://example.test/internal/games/castle-game/review-rounds', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${SECRET}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          id,
+          track: 'art',
+          phase: 'concept',
+          category: 'art',
+          ticket: '12',
+          sha: SHA,
+          media: [
+            { kind: 'still', ref: image.hash },
+            { kind: 'still', ref: image.hash, role: 'target' },
+          ],
+        }),
+      });
+    deps.registry.reviewHold = async () => true;
+    expect((await post()).status).toBe(409);
+    let checks = 0;
+    deps.registry.reviewHold = async () => ++checks > 1;
+    expect((await post()).status).toBe(409);
+    deps.registry.reviewHold = async () => false;
+    expect((await post()).status).toBe(201);
+    deps.registry.reviewHold = async () => true;
+    expect((await post()).status).toBe(201);
     expect(getRound(deps.db, ids.game, id)?.effort).toBe('low');
     const list = await app.request(`http://example.test/api/v1/games/${ids.game}/review-rounds`, {
       headers: asUser(ids.user),

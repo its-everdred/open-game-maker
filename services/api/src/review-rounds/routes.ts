@@ -88,7 +88,7 @@ export default new Hono<ApiBindings>()
             })),
         );
         const build = media.find((item) => item.kind === 'build');
-        const published = round.track === 'prototype-publish' && build && game.slug ? build : undefined;
+        const published = round.track === 'prototype-publish' ? build : undefined;
         const live =
           build?.ref === `live-${round.id}` && game.slug && /^[1-9]\d{0,15}$/u.test(round.ticket) ? build : undefined;
         const liveUrl = live

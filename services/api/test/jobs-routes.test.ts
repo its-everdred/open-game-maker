@@ -82,6 +82,49 @@ async function createJob(
 }
 
 describe('jobs routes', () => {
+  it('stores a typed editor opening once even when it shares a voice-session key', async () => {
+    const deps = setup();
+    const { app } = await makeApp(deps);
+    const text = 'x'.repeat(4100);
+    const request = {
+      idempotencyKey: 'voice-edit:g_1:session',
+      plan: { ...plan, summary: text.slice(0, 4000), scope: { included: [text], excluded: [] } },
+    };
+    const first = await createJob(app, request);
+    const retry = await createJob(app, request);
+    expect(first.status).toBe(202);
+    expect(retry.status).toBe(202);
+    const { jobId } = (await first.json()) as { jobId: string };
+    const rows = deps.db.select().from(schema.buildChatMessages).where(eq(schema.buildChatMessages.jobId, jobId)).all();
+    expect(rows.map(({ text }) => text)).toEqual([text]);
+    expect(rows[0]?.mirrorState).toBe('sent');
+    const different = await createJob(app, {
+      ...request,
+      plan: { ...request.plan, scope: { included: [`${text.slice(0, 4000)}different`], excluded: [] } },
+    });
+    expect(await different.json()).toMatchObject({ jobId, reused: true, samePlan: false });
+  });
+
+  it('does not reuse a job key across games', async () => {
+    const deps = setup();
+    const { app } = await makeApp(deps);
+    const request = { idempotencyKey: 'voice-edit:g_1:session' };
+    expect((await createJob(app, request)).status).toBe(202);
+    deps.db
+      .insert(schema.games)
+      .values({
+        id: ids.otherGame,
+        familyId: ids.family,
+        ownerId: ids.user,
+        title: 'Other game',
+        visibility: 'private',
+        repoVisibility: 'private',
+        createdAt: '2026-11-01T16:00:00.000Z',
+      })
+      .run();
+    expect((await createJob(app, { ...request, gameId: ids.otherGame })).status).toBe(409);
+  });
+
   it('only exposes development jobs to editors, and hides delisted games across families', async () => {
     const deps = setup();
     const guest = {

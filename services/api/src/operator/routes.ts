@@ -359,6 +359,18 @@ const routes = new Hono<ApiBindings>()
       deps.db.update(schema.builds).set({ prototypeReviewState: 'posted' }).where(eq(schema.builds.id, build.id)).run();
       return c.json({ id: existing.id, round: existing.round, state: 'existing' });
     }
+    try {
+      if (submission.sourceTickets?.length) {
+        if (!game.githubOwner || !game.githubRepo || !deps.registry.reviewHold)
+          throw new Error('review_hold_unavailable');
+        for (const ticket of submission.sourceTickets) {
+          if (await deps.registry.reviewHold(`${game.githubOwner}/${game.githubRepo}`, ticket))
+            return c.json({ error: { code: 'review_ticket_held' } }, 409);
+        }
+      }
+    } catch {
+      return c.json({ error: { code: 'review_hold_unavailable' } }, 503);
+    }
     const round = submitRound(deps.db, game.id, submission);
     deps.db.update(schema.builds).set({ prototypeReviewState: 'posted' }).where(eq(schema.builds.id, build.id)).run();
     await logReviewPublish(
