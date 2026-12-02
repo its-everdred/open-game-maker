@@ -48,4 +48,27 @@ describe('gm assets validate', () => {
     expect(result.code).toBe(1);
     expect(result.out.join('\n')).toContain('IO_ERROR');
   });
+
+  it('fails warnings only with --strict, and fails a batch when any file fails', async () => {
+    const cwd = tempDir();
+    await triangle(cwd);
+    writeFileSync(
+      join(cwd, 'warn.gltf'),
+      /* A primitive with no POSITION is a validator warning (MESH_PRIMITIVE_NO_POSITION), not an error. */
+      JSON.stringify({
+        asset: { version: '2.0' },
+        scene: 0,
+        scenes: [{ nodes: [0] }],
+        nodes: [{ mesh: 0 }],
+        meshes: [{ primitives: [{ attributes: { NORMAL: 0 } }] }],
+        accessors: [{ componentType: 5126, count: 3, type: 'VEC3' }],
+      }),
+    );
+    const lenient = await gm(['assets', 'validate', 'warn.gltf'], { cwd });
+    expect(lenient.code, lenient.out.join('\n')).toBe(0);
+    expect(lenient.out[0]).toMatch(/0 errors, [1-9]\d* warnings/u);
+    expect((await gm(['assets', 'validate', 'warn.gltf', '--strict'], { cwd })).code).toBe(1);
+    expect((await gm(['assets', 'validate', 'tri.glb', 'warn.gltf', '--strict'], { cwd })).code).toBe(1);
+    expect((await gm(['assets', 'validate', 'tri.glb', 'warn.gltf'], { cwd })).code).toBe(0);
+  });
 });

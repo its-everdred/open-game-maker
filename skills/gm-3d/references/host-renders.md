@@ -30,8 +30,9 @@ projects live in `~everdred/ogm-render/`. The rules (creator, 2026-11-25):
   `scripts/assets/render_spec.py`): the pack id, the scene or `.blend`, the camera (position, target, focal length or
   ortho scale), the resolution, the frame range and fps, the engine and samples. `render_spec.py check spec.json` must
   pass before the spec goes in the ticket. The Executor runs `render_spec.py run spec.json`: it renders in chunks
-  through `gpu-run`, skips finished chunks on a rerun, exits 75 when `gpu-run` refuses, copies the frames back to
-  `assets-local/review/pack-renders/<id>/`, encodes a sequence to a gated MP4 and writes `card.json`.
+  through `gpu-run`, keeps finished frames on a rerun, exits 75 when `gpu-run` refuses, copies the frames back to
+  `assets-local/review/pack-renders/<id>/`, encodes a sequence to a gated MP4 and writes `card.json`. An edited spec
+  renders into a new job folder. `run` fails a missing, extra, wrong-size or truncated frame and a video off the gates.
 - Engine flags the Executor uses:
   - Blender: `blender -b <file> --python-exit-code 1 --python render.py`, with
     `cycles.device = 'GPU'` and OptiX picked in the script. `gpu_bake_rig.py` exits instead of falling back to the CPU.

@@ -143,9 +143,9 @@ export class AssetLoader {
 
     const tried = TIER_CHAINS[this.tier];
     const fileTier = tried.find((tier) => entry.file[tier] !== undefined);
-    const file = fileTier === undefined ? undefined : entry.file[fileTier];
-    if (!file) throw new AssetUnavailable(id, tried);
-    const lod = fileTier === '*' ? undefined : entry.lod?.[fileTier!];
+    const file = fileTier && entry.file[fileTier];
+    if (!fileTier || !file) throw new AssetUnavailable(id, tried);
+    const lod = fileTier === '*' ? undefined : entry.lod?.[fileTier];
 
     return {
       url: new URL(file, this.#manifestUrl).toString(),
@@ -159,11 +159,15 @@ export class AssetLoader {
   }
 
   async preload(ids: string[]): Promise<void> {
-    const files = ids.flatMap((id) => {
+    await Promise.all(this.#filesOf(ids).map((file) => this.#fetchFile(file)));
+  }
+
+  /** Every file the ids load on this tier: each primary file and its LOD levels. */
+  #filesOf(ids: string[]): string[] {
+    return ids.flatMap((id) => {
       const resolved = this.resolve(id);
       return [resolved.file, ...(resolved.lod ?? [])];
     });
-    await Promise.all(files.map((file) => this.#fetchFile(file)));
   }
 
   /** Load a lazy group. Progress is reported in completed files, including cached files. */
@@ -225,7 +229,7 @@ export class AssetLoader {
       .filter(([, asset]) => asset.phase === `lazy:${name}`)
       .map(([id]) => id);
     if (ids.length === 0) throw new Error(`Unknown asset group: ${name}`);
-    const files = new Set(ids.map((id) => this.resolve(id).file));
+    const files = new Set(this.#filesOf(ids));
     const response = await this.#fetch(this.#planUrl);
     if (response.ok && !response.headers.get('content-type')?.toLowerCase().includes('text/html')) {
       const plan = cachePlanSchema.parse(await response.json());

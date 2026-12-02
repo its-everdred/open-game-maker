@@ -168,55 +168,57 @@ def _corners(lo: list[float], hi: list[float]) -> list[list[float]]:
     return [[lo[0] if i & 1 else hi[0], lo[1] if i & 2 else hi[1], lo[2] if i & 4 else hi[2]] for i in range(8)]
 
 
+def walk_nodes(doc: dict):
+    """Yield ``(index, node, world_matrix, parent_index)`` for every node reachable from the first scene."""
+    nodes = doc.get("nodes") or []
+    children = {c for node in nodes for c in (node.get("children") or [])}
+    roots = [i for i in (doc.get("scenes") or [{}])[0].get("nodes", []) if isinstance(i, int)] or range(len(nodes))
+    roots = [i for i in roots if i not in children]
+    stack = [(i, _identity(), None) for i in reversed(roots) if 0 <= i < len(nodes)]
+    while stack:
+        index, parent, parent_index = stack.pop()
+        world = _multiply(parent, _trs(nodes[index]))
+        yield index, nodes[index], world, parent_index
+        for child in reversed(nodes[index].get("children") or []):
+            if isinstance(child, int) and 0 <= child < len(nodes):
+                stack.append((child, world, index))
+
+
 def geometry(doc: dict) -> dict:
     """World bounds, triangle count and texture sizes for a parsed glTF document."""
     meshes = doc.get("meshes") or []
     accessors = doc.get("accessors") or []
-    nodes = doc.get("nodes") or []
     lo = [float("inf")] * 3
     hi = [float("-inf")] * 3
     tris = 0
     placed = 0
 
-    def visit(index: int, parent: list[float]) -> None:
-        nonlocal tris, placed, lo, hi
-        node = nodes[index]
-        world = _multiply(parent, _trs(node))
+    for _, node, world, _ in walk_nodes(doc):
         mesh_index = node.get("mesh")
-        if isinstance(mesh_index, int) and 0 <= mesh_index < len(meshes):
-            placed += 1
-            for primitive in meshes[mesh_index].get("primitives") or []:
-                mode = primitive.get("mode", 4)
-                position = (primitive.get("attributes") or {}).get("POSITION")
-                if not isinstance(position, int) or position >= len(accessors):
-                    continue
-                accessor = accessors[position]
-                bounds = accessor.get("min"), accessor.get("max")
-                if isinstance(bounds[0], list) and isinstance(bounds[1], list):
-                    for corner in _corners([float(v) for v in bounds[0][:3]], [float(v) for v in bounds[1][:3]]):
-                        point = _apply(world, corner)
-                        for axis in range(3):
-                            lo[axis] = min(lo[axis], point[axis])
-                            hi[axis] = max(hi[axis], point[axis])
-                count = 0
-                indices = primitive.get("indices")
-                if isinstance(indices, int) and indices < len(accessors):
-                    count = int(accessors[indices].get("count") or 0)
-                elif not isinstance(indices, int):
-                    count = int(accessor.get("count") or 0)
-                if mode in TRIANGLE_MODES:
-                    tris += count // 3
-        for child in node.get("children") or []:
-            if isinstance(child, int) and 0 <= child < len(nodes):
-                visit(child, world)
-
-    roots = [i for i in (doc.get("scenes") or [{}])[0].get("nodes", []) if isinstance(i, int)]
-    if not roots:
-        roots = list(range(len(nodes)))
-    children = {c for node in nodes for c in (node.get("children") or [])}
-    roots = [i for i in roots if i not in children]
-    for root in roots:
-        visit(root, _identity())
+        if not (isinstance(mesh_index, int) and 0 <= mesh_index < len(meshes)):
+            continue
+        placed += 1
+        for primitive in meshes[mesh_index].get("primitives") or []:
+            mode = primitive.get("mode", 4)
+            position = (primitive.get("attributes") or {}).get("POSITION")
+            if not isinstance(position, int) or position >= len(accessors):
+                continue
+            accessor = accessors[position]
+            bounds = accessor.get("min"), accessor.get("max")
+            if isinstance(bounds[0], list) and isinstance(bounds[1], list):
+                for corner in _corners([float(v) for v in bounds[0][:3]], [float(v) for v in bounds[1][:3]]):
+                    point = _apply(world, corner)
+                    for axis in range(3):
+                        lo[axis] = min(lo[axis], point[axis])
+                        hi[axis] = max(hi[axis], point[axis])
+            count = 0
+            indices = primitive.get("indices")
+            if isinstance(indices, int) and indices < len(accessors):
+                count = int(accessors[indices].get("count") or 0)
+            elif not isinstance(indices, int):
+                count = int(accessor.get("count") or 0)
+            if mode in TRIANGLE_MODES:
+                tris += count // 3
 
     textures: list[dict] = []
     for image in doc.get("images") or []:
@@ -255,6 +257,8 @@ def texture_sizes(doc: dict, binary: bytes) -> list[dict]:
 def read_accessor(doc: dict, binary: bytes, index: int) -> list[tuple]:
     """Decode one accessor into tuples, normalised integers as floats. Sparse and compressed data is not supported."""
     accessor = (doc.get("accessors") or [])[index]
+    if "KHR_draco_mesh_compression" in (doc.get("extensionsUsed") or []):
+        raise GlbError("Draco-compressed geometry; check the uncompressed source GLB")
     if "sparse" in accessor:
         raise GlbError(f"accessor {index} is sparse; this gate reads only plain accessors")
     width = COMPONENTS[accessor["type"]]
@@ -275,23 +279,6 @@ def read_accessor(doc: dict, binary: bytes, index: int) -> list[tuple]:
     scale = NORMALISED_MAX.get(component) if accessor.get("normalized") else None
     rows = [unpack(binary, start + stride * i) for i in range(count)]
     return [tuple(v / scale for v in row) for row in rows] if scale else rows
-
-
-def walk_nodes(doc: dict):
-    """Yield ``(index, node, world_matrix, parent_index)`` for every node reachable from the first scene."""
-    nodes = doc.get("nodes") or []
-    children = {c for node in nodes for c in (node.get("children") or [])}
-    roots = [i for i in (doc.get("scenes") or [{}])[0].get("nodes", []) if isinstance(i, int)] or [
-        i for i in range(len(nodes)) if i not in children
-    ]
-    stack = [(i, _identity(), None) for i in reversed(roots) if 0 <= i < len(nodes)]
-    while stack:
-        index, parent, parent_index = stack.pop()
-        world = _multiply(parent, _trs(nodes[index]))
-        yield index, nodes[index], world, parent_index
-        for child in reversed(nodes[index].get("children") or []):
-            if isinstance(child, int) and 0 <= child < len(nodes):
-                stack.append((child, world, index))
 
 
 def _triangles(doc: dict, binary: bytes, primitive: dict, vertex_count: int) -> list[tuple[int, int, int]]:
@@ -422,6 +409,10 @@ def check_rig(doc: dict, binary: bytes, clip_metadata: dict | None = None) -> di
         failures.append(f"clip names repeat: {', '.join(repeated)}")
     if clip_metadata is not None:
         failures.extend(check_clip_metadata(clips, clip_metadata))
+    else:
+        for name in names:
+            if name.lower().startswith("attack"):
+                failures.append(f"{name}: an attack clip needs <name>.clips.json with a measured contact frame")
     return {
         "failures": failures,
         "skins": skins,
@@ -447,14 +438,15 @@ def texel_density(doc: dict, binary: bytes) -> list[dict]:
             material = materials[primitive["material"]] if isinstance(primitive.get("material"), int) else {}
             base = (material.get("pbrMetallicRoughness") or {}).get("baseColorTexture") or {}
             texture = textures[base["index"]] if isinstance(base.get("index"), int) else {}
-            image = texture.get("source")
-            if not isinstance(image, int) or "POSITION" not in attributes:
+            if not base or "POSITION" not in attributes:
                 continue
+            image = texture.get("source")
             uv_set = f"TEXCOORD_{base.get('texCoord', 0)}"
-            size = sizes[image] if image < len(sizes) else {}
+            size = sizes[image] if isinstance(image, int) and image < len(sizes) else {}
             label = {"mesh": node.get("name") or meshes[node["mesh"]].get("name") or "", "primitive": number}
             if uv_set not in attributes or not size.get("width"):
-                rows.append({**label, "px_per_m": None, "note": f"no {uv_set} or unmeasured texture"})
+                note = f"no {uv_set}" if uv_set not in attributes else "texture not measured (PNG and JPEG only)"
+                rows.append({**label, "px_per_m": None, "note": note})
                 continue
             positions = [_apply(world, list(p)) for p in read_accessor(doc, binary, attributes["POSITION"])]
             uvs = read_accessor(doc, binary, attributes[uv_set])
@@ -576,7 +568,9 @@ def check_model(
         else:
             report["texel"] = densities
             for row in densities:
-                if texel_min is not None and row["px_per_m"] is not None and row["px_per_m"] < texel_min:
+                if texel_min is not None and row["px_per_m"] is None:
+                    failures.append(f"{row['mesh']} primitive {row['primitive']}: {row['note']}, so --texel-min cannot pass it")
+                elif texel_min is not None and row["px_per_m"] < texel_min:
                     failures.append(
                         f"{row['mesh']} primitive {row['primitive']} is {row['px_per_m']} px/m, under {texel_min:g}"
                     )

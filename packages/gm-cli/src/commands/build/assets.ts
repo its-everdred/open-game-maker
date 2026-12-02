@@ -164,18 +164,13 @@ export const command: GmCommand = {
       : {};
     const env = ctx.env ?? {};
     const cacheDir = useCache ? await assetCacheDir(ctx.cwd, env, ctx.home) : null;
-    const planned = await planBuild(lock, tiers, cacheDir, {
-      cwd: ctx.cwd,
-      assetsRoot: ctx.assetsRoot,
-      blobRoot: ctx.blobRoot,
-      collections,
-    });
-    if (flags.lod === true) {
-      for (const job of planned.jobs.filter((candidate) => candidate.kind === 'model')) {
-        job.lod = true;
-        job.recipe = { ...job.recipe, lod: true };
-      }
-    }
+    const planned = await planBuild(
+      lock,
+      tiers,
+      cacheDir,
+      { cwd: ctx.cwd, assetsRoot: ctx.assetsRoot, blobRoot: ctx.blobRoot, collections },
+      { lod: flags.lod === true },
+    );
     const failures: BuildFailure[] = [...planned.failures];
     if (strict && failures.length > 0) {
       reportBuildFailures(ctx, { tiers, failures: failures.slice(0, 1), strict });

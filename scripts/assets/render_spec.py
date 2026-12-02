@@ -16,14 +16,15 @@ Spec (JSON):
       "camera": {"position": [4, -4, 3], "target": [0, 0, 0.8], "lens_mm": 50},   # or "ortho_scale": 6
       "resolution": [1920, 1080],
       "frames": {"start": 1, "end": 120, "fps": 30},
-      "render": {"engine": "CYCLES", "samples": 128},   # CYCLES or BLENDER_EEVEE_NEXT (blender only)
+      "render": {"engine": "CYCLES", "samples": 128},   # CYCLES, BLENDER_EEVEE(_NEXT) or BLENDER_WORKBENCH
       "chunk": 40                                  # frames per GPU job, so a PC freeze costs one chunk
     }
 
 Unity specs add ``"method": "Class.Method"``; Unreal specs add ``"sequence"`` and ``"config"`` (Movie Render Queue
 asset paths). Both add ``"editor"``, the editor binary relative to ~/ogm-render, and ``scene`` is the project. Their
-camera lives in the project, so ``camera`` is optional, and they run as one job. The method or the MRQ config must write
-PNG frames named ``f_####.png`` into the folder in ``$OGM_RENDER_OUT``.
+camera lives in the project, so ``camera`` is optional, and they run as one job. The method or the MRQ config reads the
+spec from ``$OGM_RENDER_SPEC`` and must write the spec's frames and resolution as PNGs named ``f_####.png`` into the
+folder in ``$OGM_RENDER_OUT``.
 
 Run:
 
@@ -31,16 +32,20 @@ Run:
     python3 -I scripts/assets/render_spec.py plan spec.json             # print the commands run would execute
     python3 -I scripts/assets/render_spec.py run spec.json [--host user@pc] [--out assets-local/review/pack-renders]
 
-``run`` exits 75 when ``gpu-run`` refuses (low VRAM or a game running): run it again later and finished chunks are
-skipped.
+``run`` exits 75 when ``gpu-run`` refuses (low VRAM or a game running): run it again later and finished frames are
+kept. Each version of a spec renders into its own job folder (the id plus a hash of the spec), so an edited spec never
+reuses old frames. ``run`` fails when a frame is missing, extra, the wrong size or truncated, or the video misses a gate.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shlex
+import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path, PurePosixPath
@@ -48,9 +53,15 @@ from pathlib import Path, PurePosixPath
 HOST = "everdred@100.89.62.105"
 REMOTE_ROOT = "ogm-render"  # under the PC user's home
 ENGINES = {"blender", "unity", "unreal"}
-BLENDER_RENDERERS = {"CYCLES", "BLENDER_EEVEE_NEXT", "BLENDER_WORKBENCH"}
+BLENDER_RENDERERS = {"CYCLES", "BLENDER_EEVEE", "BLENDER_EEVEE_NEXT", "BLENDER_WORKBENCH"}
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+UNITY_METHOD = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*\.[A-Za-z_][A-Za-z0-9_]*$")
+UNREAL_ASSET = re.compile(r"^/[A-Za-z0-9_][A-Za-z0-9_/.-]*$")
+FRAME = re.compile(r"^f_(\d+)\.png$")
 RETRY_LATER = 75
+SSH_LOST = 255
+# A frozen PC must not hang the Executor: fail the connection instead of waiting forever.
+SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4"]
 BLENDER_JOB = Path(__file__).with_name("render_spec_blender.py")
 
 
@@ -85,8 +96,8 @@ def check(spec: dict) -> list[str]:
     frames = spec.get("frames")
     if not isinstance(frames, dict) or not all(isinstance(frames.get(k), int) for k in ("start", "end", "fps")):
         failures.append("frames needs whole-number start, end and fps")
-    elif frames["end"] < frames["start"] or frames["fps"] <= 0:
-        failures.append("frames end must not come before start, and fps must be positive")
+    elif not 0 <= frames["start"] <= frames["end"] or frames["fps"] <= 0:
+        failures.append("frames start must be 0 or more and not after end, and fps must be positive")
     chunk = spec.get("chunk", 40)
     if not isinstance(chunk, int) or chunk < 1:
         failures.append("chunk must be a positive whole number of frames")
@@ -103,12 +114,13 @@ def check(spec: dict) -> list[str]:
             failures.append("render.samples must be a positive whole number")
     if engine in ("unity", "unreal") and not _relative(spec.get("editor")):
         failures.append("a Unity or Unreal spec needs editor: the editor binary relative to ~/ogm-render")
-    if engine == "unity" and not (isinstance(spec.get("method"), str) and "." in spec["method"]):
-        failures.append("a Unity spec needs method as Class.Method")
+    # Editors re-join argv into one command line, so a quote or space here would smuggle in extra flags.
+    if engine == "unity" and not (isinstance(spec.get("method"), str) and UNITY_METHOD.match(spec["method"])):
+        failures.append("a Unity spec needs method as Namespace.Class.Method (letters, digits, _ and . only)")
     if engine == "unreal":
         for key in ("sequence", "config"):
-            if not isinstance(spec.get(key), str) or not spec[key].startswith("/"):
-                failures.append(f"an Unreal spec needs {key} as a /Game/... asset path")
+            if not isinstance(spec.get(key), str) or not UNREAL_ASSET.match(spec[key]):
+                failures.append(f"an Unreal spec needs {key} as a /Game/... asset path (letters, digits, _ . / -)")
     return failures
 
 
@@ -121,8 +133,12 @@ def chunks(spec: dict) -> list[tuple[int, int]]:
     return [(first, min(first + size - 1, end)) for first in range(start, end + 1, size)]
 
 
+def spec_digest(spec: dict) -> str:
+    return hashlib.sha256(json.dumps(spec, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+
+
 def remote_paths(spec: dict) -> dict:
-    job = f"{REMOTE_ROOT}/jobs/{spec['id']}"
+    job = f"{REMOTE_ROOT}/jobs/{spec['id']}-{spec_digest(spec)}"
     return {"job": job, "spec": f"{job}/spec.json", "script": f"{job}/{BLENDER_JOB.name}", "frames": f"{job}/frames"}
 
 
@@ -141,59 +157,105 @@ def job_command(spec: dict, start: int, end: int) -> str:
         else:
             args = [editor, scene, "-game", f"-LevelSequence={shlex.quote(spec['sequence'])}"]
             args += [f"-MoviePipelineConfig={shlex.quote(spec['config'])}", "-RenderOffscreen", "-Unattended", "-log"]
-    return f"mkdir -p {paths['frames']} && OGM_RENDER_OUT=\"$HOME/{paths['frames']}\" ~/.local/bin/gpu-run " + " ".join(args)
+    env = f'OGM_RENDER_SPEC="$HOME/{paths["spec"]}" OGM_RENDER_OUT="$HOME/{paths["frames"]}"'
+    return f"mkdir -p {paths['frames']} && {env} ~/.local/bin/gpu-run " + " ".join(args)
 
 
-def plan(spec: dict, host: str = HOST) -> list[list[str]]:
-    """Every command ``run`` executes, in order (before the copy back and encode)."""
+def setup_steps(spec: dict, spec_path: str, host: str = HOST) -> list[list[str]]:
+    """Make the job folder and copy the spec (and the Blender job script) to it."""
     paths = remote_paths(spec)
-    steps = [["ssh", host, f"mkdir -p {paths['frames']}"]]
-    steps.append(["scp", "-q", "<spec>", f"{host}:{paths['spec']}"])
+    steps = [["ssh", *SSH_OPTIONS, host, f"mkdir -p {paths['frames']}"]]
+    steps.append(["scp", "-q", *SSH_OPTIONS, spec_path, f"{host}:{paths['spec']}"])
     if spec["engine"] == "blender":
-        steps.append(["scp", "-q", str(BLENDER_JOB), f"{host}:{paths['script']}"])
-    steps += [["ssh", host, job_command(spec, start, end)] for start, end in chunks(spec)]
+        steps.append(["scp", "-q", *SSH_OPTIONS, str(BLENDER_JOB), f"{host}:{paths['script']}"])
     return steps
+
+
+def chunk_steps(spec: dict, host: str = HOST) -> list[tuple[int, int, list[str]]]:
+    return [(start, end, ["ssh", *SSH_OPTIONS, host, job_command(spec, start, end)]) for start, end in chunks(spec)]
 
 
 def _frames_present(host: str, spec: dict) -> set[int]:
     listing = subprocess.run(
-        ["ssh", host, f"ls {remote_paths(spec)['frames']} 2>/dev/null || true"], capture_output=True, text=True
+        ["ssh", *SSH_OPTIONS, host, f"ls {remote_paths(spec)['frames']} 2>/dev/null; true"],
+        capture_output=True,
+        text=True,
     )
-    return {int(m.group(1)) for m in re.finditer(r"f_(\d+)\.png", listing.stdout)}
+    if listing.returncode:
+        raise RuntimeError(f"cannot list frames on {host} (ssh exit {listing.returncode}): {listing.stderr.strip()}")
+    return {int(m.group(1)) for m in (FRAME.match(name) for name in listing.stdout.split()) if m}
 
 
-def probe(mp4: Path) -> dict:
-    """The phone gates for a sequence: H.264, yuv420p, and moov before mdat."""
+def png_facts(blob: bytes) -> tuple[int, int, bool] | None:
+    """``(width, height, complete)`` for a PNG, or ``None`` when it is not one. Complete means it ends with IEND."""
+    if blob[:8] != b"\x89PNG\r\n\x1a\n" or len(blob) < 24 or blob[12:16] != b"IHDR":
+        return None
+    width, height = struct.unpack_from(">II", blob, 16)
+    return width, height, blob[-12:-8] == b"\x00\x00\x00\x00" and blob[-8:-4] == b"IEND"
+
+
+def frame_failures(spec: dict, frames: dict[int, bytes]) -> list[str]:
+    """Missing, extra, wrong-size and truncated frames against what the spec asked for."""
+    start, end = spec["frames"]["start"], spec["frames"]["end"]
+    expected = set(range(start, end + 1))
+    failures = []
+    missing = sorted(expected - frames.keys())
+    extra = sorted(frames.keys() - expected)
+    if missing:
+        failures.append(f"{len(missing)} frame(s) missing, first {missing[0]}")
+    if extra:
+        failures.append(f"{len(extra)} frame(s) outside {start}-{end}, first {extra[0]}")
+    for number in sorted(expected & frames.keys()):
+        facts = png_facts(frames[number])
+        if facts is None or not facts[2]:
+            failures.append(f"frame {number} is not a complete PNG; delete it on the PC and run again")
+        elif [facts[0], facts[1]] != spec["resolution"]:
+            failures.append(f"frame {number} is {facts[0]}x{facts[1]}, spec asks for {spec['resolution'][0]}x{spec['resolution'][1]}")
+    return failures
+
+
+def video_failures(stream: dict, duration: float, head: bytes, spec: dict, frames: int) -> list[str]:
+    """The phone gates (H.264, yuv420p, moov before mdat) plus the size and length the spec asked for."""
+    failures = []
+    if stream.get("codec_name") != "h264":
+        failures.append(f"codec {stream.get('codec_name')}, expected h264")
+    if stream.get("pix_fmt") != "yuv420p":
+        failures.append(f"pixel format {stream.get('pix_fmt')}, expected yuv420p")
+    moov, mdat = head.find(b"moov"), head.find(b"mdat")
+    if moov < 0 or (0 <= mdat < moov):
+        failures.append("moov does not come before mdat (encode with -movflags +faststart)")
+    width, height = (value + value % 2 for value in spec["resolution"])  # yuv420p pads odd sizes by one pixel
+    if (stream.get("width"), stream.get("height")) != (width, height):
+        failures.append(f"video is {stream.get('width')}x{stream.get('height')}, expected {width}x{height}")
+    fps = spec["frames"]["fps"]
+    if abs(duration - frames / fps) > 1 / fps:
+        failures.append(f"video lasts {duration:.3f} s, expected {frames / fps:.3f} s")
+    return failures
+
+
+def probe(mp4: Path, spec: dict, frames: int) -> dict:
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
          "stream=codec_name,pix_fmt,width,height:format=duration", "-of", "json", str(mp4)],
         capture_output=True, text=True, check=True,
     )
     facts = json.loads(out.stdout)
-    stream = facts["streams"][0]
-    head = mp4.read_bytes()[:1 << 20]
-    moov, mdat = head.find(b"moov"), head.find(b"mdat")
-    failures = []
-    if stream.get("codec_name") != "h264":
-        failures.append(f"codec {stream.get('codec_name')}, expected h264")
-    if stream.get("pix_fmt") != "yuv420p":
-        failures.append(f"pixel format {stream.get('pix_fmt')}, expected yuv420p")
-    if moov < 0 or (0 <= mdat < moov):
-        failures.append("moov does not come before mdat (encode with -movflags +faststart)")
-    return {**stream, "duration": float(facts["format"]["duration"]), "failures": failures}
+    stream, duration = facts["streams"][0], float(facts["format"]["duration"])
+    head = mp4.read_bytes()[: 1 << 20]
+    return {**stream, "duration": duration, "failures": video_failures(stream, duration, head, spec, frames)}
 
 
 def run(spec_path: Path, spec: dict, host: str, out_root: Path) -> int:
     paths = remote_paths(spec)
-    for step in [step for step in plan(spec, host) if "gpu-run" not in step[-1]]:
-        subprocess.run([str(spec_path) if part == "<spec>" else part for part in step], check=True)
+    for step in setup_steps(spec, str(spec_path), host):
+        subprocess.run(step, check=True)
     done = _frames_present(host, spec)
-    for start, end in chunks(spec):
-        if spec["engine"] == "blender" and all(frame in done for frame in range(start, end + 1)):
+    for start, end, step in chunk_steps(spec, host):
+        if all(frame in done for frame in range(start, end + 1)):
             print(f"chunk {start}-{end}: already rendered")
             continue
         print(f"chunk {start}-{end}: rendering")
-        code = subprocess.run(["ssh", host, job_command(spec, start, end)]).returncode
+        code = subprocess.run(step).returncode
         if code == RETRY_LATER:
             print("gpu-run refused (low VRAM or a game is running): run again later", file=sys.stderr)
             return RETRY_LATER
@@ -201,11 +263,13 @@ def run(spec_path: Path, spec: dict, host: str, out_root: Path) -> int:
             print(f"chunk {start}-{end} failed with exit {code}", file=sys.stderr)
             return code
     out = out_root / spec["id"]
-    (out / "frames").mkdir(parents=True, exist_ok=True)
-    subprocess.run(["scp", "-q", "-r", f"{host}:{paths['frames']}/.", str(out / "frames")], check=True)
-    frames = sorted((out / "frames").glob("f_*.png"))
-    card = {"spec": spec, "host": host, "frames": len(frames)}
-    if len(frames) > 1:
+    shutil.rmtree(out / "frames", ignore_errors=True)  # never mix in frames from an earlier spec
+    (out / "frames").mkdir(parents=True)
+    subprocess.run(["scp", "-q", "-r", *SSH_OPTIONS, f"{host}:{paths['frames']}/.", str(out / "frames")], check=True)
+    files = {int(m.group(1)): path for path in (out / "frames").iterdir() if (m := FRAME.match(path.name))}
+    failures = frame_failures(spec, {number: path.read_bytes() for number, path in files.items()})
+    card = {"spec": spec, "job": paths["job"], "host": host, "frames": len(files), "failures": failures}
+    if len(files) > 1 and not failures:
         mp4 = out / f"{spec['id']}.mp4"
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(spec["frames"]["fps"]), "-pattern_type", "glob",
@@ -213,10 +277,13 @@ def run(spec_path: Path, spec: dict, host: str, out_root: Path) -> int:
              "+faststart", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", str(mp4)],
             check=True,
         )
-        card["video"] = {"file": mp4.name, **probe(mp4)}
+        card["video"] = {"file": mp4.name, **probe(mp4, spec, len(files))}
+        failures += card["video"]["failures"]
     (out / "card.json").write_text(json.dumps(card, indent=1) + "\n")
     print(json.dumps(card, indent=1))
-    return 1 if card.get("video", {}).get("failures") or not frames else 0
+    for failure in failures:
+        print(f"FAIL {spec['id']}: {failure}", file=sys.stderr)
+    return 1 if failures else 0
 
 
 def main(argv: list[str]) -> int:
@@ -240,10 +307,14 @@ def main(argv: list[str]) -> int:
         print(f"ok: {len(chunks(spec))} job(s), frames {spec['frames']['start']}-{spec['frames']['end']}")
         return 0
     if args.action == "plan":
-        for step in plan(spec, args.host):
+        for step in setup_steps(spec, str(args.spec), args.host) + [step for *_, step in chunk_steps(spec, args.host)]:
             print(shlex.join(step))
         return 0
-    return run(args.spec, spec, args.host, args.out)
+    try:
+        return run(args.spec, spec, args.host, args.out)
+    except (RuntimeError, subprocess.CalledProcessError) as error:
+        print(f"FAIL {spec['id']}: {error}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

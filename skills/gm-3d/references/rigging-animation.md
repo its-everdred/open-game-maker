@@ -54,7 +54,8 @@ This file covers the rig and clips any 3D game ships.
   frame or the lowest sole, never guessed as a fraction of the duration. Store them in `<name>.clips.json` beside the
   GLB, so gameplay code reads the frame rather than a constant:
   `{"fps": 30, "clips": {"Attack_Slash": {"contact": [9], "cancel": 14}}}`. `check_glb.py --rig` fails a frame outside
-  its clip, a cancel before the first contact, a name that is not a clip, and an `Attack*` clip with no contact.
+  its clip, a cancel before the first contact, a name that is not a clip, and an `Attack*` clip with no contact (or
+  no `clips.json` at all).
 - **Crossfades:** 0.15–0.25 s between locomotion states and 0.05–0.1 s into an attack or a hit. A long fade into an
   attack delays its contact frame and feels unresponsive. Runtime API: `vendor/threejs/threejs-animation`.
 

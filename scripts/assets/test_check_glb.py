@@ -314,7 +314,8 @@ class RigTest(unittest.TestCase):
     def test_clip_metadata_frames_are_checked_against_the_clips(self) -> None:
         path = skinned(self.dir / "fighter.glb", clips={"Idle": 1.0, "Attack_Slash": 0.6})
         missing = self.rig_failures(path)
-        self.assertEqual(missing, [], "no metadata file means nothing to check yet")
+        self.assertEqual(missing, ["Attack_Slash: an attack clip needs <name>.clips.json with a measured contact frame"])
+        self.assertEqual(self.rig_failures(skinned(self.dir / "walker.glb", clips={"Idle": 1.0})), [])
         (self.dir / "fighter.clips.json").write_text(
             json.dumps({"fps": 30, "clips": {"Attack_Slash": {"contact": [9], "cancel": 14}}})
         )
@@ -357,6 +358,21 @@ class TexelDensityTest(unittest.TestCase):
         self.assertTrue(any("256.0 px/m, under 512" in f for f in failures), failures)
         self.assertFalse(any("px/m" in f for f in check_glb.check_model(path, texel_min=128)["failures"]))
 
+
+    def test_an_unmeasured_texture_fails_the_floor(self) -> None:
+        path = textured_quad(self.dir / "d.glb", metres=1.0, uv_share=1.0)
+        data = bytearray(path.read_bytes())
+        data[data.index(b"\x89PNG") : data.index(b"\x89PNG") + 4] = b"RIFF"
+        path.write_bytes(bytes(data))
+        failures = check_glb.check_model(path, texel_min=128)["failures"]
+        self.assertTrue(any("cannot pass it" in f for f in failures), failures)
+
+    def test_draco_geometry_is_reported_not_misread(self) -> None:
+        path = skinned(self.dir / "draco.glb")
+        doc, binary = check_glb.read_glb(path)
+        doc["extensionsUsed"] = ["KHR_draco_mesh_compression"]
+        failures = check_glb.check_model(pack(doc, binary, self.dir / "draco2.glb"), rig=True)["failures"]
+        self.assertTrue(any("Draco-compressed" in f for f in failures), failures)
 
 class BatchStatusTest(unittest.TestCase):
     def setUp(self) -> None:

@@ -56,6 +56,7 @@ export async function planBuild(
   tiers: Tier[],
   cacheDir: string | null,
   locations: Locations,
+  options: { lod?: boolean } = {},
 ): Promise<{ jobs: BuildJob[]; failures: BuildFailure[] }> {
   const jobs: BuildJob[] = [];
   const failures: BuildFailure[] = [];
@@ -115,7 +116,9 @@ export async function planBuild(
         slug: slugFromId(item.entry.id),
         items: [item],
         tiers,
-        recipe: recipe('model', tiers, [item]),
+        /* `lod` changes the cache key so a build cached without LOD files is not reused for --lod. */
+        recipe: { ...recipe('model', tiers, [item]), ...(options.lod ? { lod: true } : {}) },
+        ...(options.lod ? { lod: true } : {}),
       });
       continue;
     }
