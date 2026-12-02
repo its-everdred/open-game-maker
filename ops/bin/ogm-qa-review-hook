@@ -213,6 +213,8 @@ grep -qE "$game_play" <<< "$changed" && runs+=(game-play)
 grep -qE '^(services/api/src/executor-thread/notify\.ts|services/api/src/main\.ts|ops/bin/ogm-qa-executor-notify(\.ts)?)$' <<< "$changed" && runs+=(executor-notify)
 # Free and fast, and the gate can regress from any path: it runs on every deploy (#1221).
 runs+=(phone-performance paid-apis)
+catalogue_changed=false
+grep -qE '^(apps/web/src/(routes/catalogue|components/glass/catalogue)|packages/asset-cards/src/|services/api/src/catalog/|packages/gm-cli/src/(qa-catalogue-check|commands/qa/catalogue-check)|ops/bin/ogm-qa-catalogue-)' <<< "$changed" && catalogue_changed=true
 
 sha=$(git -C "$repo" rev-parse --short=12 "$want")
 gm=${OGM_QA_GM:-node $repo/packages/gm-cli/dist/index.js}
@@ -280,4 +282,12 @@ for kind in "${runs[@]}"; do
   # Without a session every run would fail the same way: wake the Executor once.
   ((session_rc == 0)) || break
 done
+if [[ $catalogue_changed == true ]]; then
+  if OGM_QA_ATTENTION="$attention" "${OGM_QA_CATALOGUE_QUEUE:-$repo/ops/bin/ogm-qa-catalogue-queue}" --repo "$repo" --sha "$sha"; then
+    printf 'exit=0 qa-catalogue-queued\n'
+  else
+    printf 'exit=1 qa-catalogue-queued\n'
+    worst=1
+  fi
+fi
 exit "$worst"

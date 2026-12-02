@@ -87,6 +87,17 @@ full list with its checks: [pixel-standards.md](references/pixel-standards.md).
 - Export with `generate2dsprite/scripts/export_engine.py` (Aseprite JSON with per-frame durations and the anchor);
   a whole package checks with `video2dsprite/scripts/validate_animation.py`.
 
+The SmallScaleInt and LimeZu `createSpriteActor` adapters share `SpriteActor` from `@gm/sdk/phaser`. `sync` selects
+position, action and facing; `update(ticks)` advances fixed-step frames. Pass one positive `durationsTicks` value per
+frame in the adapter's action or role map to override its FPS-derived timing. Call `freeze(ms)` for hit-stop and
+`advanceFreeze(deltaMs)` once per rendered frame so the pause expires in wall-clock time. One-shot actions stay on the
+final frame. `layeredSprite(base, ...gear)` creates a Phaser container with the body first and equipment in draw order;
+keep the base sprite's animation as the timing source and gear layers on the same progression.
+
+Before shipping a new sheet, run `gm sprite check <sheet.png> --rows N --cols N`. Add `--palette <file>` when the art has
+a declared palette. Inspect the generated review image and JSON reports; the command reports checks but does not replace
+looking at the animation at game scale.
+
 ## Verify
 
 Run the Sprite Forge tools with `gm py -- .claude/skills/vendor/sprite-forge/<skill>/scripts/<tool>.py`:

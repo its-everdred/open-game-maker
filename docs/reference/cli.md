@@ -134,6 +134,8 @@ exercise the real signed-in tile-to-pause path; canvas tap steps may use normali
 output and saved report include `missingQaInvite` when an authenticated session receives an explicit missing-grant denial;
 the matrix verifies the session's role before treating that diagnosis as a skip. See the ops
 runbook for session provisioning and the hourly matrix.
+`gm qa catalogue-check [--app <origin>]` checks each catalogue tab and plays every listed audio item in WebKit
+using the QA session. The post-deploy review hook queues it after catalogue changes on the configured app origin.
 For review reconciliation, use
 `gm qa publish-review-check <slug> <build-id>`; `gm qa publish-review-check --all` lists any published builds still
 waiting for a round. The host timer runs the sweep every ten minutes and records gaps in the configured QA attention file.
@@ -327,6 +329,11 @@ the hashes of both images and the registration file.
 Add `--out <new-sheet.png>` for reference, warped render and 50% overlay side by side; uncovered pixels are
 magenta in the render panel. The command refuses to overwrite an existing file. The sheet is a ground-plane
 diagnostic, so elevated objects may not align.
+
+`gm sprite check <sheet.png> --rows <n> --cols <n> [--palette <file>] [--out <directory>]` runs sheet boundary/spill
+checks, pixel-art QA and the SmallScaleInt crispness metric. It writes the sheet-QC report and image, pixel-QA report
+and review sheet under the output directory. A failing check returns exit 1; inspect the review sheet before accepting
+the animation because the metrics do not assess readability or motion quality. The output directory must not exist.
 
 `gm look score <target.png> <candidate.png>` compares images locally and prints JSON. It writes `look-score.png` (or
 `--out <path>`) with target, candidate, difference heatmap and 50% overlay, plus a provenance sidecar. The crop applied to both inputs

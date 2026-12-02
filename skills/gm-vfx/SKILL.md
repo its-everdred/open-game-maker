@@ -57,6 +57,11 @@ reduce-motion. The rules that carry creator preferences: palette from the game's
 pixel art (`pixel-finish`), never stretched (`image-distortion`), one accent per context for telegraphs
 (`context-accent-colour`), effects never draw or hide controls (`controller-layer`, `preserve-functional-controls`).
 
+For the directional hit-spark and debris starter, run `python3 skills/gm-vfx/scripts/effects.py <outdir>` and export
+`<outdir>/hit-spark.efkproj` with `skills/gm-vfx/scripts/effekseer.sh export <outdir>/hit-spark.efkproj`. Copy the
+resulting `hit-spark.efk` and `Texture/` beside each other. The generator accepts a horizontal direction and
+`small`, `medium` or `large` feel tier; the effect is one-shot.
+
 ## Caps
 
 Every effect source runs under a hard cap and drops the oldest when full; an uncapped burst is a defect even if the

@@ -13,6 +13,7 @@ type PauseMenuProps = {
   volume: number;
   resumeRef: Ref<HTMLButtonElement>;
   editDisabled?: boolean;
+  playerOnly?: boolean;
   resumeDisabled?: boolean;
   onResume(): void;
   onRestart?(): void;
@@ -38,6 +39,7 @@ export function PauseMenu({
   volume,
   resumeRef,
   editDisabled,
+  playerOnly = false,
   resumeDisabled,
   onResume,
   onRestart,
@@ -84,7 +86,7 @@ export function PauseMenu({
           </button>
           {onRestart || onLeave ? (
             <div className="game-menu-pair">
-              {onRestart ? (
+              {onRestart && !playerOnly ? (
                 <button className="game-menu-big" type="button" onClick={onRestart}>
                   <Icon name="replay" />
                   Restart
@@ -93,7 +95,7 @@ export function PauseMenu({
               {onLeave ? (
                 <button className="game-menu-big" type="button" onClick={onLeave}>
                   <Icon name="signOut" />
-                  Leave
+                  {playerOnly ? 'Exit' : 'Leave'}
                 </button>
               ) : null}
             </div>
@@ -101,45 +103,49 @@ export function PauseMenu({
         </div>
         <div className="game-menu-sec" style={{ gridArea: 'b' }}>
           <div className="game-menu-quiet">
-            <div className="pause-sound" ref={soundRef}>
-              <button
-                className="game-menu-circle"
-                type="button"
-                aria-label="Sound"
-                aria-expanded={soundOpen}
-                onClick={() => setSoundOpen((open) => !open)}
-              >
-                <Icon name={muted ? 'volumeOff' : 'volume'} />
+            {!playerOnly ? (
+              <div className="pause-sound" ref={soundRef}>
+                <button
+                  className="game-menu-circle"
+                  type="button"
+                  aria-label="Sound"
+                  aria-expanded={soundOpen}
+                  onClick={() => setSoundOpen((open) => !open)}
+                >
+                  <Icon name={muted ? 'volumeOff' : 'volume'} />
+                </button>
+                {soundOpen ? (
+                  <div className="game-menu-sound pause-sound-pop">
+                    <button
+                      className="game-menu-circle"
+                      type="button"
+                      aria-label={muted ? 'Unmute' : 'Mute'}
+                      onClick={() => onMute(!muted)}
+                    >
+                      <Icon name={muted ? 'volumeOff' : 'volume'} />
+                    </button>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      aria-label="Volume"
+                      value={muted ? 0 : Math.round(volume * 100)}
+                      onChange={(event) => {
+                        const next = Number(event.target.value) / 100;
+                        onVolume(next);
+                        if (muted && next > 0) onMute(false);
+                      }}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {!playerOnly ? (
+              <button className="game-menu-circle" type="button" aria-label="Settings" onClick={onSettings}>
+                <Icon name="settings" />
               </button>
-              {soundOpen ? (
-                <div className="game-menu-sound pause-sound-pop">
-                  <button
-                    className="game-menu-circle"
-                    type="button"
-                    aria-label={muted ? 'Unmute' : 'Mute'}
-                    onClick={() => onMute(!muted)}
-                  >
-                    <Icon name={muted ? 'volumeOff' : 'volume'} />
-                  </button>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    aria-label="Volume"
-                    value={muted ? 0 : Math.round(volume * 100)}
-                    onChange={(event) => {
-                      const next = Number(event.target.value) / 100;
-                      onVolume(next);
-                      if (muted && next > 0) onMute(false);
-                    }}
-                  />
-                </div>
-              ) : null}
-            </div>
-            <button className="game-menu-circle" type="button" aria-label="Settings" onClick={onSettings}>
-              <Icon name="settings" />
-            </button>
-            {onEdit ? (
+            ) : null}
+            {onEdit && !playerOnly ? (
               <button
                 className="game-menu-circle"
                 type="button"
@@ -151,11 +157,16 @@ export function PauseMenu({
               </button>
             ) : null}
             {onBug ? (
-              <button className="game-menu-circle" type="button" aria-label="File a bug" onClick={onBug}>
+              <button
+                className="game-menu-circle"
+                type="button"
+                aria-label={playerOnly ? 'Report a bug' : 'File a bug'}
+                onClick={onBug}
+              >
                 <Icon name="bug" />
               </button>
             ) : null}
-            {onMore ? (
+            {onMore && !playerOnly ? (
               <button className="game-menu-circle" type="button" aria-label="More" onClick={onMore}>
                 <Icon name="more" />
               </button>

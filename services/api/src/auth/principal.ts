@@ -1,4 +1,5 @@
 import type { Principal } from '@ogm/contracts';
+import { hasAgentProof } from './agent-proof.js';
 import type { Sqlite } from '@ogm/db';
 
 import type { Resolver } from '../app/registry.js';
@@ -73,6 +74,7 @@ export function sessionResolver(
     const email = session.user.email.trim().toLowerCase();
     const role = roleFor(email);
     if (role === null) return null;
+    c.set('agentAuthenticated', hasAgentProof(c.get('deps').db, session.session.id, session.user.id));
 
     let member = membership(sqlite, session.user.id);
     if (!member && session.user.emailVerified) {

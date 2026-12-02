@@ -75,7 +75,7 @@ const sdkBundle = (
   await build({
     stdin: {
       contents: `import { createAudio } from './src/audio/index.ts';
-        const audio = createAudio({ rng: Math.random, resolveUrl: (id) => '/' + id + '.wav' });
+        const audio = createAudio({ rng: Math.random, resolveUrl: (id) => location.origin + '/' + id + '.wav' });
         window.__context = audio.context;
         window.__status = () => audio.status();
         audio.music('track', { fade: 0.05 });

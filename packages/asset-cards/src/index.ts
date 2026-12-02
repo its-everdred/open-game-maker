@@ -110,3 +110,5 @@ export {
 export { editorLibrary, packLabel, tagOf, type LibrarySource } from './library.js';
 
 export { CATALOG_RIGHTS, matchesCatalogRights, type CatalogRightsFilter } from './catalog-rights.js';
+
+export { cooperativeSort } from './cooperative-sort.js';
