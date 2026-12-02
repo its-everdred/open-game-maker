@@ -40,9 +40,31 @@ def skips(repo):
     return dict(re.findall(r'(\d+) \(([a-z_:]+)\)', line))
 
 
+def pr_activity(repo):
+    """Newest PR update (push, open, merge) per ticket, from aiur/<n> and aiur/<n>-<slug> branches: a worker that commits and opens
+    PRs without changing its state label is moving (og#1205 read 217-282 min idle in human-review while it opened #1322 and #1333, 2026-12-02)."""
+    import re
+    r = subprocess.run(['gh', 'pr', 'list', '-R', repo, '--state', 'all', '--limit', '300', '--search', 'sort:updated-desc',
+                        '--json', 'headRefName,updatedAt'], capture_output=True, text=True, timeout=120)
+    act = {}
+    for pr in json.loads(r.stdout or '[]') if not r.returncode else []:
+        m = re.match(r'aiur/(\d+)(?:-|$)', pr['headRefName'])
+        if m and pr['updatedAt'] > act.get(m.group(1), ''):
+            act[m.group(1)] = pr['updatedAt']
+    return act
+
+
+def workpad_updated(repo, number):
+    """When the worker last edited its Agent Workpad comment (edited in place, so updated_at, not created_at)."""
+    r = subprocess.run(['gh', 'api', '--paginate', f'repos/{repo}/issues/{number}/comments?per_page=100',
+                        '-q', '.[]|select(.body|startswith("## Agent Workpad"))|.updated_at'], capture_output=True, text=True, timeout=120)
+    return max(r.stdout.split(), default='')
+
+
 for repo in REPOS:
     live = running(repo)
     skip = skips(repo)
+    prs = pr_activity(repo)
     out = subprocess.run(['gh', 'issue', 'list', '-R', repo, '--state', 'open', '--limit', '300', '--search', 'label:agent:queued',
                           '--json', 'number,title,labels,updatedAt'], capture_output=True, text=True, timeout=120)
     if out.returncode:
@@ -68,7 +90,13 @@ for repo in REPOS:
                             capture_output=True, text=True, timeout=120).stdout.strip().splitlines()
         ev = ev[-1] if ev else ''
         since = ev if ev and ev != 'null' else it['updatedAt']
-        age = (now - datetime.fromisoformat(since.replace('Z', '+00:00'))).total_seconds() / 60
+        age = lambda t: (now - datetime.fromisoformat(t.replace('Z', '+00:00'))).total_seconds() / 60
+        # Work counts as movement too: the newest PR push/open/merge on the ticket's branches, then (only for tickets still
+        # over the limit, to save API calls) the newest workpad edit. Labels alone flagged a committing worker (og#1205).
+        since = max(since, prs.get(str(it['number']), ''))
+        if age(since) >= LIMITS[state]:
+            since = max(since, workpad_updated(repo, it['number']))
+        age = age(since)
         if age >= LIMITS[state] and state in ('agent:todo', 'agent:rework', 'agent:blocked'):
             # Waiting on an open native blocker is accounted for: name it instead of calling it stuck.
             b = subprocess.run(['gh', 'api', f"repos/{repo}/issues/{it['number']}/dependencies/blocked_by",
