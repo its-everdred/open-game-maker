@@ -97,9 +97,9 @@ const LIVE_JOB_STATES = new Set(['queued', 'admitted', 'filed', 'running', 'paus
 
 // Attach to the signature's live repair; re-admit only when an earlier repair finished and the bug came back.
 // A failed or cancelled repair is left for the owner: the report is stored and nothing is spent.
-async function routeRepair(
+export async function routeRepair(
   deps: AppDeps,
-  { report, signature: sig }: Intake,
+  { report, signature: sig }: Pick<Intake, 'report' | 'signature'>,
   game: { id: string; ownerId: string; familyId: string },
   qaEnergyProbe = false,
 ): Promise<{
@@ -195,6 +195,7 @@ const routes = new Hono<ApiBindings>()
     };
     requireAuthorization(authorize(actor, 'game.play', resource));
     requireAuthorization(authorize(actor, 'report.file'));
+    const canEdit = authorize(actor, 'game.edit', resource).ok;
 
     const probe = isEnergyProbe(c, principal.userId);
     const probeId = probe ? c.req.header('x-ogm-qa-energy-probe') : undefined;
@@ -216,6 +217,7 @@ const routes = new Hono<ApiBindings>()
       const intake = recordReport(deps, {
         body: { ...body, bundleKey: undefined },
         reporterId: actor.userId,
+        ...(canEdit ? {} : { approval: { reporterType: actor.capability } }),
         now: new Date(),
         ...(!probe ? { qaOrigin: deps.config.appOrigin } : {}),
       });
@@ -360,8 +362,9 @@ const routes = new Hono<ApiBindings>()
   })
   .get('/:id/screenshot', (c) => {
     const principal = requirePrincipal(c, ['user']);
-    requireAuthorization(authorize(actorFromPrincipal(principal), 'report.view'));
-    const report = findReport(c.get('deps').db, c.req.param('id'));
+    const deps = c.get('deps');
+    const report = findReport(deps.db, c.req.param('id'));
+    requireViewer(actorFromPrincipal(principal), findGame(deps.db, report.gameId));
     if (!report.screenshot) throw new HttpError(404, 'screenshot_not_found');
     c.header('Cache-Control', 'private, no-store');
     c.header('Content-Type', 'image/webp');
