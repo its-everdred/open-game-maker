@@ -56,10 +56,12 @@ close its ticket; the final PR uses `Closes` after the review and verification a
 
 Before opening a PR, run the `ce-code-review` skill on the branch's full diff against `main`, fix every finding it rates blocking, and add a `## Review` section to the body: the personas that ran, each blocking finding with the commit that fixed it, and the non-blocking findings left with a one-line reason each. The Executor only checks that the PR does what its ticket says; a PR without `## Review` is sent back unread.
 Every PR body also needs `## Related work` (`Reused:`, `Overlap:`, `Verdict:`) that names each open PR it shares files
-with and the target of the ticket's overlap-review note. CI checks it first and reads the body only when a run starts,
-so run the same check before opening or marking ready: `pnpm --filter @ogm/gm-cli exec tsc -b`, then
-`node packages/gm-cli/dist/index.js work pr-check --body <file> --base origin/main --pr <number>`. After fixing the
-body, push a commit or re-run CI.
+with and the target of the ticket's overlap-review note, and links the ticket with `Closes` or `Refs`. CI checks it
+first, so run the same check before opening or marking ready (it calls `gh api`, so `gh` must be signed in):
+`git fetch origin main`, `pnpm --filter @ogm/gm-cli exec tsc -b`, then
+`node packages/gm-cli/dist/index.js work pr-check --body <file> --base origin/main --pr <number>`. Before the PR
+exists, pass the ticket number as `--pr`; it only excludes that PR from the overlap scan. After editing the body,
+re-run the `PR body check` job.
 Adapter PRs add `## Promote`, naming any proposed L3→L2 or L2→L1 move with its rule-of-two evidence, or `None`.
 For `packages/pack-adapters/*`, check: themeless exports, required tunables, no gameplay/UI/content, synthetic fixtures, verified conventions, binds/leaves README, and both scaffolds green.
 

@@ -5,7 +5,7 @@ on:
     branches: [main]
     # No `edited`: aiur and workers edit PR bodies many times per hour, and every edit cancelled the ~18-min run on the
     # same head (cancel-in-progress), so CI rarely finished (2026-12-01: PRs #1643, #1443, #1714 cancelled 3-5x per sha).
-    # The PR-body check reads the body when a run starts; after a body edit, push a commit (or re-run) to re-check it.
+    # The PR-body check reads the body when its job runs; after a body edit, re-run the PR body check job.
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
@@ -125,7 +125,8 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          node -e 'const fs = require("node:fs"); const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")); fs.writeFileSync(`${process.env.RUNNER_TEMP}/pr-body.md`, event.pull_request.body ?? "")'
+          # The current body, not the event payload: a re-run after a body edit then checks the edit (#1761).
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.body // ""' > "$RUNNER_TEMP/pr-body.md"
           node packages/gm-cli/dist/index.js work pr-check --body "$RUNNER_TEMP/pr-body.md" --base "$PR_BASE" --pr "$PR_NUMBER" --json
 
   workspace:
