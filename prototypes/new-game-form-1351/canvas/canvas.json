@@ -1,0 +1,98 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-02T11:30:00Z"
+ },
+ "title": "New Game form: look, camera, setting (#1351 prototype)",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1330,
+   "h": 924,
+   "title": "A \u00b7 Approved mock, dimmed unavailable"
+  },
+  "V02-lock.dc.html": {
+   "x": 0,
+   "y": 1104,
+   "w": 1330,
+   "h": 924,
+   "title": "B \u00b7 Locked unavailable"
+  },
+  "V03-hide.dc.html": {
+   "x": 0,
+   "y": 2208,
+   "w": 1330,
+   "h": 924,
+   "title": "C \u00b7 Unavailable hidden"
+  },
+  "V04-list.dc.html": {
+   "x": 0,
+   "y": 3312,
+   "w": 1330,
+   "h": 924,
+   "title": "D \u00b7 List rows"
+  },
+  "V05-chips.dc.html": {
+   "x": 0,
+   "y": 4416,
+   "w": 1330,
+   "h": 924,
+   "title": "E \u00b7 Earlier answers as chips"
+  },
+  "V06-counts.dc.html": {
+   "x": 0,
+   "y": 5520,
+   "w": 1330,
+   "h": 924,
+   "title": "F \u00b7 Pack counts"
+  },
+  "V07-backdrop.dc.html": {
+   "x": 0,
+   "y": 6624,
+   "w": 1330,
+   "h": 924,
+   "title": "G \u00b7 Chosen look as backdrop"
+  },
+  "V08-dense.dc.html": {
+   "x": 0,
+   "y": 7728,
+   "w": 1330,
+   "h": 924,
+   "title": "H \u00b7 Three-column camera and world"
+  },
+  "V09-autoskip.dc.html": {
+   "x": 0,
+   "y": 8832,
+   "w": 1330,
+   "h": 924,
+   "title": "I \u00b7 Single camera preselected"
+  },
+  "V10-combined.dc.html": {
+   "x": 0,
+   "y": 9936,
+   "w": 1330,
+   "h": 924,
+   "title": "J \u00b7 Look and camera on one screen"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "V02-lock.dc.html",
+  "V03-hide.dc.html",
+  "V04-list.dc.html",
+  "V05-chips.dc.html",
+  "V06-counts.dc.html",
+  "V07-backdrop.dc.html",
+  "V08-dense.dc.html",
+  "V09-autoskip.dc.html",
+  "V10-combined.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}
