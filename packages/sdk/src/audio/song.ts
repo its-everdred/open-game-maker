@@ -86,8 +86,8 @@ export class SongPlayer {
       transport.bpm.value = song.bpm;
       transport.loop = true;
       transport.loopEnd = `${song.loopBars}m`;
-      let bar = 1;
-      options.onBar?.(bar);
+      /* Tone fires a repeat at its start time (0) and again at every loopStart, so the callback reports bar 1 itself. */
+      let bar = 0;
       barEventId = options.onBar
         ? transport.scheduleRepeat(() => {
             bar = (bar % song.loopBars) + 1;

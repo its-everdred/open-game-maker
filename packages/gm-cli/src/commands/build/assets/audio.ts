@@ -9,8 +9,11 @@ import { manifestAsset, type BuildJob, type FreshJobResult } from './types.js';
 
 const execFileAsync = promisify(execFile);
 
-/** Encode `source` to an MP3 at `target`; rejects with the process error (its `stderr` included) on failure. */
-export type Mp3Encoder = (source: string, target: string, gainDb: number) => Promise<unknown>;
+/**
+ * Encode `source` to an MP3 at `target`, applying `gainDb` (one-shots) or loudnorm when it is null (music, voice);
+ * rejects with the process error (its `stderr` included) on failure.
+ */
+export type Mp3Encoder = (source: string, target: string, gainDb: number | null) => Promise<unknown>;
 
 const ffmpeg: Mp3Encoder = (source, target, gainDb) =>
   execFileAsync(
@@ -21,7 +24,7 @@ const ffmpeg: Mp3Encoder = (source, target, gainDb) =>
       '-i',
       source,
       '-af',
-      `volume=${gainDb.toFixed(3)}dB`,
+      gainDb === null ? 'loudnorm=I=-16:TP=-1.5' : `volume=${gainDb.toFixed(3)}dB`,
       '-codec:a',
       'libmp3lame',
       '-q:a',
@@ -54,7 +57,7 @@ export function oneShotGainDb(peakDb: number | null): number {
  * One attempt: ffmpeg under load sometimes exits with "Conversion failed" or leaves a 0-byte file, so an empty output is
  * a failure too, and never reaches the manifest or the shared cache.
  */
-async function attempt(source: string, target: string, encode: Mp3Encoder, gainDb: number): Promise<Buffer> {
+async function attempt(source: string, target: string, encode: Mp3Encoder, gainDb: number | null): Promise<Buffer> {
   await rm(target, { force: true });
   try {
     await encode(source, target, gainDb);
@@ -77,7 +80,7 @@ export async function buildAudio(
   const scratch = await mkdtemp(join(tmpdir(), 'gm-build-audio-'));
   const target = join(scratch, 'output.mp3');
   try {
-    let gainDb = 0;
+    let gainDb: number | null = null;
     if (job.cacheKind === 'sfx') {
       try {
         gainDb = oneShotGainDb(await measurePeak(item.source));

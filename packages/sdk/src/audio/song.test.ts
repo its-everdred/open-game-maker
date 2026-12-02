@@ -173,7 +173,8 @@ describe('song.json', () => {
       bpm: { value: 0 },
       loop: false,
       loopEnd: '',
-      start: vi.fn(),
+      /* Like Tone, a repeat scheduled from 0 fires as soon as the transport starts. */
+      start: vi.fn(() => scheduled(0)),
       stop: vi.fn(),
       cancel: vi.fn(),
       scheduleRepeat: vi.fn((callback: (time: number) => void) => {
@@ -204,11 +205,10 @@ describe('song.json', () => {
     const handle = await audio.song(validSong, { onBar });
 
     expect(transport.scheduleRepeat).toHaveBeenCalledWith(expect.any(Function), '1m');
-    expect(onBar).toHaveBeenCalledWith(1);
+    expect(onBar.mock.calls).toEqual([[1]]);
     scheduled(0);
-    expect(onBar).toHaveBeenCalledWith(2);
     scheduled(0);
-    expect(onBar).toHaveBeenLastCalledWith(1);
+    expect(onBar.mock.calls).toEqual([[1], [2], [1]]);
     handle.stop();
     expect(transport.clear).toHaveBeenCalledWith(42);
   });

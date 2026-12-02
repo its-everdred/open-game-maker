@@ -34,10 +34,10 @@ function job(): BuildJob {
 function scripted(outcomes: Array<'fail' | 'empty' | 'ok'>): {
   encode: Mp3Encoder;
   calls: () => number;
-  gains: () => number[];
+  gains: () => Array<number | null>;
 } {
   let calls = 0;
-  const gains: number[] = [];
+  const gains: Array<number | null> = [];
   const encode: Mp3Encoder = async (_source, target, gainDb) => {
     gains.push(gainDb);
     const outcome = outcomes[calls++];
@@ -113,7 +113,7 @@ describe('gm build assets audio conversion under load', () => {
     expect(oneShotGainDb(-80)).toBe(24);
   });
 
-  it('does not peak-normalize music assets', async () => {
+  it('loudness-normalizes music instead of peak-normalizing it', async () => {
     const { encode, gains } = scripted(['ok']);
     const music = { ...job(), cacheKind: 'music' as const };
     await buildAudio(
@@ -124,7 +124,7 @@ describe('gm build assets audio conversion under load', () => {
         throw new Error('music should not be measured');
       },
     );
-    expect(gains()).toEqual([0]);
+    expect(gains()).toEqual([null]);
   });
 
   it('never caches a 0-byte output and never serves one an older build cached', async () => {

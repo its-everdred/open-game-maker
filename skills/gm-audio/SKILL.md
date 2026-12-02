@@ -51,8 +51,9 @@ caused them on the frame it happened (the contact frame of a hit, not the end of
   (gain × 0.5), attack 100–150 ms, release 400–600 ms: `audio.buses.music.gain.setTargetAtTime(target, now, ms/4000)`.
   Use only `setTargetAtTime` at the current time on the music bus: other automation and scheduled times break trailer
   capture.
-- **Levels live in code.** The build loudness-normalises every audio file to the same level (`gm build assets`:
-  -16 LUFS, -1.5 dBTP), so pack loudness differences are gone; set each cue category's `vol` from the table.
+- **Levels live in code.** `gm build assets` peak-normalises one-shot SFX to -1.5 dBFS (boost capped at 24 dB) and
+  loudness-normalises music and voice to -16 LUFS, -1.5 dBTP, so pack loudness differences are gone; set each cue
+  category's `vol` from the table.
 - **Variation:** one-shots default to ±6% pitch variation; set `pitch` to tune it. Use `GmAudio.playOneOf()` with a pool
   of 3–5 sample ids for cues heard more than a few times a minute; it avoids repeating the previous selection. No pitch
   variation on voice or on a pitch-ladder note.
@@ -83,8 +84,9 @@ Details and code in [music.md](references/music.md).
   the music bus, loop points, fade and lifecycle. `GmAudio.musicBus.lowPass(hz)`, `duck(amount)` and `unduck()` control
   the complete bus and are captured in trailer audio. The host relay currently carries one loop, so relay playback uses
   the first stem.
-- Music as data: validate `song.json` with `sdk.audio.songSchema`, then use `GmAudio.song()`. Read playback position
-  from `song.position` and register bar callbacks with `song.onBar(callback)`. The SDK owns Tone 15 and uses
+- Music as data: validate `song.json` with `sdk.audio.songSchema`, then use `GmAudio.song()`. Pass
+  `{ onBar(bar) {} }` as its second argument for 1-based bar numbers that wrap at `loopBars`; the returned handle only
+  has `stop()`. The SDK owns Tone 15 and uses
   `getTransport()`; never use Tone's deprecated global Transport or create a second Tone context.
 - Stop retained music and song handles when their state ends; `GmAudio.stop()` on a full reset, `GmAudio.dispose()`
   when the game instance is disposed.
