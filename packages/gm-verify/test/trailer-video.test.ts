@@ -6,7 +6,14 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 import type { HookDriver } from '../src/hooks.js';
-import { recordTrailerVideo } from '../src/trailer-video.js';
+import { PORTRAIT_SIZE } from '../src/trailer-check.js';
+import { recordTrailerVideo, trailerVideoArgs } from '../src/trailer-video.js';
+
+it('letterboxes the portrait cut into 720×1280', () => {
+  expect(trailerVideoArgs('frames', 30, 'out.mp4', PORTRAIT_SIZE).join(' ')).toContain(
+    'scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:',
+  );
+});
 
 const ffmpegAvailable = ['ffmpeg', 'ffprobe'].every(
   (binary) => spawnSync(binary, ['-version'], { stdio: 'ignore' }).status === 0,
