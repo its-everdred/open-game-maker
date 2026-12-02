@@ -41,9 +41,7 @@ Numeric checks supplement looking, not replace it.
 For circle or capsule controls being matched, declare each control in `design/look-profiles.json` so `gm look check`
 gates the current sheet. A missing declaration is unchecked, never a profile pass.
 
-For a playable review round, run `gm live-build` after each change and attach
-`https://<app-host>/live/<slug>/<ticket>?scenario=<name>` as the round's `preview_url`. The creator can review the
-live build immediately; the gates in `verification-gates.md` remain required before shipping.
-A playable build is not delivered until its prototype review is raised with its media and decisions.
+Posting a round for the creator (`gm review post`, playable rounds, the prototype review) is `gm-design-review`;
+the gates in `verification-gates.md` still run before shipping.
 Use phone-safe H.264 for MP4s: `-profile:v main -level:v 4.1 -r <fps>`.
 For a black, flat or incorrect model, read `vendor/gamedev/threejs-materials-lighting/SKILL.md`.

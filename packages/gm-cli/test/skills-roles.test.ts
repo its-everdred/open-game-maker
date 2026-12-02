@@ -248,8 +248,8 @@ describe('gm skills config', () => {
       '  skills:',
       '    preload_max_bytes: 98304',
       '    by_label:',
-      '      "game:blobs": [gm-core, gm-set-kaykit]',
-      '      "game:sketch": [gm-core]',
+      '      "game:blobs": [gm-core, gm-design-review, gm-set-kaykit]',
+      '      "game:sketch": [gm-core, gm-design-review]',
       '      "role:visual": [gm-core, gm-verify, gm-ui-hud, gm-image-mock, gm-dream-loop]',
     ]);
     expect(result.out).toContain(

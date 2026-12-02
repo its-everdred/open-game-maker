@@ -17,8 +17,7 @@ Follow `gm-design-loop` for every turn; this skill adds only what the implement 
 - **Parity:** a UI build passes `gm design parity` (artboard renders against app screenshots); any visible deviation in
   the side-by-side is a defect even when the score passes. Visual evidence supplements the exported source; it never
   replaces it.
-- **Playable rounds:** run `gm live-build` in the game folder after each change, post a build item with `"ref": "live"`
-  and its scenario (`https://<app-host>/live/<slug>/<ticket>?scenario=<name>` as `preview_url`), and run `gm qa playtest
-  <game> --all-modes` (plus `gm verify scene` for scenes) in the background. Review does not wait for CI or a merge.
+- **Playable rounds:** run `gm live-build` after each change and post it as a playable round (`gm-design-review`);
+  run `gm qa playtest <game> --all-modes` (plus `gm verify scene` for scenes) in the background.
 - **Never:** redesigning, dropping an approval note, or re-asking for a build the creator already judged.
 - **Polish (`phase:polish`):** rounds on the live build until the creator approves the last step.

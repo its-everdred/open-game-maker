@@ -38,14 +38,10 @@ Set `IMPECCABLE_BIN="$HOME/.impeccable/bin/0.1.25/impeccable"` and `DO_NOT_TRACK
 
 ## Build loop
 Before building any core or game ticket, run `gm work search <ticket topic>` from the relevant repository. Read matching tickets, open/recent PRs and tracked package, service, and skill paths. Reuse or extend a fit, and record why none apply in the workpad. If no Aiur feature matches, use ticket and path matches too; do not treat that as an empty result.<br>
-**Ask, don't assume.** At any stage (prototype, failed review, spec gap), before deciding anything a player would notice, ask with `gm decide`: a 2-5 word `--topic`, options showing the thing itself (`--media`, `--audio`, or `--playable` with `--preview`), and `--recommend` with a `--reason`. Related questions share a topic; `design/decisions.json` refuses repeats unless reopened with `--revisit`. At most three per edit beyond ticket inventory; new games follow gm-new-game-design. Engineering or operations questions never go to the creator: decide or tell the Executor. **You think of the decisions; the creator makes them.** `docs/<slug>/decisions.json` lists every product decision, and tickets name ids under `## Creator decisions`: at the start, raise each `open` one non-blocking, with media on every option and pack assets as a real lineup; build your recommendation and record the answer. Add discovered decisions to inventory first; never settle one silently.
-Deliver a playable build that changes what the creator can do or see only after prototype review is raised (play link, clip, works now, known limitations, what to weigh in on). Format and rules: `references/decision-inventory.md`. Build the choice. After every `gm run`, send exactly one still or clip with `gm chat post`, unasked. Done means the change works in the running product, meets the request and approved design, passes regression checks, and has evidence attached. Run
+**Ask, don't assume.** Before deciding anything a player would notice, ask with `gm decide`: a 2-5 word `--topic`, options showing the thing itself (`--media`, `--audio`, or `--playable` with `--preview`), and `--recommend` with a `--reason`; related questions share a topic, and `design/decisions.json` refuses repeats unless reopened with `--revisit`. Engineering and operations questions never go to the creator: decide or tell the Executor. **You think of the decisions; the creator makes them:** `docs/<slug>/decisions.json` lists every product decision and tickets name ids under `## Creator decisions` (`references/decision-inventory.md`). When a round is due, what it shows, how to post it (`gm decisions raise`, `gm review post`), why it never blocks and what each verdict does: `gm-design-review`, loaded on every game ticket.
+A playable build that changes what the creator can do or see is delivered only with its prototype review (`gm-design-review`). Build the choice. After every `gm run`, send exactly one still or clip with `gm chat post`, unasked. Done means the change works in the running product, meets the request and approved design, passes regression checks, and has evidence attached. Run
 `gm check`, `gm test`, and `gm run` and answer the PR checklist from the evidence sheet; look first. A failed verification returns the ticket to implementation.
 
-For planned creator decisions, save the ticket body; run `gm decisions next --ticket <n> --body <ticket-body.md>` and
-raise each open entry with `gm decisions raise <id>` (validates option media and records the Command). After a
-`gm-decision-answer`, use its exact `option_label`, pass any creator note via `--note` (JSON-stringify structured text),
-and run `gm decisions answer <id> <label> [--note <text>]` before changing the build.
 ## Energy
 Run `gm energy` at the start. `save` means a cheaper model, lower effort, and optional work deferred. `best` means the
 strongest model and effort. `balanced` is in between. When Energy is `limited` or `critical`, propose any scope cut as a
@@ -103,6 +99,7 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 | gm-scope-options | Turning a vague brief into distinct creator-facing options. |
 | gm-new-game-design | Scoping a new game from the New Game flow with the player. |
 | gm-design-loop | Any creator request (New Game or editor chat): the mock → prototype → implement wrapper; see [gm-design-loop](../gm-design-loop/SKILL.md). |
+| gm-design-review | Any creator round or decision: when, what it shows, posting, never blocking, verdicts. |
 | gm-design-mock | `phase:mock`: image mocks with Codex image generation from real pack assets. |
 | gm-design-prototype | `phase:prototype`, or any Claude Design work: variations on a Claude Design canvas, exported source. |
 | gm-design-implement | `phase:build` / `phase:polish`, or building UI from exported design source. |
