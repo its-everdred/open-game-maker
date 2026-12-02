@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import {
   commandPath,
   commandSource,
@@ -65,10 +65,13 @@ export function ReviewInbox({
   const [sessionSavedCommand, setSessionSavedCommand] = useState<SessionAnsweredCommand>();
   const [savedCommand, setSavedCommand] = useState<AnsweredCommand>();
   const [sending, setSendingState] = useState(false);
-  const setSending = (value: boolean) => {
-    setSendingState(value);
-    onBusyChange?.(value);
-  };
+  const setSending = useCallback(
+    (value: boolean) => {
+      setSendingState(value);
+      onBusyChange?.(value);
+    },
+    [onBusyChange],
+  );
   const busy = sending;
   const [target, setTarget] = useState<ReviewTarget | undefined>(initialTarget);
   const answeredReviewData = useAnsweredReviews(reviews, commands);
