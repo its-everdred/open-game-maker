@@ -160,42 +160,69 @@ describe('games-host server', () => {
     expect(JSON.stringify(diagnostics)).not.toContain('example.webp');
   });
 
-  it('bounds and summarizes repeated authorization diagnostics during a burst', async () => {
-    const lines: string[] = [];
-    let time = 0;
-    const report = createAuthorizationLogger(
-      (line) => lines.push(line),
-      () => time,
-    );
+  it('batches every failed request with its timestamp during a burst', async () => {
+    vi.useFakeTimers();
+    try {
+      const lines: string[] = [];
+      const report = createAuthorizationLogger(
+        (line) => lines.push(line),
+        () => 1_000,
+      );
+      const host = createApp({
+        root,
+        appOrigin: 'https://app.example.test',
+        version: 'test',
+        workerScript,
+        authorize: async () => {
+          throw new DOMException('details', 'TimeoutError');
+        },
+        onAuthorizationFailure: report,
+      });
+      const token = 'b'.repeat(43);
+      await Promise.all(
+        Array.from({ length: 130 }, () => host.request(`/d/demo/b1/${token}/__ogm_audio_output_v2.js`)),
+      );
+      vi.advanceTimersByTime(50);
+      expect(lines).toHaveLength(3);
+      const requests = lines.flatMap((line) => JSON.parse(line).requests);
+      expect(requests).toHaveLength(130);
+      expect(
+        requests.every(
+          (entry: { outcome: string; timestamp: string }) =>
+            entry.outcome === 'timeout' && entry.timestamp === '1970-01-01T00:00:01.000Z',
+        ),
+      ).toBe(true);
+      expect(lines.join()).not.toContain(token);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('records a file miss separately after authorization succeeds', async () => {
+    const diagnostics: unknown[] = [];
     const host = createApp({
       root,
       appOrigin: 'https://app.example.test',
       version: 'test',
       workerScript,
-      authorize: async () => {
-        throw new DOMException('details', 'TimeoutError');
-      },
-      onAuthorizationFailure: report,
+      authorize: async () => true,
+      onAuthorizationFailure: (diagnostic) => diagnostics.push(diagnostic),
     });
-    const token = 'b'.repeat(43);
-    await Promise.all(Array.from({ length: 50 }, () => host.request(`/d/demo/b1/${token}/__ogm_audio_output_v2.js`)));
-    expect(lines).toHaveLength(1);
-    time = 30_000;
-    await host.request(`/d/demo/b1/${token}/__ogm_audio_output_v2.js`);
-    expect(JSON.parse(lines[1]!)).toMatchObject({ event: 'authorization-failures-suppressed', count: 49 });
-    expect(lines).toHaveLength(3);
-  });
-
-  it('keeps timeout diagnostics available when incomplete-build events fill their budget', () => {
-    const lines: string[] = [];
-    const report = createAuthorizationLogger(
-      (line) => lines.push(line),
-      () => 0,
-    );
-    for (let i = 0; i < 20; i++) report({ gameId: `game${i}`, resource: 'other', outcome: 'incomplete' });
-    report({ gameId: 'real', buildId: 'b1', resource: '__ogm_audio_output_v2.js', outcome: 'timeout' });
-    expect(lines).toHaveLength(9);
-    expect(JSON.parse(lines.at(-1)!)).toMatchObject({ gameId: 'real', outcome: 'timeout' });
+    expect((await host.request(`/d/demo/b1/${'b'.repeat(43)}/missing.js`)).status).toBe(404);
+    expect((await host.request('/unknown?secret=hidden')).status).toBe(404);
+    const previewCapability = 'pv-12345678-1234-1234-1234-123456789abc';
+    expect((await host.request(`/p/demo/${previewCapability}/index.html`)).status).toBe(404);
+    expect(diagnostics).toEqual([
+      {
+        gameId: 'demo',
+        buildId: 'b1',
+        resource: `sha256:${createHash('sha256').update('missing.js').digest('hex')}`,
+        outcome: 'file_miss',
+      },
+      { resource: `sha256:${createHash('sha256').update('').digest('hex')}`, outcome: 'not_found' },
+      { resource: `sha256:${createHash('sha256').update('').digest('hex')}`, outcome: 'not_found' },
+    ]);
+    expect(JSON.stringify(diagnostics)).not.toContain(previewCapability);
   });
 
   it('requires scoped grants for all builds when private launch mode is enabled', async () => {
