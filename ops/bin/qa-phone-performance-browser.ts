@@ -4,12 +4,13 @@ import { env } from 'node:process';
 import { acquireSlot } from '../../packages/gm-verify/src/semaphore.ts';
 import { configureIsolatedTargets } from './qa-phone-performance-targets.ts';
 import { frameP95, type PartialPhonePerformanceMeasurements } from './qa-phone-performance-budget.ts';
+import type { launch } from '../../packages/gm-verify/src/browser.js';
 
 // Resolve the browser already installed by gm-verify; this script adds no dependency.
 const require = createRequire(join(import.meta.dirname, '../../packages/gm-verify/package.json'));
-const { chromium } = require('playwright') as typeof import('playwright');
-type Page = import('playwright').Page;
-type Browser = import('playwright').Browser;
+type Browser = Awaited<ReturnType<typeof launch>>;
+type Page = Awaited<ReturnType<Browser['newPage']>>;
+const { chromium } = require('playwright') as { chromium: { launch(options: object): Promise<Browser> } };
 
 /** Record the host's inbound bridge messages before the application creates its ports. */
 export function installFrameTrace(): void {

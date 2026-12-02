@@ -1,4 +1,8 @@
-import type { CDPSession, Page } from 'playwright';
+import type { launch } from '../../packages/gm-verify/src/browser.js';
+
+type Browser = Awaited<ReturnType<typeof launch>>;
+type Page = Awaited<ReturnType<Browser['newPage']>>;
+type CDPSession = Awaited<ReturnType<Browser['newBrowserCDPSession']>>;
 
 /** Configure cross-site frame targets while paused, before their game code can write or fetch assets. */
 export async function configureIsolatedTargets(cdp: CDPSession, page: Page, patterns: { urlPattern: string }[]) {
