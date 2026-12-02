@@ -192,8 +192,9 @@ section to name the other PR. This is only as current and complete as the suppli
 for tickets in the same feature and, when a linked ticket has no projected feature label, checks open PRs linked to
 that ticket and warns that cross-ticket overlap was not checked. It also requires the related-work section to address
 the target of the newest trusted Aiur overlap-review note on each linked ticket; comments from untrusted authors do not
-count. Core CI and generated game CI run this check on PR changes and body edits; existing game repositories need their
-CI template updated to enable it.
+count. Core CI runs it in its own `PR body check` job beside the heavy jobs, so a bad body fails in about 2 minutes;
+it reads the current body from GitHub, so re-run that job after editing the body. Generated game CI runs it on PR
+changes and body edits; existing game repositories need their CI template updated to enable it.
 Labels may omit imported or also-affects memberships, and a review note may arrive after CI starts; the check is not
 proof that the registry and reviewer found no other overlap.
 In ticket PR mode, pass `--body <file>` and `--base <ref>` to also reject open creator decisions and
