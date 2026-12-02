@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "fc294415-f1f1-4ff4-8f86-a44b032b66c8",
-  "prevId": "60e4b491-a18d-40a3-9800-adab40dc9214",
+  "id": "88d54315-04d3-4a0e-a916-628962ee029a",
+  "prevId": "6ddf6974-4b22-4c86-a00d-148b8f54734b",
   "tables": {
     "app_meta": {
       "name": "app_meta",
@@ -564,14 +564,6 @@
           "autoincrement": false,
           "default": true
         },
-        "allow_ai_generated_assets": {
-          "name": "allow_ai_generated_assets",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": true
-        },
         "demo": {
           "name": "demo",
           "type": "integer",
@@ -641,10 +633,6 @@
         "games_forkable_check": {
           "name": "games_forkable_check",
           "value": "\"games\".\"forkable\" IN (0, 1)"
-        },
-        "games_allow_ai_generated_assets_check": {
-          "name": "games_allow_ai_generated_assets_check",
-          "value": "\"games\".\"allow_ai_generated_assets\" IN (0, 1)"
         }
       }
     },
@@ -7603,14 +7591,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "allow_ai_generated_assets": {
-          "name": "allow_ai_generated_assets",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": true
         },
         "ticket_repo": {
           "name": "ticket_repo",

@@ -26,8 +26,10 @@ export interface FrameBudget {
 }
 
 /**
- * 30 fps, and about two seconds of it. #1225 measured headless desktop at ~46 fps with effects off and ~8 fps
- * with lighting and focus on, so a tier that cannot hold 30 fps is dropped, not left to stutter.
+ * 30 fps, and about two seconds of net slow frames. The 60-frame #1225 desktop Chromium probe measured Phaser at
+ * 33 ms mean off, 33 ms mean / 34 ms p95 on low, and 36 ms mean / 42 ms p95 on high with one focus blur pass at
+ * the tier's shader quality. High is near the effects-off baseline but slower than low; the runtime governor
+ * handles slower devices and frame-time variation.
  */
 export const DEFAULT_FRAME_BUDGET: FrameBudget = { frameMs: 1000 / 30, slowFrames: 60 };
 

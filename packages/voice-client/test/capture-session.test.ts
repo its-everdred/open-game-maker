@@ -8,7 +8,7 @@ import { PcmPlayer } from '../src/audio/playback.js';
 // on Kevin's iPhone (#1325).
 function safariNavigator(type: string) {
   const audioSession = { type };
-  const tracks = [{ enabled: true, stop: vi.fn() }];
+  const tracks = [Object.assign(new EventTarget(), { enabled: true, stop: vi.fn(), readyState: 'live' })];
   const getUserMedia = vi.fn(async () => {
     if (audioSession.type !== 'auto' && audioSession.type !== 'play-and-record') {
       throw new DOMException('AudioSession category is not compatible with audio capture.', 'InvalidStateError');
@@ -35,6 +35,11 @@ class FakeContext {
   destination = {};
   close = vi.fn(async () => undefined);
   createMediaStreamSource = () => ({ connect: vi.fn(), disconnect: vi.fn() });
+  createAnalyser = () => ({
+    fftSize: 8,
+    getFloatTimeDomainData: (data: Float32Array) => data.fill(0.2),
+    disconnect: vi.fn(),
+  });
   createScriptProcessor = () => ({
     addEventListener: (
       _type: string,
@@ -98,6 +103,16 @@ describe('capture audio session', () => {
     capture.stop();
   });
 
+  it('reports a lost microphone but not a deliberate stop', async () => {
+    const failed = vi.fn();
+    const capture = await startCapture(() => undefined, undefined, undefined, failed);
+    nav.tracks[0]!.dispatchEvent(new Event('ended'));
+    expect(failed).toHaveBeenCalledOnce();
+    capture.stop();
+    nav.tracks[0]!.dispatchEvent(new Event('ended'));
+    expect(failed).toHaveBeenCalledOnce();
+  });
+
   it('reports a normalized waveform level and flattens it while muted', async () => {
     const level = vi.fn();
     const capture = await startCapture(() => undefined, level);
@@ -108,6 +123,19 @@ describe('capture audio session', () => {
     capture.setMuted(true);
     expect(level).toHaveBeenLastCalledWith(0);
     capture.stop();
+  });
+
+  it('resumes the audio context before microphone permission resolves', async () => {
+    let grant!: (stream: Awaited<ReturnType<typeof nav.mediaDevices.getUserMedia>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof nav.mediaDevices.getUserMedia>>>((resolve) => {
+      grant = resolve;
+    });
+    nav.mediaDevices.getUserMedia.mockImplementationOnce(() => pending);
+    const resume = vi.spyOn(FakeContext.prototype, 'resume');
+    const capture = startCapture(() => undefined);
+    expect(resume).toHaveBeenCalledOnce();
+    grant({ getTracks: () => nav.tracks, getAudioTracks: () => nav.tracks });
+    (await capture).stop();
   });
 
   it('keeps the session for recording until the last of two captures closes', async () => {

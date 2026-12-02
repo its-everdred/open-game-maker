@@ -26,7 +26,8 @@ it('preserves existing reports and queues while adding scoped request deduplicat
       INSERT INTO platform_issue_queue (id, title, body, labels_json, status, ref, created_at)
         VALUES ('qa_r1', 'Bug', 'body', '[]', 'pending', 'issue:1', 'now');
     `);
-    expect(migrate({ sqlite }).applied).toContain(migration);
+    copyFileSync(join(MIGRATIONS_DIR, migration), join(dir, migration));
+    expect(migrate({ sqlite, dir }).applied).toEqual([migration]);
     expect(sqlite.prepare('SELECT id, text, screenshot, request_key FROM reports ORDER BY id').all()).toEqual([
       { id: 'r1', text: 'old report', screenshot: null, request_key: null },
       { id: 'r2', text: 'another', screenshot: null, request_key: null },

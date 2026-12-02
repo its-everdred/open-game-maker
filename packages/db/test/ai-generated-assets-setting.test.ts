@@ -40,31 +40,8 @@ describe('AI-generated asset game setting migration', () => {
          '{}', '{}', 1, '2026-11-09T00:00:00.000Z', '2026-11-09T00:00:00.000Z');
     `);
 
-    expect(migrate({ sqlite }).applied).toEqual([
-      MIGRATION,
-      '20261114130207_review_rounds.sql',
-      '20261115014643_game_plays.sql',
-      '20261116045852_review_answer_guards.sql',
-      '20261116135518_review_effort.sql',
-      '20261118033354_game_play_sessions.sql',
-      '20261120131223_prototype_review_content.sql',
-      '20261120140217_prototype_review_sweep_state.sql',
-      '20261120220454_game_drafts.sql',
-      '20261123020745_energy_admin.sql',
-      '20261123185739_scene_store.sql',
-      '20261124030313_client_telemetry.sql',
-      '20261127002110_fixed_roughhouse.sql',
-      '20261127152311_coming_soon.sql',
-      '20261128050146_publish_checks.sql',
-      '20261128094519_game_access.sql',
-      '20261129083105_ticket_lifecycle.sql',
-      '20261129091600_game_demo.sql',
-      '20261129110626_review_rereview.sql',
-      '20261129193832_game_health_events.sql',
-      '20261130071318_damp_wildside.sql',
-      '20261201112231_report_delivery.sql',
-      '20261202020910_report_approval.sql',
-    ]);
+    copyFileSync(join(MIGRATIONS_DIR, MIGRATION), join(dir, MIGRATION));
+    expect(migrate({ sqlite, dir }).applied).toEqual([MIGRATION]);
     expect(sqlite.prepare('SELECT id, allow_ai_generated_assets FROM games').get()).toEqual({
       id: 'g_1',
       allow_ai_generated_assets: 1,

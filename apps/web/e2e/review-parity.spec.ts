@@ -308,7 +308,7 @@ test('matrix cards: original first, pipeline in order, vote and note in place or
     'pack original · free · gm-image-mock · route_media · 09:15',
   );
   await expect(knight.locator('.media-meta').nth(1)).toHaveText(
-    '3D model render · trellis · $0.04 · gm-image-mock · route_media · 09:15 · AI',
+    '3D model render · trellis · $0.04 · gm-image-mock · route_media · 09:15',
   );
   await capture(page, testInfo, 'parity-matrix');
 
