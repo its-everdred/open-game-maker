@@ -16,7 +16,8 @@ interface Applied {
   haze: Phaser.Filters.ColorMatrix;
 }
 
-const BLUR_STEPS = 4;
+/** Fewer separable blur passes sharply reduce GPU work; high retains one extra pass for a smoother band. */
+export const BLUR_STEPS_BY_QUALITY = { low: 1, high: 2 } as const;
 /** How far one Phaser blur pass reaches per unit offset: the low shader samples at 1.333, the medium at 3.23. */
 const PASS_REACH = { low: 1.333, high: 3.2307692308 } as const;
 
@@ -52,7 +53,10 @@ export function createPhaserFocus(deps: PhaserFocusDeps, state: FocusState): Foc
     if (!entry) {
       layer.enableFilters();
       const internal = layer.filters!.internal;
-      entry = { haze: internal.addColorMatrix(), blur: internal.addBlur(0, 0, 0, 1, 0xffffff, BLUR_STEPS) };
+      entry = {
+        haze: internal.addColorMatrix(),
+        blur: internal.addBlur(0, 0, 0, 1, 0xffffff, BLUR_STEPS_BY_QUALITY.high),
+      };
       applied.set(layer, entry);
     }
     return entry;
@@ -91,7 +95,8 @@ export function createPhaserFocus(deps: PhaserFocusDeps, state: FocusState): Foc
         // ColorMatrix offsets are 0-255 and the filter works on unpremultiplied colour.
         hazeRgb = [1, 3, 5].map((at) => Number.parseInt((hazeColor ?? '#000000').slice(at, at + 2), 16));
       }
-      const reach = PASS_REACH[config.quality === 'high' ? 'high' : 'low'] * BLUR_STEPS;
+      const blurSteps = BLUR_STEPS_BY_QUALITY[config.quality === 'high' ? 'high' : 'low'];
+      const reach = PASS_REACH[config.quality === 'high' ? 'high' : 'low'] * blurSteps;
       for (const layer of layers) {
         const radius =
           config.mode === 'tiltShift'
@@ -99,10 +104,15 @@ export function createPhaserFocus(deps: PhaserFocusDeps, state: FocusState): Foc
             : blurForDepth(config, (layer.depth - min) / span, focus01);
         // In 2D, haze distance is measured in game-object depth units back from the nearest layer.
         const amount = hazeMix(atmosphere, max - layer.depth);
-        if (radius <= 0.25 && amount === 0 && !applied.has(layer)) continue;
+        if (radius <= 0.25 && amount === 0) {
+          const existing = applied.get(layer);
+          if (existing) existing.blur.active = existing.haze.active = false;
+          continue;
+        }
         const entry = filtersFor(layer);
         entry.blur.active = radius > 0.25;
         entry.blur.quality = config.quality === 'high' ? 1 : 0;
+        entry.blur.steps = blurSteps;
         entry.blur.x = entry.blur.y = radius / reach;
         entry.haze.active = amount > 0;
         const keep = 1 - amount;

@@ -2,12 +2,14 @@ import type Phaser from 'phaser';
 import { describe, expect, it } from 'vitest';
 
 import { screenOverlays } from '../overlays.js';
+import { BLUR_STEPS_BY_QUALITY } from './phaser.js';
 import { createFocus } from './create.js';
 import { DEFAULT_FOCUS } from './schema.js';
 
 interface FakeFilter {
   active: boolean;
   x?: number;
+  steps?: number;
   colorMatrix?: { set(values: number[]): void };
 }
 
@@ -40,6 +42,34 @@ function scene(...objects: object[]) {
 }
 
 describe('Phaser focus backend', () => {
+  it('uses fewer blur steps on low quality', () => {
+    const far = layer(0);
+    const hero = layer(50);
+    const low = createFocus(
+      { phaser: { scene: scene(far.object, hero.object), hero: hero.object as never } },
+      { ...DEFAULT_FOCUS, quality: 'low' },
+    );
+    low.update(0);
+    const lowSteps = far.list.find((filter) => filter.x !== undefined)?.steps;
+
+    const highFar = layer(0);
+    const highHero = layer(50);
+    const high = createFocus(
+      { phaser: { scene: scene(highFar.object, highHero.object), hero: highHero.object as never } },
+      { ...DEFAULT_FOCUS, quality: 'high' },
+    );
+    high.update(0);
+    const highSteps = highFar.list.find((filter) => filter.x !== undefined)?.steps;
+
+    expect(lowSteps).toBe(BLUR_STEPS_BY_QUALITY.low);
+    expect(highSteps).toBe(BLUR_STEPS_BY_QUALITY.high);
+    expect(lowSteps).toBeLessThan(highSteps!);
+    expect(BLUR_STEPS_BY_QUALITY.high).toBe(2);
+    expect(BLUR_STEPS_BY_QUALITY.low).toBe(1);
+    low.dispose();
+    high.dispose();
+  });
+
   it('blurs far layers, never the hero, and bypasses and cleans up', () => {
     const far = layer(0);
     const hero = layer(50);
