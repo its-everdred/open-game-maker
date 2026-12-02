@@ -45,7 +45,9 @@ export async function indexUncardedPacks(
   const byId = new Map(catalogue.packs.map((pack) => [pack.id, pack]));
   const cardsByPack = new Map<string, ResolvedCard[]>();
   const assetCounts = new Map<string, Partial<Record<CatalogKind, number>>>();
+  let processed = 0;
   for (const asset of catalogue.assets) {
+    if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     if (asset.cardType === 'collection' || !asset.kind) continue;
     const counts = assetCounts.get(asset.pack.id) ?? {};
     counts[asset.kind] = (counts[asset.kind] ?? 0) + 1;
@@ -54,14 +56,17 @@ export async function indexUncardedPacks(
   const inputsByPack = new Map<string, number>();
   const errorsByPack = new Set<string>();
   for (const path of index.inputs ?? []) {
+    if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     const id = /^packs\/([^/]+)\/cards\//.exec(path)?.[1];
     if (id) inputsByPack.set(id, (inputsByPack.get(id) ?? 0) + 1);
   }
   for (const error of index.errors) {
+    if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     const id = /^packs\/([^/]+)\/cards\//.exec(error.path)?.[1] ?? /^t1:([^/]+)\//.exec(error.path)?.[1];
     if (id) errorsByPack.add(id);
   }
   for (const card of index.cards) {
+    if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     if (card.card_type !== 'asset') continue;
     const id = packOf(card.id);
     if (id) {
@@ -154,12 +159,15 @@ export async function indexUncardedPacks(
         pack.rights = rights;
         const discovered: Partial<Record<CatalogKind, number>> = {};
         const entries = await readdir(extractedPath, { recursive: true, withFileTypes: true });
-        const files = entries
-          .filter((entry) => entry.isFile())
-          .map((entry) => relative(extractedPath, join(entry.parentPath, entry.name)));
+        const files: string[] = [];
+        for (const entry of entries) {
+          if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+          if (entry.isFile()) files.push(relative(extractedPath, join(entry.parentPath, entry.name)));
+        }
         const owned = await unclaimedDirectories(packRoot, input.version, cardsByPack.get(input.id) ?? [], files);
         if (!owned) continue;
         for (const entry of entries) {
+          if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
           if (!entry.isFile()) continue;
           const file = join(entry.parentPath, entry.name);
           const local = relative(extractedPath, file);

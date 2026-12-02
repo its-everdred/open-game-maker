@@ -38,6 +38,8 @@ export const jobs = sqliteTable(
     updatedAt: text('updated_at').notNull(),
     terminalAt: text('terminal_at'),
     releasedAt: text('released_at'),
+    /** JSON string array: why a publish job failed, one line per refused item. */
+    failureReasons: text('failure_reasons'),
   },
   (table) => [
     index('jobs_family_state').on(table.familyId, table.state),

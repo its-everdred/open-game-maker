@@ -12,9 +12,10 @@ export function SignInScreen() {
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'), '/all');
   const fromInvite = next.startsWith('/join/') || next.startsWith('/welcome');
-  const magicCompleted = params.get('magic') === '1';
+  const magicCompleted = params.get('magic') === '1' && !params.has('error');
+  const reauth = params.get('reauth') === '1';
   // An expired invite link also returns here with `error`, but with `magic=1`.
-  const googleFailed = params.has('error') && !magicCompleted;
+  const googleFailed = params.has('error') && params.get('magic') !== '1';
   const { data: session, isPending: sessionPending } = useSession();
   const [email, setEmail] = useState('');
   // Null until the API says which methods it has; the email form is the fallback while Google is off.
@@ -69,14 +70,14 @@ export function SignInScreen() {
   }, [fromInvite, googleAvailable, session, sessionPending]);
 
   useEffect(() => {
-    if (!sessionPending && session && !magicCompleted) finish();
-  }, [finish, magicCompleted, session, sessionPending]);
+    if (!sessionPending && session && !magicCompleted && !reauth) finish();
+  }, [finish, magicCompleted, reauth, session, sessionPending]);
 
   useEffect(() => {
     if (!sessionPending && session && magicCompleted && passkeyAvailable === false) finish();
   }, [finish, magicCompleted, passkeyAvailable, session, sessionPending]);
 
-  if (sessionPending || (session && (!magicCompleted || passkeyAvailable === null))) return null;
+  if (sessionPending || (session && !reauth && (!magicCompleted || passkeyAvailable === null))) return null;
   if (session && magicCompleted && passkeyAvailable) return <PasskeyOffer onDone={finish} />;
   if (session && magicCompleted) return null;
   if (googleAvailable === null) return null;
@@ -100,6 +101,7 @@ export function SignInScreen() {
     const callback = new URL('/signin', window.location.origin);
     callback.searchParams.set('next', next);
     callback.searchParams.set('magic', '1');
+    if (reauth) callback.searchParams.set('reauth', '1');
     const submittedEmail = email;
     await run('magic-link', async () => {
       const result = await authClient.signIn.magicLink({ email: submittedEmail, callbackURL: callback.href });
@@ -129,7 +131,13 @@ export function SignInScreen() {
       className="auth-method"
       disabled={pending !== null}
       type="button"
-      onClick={() => void run('passkey', () => authClient.signIn.passkey())}
+      onClick={() =>
+        void run('passkey', async () => {
+          const result = await authClient.signIn.passkey();
+          if (reauth && !result.error) finish();
+          return result;
+        })
+      }
     >
       {pending === 'passkey' ? 'Opening passkey…' : 'Use a passkey'}
     </button>
@@ -141,7 +149,7 @@ export function SignInScreen() {
     </p>
   );
 
-  if (googleAvailable && !fromInvite) {
+  if (googleAvailable && !fromInvite && !reauth) {
     const errorCallback = new URL('/signin', window.location.origin);
     errorCallback.searchParams.set('next', next);
     return (

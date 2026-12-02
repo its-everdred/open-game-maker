@@ -38,6 +38,7 @@ export function toJob(
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     terminalAt: row.terminalAt,
+    ...(row.failureReasons ? { failureReasons: JSON.parse(row.failureReasons) as string[] } : {}),
     ...(projection ? { stage: projection.stage as Job['stage'], stageText: projection.stageText } : {}),
     ...(projection?.phase ? { phase: projection.phase as Job['phase'] } : {}),
     ...(projection?.progressPercent === null || projection?.progressPercent === undefined

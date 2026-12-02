@@ -61,8 +61,8 @@ export const command: GmCommand = {
     revisit: { type: 'boolean', default: false, help: 'ask a recorded question again because the creator reopened it' },
     blocking: {
       type: 'boolean',
-      default: true,
-      help: 'keep the creator Command blocking (inventory Commands are non-blocking)',
+      default: false,
+      help: 'block only when the ticket cannot proceed without the answer; picks stay non-blocking',
     },
     ...KEY_FLAG,
   },

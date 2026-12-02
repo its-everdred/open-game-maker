@@ -28,6 +28,7 @@ const PNG = new URL('../build-chat/fixtures/tiny.png', import.meta.url);
 
 function seed() {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = ids.user;
   deps.db
     .insert(schema.families)
     .values({ id: ids.family, name: 'Family', ownerUserId: ids.user, createdAt: AT })

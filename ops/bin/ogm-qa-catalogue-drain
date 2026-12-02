@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# A single service drains persisted requests; failures are recorded and infrastructure timeouts are retried.
+set -uo pipefail
+[[ $# == 2 && $1 == --repo && -n $2 ]] || exit 64
+repo=$2
+root=${OGM_QA_ROOT:-$HOME/.local/state/ogm/qa}
+queue=$root/catalogue-requests
+logs=$root/catalogue
+umask 077
+mkdir -p "$queue" "$logs" || exit 1
+attention=${OGM_QA_ATTENTION:-}
+if [[ -z $attention && -f $root/attention-path ]]; then IFS= read -r attention < "$root/attention-path" || :; fi
+shopt -s nullglob
+requests=("$queue"/tick.*)
+while ((${#requests[@]})); do
+  IFS= read -r sha < "${requests[0]}" || exit 1
+  [[ $sha =~ ^[0-9a-f]{7,40}$ ]] || exit 64
+  log=$logs/$sha.log
+  if [[ -n ${OGM_QA_GM:-} ]]; then
+    read -r -a gm <<< "$OGM_QA_GM"
+  else
+    gm=(node "$repo/packages/gm-cli/dist/index.js")
+  fi
+  printf '\n%s audit attempt triggered by %s\n' "$(date -u +%FT%TZ)" "$sha" >> "$log" || exit 70
+  session=${OGM_QA_SESSION_CMD:-$repo/ops/bin/ogm-qa-session}
+  timeout --kill-after=10 120 "$session" >> "$log" 2>&1
+  rc=$?
+  if ((rc == 0)); then
+    (cd "$repo" && python3 "$repo/ops/bin/ogm-qa-catalogue-watchdog.py" \
+    --idle "${OGM_QA_CATALOGUE_IDLE_SEC:-900}" --deadline "${OGM_QA_CATALOGUE_TIMEOUT_SEC:-0}" \
+    --log "$log" -- "${gm[@]}" qa catalogue-check)
+    rc=$?
+  else
+    rc=70
+  fi
+  if ((rc != 0)); then
+    if [[ -n $attention ]]; then
+      printf '%s qa-catalogue-check triggered by %s failed or needs retry (exit %s): %s\n' "$(date -u +%FT%TZ)" "$sha" "$rc" "$log" >> "$attention" || exit 1
+    else
+      printf 'qa-catalogue-check triggered by %s failed or needs retry (exit %s): %s\n' "$sha" "$rc" "$log" >&2
+      exit 70
+    fi
+  fi
+  ((rc == 0 || rc == 1)) || exit "$rc"
+  rm -- "${requests[0]}" || exit 1
+  requests=("$queue"/tick.*)
+done

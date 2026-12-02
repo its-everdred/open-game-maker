@@ -35,6 +35,17 @@ export async function apiFetch(path: string, init: ApiInit = {}): Promise<Respon
     credentials: 'include',
     headers,
   });
+  if (response.status === 401 && typeof window !== 'undefined') {
+    const body: unknown = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (body && typeof body === 'object' && 'error' in body && body.error === 'fresh_sign_in_required') {
+      const next = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      const params = new URLSearchParams({ next, reauth: '1' });
+      window.location.assign(`/signin?${params}`);
+    }
+  }
   const userId = response.headers.get('x-ogm-user-id');
   const capability = response.headers.get('x-ogm-capability');
   const platformRole = response.headers.get('x-ogm-platform-role');

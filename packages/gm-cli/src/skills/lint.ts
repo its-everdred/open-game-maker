@@ -33,6 +33,8 @@ const NAMESPACED_COMMANDS = new Set([
   'images',
   'scene',
   'scenery',
+  'sprite',
+  'prefs',
 ]);
 
 function inlineSpans(markdown: string): InlineSpan[] {

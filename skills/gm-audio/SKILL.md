@@ -25,9 +25,9 @@ into flags (`--genre <style> --mood <mood>`), widen one axis when results are th
   Voices and announcer lines: `gm-voiceover`. Music the library lacks: ask the Executor (Pixabay intake is a host
   step), never download in a ticket.
 
-Plan the cue list before coding: one row per game event with its layers, bus, level, variation and cooldown, written
-to the game's audio design data (Blobs: `games/blobs/src/data/audio-design.ts` in open-games), so levels tune without
-touching code.
+Call `GmAudio.preload(ids)` for assets needed before play begins. Plan the cue list before coding: one row per game event
+with its layers, bus, level, variation and cooldown, written to the game's audio design data (Blobs:
+`games/blobs/src/data/audio-design.ts` in open-games), so levels tune without touching code.
 
 ## 2. One graph, four buses
 
@@ -51,11 +51,12 @@ caused them on the frame it happened (the contact frame of a hit, not the end of
   (gain × 0.5), attack 100–150 ms, release 400–600 ms: `audio.buses.music.gain.setTargetAtTime(target, now, ms/4000)`.
   Use only `setTargetAtTime` at the current time on the music bus: other automation and scheduled times break trailer
   capture.
-- **Levels live in code.** The build loudness-normalises every audio file to the same level (`gm build assets`:
-  -16 LUFS, -1.5 dBTP), so pack loudness differences are gone; set each cue category's `vol` from the table.
-- **Variation:** `pitch: 0.05` (about ±1 semitone) and a pool of 3–5 samples for anything heard more than a few times a
-  minute; pick the index yourself so the same sample never plays twice in a row (`GmAudio.playOneOf()` can repeat). No pitch variation on voice or on a
-  pitch-ladder note.
+- **Levels live in code.** `gm build assets` peak-normalises one-shot SFX to -1.5 dBFS (boost capped at 24 dB) and
+  loudness-normalises music and voice to -16 LUFS, -1.5 dBTP, so pack loudness differences are gone; set each cue
+  category's `vol` from the table.
+- **Variation:** one-shots default to ±6% pitch variation; set `pitch` to tune it. Use `GmAudio.playOneOf()` with a pool
+  of 3–5 sample ids for cues heard more than a few times a minute; it avoids repeating the previous selection. No pitch
+  variation on voice or on a pitch-ladder note.
 - **Limit voices:** at most 3–4 live instances of one cue and a 40–60 ms retrigger cooldown per cue id; at most ~24
   sounds at once. Stacked copies of one sample phase and get louder, which reads as a bug.
 - **Mobile first:** phone speakers reproduce little below 200–300 Hz. A low layer must carry harmonics in 150–700 Hz
@@ -78,11 +79,15 @@ Details and code in [music.md](references/music.md).
 
 - One track per game state (menu, explore, combat, boss, victory, defeat) picked by card `game_fit` and the direction.
   Start a packed loop with `GmAudio.music(id, { fade: 1.2, vol: 0.45 })`; switching ids crossfades.
-- Adaptive music in this SDK is horizontal: switch state tracks at the next bar line (from `tempo_bpm` and `meter`),
-  play a stinger from the track's own `cuts` in its key, and duck the bed under it. Vertical stem layering needs a
-  looping sample option the SDK lacks; use `song()` layers or wait for that ticket.
-- Music as data: validate `song.json` with `sdk.audio.songSchema`, then `GmAudio.song()`. The SDK owns Tone 15 and
-  uses `getTransport()`; never use Tone's deprecated global Transport or create a second Tone context.
+- Switch tracks at the next bar line (from `tempo_bpm` and `meter`), play a stinger from the track's own `cuts` in its
+  key, and duck the bed under it. For vertical layering, use `GmAudio.musicStems([{ id, gain, pan }, ...])`; stems share
+  the music bus, loop points, fade and lifecycle. `GmAudio.musicBus.lowPass(hz)`, `duck(amount)` and `unduck()` control
+  the complete bus and are captured in trailer audio. The host relay currently carries one loop, so relay playback uses
+  the first stem.
+- Music as data: validate `song.json` with `sdk.audio.songSchema`, then use `GmAudio.song()`. Pass
+  `{ onBar(bar) {} }` as its second argument for 1-based bar numbers that wrap at `loopBars`; the returned handle only
+  has `stop()`. The SDK owns Tone 15 and uses
+  `getTransport()`; never use Tone's deprecated global Transport or create a second Tone context.
 - Stop retained music and song handles when their state ends; `GmAudio.stop()` on a full reset, `GmAudio.dispose()`
   when the game instance is disposed.
 
@@ -96,8 +101,8 @@ Details and code in [music.md](references/music.md).
   `{"assetBudgets":{"lazy":{"music":{"mobile":8388608,"desktop":16777216}}}}` (bytes). Stream-only groups may use up to
   32 MiB on mobile/low and 64 MiB on desktop; groups with preloaded assets stay capped at 1.5 MiB and 4 MiB. The build
   report shows the measured bytes and rejects values above those ceilings. Set `loadingMusic` in `gm.manifest.json`.
-- MP3 loops can click at the seam on Safari (encoder padding): use the card's `loop_points` (`loop: [start, end]`)
-  or a track whose card says `loopable: true`, and listen to the seam.
+- MP3 loops can click at the seam on Safari (encoder padding); the SDK tapers loop edges over 5 ms. Prefer the card's
+  `loop_points` (`loop: [start, end]`) or a track whose card says `loopable: true`, and listen to the seam.
 - When the host requests iOS audio fallback, enable `GmAudio.relay(true)`: samples and loops leave through the
   `audio.relay` bridge while local output is muted. Do not post bridge messages yourself. The host mirrors this graph
   on iPhone and iPad, so build nodes only with the context's `create*()` methods.

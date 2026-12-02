@@ -250,8 +250,27 @@ export function GameScreen({
   const [audioStartedAttempt, setAudioStartedAttempt] = useState<number | null>(null);
   const skipRestore = useRef(false);
   const menuOpenRef = useRef(menuOpen);
+  const previousMenuOpen = useRef(menuOpen);
+  const menuNeedsStart = useRef(false);
+  const suppressMenuStart = useRef(false);
   const roomIdRef = useRef(roomId);
   menuOpenRef.current = menuOpen;
+  useEffect(() => {
+    if (!previousMenuOpen.current && menuOpen) menuNeedsStart.current = mode === 'play' && !awayHold.current;
+    if (previousMenuOpen.current && !menuOpen) {
+      if (
+        mode === 'play' &&
+        frameState.bridgeState === 'ready' &&
+        menuNeedsStart.current &&
+        !suppressMenuStart.current
+      ) {
+        frameRef.current?.menuResume?.();
+      }
+      menuNeedsStart.current = false;
+      suppressMenuStart.current = false;
+    }
+    previousMenuOpen.current = menuOpen;
+  }, [frameState.bridgeState, menuOpen, mode]);
   roomIdRef.current = roomId;
   const [canvasOptions, setCanvasOptions] = useState<{ prefab?: string; snap: SnapPrefs }>();
   const [editorPlaying, setEditorPlaying] = useState(true);
@@ -945,7 +964,10 @@ export function GameScreen({
     requestMode('edit');
     useDock.getState().startEdit({ gameId, branchId: jobBranch, title: game.data?.title ?? '' });
   }, [canEdit, game.data?.title, gameId, jobBranch, requestMode, room.snapshot?.role]);
-  const closeMenu = useCallback(() => setMenuOpen(false), [setMenuOpen]);
+  const closeMenu = useCallback(() => {
+    suppressMenuStart.current = menuOpenRef.current;
+    setMenuOpen(false);
+  }, [setMenuOpen]);
   const extraProps: GameExtraProps = useMemo(
     () => ({
       gameId,
@@ -1357,6 +1379,7 @@ export function GameScreen({
             onRestart={
               roomId === undefined
                 ? () => {
+                    suppressMenuStart.current = true;
                     setMenuOpen(false);
                     resetAway();
                     skipRestore.current = true;
@@ -1367,6 +1390,7 @@ export function GameScreen({
             onEdit={
               canEdit
                 ? () => {
+                    suppressMenuStart.current = true;
                     if (roomId !== undefined && awayHold.current) room.session?.send({ t: 'match.resume.request' });
                     setCloseLocked(false);
                     setMenuOpen(false);

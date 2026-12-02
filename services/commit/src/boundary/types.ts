@@ -28,6 +28,11 @@ export type BoundaryInput = {
   gamePath?: string;
   // Only a change the executor approved as a promotion may also touch `packages/`.
   promotion?: boolean;
+  /** The checker verified this PR's root lockfile against its base and selected game. */
+  scopedRootLockfile?: boolean;
+  /** Registry-verified integrity values and public contact lines for this scoped lockfile. */
+  verifiedLockfileIntegrities?: ReadonlySet<string>;
+  publicLockfileEmailMatches?: ReadonlySet<string>;
 };
 
 export type BoundaryRule = (input: BoundaryInput) => BoundaryReason[];

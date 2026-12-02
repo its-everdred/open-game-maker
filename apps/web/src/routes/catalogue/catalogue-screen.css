@@ -385,3 +385,116 @@
     box-shadow: 0 0 0 3px var(--ogm-role-working);
   }
 }
+
+.audio-packs,
+.audio-tracks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.audio-pack {
+  border-radius: 24px;
+  background: var(--ogm-component-field-fill);
+  border: 1px solid var(--ogm-component-button-edge);
+  overflow: hidden;
+}
+.audio-pack-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 18px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 16px var(--ogm-font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.audio-pack-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audio-pack-count {
+  font-weight: 700;
+  font-size: 13px;
+  opacity: 0.7;
+}
+.audio-pack-head::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  transition: transform 160ms;
+}
+.audio-pack-head[aria-expanded='true']::after {
+  transform: rotate(-135deg);
+}
+.audio-tracks {
+  gap: 0;
+  padding: 0 8px 8px;
+}
+.audio-track {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 6px 10px 6px 4px;
+  border-top: 1px solid var(--ogm-component-button-edge);
+}
+.audio-track-play {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--ogm-component-button-edge);
+  background: var(--ogm-component-button-fill);
+  color: inherit;
+  cursor: pointer;
+}
+.audio-track-play:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.audio-track-name {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audio-track-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  opacity: 0.7;
+}
+.audio-track-tags {
+  grid-column: 2 / 4;
+  display: flex;
+  gap: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.audio-track-tags span {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ogm-component-button-fill);
+  opacity: 0.85;
+}
+.audio-pack-note {
+  margin: 0;
+  padding: 0 18px 14px;
+}

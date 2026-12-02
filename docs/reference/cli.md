@@ -134,6 +134,8 @@ exercise the real signed-in tile-to-pause path; canvas tap steps may use normali
 output and saved report include `missingQaInvite` when an authenticated session receives an explicit missing-grant denial;
 the matrix verifies the session's role before treating that diagnosis as a skip. See the ops
 runbook for session provisioning and the hourly matrix.
+`gm qa catalogue-check [--app <origin>]` checks each catalogue tab and plays every listed audio item in WebKit
+using the QA session. The post-deploy review hook queues it after catalogue changes on the configured app origin.
 For review reconciliation, use
 `gm qa publish-review-check <slug> <build-id>`; `gm qa publish-review-check --all` lists any published builds still
 waiting for a round. The host timer runs the sweep every ten minutes and records gaps in the configured QA attention file.
@@ -159,6 +161,7 @@ gm check static [--json]
 gm check hooks [--json]
 gm check controls [--json]
 gm check images [--json]
+gm check audio --file <audio-file> [--json]
 gm images compose
 gm images record <composite> --from <image-record.json>
 gm check boot [--dist <dir>] [--viewport both|phone|tablet-landscape] [--json]
@@ -182,6 +185,10 @@ gm decisions sync
 gm work search <topic or feature> [--aiur-root <launch directory>] [--json]
 gm work pr-check --body <file> --base <ref> --pr <number> [--json]
 ```
+
+`gm check audio` measures an audio render with ffmpeg's EBU R128 analyzer. It passes integrated loudness from -20 to
+-16 LUFS and true peak at or below -1 dBFS. When the game has a built asset manifest, it also reports each packed
+audio cue's peak against the -1 dBFS ceiling.
 
 `gm check` runs TypeScript, deterministic simulation-source, test-hook, and registered asset gates. Use `static` or
 `hooks` to select only that gate group. Failures name `file:line` where available and exit 1; `--json` emits the L0
@@ -471,9 +478,9 @@ Gameplay, rules, feel and controls choices require `--play-link` with an HTTPS p
 an image, audio, or video attachment for each option, then prints
 the Command id and the `decision.requested` `emit_event` call the agent must make. `gm command wait` prints
 the selected option id, exits 3 on timeout, and exits 4 when the Command becomes moot.
-`gm command request` and `gm decide` raise every creator Command with `blocking: true`, with or without
-`--blocking`, so aiur never retires a creator's pick unseen; revert to non-blocking by default once aiur #7872 is
-deployed.
+`gm command request` raises every creator Command with `blocking: true`. `gm decide` raises picks non-blocking
+(gm-design-review); pass `--blocking` only when the ticket cannot proceed without the answer. Boolean flags also
+accept `--no-<flag>`.
 
 Without a build job (no `--job`, `GM_JOB` or `.gm/context/job.json`), `gm command request` writes nothing to the outbox
 and refuses `--media`; pass `--preview` with a workspace PNG for every `--playable` slice. The printed call carries the slices and previews, so the Command shows as playable cards in the

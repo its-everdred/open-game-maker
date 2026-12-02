@@ -138,4 +138,4 @@ The local example builds a procedural bevelled cube with a ring and three colour
 Workbench turntable and writes `assets-local/sets/examples/gm-3d/turntable.mp4`. It contains no downloaded asset.
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets info`, `gm assets register`, `gm assets search`, `gm assets sheet`, `gm assets validate`, `gm assets variant`, `gm build assets`, `gm packs assemble`, `gm perf`, `gm prefs`, `gm py`, `gm py setup`, `gm run`, `gm shot`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets info`, `gm assets register`, `gm assets search`, `gm assets sheet`, `gm assets validate`, `gm assets variant`, `gm build assets`, `gm packs assemble`, `gm perf`, `gm prefs list`, `gm py`, `gm py setup`, `gm run`, `gm shot`.

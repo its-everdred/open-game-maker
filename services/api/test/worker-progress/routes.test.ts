@@ -17,6 +17,7 @@ const at = '2026-11-01T00:00:00.000Z';
 describe('worker progress route', () => {
   it('returns empty progress and commands for a game without a repository', async () => {
     const deps = makeDeps();
+    deps.config.instanceOwnerId = user;
     deps.db.insert(schema.families).values({ id: family, name: 'Family', ownerUserId: user, createdAt: at }).run();
     deps.db
       .insert(schema.familyMembers)
@@ -64,6 +65,7 @@ describe('worker progress route', () => {
 
   it('does not report an absent daemon for a linked game with no open tickets', async () => {
     const deps = makeDeps();
+    deps.config.instanceOwnerId = user;
     deps.db.insert(schema.families).values({ id: family, name: 'Family', ownerUserId: user, createdAt: at }).run();
     deps.db
       .insert(schema.familyMembers)
