@@ -164,6 +164,7 @@ export const hostToGameSchema = z
       }),
     ),
     envelope('save.restore', save),
+    envelope('report.capture', empty),
     envelope(
       'net.players',
       z.looseObject({
@@ -350,6 +351,8 @@ export const gameToHostSchema = z
     ),
     /** Hides the host Pause control while false (the game shows its own menu); a reload or exit shows it again. */
     envelope('host.pause.visible', z.looseObject({ visible: z.boolean() })),
+    /** Ask the host to open its pause menu. */
+    envelope('host.pause', z.looseObject({})),
     /** Which host touch controls the current screen shows; `gameplay` until the game says otherwise. */
     envelope('host.controls', z.looseObject({ layout: controlsLayoutSchema })),
     envelope('host.back', z.looseObject({ enabled: z.boolean(), label: z.string().min(1).max(80).optional() })),
@@ -358,6 +361,7 @@ export const gameToHostSchema = z
     /** The host fills identity and slot. */
     envelope('save.write', save),
     envelope('save.restored', z.looseObject({ save: save.optional() })),
+    envelope('report.captured', z.looseObject({ screenshot: save.shape.thumbnail })),
     envelope(
       'event',
       z.looseObject({ kind: z.enum(['achievement', 'analytics', 'checkpoint']), payload: z.unknown() }),

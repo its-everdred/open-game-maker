@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2cdf5722-639c-4196-9f06-36f739f15a05",
-  "prevId": "6d977d78-73c3-488a-8128-2c6961466c33",
+  "id": "6ddf6974-4b22-4c86-a00d-148b8f54734b",
+  "prevId": "60e4b491-a18d-40a3-9800-adab40dc9214",
   "tables": {
     "app_meta": {
       "name": "app_meta",
@@ -3585,6 +3585,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "next_attempt_at": {
+          "name": "next_attempt_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "text",
@@ -3752,6 +3759,20 @@
           "notNull": false,
           "autoincrement": false
         },
+        "screenshot": {
+          "name": "screenshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "request_key": {
+          "name": "request_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "signature": {
           "name": "signature",
           "type": "text",
@@ -3849,6 +3870,11 @@
           "name": "reports_game_created",
           "columns": ["game_id", "created_at"],
           "isUnique": false
+        },
+        "reports_request_key": {
+          "name": "reports_request_key",
+          "columns": ["game_id", "reporter_id", "request_key"],
+          "isUnique": true
         },
         "reports_signature": {
           "name": "reports_signature",

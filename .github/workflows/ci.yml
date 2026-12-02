@@ -3,7 +3,10 @@ name: ci
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    # No `edited`: aiur and workers edit PR bodies many times per hour, and every edit cancelled the ~18-min run on the
+    # same head (cancel-in-progress), so CI rarely finished (2026-12-01: PRs #1643, #1443, #1714 cancelled 3-5x per sha).
+    # The PR-body check reads the body when a run starts; after a body edit, push a commit (or re-run) to re-check it.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   merge_group:
@@ -126,10 +129,19 @@ jobs:
       - run: node .github/scripts/smoke-workspace.mjs
 
   browser:
-    name: browser tests
+    name: browser tests (${{ matrix.shard }})
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The web suite and the gm-cli suite each take about 17 minutes; run them side by side.
+        include:
+          - shard: web
+            filter: '@ogm/web'
+          - shard: packages
+            filter: '!@ogm/web'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -142,6 +154,7 @@ jobs:
       - name: Browser tests (packages that declare test:browser)
         env:
           BROWSER_CHANGED: ${{ needs.changes.outputs.browser }}
+          BROWSER_FILTER: ${{ matrix.filter }}
         run: |
           if [[ "$BROWSER_CHANGED" != "true" ]]; then
             echo "browser tests skipped: no browser-relevant paths changed"
@@ -151,7 +164,7 @@ jobs:
           browser_package=$(grep -rls '"test:browser"' --include=package.json apps packages services skills templates 2>/dev/null | head -n 1)
           if [[ -n "$browser_package" ]]; then
             pnpm --dir "$(dirname "$browser_package")" exec playwright install --with-deps chromium
-            pnpm -r --workspace-concurrency=1 --if-present run test:browser
+            pnpm -r --workspace-concurrency=1 --filter "$BROWSER_FILTER" --if-present run test:browser
           else
             echo "no browser tests"
           fi

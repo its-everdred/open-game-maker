@@ -20,14 +20,13 @@ type TileProps = {
   sharedCover?: boolean;
   /** On the first screen: its art loads first. */
   eager?: boolean;
-  job?: JobView;
   selected: boolean;
   tabIndex: number;
   onClick(): void;
   onFocus(): void;
 };
 
-export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCover, eager }: TileProps) {
+export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, eager }: TileProps) {
   const unavailable = game.creationStatus === 'creating' || game.creationStatus === 'failed';
   const comingSoon = game.releaseState === 'coming_soon';
   const statusLabel = game.creationStatus === 'creating' ? 'Creating' : 'Setup failed';
@@ -54,7 +53,6 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
         <span className="game-cover">
           {game.demo && <Pill className="game-demo-pill">Demo</Pill>}
           {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
-          {job && <span className="game-building-chip">{jobLabel(job)}</span>}
           {unavailable && (
             <span className="game-building-chip">
               {game.creationStatus === 'creating' ? 'Creating…' : 'Setup failed'}
@@ -121,7 +119,6 @@ export function Tile({ game, job, selected, tabIndex, onClick, onFocus, sharedCo
       <span className="game-cover">
         {game.demo && <Pill className="game-demo-pill">Demo</Pill>}
         {sharedCover ? <span data-cover-slot /> : <Cover game={game} eager={eager} />}
-        {job && <span className="game-building-chip">{jobLabel(job)}</span>}
         {unavailable && (
           <span className="game-building-chip">
             {game.creationStatus === 'creating' ? 'Creating…' : 'Setup failed'}

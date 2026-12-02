@@ -61,6 +61,7 @@ import { startBriefingPush } from './voice/briefing-push.js';
 import { startAppCheckQueue } from './builds/app-check-queue.js';
 import { questionSession } from './voice/question-session.js';
 import { createQaAiurClient, withQaAiur } from './qa/aiur.js';
+import { startQaReportDelivery } from './reports/qa-outbox.js';
 
 const log = (line: LogLine) => console.log(JSON.stringify({ service: 'api', ...line }));
 
@@ -330,6 +331,7 @@ const feed = startFeedConsumers({
 
 const app = createApp(deps);
 for (const { prefix, file } of (await scanRoutes(app, { deps })).mounted) log({ event: 'mounted', prefix, file });
+const qaReportDelivery = startQaReportDelivery(deps);
 const resourceMaintainers = parseEmailList(loadAuthEnv().OGM_MAINTAINER_EMAILS);
 let resourceMailPending: Promise<void> | null = null;
 const resourceMailTick = () => {
@@ -399,6 +401,7 @@ process.once('SIGTERM', () => {
   stopPlannerTerminals();
   stopEstimateRefinement();
   stopBuildSweep();
+  qaReportDelivery.stop();
   const appCheckQueueDone = stopAppCheckQueue();
   decisionWaits.stop();
   reviewNotifications.stop();
@@ -409,6 +412,7 @@ process.once('SIGTERM', () => {
     feed.stop(),
     usageReconciler.idle(),
     reviewNotifications.idle(),
+    qaReportDelivery.idle(),
     firstPlayableNotifications.idle(),
     appCheckQueueDone,
     resourceMailPending,
