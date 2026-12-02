@@ -165,4 +165,51 @@ describe('song.json', () => {
     expect(transport.stop).toHaveBeenCalledOnce();
     expect(instruments[1]!.dispose).not.toHaveBeenCalled();
   });
+
+  it('reports 1-based bar changes and clears its transport callback when stopped', async () => {
+    const context = new FakeAudioContext();
+    let scheduled!: (time: number) => void;
+    const transport = {
+      bpm: { value: 0 },
+      loop: false,
+      loopEnd: '',
+      start: vi.fn(),
+      stop: vi.fn(),
+      cancel: vi.fn(),
+      scheduleRepeat: vi.fn((callback: (time: number) => void) => {
+        scheduled = callback;
+        return 42;
+      }),
+      clear: vi.fn(),
+    };
+    class Synth {
+      constructor() {
+        return { connect: vi.fn(), triggerAttackRelease: vi.fn(), volume: { value: 0 }, dispose: vi.fn() };
+      }
+    }
+    class Part {
+      start() {
+        return this;
+      }
+      dispose() {}
+    }
+    const tone = { setContext: vi.fn(), getTransport: () => transport, Synth, Part };
+    const audio = createAudio({
+      rng: () => 0.5,
+      loadTone: async () => tone as unknown as typeof import('tone'),
+      win: asWindow(new FakeWindow()),
+      AudioContextCtor: contextConstructor(context),
+    });
+    const onBar = vi.fn();
+    const handle = await audio.song(validSong, { onBar });
+
+    expect(transport.scheduleRepeat).toHaveBeenCalledWith(expect.any(Function), '1m');
+    expect(onBar).toHaveBeenCalledWith(1);
+    scheduled(0);
+    expect(onBar).toHaveBeenCalledWith(2);
+    scheduled(0);
+    expect(onBar).toHaveBeenLastCalledWith(1);
+    handle.stop();
+    expect(transport.clear).toHaveBeenCalledWith(42);
+  });
 });

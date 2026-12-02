@@ -24,6 +24,9 @@ function recipe(kind: BuildJob['kind'], tiers: Tier[], items: BuildItem[]): Reco
       ...(item.meta === undefined ? {} : { meta: item.meta }),
     })),
     tools: { gltfTransform: '4.5.1', meshoptimizer: '1.3.0', sharp: '0.35.5', ffmpeg: 'libmp3lame-q4' },
+    ...(kind === 'audio' && items.some((item) => cacheKind(kind, item) === 'sfx')
+      ? { audioNormalization: { algorithm: 'peak-v1', targetDbfs: -1.5, maxBoostDb: 24 } }
+      : {}),
   };
 }
 

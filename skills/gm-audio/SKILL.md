@@ -49,6 +49,12 @@ and add loop points when needed. For music as data, validate `song.json` with `s
 `GmAudio.song()`. The SDK owns Tone 15 and uses
 `Tone.getTransport()`; never use Tone's deprecated global Transport or create a second Tone context.
 
+For arrangements with separately mixed parts, call `GmAudio.musicStems([{ id, gain, pan }, ...])`; each stem shares
+the music bus, loop points, fade and lifecycle. Use `GmAudio.musicBus.lowPass(hz)` for a transition filter and
+`duck(amount)` / `unduck()` to lower and restore the complete music bus while voice or a foreground cue plays. These
+controls compose with the normal bus gain and are also captured in trailer audio. The host relay currently carries one
+loop, so relay playback uses the first stem.
+
 Stop retained music and song handles when their state ends. Call `GmAudio.stop()` on a full reset and
 `GmAudio.dispose()` when the game instance is disposed so sources, listeners, and the context do not leak.
 
