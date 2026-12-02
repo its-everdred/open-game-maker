@@ -39,8 +39,7 @@ it('selects a catalogue asset and commits it to the game allowlist', async () =>
       });
     }
     if (url.endsWith('/assets/allowlist')) return Response.json({ assets: [] });
-    if (url.endsWith('/games/game'))
-      return Response.json({ id: 'game', title: 'Sample', allowAiGeneratedAssets: false });
+    if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
     return new Response(null, { status: 404 });
   });
   vi.stubGlobal('fetch', fetcher);
@@ -116,4 +115,166 @@ it('shows allowed sprite sheets under the Sprites tab', async () => {
     </QueryClientProvider>,
   );
   expect(await screen.findByRole('button', { name: 'Sheet, Pack' }, { timeout: 30_000 })).toBeVisible();
+});
+
+it('shows admitted atlas sprites and omits exclusions', async () => {
+  const atlas = 'angais-pixel-art-atlas';
+  const asset = {
+    id: `t1:${atlas}/sprites/1@1.4m`,
+    title: 'Potion',
+    kind: 'sprite',
+    pack: { id: atlas, title: 'Atlas' },
+    license: 'CC0-1.0',
+    rights: { uses: ['in-game'], attribution: null },
+    aiGenerated: true,
+    previews: {},
+    usedIn: [
+      { game: 'sample', file: 'a.ts', line: 1 },
+      { game: 'other', file: 'b.ts', line: 2 },
+    ],
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/assets/allowlist'))
+        return Response.json({
+          gameSlug: 'sample',
+          assets: [],
+          packRules: { packs: [{ id: atlas }], excluded: [`t1:${atlas}/sprites/2@1.4m`] },
+        });
+      if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
+      if (url.startsWith('/api/catalog/assets'))
+        return Response.json({
+          assets: [asset, { ...asset, id: `t1:${atlas}/sprites/2@1.4m`, title: 'Excluded' }],
+          nextCursor: null,
+          facets: { license: {} },
+        });
+      return new Response(null, { status: 404 });
+    }),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <GameMenuProvider>
+        <MemoryRouter initialEntries={['/g/game/assets']}>
+          <Routes>
+            <Route path="/g/:gameId/assets" element={<AllowlistScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </GameMenuProvider>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole('button', { name: /Potion, Atlas/ }, { timeout: 30_000 })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Excluded, Atlas/ })).toBeNull();
+  expect(screen.getByText('a.ts')).toBeInTheDocument();
+  expect(screen.queryByText('b.ts')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Models' }));
+  expect(screen.queryByRole('button', { name: /Potion, Atlas/ })).toBeNull();
+});
+
+it('allows an excluded atlas sprite to be added again', async () => {
+  const atlas = 'angais-pixel-art-atlas';
+  const id = `t1:${atlas}/sprites/1@1.4m`;
+  const asset = {
+    id,
+    title: 'Potion',
+    kind: 'sprite',
+    pack: { id: atlas, title: 'Atlas' },
+    license: 'CC0-1.0',
+    rights: { uses: ['in-game'], attribution: null },
+    aiGenerated: true,
+    previews: {},
+    usedIn: [],
+  };
+  const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (init?.method === 'POST') return Response.json({ ok: true, sha: 'commit' });
+    if (url.endsWith('/assets/allowlist'))
+      return Response.json({ assets: [], packRules: { packs: [{ id: atlas }], excluded: [id] } });
+    if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
+    if (url.endsWith('/editor/library')) return Response.json({});
+    if (url === '/api/catalog/style-families') return Response.json([]);
+    if (url.startsWith('/api/catalog/assets'))
+      return Response.json({ assets: [asset], nextCursor: null, facets: { license: {} } });
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <GameMenuProvider>
+        <MemoryRouter initialEntries={['/g/game/assets?add=1']}>
+          <Routes>
+            <Route path="/g/:gameId/assets" element={<AllowlistScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </GameMenuProvider>
+    </QueryClientProvider>,
+  );
+  const tile = await screen.findByRole('button', { name: /Potion, Atlas/ }, { timeout: 30_000 });
+  expect(tile).toBeEnabled();
+  fireEvent.click(tile);
+  fireEvent.click(screen.getByRole('button', { name: 'Add 1 to Sample' }));
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/v1/games/game/assets/allowlist',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ ids: [id] }) }),
+    ),
+  );
+});
+
+it('restarts atlas paging when a catalogue cursor expires', async () => {
+  const atlas = 'angais-pixel-art-atlas';
+  const asset = {
+    id: `t1:${atlas}/sprites/1@1.4m`,
+    title: 'Potion',
+    kind: 'sprite',
+    pack: { id: atlas, title: 'Atlas' },
+    license: 'CC0-1.0',
+    rights: { uses: ['in-game'], attribution: null },
+    aiGenerated: true,
+    previews: {},
+    usedIn: [],
+  };
+  let firstPages = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/assets/allowlist'))
+        return Response.json({ assets: [], packRules: { packs: [{ id: atlas }], excluded: [] } });
+      if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
+      if (url.startsWith('/api/catalog/assets')) {
+        if (url.includes('cursor=')) return new Response('', { status: 409 });
+        firstPages++;
+        return Response.json({
+          assets: [asset],
+          nextCursor: firstPages < 3 ? `stale-${firstPages}` : null,
+          facets: { license: {} },
+        });
+      }
+      return new Response(null, { status: 404 });
+    }),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { container } = render(
+    <QueryClientProvider client={client}>
+      <GameMenuProvider>
+        <MemoryRouter initialEntries={['/g/game/assets']}>
+          <Routes>
+            <Route path="/g/:gameId/assets" element={<AllowlistScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </GameMenuProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByRole('button', { name: /Potion, Atlas/ }, { timeout: 30_000 });
+  fireEvent.scroll(container.querySelector('.allowlist-tiles')!);
+  await waitFor(() => expect(firstPages).toBe(2));
+  await waitFor(() =>
+    expect(client.getQueryData(['allowlist-atlas', 'game', undefined, 'sprite'])).toMatchObject({
+      pages: [{ nextCursor: 'stale-2' }],
+    }),
+  );
+  fireEvent.scroll(container.querySelector('.allowlist-tiles')!);
+  await waitFor(() => expect(firstPages).toBe(3));
 });

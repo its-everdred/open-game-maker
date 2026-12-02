@@ -53,7 +53,14 @@ export function cataloguePage(filters: Filters, cursor?: string | null, signal?:
   return catalogRequest<Page>(`/assets?${params}`, signal);
 }
 
-export function cataloguePacks(signal?: AbortSignal): Promise<{ packs: { id: string; title: string }[] }> {
+export type CataloguePack = {
+  id: string;
+  title: string;
+  license?: string;
+  rights?: { uses: string[]; attribution: string | null } | null;
+};
+
+export function cataloguePacks(signal?: AbortSignal): Promise<{ packs: CataloguePack[] }> {
   return catalogRequest('/packs', signal);
 }
 

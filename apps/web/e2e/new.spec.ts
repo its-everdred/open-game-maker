@@ -39,7 +39,7 @@ test('phone multi-pick announces capacity and shows the prototype limit', async 
   const overflowFeedback = await sports.evaluate(async (button) => {
     button.click();
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    const selected = Array.from(document.querySelectorAll<HTMLButtonElement>('.new-option[aria-pressed="true"]'));
+    const selected = Array.from(document.querySelectorAll<HTMLButtonElement>('.new-glass-option[aria-pressed="true"]'));
 
     return {
       rejectedPressed: button.getAttribute('aria-pressed'),
@@ -119,6 +119,15 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Next');
   await selectOption(page, page.getByRole('button', { name: 'Solo' }), 'players', 'single');
   await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'Adjust' })).toBeVisible();
+  await activate(page, /^Want SmallScaleInt$/);
+  await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'Start with' })).toBeVisible();
+  await expect(page.getByLabel('Sprites: 1')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled();
+  await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
+  await activate(page, 'Skip');
 
   await expect(page.getByText('“Moonlit”')).toBeVisible();
   await expect(page.getByText('Three small islands will make a good first version.')).toBeVisible();
@@ -141,6 +150,7 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Finish');
   await expect(page.getByRole('button', { name: 'Queue for the reset' })).toBeVisible();
   expect(routes.gameCreations).toBe(1);
+  expect(routes.allowlistChanges).toEqual([{ method: 'POST', ids: ['e2e:smallscaleint-knight'] }]);
   await activate(page, 'Queue for the reset');
   await expect(page).toHaveURL(/\/all\?spotlight=g_/, { timeout: 5_000 });
   expect(routes.scopeMessages).toEqual(['Keep the first version small.']);

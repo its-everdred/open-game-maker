@@ -24,7 +24,7 @@ import {
 import { CARD_KIND_ALIASES, CATALOG_FILTER_FLAGS, FILTER_FLAGS, toQuery } from '../../assets-query.js';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson, requireAssetsRoot } from '../../context.js';
-import { allowlistPath, readAllowlist } from '../../assets-allowlist.js';
+import { allowlistPath, readSelection } from '../../assets-allowlist.js';
 
 /** The game's style family and compatibility sets inferred from `./assets.lock.json`. */
 function lockContext(cwd: string): { family: string; sets: string[]; packs: string[] } | undefined {
@@ -76,10 +76,13 @@ export const command: GmCommand = {
   async run(ctx, args, flags) {
     const assetsRoot = requireAssetsRoot(ctx);
     const index = await loadIndex(assetsRoot);
-    const allowed =
-      flags.allowed === true
-        ? new Set(readAllowlist(allowlistPath(ctx.cwd)).assets.map((entry) => entry.id))
-        : undefined;
+    const file = flags.allowed === true ? allowlistPath(ctx.cwd) : undefined;
+    const snapshot = file ? readSelection(file) : undefined;
+    const list = snapshot?.list;
+    const rules = snapshot?.rules;
+    const allowed = list ? new Set(list.assets.map((entry) => entry.id)) : undefined;
+    const allowedPacks = new Set(rules?.packs.map((entry) => entry.id) ?? []);
+    const excluded = new Set(rules?.excluded ?? []);
     const allUses = flags.use === 'all';
     const q = toQuery('assets search', args, allUses ? { ...flags, use: 'in-game' } : flags);
     // R55: inside a game repo, search stays in the lockfile's family (plus `any`) unless an exception is logged.
@@ -104,6 +107,13 @@ export const command: GmCommand = {
         q.gameSets = lock.sets;
         q.gamePacks = lock.packs;
       }
+    }
+    // Explicit allowlist selections are creator-authorized, including choices outside the initial lock.
+    // The allowlist filter still restricts every returned asset to an admitted id or pack.
+    if (allowed) {
+      q.gameFamily = undefined;
+      q.gameSets = undefined;
+      q.gamePacks = undefined;
     }
     if (q.sameRigAs && !index.cards.some((card) => card.id === q.sameRigAs)) {
       throw new UsageError(`unknown card id "${q.sameRigAs}"`, 'gm assets search <words> to find an id');
@@ -147,6 +157,8 @@ export const command: GmCommand = {
           gameSets: q.gameSets,
           gamePacks: q.gamePacks,
           allowedIds: allowed ? [...allowed].sort() : undefined,
+          allowedPacks: allowed ? [...allowedPacks].sort() : undefined,
+          excludedIds: allowed ? [...excluded].sort() : undefined,
         };
         const hits = searchCatalogPage(catalogue, query, ctx.limit, undefined, false).assets;
         const byId = new Map(index.cards.map((card) => [card.id, card]));
@@ -178,21 +190,25 @@ export const command: GmCommand = {
       q.kind = alias.kind;
       q.subkind = [alias.subkind, q.subkind].filter(Boolean).join('/') || undefined;
     }
-    const allowedAtlas = allowed
-      ? [...allowed]
-          .filter(isAtlasSpriteId)
-          .map((id) => cardById(assetsRoot, index, id))
-          .filter((card): card is ResolvedCard => card !== undefined && packOf(card.id) === ATLAS_PACK)
-      : undefined;
+    const allowedAtlas =
+      allowed && !allowedPacks.has(ATLAS_PACK)
+        ? [...allowed]
+            .filter(isAtlasSpriteId)
+            .map((id) => cardById(assetsRoot, index, id))
+            .filter((card): card is ResolvedCard => card !== undefined && packOf(card.id) === ATLAS_PACK)
+        : undefined;
     const atlas = allowedAtlas
-      ? search({ ...index, cards: allowedAtlas }, { ...q, limit: ctx.limit })
-      : searchAtlas(assetsRoot, index, { ...q, limit: ctx.limit });
+      ? search({ ...index, cards: allowedAtlas.filter((card) => !excluded.has(card.id)) }, { ...q, limit: ctx.limit })
+      : searchAtlas(assetsRoot, index, { ...q, limit: ctx.limit }, allowed ? [...excluded] : undefined);
     const atlasSubjectPrefix = `t1:${ATLAS_PACK}/subjects/`;
     const indexed = search(
       {
         ...index,
         cards: index.cards.filter(
-          (card) => !card.id.startsWith(atlasSubjectPrefix) && (!allowed || allowed.has(card.id)),
+          (card) =>
+            !card.id.startsWith(atlasSubjectPrefix) &&
+            !excluded.has(card.id) &&
+            (!allowed || allowed.has(card.id) || allowedPacks.has(packOf(card.id) ?? '')),
         ),
       },
       { ...q, limit: ctx.limit },

@@ -223,6 +223,9 @@ importers:
 
   packages/asset-cards:
     dependencies:
+      '@ogm/asset-measure':
+        specifier: workspace:*
+        version: link:../asset-measure
       '@ogm/config':
         specifier: workspace:*
         version: link:../config

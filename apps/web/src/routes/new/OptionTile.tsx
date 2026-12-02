@@ -1,5 +1,6 @@
-import type { CSSProperties } from 'react';
 import { Icon } from '../../components/Icon';
+import { GlassOption } from '../../components/glass';
+import { ICONS } from '../../icons';
 
 const ICON_ALIASES: Record<string, string> = {
   space: 'spaceW',
@@ -28,16 +29,15 @@ export function OptionTile({
 }) {
   const icon = ICON_ALIASES[id] ?? id;
   return (
-    <button
-      className={`new-option tap-primary${pressed && limitFeedback ? ' new-limit-shake' : ''}`}
-      type="button"
-      aria-pressed={pressed}
+    <GlassOption
+      className={`new-glass-option${pressed && limitFeedback ? ' new-limit-shake' : ''}`}
+      label={label}
+      icon={<Icon name={Object.hasOwn(ICONS, `ng-${id}`) ? `ng-${id}` : icon} />}
+      selected={pressed}
+      accent="info"
+      material="catalogue"
       data-limit-feedback={pressed && limitFeedback ? limitFeedback % 2 : undefined}
-      style={{ '--option-color': `var(--option-${icon}, var(--new-color))` } as CSSProperties}
       onClick={onToggle}
-    >
-      <Icon name={icon} className="new-option-icon" />
-      <span>{label}</span>
-    </button>
+    />
   );
 }

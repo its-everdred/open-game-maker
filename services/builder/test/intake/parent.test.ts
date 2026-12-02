@@ -240,6 +240,30 @@ describe('New Game parent issue', () => {
     close(input);
   });
 
+  it('carries font choices into the parent while redacting private text', () => {
+    const input = harness();
+    input.db
+      .update(schema.scopeSessions)
+      .set({
+        choices: JSON.stringify({
+          ...CHOICES,
+          fonts: {
+            title: { assetId: 't1:fonts/title@1', bold: true, italic: false },
+            gameText: { assetId: 'private@example.test', bold: false, italic: true },
+          },
+        }),
+      })
+      .where(eq(schema.scopeSessions.id, SESSION_ID))
+      .run();
+    const job = input.db.select().from(schema.jobs).where(eq(schema.jobs.id, 'j_1')).get()!;
+    const game = input.db.select().from(schema.games).where(eq(schema.games.id, 'g_1')).get()!;
+    const body = parentIssueFor(input.db, job, game)!.body;
+    expect(body).toContain('- Title font: t1:fonts/title@1 (bold)');
+    expect(body).toContain('- Game text font: [redacted] (italic)');
+    expect(body).not.toContain('private@example.test');
+    close(input);
+  });
+
   it('reads the finished form choices from a promoted game draft', () => {
     const input = harness();
     input.db.delete(schema.scopeSessions).where(eq(schema.scopeSessions.id, SESSION_ID)).run();
