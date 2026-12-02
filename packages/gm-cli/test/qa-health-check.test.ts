@@ -14,14 +14,15 @@ import {
 } from '../src/qa-health-check.js';
 
 describe('health check diagnostics', () => {
-  it('requires a ready bridge, completed load and nonblank game frame', () => {
+  it('requires a ready bridge, dismissed loading layer and nonblank game frame', () => {
     const trace = [
       { dir: 'in', t: 'ready' },
       { dir: 'in', t: 'load.done' },
     ];
-    expect(healthFrameReady(trace, 12, 4)).toBe(true);
-    expect(healthFrameReady(trace, 0, 4)).toBe(false);
-    expect(healthFrameReady(trace, Number.NaN, 4)).toBe(false);
+    expect(healthFrameReady(trace, 12, 4, true)).toBe(false);
+    expect(healthFrameReady(trace, 12, 4, false)).toBe(true);
+    expect(healthFrameReady(trace, 0, 4, false)).toBe(false);
+    expect(healthFrameReady(trace, Number.NaN, 4, false)).toBe(false);
     expect(
       healthFrameReady(
         [
@@ -30,10 +31,11 @@ describe('health check diagnostics', () => {
         ],
         12,
         4,
+        false,
       ),
     ).toBe(true);
-    expect(healthFrameReady([{ dir: 'in', t: 'load.done' }], 12, 4)).toBe(false);
-    expect(healthFrameReady([{ dir: 'in', t: 'ready' }], 12, 4)).toBe(false);
+    expect(healthFrameReady([{ dir: 'in', t: 'load.done' }], 12, 4, false)).toBe(false);
+    expect(healthFrameReady([{ dir: 'in', t: 'ready' }], 12, 4, false)).toBe(false);
   });
   it('only tolerates the owner-only jobs feed for player and family sessions', () => {
     const app = 'https://app.example.test';

@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { registerTestApi } from '../../app/testHook';
 import { useAdminMe } from '../admin/api';
 import { useSession } from '../../lib/api/session';
+import { ApiError } from '../../lib/api/client';
 import { set as setMusic } from '../../lib/sound';
 import { GameCell } from './GameCell';
 import {
@@ -27,6 +28,7 @@ import { type GameSummary, type JobView } from './types';
 import { indexActiveJobs, useActiveJobs } from './useActiveJobs';
 import { useBranches } from './useBranches';
 import { useGames } from './useGames';
+import { denyGames, gamesDenied } from './gamesCache';
 import { measureGridColumns, useGridNav } from './useGridNav';
 import { useGridCapacity } from './useGridCapacity';
 import { rememberEditTransition } from './edit-transition';
@@ -59,22 +61,99 @@ export function GamesScreen({
 
   const { data: session } = useSession();
   const me = useAdminMe(Boolean(session));
-  const role = editLoading
-    ? 'creator'
+  const userId = session?.user?.id;
+  const sessionId = session?.session?.id ?? null;
+  const [creatorRevocation, setCreatorRevocation] = useState<{ userId: string; sessionId: string | null } | null>(null);
+  const creatorRevoked = creatorRevocation?.userId === userId && creatorRevocation?.sessionId === sessionId;
+  useEffect(() => {
+    const onAccessState = (event: Event) => {
+      const detail = (event as CustomEvent<{ userId: string; capability: string }>).detail;
+      if (userId && detail?.userId === userId && detail.capability === 'player') {
+        denyGames(userId, 'creator');
+        setCreatorRevocation({ userId, sessionId });
+      }
+    };
+    window.addEventListener('ogm:access-state', onAccessState);
+    return () => window.removeEventListener('ogm:access-state', onAccessState);
+  }, [userId, sessionId]);
+  useEffect(() => {
+    if (me.attested && me.data?.user?.id === userId && me.data?.capability === 'creator') setCreatorRevocation(null);
+  }, [me.attested, me.data?.user?.id, me.data?.capability, userId]);
+  const priorRole = useRef<{ userId: string; sessionId: string | null; role: 'creator' | 'player' } | null>(null);
+  const denied = me.error instanceof ApiError && [401, 403].includes(me.error.status);
+  useLayoutEffect(() => {
+    if (denied) {
+      denyGames(userId, 'creator');
+      denyGames(userId, 'player');
+    }
+  }, [denied, userId]);
+  if (userId && me.attested && me.data?.user?.id === userId && me.data.capability) {
+    priorRole.current = { userId, sessionId, role: me.data.capability };
+  } else if (
+    !me.isError ||
+    denied ||
+    !userId ||
+    priorRole.current?.userId !== userId ||
+    priorRole.current?.sessionId !== sessionId ||
+    me.data?.capability !== priorRole.current?.role
+  ) {
+    priorRole.current = null;
+  }
+  const requestedRole = editLoading
+    ? me.attested && !denied && !creatorRevoked && me.data?.capability === 'creator'
+      ? 'creator'
+      : undefined
     : me.attested !== false && me.data?.user?.id === session?.user?.id
       ? me.data?.capability
-      : undefined;
+      : priorRole.current?.role;
+  const role = creatorRevoked && requestedRole === 'creator' ? undefined : requestedRole;
   const gamesQuery = useGames(role);
+  const libraryDenied =
+    gamesDenied(userId, role) || (gamesQuery.error instanceof ApiError && [401, 403].includes(gamesQuery.error.status));
+  // Keep only the catalogue already displayed in this mounted, attested session.
+  // A cached catalogue from an earlier session must still be revalidated first.
+  const displayedPlayerGames = useRef<{ userId: string; sessionId: string | null; games: GameSummary[] } | null>(null);
+  if (
+    role !== 'player' ||
+    !userId ||
+    displayedPlayerGames.current?.userId !== userId ||
+    displayedPlayerGames.current?.sessionId !== sessionId ||
+    (gamesQuery.error instanceof ApiError && [401, 403].includes(gamesQuery.error.status))
+  ) {
+    displayedPlayerGames.current = null;
+  }
+  if (role === 'player' && userId && gamesQuery.isSuccess && !gamesQuery.isFetching) {
+    displayedPlayerGames.current = { userId, sessionId, games: gamesQuery.data };
+  }
   const canCreate =
     editLoading ||
     (Boolean(session?.user?.id) &&
       me.attested !== false &&
       me.data?.user?.id === session?.user?.id &&
       me.data?.capability === 'creator');
+  const canManage = Boolean(
+    me.attested &&
+    userId &&
+    me.data?.user?.id === userId &&
+    me.data.capability === 'creator' &&
+    !libraryDenied &&
+    !creatorRevoked,
+  );
+  useEffect(() => {
+    setSettingsGame(null);
+    setAccessGame(null);
+  }, [userId, sessionId, canManage]);
   const jobsQuery = useActiveJobs();
+  const editorDowngraded = editLoading && (creatorRevoked || (me.attested && me.data?.capability !== 'creator'));
   const realGames =
-    editSnapshot?.games ??
-    (role === 'player' && (gamesQuery.isFetching || gamesQuery.isError) ? NO_GAMES : (gamesQuery.data ?? NO_GAMES));
+    libraryDenied || denied || editorDowngraded
+      ? NO_GAMES
+      : (editSnapshot?.games ??
+        (role === 'player' && (gamesQuery.isFetching || gamesQuery.isError)
+          ? gamesQuery.error instanceof ApiError && [401, 403].includes(gamesQuery.error.status)
+            ? NO_GAMES
+            : (displayedPlayerGames.current?.games ?? NO_GAMES)
+          : (gamesQuery.data ?? NO_GAMES)));
   const games = useMemo(() => mergeShowcase(realGames), [realGames]);
   const jobs = editSnapshot?.jobs ?? (canCreate ? (jobsQuery.data ?? []) : []);
   const selectedId = searchParams.get('spotlight');
@@ -297,7 +376,14 @@ export function GamesScreen({
     });
   }, []);
 
-  if (gamesQuery.isPending)
+  if (gamesQuery.isPending && me.isError && (!editSnapshot || denied))
+    return (
+      <div className="games-screen glass-controls">
+        <RetryLine onRetry={() => void me.refetch()} />
+      </div>
+    );
+
+  if (gamesQuery.isPending && !editSnapshot)
     return (
       <div className="games-loading" role="progressbar" aria-label="Loading">
         <span />
@@ -373,7 +459,7 @@ export function GamesScreen({
                           onPlay={() => open(selectedIndex ?? -1, 'play')}
                           onEdit={canCreate && selected.canEdit ? () => open(selectedIndex ?? -1, 'edit') : undefined}
                           editLoading={editLoading}
-                          onSettings={() => setSettingsGame(selected)}
+                          onSettings={canManage ? () => setSettingsGame(selected) : undefined}
                           onClose={close}
                         />
                       ) : null
@@ -386,7 +472,7 @@ export function GamesScreen({
         </>
       )}
 
-      {settingsGame && (
+      {canManage && settingsGame && (
         <GameSettings
           game={settingsGame}
           job={activeJobs.get(settingsGame.id)}
@@ -399,10 +485,10 @@ export function GamesScreen({
           onClose={() => setSettingsGame(null)}
         />
       )}
-      {accessGame && (
+      {canManage && accessGame && (
         <GameAccess gameId={accessGame.id} ownerId={accessGame.ownerId} onClose={() => setAccessGame(null)} />
       )}
-      {!selected && canCreate && (
+      {!selected && canCreate && !editLoading && !libraryDenied && !denied && (
         <button type="button" className="tap-primary games-new" aria-label="New game" onClick={() => navigate('/new')}>
           <span className="plus" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="14" height="14">

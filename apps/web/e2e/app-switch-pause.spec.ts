@@ -49,8 +49,8 @@ test.beforeEach(async ({ page }, testInfo) => {
 test('a pause made before switching apps is still there, with the game untouched, on return', async ({ page }) => {
   await openPlaying(page);
   await page.getByRole('button', { name: 'Menu' }).click({ force: true });
-  const paused = page.getByRole('dialog', { name: 'Paused' });
-  await expect(paused).toBeVisible();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  await expect(menu).toBeVisible();
   await expect.poll(async () => (await sdkState(page))?.paused).toBe(true);
   const before = (await sdkState(page))!;
 
@@ -59,7 +59,7 @@ test('a pause made before switching apps is still there, with the game untouched
   // Long enough for a resumed game to run dozens of steps.
   await page.waitForTimeout(1_000);
 
-  await expect(paused).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
   expect(await sdkState(page)).toEqual(before);
 
   // The next switch away ends with the tab evicted: the reload keeps that same pause and game.

@@ -5,22 +5,14 @@ import { pathToFileURL } from 'node:url';
 
 import { loadGamesHostEnv, readGitVersion } from './env.js';
 import { createApp } from './server.js';
+import { createAuthorizationLogger } from './auth-diagnostics.js';
+import { checkAuthorizationApi } from './authorization-check.js';
 
 export function main(environment: NodeJS.ProcessEnv = env): ServerType {
   const config = loadGamesHostEnv(environment);
-  const check = async (request: object): Promise<{ allowed?: boolean; previewAccessId?: string }> => {
-    if (!config.apiInternalUrl) return {};
-    const response = await fetch(new URL('/api/v1/artifacts/authorize', config.apiInternalUrl), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(request),
-      redirect: 'error',
-      // 2 s 404ed draft-frame files whenever the host was loaded (2026-11-29).
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) return {};
-    const result: unknown = await response.json();
-    return typeof result === 'object' && result !== null ? result : {};
+  const check = async (request: object): Promise<{ allowed: boolean; previewAccessId?: string }> => {
+    if (!config.apiInternalUrl) throw new Error('authorization service unavailable');
+    return checkAuthorizationApi(config.apiInternalUrl, request);
   };
   const app = createApp({
     appOrigin: config.appOrigin,
@@ -30,6 +22,7 @@ export function main(environment: NodeJS.ProcessEnv = env): ServerType {
     releaseGate: config.releaseGate,
     requireGameGrants: config.requireGameGrants,
     audioOutput: config.audioOutput,
+    onAuthorizationFailure: createAuthorizationLogger((line) => console.warn(line)),
     ...(config.gamesOrigin ? { gamesOrigin: config.gamesOrigin } : {}),
     authorize: async (request) => {
       return (await check(request)).allowed === true;

@@ -47,3 +47,23 @@ it('does not attest a returning account from a previous session cache', async ()
   client.clear();
   vi.unstubAllGlobals();
 });
+
+it('retries and reports an account request that never settles', async () => {
+  vi.useFakeTimers();
+  const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+  vi.stubGlobal('fetch', fetchMock);
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result, unmount } = renderHook(() => useAdminMe(), { wrapper });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(22_000);
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(result.current.isError).toBe(true);
+  unmount();
+  client.clear();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});

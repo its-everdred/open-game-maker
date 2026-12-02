@@ -43,6 +43,9 @@ it('opens grouped reviews from the counted menu entry', () => {
   );
   fireEvent.click(screen.getByRole('button', { name: /Reviews, 2 open/ }));
   const list = screen.getByRole('dialog', { name: 'Reviews' });
+  expect(list.parentElement).toBe(document.body);
+  expect(list).toHaveAttribute('data-studio-menu-boundary');
+  expect(list).toHaveAttribute('data-gm-overlay-allowed');
   expect(within(list).getByRole('button', { name: 'Back to menu' })).toHaveFocus();
   fireEvent.keyDown(within(list).getByRole('button', { name: 'Back to menu' }), { key: 'Tab', shiftKey: true });
   expect(within(list).getByRole('button', { name: /Quick voice chat/ })).toHaveFocus();
@@ -55,6 +58,29 @@ it('opens grouped reviews from the counted menu entry', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   expect(within(list).getByRole('button', { name: 'Back to menu' })).toBeDisabled();
   expect(within(list).getByRole('button', { name: /Quick voice chat/ })).toBeDisabled();
+});
+
+it('returns focus to Back if the selected review disappears', () => {
+  const props = {
+    workers: [],
+    reviews: [],
+    commands: [],
+    decisions: [],
+    directCommands: [],
+    sessions: [],
+    gameTitles: new Map<string, string>(),
+    readOnlyReviewGames: [],
+    error: false,
+    incomplete: false,
+    onDecision: vi.fn(),
+    onQuestions: vi.fn(),
+  };
+  const view = render(<NeedsYou {...props} targets={[{ source: 'core', ticket: '42', title: 'Menu prototype' }]} />);
+  fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Menu prototype/ }));
+  view.rerender(<NeedsYou {...props} targets={[]} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Close detail' }));
+  expect(screen.getByRole('button', { name: 'Back to menu' })).toHaveFocus();
 });
 
 it('opens audio-only choices in the review player', () => {

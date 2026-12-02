@@ -8,3 +8,7 @@ it('keeps every icon a Phosphor 256 grid SVG drawn in currentColor', () => {
   }
   expect(Object.keys(ICONS)).toEqual(expect.arrayContaining(['bug', 'close', 'soundOn', 'soundOff']));
 });
+
+it('keeps the retired hammer icon out of the menu icon set', () => {
+  expect(ICONS).not.toHaveProperty('hammer');
+});

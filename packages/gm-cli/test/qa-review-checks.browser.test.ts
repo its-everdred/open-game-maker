@@ -8,6 +8,7 @@ import {
   settleMedia,
   swipeDeckFailures,
   openReviewItem,
+  openTicketBuilds,
 } from '../src/qa-review-checks.js';
 
 type Browser = Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launch']>>;
@@ -196,6 +197,8 @@ describe('opening the reviews list', () => {
     try {
       await page.setContent(`<button aria-label="Menu" aria-expanded="false">Menu</button>
         <button aria-label="Reviews, 2 open" hidden>Reviews</button>
+        <button aria-label="Activity" hidden>Activity</button>
+        <div role="region" aria-label="Activity" hidden>Progress</div>
         <div role="dialog" aria-label="Reviews" hidden>
           <button class="game-menu-rev"><span>Castle [A]+</span> Review</button>
           <button class="game-menu-rev"><span>Castle [A]+ sequel</span> Review</button>
@@ -205,10 +208,18 @@ describe('opening the reviews list', () => {
           const entry = document.querySelector('[aria-label^="Reviews,"]');
           const list = document.querySelector('[aria-label="Reviews"]');
           const detail = document.querySelector('[aria-label="Needs Review"]');
-          menu.addEventListener('click', () => { menu.setAttribute('aria-expanded', 'true'); entry.hidden = false; });
+          const activity = document.querySelector('button[aria-label="Activity"]');
+          const panel = document.querySelector('[role="region"][aria-label="Activity"]');
+          menu.addEventListener('click', () => { menu.setAttribute('aria-expanded', 'true'); menu.setAttribute('aria-hidden', 'true'); entry.hidden = false; activity.hidden = false; });
+          activity.addEventListener('click', () => { panel.hidden = false; });
           entry.addEventListener('click', () => { list.hidden = false; });
           list.querySelectorAll('button').forEach(button => button.addEventListener('click', () => { detail.hidden = false; }));
         </script>`);
+      await openTicketBuilds(page, 60000);
+      await page.getByRole('region', { name: 'Activity' }).evaluate((panel) => {
+        (panel as HTMLElement).hidden = true;
+      });
+      await openTicketBuilds(page, 60000);
       await expect(openReviewDeck(page, 60000, 'Castle [A]+', ['Castle [A]+'])).rejects.toThrow(
         'filtered review list has an unexpected item count',
       );

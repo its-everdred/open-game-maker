@@ -52,11 +52,12 @@ function mediaStates(root: Element): MediaState[] {
 }
 
 export async function openTicketBuilds(page: Page, timeout = 20_000) {
-  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  const menu = page.locator('button[aria-label="Menu"]');
   await reviewStep('wait for Menu button', () =>
     menu.waitFor({ state: 'visible', timeout: Math.max(timeout, 60_000) }),
   );
-  if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click({ timeout });
+  if ((await menu.getAttribute('aria-expanded')) !== 'true')
+    await menu.click({ timeout: Math.max(timeout, SLOW_HOST_ACTION_TIMEOUT_MS) });
   await reviewStep('open Activity', () =>
     page.getByRole('button', { name: 'Activity', exact: true }).click({ timeout }),
   );
@@ -119,8 +120,12 @@ export async function openReviewDeck(
   }
   const group = page.getByRole('dialog', { name: 'Reviews' });
   if (!(await group.isVisible())) {
-    const menu = page.getByRole('button', { name: 'Menu', exact: true });
-    if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click({ timeout });
+    const menu = page.locator('button[aria-label="Menu"]');
+    await reviewStep('wait for Menu button', () =>
+      menu.waitFor({ state: 'visible', timeout: Math.max(timeout, SLOW_HOST_ACTION_TIMEOUT_MS) }),
+    );
+    if ((await menu.getAttribute('aria-expanded')) !== 'true')
+      await menu.click({ timeout: Math.max(timeout, SLOW_HOST_ACTION_TIMEOUT_MS) });
     await reviewStep('open Reviews', () => page.getByRole('button', { name: /^Reviews, \d+ open/ }).click({ timeout }));
   }
   const items = group.locator('.game-menu-rev');

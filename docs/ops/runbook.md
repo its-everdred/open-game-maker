@@ -655,6 +655,8 @@ deadline timeouts report an incomplete check (exit 2) rather than a game failure
 in play declares `"playArea": { "tap": "" }`; an absent tap path is a failure.
 The report records every HTTP error URL with grants and query strings redacted. Expected read-only denials for
 player and family sessions remain in the report without failing the check; unexpected errors still fail it.
+An explicit missing game grant for an authenticated, verified player or family session is reported as `skipped (no QA
+invite)`; unrelated failures and unverified identities are still reported. A 404 alone does not establish a missing invite.
 Canvas-only title controls can use `@x,y` in the tap path, where each coordinate is a fraction from 0 to 1 of the
 visible canvas (for example, `@0.5,0.8`).
 Signed-in game-list media uses the app's API origin, which forwards media to the games host with its existing grant.
@@ -708,6 +710,11 @@ phone does: first with the cards' originals only, then a reload that shows that 
 its display variants, images slowed to a phone's pace) lands, so a card that blanks while its art changes fails. It runs in every mode, including
 `--frames-only`; a failure is checked once more, then appends one `qa-cards-check failed` line naming the card, the
 image and what it did, with `cards-check.json` and a still under `assets-local/review/app/cards-check/`.
+
+The full play check and web-deploy `--frames-only` check also run `gm qa resume-check --app <app origin> --out <dir>`
+with the QA session and real network; targeted game-publish checks skip its long wait.
+Phone and tablet WebKit simulate visibility changes after 30 seconds and five minutes and record selected-game timings,
+request categories, service-worker control, image decode samples and stills. This does not simulate physical iOS suspension; check that on a device.
 
 `ops/bin/ogm-qa-game-play` is a diagnostic replay of each published game's latest tested build
 (#1272). For each game it runs `gm qa play-check <game id> <build id>`: production's app shell at 390×844 and 844×390, signed in as

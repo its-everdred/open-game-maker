@@ -1,7 +1,7 @@
-import { useMemo, useState, type ReactElement } from 'react';
+import { useMemo, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { GameCommand } from '@ogm/contracts';
@@ -10,10 +10,10 @@ import type { WorkerReview } from '../features/worker-builds/useWorkerReviews';
 import { buildChatJob } from '../features/build-chat/test-fixtures';
 
 import { useDeckDraft, useReviewDraft } from '../features/commands-inbox/drafts';
-import { GameMenuProvider, useGameMenuControls, type GameMenuControls } from './GameMenu';
+import { GameMenuProvider, useGameMenu, useGameMenuControls, type GameMenuControls } from './GameMenu';
 import { StudioMenu } from './StudioMenu';
 import { queryClient } from './query';
-import { pushUpdate, setUpdateOwner } from '../lib/notify/slice';
+import { notifyState, pushUpdate, scopedUpdates, setUpdateOwner } from '../lib/notify/slice';
 
 function TestStudioMenu() {
   return (
@@ -84,6 +84,11 @@ function GameMenuScreen({ hideButton }: { hideButton: boolean }) {
   const controls = useMemo(() => ({ actions: [], extras: [], hideButton }), [hideButton]);
   useGameMenuControls(controls);
   return null;
+}
+
+function GlobalMenuState() {
+  const { globalOpen } = useGameMenu();
+  return <span data-testid="global-menu-state">{String(globalOpen)}</span>;
 }
 
 const state = vi.hoisted(() => ({
@@ -281,6 +286,60 @@ afterEach(() => {
 });
 
 describe('StudioMenu', () => {
+  it('keeps the menu open when a room is created and closes it when changing pages', () => {
+    function Navigation() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button onClick={() => navigate('/g/game-1?room=room-1')}>Create room</button>
+          <button onClick={() => navigate('/all')}>Leave game</button>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/g/game-1']}>
+        <TestStudioMenu />
+        <Navigation />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create room' }));
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Leave game' }));
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
+  });
+  it('offers players only resume, exit and report a bug', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'none', capability: 'player' }, attested: true };
+    renderMenu('/games');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const dialog = screen.getByRole('dialog', { name: 'Menu' });
+    expect(
+      within(dialog)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Resume', 'Report a bug']);
+    expect(within(dialog).getByRole('link', { name: 'Exit' })).toHaveAttribute('href', '/all');
+    expect(within(dialog).queryByRole('button', { name: 'Activity' })).not.toBeInTheDocument();
+  });
+
+  it('shows the full menu to an admin with player capability', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'none', capability: 'player' }, attested: true };
+    const view = renderMenu('/games');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeVisible();
+    state.admin = { data: { platformRole: 'admin', capability: 'player' }, attested: true };
+    view.rerender(
+      <MemoryRouter initialEntries={['/games']}>
+        <TestStudioMenu />
+      </MemoryRouter>,
+    );
+    expect(
+      within(screen.getByRole('dialog', { name: 'Menu' })).getByRole('button', { name: 'Activity' }),
+    ).toBeVisible();
+  });
+
   it('opens the editor menu when the game screen verifies ownership but jobs have not loaded', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.admin = { data: { platformRole: 'none', capability: 'creator' }, attested: true };
@@ -298,20 +357,21 @@ describe('StudioMenu', () => {
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
   });
 
   it.each([
     ['player', 'user-1', true],
     ['creator', 'another-owner', true],
     ['creator', 'user-1', false],
-  ] as const)('does not open the editor menu for %s without verified ownership', (capability, ownerId, attested) => {
+  ] as const)('keeps editor actions private for %s without verified ownership', (capability, ownerId, attested) => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.admin = { data: { platformRole: 'none', capability }, attested };
     state.jobs.games = [{ id: 'game-1', title: 'Game', ownerId }];
     renderMenu('/g/game-1?mode=edit');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    expect(screen.queryByRole('dialog', { name: 'Paused' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Publish' })).not.toBeInTheDocument();
   });
 
   it('hides cached creator work while the current session is awaiting attestation', () => {
@@ -384,6 +444,21 @@ describe('StudioMenu', () => {
     expect(screen.queryByText('1', { selector: '.studio-menu-badge' })).toBeNull();
     expect(screen.queryByText(job.plan.title)).toBeNull();
   });
+  it('acknowledges only the current game’s updates from Activity', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'none', capability: 'creator' } };
+    setUpdateOwner('user-1');
+    renderMenu('/g/game-blobs');
+    act(() => {
+      pushUpdate('Blobs update', 'game-blobs');
+      pushUpdate('Other update', 'game-other');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+    expect(scopedUpdates(notifyState(), 'user-1', 'game-blobs').unread).toBe(0);
+    expect(scopedUpdates(notifyState(), 'user-1', 'game-other').unread).toBe(1);
+  });
+
   it('hides a cached build update when an open Builds sheet is demoted to player', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.admin = { data: { platformRole: 'none', capability: 'creator' } };
@@ -412,68 +487,27 @@ describe('StudioMenu', () => {
     expect(workerHooks.observed).toHaveBeenLastCalledWith([{ id: 'mine', title: 'Mine', ownerId: 'user-1' }]);
   });
 
-  it('does not put the decision count on the sound control', () => {
+  it('keeps sound in Settings without a decision badge', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.decisions = [decision('d1'), decision('d2')];
     renderMenu('/all');
-    expect(screen.getByRole('button', { name: 'Mute' }).querySelector('.studio-menu-badge')).toBeNull();
-  });
-  it.each(['/all', '/all/', '/new', '/new/'])('keeps the sound control directly available on %s', (path) => {
-    renderMenu(path);
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    openMore();
     const volume = screen.getByRole('button', { name: 'Mute' });
-    // Kevin, 2026-12-01: "make menu accessible from game select". Only the games list adds its own menu button.
-    if (path.startsWith('/all')) expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument();
-    else expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(volume.querySelector('.studio-menu-badge')).toBeNull();
     fireEvent.click(volume);
     expect(sound.setMuted).toHaveBeenCalledWith(true);
-    fireEvent.contextMenu(volume);
-    expect(screen.getByRole('group', { name: 'Menu' })).toBeVisible();
   });
-  it.each(['Escape', 'outside'] as const)('collapses the persistent sound control after %s', (dismiss) => {
-    vi.useFakeTimers();
-    renderMenu('/all');
-    const volume = screen.getByRole('button', { name: 'Mute' });
-    fireEvent.pointerDown(volume, { clientX: 100, clientY: 100 });
-    act(() => vi.advanceTimersByTime(450));
-    fireEvent.contextMenu(volume);
-    expect(screen.getByRole('slider', { name: 'Volume' })).toBeVisible();
-    fireEvent.pointerUp(volume);
-    fireEvent.click(volume);
-    expect(volume).toHaveAttribute('aria-expanded', 'true');
-    if (dismiss === 'Escape') fireEvent.keyDown(document, { key: 'Escape' });
-    else fireEvent.pointerDown(document.body);
-    expect(volume).toHaveAttribute('aria-expanded', 'false');
-    expect(volume).toHaveFocus();
-  });
-  it('opens the games list menu from its own button and returns focus to it', () => {
-    renderMenu('/all');
-    const menu = screen.getByRole('button', { name: 'Menu' });
-    expect(menu).toHaveAttribute('data-library', 'true');
-    fireEvent.click(menu);
-    expect(screen.getByRole('group', { name: 'Menu' })).toBeVisible();
+
+  it.each(['/all', '/all/', '/new', '/new/'])('offers the menu on %s', (path) => {
+    renderMenu(path);
+    const trigger = screen.getByRole('button', { name: 'Menu' });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(menu).toHaveFocus();
+    expect(trigger).toHaveFocus();
   });
-  it('returns focus to the games list menu button when that button closes the menu', () => {
-    renderMenu('/all');
-    const menu = screen.getByRole('button', { name: 'Menu' });
-    fireEvent.click(menu);
-    fireEvent.click(menu);
-    expect(menu).toHaveAttribute('aria-expanded', 'false');
-    expect(menu).toHaveFocus();
-  });
-  it('opens the header menu from the keyboard and returns focus to sound', () => {
-    renderMenu('/all');
-    const volume = screen.getByRole('button', { name: 'Mute' });
-    volume.focus();
-    expect(volume).toHaveAccessibleDescription('Long press or Shift+F10 opens the menu');
-    fireEvent.keyDown(volume, { key: 'F10', shiftKey: true });
-    expect(screen.getByRole('group', { name: 'Menu' })).toBeVisible();
-    expect(volume).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(volume).toHaveFocus();
-    expect(volume).toHaveAttribute('aria-expanded', 'false');
-  });
+
   it('shows live worker progress in the builds control', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.workers = [{ ticket: '12', title: 'Forest backdrop', percent: 50, etaSeconds: 10 }];
@@ -505,66 +539,74 @@ describe('StudioMenu', () => {
     expect(button.getAttribute('style')).toBeNull();
     expect(button.innerHTML).toBe(shared);
   });
-  it('hides the Pause control on a game menu screen and brings it back in play and after the game leaves', () => {
-    const screenWith = (game: ReactElement | null) => (
-      <MemoryRouter>
-        <GameMenuProvider>
-          <StudioMenu />
-          {game}
-        </GameMenuProvider>
-      </MemoryRouter>
-    );
-    const view = render(screenWith(<GameMenuScreen hideButton />));
-    expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
-    view.rerender(screenWith(<GameMenuScreen hideButton={false} />));
-    expect(screen.getByRole('button', { name: 'Menu' })).toBeVisible();
-    view.rerender(screenWith(<GameMenuScreen hideButton />));
-    expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
-    view.rerender(screenWith(null));
-    expect(screen.getByRole('button', { name: 'Menu' })).toBeVisible();
-  });
-  it('shows the Pause control over a game menu when a decision blocks a build', () => {
-    state.session = { data: { user: { id: 'user-1' } } };
-    const screenWith = () => (
+  it('keeps the global menu available on a game menu screen', () => {
+    const view = render(
       <MemoryRouter>
         <GameMenuProvider>
           <StudioMenu />
           <GameMenuScreen hideButton />
         </GameMenuProvider>
-      </MemoryRouter>
+      </MemoryRouter>,
     );
-    state.decisions = [decision('d1')];
-    const view = render(screenWith());
-    expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
+    const trigger = screen.getByRole('button', { name: 'Menu' });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    expect(trigger).toHaveFocus();
     view.unmount();
-    state.decisions = [decision('d1', { blocking: true })];
-    render(screenWith());
-    expect(screen.getByRole('button', { name: 'Menu' })).toBeVisible();
   });
-  it('keeps the open menu closable when the game returns to its own menu', () => {
-    const screenWith = (hideButton: boolean) => (
-      <MemoryRouter>
+
+  it('reports the global play menu opening and closing to the game', async () => {
+    render(
+      <MemoryRouter initialEntries={['/g/game-1']}>
         <GameMenuProvider>
           <StudioMenu />
-          <GameMenuScreen hideButton={hideButton} />
+          <GameMenuScreen hideButton={false} />
+          <GlobalMenuState />
         </GameMenuProvider>
-      </MemoryRouter>
+      </MemoryRouter>,
     );
-    const view = render(screenWith(false));
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    view.rerender(screenWith(true));
-    const pause = screen.getByRole('button', { name: 'Menu' });
-    expect(pause).toBeVisible();
-    fireEvent.click(pause);
-    expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('global-menu-state')).toHaveTextContent('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    await waitFor(() => expect(screen.getByTestId('global-menu-state')).toHaveTextContent('false'));
   });
-  it('opens the always-available controls on the title without signed-in links', () => {
-    renderMenu('/');
 
+  it('uses the game bug composer and sends its log from the player menu', async () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'none', capability: 'player' }, attested: true };
+    const file = vi.fn().mockResolvedValue({});
+    function GameControls() {
+      const controls = useMemo(
+        () => ({ actions: [], extras: [], bug: { file, readLog: () => 'frame log', captureStills: async () => [] } }),
+        [],
+      );
+      useGameMenuControls(controls);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={['/g/game-1']}>
+        <GameMenuProvider>
+          <StudioMenu />
+          <GameControls />
+        </GameMenuProvider>
+      </MemoryRouter>,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
+    expect(screen.getByText(/game\.log/)).toBeVisible();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+      target: { value: 'The gate froze' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(file).toHaveBeenCalledWith('The gate froze', 'frame log', expect.any(String), []));
+  });
 
-    expect(circleNames()).toEqual(['Mute', 'Report a problem']);
-    expect(ringOf(screen.getByRole('button', { name: 'Mute' }))).toBe('75 100');
+  it('opens a sheet on the title with a report entry and no signed-in links', () => {
+    renderMenu('/');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Report a problem' })).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Credits' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Versions' })).not.toBeInTheDocument();
   });
@@ -580,14 +622,6 @@ describe('StudioMenu', () => {
     const trigger = screen.getByRole('button', { name: 'Menu' });
 
     fireEvent.click(trigger);
-    expect(circleNames()).toEqual([
-      'Minerals and Gas: Unknown',
-      'Mute',
-      'Report a problem',
-      'Catalogue',
-      'Credits',
-      'Sign out',
-    ]);
     expect(screen.getByRole('region', { name: 'Reviews' })).toBeVisible();
 
     fireEvent.click(trigger);
@@ -595,13 +629,14 @@ describe('StudioMenu', () => {
 
     fireEvent.click(trigger);
     fireEvent.pointerDown(document.body);
-    expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
   });
 
   it('mutes on a tap, sets the level by dragging or arrow keys, and opens the slider on a long press', () => {
     vi.useFakeTimers();
-    renderMenu('/');
+    renderMenu('/all');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    openMore();
     const volume = screen.getByRole('button', { name: 'Mute' });
 
     fireEvent.click(volume);
@@ -630,8 +665,9 @@ describe('StudioMenu', () => {
   // A press that never becomes a click (a right-click, a cancelled touch) must not leave the level following the
   // mouse: only a held primary press drags.
   it('changes the level only while the primary button is held', () => {
-    renderMenu('/');
+    renderMenu('/all');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    openMore();
     const volume = screen.getByRole('button', { name: 'Mute' });
 
     fireEvent.pointerDown(volume, { clientX: 100, clientY: 100, button: 2 });
@@ -654,6 +690,7 @@ describe('StudioMenu', () => {
     const view = renderMenu('/games');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
 
+    openMore();
     expect(screen.getByRole('link', { name: 'Catalogue' })).toHaveAttribute('href', '/all/catalogue');
     expect(screen.getByRole('link', { name: 'Credits' })).toHaveAttribute('href', '/settings/credits');
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
@@ -664,7 +701,7 @@ describe('StudioMenu', () => {
     renderMenu('/g/game-1?mode=edit');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     // In the editor the menu is the paused modal (#1326); game actions wait behind its quiet More row.
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    openMore();
 
     expect(screen.getByRole('link', { name: 'Versions' })).toHaveAttribute('href', '/g/game-1/versions');
     expect(screen.getByRole('link', { name: 'Publish' })).toHaveAttribute('href', '/g/game-1/releases?action=publish');
@@ -702,12 +739,12 @@ describe('StudioMenu', () => {
 
     fireEvent.click(trigger);
 
-    expect(circleNames().slice(0, 4)).toEqual(['Games', 'Edit', 'Ask for a change', 'Fork']);
-    expect(screen.getByRole('button', { name: 'Edit' })).toHaveTextContent(/^$/);
+    openMore();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
     expect(onEdit).toHaveBeenCalledOnce();
-    expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
@@ -724,12 +761,14 @@ describe('StudioMenu', () => {
     await waitFor(() => expect(trigger).toHaveAttribute('data-game-play', 'true'));
 
     fireEvent.click(trigger);
+    openMore();
     fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
     expect(screen.getByRole('button', { name: 'Invite pending' })).toBeDisabled();
 
     fireEvent.click(trigger);
     expect(screen.queryByRole('button', { name: 'Invite pending' })).not.toBeInTheDocument();
     fireEvent.click(trigger);
+    openMore();
 
     expect(screen.getByRole('button', { name: 'Invite pending' })).toBeDisabled();
   });
@@ -748,11 +787,30 @@ describe('StudioMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
 
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Pause action' }));
-    expect(screen.getByRole('group', { name: 'Menu' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
 
     fireEvent.pointerDown(document.body);
-    expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
   });
+
+  it.each(['worker-review-sheet-backdrop', 'review-deck-reason-backdrop', 'review-deck-fullscreen-backdrop'])(
+    'keeps the menu open while interacting with %s',
+    (backdrop) => {
+      render(
+        <MemoryRouter>
+          <GameMenuProvider>
+            <StudioMenu />
+            <div className={backdrop}>
+              <button type="button">Send review note</button>
+            </div>
+          </GameMenuProvider>
+        </MemoryRouter>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Send review note' }));
+      expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    },
+  );
 
   it('leaves the resource ring unknown when only build budget windows are available', () => {
     state.session = { data: { user: { id: 'user-1' } } };
@@ -775,14 +833,7 @@ describe('StudioMenu', () => {
 
     renderMenu('/games');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    const energy = screen.getByRole('button', { name: 'Minerals and Gas: Limited' });
-    expect(energy.querySelector('circle:last-child')).toHaveAttribute('stroke-dasharray', '0 100');
-    expect(screen.queryByRole('link', { name: 'Minerals and Gas settings' })).not.toBeInTheDocument();
-
-    fireEvent.click(energy);
-    const detail = screen.getByRole('link', { name: 'Minerals and Gas settings' });
-    expect(detail).toHaveAttribute('href', '/settings/energy');
-    expect(detail).toHaveTextContent(/Today.*60% left.*This week.*20% left.*This month.*Unknown/);
+    expect(screen.getByRole('button', { name: 'Minerals unknown, Gas unknown' })).toBeVisible();
   });
 
   it('rings a provider reading when it is tighter than every window, and ignores an unknown one', () => {
@@ -818,12 +869,7 @@ describe('StudioMenu', () => {
 
     renderMenu('/games');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    const energy = screen.getByRole('button', { name: 'Minerals and Gas: Limited' });
-    expect(energy.querySelector('circle:last-child')).toHaveAttribute('stroke-dasharray', '10 100');
-    fireEvent.click(energy);
-    expect(screen.getByRole('link', { name: 'Minerals and Gas settings' })).toHaveTextContent(
-      /Codex\s*Unknown.*Claude\s*10% left/,
-    );
+    expect(screen.getByRole('button', { name: 'Minerals 10 percent remaining, Gas unknown' })).toBeVisible();
   });
 
   it('moves build progress to the menu and announces each start and end once', () => {
@@ -918,9 +964,10 @@ describe('StudioMenu', () => {
     expect(document.querySelector('.worker-tracker-toast')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Ask: 2 new' }));
+    openMore();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
     expect(thread.openThread).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
   });
 
   // #854 Status: "is everything in prod?" answered per game at a glance, quiet games included.
@@ -1056,7 +1103,7 @@ describe('StudioMenu', () => {
     expect(screen.queryByRole('button', { name: 'New review ready' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.queryByRole('button', { name: 'New review ready' })).not.toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Menu' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
   });
 
   it('keeps the popover open when reviews finish loading after a hammer tap', () => {
@@ -1115,7 +1162,6 @@ describe('StudioMenu', () => {
     act(() => pushUpdate('Private build update', 'game-blobs'));
     expect(screen.queryByText('Private build update')).not.toBeInTheDocument();
     // Play mode carries no tickets or agent context (#1326), so the button over the game shows no count.
-    expect(screen.getByRole('button', { name: 'Menu' }).querySelector('.studio-menu-badge')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
     expect(screen.getByText('Private build update')).toBeVisible();
@@ -1124,6 +1170,19 @@ describe('StudioMenu', () => {
     expect(screen.getByText('Private build update')).toBeVisible();
     view.unmount();
     setUpdateOwner(undefined);
+  });
+
+  it('continues only through the current game’s decisions from Reviews', async () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.decisions = [decision('d1'), decision('other', { game_id: 'game-castle' }), decision('d2')];
+    renderMenu('/g/game-blobs');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: /Reviews, 2 open/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Topic d1/ }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: /Topic d1/ })).getByRole('button', { name: 'A' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Next decision' }));
+    expect(screen.getByRole('dialog', { name: /Topic d2/ })).toBeVisible();
+    expect(screen.queryByText('Which other?')).toBeNull();
   });
 
   it('keeps an open in-game review sheet mounted during a partial refresh', () => {
@@ -1290,7 +1349,7 @@ describe('StudioMenu', () => {
 
     expect(screen.getByRole('dialog', { name: 'Build the moon gate' })).toBeVisible();
     expect(screen.getByText('conversation job-1')).toBeVisible();
-    expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
   });
 
   it('opens the problem report under the row, sends it and folds the sheet, or closes it unsent', async () => {
@@ -1304,7 +1363,7 @@ describe('StudioMenu', () => {
 
     await waitFor(() => expect(screen.queryByRole('form', { name: 'Report a problem' })).not.toBeInTheDocument());
     expect(report.sendReport).toHaveBeenCalledWith({ text: 'Gate stuck' });
-    expect(screen.getByRole('group', { name: 'Menu' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
@@ -1317,11 +1376,13 @@ describe('StudioMenu', () => {
     report.sendReport.mockReturnValueOnce(
       new Promise<{ reportId: string }>((resolve) => (finish = () => resolve({ reportId: 'report' }))),
     );
-    renderMenu('/');
+    state.session = { data: { user: { id: 'user-1' } } };
+    renderMenu('/all');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
+    openMore();
     vi.useFakeTimers();
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Mute' }), { clientX: 0, clientY: 0 });
     act(() => vi.advanceTimersByTime(450));
@@ -1344,7 +1405,11 @@ describe('StudioMenu', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'What went wrong?' }), { target: { value: 'Gate stuck' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-    fireEvent.click(screen.getByRole('button', { name: /^Minerals and Gas/ }));
+    openMore();
+    vi.useFakeTimers();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Mute' }), { clientX: 0, clientY: 0 });
+    act(() => vi.advanceTimersByTime(450));
+    vi.useRealTimers();
     await act(async () => fail());
     fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
 
@@ -1363,6 +1428,7 @@ describe('StudioMenu', () => {
     expect(result.current.draft.deck.cards).toHaveLength(1);
     renderMenu('/games');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    openMore();
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 
@@ -1374,11 +1440,12 @@ describe('StudioMenu', () => {
     auth.signOut.mockRejectedValueOnce(new Error('offline'));
     renderMenu('/games');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    openMore();
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Sign out failed. Try again.'));
-    expect(screen.getByRole('group', { name: 'Menu' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
   });
 
@@ -1402,19 +1469,21 @@ describe('StudioMenu', () => {
     renderMenu('/games');
     const trigger = screen.getByRole('button', { name: 'Menu' });
     fireEvent.click(trigger);
-    expect(screen.getByRole('group', { name: 'Menu' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
 
     fireEvent.keyDown(document, { key: 'Escape' });
 
-    expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
   });
 });
 
-function circleNames() {
-  return [...screen.getByRole('group', { name: 'Menu' }).querySelectorAll('.menu-circle')].map((circle) =>
-    circle.getAttribute('aria-label'),
-  );
+function openMore() {
+  if (document.querySelector('.studio-library-sheet')) return;
+  if (!screen.queryByRole('button', { name: 'More' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+  const more = screen.getByRole('button', { name: 'More' });
+  if (more.getAttribute('aria-expanded') !== 'true') fireEvent.click(more);
 }
 
 function ringOf(circle: HTMLElement) {

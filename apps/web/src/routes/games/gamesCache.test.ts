@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { preloadGames, readGames, saveGames } from './gamesCache';
+import { clearGamesDenial, denyGames, gamesDenied, preloadGames, readGames, saveGames } from './gamesCache';
 import type { DisplayImage, GameSummary } from './types';
 
 const games: GameSummary[] = [
@@ -7,7 +7,31 @@ const games: GameSummary[] = [
 ];
 
 describe('games cache', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    clearGamesDenial('one');
+  });
+
+  it('discards and blocks a denied catalogue until successful revalidation', () => {
+    saveGames('one', games);
+    denyGames('one');
+    expect(localStorage.getItem('ogm.games.v2.one')).toBeNull();
+    expect(sessionStorage.getItem('ogm.games.denied.creator.one')).toBe('1');
+    saveGames('one', games);
+    expect(gamesDenied('one')).toBe(true);
+    expect(readGames('one')).toBeUndefined();
+    clearGamesDenial('one');
+    expect(readGames('one')).toEqual(games);
+  });
+
+  it('does not clear a creator denial when the player catalogue is revalidated', () => {
+    denyGames('one', 'creator');
+    denyGames('one', 'player');
+    clearGamesDenial('one', 'player');
+    expect(gamesDenied('one', 'creator')).toBe(true);
+    expect(gamesDenied('one', 'player')).toBe(false);
+  });
 
   it('restores the last list only for the same signed-in user', () => {
     saveGames('one', games);

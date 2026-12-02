@@ -5,6 +5,7 @@ import type { BuildTimeline, Rollup } from '@ogm/contracts';
 
 import { queryClient } from '../../app/query';
 import { api, ApiError } from '../../lib/api/client';
+import { withDeadline } from '../../lib/api/deadline';
 import { useSession } from '../../lib/api/session';
 import type {
   AdminAllowedUser,
@@ -57,8 +58,9 @@ export function useAdminMe(enabled = true) {
   const sessionId = session?.session?.id;
   const query = useQuery({
     queryKey: [...adminKeys.me(), userId, sessionId],
-    queryFn: () => adminRequest<AdminMe>('/me'),
-    retry: false,
+    queryFn: ({ signal }) =>
+      withDeadline(signal, (requestSignal) => adminRequest<AdminMe>('/me', { signal: requestSignal })),
+    retry: (count, error) => !(error instanceof ApiError && [401, 403].includes(error.status)) && count < 1,
     enabled: enabled && Boolean(userId),
     refetchOnMount: 'always',
     refetchInterval: 15_000,

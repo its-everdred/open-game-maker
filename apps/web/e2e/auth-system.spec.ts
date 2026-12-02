@@ -44,7 +44,7 @@ const test = base.extend<{ system: System }>({
           return route.continue({ url: target.href });
         }
         try {
-          await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0 }) });
+          await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0, maxRetries: 2 }) });
         } catch {
           if (!closing && !page.isClosed()) {
             // Let the browser observe a failed request, including navigation-cancelled background reads.
@@ -495,10 +495,20 @@ for (const viewport of [
         },
       );
       await page.goto(`/g/${game.gameId}?test`, { waitUntil: 'domcontentloaded' });
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () =>
+                (window as Window & { __ogmHost?: { game?: { bridgeState: string } } }).__ogmHost?.game?.bridgeState,
+            ),
+          { timeout: 120_000 },
+        )
+        .toBe('ready');
       await page.getByRole('button', { name: 'Menu', exact: true }).tap({ timeout: 120_000 });
-      const paused = page.getByRole('dialog', { name: 'Paused' });
-      await paused.getByRole('button', { name: 'File a bug' }).tap();
-      const bug = page.getByRole('dialog', { name: 'File a bug' });
+      const menu = page.getByRole('dialog', { name: 'Menu' });
+      await menu.getByRole('button', { name: 'Report a bug' }).tap();
+      const bug = menu;
       await bug.getByRole('textbox', { name: 'Describe the issue' }).fill('The lantern vanished');
       await bug.getByRole('button', { name: 'Send', exact: true }).tap();
       await expect
@@ -838,10 +848,11 @@ for (const viewport of [
           return { tick, mode };
         });
       await page.getByRole('button', { name: 'Menu', exact: true }).tap();
-      const editMenu = page.getByRole('dialog', { name: 'Paused' });
+      const editMenu = page.getByRole('dialog', { name: 'Menu' });
+      await editMenu.getByRole('button', { name: 'Activity', exact: true }).tap();
       await editMenu.getByRole('button', { name: 'More', exact: true }).tap();
       await editMenu.getByRole('button', { name: 'select', exact: true }).tap();
-      await editMenu.getByRole('button', { name: 'Resume', exact: true }).tap();
+      await editMenu.getByRole('button', { name: 'Close menu', exact: true }).tap();
       await expect.poll(async () => (await snapshot()).mode).toBe('edit');
       const beforePlay = (await snapshot()).tick;
       await page.getByRole('button', { name: 'Play', exact: true }).tap();
@@ -851,13 +862,13 @@ for (const viewport of [
       const playingTick = await tick();
       expect(playingTick).toBeGreaterThan(beforePlay);
       await page.getByRole('button', { name: 'Menu', exact: true }).tap();
-      const paused = page.getByRole('dialog', { name: 'Paused' });
+      const paused = page.getByRole('dialog', { name: 'Menu' });
       await expect(paused).toBeVisible();
       await expect.poll(() => frame.evaluate(() => (window as TestWindow).__gm?.runtime.clock.paused)).toBe(true);
       const pausedTick = await tick();
       await frame.evaluate(() => (window as TestWindow).advanceTime!(500));
       expect(await tick()).toBe(pausedTick);
-      await paused.getByRole('button', { name: 'Resume' }).tap();
+      await paused.getByRole('button', { name: 'Close menu' }).tap();
       await expect(paused).toBeHidden();
       await expect.poll(() => frame.evaluate(() => (window as TestWindow).__gm?.runtime.clock.paused)).toBe(false);
       await frame.evaluate(() => (window as TestWindow).advanceTime!(500));

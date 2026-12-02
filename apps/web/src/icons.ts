@@ -38,6 +38,7 @@ export const ICONS: Record<string, string> = {
   'ng-rhythm': newGame('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'),
   'ng-other': newGame('<path d="M12 5v14M5 12h14"/>'),
   menu: line('<path d="M40 72h176M40 128h176M40 184h176"/>'),
+  activity: mock('<path d="M3 12h4l3-7 4 14 3-7h4"/>'),
   games: line(
     '<rect x="40" y="40" width="72" height="72" rx="12"/><rect x="144" y="40" width="72" height="72" rx="12"/><rect x="40" y="144" width="72" height="72" rx="12"/><rect x="144" y="144" width="72" height="72" rx="12"/>',
   ),
@@ -273,7 +274,6 @@ export const ICONS: Record<string, string> = {
   reviews: line(
     '<rect x="32" y="75" width="139" height="149" rx="27"/><path d="M85 37h112a27 27 0 0 1 27 27v117M69 149l27 27 43-53"/>',
   ),
-  activity: line('<path d="M32 128h43l32-75 43 150 32-75h42"/>'),
   chat: line(
     '<path d="M44 56h168v112H120l-48 40v-40H44Z"/><path d="M92 112h.01M128 112h.01M164 112h.01" stroke-width="24"/>',
   ),

@@ -272,11 +272,10 @@ test('keeps sound available after the library menu closes', async ({ page }) => 
   await installAuthRoutes(page, { signedIn: true });
   await installGamesMenuApi(page);
   await page.goto('/all?test');
-  const sound = page.locator('.studio-library-volume button');
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  const sound = page.getByRole('button', { name: /^(Mute|Unmute)$/ });
   await expect(sound).toBeVisible();
   // Kevin, 2026-12-01: "make menu accessible from game select": the games list also has its own menu button.
-  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
-  await sound.click({ button: 'right' });
   await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
   await page.getByRole('button', { name: 'Close menu' }).click();
   await sound.click();
@@ -312,10 +311,11 @@ test('updates the worker tracker without a reload', async ({ page }, testInfo) =
   await page.goto('/all');
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'Activity', exact: true }).click();
-  await expect(page.getByText('40%', { exact: true })).toBeVisible();
+  const builds = page.getByRole('region', { name: 'Activity' });
+  await expect(builds.getByText('40%', { exact: true })).toBeVisible();
   percent = 80;
-  await expect(page.getByText('80%', { exact: true })).toBeVisible({ timeout: 15_000 });
-  const row = page.getByRole('button', { name: /Moon gate/ });
+  await expect(builds.getByText('80%', { exact: true })).toBeVisible({ timeout: 15_000 });
+  const row = builds.getByRole('button', { name: /Moon gate/ });
   await expect(row).toBeVisible();
   await row.click();
   await expect(row).toHaveAttribute('aria-expanded', 'true');
@@ -348,13 +348,13 @@ test('shows the active build ring and contextual build in the games menu', async
   await installGamesMenuApi(page, blobsDecisions().slice(1));
   await page.goto('/all');
 
-  const trigger = page.locator('.studio-library-volume button');
+  const trigger = page.getByRole('button', { name: 'Menu', exact: true });
   await expect(trigger).toHaveAttribute('data-building', 'true');
   await expect(page.locator('.studio-menu-control [role="status"]')).toHaveText('Building Moon Vault');
-  await expect(trigger.locator('.studio-menu-badge')).toHaveCount(0);
+  await expect(trigger.locator('.studio-menu-badge')).toBeVisible();
   await capturePhone(page, testInfo, 'games-menu-building');
 
-  await trigger.click({ button: 'right' });
+  await trigger.click();
   await capturePhone(page, testInfo, 'games-menu-open');
   await page.getByRole('button', { name: 'Activity', exact: true }).click();
   await expect(page.getByRole('group', { name: 'Moon Vault builds' })).toBeVisible();
@@ -379,12 +379,12 @@ test('counts the open decisions and walks through each one from the menu', async
   const answered = await installGamesMenuApi(page, blobsDecisions());
   await page.goto('/all');
 
-  const trigger = page.locator('.studio-library-volume button');
-  await expect(trigger.locator('.studio-menu-badge')).toHaveCount(0);
+  const trigger = page.getByRole('button', { name: 'Menu', exact: true });
+  await expect(trigger.locator('.studio-menu-badge')).toBeVisible();
   await expect(trigger).toHaveAttribute('data-blocking', 'true');
   await capturePhone(page, testInfo, 'decisions-badge');
 
-  await trigger.click({ button: 'right' });
+  await trigger.click();
   await page.getByRole('button', { name: 'Reviews, 3 open' }).click();
   const topics = page.getByRole('dialog', { name: 'Reviews' });
   await expect(topics).toContainText('Blob colours');
@@ -406,7 +406,6 @@ test('counts the open decisions and walks through each one from the menu', async
   await expect(page.getByRole('dialog', { name: 'Level length' })).toBeVisible();
   await page.getByRole('button', { name: 'One minute' }).click();
   await expect(page.getByRole('dialog', { name: 'Level length' })).toHaveCount(0);
-  await expect(page.locator('.studio-menu-badge')).toHaveCount(0);
   expect(answered).toEqual([
     { decision: 'd_blobs_1', option: 'o2' },
     { decision: 'd_blobs_2', option: 'o2' },
@@ -440,7 +439,7 @@ for (const [orientation, viewport] of [
   ['portrait', { width: 390, height: 844 }],
   ['landscape', { width: 844, height: 390 }],
 ] as const) {
-  test(`lays the circles out below the sound button in ${orientation}`, async ({ page, isMobile }, testInfo) => {
+  test(`keeps the menu usable in ${orientation}`, async ({ page, isMobile }, testInfo) => {
     testInfo.setTimeout(90_000);
     test.skip(!isMobile, 'phone layout acceptance path');
     await page.setViewportSize(viewport);
@@ -449,11 +448,11 @@ for (const [orientation, viewport] of [
     await installGamesMenuApi(page, blobsDecisions().slice(1));
     await page.goto('/all');
 
-    const trigger = page.locator('.studio-library-volume button');
+    const trigger = page.getByRole('button', { name: 'Menu', exact: true });
     await expect(trigger).toHaveAttribute('data-building', 'true');
     await capturePhone(page, testInfo, `${orientation}-closed`);
 
-    await trigger.click({ button: 'right' });
+    await trigger.click();
     const menu = page.getByRole('dialog', { name: 'Menu' });
     await expect(menu.getByRole('button', { name: 'Reviews, 2 open' })).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Activity', exact: true })).toBeVisible();
@@ -471,9 +470,10 @@ test('opens game actions from the editor menu', async ({ page }) => {
   await installGameApi(page);
   await page.goto('/g/game?mode=edit');
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'More' }).click();
   await expect(page.getByRole('link', { name: 'Versions' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Publish' })).toBeVisible();
+  await page.getByRole('button', { name: 'Activity', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Rollback' })).toBeVisible();
 });
 
@@ -489,7 +489,7 @@ test('keeps the phone menu row clear of style media', async ({ page, isMobile },
   await page.waitForFunction(() => window.__ogmHost?.get('new') !== undefined);
   await page.getByRole('button', { name: 'Isometric' }).dispatchEvent('click');
 
-  const menu = page.locator('.studio-library-volume button');
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
   const media = page.locator('.new-style-track');
   await expect(media).toHaveCount(2);
   const [menuBox, mediaTop] = await Promise.all([

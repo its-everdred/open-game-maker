@@ -71,7 +71,7 @@ describe('title screen', () => {
 
   it('shows the recolored default logo', () => {
     renderTitle();
-    expect(screen.getByRole('img', { name: 'Open Game Maker 2000' })).toHaveAttribute('src', '/brand/logo.webp');
+    expect(screen.getByRole('img', { name: 'Open Game Maker' })).toHaveAttribute('src', '/brand/logo.webp');
   });
 
   it('uses the approved glossy green Start control', () => {

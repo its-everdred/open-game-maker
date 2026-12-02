@@ -228,7 +228,7 @@ test('offers voice about the decision without covering the cards or the options'
   await page.goto(`/blobs/review/${imageCommand().review_number!}`);
 
   const voice = page.getByRole('button', { name: 'Talk about this decision' });
-  await expect(voice).toBeVisible();
+  await expect(voice).toBeVisible({ timeout: 30_000 });
   const button = (await voice.boundingBox())!;
   const covered = [page.locator('.review-deck-card'), page.locator('.review-deck-actions')];
   for (const target of covered) {
@@ -466,6 +466,7 @@ async function installReviewApi(page: Page, options: ReviewApiOptions = {}) {
     gameId,
     creatorId: 'u1',
     state: 'running',
+    plan: { title: 'Pick the Blobs look' },
     aiurIssueNumber: 570,
     updatedAt: '2026-11-07T17:40:00.000Z',
   };

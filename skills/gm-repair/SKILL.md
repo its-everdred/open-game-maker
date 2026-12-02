@@ -47,3 +47,6 @@ Only for a supplied diagnostic repair:
 5. For a job with an id, add `.gm/changes/<jobId>.md` naming the behavior change without private report content.
 
 For a supplied promise there are two attempts. On attempt 2, address the first failing promise assertion directly and keep the same scope.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm chat post`, `gm check`, `gm run`, `gm skills sync`, `gm test`.

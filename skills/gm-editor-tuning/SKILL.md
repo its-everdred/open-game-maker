@@ -43,7 +43,8 @@ result string so an editor change cannot appear accepted while the game keeps st
 
 ## Tune from outcomes
 
-Use [Tune by outcome](references/tune-by-outcome.md). Name the observed problem, change one knob within its card range,
+Use [Tune by outcome](references/tune-by-outcome.md); gm-game-feel and gm-combat translate creator feel notes into
+these rows and own the cards behind the knobs. Name the observed problem, change one knob within its card range,
 run the same scenario, and keep or revert the change before touching another knob. Tune interactions only after the
 single-knob result is understood.
 
@@ -55,3 +56,6 @@ remaining tradeoff instead of calling a number "better" without an observable ou
 Never ship lil-gui, a tuning overlay, or a debug panel in production. The editor controls are the product surface.
 Temporary test-only controls may use the existing draft/test hooks, must be unreachable in published builds, and must
 not become a second source of defaults.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm docs pattern`, `gm run`, `gm test`.

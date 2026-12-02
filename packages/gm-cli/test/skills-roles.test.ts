@@ -255,9 +255,14 @@ describe('gm skills config', () => {
     expect(result.out).toContain(
       '      "role:assets": [gm-core, gm-verify, gm-asset-variants, gm-pack-adapter, gm-asset-showcase, gm-dream-loop]',
     );
-    expect(result.out).toContain('      "role:gameplay": [gm-core, gm-input, gm-verify, gm-qa, gm-map-inspiration]');
     expect(result.out).toContain(
-      '      "role:setting": [gm-core, gm-map-inspiration, gm-assets, gm-design-loop, gm-verify]',
+      '      "role:gameplay": [gm-core, gm-input, gm-verify, gm-qa, gm-map-inspiration, gm-game-feel, gm-playtest]',
+    );
+    expect(result.out).toContain(
+      '      "role:setting": [gm-core, gm-map-inspiration, gm-level-design, gm-assets, gm-design-loop, gm-verify]',
+    );
+    expect(result.out).toContain(
+      '      "role:combat": [gm-core, gm-combat, gm-game-feel, gm-input, gm-editor-tuning, gm-verify, gm-qa]',
     );
   });
 });
@@ -290,10 +295,18 @@ describe('gm skills search and show', () => {
   it('prints a skill with the role labels that inline it', async () => {
     const result = await gm(['skills', 'show', 'gm-qa'], {});
     expect(result.code).toBe(0);
-    expect(result.out[0]).toBe('mandatory for: role:gameplay, role:qa, role:multiplayer');
+    expect(result.out[0]).toBe(
+      'mandatory for: role:gameplay, role:combat, role:progression, role:qa, role:multiplayer',
+    );
     expect(result.out[1]).toMatch(/^---\nname: gm-qa\n/);
     const json = JSON.parse((await gm(['skills', 'show', 'gm-qa', '--json'], {})).out[0]!);
-    expect(json.mandatoryFor).toEqual(['role:gameplay', 'role:qa', 'role:multiplayer']);
+    expect(json.mandatoryFor).toEqual([
+      'role:gameplay',
+      'role:combat',
+      'role:progression',
+      'role:qa',
+      'role:multiplayer',
+    ]);
   });
 
   it('searches a game repo’s installed skills instead of the platform pack', async () => {
