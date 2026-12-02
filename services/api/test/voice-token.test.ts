@@ -107,6 +107,10 @@ async function setup(
       pov: 'side-on',
     },
   });
+  deps.db
+    .insert(schema.draftBudget)
+    .values({ draftId: draft.id, familyId, userId: creator.userId, capMicroUsd: 1_000_000, startedAt: now })
+    .run();
   gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 144);
   const { app } = await makeApp(deps);
   const request = (user: TestUser, target: Record<string, string>, path = '/api/v1/voice/token') =>
