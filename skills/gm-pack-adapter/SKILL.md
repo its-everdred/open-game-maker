@@ -38,3 +38,6 @@ set skill installed.
 
 When a game needs different gameplay behavior, copy adapter source into `src/pack/`, remove the dependency, and
 treat the copy as L3. Keep the package unchanged; return to it when the shared contract can serve the game again.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm new`, `gm skills sync`.

@@ -114,7 +114,9 @@ Full steps in [verify-and-review.md](references/verify-and-review.md).
 4. Make the review clip with game audio: `gm trailer <game> --script <15–30 s script> --out <dir>` writes
    `trailer-landscape.mp4`; measure it (ffmpeg `ebur128`): the mix sits at -18 LUFS ±2 integrated with true peak at or
    below -1 dBTP. Pick options go to the creator with `gm decide --audio <id>=<file>`, about ten per pick (preference
-   `review-option-count`).
+   `review-option-count`). Card titles name the game, slot and what the pick replaces (`gm-design-review`). Until
+   packs expand to single songs and sounds in the catalogue (core #1783), every music round also links the catalogue
+   search for browsing more: `<app-host>/catalogue?kind=music&q=<mood>`, and `kind=sfx` for effects.
 5. Meters and automation do not prove audible output. Always list iPhone Safari and sound as `unchecked` unless an
    operator actually listened on that hardware (`gm-verify` owns the report format).
 
@@ -123,3 +125,6 @@ Full steps in [verify-and-review.md](references/verify-and-review.md).
 `vendor/gamedev/audio-design` for general mix and variation practice, `vendor/phaser/audio-and-sound` only for engine
 facts. The SDK graph wins when a vendor reference suggests a separate context, mixer, unlock path or asset loader.
 Gameplay timing (hitstop frames, shake, flashes): `gm-game-feel`. Trailer cuts on the beat: `gm-trailer`.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets facets`, `gm assets info`, `gm assets search`, `gm assets unused`, `gm assets use`, `gm build assets`, `gm decide`, `gm qa playtest`, `gm run`, `gm trailer`.

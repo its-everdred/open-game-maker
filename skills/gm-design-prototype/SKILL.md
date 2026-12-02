@@ -38,3 +38,6 @@ Follow `gm-design-loop` for every turn; this skill adds only what the prototype 
   download links; if the export or its rights are unavailable, record what is missing.
 - **Record each review:** artifact and revision, reviewer, and the decision or outstanding feedback, carried forward on
   the same ticket (`gm-design-review`).
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools).

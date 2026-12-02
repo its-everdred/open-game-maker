@@ -63,6 +63,10 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 - `gm changes` summarizes the current game-repo diff; `gm context [ticket]` lists the game's approved work to build on.
 - `gm preview [--ticket <number>] [--branch <id>]` builds this workspace for creator review without changing the live release; the verdict returns to the ticket. The game branch defaults to `main`. `gm publish` (operator, on the host) builds a registered game at its repository's remote main and publishes it.
 - `gm energy` shows the instance's Energy and the creator's Save/Balanced/Best preference.
+
+## Other tools
+Every skill links here and to the index below; `gm help <command>` prints flags. **Packs and catalogue:** `gm assets search`, `gm packs`, `gm maps search`, `<app-host>/catalogue?kind=<kind>&q=<words>`. **Generation:** images only via gm-image-mock's broker (`scripts/request-mock.py`); sprites via gm-sprite-forge and the agent-sprite-forge skills it names (generate2dsprite, video2dsprite, codeart2d); voice gm-voiceover; video gm-video. **Checks:** `gm check`, `gm test`, `gm run`, `gm shot`, `gm look`, `gm verify`, `gm qa`, `gm perf`, `gm trailer`, `gm live-build`, `gm review post`. **Skill scripts:** `skills/<skill>/scripts/`. **References:** `vendor/threejs`, `vendor/phaser`, `vendor/gamedev`, `vendor/impeccable/impeccable`, `vendor/frontend-design` (each role's picks: `references/roles.md`). **Host-only steps** (PC studio renders, local CI, publishing, blob registration): write `Executor:` in the workpad with the staged files.
+
 ## Load when…
 | Skill | Load when… |
 |---|---|

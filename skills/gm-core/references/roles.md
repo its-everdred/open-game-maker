@@ -25,6 +25,9 @@ into each game daemon's config, and `gm plan check` refuses a ticket whose roles
 | `role:game-design` | scope, flow, plans and creator options | gm-core, gm-new-game-design, gm-new-game-plan, gm-image-mock, gm-scope-options |
 | `role:assets` | pack adapters, variants and showcases | gm-core, gm-verify, gm-asset-variants, gm-pack-adapter, gm-asset-showcase, gm-dream-loop |
 
+Every role set starts with gm-core: its [Load when… index](../SKILL.md#load-when) lists every other skill and its
+[Other tools](../SKILL.md#other-tools) every tool (gm CLI, generators, packs and catalogue, vendored skills, host steps).
+
 ## The game label
 
 `game:<slug>` maps to `gm-core`, `gm-design-review` (any game ticket can owe the creator a round) and the set skill

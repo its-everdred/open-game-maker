@@ -123,3 +123,6 @@ variants"; option count: `gm-design-review`, preference `review-option-count`).
 - [Saves and unlocks](references/saves-and-unlocks.md): the SDK save contract, checkpoints, migration, meta unlocks.
 - Vendored background, open only when needed: `vendor/gamedev/level-design` (pacing in space),
   `vendor/gamedev/save-systems`, `vendor/gamedev/procedural-gen`, `vendor/gamedev/prototype-fast`.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm decisions raise`, `gm docs pattern`, `gm qa playtest`, `gm run`, `gm test`.

@@ -34,3 +34,6 @@ This skill is the Executor's pipeline (Kevin, 2026-12-02). It only fixes the ord
 - the research ticket blocks implementation;
 - the plan passes `gm plan check`;
 - the Build Order is published and the queue is dispatching.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets search`, `gm maps search`, `gm plan`.

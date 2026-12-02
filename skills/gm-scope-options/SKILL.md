@@ -78,3 +78,6 @@ excluded lists plus ticket acceptance criteria, then run
 For the dedicated New Game flow, `gm-new-game-design` is also loaded on the scope ticket: finish its initial inventory
 and raise the first five to eight media-backed decisions before running `gm scope done`. The planner expands that
 inventory after Finish; the creator should already have a review queue when the game opens.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build park`, `gm chat post`, `gm command request`, `gm decide`, `gm decisions next`, `gm decisions raise`, `gm options check`, `gm options reject`, `gm scope done`.

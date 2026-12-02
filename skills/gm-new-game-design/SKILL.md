@@ -113,3 +113,6 @@ A spec is complete when the Executor can plan without a second interview: core l
 levels, progression, win and loss, the features that climb the prototype ladder (the screens and moments the creator
 reviews, each with its flow node), acceptance criteria, and the open questions with their defaults. Characters, style picks, UI and audio may hold only a direction: their stages decide
 them later. The first inventory is an initial review batch, not a promise that every later-stage detail is ready.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets search`, `gm assets sheet`, `gm decide`, `gm decisions check`, `gm decisions raise`, `gm decisions render`, `gm options check`, `gm options reject`, `gm scope done`.

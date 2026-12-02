@@ -115,3 +115,6 @@ SDK does not check this, and a size mismatch lights the wrong pixels.
   before that, `gm perf --device iphone13 --cpu 4` on the build.
 - Phaser runs it only on `Phaser.WEBGL`; the Canvas renderer is untested.
 - Clips of the procedural test scene, both renderers at both tiers, are in `docs/research/2026-11-21-hd2d/engine/`.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm perf`.

@@ -109,3 +109,6 @@ roll i-frames 0.24 s, parry 0.15 s, enemy wind-up 0.6 s).
 - [Player bias](references/player-bias.md): hitboxes, last-ditch health, mercy, adaptive difficulty, sources.
 - [Encounters](references/encounters.md): telegraphs, attack tokens, waves, low-health and damage cues, sources.
 - Feedback, controls feel, accessibility and frame rate: `gm-game-feel`. Sound layers: gm-audio. Effects: gm-vfx.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm decisions raise`, `gm docs pattern`, `gm qa playtest`, `gm run`, `gm test`.

@@ -28,3 +28,6 @@ Follow `gm-design-loop` for every turn; this skill adds only what the implement 
 - **Never:** redesigning, dropping an approval note, or re-asking for a build the creator already judged.
 - **Polish (`phase:polish`):** rounds on the live build until the creator approves the last step; feel values are
   URL knobs offered as playable variants (`gm-playtest`, "Tuning and variants").
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm live-build`, `gm look check`, `gm look sheet`, `gm qa playtest`, `gm verify scene`.

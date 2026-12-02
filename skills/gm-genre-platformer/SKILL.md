@@ -43,3 +43,6 @@ mechanic, role, theme, and name; this skill supplies implementation patterns onl
 - Smooth and bound the camera; snapping on each jump is a verification failure.
 - Derive each move's duration from its path and feel target, never from a fixed content slot.
 - Keep role names (`Player`, `Hazard`, `Pickup`) until the scope supplies presentation names.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm chat post`, `gm docs pattern`, `gm run`, `gm scope`.

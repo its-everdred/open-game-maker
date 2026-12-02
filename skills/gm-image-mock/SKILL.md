@@ -107,3 +107,6 @@ Voice samples go through the same broker; how to make, cast and post them: `gm-v
 - Every image has its broker record committed beside it, 2+ rights-cleared pack refs (or the logo), and a passing look.
 - Every surviving option has its aspect set, phone portrait first, with no text under 16 px or outside the safe area.
 - The brief, prompt card and feasibility list are in the round folder, so the prototype step can rebuild the mock.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets search`, `gm assets sheet`, `gm context`, `gm design current`, `gm look check`, `gm options check`, `gm shot`; scripts: `scripts/request-mock.py`.

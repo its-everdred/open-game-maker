@@ -85,3 +85,6 @@ one still, and the workpad record below.
 - Never ship a level that only renders: it must be walked start to goal in `gm run`.
 - Never place trees in straight lines, stones in grids, or leave bare ground or empty canvas in view.
 - Never hand-place structural pieces or hand-pick terrain edge tiles; a missing kind is an adapter gap to raise.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build`, `gm context`, `gm look sheet`, `gm maps search`, `gm run`, `gm scene pull`, `gm scene push`, `gm test`, `gm verify scene`; scripts: `scripts/check_layout.py`.

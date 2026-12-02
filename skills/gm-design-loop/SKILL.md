@@ -74,3 +74,6 @@ gm-core's one index ([Load when…](../gm-core/SKILL.md#load-when)); your labels
 - Every moving thing runs on its own loop with a capture mode (time set from outside) so recordings are exact.
 - Sharing a ShaderMaterial's live uniforms: `{ ...mat.uniforms, own: {...} }`; `clone()` copies them frozen.
 - Show as you go: post a still or short clip at each visible milestone and fold notes in at the next step.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm work`.

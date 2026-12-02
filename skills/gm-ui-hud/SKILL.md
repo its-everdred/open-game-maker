@@ -109,3 +109,6 @@ For the layout and type of menus, HUD and the title, won and lost screens, open
 `.claude/skills/vendor/frontend-design/frontend-design/SKILL.md`, and for a DOM HUD or menu critique, impeccable's
 `critique` or `audit` (gm-core sets it up). Both defer: the game's approved targets (the picked mock, approved renders),
 the one-accent rule and the app's prototype palette tokens win over their suggestions, and neither touches the host's HUD.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm check controls`, `gm check images`, `gm context`, `gm look shell`, `gm run`, `gm test`.

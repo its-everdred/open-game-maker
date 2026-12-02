@@ -93,3 +93,6 @@ ranges from the card, tuned by outcome (`gm-editor-tuning/references/tune-by-out
 - [Controls feel](references/controls-feel.md): acceleration, turning, jump arc, forgiveness windows, sources.
 - Engine detail on demand: `vendor/gamedev/game-feel` (trauma math, easing), `vendor/phaser/tweens`,
   `vendor/phaser/cameras`, `vendor/phaser/physics-arcade`, `vendor/gamedev/physics-tuning`.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm docs pattern`, `gm qa playtest`, `gm run`, `gm test`.

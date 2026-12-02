@@ -70,3 +70,6 @@ Sprite Forge tools (`generate2dsprite`, `generate2dmap`, `generate2dmedia`, `vid
 `.claude/skills/vendor/sprite-forge/<skill>/`; run them with `gm py --` where they say
 `python`. Which one to use for a 2D sprite or animation is in `gm-sprite-animation`; stacking and 3D-to-2D in
 `gm-sprite-forge`. Model-kit pitfalls (shared colour maps, joints, merged materials): [gotchas.md](references/gotchas.md).
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets info`, `gm assets register`, `gm assets search`, `gm assets sheet`, `gm assets use`, `gm assets variant`, `gm assets why`, `gm context`, `gm py`, `gm run`, `gm shot`.

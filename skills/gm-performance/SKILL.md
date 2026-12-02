@@ -107,3 +107,6 @@ system in the stress frame, then the first hitch.
 - gm-hd2d (tier behaviour of lighting, blur and particles), gm-vfx (effect caps), gm-game-feel (hit-stop in ticks).
 - On demand: `vendor/threejs/threejs-performance`, `vendor/threejs/threejs-textures`, `vendor/gamedev/physics-tuning`
   (`references/timestep-and-ccd.md`), `vendor/phaser/particles`, `vendor/phaser/groups-and-containers`.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build assets`, `gm perf`, `gm qa health-check`, `gm run`, `gm test`; scripts: `scripts/frametime.mjs`.

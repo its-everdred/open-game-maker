@@ -41,3 +41,6 @@ lighting the kit `vendor/threejs/threejs-lighting/SKILL.md`, and its materials
 | timed interactions | `contact-frame` |
 
 The game still chooses roles, actions, movement, interaction results, camera, difficulty, UI, and story.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets info`, `gm assets search`, `gm assets sheet`, `gm docs pattern`.

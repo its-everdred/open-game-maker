@@ -118,3 +118,6 @@ A local scenario in WebKit: gm-performance's `frametime.mjs --browser webkit`.
 - After a publish that changes what the creator can do or see, the build's prototype review must be raised with
   this hosted build's play link and the run's clip, and its works and limitation lines must hold on the hosted
   build (`../gm-core/references/decision-inventory.md`). None raised is a fail line: raise it, or tell the Executor.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build assets`, `gm look sheet`, `gm qa drive`, `gm qa health-check`, `gm qa look`, `gm qa open`, `gm qa play-check`, `gm qa playtest`, `gm qa room`, `gm run`.

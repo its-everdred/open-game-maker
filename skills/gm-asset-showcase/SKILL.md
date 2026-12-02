@@ -94,3 +94,6 @@ footprint overlaps, solid intersections, runner occlusions and off-path frames; 
 installed pack appears; each sheet interval shows 24 distinct sprites; paired casts do not overlap; every stop and
 both tracks were inspected; the published surface seeks both tracks by manifest time; the last critic round passes.
 Record a physical iPhone Safari playback check as post-deploy when the workspace cannot run it; never claim it ran.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm options check`.

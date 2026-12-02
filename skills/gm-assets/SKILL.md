@@ -90,3 +90,6 @@ Research, commands and budgets: `docs/research/v0.5/C4-mobile-asset-pipeline.md`
 
 Clone, never modify originals: `gm-asset-variants`. Procedural models only when nothing in the library or a free pack
 fits, and say that you did it.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets allow`, `gm assets info`, `gm assets register`, `gm assets search`, `gm assets sheet`, `gm assets unused`, `gm assets use`, `gm assets used-in`, `gm py`.

@@ -45,3 +45,6 @@ yet (core #1449); until it lands, record the side-by-side images and the deviati
 Check keyboard focus order and a visible focus style on every new control. When a real device or build is unavailable,
 record the exact post-deploy check instead of claiming it ran. App deploys are capped (Netlify, once an hour, never
 23:00–05:00 Pacific); merging is not a deploy, and the Executor deploys.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools).

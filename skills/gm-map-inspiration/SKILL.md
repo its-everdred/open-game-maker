@@ -78,3 +78,6 @@ Before handoff:
 - Run the game's `gm build`, `gm test`, and `gm run` gates and inspect the generated first map through gm-verify.
 - Confirm the build manifest contains only assets allowed in-game and no inspiration image or source-map file.
 - The workpad lists the searches, the shortlist, the choice and why (the hourly pass audits it).
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build`, `gm maps index`, `gm maps info`, `gm maps search`, `gm run`, `gm test`, `gm verify scene`.

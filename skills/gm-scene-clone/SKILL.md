@@ -36,3 +36,6 @@ viewport and camera; keep private images and pack files local. Follow `gm-assets
    (`../gm-new-game-plan/references/prototype-ladder.md`; playable rounds also run `gm-playtest`). State what was
    inferred, checked by eye, measured or left unknown. Do not call a scene complete solely because it rendered or
    a metric improved. Follow the current creator-review workflow on the same ticket.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm scene compare-ground`, `gm scene identify`, `gm scene match`, `gm verify scene`.

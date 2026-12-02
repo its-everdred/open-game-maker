@@ -93,3 +93,6 @@ particles under 80. Measure before raising it (gm-performance).
 - [references/effect-craft.md](references/effect-craft.md): timing, readability, screen effects, sources.
 - On demand: `vendor/phaser/particles`, `vendor/phaser/filters-and-postfx`, `vendor/threejs/threejs-postprocessing`,
   `vendor/threejs/threejs-materials` (additive and transparent materials), `vendor/threejs/threejs-textures`.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm look shell`, `gm run`; scripts: `scripts/effects.py`, `scripts/effekseer.sh`, `scripts/efkgen.py`, `scripts/fx-sheet.mjs`.

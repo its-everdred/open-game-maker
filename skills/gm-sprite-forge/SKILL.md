@@ -107,3 +107,6 @@ set `rigged` on the cell and check each frame against the pack clip with `script
 - [rig-motion.md](references/rig-motion.md): rigging, motion cells, attacks, verdicts (combat-feel reads it too).
 - [gpu-bakeoff.md](references/gpu-bakeoff.md): mesh-source routing, GPU arms, fal ledger.
 - [generated-library.md](references/generated-library.md): promote and rerun approved assets.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets register`, `gm py`, `gm py setup`, `gm run`, `gm shot`, `gm sprite`, `gm sprite-forge`; its `scripts/` folder.

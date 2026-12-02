@@ -54,3 +54,6 @@ consistent within one actor. Pieces taller than a cell are depth-sorted sprites,
 | ambient motion | `wander-flee` |
 
 The game still chooses roles, input actions, speeds, behavior, combat, inventory, UI, and story.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets info`, `gm assets search`, `gm assets sheet`, `gm docs pattern`, `gm scene pull`, `gm scene push`, `gm verify scene`.

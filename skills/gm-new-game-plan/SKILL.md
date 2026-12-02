@@ -177,3 +177,6 @@ tickets rewritten for a weaker implementer). Game specifics on top of it:
 
 All children merged, the flow diagram in `design/flow/` matches the game, the game passes `gm check`, `gm test`, `gm run` and the spec's acceptance criteria, the parent
 issue has the final summary, no inventory entry is still `open`, and reuse candidates are noted under `## Promote` for later.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm decisions answer`, `gm decisions check`, `gm decisions raise`, `gm decisions render`, `gm plan`, `gm run`, `gm skills config`, `gm test`; scripts: `scripts/check-ladder.ts`, `scripts/child.mjs`, `scripts/context.mjs`, `scripts/relay.mjs`, `scripts/render-flow.ts`.

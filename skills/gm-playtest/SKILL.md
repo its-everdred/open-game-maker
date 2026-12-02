@@ -99,3 +99,6 @@ the problem and its fix are clear (the RITE method), and keep the build playable
 - Moving, hiding or removing menu, pause or back controls to tidy a playable round (preference
   `preserve-functional-controls`).
 - A Play link whose scenario you did not open in this build.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build`, `gm check`, `gm perf`, `gm qa drive`, `gm qa look`, `gm qa playtest`, `gm test`.

@@ -46,3 +46,6 @@ four long snippets, no hook, menus-length pauses, cuts that ignore the music and
 7. **Look and listen before posting.** Read the contact sheet the self-check writes (one still per shot) and
    sampled frames across the whole video; confirm each location and battle appears, nothing is stretched or
    covered, the hits land on the beat and the mix is clean. Then `gm trailer --check` and post it phone-first.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm trailer`; scripts: `scripts/assemble.py`, `scripts/capture.mjs`, `scripts/selfcheck.py`.

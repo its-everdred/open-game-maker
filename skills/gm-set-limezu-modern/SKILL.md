@@ -33,3 +33,6 @@ Plan rooms and routes first with `gm-level-design`; paint terrain as categories 
 | staged crop display | `crop-stages` |
 
 The game still chooses roles, input actions, speed, growth timing, economy, interaction results, UI, and story.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets info`, `gm assets search`, `gm assets sheet`, `gm docs pattern`.

@@ -88,3 +88,6 @@ only for engine integration details. The host contract wins when a vendor refere
 game code. Feel windows (buffer, coyote, acceleration) are gm-game-feel's; for platformers also open
 `gm-genre-platformer/references/cards/jump-buffer-coyote.md` and `run-accel-turn.md` (movement feel). Attack and dodge
 presses buffer on the rising edge and are consumed once: gm-combat's `attack-phases` card (`gm docs pattern attack-phases`).
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check controls`, `gm docs pattern`, `gm run`.

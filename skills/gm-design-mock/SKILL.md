@@ -57,3 +57,6 @@ source.
 - `gm look check --changed --phase mock`: every changed still has a passing look answer.
 - `gm options check` on each option set against the feedback ledger.
 - `gm check images` when the round adds or changes an image slot in `gm.manifest.json`.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm check images`, `gm context`, `gm decisions answer`, `gm design current`, `gm look check`, `gm options check`.

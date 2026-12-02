@@ -90,3 +90,6 @@ reference, output, and model cache remain ignored local evidence.
   at the busiest moment.
 - Listen when the environment has audible playback; otherwise record listening as a post-deploy check and list sound as
   unchecked. Reject a voice whose permission is unclear.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets register`, `gm decide`, `gm decisions answer`, `gm decisions next`.

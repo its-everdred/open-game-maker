@@ -75,3 +75,6 @@ Write the defect precisely: "the left pauldron clips the neck at frame 12 of Att
 Fix the worst problem first, re-capture the same views and re-measure. Never claim a visual pass without opening the
 new evidence. Keep licensed assets local, and follow the mock broker's reference policy for anything that goes to
 image generation.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm run`, `gm shot`.
