@@ -19,6 +19,7 @@ export type ThreadMessage = {
   delivery?: 'queued' | 'delivered' | 'outcome_unknown' | null;
   // A message this device sent that aiur has not listed yet.
   local?: 'sending' | 'sent';
+  confirmedAppSend?: boolean;
 };
 type Page = { messages: ThreadMessage[]; next_after: number; queued: ThreadMessage[] };
 export type ThreadContext = { game_id?: string; screen?: string };
@@ -106,7 +107,13 @@ export async function pull(creatorId: string): Promise<void> {
     const page = await api<Page>(`/me/executor/thread/messages?after=${after}`);
     if (store.getState().owner !== creatorId) return;
     store.setState((state) => ({
-      journal: merge(state.journal, page.messages),
+      journal: merge(
+        state.journal,
+        page.messages.map((item) => ({
+          ...item,
+          confirmedAppSend: [...state.local, ...state.queued].some((message) => matchesSend(message, item)),
+        })),
+      ),
       queued: page.queued,
       local: state.local.filter((message) => !listed(message, page)),
       after: Math.max(state.after, page.next_after),
@@ -118,21 +125,27 @@ export async function pull(creatorId: string): Promise<void> {
 
 function merge(current: ThreadMessage[], incoming: ThreadMessage[]): ThreadMessage[] {
   const byId = new Map(current.map((message) => [message.id, message]));
-  for (const message of incoming) byId.set(message.id, message);
+  for (const message of incoming)
+    byId.set(message.id, {
+      ...message,
+      confirmedAppSend: message.confirmedAppSend || byId.get(message.id)?.confirmedAppSend,
+    });
   return [...byId.values()].sort((left, right) => (left.pos ?? 0) - (right.pos ?? 0));
 }
 
 // A sent message is listed once aiur reports it, queued or delivered, under the request id the send returned.
 function listed(message: ThreadMessage, page: Page): boolean {
-  if (message.request_id == null) return false;
-  return [...page.messages, ...page.queued].some(
-    (item) =>
-      item.request_id === message.request_id ||
-      /* A journal entry aiur lists without its request id still matches by what was written. */
-      (message.local === 'sent' &&
-        item.request_id == null &&
-        item.role === 'operator' &&
-        shownText(item) === message.text),
+  return [...page.messages, ...page.queued].some((item) => matchesSend(message, item));
+}
+
+function matchesSend(message: ThreadMessage, item: ThreadMessage): boolean {
+  if (message.request_id == null || item.role !== 'operator') return false;
+  return (
+    item.request_id === message.request_id ||
+    /* A sent or queued message can be listed in the journal without its request id. */
+    (item.request_id == null &&
+      (message.local === 'sent' || message.delivery === 'queued') &&
+      shownText(item) === message.text)
   );
 }
 
@@ -168,7 +181,23 @@ export function threadMessages(state: Pick<ThreadStore, 'journal' | 'queued' | '
   const local = state.local.filter(
     (message) => message.request_id == null || (!delivered.has(message.request_id) && !pending.has(message.request_id)),
   );
-  return [...state.journal, ...queued, ...local];
+  return [...state.journal, ...queued, ...local].filter((message) => !isHarnessTurn(message));
+}
+
+// Harness injections are journalled as operator turns by older daemons. Never render their payloads or attachments.
+function isHarnessTurn(message: ThreadMessage): boolean {
+  if (message.role === 'system') return true;
+  if (
+    message.role !== 'operator' ||
+    message.local ||
+    message.confirmedAppSend ||
+    message.request_id != null ||
+    /\n*\[Sent from Open Game Maker: [^\]\n]*\]\s*$/u.test(message.text)
+  )
+    return false;
+  return /^\s*<(?:task-notification|system-reminder|command-[\w-]+|local-command-[\w-]+|tool-result|hook-output)(?:\s|>)/iu.test(
+    message.text,
+  );
 }
 
 function seenKey(creatorId: string): string {

@@ -1,6 +1,6 @@
 # Fidelity ladder: lessons from building Blobs (docs/meta, 2026-10-30 to 11-16, 192 hourly logs)
 
-Ranked by recurrence. Each lesson gives the rule, the creator's words or the evidence, and where it lives in SKILL.md.
+Ranked by recurrence. Each lesson gives the rule, the creator's words or the evidence, and where it lives in gm-design-loop or its rung skill.
 
 1. **Rounds sit unseen; verdicts sit unrelayed (~30 logs).** Picks expired unseen (11-08). A mock redesign went
    unshown for 23 h (#803), and rounds sat 3–42 h. Kevin: "decisions from the user shouldn't expire"; "gm should be

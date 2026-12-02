@@ -5,7 +5,7 @@ description: Lay out the game's own HUD and screens around the host's platform H
 
 # Game Maker UI and HUD
 
-For design and implementation of screens or reusable UI, follow `gm-design-source` for the exported source and shared components.
+For design and implementation of screens or reusable UI, follow `gm-design-prototype` (Claude Design, exported source) and `gm-design-implement` (building from that source).
 
 ## Two HUDs
 

@@ -9,7 +9,7 @@ For a tracked creator round, submit with `gm review post <submission.json>` in t
 fresh UUID `id`, track and phase IDs from `review/tracks/`, category, ticket number as a string, and full commit SHA;
 include `prNumber` when available. Supply media as `still` or `clip` entries with `sha256:...` refs (clips include
 `hasAudio`), or use `file:<path>` to upload a local PNG, JPEG or MP4. Copy shared review media into the workspace
-first. For a playable round include the live build item and scenario described in `gm-prototype`, and a `question`.
+first. For a playable round include the live build item and scenario described in `gm-design-implement`, and a `question`.
 Reuse the UUID for an uncertain retry; use a new one for the next round.
 
 For a playable review round, run `gm live-build` after each change and attach `https://<app-host>/live/<slug>/<ticket>?scenario=<name>` as the round's `preview_url`. The creator can review that live build immediately; the gates below run in the background and remain required before shipping.

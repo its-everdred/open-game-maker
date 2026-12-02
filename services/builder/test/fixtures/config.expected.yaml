@@ -111,17 +111,20 @@ agent:
         - gm-asset-showcase
         - gm-dream-loop
       phase:mock:
+        - gm-design-loop
+        - gm-design-mock
         - gm-image-mock
-        - gm-prototype
       phase:prototype:
-        - gm-prototype
+        - gm-design-loop
+        - gm-design-prototype
       phase:build:
-        - gm-prototype
+        - gm-design-loop
+        - gm-design-implement
       phase:polish:
-        - gm-prototype
+        - gm-design-loop
+        - gm-design-implement
       lane:creative:
-        - gm-image-mock
-        - gm-prototype
+        - gm-design-loop
       lane:clone:
         - gm-sprite-forge
         - gm-verify
