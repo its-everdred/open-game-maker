@@ -158,7 +158,10 @@ test('asks the Executor from a game, reads the reply with media, and sees each g
     return json(route, { error: 'not_mocked', path: url.pathname }, 404);
   });
 
-  await page.goto('/all');
+  // #1787: once the games load, an open game's Close button takes focus (a one-row library opens the first game by
+  // itself). A Shift+F10 sent before then lands on Close and the menu never opens, so open Blobs and wait for it.
+  await page.goto(`/all?spotlight=${blobs}`);
+  await expect(page.getByRole('button', { name: 'Close game' })).toBeFocused();
   await openMenu(page);
   await page.getByRole('button', { name: 'Ask' }).click();
   const thread = page.getByRole('dialog', { name: 'Executor' });
