@@ -26,6 +26,10 @@
   color: white;
 }
 
+.platform-pause-dialog.game-menu.is-fit::before {
+  content: none;
+}
+
 .platform-pause-dialog.is-fit .game-menu-head {
   min-height: 0;
   padding: 22px 20px 14px;
