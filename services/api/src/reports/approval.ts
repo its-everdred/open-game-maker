@@ -67,6 +67,8 @@ export function reportApprovalCommands(deps: AppDeps, game: GameRow, userId: str
           label: { approve: 'Approve', decline: 'Decline', needs_info: 'Needs info' }[id],
           ...(media ? { media } : {}),
         })),
+        // A report with no screenshot is a text card; it stays out of voice-question batching (list.ts).
+        ...(media ? {} : { text_only: true as const }),
         blocking: false,
         pick: 'one' as const,
         opened_at: report.createdAt,
@@ -80,14 +82,18 @@ export function reportApprovalCommands(deps: AppDeps, game: GameRow, userId: str
   return reports.map((card) => ({ ...card, review_number: numbers.get(card.decision_id)! }));
 }
 
+function isVerdict(id: string): id is Verdict {
+  return Object.hasOwn(VERDICTS, id);
+}
+
 // The deck sends its likes as the answer; a deck with nothing liked falls back to an option id the owner never chose,
 // so it is read as "needs info", which keeps the report away from agents.
 function verdictOf(body: CommandAnswerBody): Verdict {
   if (!body.review) {
-    if (body.option_id in VERDICTS) return body.option_id as Verdict;
+    if (isVerdict(body.option_id)) return body.option_id;
     throw new HttpError(400, 'command_option_invalid');
   }
-  const liked = body.review.likes.filter((id): id is Verdict => id in VERDICTS);
+  const liked = body.review.likes.filter(isVerdict);
   if (liked.length > 1) throw new HttpError(400, 'command_review_invalid', 'pick one');
   return liked[0] ?? 'needs_info';
 }
@@ -112,22 +118,33 @@ export async function answerReportApproval(
   if (!claimed) throw new HttpError(409, 'conflict');
   let jobId: string | undefined;
   if (verdict === 'approve') {
+    const reopen = () =>
+      deps.db
+        .update(schema.reports)
+        .set({ approval: 'pending', route: report.route, jobId: report.jobId })
+        .where(eq(schema.reports.id, report.id))
+        .run();
+    let outcome: Awaited<ReturnType<typeof routeRepair>>;
     try {
       setReportRoute(deps.db, report.id, 'game_repair');
       const approved = findReport(deps.db, report.id);
-      ({ jobId } = await routeRepair(
+      outcome = await routeRepair(
         deps,
         { report: approved, signature: signatureRow(deps.db, report.signature)! },
         game,
-      ));
+      );
     } catch (error) {
-      deps.db
-        .update(schema.reports)
-        .set({ approval: 'pending', route: report.route })
-        .where(eq(schema.reports.id, report.id))
-        .run();
+      reopen();
       throw error;
     }
+    // No job (out of budget, or the signature's last repair failed): the card stays so approval is never lost.
+    if (!outcome.jobId) {
+      reopen();
+      throw new HttpError(409, 'repair_not_admitted', undefined, {
+        ...(outcome.pendingBudget ? { pendingBudget: true, resetsAt: outcome.resetsAt } : {}),
+      });
+    }
+    jobId = outcome.jobId;
   }
   return {
     status: 'answered' as const,

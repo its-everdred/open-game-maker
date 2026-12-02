@@ -27,8 +27,8 @@ type Card = {
   options: { id: string; media?: { url: string; width: number } }[];
 };
 
-async function setup() {
-  const env = await reportsApp();
+async function setup(input: Parameters<typeof reportsApp>[0] = {}) {
+  const env = await reportsApp(input);
   const { app, deps, post } = env;
   const fileWithBundle = async (body: unknown = hint, user = ids.player) => {
     const { reportId } = (await (await post(body, user)).json()) as { reportId: string };
@@ -156,6 +156,54 @@ describe('player report approval', () => {
     expect(report(reportId).approval).toBe(approval);
     expect(jobs()).toHaveLength(0);
     expect(await claim()).toEqual({ report: null });
+  });
+
+  // Approve marks the report approved before the repair admission returns; the worker must not claim it in that gap.
+  it('keeps an approved report from the repair worker until its repair job exists', async () => {
+    const { fileWithBundle, claim, deps } = await setup();
+    const reportId = await fileWithBundle();
+    deps.db
+      .update(schema.reports)
+      .set({ approval: 'approved', route: 'game_repair' })
+      .where(eq(schema.reports.id, reportId))
+      .run();
+    expect(await claim()).toEqual({ report: null });
+  });
+
+  // The game's owner cannot fix the platform, so a platform crash goes to the platform queue with no owner card.
+  it('sends a player platform crash to the platform queue without an owner card', async () => {
+    const { post, report, cards, jobs } = await setup();
+    const response = await post(crash(ids.game, '@ogm/host/runtime.js'));
+    const { reportId } = (await response.json()) as { reportId: string };
+    expect(report(reportId)).toMatchObject({ route: 'platform', approval: null, reporterType: null });
+    expect(await cards()).toEqual([]);
+    expect(jobs()).toHaveLength(0);
+  });
+
+  // An approval that admits no repair (no budget left) must not be lost: the card stays for the owner to retry.
+  it('keeps the card pending when approval admits no repair job', async () => {
+    const { fileWithBundle, claim, answer, report, jobs, cards } = await setup({ ownerDaily: 0 });
+    const reportId = await fileWithBundle();
+    const response = await answer(`report:${reportId}`, { option_id: 'approve' });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: 'repair_not_admitted', details: { pendingBudget: true } });
+    expect(report(reportId)).toMatchObject({ approval: 'pending', route: 'editor_hint', jobId: null });
+    expect(jobs()).toHaveLength(0);
+    expect(await claim()).toEqual({ report: null });
+    expect(((await cards()) as Card[]).map((card) => card.decision_id)).toEqual([`report:${reportId}`]);
+  });
+
+  // A report with no screenshot has no card media; it must still reach the owner's inbox when voice is configured,
+  // where text-only cards are otherwise held back for a voice session.
+  it('lists a report without a screenshot as a text card in the owner inbox', async () => {
+    const { fileWithBundle, app, deps } = await setup();
+    deps.config.voiceTokenSecret = 'local-test-voice-secret-0123456789';
+    deps.config.voiceWsUrl = 'wss://voice.example.test/ws';
+    const reportId = await fileWithBundle({ ...hint, screenshot: undefined });
+    const response = await app.request('/api/v1/me/commands', { headers: asUser(ids.owner) });
+    expect(response.status).toBe(200);
+    const { commands } = (await response.json()) as { commands: (Card & { text_only?: boolean })[] };
+    expect(commands).toEqual([expect.objectContaining({ decision_id: `report:${reportId}`, text_only: true })]);
   });
 
   it('refuses an approval from anyone but the owner', async () => {
