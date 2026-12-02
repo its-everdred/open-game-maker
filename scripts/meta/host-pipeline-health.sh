@@ -9,7 +9,7 @@ STATE=${HPH_STATE:-$HOME/.local/state/ogm/host-pipeline-health.last}; exec 3>&1;
 trap 'exec 1>&3; key(){ sed -E "s/[0-9]+[mh]\b//g; s/pid [0-9]+//; s/ [0-9]+ //g" | cut -c1-80; }; while read -r ln; do k=$(echo "$ln" | key); if [ -f "$STATE" ] && grep -qxF "$k" "$STATE"; then echo "PERSISTING (seen last pass; P0, fix now and tell Kevin) $ln"; else echo "$ln"; fi; done < "$OUT"; key < "$OUT" > "$STATE.tmp" 2>/dev/null; mv "$STATE.tmp" "$STATE"; rm -f "$OUT"' EXIT
 E=/home/orangekid/.aiur/repo/its-everdred/open-game-maker-2000/executor
 REV=/home/orangekid/games/open-game-maker-2000/assets-local/review
-S=$(ls -dt /tmp/claude-1001/-home-orangekid-games-open-game-maker-2000/*/scratchpad 2>/dev/null | head -1)
+S=$HOME/.local/state/ogm/scratch   # the Executor scratchpad on disk (12-02: "ls -dt …/*/scratchpad" picked another session's dir and flagged carded questions)
 
 # 1. Capture runs in the window that produced no images (host failure, not a worker's).
 n=0; ex=""; for f in $(find "$REV" -name run.log -mmin -$M 2>/dev/null); do
