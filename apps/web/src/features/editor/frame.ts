@@ -196,7 +196,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     if (firstFrameTimer !== undefined) clearTimeout(firstFrameTimer);
     firstFrameTimer = undefined;
   };
-  const armFirstFrameTimer = () => {
+  const armFirstFrameTimer = (timeoutMs = 20_000) => {
     clearFirstFrameTimer();
     if (!expectsFirstFrame || current.firstFrame || disposed) return;
     firstFrameTimer = setTimeout(() => {
@@ -204,7 +204,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       clearLoadStall();
       current = { ...current, bridgeState: 'error', error: 'first-frame-stalled', errorCode: 'first-frame-stalled' };
       publish();
-    }, 20_000);
+    }, timeoutMs);
   };
   const stallLoad = () => {
     if (disposed || loadTerminal || lastLoadProgress === undefined) return;
@@ -247,7 +247,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         firstFrame: current.firstFrame,
         load: { ...load, done: true },
       };
-      armFirstFrameTimer();
+      // Shader compilation can continue after asset loading; production has taken over 24 seconds to draw.
+      armFirstFrameTimer(60_000);
       publish();
       options.onLoadDone?.(event.payload);
       return;
@@ -331,7 +332,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             manifest,
             load: loadObserved ? current.load : { phase: 'ready', loaded: 0, total: 0, done: true },
           };
-          armFirstFrameTimer();
+          armFirstFrameTimer(loadObserved && current.load?.done ? 60_000 : 20_000);
           emitRoomMessage('ready', { protocol: SDK_PROTOCOL, manifest, marks });
           publish();
         };

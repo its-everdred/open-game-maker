@@ -35,6 +35,8 @@ async function resolveGameCommands(
 ): Promise<GameCommand[]> {
   const sign: MediaSigner = (hash) => reviewMediaUrl(deps.blobStore, deps.config.appOrigin, hash);
   const commands: GameCommand[] = [];
+  const unverifiable = new Set<string>();
+  const locallyRequiresPlay = new Set<string>();
   const jobs = listJobs(deps.db, game.id);
   const jobTickets = new Set(
     jobs.flatMap((job) => (job.aiurIssueNumber === null ? [] : [String(job.aiurIssueNumber)])),
@@ -47,6 +49,13 @@ async function resolveGameCommands(
       if (!stored || stored.status !== 'open') continue;
       if (stored.decision_id === '' || stored.version === undefined) continue;
       if (!isCreatorCommand(stored)) continue;
+      if (stored.choice_kind && ['gameplay', 'rules', 'feel', 'controls'].includes(stored.choice_kind))
+        locallyRequiresPlay.add(stored.decision_id);
+      if (
+        !stored.play_url &&
+        (!stored.choice_kind || ['gameplay', 'rules', 'feel', 'controls'].includes(stored.choice_kind))
+      )
+        unverifiable.add(stored.decision_id);
       const options = await Promise.all(
         stored.options.map(async (option) => {
           const media =
@@ -71,6 +80,7 @@ async function resolveGameCommands(
         decision_id: stored.decision_id,
         version: stored.version,
         question: stored.question,
+        ...(stored.play_url === undefined ? {} : { play_url: stored.play_url }),
         options,
         ...(stored.recommend === undefined ? {} : { recommend: stored.recommend }),
         blocking: stored.blocking ?? false,
@@ -85,11 +95,34 @@ async function resolveGameCommands(
 
   // A linked job Command keeps its local identity and presentation; matching Aiur media fills its option details.
   const listed = new Map(
-    commands.map((command) => [command.decision_id, { version: command.version, ticket: command.ticket }]),
+    commands.map((command) => [
+      command.decision_id,
+      { version: command.version, ticket: command.ticket, hasPlay: !!command.play_url },
+    ]),
   );
-  for (const command of await gameCommandsFromAiur(deps, game, jobTickets, sign, onUnavailable, listed, (id) =>
-    decisionIds?.add(id),
-  )) {
+  const blockedDecisions = new Set<string>();
+  const verifiedLinked = new Set<string>();
+  const remoteCommands = await gameCommandsFromAiur(
+    deps,
+    game,
+    jobTickets,
+    sign,
+    onUnavailable,
+    listed,
+    (id) => decisionIds?.add(id),
+    (id) => blockedDecisions.add(id),
+    (id, requiresPlay, hasPlay) => {
+      if ((locallyRequiresPlay.has(id) || requiresPlay) && !hasPlay) blockedDecisions.add(id);
+      else verifiedLinked.add(id);
+    },
+  );
+  for (let index = commands.length - 1; index >= 0; index--)
+    if (
+      blockedDecisions.has(commands[index]!.decision_id) ||
+      (unverifiable.has(commands[index]!.decision_id) && !verifiedLinked.has(commands[index]!.decision_id))
+    )
+      commands.splice(index, 1);
+  for (const command of remoteCommands) {
     const index = commands.findIndex(
       (item) =>
         item.decision_id === command.decision_id && item.version === command.version && item.ticket === command.ticket,
@@ -100,6 +133,7 @@ async function resolveGameCommands(
       const local = commands[index]!;
       commands[index] = {
         ...local,
+        ...(local.play_url === undefined && command.play_url ? { play_url: command.play_url } : {}),
         options: local.options.map((option) => {
           const remote = command.options.find((candidate) => candidate.id === option.id);
           const remoteSound =

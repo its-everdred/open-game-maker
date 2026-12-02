@@ -38,6 +38,14 @@ export function validatePreferences(entries: Preference[]): { active: Preference
           entry.scope !== 'all'
         )
           errors.push(`${entry.id}: review-option-count does not enforce this preference`);
+      } else if (entry.check.id === 'playable-gameplay-reviews') {
+        if (
+          entry.id !== 'playable-gameplay-reviews' ||
+          entry.topic !== entry.id ||
+          entry.value !== 'published-play-link' ||
+          entry.scope !== 'all'
+        )
+          errors.push(`${entry.id}: playable-gameplay-reviews does not enforce this preference`);
       } else if (entry.check.id !== 'image-distortion')
         errors.push(`${entry.id}: unregistered gm check rule ${entry.check.id}`);
       else if (
@@ -154,7 +162,7 @@ export function renderPreferenceSection(entries: Preference[]): string {
     ...active.map((entry) => {
       const check =
         entry.check.kind === 'rule'
-          ? `${entry.check.id === 'review-option-count' ? 'gm command request and gm decisions raise' : 'gm check'}: ${entry.check.id}`
+          ? `${['review-option-count', 'playable-gameplay-reviews'].includes(entry.check.id) ? 'gm command request and gm decisions raise' : 'gm check'}: ${entry.check.id}`
           : `review only: ${entry.check.reason}`;
       return `- [${entry.id}](${entry.source}) (${entry.date}, ${entry.scope}; owner #${entry.owner_ticket}; ${check}): “${entry.quote}”`;
     }),

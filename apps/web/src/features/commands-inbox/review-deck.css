@@ -15,6 +15,18 @@
   font-weight: 700;
 }
 
+.review-deck-play {
+  display: grid;
+  place-items: center;
+  min-height: var(--tap-secondary);
+  padding: 0 18px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper-2);
+  color: var(--ink);
+  text-decoration: none;
+}
+
 .review-deck-side {
   display: grid;
   gap: 8px;

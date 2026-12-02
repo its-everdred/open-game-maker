@@ -123,7 +123,9 @@ runbook), after `gm qa frame-check <frame url> --app <origin>...` frames that bu
 `gm qa cards-check [<cards.json>] --app <origin> --out <dir>` checks every games-list card's thumbnail and logo load
 and stay visible for 5 s (`--hold`; `--load` caps the wait for each, 30 s) in WebKit. For a direct check, use
 `gm qa health-check <game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir>` to
-exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates. See the ops
+exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates. Its JSON
+output and saved report include `missingQaInvite` when an authenticated session receives an explicit missing-grant denial;
+the matrix verifies the session's role before treating that diagnosis as a skip. See the ops
 runbook for session provisioning and the hourly matrix.
 `gm qa catalogue-check [--app <origin>]` checks each catalogue tab and plays every listed audio item in WebKit
 using the QA session. The post-deploy review hook queues it after catalogue changes on the configured app origin.
@@ -380,7 +382,8 @@ Checks, each with a stable id: `connected-runs` (fence and wall runs end at a po
 `coherent-buildings` (closed shell, roof over the footprint, a door), `no-overlap` (shared cells, sprites overlapping in
 one depth band, characters inside solids), `facing` (shipped facings, edge pieces along their run, doors onto walkable
 cells), `traversable` (the spawn reaches every character, door and gate; paths connect two places),
-`natural-placement` (density, regular grids unless tagged `formal`, pieces over the void, void inside the frame) and,
+`natural-placement` (density, regular grids unless tagged `formal`, pieces over the void, void inside the frame, a
+single-file line of five or more trees unless tagged `formal`, one species for three quarters of the trees) and,
 with `--mock`, `framing`. Tiles may carry `role`, `tags` (`ruin`, `formal`, `gate`, `exit`) and `elevation`. A failing
 high finding exits 1 unless `--allow` lists its id or check as a known limitation. `--out <base>` writes `<base>.json`
 and `<base>.md`; `--overlay` writes a numbered diagnostic map.
@@ -442,9 +445,11 @@ an unknown topic exits 2 with a list hint. Pattern retrieval is offline and neve
 ```text
 gm chat post --job <id> --text "<one line>" [--image <png>]
 gm chat post --job <id> --text "<one line>" --clip <mp4> --poster <png>
-gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--choice-kind media|gameplay|confirmation|verdict] [--media <id>=<chat-message-id> | --audio <id>=<workspace-file> | --preview <id>=<workspace-png>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
+gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--choice-kind media|gameplay|rules|feel|controls|confirmation|verdict] [--play-link <published-build-url>] [--media <id>=<chat-message-id> | --audio <id>=<workspace-file> | --preview <id>=<workspace-png>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
 gm command wait <command-id|decision-id> [--timeout <seconds>]
 ```
+
+Gameplay, rules, feel and controls choices require `--play-link` with an HTTPS published-build URL (`/play/<slug>`, `/live/<slug>/<ticket>`, or `/g/<game>?build=<id>`) and gameplay choices also require `--playable` for every option. If no build is playable yet, ship the recommendation before raising the review.
 
 `gm chat post` copies media into `.gm/outbox/media/` and prints the chat message id. `gm command request` requires
 an image, audio, or video attachment for each option, then prints
@@ -664,7 +669,8 @@ t1:<collection>/<map>@<version>  crypt  crypt  battlemap  square@32  4/1/1  smal
 
 The columns are the id, the map type (or the tileset set), the biome, the scale, the grid and its cell size, rooms /
 loops / secrets, the size class, the flow and the drawn features. A filter never matches a row whose column is unknown,
-so `--rooms 3-5` excludes a map with no layout spec rather than assuming it has three rooms. The command prints a facet
+so `--rooms 3-5` excludes a map with no layout spec rather than assuming it has three rooms. When no indexed row has a
+layout graph at all, `--rooms`, `--loops` and `--secret` exit 1 instead of printing no matches. The command prints a facet
 line (`2 of 2 (map 1, tileset 1) — biome: crypt 1, dungeon 1`) so a caller narrows instead of paging.
 
 Vision-authorized maps include a thumbnail and source location for local inspection. With `--maps` and text, search

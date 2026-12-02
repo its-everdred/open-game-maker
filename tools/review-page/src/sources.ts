@@ -1,3 +1,4 @@
+import { publishedPlayLink } from './published-play-link.ts';
 import type { Card, Command, Media } from './cards.ts';
 import { commandCard } from './cards.ts';
 import { InvalidAudioError } from './media.ts';
@@ -195,11 +196,18 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
         '--limit',
         '1000',
         '--json',
-        'number,title,body,updatedAt,author',
+        'number,title,body,updatedAt,author,labels',
       ],
       source.checkout,
     ),
-  ) as { number: number; title: string; body: string; updatedAt: string; author?: { login: string } }[];
+  ) as {
+    number: number;
+    title: string;
+    body: string;
+    updatedAt: string;
+    author?: { login: string };
+    labels?: { name: string }[];
+  }[];
   return rows.flatMap((issue) => {
     const detail = JSON.parse(
       run(
@@ -237,9 +245,16 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
         .map((comment) => comment.body),
       ...prs.filter((pr) => trusted(pr.author) && reference.test(pr.body)).map((pr) => pr.body),
     ];
+    const requiresPlay =
+      issue.labels?.some(({ name }) => /^(?:role:)?(?:gameplay|rules|feel|controls)$/i.test(name)) ||
+      texts.some((text) => /<!-- gm-choice-kind:(?:gameplay|rules|feel|controls) -->/i.test(text));
+    const play = texts
+      .map((text) => /^\s*(?:Play|Play link):\s*(?:\[[^\]]+\]\()?([^\s)]+)\)?/im.exec(text)?.[1])
+      .map((link) => publishedPlayLink(link ?? ''))
+      .find(Boolean);
     const media = texts.flatMap((text) => mediaFromText(text || ''));
     const unique = [...new Map(media.map((item) => [item.src, item])).values()];
-    if (!unique.length) return [];
+    if (!unique.length && !play && !requiresPlay) return [];
     return [
       {
         key: `ticket-${source.key}-${source.id ? `${source.id}-` : ''}${issue.number}`,
@@ -249,6 +264,8 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
         title: issue.title,
         at: issue.updatedAt,
         mode: 'review' as const,
+        ...(requiresPlay ? { requiresPlay: true } : {}),
+        ...(play ? { play, playSource: 'preview' as const } : {}),
         shared: unique,
         options: [
           { id: 'approve', label: 'Looks good', media: [] },

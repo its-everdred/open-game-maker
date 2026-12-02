@@ -61,6 +61,8 @@ screens, HUD, menus, title, loading and end screens, logos, thumbnails) starts a
 9. **Post one round, then end the turn** in human-review, and ship each round that beats prod
    (`gm-design-review`, "Post a round"). Engineering choices are yours; only what a player would notice goes to the
    creator.
+   Gameplay, rules, feel and controls reviews need a published play link: build the recommendation first and raise the
+   review once it is playable. See [Kevin's preference](https://github.com/its-everdred/open-game-maker/blob/main/preferences/playable-gameplay-reviews.json).
 10. **Persist what was decided:** record what the approved round leaves to build on (`gm decisions answer <id> <label>
     --reuse <path> --generator <script>`), keep `games/<game>/design/MEDIA.md` current, and send process lessons
     through `meta-improve`.

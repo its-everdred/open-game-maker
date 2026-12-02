@@ -72,6 +72,9 @@ export OGM_QA_GAME_HEALTH_QUEUE=$scratch/health-queue OGM_TEST_HEALTH_QUEUE=$scr
 printf '#!/usr/bin/env bash\necho executor-notify >> "$OGM_TEST_CALLS"\nexit "${OGM_TEST_RC_NOTIFY:-0}"\n' > "$scratch/notify"
 chmod +x "$scratch/notify"
 export OGM_QA_EXECUTOR_NOTIFY=$scratch/notify
+printf '#!/usr/bin/env bash\necho phone-performance >> "$OGM_TEST_PHONE"\nexit "${OGM_TEST_RC_PHONE:-0}"\n' > "$scratch/phone"
+chmod +x "$scratch/phone"
+export OGM_QA_PHONE_PERFORMANCE=$scratch/phone OGM_TEST_PHONE=$scratch/phone-calls
 attention=$scratch/attention
 
 # Bad usage.
@@ -87,10 +90,18 @@ OGM_TEST_RC=0 "$hook" "$base" "$other" --repo "$stack" --attention "$attention" 
 assert_eq 'exit=0 qa-paid-apis' "$(cat "$scratch/out")" 'an unrelated deploy runs only the paid-API check'
 assert_eq session "$(cat "$scratch/calls")" 'the paid-API check gets a session and no E2E'
 assert_eq paid-apis "$(cat "$scratch/paid-calls")" 'the paid-API check runs on every deploy'
+assert_eq phone-performance "$(cat "$scratch/phone-calls")" 'phone performance runs on every deploy'
 assert_grep "--repo $stack" "$scratch/health-calls"
 short=$(git -C "$stack" rev-parse --short=12 "$other")
 assert_grep 'exit=0 qa-paid-apis' "$OGM_QA_ROOT/paid-apis/$short.log"
 [[ ! -e $attention ]] || fail 'a passing paid-API check woke the Executor'
+set +e
+OGM_TEST_RC=0 OGM_TEST_RC_PHONE=1 "$hook" "$base" "$other" --repo "$stack" --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'a performance budget miss fails the deploy hook'
+assert_grep "qa-phone-performance failed on $short" "$attention"
+rm -f "$attention"
 set +e
 OGM_TEST_RC=0 OGM_TEST_RC_HEALTH=1 "$hook" "$base" "$other" --repo "$stack" --attention "$attention" > "$scratch/out"
 rc=$?
