@@ -123,11 +123,6 @@
   cursor: pointer;
 }
 
-.catalogue-image .ai-badge {
-  top: auto;
-  right: 6px;
-  bottom: 6px;
-}
 .catalogue-image-fallback {
   display: grid;
   place-items: center;
@@ -176,8 +171,4 @@
 .catalogue-selection.is-empty {
   border: 2px solid var(--catalogue-marker-border);
   background: var(--catalogue-marker-empty);
-}
-.catalogue-image .ai-badge {
-  left: 6px;
-  right: auto;
 }

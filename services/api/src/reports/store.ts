@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { CompleteTriage, CreateReport, ReportRoute, TriageResult } from '@ogm/contracts';
 import { schema, type Db, type Sqlite } from '@ogm/db';
-import { and, asc, desc, eq, inArray, isNull, lte, ne, notLike, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, notLike, or, sql } from 'drizzle-orm';
 
 import { HttpError } from '../app/errors.js';
 import { classify, type Classification } from './classify.js';
@@ -22,7 +22,14 @@ export type Intake = {
 // Classify and record in one immediate transaction, so concurrent reports see each other's counts.
 export function recordReport(
   deps: { db: Db; sqlite: Sqlite },
-  input: { body: CreateReport; reporterId: string; now: Date; qaOrigin?: string },
+  input: {
+    body: CreateReport;
+    reporterId: string;
+    now: Date;
+    qaOrigin?: string;
+    // Set when the reporter cannot edit the game: the report waits for its owner's approval before any agent sees it.
+    approval?: { reporterType: 'player' | 'creator' };
+  },
 ): Intake {
   const { db } = deps;
   const { body } = input;
@@ -107,6 +114,9 @@ export function recordReport(
         triageJson: null,
         diagnosticsKey: null,
         reporterId: input.reporterId,
+        // A platform report goes to the platform queue, never to a game's repair agent, so it needs no approval.
+        approval: input.approval && classification.route !== 'platform' ? 'pending' : null,
+        reporterType: input.approval && classification.route !== 'platform' ? input.approval.reporterType : null,
         createdAt: at,
       };
       db.insert(schema.reports).values(report).run();
@@ -191,6 +201,12 @@ export function claimTriage(
           and(
             inArray(schema.reports.route, ['game_repair', 'editor_hint']),
             sql`${schema.reports.bundleKey} IS NOT NULL`,
+            // An approved report is claimable only once its repair job exists, so an approval still admitting it (or
+            // about to be reopened for lack of budget) never hands its content out.
+            or(
+              isNull(schema.reports.approval),
+              and(eq(schema.reports.approval, 'approved'), isNotNull(schema.reports.jobId)),
+            ),
             or(
               isNull(schema.reports.triageState),
               and(eq(schema.reports.triageState, 'processing'), lte(schema.reports.triageClaimedAt, input.staleBefore)),

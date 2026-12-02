@@ -12,11 +12,7 @@ export type ScopeSessionResponse = {
 };
 
 export type ScopeTransport = {
-  createSession(
-    gameId: string,
-    choices: ScopeChoices,
-    allowAiGeneratedAssets?: boolean,
-  ): Promise<{ sessionId: string; jobId: string }>;
+  createSession(gameId: string, choices: ScopeChoices): Promise<{ sessionId: string; jobId: string }>;
   getSession(gameId: string, sessionId: string): Promise<ScopeSessionResponse>;
   abandonSession(gameId: string, sessionId: string): Promise<void>;
   postText(jobId: string, text: string, attachments?: string[]): Promise<StreamedChatMessage>;
@@ -24,10 +20,10 @@ export type ScopeTransport = {
 };
 
 export const scopeTransport: ScopeTransport = {
-  createSession: (_gameId, choices, allowAiGeneratedAssets = true) =>
+  createSession: (_gameId, choices) =>
     api<{ draftId: string; jobId: string }>('/game-drafts', {
       method: 'POST',
-      json: { choices, allowAiGeneratedAssets },
+      json: { choices },
     }).then((draft) => ({ sessionId: draft.draftId, jobId: draft.jobId })),
   getSession: (gameId, sessionId) => api(`/game-drafts/${encodeURIComponent(sessionId)}`),
   abandonSession: (_gameId, sessionId) =>

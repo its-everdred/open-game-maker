@@ -192,8 +192,9 @@ section to name the other PR. This is only as current and complete as the suppli
 for tickets in the same feature and, when a linked ticket has no projected feature label, checks open PRs linked to
 that ticket and warns that cross-ticket overlap was not checked. It also requires the related-work section to address
 the target of the newest trusted Aiur overlap-review note on each linked ticket; comments from untrusted authors do not
-count. Core CI and generated game CI run this check on PR changes and body edits; existing game repositories need their
-CI template updated to enable it.
+count. Core CI runs it in its own `PR body check` job beside the heavy jobs, so a bad body fails in about 2 minutes;
+it reads the current body from GitHub, so re-run that job after editing the body. Generated game CI runs it on PR
+changes and body edits; existing game repositories need their CI template updated to enable it.
 Labels may omit imported or also-affects memberships, and a review note may arrive after CI starts; the check is not
 proof that the registry and reviewer found no other overlap.
 In ticket PR mode, pass `--body <file>` and `--base <ref>` to also reject open creator decisions and
@@ -737,8 +738,7 @@ of its `sprite.directions` list, in the order its sheet rows or per-direction fi
 AI-generated assets are included by default. Text results carry an `AI-generated: <tool>` marker; JSON results expose
 the typed `generation: { "method": "ai", "tool": "..." }` object.
 Measured audio cards are searchable before model tagging and their text rows show `measured [low-confidence]`.
-`--exclude-ai-generated` removes every card with that typed marker. A game whose **AI-generated assets** setting is off
-applies the same filter automatically, and `gm assets use` refuses a flagged asset in that game.
+`--exclude-ai-generated` removes every card with that typed marker.
 
 `--allowed` restricts results to the current game's allowlist, before applying the result limit.
 
@@ -751,8 +751,7 @@ gm assets allow --list [--json]
 ```
 
 Run these from a game workspace. The commands read or update `docs/<slug>/assets.allow.json`, the same versioned list
-used by the app. Additions must exist in the catalogue and respect the game's AI-generated asset setting. The
-allowlist records permitted choices; `assets.lock.json` separately records assets actually used by the game.
+used by the app. Additions must exist in the catalogue. The allowlist records permitted choices; `assets.lock.json` separately records assets actually used by the game.
 
 ## Reference and vendor game assets
 

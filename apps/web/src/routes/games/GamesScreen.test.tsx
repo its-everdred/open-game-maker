@@ -193,7 +193,7 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith('/api/v1/games/g_2') && init?.method === 'PATCH') {
-        const preference = JSON.parse(String(init.body)) as { allowAiGeneratedAssets: boolean };
+        const preference = JSON.parse(String(init.body)) as Record<string, unknown>;
         gamesResponse = gamesResponse.map((game) => (game.id === 'g_2' ? { ...game, ...preference } : game));
         return json(gamesResponse.find((game) => game.id === 'g_2'));
       }

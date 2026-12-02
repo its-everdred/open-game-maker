@@ -117,14 +117,14 @@ function vote(name: 'Like' | 'Dislike') {
 }
 
 describe('ReviewDeck', () => {
-  it('badges a generated asset card', () => {
+  it('shows a generated asset card without a marker', () => {
     const command = characterCommand();
     command.options[0] = { ...command.options[0]!, aiGenerated: true };
 
     renderDeck(command);
 
-    expect(screen.getByLabelText('AI-generated')).toHaveTextContent('AI');
-    expect(screen.getByAltText('pip voice, AI-generated')).toBeVisible();
+    expect(screen.queryByLabelText('AI-generated')).not.toBeInTheDocument();
+    expect(screen.getByAltText('pip voice')).toBeVisible();
   });
 
   it('shows one card at a time and moves on when the creator likes it', () => {

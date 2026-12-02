@@ -86,7 +86,6 @@ describe('operator game registration', () => {
         players: 'single',
         pov: 'isometric',
       },
-      allowAiGeneratedAssets: true,
     });
     gameDrafts.attachTicket(deps.db, draft.id, 'example/games', null);
     const changed = { ...body, daemon: { port: 4012, checkoutPath: '/srv/new' } };

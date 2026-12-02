@@ -54,7 +54,7 @@ import { starterPalette } from '../../features/editor/starter-palette';
 import { containedStagePoint, mountStagePreview } from '../../features/editor/stage-preview';
 import { admitJob } from '../../features/scope-chat/admit';
 import { bugContext, registerReportCapture, sendReport, setBugContext } from '../../features/bug-report';
-import type { FileBug } from '../../features/game-menu/BugComposer';
+import type { BugCapture, FileBug } from '../../features/game-menu/BugComposer';
 import { bugLog } from '../../features/game-menu/bug-log';
 import { fileBug as fileBugRequest } from '../../features/game-menu/file-bug';
 import { useSession } from '../../lib/api/session';
@@ -865,13 +865,13 @@ export function GameScreen({
   );
   const ownsGame = Boolean(canCreate && session && game.data && game.data.ownerId === session.user?.id);
   const fileBug = useCallback<FileBug>(
-    async (text, log, attempt) => {
+    async (text, log, attempt, captures) => {
       const owner = ownsGame && room.snapshot?.role !== 'peer' && jobBranch === 'main';
       if (!owner) setBugContext({ gameId, buildHash: runningBuildId });
       const result = await fileBugRequest(
         { admit: admitJob, report: sendReport },
         { gameId, branchId: jobBranch, owner },
-        { text, log, attempt },
+        { text, log, attempt, captures },
       );
       if (result.jobId) {
         void queryClient.invalidateQueries({ queryKey: gameJobsQueryKey(gameId) });
@@ -885,6 +885,17 @@ export function GameScreen({
     () => bugLog({ gameId, buildId: runningBuildId, mode, frame: frameState }),
     [frameState, gameId, mode, runningBuildId],
   );
+  const captureBugStills = useCallback(async (): Promise<BugCapture[]> => {
+    const frame = frameRef.current;
+    if (!frame) return [];
+    const requests = [
+      [0, 'Now'],
+      [5_000, '−5 s'],
+      [10_000, '−10 s'],
+    ] as const;
+    const images = await Promise.all(requests.map(([offsetMs]) => frame.captureStill(offsetMs)));
+    return requests.flatMap((request, index) => (images[index] ? [{ label: request[1], image: images[index]! }] : []));
+  }, []);
   const askForChange = useCallback(() => {
     if (room.snapshot?.role === 'peer' || !canEdit) return;
     requestMode('edit');
@@ -922,19 +933,6 @@ export function GameScreen({
       room.snapshot,
     ],
   );
-  const preference = useMutation({
-    mutationFn: (allow: boolean) =>
-      api(`/games/${encodeURIComponent(gameId)}`, {
-        method: 'PATCH',
-        json: { allowAiGeneratedAssets: allow },
-      }),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['game', gameId] }),
-        queryClient.invalidateQueries({ queryKey: ['games'] }),
-      ]),
-    onError: () => pushToast('Could not update AI asset setting'),
-  });
   const demoPreference = useMutation({
     mutationFn: (demo: boolean) => api(`/games/${encodeURIComponent(gameId)}`, { method: 'PATCH', json: { demo } }),
     onSuccess: () =>
@@ -982,21 +980,12 @@ export function GameScreen({
                   },
                 ]
               : []),
-            {
-              id: 'ai-assets',
-              label: game.data.allowAiGeneratedAssets ? 'Disable AI-generated assets' : 'Enable AI-generated assets',
-              icon: 'other',
-              disabled: preference.isPending,
-              onSelect: () => preference.mutate(!game.data!.allowAiGeneratedAssets),
-            },
           ]
         : [],
     [
       mode,
       canEdit,
       game.data,
-      preference.isPending,
-      preference.mutate,
       demoPreference.isPending,
       demoPreference.mutate,
       releasePreference.isPending,
@@ -1318,6 +1307,7 @@ export function GameScreen({
             }
             onMoreHost={setMoreHost}
             onFileBug={fileBug}
+            captureBugStills={captureBugStills}
             bugLog={readBugLog}
             onResume={() => {
               if (roomId !== undefined && room.snapshot?.status !== 'connected') return;

@@ -56,7 +56,7 @@ describe('temporary game drafts', () => {
     const response = await app.request('/api/v1/game-drafts', {
       method: 'POST',
       headers: { ...asUser(user.userId), 'content-type': 'application/json' },
-      body: JSON.stringify({ choices, allowAiGeneratedAssets: false }),
+      body: JSON.stringify({ choices }),
     });
 
     expect(response.status).toBe(201);
@@ -128,7 +128,7 @@ describe('temporary game drafts', () => {
       familyId: user.familyId,
       creatorId: user.userId,
       choices,
-      allowAiGeneratedAssets: true,
+
       at: expiredAt,
     });
     gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 42, expiredAt.toISOString());
@@ -157,7 +157,7 @@ describe('temporary game drafts', () => {
       familyId: user.familyId,
       creatorId: user.userId,
       choices,
-      allowAiGeneratedAssets: true,
+
       at: expiredAt,
     });
     gameDrafts.attachTicket(deps.db, promotedDraft.id, 'owner/instance', 43, expiredAt.toISOString());
@@ -183,7 +183,7 @@ describe('temporary game drafts', () => {
       familyId: user.familyId,
       creatorId: user.userId,
       choices,
-      allowAiGeneratedAssets: true,
+
       at: expiredAt,
     });
     gameDrafts.attachTicket(deps.db, attachedDraft.id, 'owner/instance', 44, expiredAt.toISOString());
@@ -225,7 +225,7 @@ describe('temporary game drafts', () => {
       familyId: user.familyId,
       creatorId: user.userId,
       choices,
-      allowAiGeneratedAssets: true,
+
       at: new Date('2026-11-19T12:00:00.000Z'),
     });
     gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 42, '2026-11-19T12:00:00.000Z');

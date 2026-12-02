@@ -121,7 +121,6 @@ const createBody = z
   .object({
     title: z.string().trim().min(1).max(120),
     repoVisibility: z.enum(['public', 'private']),
-    allowAiGeneratedAssets: z.boolean().default(true),
   })
   .strict();
 const patchBody = z
@@ -131,7 +130,6 @@ const patchBody = z
     preserveVisibility: z.boolean().optional(),
     visibility: z.enum(['listed', 'private']).optional(),
     releaseState: z.enum(['released', 'coming_soon']).optional(),
-    allowAiGeneratedAssets: z.boolean().optional(),
     demo: z.boolean().optional(),
   })
   .strict()
@@ -140,7 +138,6 @@ const patchBody = z
       body.title !== undefined ||
       body.visibility !== undefined ||
       body.releaseState !== undefined ||
-      body.allowAiGeneratedAssets !== undefined ||
       body.demo !== undefined,
     { message: 'no changes' },
   );
@@ -187,7 +184,6 @@ const routes = new Hono<ApiBindings>()
             ownerId: principal.userId,
             title: body.title,
             repoVisibility: body.repoVisibility,
-            allowAiGeneratedAssets: body.allowAiGeneratedAssets,
             repository,
           }),
         } as const;
@@ -420,7 +416,6 @@ const routes = new Hono<ApiBindings>()
       body.releaseState !== undefined &&
       body.title === undefined &&
       body.visibility === undefined &&
-      body.allowAiGeneratedAssets === undefined &&
       body.demo === undefined &&
       body.preserveSlug === undefined;
     const demoOnly = body.demo !== undefined && Object.keys(body).length === 1;

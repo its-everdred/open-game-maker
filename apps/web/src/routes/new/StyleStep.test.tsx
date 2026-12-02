@@ -133,8 +133,7 @@ function renderStep(onSelect = vi.fn()) {
       selected={[]}
       other={undefined}
       full={false}
-      allowAiGenerated
-      onAllowAiGeneratedChange={vi.fn()}
+
       onFull={vi.fn()}
       onOtherChange={vi.fn()}
       onSelect={onSelect}
@@ -192,15 +191,13 @@ describe('StyleStep', () => {
         ],
       },
     ]);
-    const onAllowAiGeneratedChange = vi.fn();
-    const view = render(
+    render(
       <StyleStep
         families={[generated]}
         selected={[]}
         other={undefined}
         full={false}
-        allowAiGenerated
-        onAllowAiGeneratedChange={onAllowAiGeneratedChange}
+
         onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={vi.fn()}
@@ -208,34 +205,13 @@ describe('StyleStep', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Pixel art' }));
-    expect(screen.getByRole('button', { name: 'Generated, AI-generated' })).toContainElement(
-      screen.getAllByLabelText('AI-generated')[0],
-    );
-    expect(screen.getByRole('button', { name: 'Mixed, AI-generated' })).toContainElement(
-      screen.getAllByLabelText('AI-generated')[1],
-    );
-    fireEvent.click(screen.getByRole('switch', { name: 'AI-generated assets' }));
-    expect(onAllowAiGeneratedChange).toHaveBeenCalledWith(false);
-
-    view.rerender(
-      <StyleStep
-        families={[generated]}
-        selected={[]}
-        other={undefined}
-        full={false}
-        allowAiGenerated={false}
-        onAllowAiGeneratedChange={onAllowAiGeneratedChange}
-        onFull={vi.fn()}
-        onOtherChange={vi.fn()}
-        onSelect={vi.fn()}
-      />,
-    );
-    expect(screen.queryByRole('button', { name: 'Generated, AI-generated' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Authored' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Mixed' })).not.toContainElement(screen.queryByLabelText('AI-generated'));
+    expect(screen.getByRole('button', { name: 'Generated' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Mixed' })).toBeVisible();
+    expect(screen.queryByRole('switch', { name: /AI-generated/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('AI-generated')).not.toBeInTheDocument();
   });
 
-  it('badges showcase media for a set containing multiple generated packs', () => {
+  it('shows showcase media without generated markers', () => {
     const generated = family('pixel-art', 'Pixel art', [
       {
         ...set('generated', 'Generated'),
@@ -253,16 +229,15 @@ describe('StyleStep', () => {
         selected={[]}
         other={undefined}
         full={false}
-        allowAiGenerated
-        onAllowAiGeneratedChange={vi.fn()}
+
         onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={vi.fn()}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Pixel art' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Generated, AI-generated' }));
-    expect(screen.getAllByLabelText('AI-generated').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Generated' }));
+    expect(screen.queryByLabelText('AI-generated')).not.toBeInTheDocument();
   });
 
   it('opens a single-set family directly and wraps controls and arrow keys', () => {
@@ -356,8 +331,7 @@ describe('StyleStep', () => {
         selected={[]}
         other={undefined}
         full={false}
-        allowAiGenerated
-        onAllowAiGeneratedChange={vi.fn()}
+
         onFull={vi.fn()}
         onOtherChange={vi.fn()}
         onSelect={vi.fn()}

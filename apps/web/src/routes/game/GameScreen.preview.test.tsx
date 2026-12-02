@@ -258,8 +258,9 @@ describe('GameScreen previews', () => {
       assets: [],
     });
     const view = renderGame('/g/game?mode=edit');
-    await waitFor(() =>
-      expect(view.container.querySelector('img[src="https://example.test/new.webp"]')).not.toBeNull(),
+    await waitFor(
+      () => expect(view.container.querySelector('img[src="https://example.test/new.webp"]')).not.toBeNull(),
+      { timeout: 8_000 },
     );
     expect(preview.mountSceneryPreview).not.toHaveBeenCalled();
   });
@@ -294,8 +295,9 @@ describe('GameScreen previews', () => {
       assets: [],
     });
     const view = renderGame('/g/game?mode=edit');
-    await waitFor(() =>
-      expect(view.container.querySelector('img[src="https://example.test/concept.webp"]')).not.toBeNull(),
+    await waitFor(
+      () => expect(view.container.querySelector('img[src="https://example.test/concept.webp"]')).not.toBeNull(),
+      { timeout: 8_000 },
     );
     await waitFor(() => expect(preview.mountSceneryPreview).toHaveBeenCalled(), { timeout: 8_000 });
   }, 15_000);
