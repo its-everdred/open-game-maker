@@ -133,13 +133,20 @@ async function heldMusicSample(page: Page): Promise<number> {
   await page.getByRole('button', { name: 'Start' }).click({ force: true });
   await page.waitForTimeout(2_500);
   await page.evaluate(() => window.postMessage({ type: 'ogm.entry-audio.release.v1', volume: 1 }, '*'));
-  await page.waitForTimeout(150);
-  const sample = await page.evaluate(() => {
-    const analyser = Reflect.get(window, '__transportAnalyser') as AnalyserNode;
-    const values = new Float32Array(analyser.fftSize);
-    analyser.getFloatTimeDomainData(values);
-    return values.reduce((sum, value) => sum + value, 0) / values.length;
-  });
+  let sample = 0;
+  // Wait for the resumed context's first output, however slow the machine; the value is what the test judges.
+  await expect
+    .poll(
+      async () =>
+        (sample = await page.evaluate(() => {
+          const analyser = Reflect.get(window, '__transportAnalyser') as AnalyserNode;
+          const values = new Float32Array(analyser.fftSize);
+          analyser.getFloatTimeDomainData(values);
+          return values.reduce((sum, value) => sum + value, 0) / values.length;
+        })),
+      { intervals: [25], timeout: 10_000 },
+    )
+    .toBeGreaterThan(0.05);
   return sample;
 }
 

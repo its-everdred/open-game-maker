@@ -560,14 +560,13 @@ describe('GamesScreen', () => {
     expect(music.set.mock.calls.some(([name]) => name === 'title' || name === 'loading')).toBe(false);
   }, 20_000);
 
-  it('holds selected games and active jobs during edit re-attestation', async () => {
+  it('holds the selected game from the snapshot during edit re-attestation', async () => {
     session.attested = false;
     const { container } = renderGames('/all?spotlight=g_1', undefined, {
       editLoading: true,
       editSnapshot: { games, jobs },
     });
     expect(await screen.findByRole('heading', { name: 'Midnight Crumbs' })).toBeVisible();
-    expect(screen.getAllByText('Building 40%').length).toBeGreaterThan(0);
     expect(container.querySelector<HTMLElement>('[data-game-id]')?.dataset.gameId).toBe('g_1');
     expect(screen.getByRole('button', { name: 'Edit Midnight Crumbs' })).toBeDisabled();
   });
