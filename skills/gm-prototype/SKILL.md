@@ -33,7 +33,9 @@ implementation of an existing capability. If streams overlap, identify one owner
 that owner and move the remaining scope there; pause the redundant work. Keep continuation tickets under the same
 system epic and feature lane. This is a review practice, not a hard block on opening a mock round.
 Before handing off a PR, save the search's `--json` output and pass it to `gm check --body <pr-body> --work-bundle
-<file> --pr <number>`; name any overlapping PR that this work extends or supersedes in `## Related work`.
+<file> --pr <number>`; name any overlapping PR that this work extends or supersedes in `## Related work`; then run
+`gm work pr-check --body <pr-body> --base origin/main --pr <number>`, the check CI runs first (it also needs the
+overlap-review target named).
 
 For a playable prototype round, run `gm live-build` in the game folder after each change. In `gm review post`, use a build item with `"ref": "live"` and its scenario; for a review-page feed put `https://<app-host>/live/<slug>/<ticket>?scenario=<name>` in `preview_url`. Review does not wait for CI or a merge.
 
