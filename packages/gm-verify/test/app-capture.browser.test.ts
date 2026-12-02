@@ -87,6 +87,12 @@ it('captures play, game, menu and edit in the packaged app with a touch viewport
     expect(distortions).toContainEqual(expect.objectContaining({ element: '#stretched', screen: 'after Start' }));
     expect(distortions).toContainEqual(expect.objectContaining({ element: 'sdk-sprite', screen: 'play' }));
     expect(distortions.filter((item) => item.element === 'document')).toEqual([]);
+    // The fixture's unstyled Start button keeps the browser's 13.33 px default, under the 16 px HUD floor.
+    expect(JSON.parse(readFileSync(join(out, 'hud.json'), 'utf8'))).toContainEqual({
+      viewport: '390x844',
+      screen: 'play',
+      problem: 'text "Start" is 13.3 px, below 16 px',
+    });
     expect(JSON.parse(readFileSync(join(out, 'play-area.json'), 'utf8'))).toMatchObject(
       ['390x844', '844x390', '820x1180', '1180x820'].flatMap((viewport) =>
         ['play', 'ingame', 'menu', 'edit'].map((screen) => ({ viewport, screen, ok: false })),

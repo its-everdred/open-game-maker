@@ -17,6 +17,8 @@ import { fixedAspectMinimumFill, matchesPlayAreaAspect, measurePlayArea } from '
 import { measureImageDistortion, type ImageDistortion } from './image-distortion';
 import { frameCovered, frameTransform } from './frame-geometry';
 import { trackShadowRoots } from './capture-instrumentation';
+import { inspectHostZones, inspectHudText } from './hud-dom';
+import { hudProblems } from '../src/hud';
 
 const [dist, out, tapsJson, editArg, videoArg, softwareArg, testFastArg, limitsJson, scenario] = process.argv.slice(2);
 if (!dist || !out || !tapsJson) throw new Error('missing capture arguments');
@@ -41,6 +43,7 @@ const measurements: (
   | { viewport: string; screen: string; ok: true; skipped: true; reason: string }
 )[] = [];
 const distortions: ImageDistortion[] = [];
+const hud: { viewport: string; screen: string; problem: string }[] = [];
 try {
   mkdirSync(out, { recursive: true });
   const viewports = REVIEW_VIEWPORTS.map((id) => VIEWPORTS[id]);
@@ -216,8 +219,28 @@ try {
             }
           }
         };
+        const measureHud = async (screen: string) => {
+          const frame = gameFrame(page);
+          const box = frame && (await (await frame.frameElement()).boundingBox());
+          if (!frame || !box) return;
+          const frameWidth = await frame.evaluate(() => innerWidth);
+          const scale = box.width / frameWidth;
+          const texts = (await frame.evaluate(inspectHudText)).map((item) => ({
+            ...item,
+            fontPx: item.fontPx * scale,
+            rect: {
+              left: box.x + item.rect.left * scale,
+              top: box.y + item.rect.top * scale,
+              width: item.rect.width * scale,
+              height: item.rect.height * scale,
+            },
+          }));
+          for (const problem of hudProblems(texts, await page.evaluate(inspectHostZones)))
+            hud.push({ viewport: size, screen, problem });
+        };
         await measureImages('play', 'play');
         await measure('play');
+        await measureHud('play');
         console.error(`shell capture: play still captured at ${size}`);
         const game = page.frameLocator('.game-frame iframe');
         for (const text of taps) {
@@ -234,6 +257,7 @@ try {
           check();
           await measureImages('ingame', 'ingame');
           await measure('ingame');
+          await measureHud('ingame');
         } else if (videoArg === '1') {
           await page.waitForTimeout(fast ? 500 : 9_000);
         }
@@ -296,6 +320,7 @@ try {
   }
   writeFileSync(resolve(out, 'play-area.json'), JSON.stringify(measurements));
   writeFileSync(resolve(out, 'image-distortion.json'), JSON.stringify(distortions));
+  writeFileSync(resolve(out, 'hud.json'), JSON.stringify(hud));
 } catch (error) {
   if (!(error instanceof ScreenshotTimeout)) throw error;
   console.error(error.message);

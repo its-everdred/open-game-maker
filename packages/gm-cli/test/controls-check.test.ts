@@ -41,10 +41,23 @@ it('flags recognizable game-owned on-screen controller markup', () => {
       ' ',
     ),
   ).toMatch(/controller/u);
-  expect(checkControls(game(inputs, "showPrompt('TAP A!');")).join(' ')).toMatch(/controller/u);
   const root = game(inputs);
   writeFileSync(join(root, 'index.html'), '<div id="touch"><button data-key="ArrowUp"></button></div>');
   expect(checkControls(root).join(' ')).toMatch(/index.html/u);
+});
+
+it('flags key-letter prompts in game text and leaves ordinary words alone', () => {
+  for (const text of [
+    "showPrompt('TAP A!');",
+    "ctx.fillText('Press E to open', x, y);",
+    '`Hold X`',
+    "'press [e]'",
+    "'Press Space to start'",
+    "'press e to talk'",
+  ])
+    expect(checkControls(game(inputs, text)).join(' ')).toMatch(/letter prompt/u);
+  for (const text of ["'Hold a moment'", "'Tap a tile to flip it'", "'Press on'", "'Open chest'", 'const tap = 1;'])
+    expect(checkControls(game(inputs, text))).toEqual([]);
 });
 
 it('makes the controls check available as a failing CLI gate', async () => {

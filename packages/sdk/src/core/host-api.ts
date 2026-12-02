@@ -1,5 +1,5 @@
 import type { ActionFrame, ActionValue, GmTestHooks, HostApi, PlayerSettings, Viewport } from '@ogm/contracts';
-import { setMenuControlLayout } from '../menu/host-frames.js';
+import { controlGlyph, setMenuControlLayout } from '../menu/host-frames.js';
 
 export type SendEnvelope = (type: string, payload: unknown, replyTo?: string) => void;
 
@@ -73,6 +73,7 @@ export class SdkHostApi implements HostApi {
       setMenuControlLayout(layout);
       this.send('host.controls', { layout });
     },
+    glyph: controlGlyph,
   };
 
   readonly back: NonNullable<HostApi['back']> = {

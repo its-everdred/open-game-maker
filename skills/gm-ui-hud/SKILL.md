@@ -85,8 +85,9 @@ declared input. Build menus with `createMenu` (gm-input's Menus).
 - Play, won, and lost: write one input script that reaches each, then `gm test --inputs won.json --ticks 900`
   replays it and saves `hud.png` on the phone viewport at that tick. Choose ticks past the script's last step.
 - In the real app shell: `gm look shell --dist dist --out <dir> --tap 'Play' --mp4` captures every review viewport with
-  the host's Menu, Back and controls drawn; it reports image distortion and board fill.
-- `gm check` runs the play-area and distortion gates on a fresh build, plus `gm check images` (aspect-set slots, text
+  the host's Menu, Back and controls drawn; it reports image distortion, board fill, and DOM HUD text under 16 px,
+  below 4.5:1 contrast (3:1 large) against its worst background, or under a host control.
+- `gm check` runs the play-area, distortion and HUD gates on a fresh build, plus `gm check images` (aspect-set slots, text
   size and contrast) and `gm check controls` (no game-drawn controller).
 
 Look at every still: no clipped text, nothing under a notch, the centre clear, and the reserved corners empty.

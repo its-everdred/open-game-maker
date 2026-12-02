@@ -4,6 +4,13 @@ import { join, relative } from 'node:path';
 import { gameManifestSchema } from '@ogm/contracts/game';
 import { readControlInputs } from './controls-manifest.js';
 
+/* "Press E to open", "Hold X", "TAP A!", "press [e]": a verb then one key letter, in any case when it reads as a key. */
+const LETTER_PROMPT =
+  /\b(?:[Pp]ress|[Hh]old|[Tt]ap|[Mm]ash|[Pp]ush|[Cc]lick|PRESS|HOLD|TAP|MASH|PUSH|CLICK)\s+(?:[A-Z]\b|\[[A-Za-z]\]|[a-z](?=\s+to\b|[!?.,:;"'`)]|$))/mu;
+/* Key names: "Press Space to start", "hold Shift". */
+const KEY_PROMPT =
+  /\b(?:press|hold|tap|mash|push|click)\s+(?:space(?:bar)?|enter|return|shift|esc(?:ape)?|tab|ctrl)\b/iu;
+
 /** Validate declared control sets and flag recognizable game-owned controller markup. */
 export function checkControls(game: string): string[] {
   let inputs: unknown;
@@ -50,10 +57,14 @@ export function checkControls(game: string): string[] {
         source,
       ) ||
       /data-(?:action|key)\s*=\s*["'](?:move[-_]?)?(?:left|right|up|down|jump|attack)["']/iu.test(source) ||
-      /\b(?:draw|render|create)(?:Virtual|Touch|OnScreen)(?:Button|Joystick|Dpad|Pad)\s*\(/u.test(source) ||
-      /["'`](?:tap|hold|mash|press)\s+[a-z](?=[!?."'`])/iu.test(source)
+      /\b(?:draw|render|create)(?:Virtual|Touch|OnScreen)(?:Button|Joystick|Dpad|Pad)\s*\(/u.test(source)
     )
       errors.push(`${relative(game, file)}: game-owned on-screen controller detected`);
+    const prompt = LETTER_PROMPT.exec(source) ?? KEY_PROMPT.exec(source);
+    if (prompt)
+      errors.push(
+        `${relative(game, file)}: letter prompt "${prompt[0].trim()}"; show host.controls.glyph(action) for the action instead`,
+      );
   };
   const scan = (dir: string): void => {
     let entries;
