@@ -380,7 +380,8 @@ Checks, each with a stable id: `connected-runs` (fence and wall runs end at a po
 `coherent-buildings` (closed shell, roof over the footprint, a door), `no-overlap` (shared cells, sprites overlapping in
 one depth band, characters inside solids), `facing` (shipped facings, edge pieces along their run, doors onto walkable
 cells), `traversable` (the spawn reaches every character, door and gate; paths connect two places),
-`natural-placement` (density, regular grids unless tagged `formal`, pieces over the void, void inside the frame) and,
+`natural-placement` (density, regular grids unless tagged `formal`, pieces over the void, void inside the frame, a
+single-file line of five or more trees unless tagged `formal`, one species for three quarters of the trees) and,
 with `--mock`, `framing`. Tiles may carry `role`, `tags` (`ruin`, `formal`, `gate`, `exit`) and `elevation`. A failing
 high finding exits 1 unless `--allow` lists its id or check as a known limitation. `--out <base>` writes `<base>.json`
 and `<base>.md`; `--overlay` writes a numbered diagnostic map.
@@ -666,7 +667,8 @@ t1:<collection>/<map>@<version>  crypt  crypt  battlemap  square@32  4/1/1  smal
 
 The columns are the id, the map type (or the tileset set), the biome, the scale, the grid and its cell size, rooms /
 loops / secrets, the size class, the flow and the drawn features. A filter never matches a row whose column is unknown,
-so `--rooms 3-5` excludes a map with no layout spec rather than assuming it has three rooms. The command prints a facet
+so `--rooms 3-5` excludes a map with no layout spec rather than assuming it has three rooms. When no indexed row has a
+layout graph at all, `--rooms`, `--loops` and `--secret` exit 1 instead of printing no matches. The command prints a facet
 line (`2 of 2 (map 1, tileset 1) — biome: crypt 1, dungeon 1`) so a caller narrows instead of paging.
 
 Vision-authorized maps include a thumbnail and source location for local inspection. With `--maps` and text, search
