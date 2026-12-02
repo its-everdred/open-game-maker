@@ -28,6 +28,7 @@ import {
 } from '../../features/editor/api';
 import { EditorChrome } from '../../features/editor/EditorChrome';
 import { defaultSaveInstruction } from '../../features/editor/default-save';
+import { loadSettings } from '../../features/editor/hud/settings';
 import { SceneStrip } from '../../features/editor/scenes/SceneStrip';
 import { Hd2dPanel } from '../../features/editor/hd2d/Hd2dPanel';
 import type { Hd2dDoc } from '../../features/editor/hd2d/controls';
@@ -704,6 +705,7 @@ export function GameScreen({
       setFrameState({ bridgeState: 'error', dropped: 0 });
       return;
     }
+    if (mode === 'edit') controller.setEditorMusicMuted?.(true, loadSettings());
     frameRef.current = controller;
     const reportBuildId = framePreview?.buildId ?? snapshot.buildId;
     setBugContext({ gameId, buildHash: reportBuildId });
@@ -765,10 +767,12 @@ export function GameScreen({
   }, [holdingList, frameController, gameShown, noBuild, activeStage, frameState.bridgeState]);
   useEffect(() => {
     if (holdingList) return;
-    // Edit access is checked asynchronously. Until it is known, `mode` is
-    // temporarily play; do not start play's loading music for an edit request.
     if (wantsEdit && (accessPending || accessFailed)) return;
-    if (mode !== 'play' || frameState.bridgeState === 'error' || gameAudioStarted) {
+    if (mode === 'edit') {
+      setMusic('editor', LOADING_MUSIC_FADE_S);
+      return;
+    }
+    if (frameState.bridgeState === 'error' || gameAudioStarted) {
       setMusic('off', LOADING_MUSIC_FADE_S);
       return;
     }
@@ -790,6 +794,13 @@ export function GameScreen({
     loadingMusicUrl,
   ]);
   useEffect(() => () => setMusic('off'), []);
+
+  useEffect(() => {
+    if (mode !== 'edit' || !frameController) return;
+    // Keep game effects audible while the editor soundtrack owns the music bus.
+    frameController.setEditorMusicMuted?.(true, loadSettings());
+    return () => frameController.setEditorMusicMuted?.(false, loadSettings());
+  }, [frameController, mode]);
 
   useEffect(() => {
     frameController?.setMode(mode === 'edit' && editorPlaying ? 'play' : mode);

@@ -16,16 +16,24 @@ describe('games cache', () => {
     expect(readGames(undefined)).toBeUndefined();
   });
 
+  it('does not preload old cached games-host media after the proxy rollout', () => {
+    localStorage.setItem(
+      'ogm.games.v1.one',
+      JSON.stringify([{ ...games[0], coverUrl: 'https://games.example.test/old.png' }]),
+    );
+    expect(readGames('one')).toBeUndefined();
+  });
+
   it('ignores corrupt cached data', () => {
-    localStorage.setItem('ogm.games.v1.one', '{');
+    localStorage.setItem('ogm.games.v2.one', '{');
     expect(readGames('one')).toBeUndefined();
-    localStorage.setItem('ogm.games.v1.one', '[null]');
+    localStorage.setItem('ogm.games.v2.one', '[null]');
     expect(readGames('one')).toBeUndefined();
-    localStorage.setItem('ogm.games.v1.one', JSON.stringify([{ ...games[0], coverImage: { sources: {} } }]));
+    localStorage.setItem('ogm.games.v2.one', JSON.stringify([{ ...games[0], coverImage: { sources: {} } }]));
     expect(readGames('one')).toBeUndefined();
-    localStorage.setItem('ogm.games.v1.one', JSON.stringify([{ ...games[0], showcase: {} }]));
+    localStorage.setItem('ogm.games.v2.one', JSON.stringify([{ ...games[0], showcase: {} }]));
     expect(readGames('one')).toBeUndefined();
-    localStorage.setItem('ogm.games.v1.one', JSON.stringify([{ ...games[0], stats: { version: {} } }]));
+    localStorage.setItem('ogm.games.v2.one', JSON.stringify([{ ...games[0], stats: { version: {} } }]));
     expect(readGames('one')).toBeUndefined();
   });
 
@@ -43,12 +51,12 @@ describe('games cache', () => {
     saveGames('one', withSlots);
     expect(readGames('one')).toEqual(withSlots);
     localStorage.setItem(
-      'ogm.games.v1.one',
+      'ogm.games.v2.one',
       JSON.stringify([{ ...games[0], slotImages: { tile: { mobile: image } } }]),
     );
     expect(readGames('one')).toBeUndefined();
     localStorage.setItem(
-      'ogm.games.v1.one',
+      'ogm.games.v2.one',
       JSON.stringify([{ ...games[0], slotImages: { tile: { 'phone-portrait': { ...image, sources: {} } } } }]),
     );
     expect(readGames('one')).toBeUndefined();

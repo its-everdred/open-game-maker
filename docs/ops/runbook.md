@@ -546,6 +546,16 @@ the app sends to aiur for it is recorded on the host instead of starting an agen
    (`services/api/src/{review-rounds,commands,previews,qa,worker-progress,blobs,blob-proxy}/`) and appends one line to the attention file when the run fails, which wakes the Executor. Its log is
    `~/.local/state/ogm/qa/review-e2e/<sha>.log`.
 
+   Every app deploy also measures phone performance after minting the QA session. The check uses a fresh Chromium
+   context for each surface, an Android-sized viewport, 4x CPU slowdown and a 4G network profile (150 ms latency,
+   1.6 Mbps down); it is an emulation, not a physical-phone benchmark. Service workers are blocked to prevent writes
+   outside the QA save guard, so the repeat load does not measure service-worker caching. It records cold and repeat loads of the games
+   list and Blobs' first frame, then samples animation-frame intervals on the list and in Blobs Endless. A Blobs cold
+   load above 8 seconds or repeat load above 2 seconds fails the hook. The report is
+   `~/.local/state/ogm/qa/phone-performance/latest.json`, with the deploy log in `phone-performance-e2e/<sha>.log`.
+   A failed or missing measurement is not a pass. For each budget miss, file a separate performance issue with the
+   deploy SHA, the measured value, budget and report; investigate an unavailable measurement before drawing conclusions.
+
    The hook also runs `gm qa new-game-e2e` when game templates, the game repository template, games API routes,
    or commit service change. `ops/bin/ogm-host-setup.sh` installs and enables `ogm-qa-new-game.timer` for a daily
    run; it uses the deployed checkout's HEAD and saves stills under `assets-local/review/app/new-game-e2e/<sha>/`.
@@ -639,12 +649,16 @@ endpoint listens on its internal port, which no ingress exposes, behind the inte
 tile, published build, manifest tap path, one input and pause menu. It runs the owner, player and family sessions
 in WebKit with an iPhone profile and Chromium with an Android profile. Launch API calls and artifact grants are not mocked;
 the session's identity and relationship to each game are checked before play. A missing path, wrong or expired
-session, bridge error, Try again, game asset 403/404 or browser error fails the check. A game that starts directly
+session, bridge error, Try again, game asset 403/404 or browser error prevents a passing check, except that an
+unprovisioned owner session is reported as a skipped owner leg. Session setup errors, capture-slot timeouts and browser
+deadline timeouts report an incomplete check (exit 2) rather than a game failure (exit 1). A game that starts directly
 in play declares `"playArea": { "tap": "" }`; an absent tap path is a failure.
 The report records every HTTP error URL with grants and query strings redacted. Expected read-only denials for
 player and family sessions remain in the report without failing the check; unexpected errors still fail it.
 Canvas-only title controls can use `@x,y` in the tap path, where each coordinate is a fraction from 0 to 1 of the
 visible canvas (for example, `@0.5,0.8`).
+Signed-in game-list media uses the app's API origin, which forwards media to the games host with its existing grant.
+The game frame remains on the separate games origin.
 
 Run `ops/bin/ogm-qa-health-sessions` on the host to provision dedicated QA and player sessions and a family session
 for each released game. It writes the session files with mode `0600` and never prints cookies. Repeat before their
@@ -655,7 +669,8 @@ records the role actually used for each leg. A shared `qa-health-owner.env` take
 owner files; per-game family files take precedence over a shared family file. Install the hourly timer with
 `ops/bin/ogm-host-setup.sh`. Deploy runs the matrix; game-publish queues it. Failures append P0 lines to the
 configured Executor attention file and retain a still, console and network log in a unique run directory under
-`assets-local/review/app/game-health/`. Missing sessions fail rather than silently reducing coverage.
+`assets-local/review/app/game-health/`. Missing player and family sessions leave the check incomplete; missing owner sessions are reported
+as skipped so operators can provision the QA account and restore owner coverage.
 Set `OGM_QA_ATTENTION` in `qa-hook.env` to the writable Executor attention file, or configure the remembered
 `attention-path` under the QA state directory. Without a writable destination, requests stay pending and cannot
 alert the Executor.

@@ -43,12 +43,28 @@ describe('artifact access', () => {
     expect(grantResponse.status).toBe(200);
     const { grant } = (await grantResponse.json()) as { grant: string };
     expect(await validGrant(deps, grant, ids.game, buildId)).toBe(true);
-    deps.db
-      .update(schema.games)
-      .set({ delistedAt: new Date().toISOString() })
-      .where(eq(schema.games.id, ids.game))
-      .run();
-    expect(await validGrant(deps, grant, ids.game, buildId)).toBe(false);
+    const fetch = vi.fn(async (url: URL) => {
+      const parts = url.pathname.split('/');
+      return (await validGrant(deps, parts[4]!, ids.game, buildId))
+        ? new Response('image', { headers: { 'content-type': 'image/png' } })
+        : new Response(null, { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const mediaUrl = `/api/v1/artifacts/media/d/${ids.game}/${buildId}/media/thumbnail.png`;
+    try {
+      expect((await app.request(mediaUrl, { headers })).status).toBe(200);
+      expect(mediaUrl).not.toContain(grant);
+      deps.db
+        .update(schema.games)
+        .set({ delistedAt: new Date().toISOString() })
+        .where(eq(schema.games.id, ids.game))
+        .run();
+      expect(await validGrant(deps, grant, ids.game, buildId)).toBe(false);
+      expect((await app.request(mediaUrl, { headers })).status).toBe(404);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   }, 60_000);
   it('issues a restart-safe capability from a real authenticated session', async () => {
     const { deps, source } = setup();
