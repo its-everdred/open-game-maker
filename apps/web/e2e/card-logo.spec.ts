@@ -39,46 +39,51 @@ test('keeps logos centered while badges overlay them', async ({ page }, testInfo
       await page.locator('.game-tile').last().click();
       await expect(close).toBeVisible();
     }
-    const failures = await page.locator('.game-tile, .games-spotlight-media').evaluateAll((tiles) => {
-      const failures: string[] = [];
-      // On a phone held sideways the opened game fills the screen and the other cards are not drawn.
-      const visible = tiles.filter((item) => item.checkVisibility() && item.querySelector('.game-logo'));
-      if (visible.length === 0) failures.push('no visible logo was checked');
-      for (const tile of visible) {
-        const logo = tile.querySelector('.game-logo')!;
-        const cover = tile.querySelector('.game-cover')!.getBoundingClientRect();
-        const rect = logo.getBoundingClientRect();
-        if (
-          rect.width <= 0 ||
-          rect.height <= 0 ||
-          rect.left < cover.left ||
-          rect.right > cover.right ||
-          rect.top < cover.top ||
-          rect.bottom > cover.bottom
-        )
-          failures.push('logo outside card or empty');
-        for (const control of tile.querySelectorAll<HTMLElement>(
-          '.game-new-badge, .game-building-chip, .game-demo-pill',
-        )) {
-          if (Number(getComputedStyle(control).zIndex) <= Number(getComputedStyle(logo).zIndex))
-            failures.push(`badge is behind logo: ${control.className}`);
-          const parent = control.parentNode!;
-          const next = control.nextSibling;
-          parent.removeChild(control);
-          const without = logo.getBoundingClientRect();
-          if (
-            without.x !== rect.x ||
-            without.y !== rect.y ||
-            without.width !== rect.width ||
-            without.height !== rect.height
-          )
-            failures.push(`badge shifts logo: ${control.className}`);
-          parent.insertBefore(control, next);
-        }
-        if (getComputedStyle(logo).objectFit !== 'contain') failures.push('logo does not preserve aspect ratio');
-      }
-      return failures;
-    });
-    expect(failures, JSON.stringify(viewport)).toEqual([]);
+    await expect
+      .poll(
+        async () =>
+          page.locator('.game-tile, .games-spotlight-media').evaluateAll((tiles) => {
+            const failures: string[] = [];
+            // On a phone held sideways the opened game fills the screen and the other cards are not drawn.
+            const visible = tiles.filter((item) => item.checkVisibility() && item.querySelector('.game-logo'));
+            if (visible.length === 0) failures.push('no visible logo was checked');
+            for (const tile of visible) {
+              const logo = tile.querySelector('.game-logo')!;
+              const cover = tile.querySelector('.game-cover')!.getBoundingClientRect();
+              const rect = logo.getBoundingClientRect();
+              if (
+                rect.width <= 0 ||
+                rect.height <= 0 ||
+                rect.left < cover.left ||
+                rect.right > cover.right ||
+                rect.top < cover.top ||
+                rect.bottom > cover.bottom
+              )
+                failures.push('logo outside card or empty');
+              for (const control of tile.querySelectorAll<HTMLElement>(
+                '.game-new-badge, .game-building-chip, .game-demo-pill',
+              )) {
+                if (Number(getComputedStyle(control).zIndex) <= Number(getComputedStyle(logo).zIndex))
+                  failures.push(`badge is behind logo: ${control.className}`);
+                const parent = control.parentNode!;
+                const next = control.nextSibling;
+                parent.removeChild(control);
+                const without = logo.getBoundingClientRect();
+                if (
+                  without.x !== rect.x ||
+                  without.y !== rect.y ||
+                  without.width !== rect.width ||
+                  without.height !== rect.height
+                )
+                  failures.push(`badge shifts logo: ${control.className}`);
+                parent.insertBefore(control, next);
+              }
+              if (getComputedStyle(logo).objectFit !== 'contain') failures.push('logo does not preserve aspect ratio');
+            }
+            return failures;
+          }),
+        { message: JSON.stringify(viewport), timeout: 15_000 },
+      )
+      .toEqual([]);
   }
 });
