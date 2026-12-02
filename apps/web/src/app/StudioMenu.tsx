@@ -296,7 +296,8 @@ export function StudioMenu() {
       if (
         !(target instanceof Node) ||
         root.current?.contains(target) ||
-        (target instanceof Element && target.closest('[data-studio-menu-boundary], .job-conversation-backdrop'))
+        (target instanceof Element &&
+          target.closest('[data-studio-menu-boundary], .job-conversation-backdrop, .worker-review-sheet-backdrop'))
       ) {
         return;
       }

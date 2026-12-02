@@ -777,6 +777,22 @@ describe('StudioMenu', () => {
     expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
   });
 
+  it('keeps the menu open while interacting with a portalled review note', () => {
+    render(
+      <MemoryRouter>
+        <GameMenuProvider>
+          <StudioMenu />
+          <div className="worker-review-sheet-backdrop">
+            <button type="button">Send review note</button>
+          </div>
+        </GameMenuProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Send review note' }));
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+  });
+
   it('leaves the resource ring unknown when only build budget windows are available', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.energy = {
