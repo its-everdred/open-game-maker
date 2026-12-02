@@ -86,8 +86,8 @@ crowd rules: [encounters](references/encounters.md). Controls are host-drawn: de
 ## Tunables and the editor
 
 All frame data, windows, damage and AI timings live in `src/tunables.ts` and become one editor panel per system
-(gm-editor-tuning). Store seconds or frames consistently and label units. Dusk Helm's
-`features/arena/tuning.ts` in Open-Games is the in-repo example (startup 0.12 s, recovery 0.24 s, buffer 0.18 s,
+(gm-editor-tuning). Store seconds or frames consistently and label units. Dusk Helm in Open-Games is the in-repo
+example: values in `src/tunables.ts` (`arenaDefaults`), panel in `features/arena/tuning.ts` (startup 0.12 s, recovery 0.24 s, buffer 0.18 s,
 roll i-frames 0.24 s, parry 0.15 s, enemy wind-up 0.6 s).
 
 ## Verify by frames

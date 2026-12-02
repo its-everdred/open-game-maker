@@ -10,7 +10,7 @@ scope's feel words, export them from `src/tunables.ts`, and tune by outcome.
 | Hit-stop (both fighters) | 2-3 f | 4-6 f | 6-9 f | 12-20 f, never more | Attacker and victim freeze together. Hold the bigger remaining stop when two overlap; never add them. |
 | Victim shake during stop | 1-2 px | 2 px | 3 px | 4 px | Sprite offset only, decays over the stop; side to side on the ground, up and down in the air (Sakurai). Hurtbox stays put. |
 | Flash | 1-2 f white | 2-3 f | 3-5 f | 3-5 f | Solid white fill (`setTintFill`), then back. Sprite only. |
-| Trauma added | 0-0.1 | 0.2-0.3 | 0.4-0.6 | 0.7-0.9 | Shake = trauma squared x max offset (6-12 px, roll 0.05 rad); decays 1.0-1.6 per second, back at rest within 0.5 s for ordinary hits; smooth noise, never `Math.random` per frame. |
+| Trauma added | 0.1-0.2 | 0.25-0.4 | 0.4-0.6 | 0.6-0.9 | Shake = trauma squared x max offset (6-12 px, roll 0.05 rad); decays 1.0-1.6 per second, back at rest within 0.5 s for ordinary hits; smooth noise, never `Math.random` per frame. |
 | Camera push | none | none | none | 3-6 % zoom in, ease back over 150-250 ms | Finishers only. Off with reduce motion. |
 | Knockback | 0-40 px/s | 80-160 px/s | 200-320 px/s | launch | Along the attack direction, not away from the attacker's centre; owned by the hurt state (`gm docs pattern hurt-iframes`). |
 | Debris / sparks | 0-3 | 4-8 | 10-20 | 20-40 | One pooled emitter per effect; lifetimes 0.2-0.5 s; spawn at the contact point, biased along the hit direction. |

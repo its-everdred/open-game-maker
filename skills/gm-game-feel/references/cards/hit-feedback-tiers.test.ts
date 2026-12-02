@@ -33,7 +33,7 @@ describe('hit feedback tiers card', () => {
     expect(effects.frozen).toBe(false);
   });
 
-  it('keeps tiers distinct in whole frames: light about 2, heavy about 6, never above 20', async () => {
+  it('keeps tiers distinct in whole frames: light about 2, medium 4, heavy 6, finisher 12, never above 20', async () => {
     const frame = 1000 / 60;
     const light = await stopFor('light', 0);
     const heavy = await stopFor('heavy', 0);
@@ -41,6 +41,8 @@ describe('hit feedback tiers card', () => {
     expect(Math.round(heavy / frame)).toBe(6);
     expect(await stopFor('medium')).toBeGreaterThan(await stopFor('light'));
     expect(await stopFor('finisher', 1)).toBeLessThanOrEqual(20 * (1000 / 60));
+    expect(Math.round((await stopFor('medium', 0)) / frame)).toBe(4);
+    expect(Math.round((await stopFor('finisher', 0)) / frame)).toBe(12);
   });
 
   it('holds the longer stop when hits overlap instead of adding them, so multi-hits cannot freeze the game', async () => {

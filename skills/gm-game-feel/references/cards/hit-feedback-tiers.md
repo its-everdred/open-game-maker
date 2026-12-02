@@ -38,7 +38,7 @@ export const chooseFeedbackFeel = (intensity: number) => ({
   traumaDecayPerSecond: fromRange(tunableRanges.traumaDecayPerSecond, intensity),
 });
 export const HIT_STOP_CAP_MS = 20 * (1000 / 60);
-const tierScale = { light: 0.33, medium: 0.6, heavy: 1, finisher: 1.5 } as const;
+const tierScale = { light: 0.33, medium: 0.67, heavy: 1, finisher: 1.5 } as const;
 export type FeedbackTier = keyof typeof tierScale;
 
 export class HitFeedback {
@@ -47,9 +47,9 @@ export class HitFeedback {
   constructor(private readonly feel: ReturnType<typeof chooseFeedbackFeel>) {}
   trigger(tier: FeedbackTier): void {
     const scale = tierScale[tier];
-    const stop = Math.min(HIT_STOP_CAP_MS, this.feel.maxHitStopMs * scale);
+    const stop = Math.min(HIT_STOP_CAP_MS, this.feel.maxHitStopMs * (tier === 'finisher' ? 2 : scale));
     this.state.hitStopMs = Math.max(this.state.hitStopMs, stop);
-    this.state.flashMs = Math.max(this.state.flashMs, this.feel.maxFlashMs * Math.min(scale, 1.25));
+    this.state.flashMs = Math.max(this.state.flashMs, this.feel.maxFlashMs * Math.min(scale, 1));
     if (this.reduceMotion) return;
     this.state.trauma = Math.min(1, Math.max(this.state.trauma, this.feel.maxTrauma * scale));
     if (tier === 'finisher') this.state.pushMs = 200;
