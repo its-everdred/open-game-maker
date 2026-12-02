@@ -25,7 +25,7 @@ import {
 import { fetchBuildJson, loadFactor } from '../../qa-play-fetch.js';
 import { niceCapture } from '../run/index.js';
 import { readEnvFile } from '../publish/index.js';
-import { ACCESS_RETRY_MS, operatorArtifactUrl } from '../../qa-artifact-access.js';
+import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactUrl } from '../../qa-artifact-access.js';
 import { tapGameStep } from '../../qa-tap-path.js';
 
 /*
@@ -170,6 +170,12 @@ async function runViewport(
         gamesOrigin: games,
       });
     } catch (error) {
+      if (!(error instanceof AccessUnavailableError)) {
+        ctx.err(
+          `qa play-check: scoped build access refused (${error instanceof Error ? error.message : String(error)})`,
+        );
+        return EXIT.failed;
+      }
       // After its retries this is the host's internal API, never the game: exit 75 so the hook plays it again later.
       ctx.err(
         `qa play-check: check/host problem: scoped build access unavailable after ${ACCESS_RETRY_MS.length + 1} tries (${error instanceof Error ? error.message : String(error)})`,

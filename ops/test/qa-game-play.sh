@@ -156,8 +156,8 @@ assert_grep 'ok build_new: phone: qa play-check: check/host problem: scoped buil
 assert_grep 'exit=75 qa-game-play' "$scratch/out"
 [[ ! -s $attention ]] || fail 'a host problem woke the Executor as a game failure'
 
-# A check that starts while the stack restarts waits for the API's /health (#1777): it plays once /health answers, and
-# a /health that never answers is a host problem that plays nothing.
+# A check that starts while the stack restarts waits for the API's /healthz (#1777): it plays once /healthz answers,
+# and a /healthz that never answers is a host problem that plays nothing.
 mkdir -p "$scratch/www"
 port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 cp "$scratch/env/api.env" "$scratch/api.env.saved"
@@ -167,11 +167,11 @@ set +e
 OGM_QA_HEALTH_WAIT_SEC=0 "$check" --db "$db" --repo "$stack" --game ok --attention "$attention" > "$scratch/out"
 rc=$?
 set -e
-assert_eq 75 "$rc" 'an API that never answers /health is a host problem'
-assert_grep 'api: /health did not answer within 0 s: check/host problem, not a game failure' "$scratch/out"
+assert_eq 75 "$rc" 'an API that never answers /healthz is a host problem'
+assert_grep 'api: /healthz did not answer within 0 s: check/host problem, not a game failure' "$scratch/out"
 [[ ! -s $scratch/calls ]] || fail 'a game was played while the API was down'
 [[ ! -s $attention ]] || fail 'a down API woke the Executor as a game failure'
-touch "$scratch/www/health"
+touch "$scratch/www/healthz"
 (sleep 2 && exec python3 -m http.server --bind 127.0.0.1 --directory "$scratch/www" "$port") > /dev/null 2>&1 &
 server=$!
 OGM_QA_HEALTH_WAIT_SEC=60 "$check" --db "$db" --repo "$stack" --game ok > "$scratch/out"
@@ -179,6 +179,39 @@ kill "$server" 2> /dev/null || :
 assert_grep 'ok build_new: ok' "$scratch/out"
 assert_grep 'exit=0 qa-game-play' "$scratch/out"
 mv "$scratch/api.env.saved" "$scratch/env/api.env"
+
+# The frame check's scoped access backs off 2 s, 5 s, 15 s like `gm qa play-check`, then reports a host problem; a
+# refusal (bad token) fails at once and is no host problem.
+python3 - "$check" << 'PY2' || fail 'scoped access does not retry with backoff before a host problem'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader('qa_game_play', sys.argv[1])
+module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(module)
+waits, calls = [], []
+module.time.sleep = waits.append
+def refused(*args, **kwargs):
+    calls.append(1)
+    raise OSError('connection refused')
+module.urllib.request.urlopen = refused
+try:
+    module.scoped_url({'OGM_API_PORT': '1', 'OGM_INTERNAL_TOKEN': 't'}, 'https://games.example', 'g', 'b')
+    sys.exit('no error')
+except module.HostProblem as error:
+    assert 'check/host problem' in str(error), error
+assert waits == [2, 5, 15] and len(calls) == 4, (waits, calls)
+waits.clear()
+def unauthorized(*args, **kwargs):
+    raise module.urllib.error.HTTPError('http://x', 401, 'Unauthorized', {}, None)
+module.urllib.request.urlopen = unauthorized
+try:
+    module.scoped_url({'OGM_API_PORT': '1', 'OGM_INTERNAL_TOKEN': 't'}, 'https://games.example', 'g', 'b')
+    sys.exit('no error')
+except module.HostProblem:
+    sys.exit('a refusal was called a host problem')
+except RuntimeError as error:
+    assert 'refused: HTTP 401' in str(error), error
+assert waits == [], waits
+PY2
 
 # Bad usage.
 set +e

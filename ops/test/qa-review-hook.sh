@@ -233,7 +233,11 @@ OGM_TEST_RC=0 OGM_TEST_HOST_ONCE=$scratch/host-once "$hook" --game-publish blobs
 assert_eq 2 "$(grep -c '^game-play' "$scratch/calls")" 'a host problem is played again later'
 assert_grep 'exit=0 qa-game-play' "$scratch/out"
 [[ ! -e $attention ]] || fail 'a host problem that cleared woke the Executor'
+set +e
 OGM_TEST_RC=0 OGM_TEST_RC_PLAY=75 "$hook" --game-publish blobs build_1 --repo "$stack" --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'a host problem that outlasts the later play is no pass'
 assert_grep 'exit=75 qa-game-play' "$scratch/out"
 assert_grep 'qa-game-play incomplete after publishing blobs: check/host problem, not a game failure (exit 75)' "$attention"
 grep -q 'failed' "$attention" && fail 'a host problem was reported as a game failure'
@@ -267,7 +271,11 @@ OGM_TEST_RC=0 OGM_TEST_HOST_ONCE=$scratch/host-once "$hook" "$from" "$to" --repo
 assert_eq 2 "$(grep -c '^game-play' "$scratch/calls")" 'a deploy host problem is played again later'
 assert_grep 'exit=0 qa-game-play' "$scratch/out"
 [[ ! -e $attention ]] || fail 'a deploy host problem that cleared woke the Executor'
+set +e
 OGM_TEST_RC=0 OGM_TEST_RC_PLAY=75 "$hook" "$from" "$to" --repo "$stack" --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'a deploy host problem that outlasts the later play is no pass'
 grep -qE 'qa-game-play incomplete on [0-9a-f]+: check/host problem, not a game failure \(exit 75\)' "$attention" ||
   fail 'a deploy host problem left no incomplete line'
 grep -q 'failed' "$attention" && fail 'a deploy host problem was reported as a game failure'

@@ -186,9 +186,9 @@ if ((${#game_publish[@]})); then
     "${play[@]}" >> "$play_log" 2>&1
     play_rc=$?
   fi
-  ((play_rc == 0 || play_rc == 75)) || worst=1
-  # Exit 1 is a game that failed and wrote its own line; 75 a host problem, never a game failure; anything else (bad
-  # usage, a crash) wrote none.
+  ((play_rc == 0)) || worst=1
+  # Exit 1 is a game that failed and wrote its own line; 75 a host problem that outlasted the later play (incomplete,
+  # never a game failure, but no pass either); anything else (bad usage, a crash) wrote none.
   if ((play_rc == 75)) && [[ -n $attention ]]; then
     printf '%s qa-game-play incomplete after publishing %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_log" >> "$attention"
   elif ((play_rc != 0 && play_rc != 1)) && [[ -n $attention ]]; then
@@ -283,13 +283,14 @@ for kind in "${runs[@]}"; do
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa "$kind-e2e" --sha "$sha" --out "$repo/assets-local/review/app/$stills/$sha") >> "$log" 2>&1
     fi
     rc=$?
-    if [[ $kind == game-play ]] && ((rc == 75)); then
+    if [[ $kind == game-play ]] && ((rc == 75 && session_rc == 0)); then
       host_retry_wait
       timeout --kill-after=30 "$limit" "${play[@]}" >> "$log" 2>&1
       rc=$?
     fi
   fi
-  if [[ $kind == game-play ]] && ((rc == 75)); then
+  if [[ $kind == game-play ]] && ((rc == 75 && session_rc == 0)); then
+    worst=1
     [[ -n $attention ]] && printf '%s qa-game-play incomplete on %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$sha" "$log" >> "$attention"
   elif ((rc != 0)); then
     worst=1

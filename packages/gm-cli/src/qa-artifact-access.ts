@@ -1,6 +1,9 @@
 /** Waits before each retry: a stack restart (auto-update) or a loaded host can drop the internal API for a while. */
 export const ACCESS_RETRY_MS = [2_000, 5_000, 15_000];
 
+/** The internal API was down or overloaded through every retry: the host's problem, never the game's. */
+export class AccessUnavailableError extends Error {}
+
 type AccessInput = {
   apiPort: string | undefined;
   token: string | undefined;
@@ -19,7 +22,9 @@ export async function operatorArtifactUrl(
   for (const wait of ACCESS_RETRY_MS) {
     try {
       return await requestAccess(input);
-    } catch {
+    } catch (error) {
+      // A refusal (bad token, missing route, wrong origin) will not heal by waiting: report it now.
+      if (!(error instanceof AccessUnavailableError)) throw error;
       await sleep(wait);
     }
   }
@@ -36,9 +41,14 @@ async function requestAccess(input: AccessInput): Promise<string> {
       signal: AbortSignal.timeout(20_000),
     },
   ).catch(() => {
-    throw new Error('operator artifact access is unavailable');
+    throw new AccessUnavailableError('operator artifact access is unavailable');
   });
-  if (!response.ok) throw new Error(`operator artifact access returned HTTP ${response.status}`);
+  if (!response.ok) {
+    const message = `operator artifact access returned HTTP ${response.status}`;
+    throw [408, 429].includes(response.status) || response.status >= 500
+      ? new AccessUnavailableError(message)
+      : new Error(message);
+  }
   const result = (await response.json()) as { url?: unknown };
   if (typeof result.url !== 'string' || new URL(result.url).origin !== new URL(input.gamesOrigin).origin)
     throw new Error('operator artifact access returned an unexpected origin');

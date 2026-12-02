@@ -49,6 +49,15 @@ describe('operator artifact access', () => {
     expect(waits).toEqual([2_000, 5_000, 15_000]);
     expect(fetch).toHaveBeenCalledTimes(4);
   });
+
+  it('fails a refusal at once: a bad token does not heal by waiting', async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 401 }));
+    vi.stubGlobal('fetch', fetch);
+    const waits: number[] = [];
+    await expect(operatorArtifactUrl(input, async (ms) => void waits.push(ms))).rejects.toThrow('HTTP 401');
+    expect(waits).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('qa play-check scoped access', () => {

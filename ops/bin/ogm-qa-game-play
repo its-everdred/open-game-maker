@@ -23,7 +23,7 @@ usage: ogm-qa-game-play [--db <ogm.sqlite3>] [--game <slug> [--build <id>]] [--r
   --frames-only  run only the frame check (web deploys)
 Stills and play-check.json land in <repo>/assets-local/review/app/play-check/<build>/. Prints one line per game, a `frames` line, and
 `exit=<n> qa-game-play`. exit 0 every game played; 1 a game or the frame check failed (its attention line is written);
-64 bad usage; 70 the check itself crashed (no per-game line); 75 a host problem, never a game failure: the API's /health
+64 bad usage; 70 the check itself crashed (no per-game line); 75 a host problem, never a game failure: the API's /healthz
 did not answer within OGM_QA_HEALTH_WAIT_SEC (default 600 s, auto-update's restart window) or scoped build access stayed
 down after its retries (#1777). No attention line; the review hook plays it again later.
 """
@@ -36,6 +36,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from urllib.parse import quote, urlsplit
 from datetime import datetime, timezone
@@ -65,17 +66,22 @@ def clean(text, limit=300):
 HOST_PROBLEM = 75
 
 
+class HostProblem(RuntimeError):
+    """The internal API stayed down through every retry: the host's problem, never a game's."""
+
+
 def wait_for_api(api):
-    """True once the API's /health answers 200; a check that starts mid-restart waits instead of failing every game."""
+    """True once the API answers /healthz; a check that starts mid-restart waits instead of failing every game."""
     port = api.get('OGM_API_PORT')
     if not port or not port.isdigit():
         return True
     deadline = time.monotonic() + float(os.environ.get('OGM_QA_HEALTH_WAIT_SEC', '600'))
     while True:
         try:
-            with urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=10) as response:
-                if response.status == 200:
-                    return True
+            with urllib.request.urlopen(f'http://127.0.0.1:{port}/healthz', timeout=10):
+                return True
+        except urllib.error.HTTPError:
+            return True  # it answered; a degraded detail (503) is not a restart
         except OSError:
             pass
         if time.monotonic() >= deadline:
@@ -99,10 +105,19 @@ def scoped_url(api, games, game_id, build_id):
             if (actual.scheme, actual.netloc) != (expected.scheme, expected.netloc):
                 raise ValueError('unexpected games origin')
             return url
-        except (OSError, ValueError, KeyError, TypeError) as error:
+        except urllib.error.HTTPError as error:
+            # A refusal (bad token, missing route) will not heal by waiting; a busy or restarting API may.
+            if not (error.code in (408, 429) or error.code >= 500):
+                raise RuntimeError(f'scoped build access refused: HTTP {error.code}') from error
             if wait is None:
-                raise RuntimeError('check/host problem: scoped build access unavailable') from error
+                raise HostProblem('check/host problem: scoped build access unavailable') from error
             time.sleep(wait)
+        except OSError as error:
+            if wait is None:
+                raise HostProblem('check/host problem: scoped build access unavailable') from error
+            time.sleep(wait)
+        except (ValueError, KeyError, TypeError) as error:
+            raise RuntimeError('scoped build access returned an unexpected answer') from error
 
 
 def trace_line(report):
@@ -238,7 +253,7 @@ def main(argv):
     games = api.get('OGM_GAMES_ORIGIN', '').rstrip('/')
     stamp = lambda: datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     if not wait_for_api(api):
-        print(f"api: /health did not answer within {os.environ.get('OGM_QA_HEALTH_WAIT_SEC', '600')} s: check/host problem, not a game failure")
+        print(f"api: /healthz did not answer within {os.environ.get('OGM_QA_HEALTH_WAIT_SEC', '600')} s: check/host problem, not a game failure")
         print(f'exit={HOST_PROBLEM} qa-game-play')
         return HOST_PROBLEM
     if not framed:
@@ -253,10 +268,13 @@ def main(argv):
     else:
         try:
             frame_url = scoped_url(api, games, framed[0], framed[2])
-        except RuntimeError as error:
+        except HostProblem as error:
             print(f'frames {framed[1]} {framed[2]}: {error}, not a game failure')
             print(f'exit={HOST_PROBLEM} qa-game-play')
             return HOST_PROBLEM
+        except RuntimeError as error:
+            print(f'frames {framed[1]} {framed[2]}: {error}')
+            return 1
         code, output = frame_check(gm, repo, frame_url, apps)
         if code != 0:
             print(f'frames {framed[1]} {framed[2]}: first check failed ({clean(output)}), checking again')
