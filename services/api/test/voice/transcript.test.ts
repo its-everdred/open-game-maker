@@ -180,7 +180,6 @@ describe('POST /internal/voice/transcript', () => {
         players: 'single',
         pov: 'side-on',
       },
-      allowAiGeneratedAssets: true,
     });
     gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 42);
     const target: VoiceTarget = {

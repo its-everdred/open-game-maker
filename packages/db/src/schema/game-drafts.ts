@@ -14,7 +14,6 @@ export const gameDrafts = sqliteTable(
       .references(() => families.id, { onDelete: 'cascade' }),
     creatorId: text('creator_id').notNull(),
     choices: text('choices').notNull(),
-    allowAiGeneratedAssets: integer('allow_ai_generated_assets', { mode: 'boolean' }).notNull().default(true),
     ticketRepo: text('ticket_repo'),
     ticketNumber: integer('ticket_number'),
     status: text('status', { enum: ['open', 'agreed', 'abandoned', 'promoted'] }).notNull(),

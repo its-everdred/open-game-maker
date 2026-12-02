@@ -20,7 +20,6 @@ export const gameDrafts = {
       familyId: string;
       creatorId: string;
       choices: ScopeChoicesType;
-      allowAiGeneratedAssets: boolean;
       at?: Date;
     },
   ): GameDraft {
@@ -32,7 +31,6 @@ export const gameDrafts = {
         familyId: input.familyId,
         creatorId: input.creatorId,
         choices: JSON.stringify(ScopeChoices.parse(input.choices)),
-        allowAiGeneratedAssets: input.allowAiGeneratedAssets,
         status: 'open',
         createdAt: at.toISOString(),
         updatedAt: at.toISOString(),

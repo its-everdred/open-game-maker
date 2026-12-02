@@ -22,7 +22,6 @@ import { ulid } from 'ulid';
 import sharp from 'sharp';
 
 import { EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
-import { allowsAiGeneratedAssets } from '../../game-settings.js';
 import { checkOptions, readLedger } from '../../ledger/index.js';
 import { provenancePairs, strings } from '../../ledger/provenance.js';
 import { readLock } from '../../lock.js';
@@ -401,12 +400,6 @@ export async function requestCommand(
     ...(optionIsGenerated(provenance.get(id)) ? { aiGenerated: true } : {}),
     ...(playables.has(id) ? { playable: playables.get(id)! } : {}),
   }));
-  if (!(await allowsAiGeneratedAssets(ctx)) && options.some((option) => option.aiGenerated === true)) {
-    throw new UsageError(
-      'AI-generated assets are turned off for this game',
-      'remove generated packs and assets from every option, then ask again',
-    );
-  }
   // The ledger gate: an option the game's rejections already invalidated never reaches the creator.
   const verdict = checkOptions(
     options.map((option) => ({ ...option, command: commandId })),

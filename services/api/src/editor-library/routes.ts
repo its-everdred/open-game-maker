@@ -41,7 +41,7 @@ export function editorLibraryRoutes(assetsRoot?: string): Hono<ApiBindings> {
     const daemon = daemonRowForGame(c.get('deps').db, game.id);
     if (!assetsRoot || !daemon || !game.githubPath) throw new HttpError(404, 'editor_library_unavailable');
     /* One build per game per cache period: every thumbnail request reads it, so it must not reread the locks. */
-    const key = `${game.id}:${game.allowAiGeneratedAssets}`;
+    const key = game.id;
     const now = Date.now();
     const current = cache.get(key);
     if (current && now - current.at <= CACHE_MS) return current.entry;
@@ -59,10 +59,7 @@ export function editorLibraryRoutes(assetsRoot?: string): Hono<ApiBindings> {
         } catch {
           throw new HttpError(404, 'editor_library_unavailable');
         }
-        return editorLibrary(await loadIndex(assetsRoot), {
-          ...source,
-          allowAiGenerated: game.allowAiGeneratedAssets,
-        });
+        return editorLibrary(await loadIndex(assetsRoot), source);
       })(),
     };
     cache.set(key, next);

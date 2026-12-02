@@ -33,7 +33,9 @@ implementation of an existing capability. If streams overlap, identify one owner
 that owner and move the remaining scope there; pause the redundant work. Keep continuation tickets under the same
 system epic and feature lane. This is a review practice, not a hard block on opening a mock round.
 Before handing off a PR, save the search's `--json` output and pass it to `gm check --body <pr-body> --work-bundle
-<file> --pr <number>`; name any overlapping PR that this work extends or supersedes in `## Related work`.
+<file> --pr <number>`; name any overlapping PR that this work extends or supersedes in `## Related work`; then run
+`gm work pr-check --body <pr-body> --base origin/main --pr <number>`, the check CI runs first: it also needs the
+`Closes`/`Refs` ticket link and the overlap-review note's target named (in the core repo, use the command in AGENTS.md).
 
 For a playable prototype round, run `gm live-build` in the game folder after each change. In `gm review post`, use a build item with `"ref": "live"` and its scenario; for a review-page feed put `https://<app-host>/live/<slug>/<ticket>?scenario=<name>` in `preview_url`. Review does not wait for CI or a merge.
 
@@ -44,6 +46,7 @@ For a playable prototype round, run `gm live-build` in the game folder after eac
    ticket), one non-blocking Command each, and record answers back: `../gm-core/references/decision-inventory.md`.
 2. **Start from the last approved output.** That is the approved round's sha and media, not your own last trial
    and not a model-made mock. Score against the creator's real target (his concept crop or the approved media).
+   Before building from a reference, follow `gm-verify`'s measured feature inventory and item-by-item comparison.
    For a scene mock, use `gm-scene-clone` to identify assets, preserve structure intent and compare the real render.
 3. **Fold in every note.** An approval that carries a note ("looks good, but add X") is a change request first:
    do X as the next round on this rung. Carry earlier notes forward. Never close one while it's still unmet.
