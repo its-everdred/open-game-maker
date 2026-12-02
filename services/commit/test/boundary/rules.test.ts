@@ -184,11 +184,23 @@ describe('pii rule', () => {
   it('allows sprite palette rows but refuses plausible email addresses', () => {
     const verdict = evaluateDiff(
       input({
-        files: [file('sprites.js', { content: '"x@@@@@@@x@x@j...abc"\n"@x@j.example"\nContact alice@example.com' })],
+        files: [
+          file('sprites.js', {
+            content: [
+              '"x@@@@@@@x@x@j...abc"',
+              '"@x@j.example"',
+              'Contact alice@example.com',
+              // RestoreBound sprites.js line 3811, refused by the release gate (core #1763).
+              '  "...............j@j.jjjj@@@@@@@jjjj..j@j.............",',
+              'Write to first.last+tag@mail.example.co.uk.',
+            ].join('\n'),
+          }),
+        ],
       }),
     );
     expect(verdict.reasons.filter(({ code }) => code === 'pii')).toEqual([
       expect.objectContaining({ detail: 'personal information (email address) at line 3' }),
+      expect.objectContaining({ detail: 'personal information (email address) at line 5' }),
     ]);
   });
 

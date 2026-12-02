@@ -85,7 +85,7 @@ describe('ticket roles', () => {
     expect(plan).toContain('`../gm-core/references/roles.md`');
     expect(plan).toContain('`gm plan check --tickets <file> --game <slug>`');
     expect(plan).toContain('`game:<slug>` and `role:*` labels');
-    expect(read('../gm-core/references/roles.md')).toContain('`game:<slug>` maps to `gm-core` and the set skill');
+    expect(read('../gm-core/references/roles.md')).toContain('`game:<slug>` maps to `gm-core`, `gm-design-review`');
   });
 
   it('routes placement through Aiur intake and records the NUC asset-library need', () => {
@@ -157,20 +157,20 @@ describe('decision inventory and prototype review', () => {
 
   it('makes every worker raise open decisions first, build the recommendation and never decide silently', () => {
     const core = read('../gm-core/SKILL.md');
-    expect(core).toContain('raise each `open` one');
-    expect(core).toContain('never settle one silently');
     expect(core).toContain('`references/decision-inventory.md`');
-    const prototype = read('../gm-prototype/SKILL.md');
-    expect(prototype).toContain("raise the ticket's `open` inventory decisions");
-    expect(prototype).toContain('never settle an inventory decision silently');
+    expect(core).toContain('`gm-design-review`, loaded on every game ticket');
+    const review = read('../gm-design-review/SKILL.md');
+    expect(review).toContain('is raised on its first turn');
+    expect(review).toContain('never settle one silently');
+    expect(read('../gm-design-loop/SKILL.md')).toContain("the ticket's `open` inventory decisions");
   });
 
   it('counts a playable build as delivered only with its prototype review: limitations and what to weigh in on', () => {
-    const rules = read(REF);
+    const rules = read('../gm-design-review/SKILL.md');
     for (const part of ['Play:', '**Works now:**', '**Known limitations:**', '**Weigh in on:**'])
       expect(rules).toContain(part);
-    expect(rules).toContain('The build is not delivered until its review is raised.');
-    expect(read('../gm-verify/SKILL.md')).toContain('is not delivered until its prototype review is raised');
+    expect(read('../gm-core/SKILL.md')).toContain('is delivered only with its prototype review (`gm-design-review`)');
+    expect(read('../gm-verify/SKILL.md')).toContain('the prototype review) is `gm-design-review`');
     expect(read('../gm-qa/SKILL.md')).toContain("the build's prototype review must be raised");
     expect(read('./SKILL.md')).toContain('reaches them as a prototype review');
   });

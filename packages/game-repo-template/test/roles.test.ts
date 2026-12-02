@@ -57,18 +57,33 @@ describe('ticket roles', () => {
       { slug: 'bare' },
     ]);
     expect(config.by_label).toEqual({
-      'game:bare': ['gm-core'],
-      'game:castle': ['gm-core', 'gm-set-kaykit'],
+      'game:bare': ['gm-core', 'gm-design-review'],
+      'game:castle': ['gm-core', 'gm-design-review', 'gm-set-kaykit'],
       'role:qa': ['gm-core', 'gm-qa'],
-      'phase:mock': ['gm-image-mock', 'gm-prototype'],
-      'phase:prototype': ['gm-prototype'],
-      'phase:build': ['gm-prototype'],
-      'phase:polish': ['gm-prototype'],
-      'lane:creative': ['gm-image-mock', 'gm-prototype'],
+      'phase:mock': ['gm-design-loop', 'gm-design-review', 'gm-design-mock', 'gm-image-mock'],
+      'phase:prototype': ['gm-design-loop', 'gm-design-review', 'gm-design-prototype'],
+      'phase:build': ['gm-design-loop', 'gm-design-review', 'gm-design-implement'],
+      'phase:polish': ['gm-design-loop', 'gm-design-review', 'gm-design-implement'],
+      'lane:creative': ['gm-design-loop', 'gm-design-review'],
       'lane:clone': ['gm-sprite-forge', 'gm-verify'],
       'build-lane:web': ['gm-glass'],
     });
     expect(config.preload_max_bytes).toBe(98304);
+  });
+
+  it('gives every game ticket and every ladder step the creator-review contract without the worker asking', () => {
+    /* Kevin 2026-12-02: coding agents inherit how reviews work automatically; a worker that never loaded it asked
+       rules questions with no play link and left verdicts unread. Any game ticket can owe the creator a round. */
+    const config = skillsConfig(parseRoles('| `role:gameplay` | rules | gm-core, gm-input |'), [{ slug: 'castle' }]);
+    for (const label of [
+      'game:castle',
+      'phase:mock',
+      'phase:prototype',
+      'phase:build',
+      'phase:polish',
+      'lane:creative',
+    ])
+      expect(config.by_label[label]).toContain('gm-design-review');
   });
 
   it('refuses a table with no roles, a duplicate role or a role with no skills', () => {

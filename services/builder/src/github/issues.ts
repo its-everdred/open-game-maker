@@ -11,7 +11,7 @@ export type GitHubRequest = (route: string, parameters: Record<string, unknown>)
 export type FoundIssue = { number: number; url: string; labels: string[] };
 
 export interface IssuesClient {
-  hasPrototypeSkill(repo: string, coreRepo?: string): Promise<boolean>;
+  hasDesignLoopSkill(repo: string, coreRepo?: string): Promise<boolean>;
   create(
     repo: string,
     issue: { title: string; body: string; labels: string[] },
@@ -112,7 +112,7 @@ export function createIssuesClient(deps: IssuesClientDeps): IssuesClient {
   }
 
   return {
-    async hasPrototypeSkill(repo, coreRepo) {
+    async hasDesignLoopSkill(repo, coreRepo) {
       const game = splitRepo(repo);
       try {
         const manifest = record(
@@ -149,7 +149,7 @@ export function createIssuesClient(deps: IssuesClientDeps): IssuesClient {
             await call('GET /repos/{owner}/{repo}/contents/{path}', {
               owner: parts.owner,
               repo: parts.name,
-              path: 'skills/gm-prototype/SKILL.md',
+              path: 'skills/gm-design-loop/SKILL.md',
               ref: core.sha,
             })
           ).data,

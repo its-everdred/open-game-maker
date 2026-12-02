@@ -476,9 +476,9 @@ describe('before_remove hook to a playable build', () => {
     const api = await serveApi(app);
     const { dir } = workspace();
     mkdirSync(join(dir, '.gm/context'), { recursive: true });
-    mkdirSync(join(dir, '.claude/skills/gm-prototype'), { recursive: true });
+    mkdirSync(join(dir, '.claude/skills/gm-design-loop'), { recursive: true });
     writeFileSync(join(dir, '.gm/context/bundle.json'), JSON.stringify({ kind: 'feature' }));
-    writeFileSync(join(dir, '.claude/skills/gm-prototype/SKILL.md'), 'fixture');
+    writeFileSync(join(dir, '.claude/skills/gm-design-loop/SKILL.md'), 'fixture');
     try {
       const hook = await runHook(dir, api.base, {}, true);
       expect(hook.stderr).not.toContain('game source is not clean');
