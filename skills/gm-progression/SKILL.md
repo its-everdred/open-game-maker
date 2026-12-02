@@ -100,10 +100,10 @@ controls (`gm-editor-tuning`).
    whose stock stays inside its band over 30 simulated minutes (no runaway, no starvation), no offer of a maxed
    option, assist bounded and back to 0 after clears.
 2. Pacing and economy on the real build: expose counters from `probes()` (`deaths`, `attempt`, `rewards`, and each
-   currency or wave value), then `gm sim <game> --scenario <name> --seconds 1800 --seed 1 --probe gold,wave,deaths`
+   currency or wave value), build the game, then `gm sim <game> --scenario <name> --seconds 1800 --seed 1 --probe gold,wave,deaths`
    writes `sim.csv` (probes per tick), `sim.svg` (each probe over time) and `sim.json` with deaths per attempt and
    the seconds between rewards. Look at the plot for runaway or starvation, and compare reward gaps with the beat
-   table. Run two or three seeds.
+   table. Run two or three seeds; add `--inputs <script.json>` for a scripted player (with none the game plays idle).
 3. `gm run --scenario <name> --timeline 0:120:10 --record 30s`: one full build, peak, fade and breather on screen;
    look at it (`gm-verify`).
 4. `gm qa playtest <game dir> --all-modes --seed 1` with the invariants above (`gm-qa`); add `--probe feel` for

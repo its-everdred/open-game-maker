@@ -45,10 +45,17 @@ export async function traceProbes(h: HookDriver, seconds: number, inputs: InputS
       },
       { start, count, batch, step: STEP_MS },
     );
-    for (const [i, probes] of sampled.entries()) {
+    for (const [i, sample] of sampled.entries()) {
       const tick = start + i + 1;
-      const { tick: gameTick, ...rest } = probes as ProbeRow;
-      rows.push({ tick, t: round(tick * (STEP_MS / 1000)), ...(gameTick === undefined ? {} : { gameTick }), ...rest });
+      const { tick: gameTick, ...rest } = sample as ProbeRow;
+      const { t: gameT, ...probes } = rest;
+      rows.push({
+        tick,
+        t: round(tick * (STEP_MS / 1000)),
+        ...(gameTick === undefined ? {} : { gameTick }),
+        ...(gameT === undefined ? {} : { gameT }),
+        ...probes,
+      });
     }
   }
   return rows;
@@ -184,7 +191,7 @@ export type FeelSample = { ms: number; probes: ProbeRow };
 export type FeelSummary = {
   /** Hit-stop windows in game ticks, from the `hitStop` probe being above zero. */
   hitStops: number[];
-  /** Milliseconds from each input to the first probe change after it (ticks and time excluded). */
+  /** Milliseconds from each input to the first change of a probe that was still before it (ticks and time excluded). */
   inputLatencyMs: number[];
   medianInputLatencyMs: number | null;
   maxInputLatencyMs: number | null;
@@ -192,20 +199,20 @@ export type FeelSummary = {
   unanswered: number;
 };
 
-const IGNORED = new Set(['tick', 't', 'gameTick', 'paused']);
-const changed = (a: ProbeRow, b: ProbeRow) =>
-  [...new Set([...Object.keys(a), ...Object.keys(b)])].some((key) => !IGNORED.has(key) && a[key] !== b[key]);
+const IGNORED = new Set(['tick', 't', 'gameTick', 'gameT', 'paused']);
+const changedKeys = (a: ProbeRow, b: ProbeRow) =>
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => !IGNORED.has(key) && a[key] !== b[key]);
 
 /**
  * Feel from real-time samples of `probes()` and the times inputs were sent (same clock): hit-stop windows measured
  * in game ticks, and input latency as the time to the first probe change the input caused.
  */
-export function feelSummary(samples: FeelSample[], inputsMs: number[], hitStopKey = 'hitStop'): FeelSummary {
+export function feelSummary(samples: FeelSample[], inputsMs: number[]): FeelSummary {
   const hitStops: number[] = [];
   let runStart: number | undefined;
   let runEnd = 0;
   for (const { probes } of samples) {
-    const active = (numeric(probes[hitStopKey]) ?? 0) > 0;
+    const active = (numeric(probes.hitStop) ?? 0) > 0;
     const tick = numeric(probes.tick) ?? 0;
     if (active) {
       runStart ??= tick;
@@ -222,9 +229,14 @@ export function feelSummary(samples: FeelSample[], inputsMs: number[], hitStopKe
   const sorted = [...inputsMs].sort((a, b) => a - b);
   for (const [i, at] of sorted.entries()) {
     const until = sorted[i + 1] ?? Number.POSITIVE_INFINITY;
-    const before = [...samples].reverse().find((sample) => sample.ms <= at);
+    let index = samples.length - 1;
+    while (index >= 0 && samples[index]!.ms > at) index -= 1;
+    const before = samples[index]?.probes ?? {};
+    /* Probes already moving before the press (a timer, a drifting enemy) say nothing about the input. */
+    const moving = new Set(index > 0 ? changedKeys(samples[index - 1]!.probes, before) : []);
     const after = samples.find(
-      (sample) => sample.ms > at && sample.ms <= until && changed(before?.probes ?? {}, sample.probes),
+      (sample) =>
+        sample.ms > at && sample.ms <= until && changedKeys(before, sample.probes).some((key) => !moving.has(key)),
     );
     if (after) latencies.push(round(after.ms - at));
     else unanswered += 1;
@@ -237,4 +249,18 @@ export function feelSummary(samples: FeelSample[], inputsMs: number[], hitStopKe
     maxInputLatencyMs: ordered.length ? ordered.at(-1)! : null,
     unanswered,
   };
+}
+
+/**
+ * Throws when the build did not start the requested scenario. The SDK publishes the scenario it started as
+ * `window.__gmScenario` (null for none); a page without it (an older SDK, a hand-written page) cannot be checked,
+ * so the caller reports that as unchecked (false).
+ */
+export async function checkScenario(h: HookDriver, scenario: string | undefined): Promise<boolean> {
+  if (scenario === undefined) return true;
+  const started = await h.game.evaluate(() => (window as unknown as { __gmScenario?: string | null }).__gmScenario);
+  if (started === undefined) return false;
+  if (started !== scenario)
+    throw new Error(`scenario "${scenario}" is not declared by this build (it started ${started ?? 'none'})`);
+  return true;
 }

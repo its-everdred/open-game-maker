@@ -21,7 +21,7 @@ import {
 import { ConsoleCollector } from './console.js';
 import { playtesting, type ActivityContext } from './events.js';
 import { replayInputs, type InputScript } from './inputs.js';
-import { probeCsv, traceProbes } from './probe-trace.js';
+import { checkScenario, probeCsv, traceProbes } from './probe-trace.js';
 import {
   ALWAYS_UNCHECKED,
   GM_VERIFY_VERSION,
@@ -215,6 +215,7 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
         renderer = game.renderer;
         software = game.software;
         if (!game.hooks.exact) unchecked.add('exact frame times');
+        if (!(await checkScenario(game.hooks, options.scenario))) unchecked.add('scenario started');
         const dir = join(outDir, viewport);
         let times = options.frames ?? [];
         let recordOptions = options.record;

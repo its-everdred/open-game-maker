@@ -44,9 +44,9 @@ describe('probe traces against the stub game', () => {
     expect(report.probeTrace).toBe('probe-trace.csv');
     const lines = readFileSync(join(outDir, 'probe-trace.csv'), 'utf8').trim().split('\n');
     expect(lines).toHaveLength(61);
-    expect(lines[0]).toBe('tick,t,gameTick,alive,scenario,seed,deaths,rewards,lastAction');
-    expect(lines[1]).toBe('1,0.017,1,true,arena,9,0,0,');
-    expect(lines[31]).toMatch(/^31,0\.517,31,true,arena,9,0,1,jump$/);
+    expect(lines[0]).toBe('tick,t,gameTick,gameT,alive,scenario,seed,deaths,rewards,lastAction');
+    expect(lines[1]).toBe('1,0.017,1,17,true,arena,9,0,0,');
+    expect(lines[31]).toMatch(/^31,0\.517,31,517,true,arena,9,0,1,jump$/);
   });
 
   it('gm sim writes a CSV, a plot and the pacing summary', async () => {
@@ -63,10 +63,17 @@ describe('probe traces against the stub game', () => {
       readyTimeoutMs: 20_000,
     });
     expect(result.ticks).toBe(186);
+    expect(result.unchecked).toEqual([]);
     expect(result.plotted).toEqual(['deaths', 'rewards']);
     expect(result.pacing).toMatchObject({ deaths: 3, attempts: null, deathsPerAttempt: 3, rewards: 6 });
     expect(result.pacing.meanRewardGap).toBeCloseTo(0.5, 1);
     expect(readFileSync(join(outDir, 'sim.svg'), 'utf8').match(/<polyline/g)).toHaveLength(2);
     expect(JSON.parse(readFileSync(join(outDir, 'sim.json'), 'utf8')).ticks).toBe(186);
+  });
+
+  it('gm sim fails when the build did not start the requested scenario', async () => {
+    await expect(
+      simulate({ url: server.url, outDir: dir(), seconds: 1, scenario: 'missing', software: SOFTWARE, slots: slots() }),
+    ).rejects.toThrow('scenario "missing" is not declared by this build');
   });
 });

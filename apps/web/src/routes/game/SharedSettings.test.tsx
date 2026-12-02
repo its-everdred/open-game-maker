@@ -70,6 +70,12 @@ describe('shared game settings', () => {
     expect(onGameOptionsChange).toHaveBeenLastCalledWith({ hints: true, level: 10 });
     fireEvent.change(screen.getByLabelText('Level'), { target: { value: '1.5' } });
     expect(onGameOptionsChange).toHaveBeenLastCalledWith({ hints: true, level: 2 });
+    fireEvent.click(screen.getByLabelText('Reduce flashing'));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ reduceFlash: true }));
+    fireEvent.change(screen.getByRole('slider', { name: 'Screen shake' }), { target: { value: '0.3' } });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ shakeStrength: 0.3 }));
+    fireEvent.change(screen.getByRole('slider', { name: 'Effect intensity' }), { target: { value: '0.5' } });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ effectIntensity: 0.5 }));
   });
 
   it('disables sign out while pending and allows retry after failure', async () => {

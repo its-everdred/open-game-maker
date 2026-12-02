@@ -28,6 +28,7 @@ vi.mock('@ogm/gm-verify', async (original) => {
           longestRewardGap: 2,
           missing: [],
         },
+        unchecked: ['scenario started'],
       };
     },
     runVerify: async (options: Record<string, unknown>) => {
@@ -70,6 +71,7 @@ it('gm sim runs the scenario seeded for the given seconds and prints the pacing'
   });
   expect(result.out).toContain('deaths per attempt: 2');
   expect(result.out).toContain('seconds between rewards: mean 2, longest 2');
+  expect(result.out).toContain('unchecked: scenario started');
 });
 
 it('gm sim refuses a bad scenario, seed or missing build', async () => {

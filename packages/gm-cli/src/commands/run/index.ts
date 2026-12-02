@@ -93,7 +93,7 @@ export function parseRecord(
   return { seconds, ...(fpsValue === undefined ? {} : { fps: fpsValue }), ...(native ? { native: true } : {}) };
 }
 
-/** `--scenario`, `--seed` and `--probe-trace`, checked; shared with gm sim. */
+/** `--scenario` and `--seed`, checked; shared with gm sim. */
 export function parseScenario(
   flags: Record<string, unknown>,
   command: 'run' | 'sim',

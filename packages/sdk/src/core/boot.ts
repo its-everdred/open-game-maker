@@ -164,6 +164,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     const initialDesign = module.designSchema.parse({});
     designState.current = structuredClone(initialDesign);
     const scenario = startScenario(module, typeof location === 'undefined' ? '' : location.search);
+    /* Capture tools (gm sim, gm run --scenario) read which scenario actually started: null means none did. */
+    if (typeof window !== 'undefined')
+      (window as unknown as { __gmScenario?: string | null }).__gmScenario = scenario?.name ?? null;
     const instance = await module.mount(host, initialDesign, scenario?.save);
     const runtime = new RuntimeImpl(
       instance,

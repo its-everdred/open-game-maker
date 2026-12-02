@@ -9,13 +9,15 @@ import { rejectSymlinkDirectories } from '../capture/shell.js';
 export const command: GmCommand = {
   name: 'sim',
   summary: 'pacing and economy simulator: step a build for N seconds, write probes per tick (CSV), a plot and pacing',
-  usage: '<game dir> [--scenario <name>] [--seconds 60] [--seed 1] [--probe gold,deaths] [--dist <dir>] [--out <dir>]',
+  usage:
+    '<game dir> [--scenario <name>] [--seconds 60] [--seed 1] [--probe gold,deaths] [--inputs <script.json>] [--dist <dir>] [--out <dir>]',
   example: 'sim games/blobs --scenario arena --seconds 300 --seed 1 --probe gold,deaths,rewards',
   flags: {
     scenario: { type: 'string', help: "start in one of the game's declared scenarios" },
     seconds: { type: 'number', default: 60, help: 'seconds of game time to simulate (up to 3600)' },
     seed: { type: 'number', help: 'scenario seed; the same seed replays the same run' },
     probe: { type: 'string', help: 'comma-separated probe names to plot (default every numeric probe)' },
+    inputs: { type: 'string', help: 'logical input script JSON replayed on its ticks (default: no input)' },
     dist: { type: 'string', help: 'built game directory (default <game>/dist)' },
     out: { type: 'string', help: 'sim.csv, sim.svg and sim.json (default <game>/shots/sim)' },
   },
@@ -41,6 +43,14 @@ export const command: GmCommand = {
     rejectSymlinkDirectories(out);
 
     const verify = await import('@ogm/gm-verify');
+    let inputs;
+    if (typeof flags.inputs === 'string')
+      try {
+        inputs = verify.readInputScript(resolve(ctx.cwd, flags.inputs));
+      } catch (error) {
+        const cause = error instanceof Error ? error.message.split('\n')[0] : String(error);
+        throw new UsageError(`--inputs could not be read: ${cause}`, 'gm sim <game> --inputs script.json');
+      }
     niceCapture();
     const server = await verify.serveStatic(dist, { game: true });
     try {
@@ -50,6 +60,7 @@ export const command: GmCommand = {
         seconds,
         ...scenario,
         ...(probes ? { probes } : {}),
+        ...(inputs ? { inputs } : {}),
         software: ctx.config.verifySoftwareGl,
         slots: { runtimeDir: ctx.config.runtimeDir },
       });
@@ -62,7 +73,8 @@ export const command: GmCommand = {
         if (pacing.meanRewardGap !== null)
           ctx.out(`seconds between rewards: mean ${pacing.meanRewardGap}, longest ${pacing.longestRewardGap}`);
         if (pacing.missing.length) ctx.out(`unchecked: the game reports no ${pacing.missing.join(', ')} probe`);
-        ctx.out(`${shown}/sim.csv  ${shown}/sim.svg`);
+        for (const note of result.unchecked) ctx.out(`unchecked: ${note}`);
+        ctx.out(`${shown}/sim.csv  ${shown}/sim.svg  ${shown}/sim.json`);
       }
       return EXIT.ok;
     } finally {

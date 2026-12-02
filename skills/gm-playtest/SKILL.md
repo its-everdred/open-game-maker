@@ -53,7 +53,7 @@ vertical slice only when the feel checklist and the frame check pass on the phon
 5. **Feel lens:** answer every applicable question in `references/feel-checklist.md` pass, fail or unchecked, each
    with its evidence and measured against the threshold its owning skill gives: `gm qa playtest <game dir>
    --scenario <name> --probe feel` for input latency and hit-stop frames under real input, `gm run --frame bare
-   --scenario <name> --inputs <file> --probe-trace 4s` for exact frame windows per tick (`probe-trace.csv`), a
+   --viewport phone --scenario <name> --inputs <file> --probe-trace 4s` for exact frame windows per tick (`probe-trace.csv`), a
    frame-stepped clip (`--record 4s --record-fps 60 --timeline <t>:<t+0.4>:0.0167`, `gm-game-feel` "Verify by
    frames") for the picture, the tunables file for values. A question that does not apply says why.
 6. **Frame check:** `gm perf --device iphone13 --cpu 4` for load and budgets, then frame pacing on the scenario with

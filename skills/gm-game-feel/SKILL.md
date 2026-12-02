@@ -83,7 +83,7 @@ ranges from the card, tuned by outcome (`gm-editor-tuning/references/tune-by-out
 1. Unit: test the feel state on the fixed clock with `gm test` (tier order, return to rest, reduce-motion, caps).
    Expose the live values from the instance's `probes()` (spread `feel.probes()` for `hitStop` and `trauma`, plus
    `flashMs`, `combo`) so `GmTestHooks.probes` can read them.
-2. Frame windows: `gm run --frame bare --scenario <name> --inputs inputs.json --probe-trace 4s` steps every tick and
+2. Frame windows: `gm run --frame bare --viewport phone --scenario <name> --inputs inputs.json --probe-trace 4s` steps every tick and
    writes `probe-trace.csv` (one row per tick). Count the rows where `hitStop` is above 0 after each hit per tier,
    check `trauma` returns to 0, and check the flash probe lasts the card's frames. Add `--record 4s --record-fps 60`
    and `--timeline <t>:<t+0.4>:0.0167` for the picture of the same moment.

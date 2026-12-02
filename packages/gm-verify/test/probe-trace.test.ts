@@ -64,6 +64,15 @@ describe('probe trace', () => {
     expect(feel.unanswered).toBe(1);
   });
 
+  it('does not count a probe that was already changing as the input response', () => {
+    const at = (ms: number, timer: number, swing: string) => ({ ms, probes: { tick: ms, timer, swing } });
+    const feel = feelSummary(
+      [at(0, 0, 'idle'), at(10, 1, 'idle'), at(20, 2, 'idle'), at(40, 3, 'idle'), at(70, 4, 'hit')],
+      [25],
+    );
+    expect(feel.inputLatencyMs).toEqual([45]);
+  });
+
   it('puts the scenario and seed on the game URL', () => {
     expect(scenarioUrl('http://127.0.0.1:1/?a=1', 'boss/phase-2', 7)).toBe(
       'http://127.0.0.1:1/?a=1&scenario=boss%2Fphase-2&seed=7',

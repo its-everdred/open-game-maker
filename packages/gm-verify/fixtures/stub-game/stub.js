@@ -80,11 +80,14 @@ window.__gm = {
             seed: Number(q.get('seed')),
             deaths: Math.floor(t / 1000),
             rewards: Math.floor(t / 500),
+            t: Math.round(t),
           }
         : {}),
     };
   },
 };
 if (q.has('noRestore')) delete window.__gm.restore;
+/* As the SDK does: the scenario that started, null when the build declares none by that name. */
+if (q.has('scenario')) window.__gmScenario = q.get('scenario') === 'missing' ? null : q.get('scenario');
 draw();
 postMessage('stub-ready', '*');

@@ -3,13 +3,15 @@ import { join } from 'node:path';
 
 import { launch, openGame } from './browser.js';
 import type { InputScript } from './inputs.js';
+import type { Browser } from 'playwright';
+
 import {
+  checkScenario,
   numericProbes,
   pacingSummary,
   probeCsv,
   probePlotSvg,
   traceProbes,
-  type PacingProbes,
   type PacingSummary,
 } from './probe-trace.js';
 import { scenarioUrl } from './run.js';
@@ -24,11 +26,13 @@ export type SimOptions = {
   seed?: number;
   /** Probe names to plot; every numeric probe when absent. */
   probes?: string[];
+  /** Logical inputs replayed on their tick, as `gm run --inputs`. */
   inputs?: InputScript;
-  pacing?: PacingProbes;
   software: boolean;
   slots?: SemaphoreOptions;
   readyTimeoutMs?: number;
+  /** Whole-run limit; default ten minutes plus the simulated time. */
+  timeoutMs?: number;
 };
 
 export type SimResult = {
@@ -37,6 +41,8 @@ export type SimResult = {
   ticks: number;
   plotted: string[];
   pacing: PacingSummary;
+  /** What could not be checked (an older SDK cannot say which scenario started). */
+  unchecked: string[];
 };
 
 export const SIM_RESULT = 'sim.json';
@@ -48,14 +54,22 @@ export const SIM_RESULT = 'sim.json';
  */
 export async function simulate(options: SimOptions): Promise<SimResult> {
   const slot = await acquireSlot(options.slots);
-  const browser = await launch(options.software);
+  const timeoutMs = options.timeoutMs ?? 10 * 60_000 + options.seconds * 1000;
+  let browser: Browser | undefined;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    void browser?.close();
+  }, timeoutMs);
   try {
+    browser = await launch(options.software);
     const game = await openGame(browser, scenarioUrl(options.url, options.scenario, options.seed), {
       viewport: 'phone',
       tier: 'mobile',
       readyTimeoutMs: options.readyTimeoutMs,
     });
     try {
+      const unchecked = (await checkScenario(game.hooks, options.scenario)) ? [] : ['scenario started'];
       const rows = await traceProbes(game.hooks, options.seconds, options.inputs);
       const plotted = numericProbes(rows, options.probes);
       mkdirSync(options.outDir, { recursive: true });
@@ -66,15 +80,19 @@ export async function simulate(options: SimOptions): Promise<SimResult> {
         plot: 'sim.svg',
         ticks: rows.length,
         plotted,
-        pacing: pacingSummary(rows, options.pacing),
+        pacing: pacingSummary(rows),
+        unchecked,
       };
       writeFileSync(join(options.outDir, SIM_RESULT), `${JSON.stringify(result, null, 2)}\n`);
       return result;
     } finally {
-      await game.close();
+      await game.close().catch(() => {});
     }
+  } catch (error) {
+    throw timedOut ? new Error(`gm sim timed out after ${timeoutMs} ms`) : error;
   } finally {
-    await browser.close().catch(() => {});
+    clearTimeout(timer);
+    await browser?.close().catch(() => {});
     slot.release();
   }
 }

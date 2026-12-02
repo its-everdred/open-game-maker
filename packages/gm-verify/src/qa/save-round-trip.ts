@@ -54,7 +54,10 @@ export async function saveRoundTrip(
   await page.reload({ waitUntil: 'domcontentloaded' });
   const reloaded = await gameFrame(page, appOrigin, timeoutMs);
   await reloaded.waitForFunction(
-    () => (window as unknown as { __gm?: { ready?: boolean } }).__gm?.ready === true,
+    () => {
+      const w = window as unknown as { __gm?: { ready?: boolean }; __ready?: boolean };
+      return w.__gm?.ready === true || w.__ready === true;
+    },
     null,
     { timeout: timeoutMs, polling: 100 },
   );

@@ -95,7 +95,7 @@ roll i-frames 0.24 s, parry 0.15 s, enemy wind-up 0.6 s).
 1. `gm test`: card tests and game tests on the fixed clock: buffered press fires at the first legal frame, one hit
    per swing, i-frames block, tokens cap attackers.
 2. Expose `attackPhase`, `phaseFrame`, `iFrames`, `tokensInUse`, `hp` (and `feel.probes()` for `hitStop`) from the
-   instance's `probes()`, then `gm run --frame bare --scenario <encounter> --inputs inputs.json --probe-trace 6s`:
+   instance's `probes()`, then `gm run --frame bare --viewport phone --scenario <encounter> --inputs inputs.json --probe-trace 6s`:
    `probe-trace.csv` has one row per tick, so the frame data is a count of rows per `attackPhase` value, the
    i-frame window is the rows with `iFrames` above 0, and `tokensInUse` never exceeds the cap. Compare them with
    the tunables.
