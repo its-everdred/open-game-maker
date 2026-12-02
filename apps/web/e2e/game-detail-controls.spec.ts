@@ -58,9 +58,9 @@ for (const size of sizes) {
     const release = await openWhileLoading(page);
     await page.goto('/all?test&spotlight=g_1', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('button', { name: 'Play Midnight Crumbs' })).toBeVisible({ timeout: 90_000 });
-    await expect(
-      page.getByRole('region', { name: 'Midnight Crumbs spotlight' }).getByText('Building 40%'),
-    ).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Midnight Crumbs spotlight' }).getByText('Building 40%')).toHaveCount(
+      0,
+    );
     // Scroll each control into view before checking its centre and inset edges.
     const covered = async () => {
       const controls = page.locator(

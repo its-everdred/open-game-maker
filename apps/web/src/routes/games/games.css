@@ -42,12 +42,6 @@
   background: var(--aqua-b);
 }
 
-.games-spotlight-job {
-  margin: 0;
-  color: var(--yellow-b);
-  font-weight: 800;
-}
-
 .games-new,
 .games-retry button {
   border: 1.5px solid transparent;

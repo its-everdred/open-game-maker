@@ -126,6 +126,7 @@ export type MountGameFrameOptions = {
   onEvent?(kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown): void;
   /** A non-fatal failure inside the game frame; the game keeps running. */
   onFault?(fault: GameFault): void;
+  onPauseRequest?(): void;
   onRoomMessage?(envelope: Envelope<string, unknown>): void;
   onLoadDone?(measurement: GameLoadDone): void;
   onLoadStalled?(measurement: GameLoadMeasurement): void;
@@ -280,7 +281,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       mode: options.mode,
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
-      capabilities: options.hostBack ? ['host.back'] : [],
+      capabilities: [...(options.hostBack ? ['host.back'] : []), ...(options.onPauseRequest ? ['host.pause'] : [])],
       ...(hostOwnsGameAudio()
         ? {
             audioOutput: {
@@ -427,6 +428,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     if (disposed || current.hostPauseVisible === visible) return;
     current = { ...current, hostPauseVisible: visible };
     publish();
+  });
+  const stopPauseRequest = frame.on('host.pause', () => {
+    if (!disposed) options.onPauseRequest?.();
   });
   const stopBack = frame.on('host.back', (back) => {
     if (disposed) return;
@@ -578,6 +582,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopStartupWrites();
       stopPlacement();
       stopHostPause();
+      stopPauseRequest();
       stopBack();
       stopHd2d();
       for (const stop of stopRoomMessages) stop();

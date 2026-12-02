@@ -21,7 +21,7 @@ test('keeps logos inside the card and clear of its controls', async ({ page }, t
   await page.route('**/api/v1/games', (route) => route.fulfill({ json: { games: fixture.games } }));
   await page.goto('/all?test', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.game-tile .game-logo').first()).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator('.game-building-chip').first()).toBeVisible();
+  await expect(page.locator('.game-building-chip')).toHaveCount(0);
   await expect(page.locator('.game-new-badge').first()).toBeVisible();
   await expect(page.locator('.game-demo-pill').first()).toBeVisible();
   for (const viewport of [

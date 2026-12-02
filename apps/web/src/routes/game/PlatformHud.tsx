@@ -54,6 +54,7 @@ type PlatformHudProps = {
   open?: boolean;
   /** The global game menu pauses solo play while it is open; room play remains live. */
   paused: boolean;
+  resumeDisabled?: boolean;
   pauseName?: string;
   resumeAt?: number;
   serverOffsetMs?: number;
@@ -156,6 +157,7 @@ export function PlatformHud({
   gameOptions,
   open,
   paused,
+  resumeDisabled,
   pauseName,
   resumeAt,
   serverOffsetMs = 0,
@@ -540,6 +542,7 @@ export function PlatformHud({
                 resumeRef={resumeRef}
                 editDisabled={editDisabled}
                 playerOnly={playerOnly}
+                resumeDisabled={resumeDisabled}
                 onResume={resume}
                 onRestart={onRestart}
                 onLeave={onLeave}
