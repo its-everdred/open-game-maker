@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { preloadDisplayImage } from './DisplayImage';
 import { Cover } from './Cover';
@@ -10,12 +10,15 @@ export function GameCell({
   game,
   selected,
   eager = false,
+  accent,
   tile,
   spotlight,
 }: {
   game: GameSummary;
   selected: boolean;
   eager?: boolean;
+  /** The opened game's ring colour, shared by its rail tab and its panel. */
+  accent?: string;
   tile: ReactNode;
   spotlight: ReactNode;
 }) {
@@ -75,7 +78,13 @@ export function GameCell({
     return () => window.clearTimeout(timer);
   }, [game.trailerUrl, selected]);
   return (
-    <div ref={cell} role="gridcell" data-game-id={game.id} className={selected ? 'is-selected' : undefined}>
+    <div
+      ref={cell}
+      role="gridcell"
+      data-game-id={game.id}
+      className={selected ? 'is-selected' : undefined}
+      style={accent ? ({ '--k': accent } as CSSProperties) : undefined}
+    >
       <div className="game-cell-tile" aria-hidden={selected || undefined} inert={selected}>
         {tile}
       </div>

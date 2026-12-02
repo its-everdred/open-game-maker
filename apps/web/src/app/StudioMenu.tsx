@@ -75,6 +75,8 @@ export function StudioMenu() {
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
+  // On the games list the menu opens from its own button or from the sound control; focus goes back to the opener.
+  const openedFromButton = useRef(false);
   const traySlot = useRef<HTMLDivElement>(null);
   // The tray keeps one container for the menu's whole life and only that container moves between the studio control
   // and the pause panel's More page, so stateful extras (a pending room invite) never remount on the way.
@@ -122,6 +124,8 @@ export function StudioMenu() {
   const game = isShowcase ? null : matchPath('/g/:gameId/*', location.pathname);
   const isGameView = Boolean(game || isShowcase);
   const hasStudioHeader = Boolean(matchPath('/all', location.pathname) || matchPath('/new', location.pathname));
+  // Kevin, 2026-12-01: "make menu accessible from game select": the games list shows the menu beside its header.
+  const libraryMenu = Boolean(matchPath('/all', location.pathname));
   const gameId = game?.params.gameId;
   useEffect(() => {
     if (!gameId || !location.state?.openActivity) return;
@@ -280,11 +284,13 @@ export function StudioMenu() {
     if (wasOpen.current && !open) {
       setSheet(undefined);
       if (!pausePanelVisible) {
-        const soundTrigger = hasStudioHeader
-          ? root.current?.querySelector<HTMLButtonElement>('.studio-library-volume button')
-          : null;
+        const soundTrigger =
+          hasStudioHeader && !openedFromButton.current
+            ? root.current?.querySelector<HTMLButtonElement>('.studio-library-volume button')
+            : null;
         (soundTrigger ?? trigger.current)?.focus();
         wasOpen.current = false;
+        openedFromButton.current = false;
       }
     }
     if (open) wasOpen.current = true;
@@ -420,7 +426,7 @@ export function StudioMenu() {
         aria-expanded={sheet === 'builds'}
         aria-controls="studio-menu-builds"
         onClick={() => {
-          readUpdates();
+          readUpdates(gameId);
           if (visibleFinished.length)
             setAcknowledged((prior) => ({
               creatorId,
@@ -755,12 +761,13 @@ export function StudioMenu() {
         type="button"
         className="studio-menu-button"
         hidden={
-          hasStudioHeader ||
+          (hasStudioHeader && !libraryMenu) ||
           pausePanelVisible ||
           (isEdit && open) ||
           (controls?.hideButton === true && !open && !blocked)
         }
         data-game-play={Boolean(isGameView && controls)}
+        data-library={libraryMenu || undefined}
         data-building={canCreate && buildingJobs.length > 0}
         data-blocking={blocked}
         aria-label="Menu"
@@ -768,6 +775,7 @@ export function StudioMenu() {
         aria-expanded={open}
         aria-controls="studio-menu-panel"
         onClick={() => {
+          openedFromButton.current = true;
           setOpen((current) => !current);
           setSheet(undefined);
         }}

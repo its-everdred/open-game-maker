@@ -274,7 +274,8 @@ test('keeps sound clickable while the library menu is expanded', async ({ page }
   await page.goto('/all?test');
   const sound = page.locator('.studio-library-volume button');
   await expect(sound).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toHaveCount(0);
+  // Kevin, 2026-12-01: "make menu accessible from game select": the games list also has its own menu button.
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
   await sound.click({ button: 'right' });
   await expect(page.getByRole('group', { name: 'Menu' })).toBeVisible();
   const hit = await sound.evaluate((element) => {

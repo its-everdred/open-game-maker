@@ -12,6 +12,16 @@
   color: var(--yellow-b);
 }
 
+.command-option-group {
+  min-width: 0;
+}
+
+.command-option-group audio {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
 .build-chat-option {
   position: relative;
   width: 100%;
