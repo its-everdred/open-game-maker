@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { OgmHost } from '../../app/testHook';
 import { GameMenuProvider, useGameMenu } from '../../app/GameMenu';
+import { bugContext } from '../../features/bug-report';
 
 type MockFrameState = {
   bridgeState: 'connecting' | 'ready' | 'error';
@@ -301,6 +302,12 @@ function mockPublishedBuild() {
 }
 
 describe('GameScreen', () => {
+  it('sets the menu report context for the mounted build and clears it on exit', async () => {
+    const view = renderGame();
+    await waitFor(() => expect(bugContext()).toMatchObject({ gameId: 'game', buildHash: 'build' }));
+    view.unmount();
+    expect(bugContext()).toEqual({});
+  });
   it('lets QA load the owner draft while keeping edit mode unavailable', async () => {
     const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchSpy);
