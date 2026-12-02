@@ -25,12 +25,9 @@ effects freely across every pack whose cards match it. Turn the axes into flags 
 then widen one axis when a pack's cards are thin. When no card matches, read `gm assets facets --kind audio` and take the
 closest mood; never force a pack the creator did not pick.
 
-For a music round, translate each slot into a sound brief (for example, a dungeon might call for dark ambient drones,
-drips and sparse percussion). Search that brief across at least five different packs and sources, and say the pack and
-source beside every option. Listen to the candidates before offering them; a matching tag alone does not prove the music
-fits the scene. Inspect `gm assets info <id> --json` for each card's rights and preview before local playback. If the
-workspace cannot play a candidate, record the exact audition as an unchecked post-deploy check instead of claiming it
-was heard.
+For each music slot, write a sound brief (e.g. dark drones, drips and sparse percussion), then search at least five packs and sources.
+Label every option with its pack and source. Check rights and preview with `gm assets info <id> --json` and listen before offering it;
+matching tags alone do not prove fit. If playback is unavailable, record the exact audition as an unchecked post-deploy check.
 
 ## Samples and generated cues
 
@@ -51,13 +48,11 @@ must be interpreted at runtime.
 
 ## Music and lifecycle
 
-For a packed loop, start with `GmAudio.music(id, { fade: 1.2, vol: 0.45 })`, roughly -12 dB under the default SFX bus,
-and add loop points when needed. For music as data, validate `song.json` with `sdk.audio.songSchema`, then pass it to
-`GmAudio.song()`. The SDK owns Tone 15 and uses
+For a packed loop, start with `GmAudio.music(id, { fade: 1.2, vol: 0.45 })`, roughly -12 dB under the default SFX bus, and add loop points when needed.
+For music as data, validate `song.json` with `sdk.audio.songSchema`, then pass it to `GmAudio.song()`. The SDK owns Tone 15 and uses
 `Tone.getTransport()`; never use Tone's deprecated global Transport or create a second Tone context.
 
-Stop retained music and song handles when their state ends. Call `GmAudio.stop()` on a full reset and
-`GmAudio.dispose()` when the game instance is disposed so sources, listeners, and the context do not leak.
+Stop retained music and song handles when their state ends. Call `GmAudio.stop()` on a full reset and `GmAudio.dispose()` on disposal.
 
 Packed music and voice assets use the asset cache's `stream` phase. Put large tracks in a `lazy:<group>` phase in
 `assets.lock.json`; set a tracked per-group budget in `gm.manifest.json` as
@@ -78,10 +73,8 @@ Run `GmAudio.renderCue()` on every packed cue. `CueMetrics.peakDb` stays below -
 `CueMetrics.rmsDb` across cues so important events are distinct without one cue dominating. Check rapid repeats,
 music-to-voice ducking, mute, resume after a hidden tab, and cleanup, then run `gm run` and listen from the start.
 
-Meters and browser automation do not prove audible output. Always list iPhone Safari and sound as `unchecked` in V1
-unless an operator actually listened on that hardware.
+Meters and browser automation do not prove audible output. List iPhone Safari and sound as `unchecked` unless an operator listened on that hardware.
 
 ## Reference
 
-Open `vendor/gamedev/audio-design` for mix and variation practice, and `vendor/phaser/audio-and-sound` only for engine
-facts. The SDK graph wins when a vendor reference suggests a separate context, mixer, unlock path, or asset loader.
+Open `vendor/gamedev/audio-design` for mix practice and `vendor/phaser/audio-and-sound` for engine facts. The SDK graph wins over separate contexts, mixers, unlock paths, or asset loaders.
