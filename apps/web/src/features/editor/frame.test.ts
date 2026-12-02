@@ -19,6 +19,44 @@ afterEach(() => {
 });
 
 describe('game frame adapter', () => {
+  it('overrides only game music while editing and restores complete settings', () => {
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: () => frame,
+    });
+    const settings = {
+      mute: false,
+      volume: 0.7,
+      musicVolume: 0.4,
+      textScale: 1,
+      reduceMotion: false,
+      gameOptions: { difficulty: 'hard' },
+      keyboardBindings: { jump: 'KeyJ' },
+    };
+    controller.setSettings(settings);
+    controller.setEditorMusicMuted!(true, settings);
+    expect(frame.setSettings).toHaveBeenLastCalledWith({ ...settings, musicVolume: 0 });
+    const updated = { ...settings, volume: 0.5 };
+    controller.setSettings(updated);
+    expect(frame.setSettings).toHaveBeenLastCalledWith({ ...updated, musicVolume: 0 });
+    controller.setEditorMusicMuted!(false, settings);
+    expect(frame.setSettings).toHaveBeenLastCalledWith(updated);
+    controller.dispose();
+  });
+
   it('releases native entry audio using shared volume and tracks later mute changes', () => {
     const iframe = document.createElement('iframe');
     document.body.append(iframe);
@@ -858,8 +896,46 @@ describe('game frame adapter', () => {
         t: 'load.done',
         payload: { ms: 1, fetchedBytes: 1, cachedBytes: 0, fetchedFiles: 1, cachedFiles: 0, persisted: false },
       });
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(complete ? 59_999 : 19_999);
+    expect(controller.state().bridgeState).toBe('ready');
+    await vi.advanceTimersByTimeAsync(1);
     expect(controller.state()).toMatchObject({ bridgeState: 'error', errorCode: 'first-frame-stalled' });
+    opts?.onLoad?.({ t: 'load.frame', payload: {} });
+    expect(controller.state()).toMatchObject({ bridgeState: 'ready', firstFrame: true });
+    controller.dispose();
+  });
+
+  it('allows a delayed frame when assets complete before the ready message', async () => {
+    vi.useFakeTimers();
+    let opts: GameFrameOptions | undefined;
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 0, doc: {} as DesignDoc },
+      create: (options) => {
+        opts = options;
+        return {
+          bridge: { dropped: 0 },
+          on: vi.fn(() => vi.fn()),
+          setMode: vi.fn(),
+          setSettings: vi.fn(),
+          send: vi.fn(),
+          dispose: vi.fn(),
+        };
+      },
+    });
+    opts?.onLoad?.({
+      t: 'load.done',
+      payload: { ms: 1, fetchedBytes: 1, cachedBytes: 0, fetchedFiles: 1, cachedFiles: 0, persisted: false },
+    });
+    opts?.onReady?.(manifest, []);
+    await vi.advanceTimersByTimeAsync(24_000);
+    expect(controller.state().bridgeState).toBe('ready');
+    opts?.onLoad?.({ t: 'load.frame', payload: {} });
+    expect(controller.state()).toMatchObject({ bridgeState: 'ready', firstFrame: true });
     controller.dispose();
   });
 

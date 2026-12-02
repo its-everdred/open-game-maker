@@ -5,7 +5,13 @@ import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 
 const GENERATED_DIRECTORIES = ['art', 'demo', 'town'];
-const PRIVATE_TRACKS = new Set(['art/music/camelot.mp3', 'art/music/underground.mp3']);
+const PRIVATE_TRACKS = new Set([
+  'art/music/camelot.mp3',
+  'art/music/underground.mp3',
+  ...['distance', 'quasar', 'weightlessness', 'cosmic-space', 'painful', 'avalanche'].map(
+    (name) => `art/music/editor-${name}.mp3`,
+  ),
+]);
 
 function publicPath(path) {
   return path.split(sep).join('/').toLowerCase();

@@ -85,6 +85,7 @@ const host = vi.hoisted(() => {
     sendRoomMessage: vi.fn(),
     setMode: vi.fn(),
     setSettings: vi.fn(),
+    setEditorMusicMuted: vi.fn(),
     validatePlacement: vi.fn().mockResolvedValue({ ok: true }),
     state: vi.fn(() => ({ bridgeState: 'connecting' as const, dropped: 0 })),
   };
@@ -1382,6 +1383,38 @@ describe('loading music', () => {
     load: { phase: 'ready' as const, loaded: 1, total: 1, done: true },
   };
   const lastCall = () => music.set.mock.calls.at(-1);
+
+  it('keeps menu music while edit access resolves, without flashing title music', async () => {
+    let release!: (game: Awaited<ReturnType<typeof editorApi.getGame>>) => void;
+    editorApi.getGame.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
+    expect(music.set.mock.calls.some(([name]) => name === 'loading')).toBe(false);
+    expect(music.set.mock.calls.some(([name]) => name === 'off')).toBe(false);
+    act(() => release({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: true }));
+    await waitFor(() => expect(lastCall()?.[0]).toBe('editor'));
+    expect(music.set.mock.calls.some(([name]) => name === 'loading')).toBe(false);
+  });
+
+  it('suppresses game music in the editor while preserving sound effects', async () => {
+    renderGame('/g/game?mode=edit');
+    await waitFor(() =>
+      expect(host.controller.setEditorMusicMuted).toHaveBeenCalledWith(
+        true,
+        expect.objectContaining({ volume: 1, mute: false }),
+      ),
+    );
+  });
+
+  it('plays editor music while editing instead of loading music', async () => {
+    renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(lastCall()?.[0]).toBe('editor'));
+  });
 
   it('keeps the real list and menu music through the real editor first frame', async () => {
     vi.stubGlobal(

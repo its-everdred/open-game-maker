@@ -68,6 +68,7 @@ export type GameFrameController = {
   releaseEntryAudio?(): void;
   setMode(mode: 'play' | 'edit'): void;
   setSettings(settings: PlayerSettings): void;
+  setEditorMusicMuted?(muted: boolean, defaults: PlayerSettings): void;
   applyDesign(rev: number, doc: DesignDoc, patches: readonly Patch[]): void;
   editorAction?(id: string): void;
   pick(x: number, y: number): void;
@@ -195,7 +196,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     if (firstFrameTimer !== undefined) clearTimeout(firstFrameTimer);
     firstFrameTimer = undefined;
   };
-  const armFirstFrameTimer = () => {
+  const armFirstFrameTimer = (timeoutMs = 20_000) => {
     clearFirstFrameTimer();
     if (!expectsFirstFrame || current.firstFrame || disposed) return;
     firstFrameTimer = setTimeout(() => {
@@ -203,7 +204,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       clearLoadStall();
       current = { ...current, bridgeState: 'error', error: 'first-frame-stalled', errorCode: 'first-frame-stalled' };
       publish();
-    }, 20_000);
+    }, timeoutMs);
   };
   const stallLoad = () => {
     if (disposed || loadTerminal || lastLoadProgress === undefined) return;
@@ -246,7 +247,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         firstFrame: current.firstFrame,
         load: { ...load, done: true },
       };
-      armFirstFrameTimer();
+      // Shader compilation can continue after asset loading; production has taken over 24 seconds to draw.
+      armFirstFrameTimer(60_000);
       publish();
       options.onLoadDone?.(event.payload);
       return;
@@ -330,7 +332,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             manifest,
             load: loadObserved ? current.load : { phase: 'ready', loaded: 0, total: 0, done: true },
           };
-          armFirstFrameTimer();
+          armFirstFrameTimer(loadObserved && current.load?.done ? 60_000 : 20_000);
           emitRoomMessage('ready', { protocol: SDK_PROTOCOL, manifest, marks });
           publish();
         };
@@ -483,6 +485,12 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     ] as const
   ).map((type) => frame.on(type, (payload) => emitRoomMessage(type, payload)));
 
+  let currentSettings: PlayerSettings | undefined;
+  let editorMusicMuted = false;
+  const sendSettings = () => {
+    if (currentSettings) frame.setSettings(editorMusicMuted ? { ...currentSettings, musicVolume: 0 } : currentSettings);
+  };
+
   return {
     state: snapshot,
     releaseEntryAudio: () => {
@@ -502,7 +510,15 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       }
       frame.setMode(mode);
     },
-    setSettings: (settings) => frame.setSettings(settings),
+    setSettings: (settings) => {
+      currentSettings = settings;
+      sendSettings();
+    },
+    setEditorMusicMuted: (muted, defaults) => {
+      currentSettings ??= defaults;
+      editorMusicMuted = muted;
+      sendSettings();
+    },
     applyDesign: (rev, doc, patches) => {
       frame.send('design.apply', { rev, doc, patches: [...patches] });
     },

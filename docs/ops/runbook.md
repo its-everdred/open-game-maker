@@ -546,6 +546,16 @@ the app sends to aiur for it is recorded on the host instead of starting an agen
    (`services/api/src/{review-rounds,commands,previews,qa,worker-progress,blobs,blob-proxy}/`) and appends one line to the attention file when the run fails, which wakes the Executor. Its log is
    `~/.local/state/ogm/qa/review-e2e/<sha>.log`.
 
+   Every app deploy also measures phone performance after minting the QA session. The check uses a fresh Chromium
+   context for each surface, an Android-sized viewport, 4x CPU slowdown and a 4G network profile (150 ms latency,
+   1.6 Mbps down); it is an emulation, not a physical-phone benchmark. Service workers are blocked to prevent writes
+   outside the QA save guard, so the repeat load does not measure service-worker caching. It records cold and repeat loads of the games
+   list and Blobs' first frame, then samples animation-frame intervals on the list and in Blobs Endless. A Blobs cold
+   load above 8 seconds or repeat load above 2 seconds fails the hook. The report is
+   `~/.local/state/ogm/qa/phone-performance/latest.json`, with the deploy log in `phone-performance-e2e/<sha>.log`.
+   A failed or missing measurement is not a pass. For each budget miss, file a separate performance issue with the
+   deploy SHA, the measured value, budget and report; investigate an unavailable measurement before drawing conclusions.
+
    The hook also runs `gm qa new-game-e2e` when game templates, the game repository template, games API routes,
    or commit service change. `ops/bin/ogm-host-setup.sh` installs and enables `ogm-qa-new-game.timer` for a daily
    run; it uses the deployed checkout's HEAD and saves stills under `assets-local/review/app/new-game-e2e/<sha>/`.
@@ -645,6 +655,8 @@ deadline timeouts report an incomplete check (exit 2) rather than a game failure
 in play declares `"playArea": { "tap": "" }`; an absent tap path is a failure.
 The report records every HTTP error URL with grants and query strings redacted. Expected read-only denials for
 player and family sessions remain in the report without failing the check; unexpected errors still fail it.
+An explicit missing game grant for an authenticated, verified player or family session is reported as `skipped (no QA
+invite)`; unrelated failures and unverified identities are still reported. A 404 alone does not establish a missing invite.
 Canvas-only title controls can use `@x,y` in the tap path, where each coordinate is a fraction from 0 to 1 of the
 visible canvas (for example, `@0.5,0.8`).
 Signed-in game-list media uses the app's API origin, which forwards media to the games host with its existing grant.

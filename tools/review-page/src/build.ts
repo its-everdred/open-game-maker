@@ -3,6 +3,7 @@ import { keepReviewCard } from './retention.ts';
 
 /** Creator-facing cards need review media or a playable/review link. */
 export function isReviewable(card: Card): boolean {
+  if (card.requiresPlay && !card.play) return false;
   return !!(
     card.play ||
     card.link ||
@@ -20,10 +21,16 @@ export function selectCards(
   picks: Record<string, number>,
   now: number,
   baselines: Record<string, { at: number; card: Card }> = {},
+  blockedKeys: ReadonlySet<string> = new Set(),
 ): Card[] {
   const byKey = new Map(open.map((card) => [card.key, card]));
   for (const card of previous) {
-    if (!byKey.has(card.key) && picks[card.key] !== undefined && keepReviewCard(picks[card.key], now)) {
+    if (
+      !blockedKeys.has(card.key) &&
+      !byKey.has(card.key) &&
+      picks[card.key] !== undefined &&
+      keepReviewCard(picks[card.key], now)
+    ) {
       byKey.set(card.key, card);
     }
   }

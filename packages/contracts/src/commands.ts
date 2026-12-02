@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { publishedPlayLink } from './published-play-link.js';
 
 import { Id, IsoTime } from './api.js';
 import { ChatMedia, OptionPlayable } from './chat.js';
@@ -56,6 +57,10 @@ export const GameCommand = z.object({
   decision_id: z.string().min(1),
   version: z.number().int().positive(),
   question: z.string().trim().min(1).max(8000),
+  play_url: z
+    .url()
+    .refine((url) => publishedPlayLink(url) !== undefined)
+    .optional(),
   // 2-12: a review deck (A3) shows one card per option, so six voices or a 3x3 image mock must fit. aiur's own
   // decision contract has no upper bound; 2-5 is only the native-question bridge's rule.
   options: z.array(CommandOption).min(2).max(MAX_COMMAND_OPTIONS),

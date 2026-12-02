@@ -41,6 +41,12 @@ it('delivers about ten in-engine prototype variations while the recommendation p
   expect(ladder).toContain('What each `phase:prototype` round delivers is in `gm-design-prototype`');
 });
 
+it('requires a published build before gameplay decisions reach review', () => {
+  expect(read('skills/gm-design-loop/SKILL.md')).toContain(
+    'Gameplay, rules, feel and controls reviews need a published play link: build the recommendation first and raise the review once it is playable.',
+  );
+});
+
 it('asks for about ten visual and voice samples', () => {
   /* The mock step owns the option count; voice samples live once, in gm-voiceover (2026-12-02). */
   expect(read('skills/gm-design-mock/SKILL.md')).toContain('Make about ten options per screen');

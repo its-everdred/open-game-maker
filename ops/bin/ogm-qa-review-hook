@@ -212,7 +212,7 @@ game_play+='|packages/(contracts|host|iframe-bridge|sdk)/|services/games-host/|s
 grep -qE "$game_play" <<< "$changed" && runs+=(game-play)
 grep -qE '^(services/api/src/executor-thread/notify\.ts|services/api/src/main\.ts|ops/bin/ogm-qa-executor-notify(\.ts)?)$' <<< "$changed" && runs+=(executor-notify)
 # Free and fast, and the gate can regress from any path: it runs on every deploy (#1221).
-runs+=(paid-apis)
+runs+=(phone-performance paid-apis)
 
 sha=$(git -C "$repo" rev-parse --short=12 "$want")
 gm=${OGM_QA_GM:-node $repo/packages/gm-cli/dist/index.js}
@@ -228,6 +228,7 @@ for kind in "${runs[@]}"; do
   [[ $kind == paid-apis ]] && name=qa-paid-apis
   [[ $kind == executor-notify ]] && name=qa-executor-notify
   [[ $kind == ticket-chat ]] && name=qa-ticket-chat
+  [[ $kind == phone-performance ]] && name=qa-phone-performance
   stills=qa-e2e
   [[ $kind == voice ]] && stills=voice-e2e
   [[ $kind == new-game ]] && stills=new-game-e2e
@@ -249,6 +250,8 @@ for kind in "${runs[@]}"; do
   if ((rc == 0)); then
     if [[ $kind == executor-notify ]]; then
       timeout --kill-after=30 "$limit" ${OGM_QA_EXECUTOR_NOTIFY:-$repo/ops/bin/ogm-qa-executor-notify} >> "$log" 2>&1
+    elif [[ $kind == phone-performance ]]; then
+      timeout --kill-after=30 "$limit" "${OGM_QA_PHONE_PERFORMANCE:-$repo/ops/bin/ogm-qa-phone-performance}" >> "$log" 2>&1
     elif [[ $kind == paid-apis ]]; then
       timeout --kill-after=30 "$limit" ${OGM_QA_PAID_APIS:-$repo/ops/bin/ogm-qa-paid-apis} >> "$log" 2>&1
     elif [[ $kind == game-play ]]; then
@@ -271,7 +274,9 @@ for kind in "${runs[@]}"; do
     # A game that failed to play wrote its own line, with its trace and stills (exit 1); anything else did not.
     [[ -n $attention ]] && ! [[ $kind == game-play && $rc == 1 && $session_rc == 0 ]] && printf '%s %s failed on %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$name" "$sha" "$rc" "$log" >> "$attention"
   fi
-  grep -E "^exit=[0-9]+ $name\$" "$log" | tail -n 1 || printf 'exit=%s %s\n' "$rc" "$name"
+  if [[ $kind != phone-performance || $rc != 0 ]]; then
+    grep -E "^exit=[0-9]+ $name\$" "$log" | tail -n 1 || printf 'exit=%s %s\n' "$rc" "$name"
+  fi
   # Without a session every run would fail the same way: wake the Executor once.
   ((session_rc == 0)) || break
 done
