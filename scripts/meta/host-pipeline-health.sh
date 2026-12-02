@@ -50,7 +50,7 @@ c=0; for g in $(find "$REV/pack-renders" -name '*.gif' -mmin -$M 2>/dev/null | h
 # 10. Captures hung for over 30 min (11-28: one Both-mode run hung 5 h and held the lane).
 for p in $(pgrep -f '^bash .*shell-local/(run|clip)\.sh' 2>/dev/null); do t=$(ps -o etimes= -p $p 2>/dev/null); [ "${t:-0}" -gt 1800 ] && echo "CAPTURE-HUNG pid $p $((t/60))m: $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-90)"; done
 # 11. The same stuck symptom on 2+ tickets = our host or capture tool, not the PRs.
-find "$REV" -path '*-auto/*/run.log' -mmin -$M 2>/dev/null | xargs -r grep -h '^stuck ' 2>/dev/null | awk '{print $3}' | sort | uniq -c | awk '$1>=3{print "HOST-FAULT stuck symptom \""$2"\" in "$1" stills across tickets ("H"h): fix the capture/host, do not rework workers"}' H=$H
+find "$REV" -path '*-auto/*/run.log' -mmin -$M 2>/dev/null | xargs -r grep -H '^stuck ' 2>/dev/null | sed -E 's#.*/([^/]+-auto)/.*:stuck [^ ]+ ([^ ]+).*#\1 \2#' | sort -u | awk '{print $2}' | sort | uniq -c | awk '$1>=2{print "HOST-FAULT stuck symptom \""$2"\" on "$1" tickets ("H"h): fix the capture/host, do not rework workers"}' H=$H
 # 12. The hourly meta pass stopped (11-28: its listener died at a compaction and no pass ran 06:00-02:00Z, so a day-long review drought went unseen).
 ROOT=$(cd "$(dirname "$0")/../.." && pwd); m=$(find "$ROOT/docs/meta" -name '*.md' -newermt '-90 minutes' 2>/dev/null | head -1); [ -z "$m" ] && echo "META-STALE no docs/meta pass in 90 min: restart MI_ALWAYS=1 listen.sh and run the owed pass"
 # 13. Nothing new reached Kevin's review page in 4 h (11-28: 0-4 cards from 16:30Z to 23:30Z; nobody noticed until he asked).
