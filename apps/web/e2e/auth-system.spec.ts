@@ -87,6 +87,16 @@ async function signIn(page: Page, system: System, email = 'player@example.test')
   await expect(offer).toBeVisible({ timeout: 30_000 });
   await offer.tap();
   await expect(page).toHaveURL(/\/all/);
+  await completeNameSetup(page);
+}
+
+async function completeNameSetup(page: Page) {
+  const account = await page.evaluate(() => fetch('/api/v1/me').then((response) => response.json()));
+  if (account.nameSetupRequired) {
+    await page.getByLabel('Name', { exact: true }).fill('Test player');
+    await page.getByRole('button', { name: 'Save', exact: true }).tap();
+    await expect(page.getByRole('heading', { name: 'Your name' })).toHaveCount(0);
+  }
 }
 
 async function openChat(page: Page, system: System) {
@@ -225,6 +235,7 @@ for (const viewport of [
           await peer.goto(magic, { waitUntil: 'domcontentloaded' });
           await peer.getByRole('button', { name: 'Add a passkey' }).tap();
           await expect(peer).not.toHaveURL(/\/signin/, { timeout: 120_000 });
+          await completeNameSetup(peer);
           await peer.evaluate((path) => {
             history.pushState(null, '', path);
             dispatchEvent(new PopStateEvent('popstate'));
@@ -320,6 +331,7 @@ for (const viewport of [
           await peer.goto(magic, { waitUntil: 'domcontentloaded' });
           await peer.getByRole('button', { name: 'Add a passkey' }).tap();
           await expect(peer).not.toHaveURL(/\/signin/, { timeout: 120_000 });
+          await completeNameSetup(peer);
           const me = await peer.evaluate(() => fetch('/api/v1/me').then((response) => response.json()));
           expect(me.family).toBeTruthy();
           const games = await peer.evaluate(() => fetch('/api/v1/games').then((response) => response.json()));
