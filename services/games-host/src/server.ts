@@ -19,6 +19,7 @@ import { AUDIO_OUTPUT, AUDIO_OUTPUT_FILE } from './audio-output.js';
 import { ENTRY_AUDIO, ENTRY_AUDIO_FILE } from './entry-audio.js';
 import { rewriteRootReferences } from './root-references.js';
 import { scanLegacyText } from './text-scan.js';
+import { authorizationResource, type AuthorizationDiagnostic } from './auth-diagnostics.js';
 
 export interface GamesHostOptions {
   appOrigin: string;
@@ -37,6 +38,7 @@ export interface GamesHostOptions {
     grant?: string;
     preview?: string;
   }) => Promise<boolean>;
+  onAuthorizationFailure?: (diagnostic: AuthorizationDiagnostic) => void;
   resolvePreview?: (gameId: string, accessId: string) => Promise<string | null>;
   /** Off only to switch the iPhone audio hand-off off without a deploy (audio-output.ts; OGM_GAMES_AUDIO_OUTPUT=false). */
   audioOutput?: boolean;
@@ -62,6 +64,24 @@ export function createApp(options: GamesHostOptions): Hono {
         return check;
       }
     : undefined;
+  const checkAuthorization = async (
+    context: Context,
+    request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0],
+  ): Promise<boolean> => {
+    let outcome: AuthorizationDiagnostic['outcome'] = 'not_allowed';
+    try {
+      if (await authorize?.(request)) return true;
+    } catch (error) {
+      outcome = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'unavailable';
+    }
+    options.onAuthorizationFailure?.({
+      ...(request.gameId ? { gameId: request.gameId } : {}),
+      ...(request.buildId ? { buildId: request.buildId } : {}),
+      resource: authorizationResource(new URL(context.req.url).pathname),
+      outcome,
+    });
+    return false;
+  };
 
   const secureResponse: MiddlewareHandler = async (context, next) => {
     await next();
@@ -151,16 +171,31 @@ export function createApp(options: GamesHostOptions): Hono {
     }
 
     if (!(await isComplete(directory))) {
+      if (new URL(context.req.url).pathname.startsWith('/d/'))
+        options.onAuthorizationFailure?.({
+          gameId,
+          buildId,
+          resource: authorizationResource(new URL(context.req.url).pathname),
+          outcome: 'incomplete',
+        });
       return context.text('Not Found', 404);
     }
 
     const isDraft = new URL(context.req.url).pathname.startsWith('/d/');
     const grant = isDraft ? context.req.param('grant') : undefined;
-    if (isDraft && (!grant || !/^[A-Za-z0-9_-]{43,2048}$/u.test(grant))) return context.text('Not Found', 404);
+    if (isDraft && (!grant || !/^[A-Za-z0-9_-]{43,2048}$/u.test(grant))) {
+      options.onAuthorizationFailure?.({
+        gameId,
+        buildId,
+        resource: authorizationResource(new URL(context.req.url).pathname),
+        outcome: 'invalid_grant',
+      });
+      return context.text('Not Found', 404);
+    }
     if (
       !new URL(context.req.url).pathname.startsWith('/p/') &&
       (options.releaseGate || isDraft) &&
-      !(await authorize?.({ gameId, buildId, ...(grant ? { grant } : {}) }).catch(() => false))
+      !(await checkAuthorization(context, { gameId, buildId, ...(grant ? { grant } : {}) }))
     ) {
       return context.text('Not Found', 404);
     }
@@ -286,7 +321,7 @@ export function createApp(options: GamesHostOptions): Hono {
       throw error;
     }
 
-    if (options.releaseGate && !(await authorize?.({ blob: file }).catch(() => false)))
+    if (options.releaseGate && !(await checkAuthorization(context, { blob: file })))
       return context.text('Not Found', 404);
     return serveFile(context, path, { ETag: `"${file.slice(0, 64)}"` });
   };
@@ -302,7 +337,7 @@ export function createApp(options: GamesHostOptions): Hono {
       }
       throw error;
     }
-    if (options.releaseGate && !(await authorize?.({ gameId, buildId }).catch(() => false)))
+    if (options.releaseGate && !(await checkAuthorization(context, { gameId, buildId })))
       return context.text('Not Found', 404);
     return context.redirect(`/g/${gameId}/${buildId}/`, 308);
   });

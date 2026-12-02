@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../src/index.js';
 import { markComplete } from '../src/layout.js';
 import { createApp } from '../src/server.js';
+import { createAuthorizationLogger } from '../src/auth-diagnostics.js';
 
 describe('games-host server', () => {
   const blobSha = 'a'.repeat(64);
@@ -117,6 +118,84 @@ describe('games-host server', () => {
       releaseGate: true,
     });
     expect((await unavailable.request('/g/demo/b1/')).status).toBe(404);
+  });
+
+  it('records redacted authorization denials and timeouts without exposing grants', async () => {
+    const diagnostics: unknown[] = [];
+    let timeout = false;
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      authorize: async () => {
+        if (timeout) throw new DOMException('sensitive details', 'TimeoutError');
+        return false;
+      },
+      onAuthorizationFailure: (diagnostic) => diagnostics.push(diagnostic),
+    });
+    const grant = 'b'.repeat(43);
+    expect((await host.request(`/d/demo/b1/${grant}/__ogm_frame_observer_v2.js?secret=hidden`)).status).toBe(404);
+    timeout = true;
+    expect((await host.request(`/d/demo/b1/${grant}/a/${blobSha}.webp`)).status).toBe(404);
+    expect((await host.request(`/d/demo/b1/${grant}/media/ogm-variants/example.webp`)).status).toBe(404);
+    expect((await host.request('/d/demo/b1/short/__ogm_audio_output_v2.js')).status).toBe(404);
+    await unlink(join(build, '.complete'));
+    expect((await host.request(`/d/demo/b1/${grant}/__ogm_audio_output_v2.js`)).status).toBe(404);
+    expect(diagnostics).toEqual([
+      { gameId: 'demo', buildId: 'b1', resource: '__ogm_frame_observer_v2.js', outcome: 'not_allowed' },
+      { gameId: 'demo', buildId: 'b1', resource: `a/${blobSha}.webp`, outcome: 'timeout' },
+      {
+        gameId: 'demo',
+        buildId: 'b1',
+        resource: `sha256:${createHash('sha256').update('media/ogm-variants/example.webp').digest('hex')}`,
+        outcome: 'timeout',
+      },
+      { gameId: 'demo', buildId: 'b1', resource: '__ogm_audio_output_v2.js', outcome: 'invalid_grant' },
+      { gameId: 'demo', buildId: 'b1', resource: '__ogm_audio_output_v2.js', outcome: 'incomplete' },
+    ]);
+    expect(JSON.stringify(diagnostics)).not.toContain(grant);
+    expect(JSON.stringify(diagnostics)).not.toContain('hidden');
+    expect(JSON.stringify(diagnostics)).not.toContain('sensitive details');
+    expect(JSON.stringify(diagnostics)).not.toContain('example.webp');
+  });
+
+  it('bounds and summarizes repeated authorization diagnostics during a burst', async () => {
+    const lines: string[] = [];
+    let time = 0;
+    const report = createAuthorizationLogger(
+      (line) => lines.push(line),
+      () => time,
+    );
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      authorize: async () => {
+        throw new DOMException('details', 'TimeoutError');
+      },
+      onAuthorizationFailure: report,
+    });
+    const token = 'b'.repeat(43);
+    await Promise.all(Array.from({ length: 50 }, () => host.request(`/d/demo/b1/${token}/__ogm_audio_output_v2.js`)));
+    expect(lines).toHaveLength(1);
+    time = 30_000;
+    await host.request(`/d/demo/b1/${token}/__ogm_audio_output_v2.js`);
+    expect(JSON.parse(lines[1]!)).toMatchObject({ event: 'authorization-failures-suppressed', count: 49 });
+    expect(lines).toHaveLength(3);
+  });
+
+  it('keeps timeout diagnostics available when incomplete-build events fill their budget', () => {
+    const lines: string[] = [];
+    const report = createAuthorizationLogger(
+      (line) => lines.push(line),
+      () => 0,
+    );
+    for (let i = 0; i < 20; i++) report({ gameId: `game${i}`, resource: 'other', outcome: 'incomplete' });
+    report({ gameId: 'real', buildId: 'b1', resource: '__ogm_audio_output_v2.js', outcome: 'timeout' });
+    expect(lines).toHaveLength(9);
+    expect(JSON.parse(lines.at(-1)!)).toMatchObject({ gameId: 'real', outcome: 'timeout' });
   });
 
   it('requires scoped grants for all builds when private launch mode is enabled', async () => {
