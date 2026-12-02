@@ -24,5 +24,5 @@ Follow `gm-design-loop` for every turn; this skill adds only what the prototype 
   if available, else an authenticated Claude CLI session with the design MCP that writes the artifact straight to a
   workspace file (check type, size and SHA-256, then read it in bounded chunks). No secrets, restricted assets or
   download links; if the export or its rights are unavailable, record what is missing.
-- **Record each review:** artifact and revision, reviewer, blocking or non-blocking (the ticket's stop rule decides),
-  and the decision or outstanding feedback, carried forward on the same ticket.
+- **Record each review:** artifact and revision, reviewer, and the decision or outstanding feedback, carried forward on
+  the same ticket (`gm-design-review`).

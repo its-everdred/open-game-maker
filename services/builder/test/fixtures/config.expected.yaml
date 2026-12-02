@@ -112,19 +112,24 @@ agent:
         - gm-dream-loop
       phase:mock:
         - gm-design-loop
+        - gm-design-review
         - gm-design-mock
         - gm-image-mock
       phase:prototype:
         - gm-design-loop
+        - gm-design-review
         - gm-design-prototype
       phase:build:
         - gm-design-loop
+        - gm-design-review
         - gm-design-implement
       phase:polish:
         - gm-design-loop
+        - gm-design-review
         - gm-design-implement
       lane:creative:
         - gm-design-loop
+        - gm-design-review
       lane:clone:
         - gm-sprite-forge
         - gm-verify

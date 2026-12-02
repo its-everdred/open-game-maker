@@ -91,6 +91,7 @@ export function GameDetail({
   game,
   onPlay,
   onEdit,
+  editLoading = false,
   onSettings,
   onClose,
   sharedCover,
@@ -101,6 +102,8 @@ export function GameDetail({
   sharedCover?: boolean;
   onPlay(): void;
   onEdit?(): void;
+  /** The editor is loading behind this list: every action waits so none can abandon the hold. */
+  editLoading?: boolean;
   /** The settings sheet (Versions, Activity, and Access for the owner); without it the cog is absent. */
   onSettings?(): void;
   onInitialContentSettled?(): void;
@@ -173,17 +176,30 @@ export function GameDetail({
             className="games-play"
             aria-label={`Play ${game.title}`}
             onClick={onPlay}
-            disabled={game.canPlay === false}
+            disabled={editLoading || game.canPlay === false}
           >
             Play
           </button>
           {edit && (
-            <button type="button" className="games-edit" aria-label={`Edit ${game.title}`} onClick={onEdit}>
+            <button
+              type="button"
+              className="games-edit"
+              aria-label={`Edit ${game.title}`}
+              onClick={onEdit}
+              disabled={editLoading}
+              aria-busy={editLoading}
+            >
               Edit
             </button>
           )}
           {settings && (
-            <button type="button" className="games-settings" aria-label={`${game.title} settings`} onClick={onSettings}>
+            <button
+              type="button"
+              className="games-settings"
+              aria-label={`${game.title} settings`}
+              onClick={onSettings}
+              disabled={editLoading}
+            >
               <CogGlyph />
             </button>
           )}

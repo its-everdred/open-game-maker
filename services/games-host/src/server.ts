@@ -16,6 +16,7 @@ import { bootstrapPreviewHtml, PREVIEW_BOOTSTRAP, PREVIEW_BOOTSTRAP_FILE } from 
 import { artifactBlobIndex } from './blob-index.js';
 import { AUDIO_DIAG_HTML, AUDIO_DIAG_JS } from './audio-diag.js';
 import { AUDIO_OUTPUT, AUDIO_OUTPUT_FILE } from './audio-output.js';
+import { ENTRY_AUDIO, ENTRY_AUDIO_FILE } from './entry-audio.js';
 import { rewriteRootReferences } from './root-references.js';
 import { scanLegacyText } from './text-scan.js';
 
@@ -199,6 +200,8 @@ export function createApp(options: GamesHostOptions): Hono {
       return context.body(FRAME_OBSERVER, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     if (urlPath === AUDIO_OUTPUT_FILE)
       return context.body(AUDIO_OUTPUT, 200, { 'content-type': 'text/javascript; charset=utf-8' });
+    if (urlPath === ENTRY_AUDIO_FILE)
+      return context.body(ENTRY_AUDIO, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     if ((isPreview || isDraft) && urlPath === PREVIEW_BOOTSTRAP_FILE)
       return context.body(PREVIEW_BOOTSTRAP, 200, { 'content-type': 'text/javascript; charset=utf-8' });
     let file = await resolveFile(directory, urlPath);
@@ -219,7 +222,12 @@ export function createApp(options: GamesHostOptions): Hono {
       let html = await readFile(file, 'utf8').catch(() => null);
       if (html === null) return context.text('Not Found', 404);
       if (isPreview || isDraft) html = bootstrapPreviewHtml(html);
-      if (observeFrame) html = observeFrameHtml(html, options.audioOutput !== false);
+      if (observeFrame)
+        html = observeFrameHtml(
+          html,
+          options.audioOutput !== false,
+          new URL(context.req.url).searchParams.get('entryAudio') === 'hold',
+        );
       if (isDraft) html = scopeLegacyAssets(html, gameId, buildId, 'index.html', draftIndex?.source);
       else if (forkSource) html = scopeForkAssets(html, gameId, buildId, forkSource, false, true);
       context.header('content-type', 'text/html; charset=utf-8');

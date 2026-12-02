@@ -14,6 +14,14 @@ that no related work exists. PR checks with `gm check --body <file>` require a `
 The hourly meta pass can summarize per-feature consolidation proposals and reviewed weekly duplicate metrics with
 [`scripts/meta/overlap-report.ts`](../scripts/meta/overlap-report.md); missing reviewer coverage remains unknown.
 
+## Creator review and Commands
+
+`aiur-command` (aiur `.claude/skills/aiur-command`, bundled into every aiur issue worker) is the generic Command
+interface: when to ask, blocking vs non-blocking, raising, answering, relaying and delivery. `gm-design-review` (core
+`skills/gm-design-review`) is OGM's creator-review contract on top of it: when a round is due, what it shows, `gm review
+post`, playable rounds, never blocking and verdicts. `roles.ts` maps it to every `game:<slug>` ticket and every
+`phase:*` and `lane:creative` label; `gm-design-loop`, `gm-verify`, `gm-core` and the decision inventory point to it.
+
 ## App domains
 
 `OGM_PUBLIC_APP_ORIGIN` in `~/.config/ogm/env/web.env` is the one app origin. Any other domain the Netlify site

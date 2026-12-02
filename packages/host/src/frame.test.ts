@@ -153,6 +153,27 @@ describe('createGameFrame', () => {
     hosted.dispose();
   });
 
+  it('only enables the native entry gate when the host requests it', () => {
+    const options = {
+      container: document.createElement('div'),
+      gamesOrigin: 'https://games.test',
+      appOrigin: 'https://app.test',
+      gameId: 'g1',
+      buildId: 'b1',
+      build: 'draft' as const,
+      mode: 'play' as const,
+      playerIndex: 0,
+      capabilities: [],
+      role: () => 'owner' as const,
+    };
+    const ordinary = createGameFrame({ ...options, params: { entryAudio: 'hold' } });
+    expect(new URL(ordinary.iframe.src).searchParams.has('entryAudio')).toBe(false);
+    ordinary.dispose();
+    const gated = createGameFrame({ ...options, gateEntryAudio: true });
+    expect(new URL(gated.iframe.src).searchParams.get('entryAudio')).toBe('hold');
+    gated.dispose();
+  });
+
   it('refuses an app-origin games URL without appending an iframe', () => {
     const container = document.createElement('div');
     expect(() =>

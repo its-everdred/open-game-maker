@@ -22,12 +22,13 @@ it('redirects the mapped verify skill and keeps the three mapped files below the
 
 /* Kevin, #885: a multi-screen mock round bundled title, mode and character screens into each of A–E; he picks per screen. */
 it('asks one option set per screen in a multi-screen mock round', () => {
-  expect(read('.claude/skills/gm-design-loop/SKILL.md')).toContain('One choice per screen');
-  const prototype = read('skills/gm-design-loop/SKILL.md');
-  expect(prototype).toContain('gives each screen its own option set');
-  expect(prototype).toContain('options rendered in the real game');
-  expect(prototype).toContain('one question per screen');
-  expect(prototype).not.toContain('Post one round and one question,');
+  /* The rule lives once, in the review contract every game ticket loads; the loop only points at it. */
+  expect(read('.claude/skills/gm-design-loop/SKILL.md')).toContain('one option set per screen');
+  const review = read('skills/gm-design-review/SKILL.md');
+  expect(review).toContain('One question per screen');
+  expect(review).toContain('gives each its own option set');
+  expect(review).toContain('options rendered in the real game');
+  expect(review).not.toContain('Post one round and one question,');
 });
 
 it('delivers about ten in-engine prototype variations while the recommendation proceeds', () => {
@@ -35,7 +36,7 @@ it('delivers about ten in-engine prototype variations while the recommendation p
   expect(prototype).toContain('about ten variations of the approved mock in one round');
   expect(prototype).toContain('beside the approved mock');
   expect(prototype).toContain('web-design skills mapped to the visual lane (Impeccable)');
-  expect(read('skills/gm-design-loop/SKILL.md')).toContain('keep building and ship your recommendation as provisional');
+  expect(read('skills/gm-design-review/SKILL.md')).toContain('build the recommendation, ship it as provisional');
   const ladder = read('skills/gm-new-game-plan/references/prototype-ladder.md');
   expect(ladder).toContain('What each `phase:prototype` round delivers is in `gm-design-prototype`');
 });
