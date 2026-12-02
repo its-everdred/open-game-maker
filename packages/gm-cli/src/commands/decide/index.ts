@@ -62,7 +62,7 @@ export const command: GmCommand = {
     blocking: {
       type: 'boolean',
       default: false,
-      help: 'block only for spend, accounts, licences or an irreversible step; picks stay non-blocking',
+      help: 'block only when the ticket cannot proceed without the answer; picks stay non-blocking',
     },
     ...KEY_FLAG,
   },

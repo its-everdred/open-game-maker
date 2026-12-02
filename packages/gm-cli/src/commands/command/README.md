@@ -16,7 +16,7 @@ gm command wait <command-id> --timeout 600
 
 `request` writes `.gm/outbox/command.jsonl`. `wait` reads `.gm/inbox/commands/<id>.json`; it exits 3 on timeout
 and 4 when the Command is moot. Every `gm command request` Command is raised blocking; `gm decide` raises picks
-non-blocking unless `--blocking` names spend, accounts, licences or an irreversible step.
+non-blocking unless `--blocking` marks a question the ticket cannot proceed without.
 Every option must carry image, audio or video media; incomplete review cards are rejected.
 For audio, pass `--audio <option>=<workspace-file>` for each choice; the file is decoded and copied into the current
 ticket's review directory before the Command is emitted. A playable choice also needs a PNG preview via `--preview` or

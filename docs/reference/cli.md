@@ -472,7 +472,7 @@ an image, audio, or video attachment for each option, then prints
 the Command id and the `decision.requested` `emit_event` call the agent must make. `gm command wait` prints
 the selected option id, exits 3 on timeout, and exits 4 when the Command becomes moot.
 `gm command request` raises every creator Command with `blocking: true`. `gm decide` raises picks non-blocking
-(gm-design-review); pass `--blocking` only for spend, accounts, licences or an irreversible step. Boolean flags also
+(gm-design-review); pass `--blocking` only when the ticket cannot proceed without the answer. Boolean flags also
 accept `--no-<flag>`.
 
 Without a build job (no `--job`, `GM_JOB` or `.gm/context/job.json`), `gm command request` writes nothing to the outbox
