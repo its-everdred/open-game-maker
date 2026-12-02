@@ -700,7 +700,8 @@ timer restarts retained infrastructure failures, refreshing the QA session on ea
 An inactivity watchdog stops a silent worker after 15 minutes; set `OGM_QA_CATALOGUE_IDLE_SEC` or
 `OGM_QA_CATALOGUE_TIMEOUT_SEC` to change the idle or overall limit. The audit reads the deployed build marker before,
 during, and after the walk, along with the API process and catalogue generation; a changed or unavailable identity makes it incomplete and keeps the request for retry. Install
-the service and timer with host setup before relying on this check; logs are under the QA root's `catalogue/` directory.
+the service and timer with host setup before relying on this check; logs under the QA root's `catalogue/` directory append
+each attempt under its trigger commit, with the actual audited identities recorded in the output.
 
 Next, `gm qa cards-check --app <app origin> --out <dir>` opens the games list in WebKit at 390x844 with the QA session,
 showing every game's real card (the API's internal `/internal/qa/cards`, QA and delisted games left out), and requires
