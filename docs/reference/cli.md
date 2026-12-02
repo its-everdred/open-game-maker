@@ -422,9 +422,11 @@ an unknown topic exits 2 with a list hint. Pattern retrieval is offline and neve
 ```text
 gm chat post --job <id> --text "<one line>" [--image <png>]
 gm chat post --job <id> --text "<one line>" --clip <mp4> --poster <png>
-gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--choice-kind media|gameplay|confirmation|verdict] [--media <id>=<chat-message-id> | --audio <id>=<workspace-file> | --preview <id>=<workspace-png>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
+gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--choice-kind media|gameplay|rules|feel|controls|confirmation|verdict] [--play-link <published-build-url>] [--media <id>=<chat-message-id> | --audio <id>=<workspace-file> | --preview <id>=<workspace-png>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
 gm command wait <command-id|decision-id> [--timeout <seconds>]
 ```
+
+Gameplay, rules, feel and controls choices require `--play-link` with an HTTPS published-build URL (`/play/<slug>`, `/live/<slug>/<ticket>`, or `/g/<game>?build=<id>`) and gameplay choices also require `--playable` for every option. If no build is playable yet, ship the recommendation before raising the review.
 
 `gm chat post` copies media into `.gm/outbox/media/` and prints the chat message id. `gm command request` requires
 an image, audio, or video attachment for each option, then prints

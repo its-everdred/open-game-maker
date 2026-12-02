@@ -117,6 +117,14 @@ function vote(name: 'Like' | 'Dislike') {
 }
 
 describe('ReviewDeck', () => {
+  it('offers the published build to play', () => {
+    renderDeck(deckCommand({ play_url: 'https://example.test/play/demo?scenario=test' }));
+    expect(screen.getByRole('link', { name: 'Play' })).toHaveAttribute(
+      'href',
+      'https://example.test/play/demo?scenario=test',
+    );
+  });
+
   it('badges a generated asset card', () => {
     const command = characterCommand();
     command.options[0] = { ...command.options[0]!, aiGenerated: true };

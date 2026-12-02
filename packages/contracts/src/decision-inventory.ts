@@ -5,6 +5,7 @@ const DecisionOption = z
     label: z.string().trim().min(1),
     media: z.string().trim().min(1).optional(),
     media_needed: z.string().trim().min(1).optional(),
+    playable: z.string().trim().min(1).optional(),
   })
   .strict()
   .refine((option) => Number(option.media !== undefined) + Number(option.media_needed !== undefined) === 1, {
@@ -20,6 +21,8 @@ export const CreatorDecision = z
       .nullable()
       .optional(),
     area: z.string().trim().min(1).max(120),
+    kind: z.enum(['media', 'gameplay', 'rules', 'feel', 'controls', 'confirmation', 'verdict']).optional(),
+    play_link: z.string().trim().min(1).optional(),
     question: z.string().trim().min(1).max(120),
     why: z.string().trim().min(1).max(500),
     options: z.array(DecisionOption),

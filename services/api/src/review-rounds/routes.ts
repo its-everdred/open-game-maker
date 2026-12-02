@@ -52,16 +52,16 @@ export default new Hono<ApiBindings>()
               AND (julianday(newer.posted_at) > julianday(${schema.reviewRounds.postedAt})
                 OR (julianday(newer.posted_at) = julianday(${schema.reviewRounds.postedAt}) AND newer.rowid > review_rounds.rowid))
           )`,
+          or(
+            ne(schema.reviewRounds.category, 'gameplay'),
+            sql`EXISTS (SELECT 1 FROM json_each(${schema.reviewRounds.media}) WHERE json_extract(value, '$.kind') = 'build')`,
+          ),
           includeGameplay
             ? undefined
             : or(
                 ne(schema.reviewRounds.category, 'gameplay'),
                 eq(schema.reviewRounds.track, 'prototype-publish'),
                 sql`EXISTS (SELECT 1 FROM json_each(${schema.reviewRounds.media}) WHERE json_extract(value, '$.kind') = 'build' AND json_extract(value, '$.ref') = 'live-' || ${schema.reviewRounds.id})`,
-                and(
-                  eq(schema.reviewRounds.phase, 'mock'),
-                  sql`NOT EXISTS (SELECT 1 FROM json_each(${schema.reviewRounds.media}) WHERE json_extract(value, '$.kind') = 'build')`,
-                ),
               ),
         ),
       )

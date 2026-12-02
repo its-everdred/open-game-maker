@@ -76,3 +76,5 @@ the rung's template. Earlier rungs' throwaway code is replaced, not polished. Ap
 anything baked into a mock. After the last rung is approved, the close gate allows the close. Record what the approved
 round left to build on in the inventory (`gm decisions answer <id> <label> --reuse <path> --generator <script>`), so
 `gm context` points later tickets at it.
+
+Gameplay, rules, feel and controls reviews need a published play link: see [Kevin's preference](https://github.com/its-everdred/open-game-maker/blob/main/preferences/playable-gameplay-reviews.json). Ship the recommendation first and raise the review once it is playable.

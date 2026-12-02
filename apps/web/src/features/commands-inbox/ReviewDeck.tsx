@@ -136,6 +136,11 @@ export function ReviewDeck({
         }}
       >
         {sound.element}
+        {command.play_url ? (
+          <a className="review-deck-play tap-secondary" href={command.play_url}>
+            Play
+          </a>
+        ) : null}
         <div className="review-deck-stage">
           {card === undefined ? null : (
             <DeckCard
