@@ -18,9 +18,9 @@ the handhelds can run, lists what OGM needs, and proposes a first slice. The bui
    deliberately limited "retro" game kind that compiles to a fantasy-console cart, the way GB Studio and PICO-8
    shape their authoring around their targets. Treat it as a spike with a go/no-go: a TIC-80 cart from a small 2D
    template, played on the real device (draft E7).
-4. **Rights block most pack games from export today.** Ten of the twelve licence rows in
+4. **Rights block most pack games from export today.** Nine of the twelve licence rows in
    `packages/asset-cards/data/licenses.json` have `audience: private`. Under the strict reading, only games built
-   entirely from CC0 (Kenney, KayKit) or the two public itch.io licences can be exported for sharing. That is a
+   entirely from CC0 (Kenney, KayKit) or the two other public licences (ansimuz, caseportman) can be exported for sharing. That is a
    decision for Kevin (§4, D1), not an engineering fix.
 
 ## 1. Export targets, ranked
@@ -183,4 +183,4 @@ only as a separate, opt-in game kind.
 - TIC-80 JS on quickjs-ng ([GameBrew](https://www.gamebrew.org/wiki/TIC-80_Switch), [Wikipedia](https://en.wikipedia.org/wiki/TIC-80))
 - GB Studio ROM, web and Pocket exports ([build docs](https://gbstudio.dev/docs/build)); Construct 3 publishing
   ([manual](https://www.construct.net/en/make-games/manuals/construct-3/overview/publishing-projects));
-  GDevelop ([Wikipedia](https://en.wikipedia.com/wiki/GDevelop))
+  GDevelop ([Wikipedia](https://en.wikipedia.org/wiki/GDevelop))
