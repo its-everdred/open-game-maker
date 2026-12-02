@@ -80,7 +80,6 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 |---|---|
 | gm-core | Starting or resuming any Game Maker build. Your `role:*` labels inlined the rest (`references/roles.md`); find others with `gm skills search <words>`, `gm skills show <name>`. |
 | gm-assets | Selecting and recording assets for a game or scene. |
-| gm-design-loop | Designing or changing a game scene, screen or effect. |
 | gm-asset-showcase | Building or verifying a pre-rendered asset-set showcase. |
 | gm-map-inspiration | Building the first map, a level, dungeon, world layout, or terrain. |
 | gm-asset-variants | Recolouring a model, attaching a prop to a rig joint, or making any variant of a library asset. |
@@ -99,14 +98,16 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 | gm-genre-platformer | Building or tuning a platformer. |
 | gm-input | Adding input actions, buffering, rebinding, or accessibility. |
 | gm-ui-hud | Building menus, HUD, layout, or readable game text; includes the no-stretch image rule. |
-| gm-design-source | Designing or implementing UI from exported Claude Design source and shared components. |
 | gm-glass | Changing the Open Game Maker web shell, menus, editor chrome, or app screens. |
 | gm-audio | Adding or tuning music and sound effects. |
 | gm-multiplayer-ready | Structuring player state or building multiplayer. |
 | gm-image-mock | Any visual design review: step 1 is generated mocks of the player screen in the kit, before dioramas. |
 | gm-scope-options | Turning a vague brief into distinct creator-facing options. |
 | gm-new-game-design | Scoping a new game from the New Game flow with the player. |
-| gm-prototype | Follow the current rung of a creator request carrying a `phase:*` label; see [gm-prototype](../gm-prototype/SKILL.md). |
+| gm-design-loop | Any creator request (New Game or editor chat): the mock → prototype → implement wrapper; see [gm-design-loop](../gm-design-loop/SKILL.md). |
+| gm-design-mock | `phase:mock`: image mocks with Codex image generation from real pack assets. |
+| gm-design-prototype | `phase:prototype`, or any Claude Design work: variations on a Claude Design canvas, exported source. |
+| gm-design-implement | `phase:build` / `phase:polish`, or building UI from exported design source. |
 | gm-scene-clone | Rebuilding an approved scene mock in the real game and comparing the capture with it. |
 | gm-new-game-plan | Executor: turning a new-game spec into a prototype ladder of staged tickets and a Build Order. |
 | gm-new-game-create | Executor: the whole new-game pipeline (design conversation, deep research ticket, plan with a track per context, one aiur Build Order, lane workflows, aiur run). |

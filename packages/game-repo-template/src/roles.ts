@@ -48,9 +48,11 @@ export function skillsConfig(roles: Role[], games: GameSkills[] = []): SkillsCon
   for (const game of [...games].sort((a, b) => a.slug.localeCompare(b.slug)))
     byLabel[`game:${game.slug}`] = gameLabelSkills(game);
   for (const role of roles) byLabel[role.label] = [...role.skills];
-  byLabel['phase:mock'] = ['gm-image-mock', 'gm-prototype'];
-  for (const phase of ['prototype', 'build', 'polish']) byLabel[`phase:${phase}`] = ['gm-prototype'];
-  byLabel['lane:creative'] = ['gm-image-mock', 'gm-prototype'];
+  /* gm-design-loop wraps every step; each phase label adds only its own step's skill. */
+  byLabel['phase:mock'] = ['gm-design-loop', 'gm-design-mock', 'gm-image-mock'];
+  byLabel['phase:prototype'] = ['gm-design-loop', 'gm-design-prototype'];
+  for (const phase of ['build', 'polish']) byLabel[`phase:${phase}`] = ['gm-design-loop', 'gm-design-implement'];
+  byLabel['lane:creative'] = ['gm-design-loop'];
   byLabel['lane:clone'] = ['gm-sprite-forge', 'gm-verify'];
   byLabel['build-lane:web'] = ['gm-glass'];
   return { preload_max_bytes: PRELOAD_MAX_BYTES, by_label: byLabel };

@@ -64,7 +64,7 @@ children are filed and queued for dispatch. Do not wait for those children to me
 
 Every child ticket must carry a lane and its current prototype rung when filed. Creator-facing work, UI/UX
 included (screens, HUD, menus, forms, title/loading/end screens, towns, settings, logos and thumbnails), starts at
-`lane:creative phase:mock` and climbs `gm-prototype`'s ladder, which sets the tool for each rung; sprite rebuilds and variations use `lane:clone`. Keep the `phase:*` label in sync with the
+`lane:creative phase:mock` and follows `gm-design-loop` (mock → prototype → implement), which sets the tool for each step; sprite rebuilds and variations use `lane:clone`. Keep the `phase:*` label in sync with the
 deliverable and do not file implementation work for a creative ticket before the mock has creator approval.
 
 The general rules for cutting tickets, typing dependencies, waves and the critical path are in the `build-order` skill;
