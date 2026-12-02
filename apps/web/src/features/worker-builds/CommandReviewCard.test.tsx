@@ -461,7 +461,7 @@ it('shows how each image was made under it, in the card and the matrix', () => {
       />
     </QueryClientProvider>,
   );
-  expect(screen.getByText('image generation · gpt-image-1 · $0.04 · AI')).toBeVisible();
+  expect(screen.getByText('image generation · gpt-image-1 · $0.04')).toBeVisible();
   unmount();
   render(
     <QueryClientProvider client={queryClient}>

@@ -77,7 +77,6 @@ export type LibrarySource = {
   set?: string;
   /** Packs the game already uses (`assets.lock.json`): their cards are offered too. */
   packs: readonly string[];
-  allowAiGenerated: boolean;
 };
 
 /**
@@ -99,7 +98,6 @@ export function editorLibrary(
     if (!(source.set !== undefined && card.resolved.set === source.set) && !packs.has(pack)) continue;
     if (card.kind !== 'sprite' && card.kind !== 'model') continue;
     if (!statusAllowed(card.kind, card.status) || !card.resolved.rights.uses.includes('in-game')) continue;
-    if (!source.allowAiGenerated && card.generation?.method === 'ai') continue;
     const thumb = thumbOf(card, pack);
     if (!thumb) continue;
     thumbs.set(card.id, thumb);
