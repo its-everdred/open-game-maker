@@ -226,7 +226,7 @@ export function SharedSettings({
       {options.length ? (
         <details>
           <summary>
-            <Icon name="build" />
+            <Icon name="settings" />
             Game options
           </summary>
           <div className="shared-settings-content">

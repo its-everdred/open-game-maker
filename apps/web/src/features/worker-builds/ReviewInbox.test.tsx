@@ -13,6 +13,29 @@ afterEach(() => {
   sessionStorage.removeItem('ogm:answered-review-game-ids');
   vi.clearAllMocks();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it('keeps an embedded review inside the page and closes it on Escape', () => {
+  api.mockResolvedValue({ reviews: [] });
+  const onClose = vi.fn();
+  const target = { source: 'core' as const, ticket: '42', title: 'Menu prototype' };
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      <ReviewInbox embedded commands={[]} reviews={[]} targets={[target]} initialTarget={target} onClose={onClose} />
+    </QueryClientProvider>,
+  );
+  const detail = screen.getByRole('dialog', { name: 'Needs Review' });
+  expect(container).toContainElement(detail);
+  vi.stubGlobal('innerWidth', 390);
+  vi.stubGlobal('innerHeight', 844);
+  act(() => window.dispatchEvent(new Event('resize')));
+  expect(detail).toHaveAttribute('aria-modal', 'true');
+  detail.focus();
+  fireEvent.keyDown(detail, { key: 'Tab', shiftKey: true });
+  expect(detail).not.toHaveFocus();
+  fireEvent.keyDown(detail, { key: 'Escape' });
+  expect(onClose).toHaveBeenCalledOnce();
 });
 
 it('shows another creator’s round without verdict controls or missing-media requests', () => {

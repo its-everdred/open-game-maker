@@ -101,10 +101,10 @@ async function openChat(page: Page, system: System) {
   const touch = await page.context().newCDPSession(page);
   const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
   await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-  await expect(page.getByRole('group', { name: 'Menu' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await touch.detach();
-  await page.getByRole('button', { name: /^Jobs:/ }).tap();
+  await page.getByRole('button', { name: 'Activity', exact: true }).tap();
   await page
     .getByRole('list', { name: 'Build progress' })
     .getByRole('button', { name: /^Build a lantern/ })

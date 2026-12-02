@@ -7,7 +7,7 @@ import {
   openTicketBuilds,
 } from '../src/qa-review-checks.js';
 
-it('opens Builds when signed-in review data mounts it after a slow load', async () => {
+it('opens Activity when the menu mounts after a slow load', async () => {
   vi.useFakeTimers();
   try {
     let mounted = false;
@@ -20,9 +20,14 @@ it('opens Builds when signed-in review data mounts it after a slow load', async 
       click: async () => {
         if (!mounted) throw new Error('not mounted');
       },
+      getAttribute: async () => 'false',
     };
     const panel = { waitFor: async () => {} };
-    const page = { locator: () => button, getByRole: () => panel } as unknown as Parameters<typeof openTicketBuilds>[0];
+    const activity = { click: async () => {} };
+    const page = {
+      getByRole: (role: string, options: { name: string }) =>
+        role === 'region' ? panel : options.name === 'Menu' ? button : activity,
+    } as unknown as Parameters<typeof openTicketBuilds>[0];
     const result = openTicketBuilds(page).then(
       () => 'opened',
       () => 'failed',

@@ -87,20 +87,11 @@ for (const [device, viewport] of Object.entries(landscapes)) {
     const spotlight = page.locator('.games-spotlight');
     const cover = spotlight.locator('.games-spotlight-media');
     const close = page.getByRole('button', { name: 'Close game' });
-    // Exercise the same fixed notice element as the review feed while the detail is open.
-    await page.evaluate(() => {
-      const notice = document.createElement('button');
-      notice.className = 'worker-tracker-toast worker-tracker-game-toast';
-      notice.textContent = 'New review ready';
-      document.body.append(notice);
-    });
-    const notice = page.getByRole('button', { name: 'New review ready' });
     await expect(spotlight.getByRole('heading', { name: 'Goblin Cellar' })).toBeInViewport({
       ratio: 1,
       timeout: 60_000,
     });
     await expect(page.getByRole('button', { name: 'New game' })).toHaveCount(0);
-    await expectApart(close, notice);
     expect(
       await close.evaluate((element) => {
         const box = element.getBoundingClientRect();
@@ -138,12 +129,11 @@ for (const [device, viewport] of Object.entries(landscapes)) {
     }
     await close.click();
     await expect(spotlight).toHaveCount(0);
-    await notice.evaluate((element) => element.remove());
 
     // With the game closed the menu and its decisions are back.
     await page.locator('.studio-library-volume button').press('Shift+F10');
-    await page.getByRole('button', { name: 'Decisions: 3' }).click();
-    await expect(page.getByRole('button', { name: 'Blobs character voices, Goblin Cellar' })).toBeVisible();
+    await page.getByRole('button', { name: 'Reviews, 3 open' }).click();
+    await expect(page.getByRole('button', { name: /Blobs character voices/ })).toBeVisible();
   });
 }
 

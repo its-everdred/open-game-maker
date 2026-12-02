@@ -11,7 +11,7 @@ const games = [
   { id: 'g_helm', title: 'Dusk Helm', ownerId: 'u_kevin' },
   { id: 'g_blobs', title: 'Blobs', ownerId: 'u_kevin' },
 ];
-const workerState = vi.hoisted(() => ({ error: false }));
+const workerState = vi.hoisted(() => ({ error: false, waiting: false }));
 const command = (game_id: string, title: string) => ({
   game_id,
   game_title: game_id,
@@ -30,6 +30,11 @@ vi.mock('../features/build-chat/jobs', () => ({
   setJobPaused: vi.fn(),
 }));
 // Each game's daemon answers for its own game only, as the real hooks do per game.
+vi.mock('../features/worker-builds/ReviewInbox', () => ({
+  ReviewInbox: ({ initialCommand }: { initialCommand?: { title: string } }) => (
+    <div role="dialog">Reviewing {initialCommand?.title}</div>
+  ),
+}));
 vi.mock('../features/worker-builds/useWorkers', () => ({
   useWorkers: (tracked: { id: string }[]) => ({
     workers: tracked.map(({ id }) => ({
@@ -37,7 +42,7 @@ vi.mock('../features/worker-builds/useWorkers', () => ({
       title: `${id} build`,
       percent: 40,
       etaSeconds: null,
-      state: 'in-progress',
+      state: workerState.waiting ? 'human-review' : 'in-progress',
     })),
     feeds: [],
     error: workerState.error,
@@ -90,6 +95,7 @@ afterEach(() => {
   cleanup();
   setUpdateOwner(undefined);
   workerState.error = false;
+  workerState.waiting = false;
 });
 
 function openBuilds(path: string) {
@@ -102,14 +108,13 @@ function openBuilds(path: string) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  /* The library's hammer sits in its header; a game's is a circle in the menu. */
-  const menu = screen.queryByRole('button', { name: 'Menu' });
-  if (menu) fireEvent.click(menu);
-  const hammer = screen.getByRole('button', { name: /builds? running/ });
-  const label = hammer.getAttribute('aria-label');
-  const badge = hammer.textContent;
-  fireEvent.click(hammer);
-  return { hammer, label, badge, panel: screen.getByRole('region', { name: 'Builds' }) };
+  const menu = screen.getByRole('button', { name: 'Menu' });
+  const badge = menu.querySelector('.studio-menu-badge')?.textContent;
+  fireEvent.click(menu);
+  expect(document.getElementById(menu.getAttribute('aria-controls')!)).toHaveAttribute('role', 'dialog');
+  const needsYou = screen.getByRole('region', { name: 'Reviews' });
+  fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+  return { badge, needsYou, panel: screen.getByRole('region', { name: 'Activity' }) };
 }
 
 function openEditor(path: string) {
@@ -144,10 +149,42 @@ it("shows only the edited game's work, reviews and badge in its editor", () => {
 });
 
 it('keeps every game and the core in the app-wide view', () => {
-  const { panel } = openBuilds('/all');
+  const { panel, needsYou, badge } = openBuilds('/all');
+  expect(badge).toBe('3');
+  fireEvent.click(within(needsYou).getByRole('button', { name: /Reviews/ }));
+  expect(within(needsYou).getByText('Helm sky')).toBeTruthy();
+  expect(within(needsYou).getByText('Blobs colours')).toBeTruthy();
+  expect(within(needsYou).getByText('Review the published blobs build')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /builds? running/ })).toBeNull();
+  fireEvent.click(within(needsYou).getByRole('button', { name: /Helm sky/ }));
+  expect(screen.getByText('Reviewing Helm sky')).toBeVisible();
   expect(within(panel).getByText('g_blobs build')).toBeTruthy();
-  fireEvent.click(within(panel).getByRole('button', { name: '3 need review' }));
-  expect(within(panel).getByText('Review the published blobs build')).toBeTruthy();
+});
+
+it('does not expose creator reviews or activity in a showcase', () => {
+  expect(openBuilds('/all').needsYou).toBeVisible();
+  cleanup();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/g/showcase/blobs']}>
+        <GameMenuProvider>
+          <StudioMenu />
+        </GameMenuProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  expect(screen.queryByRole('region', { name: 'Reviews' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Activity' })).toBeNull();
+});
+
+it('includes waiting tickets when their review media has not arrived', () => {
+  workerState.waiting = true;
+  const { needsYou, badge } = openBuilds('/all');
+  expect(badge).toBe('5');
+  fireEvent.click(within(needsYou).getByRole('button', { name: /Reviews, 5 open/ }));
+  expect(within(needsYou).getByText('g_helm build')).toBeVisible();
+  expect(within(needsYou).getByText('g_blobs build')).toBeVisible();
 });
 
 // A source that failed (a daemon or tracker read) leaves the creator what did load, with no failure wording.

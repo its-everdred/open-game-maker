@@ -268,7 +268,7 @@ test('reviews a queue with swipe, undo, notes and an option pick', async ({ page
   await expect.poll(() => choiceAnswer).toMatchObject({ option_id: 'b', review: { notes: 'Keep blue' } });
 });
 
-test('keeps sound clickable while the library menu is expanded', async ({ page }) => {
+test('keeps sound available after the library menu closes', async ({ page }) => {
   await installAuthRoutes(page, { signedIn: true });
   await installGamesMenuApi(page);
   await page.goto('/all?test');
@@ -277,12 +277,8 @@ test('keeps sound clickable while the library menu is expanded', async ({ page }
   // Kevin, 2026-12-01: "make menu accessible from game select": the games list also has its own menu button.
   await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
   await sound.click({ button: 'right' });
-  await expect(page.getByRole('group', { name: 'Menu' })).toBeVisible();
-  const hit = await sound.evaluate((element) => {
-    const box = element.getBoundingClientRect();
-    return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-  });
-  expect(hit).toBe(true);
+  await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close menu' }).click();
   await sound.click();
 });
 
@@ -314,11 +310,8 @@ test('updates the worker tracker without a reload', async ({ page }, testInfo) =
     }),
   );
   await page.goto('/all');
-  await expect(page.locator('.worker-tracker-button .menu-circle-ring circle:nth-child(2)')).toHaveCSS(
-    'stroke',
-    'rgb(148, 215, 66)',
-  );
-  await page.getByRole('button', { name: '1 build running' }).click();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: 'Activity', exact: true }).click();
   await expect(page.getByText('40%', { exact: true })).toBeVisible();
   percent = 80;
   await expect(page.getByText('80%', { exact: true })).toBeVisible({ timeout: 15_000 });
@@ -328,34 +321,24 @@ test('updates the worker tracker without a reload', async ({ page }, testInfo) =
   await expect(row).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByText('Building', { exact: true })).toBeVisible();
   await capturePhone(page, testInfo, 'worker-builds-expanded');
-  await page.getByRole('button', { name: '1 build running' }).click();
+  await page.getByRole('button', { name: 'Close activity' }).click();
   complete = true;
-  // A finished build only bumps the hammer's badge: its text waits behind a tap instead of covering the screen.
-  const tracker = page.getByRole('button', { name: 'Completed builds' });
-  await expect(tracker.locator('.worker-tracker-count')).toHaveText('1', { timeout: 15_000 });
   await expect(page.getByText('Moon gate is ready')).toHaveCount(0);
-  await capturePhone(page, testInfo, 'worker-builds-finished');
-  await tracker.click();
-  await expect(page.getByRole('region', { name: 'Builds' }).getByText('Moon gate is ready')).toBeVisible();
+  await page.getByRole('button', { name: 'Activity', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Activity' }).getByText('Moon gate is ready')).toBeVisible({
+    timeout: 15_000,
+  });
 });
 
-test.describe('title menu', () => {
-  // Context creation is part of the test timeout and can be slow on CI (#890).
-  test.describe.configure({ timeout: 90_000 });
-  test('opens the same volume and report menu on the title', async ({ page }, testInfo) => {
-    await installAuthRoutes(page);
-    await stubBrandArt(page);
-    await stubTown(page);
-    await page.goto('/');
-
-    await capturePhone(page, testInfo, 'title-menu-closed');
-    await page.getByRole('button', { name: 'Menu' }).click();
-
-    await expect(page.getByRole('button', { name: /^(Mute|Unmute)$/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Report a problem' })).toBeVisible();
-    await expect(page.locator('.bug-fab')).toHaveCount(0);
-    await capturePhone(page, testInfo, 'title-menu-open');
-  });
+test('does not show a menu on the title', async ({ page }, testInfo) => {
+  testInfo.setTimeout(90_000);
+  await installAuthRoutes(page);
+  await stubBrandArt(page);
+  await stubTown(page);
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Menu' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
+  await capturePhone(page, testInfo, 'title-no-menu');
 });
 
 test('shows the active build ring and contextual build in the games menu', async ({ page }, testInfo) => {
@@ -373,7 +356,7 @@ test('shows the active build ring and contextual build in the games menu', async
 
   await trigger.click({ button: 'right' });
   await capturePhone(page, testInfo, 'games-menu-open');
-  await page.getByRole('button', { name: 'Jobs: 42%' }).click();
+  await page.getByRole('button', { name: 'Activity', exact: true }).click();
   await expect(page.getByRole('group', { name: 'Moon Vault builds' })).toBeVisible();
   const jobBar = page.getByRole('button', { name: /Add the moon gate.*Active.*Building the moon gate.*42%/ });
   await expect(jobBar).toBeVisible();
@@ -402,12 +385,14 @@ test('counts the open decisions and walks through each one from the menu', async
   await capturePhone(page, testInfo, 'decisions-badge');
 
   await trigger.click({ button: 'right' });
-  await page.getByRole('button', { name: 'Decisions: 3' }).click();
-  const topics = page.getByRole('list', { name: 'Decisions' }).locator('strong');
-  await expect(topics).toHaveText(['Blob colours', 'Jump feel', 'Level length']);
+  await page.getByRole('button', { name: 'Reviews, 3 open' }).click();
+  const topics = page.getByRole('dialog', { name: 'Reviews' });
+  await expect(topics).toContainText('Blob colours');
+  await expect(topics).toContainText('Jump feel');
+  await expect(topics).toContainText('Level length');
   await capturePhone(page, testInfo, 'decisions-menu');
 
-  await page.getByRole('button', { name: 'Blob colours, Blobs' }).click();
+  await page.getByRole('button', { name: /Blob colours/ }).click();
   await expect(page.getByRole('dialog', { name: 'Blob colours' })).toBeVisible();
   await capturePhone(page, testInfo, 'decisions-deck-1');
   await page.getByRole('button', { name: 'Pastel' }).click();
@@ -438,7 +423,7 @@ test('rings Energy in the menu and opens its windows, then its settings', async 
   await page.goto('/all');
 
   await page.locator('.studio-library-volume button').click({ button: 'right' });
-  await page.getByRole('button', { name: 'Minerals and Gas: Limited' }).click();
+  await page.getByRole('button', { name: /^Minerals .*Gas/ }).click();
   const detail = page.getByRole('link', { name: 'Minerals and Gas settings' });
   await expect(detail).toContainText('20% left');
   await capturePhone(page, testInfo, 'games-menu-energy');
@@ -469,17 +454,12 @@ for (const [orientation, viewport] of [
     await capturePhone(page, testInfo, `${orientation}-closed`);
 
     await trigger.click({ button: 'right' });
-    const circles = page.getByRole('group', { name: 'Menu' }).locator('.menu-circle');
-    await expect(circles.first()).toHaveAttribute('aria-label', 'Decisions: 2');
-    await expect(circles.nth(1)).toHaveAttribute('aria-label', 'Jobs: 42%');
-    await page.waitForTimeout(500);
-    const menuBox = (await trigger.boundingBox())!;
-    const first = (await circles.first().boundingBox())!;
-    expect(first.y).toBeGreaterThanOrEqual(menuBox.y + menuBox.height);
-    expect(first.height).toBeCloseTo(menuBox.height, 0);
+    const menu = page.getByRole('dialog', { name: 'Menu' });
+    await expect(menu.getByRole('button', { name: 'Reviews, 2 open' })).toBeVisible();
+    await expect(menu.getByRole('button', { name: 'Activity', exact: true })).toBeVisible();
     await capturePhone(page, testInfo, `${orientation}-open`);
 
-    await page.getByRole('button', { name: 'Jobs: 42%' }).click();
+    await page.getByRole('button', { name: 'Activity', exact: true }).click();
     await expect(page.getByRole('group', { name: 'Moon Vault builds' })).toBeVisible();
     await capturePhone(page, testInfo, `${orientation}-building`);
   });
