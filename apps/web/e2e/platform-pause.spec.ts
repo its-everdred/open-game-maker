@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-
 import { installAuthRoutes } from './fixtures/auth-routes';
 import { installGameApi } from './support/mock-game-api';
 
@@ -205,20 +204,35 @@ test('settings holds credits and keeps the game menu hidden until returning to p
   await expect(menuRow).toBeHidden();
 });
 
-test('opening the menu in a room does not pause the game', async ({ page }, testInfo) => {
+test('opening the menu while connecting to a room does not pause the game', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'desktop covers the room lifecycle rule');
   await installAuthRoutes(page, { signedIn: true });
   await installGameApi(page);
-  await page.goto('/g/game?room=room-1&test');
-  await expect.poll(() => gameState(page).then((state) => state?.bridgeState), { timeout: 30_000 }).toBe('ready');
+  let releaseGrant!: () => void;
+  const grantPending = new Promise<void>((resolve) => {
+    releaseGrant = resolve;
+  });
+  await page.route('**/api/v1/rooms/*/grant', async (route) => {
+    await grantPending;
+    await route.abort();
+  });
+  try {
+    await page.goto('/g/game?room=room-1&test');
+    await expect.poll(() => gameState(page).then((state) => state?.bridgeState), { timeout: 30_000 }).toBe('ready');
+    const frame = page.frames().find((candidate) => candidate.url().startsWith(`${bridgeOrigin}/d/`));
+    if (!frame) throw new Error('Bridge fixture frame is missing');
+    await frame.evaluate(() => (window as Window & { __fixture: FixtureHook }).__fixture.send('load.frame', {}));
 
-  await page.getByRole('button', { name: 'Menu' }).click({ force: true });
-  const gameMenu = page.getByRole('dialog', { name: 'Game menu' });
-  await expect(gameMenu).toBeVisible();
-  await expect(page.getByRole('dialog', { name: 'Paused' })).toHaveCount(0);
-  await expect(gameMenu.getByRole('button', { name: 'Restart' })).toHaveCount(0);
-  await expect(page.getByRole('group', { name: 'Menu' })).toBeHidden();
-  expect(await fixtureMessages(page)).not.toContain('lifecycle.pause');
+    await page.getByRole('button', { name: 'Menu' }).click();
+    const gameMenu = page.getByRole('dialog', { name: 'Menu' });
+    await expect(gameMenu).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Paused' })).toHaveCount(0);
+    await expect(gameMenu.getByRole('button', { name: 'Restart' })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Menu' })).toBeHidden();
+    expect(await fixtureMessages(page)).not.toContain('lifecycle.pause');
+  } finally {
+    releaseGrant();
+  }
 });
 
 async function openReadyGame(page: Page): Promise<void> {
