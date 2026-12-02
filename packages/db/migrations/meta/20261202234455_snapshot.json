@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a7243aec-d5be-46a2-b1b2-6968ae802da9",
-  "prevId": "aba31846-e744-47c6-bf54-1bddc70333b2",
+  "id": "b1156985-6451-4ce5-a773-00da66173b95",
+  "prevId": "970f7c15-ffae-4651-843e-466df55409a9",
   "tables": {
     "app_meta": {
       "name": "app_meta",
@@ -2719,6 +2719,13 @@
         },
         "released_at": {
           "name": "released_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "failure_reasons": {
+          "name": "failure_reasons",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

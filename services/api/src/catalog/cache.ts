@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstat, readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
-import { USED_IN_PATH, cardFiles, loadCatalog, type CatalogIndex } from '@ogm/asset-cards';
+import { USED_IN_PATH, cardFiles, cooperativeSort, loadCatalog, type CatalogIndex } from '@ogm/asset-cards';
 
 async function fingerprint(root: string, current: CatalogIndex): Promise<string> {
   const files = [
@@ -38,18 +38,29 @@ async function fingerprint(root: string, current: CatalogIndex): Promise<string>
       if (error.code === 'ENOENT') return [];
       throw error;
     });
-    const names = entries
-      .map(
-        (entry) =>
-          `${relative(base, join(entry.parentPath, entry.name))}\0${entry.isFile() ? 'f' : entry.isDirectory() ? 'd' : 'other'}`,
-      )
-      .sort();
-    hash.update(`${directory}\0${names.join('\n')}\n`);
+    const unsorted: string[] = [];
+    for (let at = 0; at < entries.length; at++) {
+      if (at % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+      const entry = entries[at]!;
+      unsorted.push(
+        `${relative(base, join(entry.parentPath, entry.name))}\0${entry.isFile() ? 'f' : entry.isDirectory() ? 'd' : 'other'}`,
+      );
+    }
+    const names = await cooperativeSort(unsorted, (a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    hash.update(`${directory}\0`);
+    for (let at = 0; at < names.length; at++) {
+      if (at % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+      hash.update(`${names[at]}\n`);
+    }
+    if (!names.length) hash.update('\n');
     // Font metadata is measured from the file itself, so replacing a file in place must invalidate it too.
-    const fonts = entries
-      .filter((entry) => entry.isFile() && /\.(?:ttf|otf)$/i.test(entry.name))
-      .map((entry) => join(entry.parentPath, entry.name))
-      .sort();
+    const fontPaths: string[] = [];
+    for (let at = 0; at < entries.length; at++) {
+      if (at % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+      const entry = entries[at]!;
+      if (entry.isFile() && /\.(?:ttf|otf)$/i.test(entry.name)) fontPaths.push(join(entry.parentPath, entry.name));
+    }
+    const fonts = await cooperativeSort(fontPaths, (a, b) => (a < b ? -1 : a > b ? 1 : 0));
     for (let offset = 0; offset < fonts.length; offset += 32) {
       const slice = fonts.slice(offset, offset + 32);
       const info = await Promise.all(
