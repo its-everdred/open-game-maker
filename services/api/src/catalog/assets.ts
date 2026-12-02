@@ -20,6 +20,13 @@ import { catalogueUsageCount } from './usage.js';
 
 export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined>): Hono<ApiBindings> {
   return new Hono<ApiBindings>()
+    .get('/identity', async (c) => {
+      requirePrincipal(c, ['user']);
+      const source = await index();
+      if (!source) return c.json({ error: 'catalog_unavailable' }, 503);
+      const { version, startedAtMs } = c.get('deps');
+      return c.json({ generation: source.generation, version, startedAtMs });
+    })
     .get('/usage', async (c) => {
       requirePrincipal(c, ['user']);
       const packs = c.req.queries('pack') ?? [];

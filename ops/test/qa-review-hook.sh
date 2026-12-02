@@ -378,4 +378,26 @@ assert_eq 1 "$rc" 'a failed session exits 1'
 assert_eq session "$(cat "$scratch/calls")" 'no E2E without a session'
 assert_eq 1 "$(wc -l < "$attention")" 'a failed session wakes the Executor'
 
+# A catalogue change starts the exhaustive check after the fast deployment checks, with its own timeout.
+printf '#!/usr/bin/env bash\necho session >> "$OGM_TEST_CALLS"\n' > "$scratch/session"
+printf '#!/usr/bin/env bash\necho "catalogue-queue $*" >> "$OGM_TEST_CALLS"\nexit "${OGM_TEST_RC_QUEUE:-0}"\n' > "$scratch/catalogue-queue"
+chmod +x "$scratch/catalogue-queue"
+export OGM_QA_CATALOGUE_QUEUE=$scratch/catalogue-queue
+from=$(git -C "$stack" rev-parse HEAD)
+to=$(commit apps/web/src/routes/catalogue/CatalogueScreen.tsx)
+: > "$scratch/calls"
+: > "$attention"
+OGM_TEST_RC=0 "$hook" "$from" "$to" --repo "$stack" --attention "$attention" > "$scratch/out"
+assert_grep 'catalogue-queue' "$scratch/calls"
+assert_eq 'exit=0 qa-paid-apis
+exit=0 qa-catalogue-queued' "$(cat "$scratch/out")" 'catalogue is queued after the fast check'
+OGM_QA_GM=$scratch/hang timeout 10 "$hook" "$from" "$to" --repo "$stack" > "$scratch/out" ||
+  fail 'a long catalogue audit must not hold the deployment hook'
+assert_grep 'exit=0 qa-catalogue-queued' "$scratch/out"
+set +e
+OGM_TEST_RC=0 OGM_TEST_RC_QUEUE=1 "$hook" "$from" "$to" --repo "$stack" --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'a failed catalogue queue fails the hook'
+
 echo 'qa-review-hook: ok'
