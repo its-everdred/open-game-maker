@@ -1,6 +1,6 @@
 # 2D game template
 
-Grey-box Phaser 4 scaffold for games created by Open Game Maker 2000. Its file layout follows the names used by `phaserjs/template-vite-ts`; all implementation in this directory is original.
+Grey-box Phaser 4 scaffold for games created by Open Game Maker. Its file layout follows the names used by `phaserjs/template-vite-ts`; all implementation in this directory is original.
 
 The simulation in `src/state.ts` is plain deterministic data. Phaser scenes only project that state into rectangles, and the SDK clock owns every update and render pass.
 

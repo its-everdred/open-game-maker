@@ -104,7 +104,7 @@ export async function createInvitation(
     try {
       await mail.send({
         to: email,
-        subject: 'Your Open Game Maker 2000 invitation',
+        subject: 'Your Open Game Maker invitation',
         text: `Open this invitation before it expires: ${deps.config.appOrigin}/join/${token.token}`,
       });
     } catch {

@@ -109,7 +109,7 @@ test('a configured logo uses the default title box without stretching', async ({
   await page.route(`**${configuredLogo}`, (route) => route.fulfill({ contentType: 'image/svg+xml', body: testLogo }));
   await page.goto('/');
 
-  const logo = page.getByRole('img', { name: 'Open Game Maker 2000' });
+  const logo = page.getByRole('img', { name: 'Open Game Maker' });
   await expect(logo).toHaveAttribute('src', configuredLogo!);
   const box = (await page.locator('.title-logo').boundingBox())!;
   expect(box.width / box.height).toBeCloseTo(1400 / 788, 2);
