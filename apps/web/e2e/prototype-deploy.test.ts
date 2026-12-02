@@ -23,7 +23,7 @@ async function fixture(): Promise<{ destination: string; prototype: string; shel
     mkdir(join(shell, 'icons'), { recursive: true }),
   ]);
   await Promise.all([
-    writeFile(join(prototype, 'index.html'), '<title>Open Game Maker 2000</title><main>prototype</main>'),
+    writeFile(join(prototype, 'index.html'), '<title>Open Game Maker</title><main>prototype</main>'),
     writeFile(join(prototype, 'app.js'), "navigator.serviceWorker.register('sw.js').catch(() => {});\n"),
     writeFile(join(prototype, 'data.js'), 'window.prototypeData = true;\n'),
     writeFile(join(prototype, 'scenes.js'), 'im.src = src;\n'),

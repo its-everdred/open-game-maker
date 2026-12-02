@@ -1,6 +1,6 @@
 # @ogm/contracts
 
-Shared runtime contracts for Open Game Maker 2000. C3 asset cards and map
+Shared runtime contracts for Open Game Maker. C3 asset cards and map
 layouts remain JSON-Schema-first; newer families are authored in Zod and emit
 committed JSON Schema.
 
