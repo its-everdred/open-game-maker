@@ -213,7 +213,14 @@ export function GameScreen() {
   const containerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<GameFrameController | undefined>(undefined);
   const awayHold = useRef(false);
-  useEarlyAwayHold(mode === 'play' && roomId === undefined, gameId, awayHold, () => setMenuOpen(true));
+  const requestEarlyRoomPause = useRef<() => void>(() => {});
+  useEarlyAwayHold(mode === 'play', roomId === undefined ? gameId : '', awayHold, () => {
+    setMenuOpen(true);
+    if (roomId !== undefined) {
+      requestEarlyRoomPause.current();
+      setCloseLocked(true);
+    }
+  });
   const [frameController, setFrameController] = useState<GameFrameController>();
   const [frameState, setFrameState] = useState(initialFrameState);
   const [frameAttempt, setFrameAttempt] = useState(0);
@@ -549,10 +556,14 @@ export function GameScreen() {
   const wasMatchPaused = useRef(false);
   useEffect(() => {
     const paused = room.snapshot?.matchPause !== undefined;
-    if (wasMatchPaused.current && !paused) setMenuOpen(false);
+    if (wasMatchPaused.current && !paused && !awayHold.current) setMenuOpen(false);
     wasMatchPaused.current = paused;
   }, [room.snapshot?.matchPause, setMenuOpen]);
-  useMenuRoomPause({ menuOpen, mode, roomId, room });
+  const requestRoomPause = useMenuRoomPause({ menuOpen, mode, roomId, room });
+  requestEarlyRoomPause.current = () => requestRoomPause(true);
+  useEffect(() => {
+    if (roomId !== undefined && awayHold.current && frameState.bridgeState === 'ready') frameController?.pause();
+  }, [frameController, frameState.bridgeState, roomId]);
   const reportGameLoad = useCallback(
     (measurement: GameLoadMeasurement, result: 'ok' | 'fail') => {
       void postAnalyticsEvent(gameLoadActivity(gameId, measurement, result)).catch(() => undefined);
@@ -625,6 +636,7 @@ export function GameScreen() {
               onState: setFrameState,
               onSaveWrite: () => setLastSaveAt(new Date().toISOString()),
               onFault: reportFault,
+              onPauseRequest: () => setMenuOpen(true),
               onRoomMessage: room.handleGameMessage,
               onLoadDone: (measurement) => reportGameLoad(measurement, 'ok'),
               onLoadStalled: (measurement) => reportGameLoad(measurement, 'fail'),
@@ -1030,12 +1042,15 @@ export function GameScreen() {
     solo: roomId === undefined,
     captureSaves: hudShown,
     menuOpen,
+    requestRoomPause: () => requestRoomPause(true),
     openMenu: () => {
       awayHold.current = true;
       setMenuOpen(true);
+      if (roomId !== undefined) setCloseLocked(true);
     },
     releaseHold: () => {
       awayHold.current = false;
+      setCloseLocked(false);
     },
   });
 
@@ -1170,7 +1185,12 @@ export function GameScreen() {
             controlReservedKeys={frameState.manifest.controlReservedKeys}
             gameOptions={frameState.manifest.gameOptions}
             open={menuOpen || room.snapshot?.matchPause !== undefined}
-            paused={roomId === undefined ? menuOpen : room.snapshot?.matchPause !== undefined}
+            paused={
+              roomId === undefined
+                ? menuOpen
+                : room.snapshot?.matchPause !== undefined || (menuOpen && awayHold.current)
+            }
+            resumeDisabled={roomId !== undefined && room.snapshot?.status !== 'connected'}
             pauseName={room.snapshot?.matchPause?.name}
             resumeAt={room.snapshot?.matchPause?.resumeAt}
             serverOffsetMs={room.snapshot?.serverOffsetMs}
@@ -1197,17 +1217,26 @@ export function GameScreen() {
             onEdit={
               canEdit
                 ? () => {
+                    if (roomId !== undefined && awayHold.current) room.session?.send({ t: 'match.resume.request' });
+                    setCloseLocked(false);
                     setMenuOpen(false);
                     void requestMode('edit');
                   }
                 : undefined
             }
-            editDisabled={room.snapshot?.role === 'peer' || !canEdit}
+            editDisabled={
+              room.snapshot?.role === 'peer' ||
+              !canEdit ||
+              (roomId !== undefined && room.snapshot?.status !== 'connected')
+            }
             onMoreHost={setMoreHost}
             onFileBug={fileBug}
             bugLog={readBugLog}
             onResume={() => {
-              if (roomId !== undefined && room.snapshot?.matchPause) room.session?.send({ t: 'match.resume.request' });
+              if (roomId !== undefined && room.snapshot?.status !== 'connected') return;
+              setCloseLocked(false);
+              if (roomId !== undefined && (room.snapshot?.matchPause || awayHold.current))
+                room.session?.send({ t: 'match.resume.request' });
               setMenuOpen(false);
             }}
           />
