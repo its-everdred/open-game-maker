@@ -142,6 +142,43 @@ assert_grep "ExecStart=$repo/ops/bin/ogm-qa-game-health-queue --repo $repo" "$un
 assert_grep 'OnUnitInactiveSec=1min' "$unit_dir/ogm-qa-release-health.timer"
 assert_grep "ExecStart=$repo/ops/bin/ogm-qa-release-health --repo $repo" "$unit_dir/ogm-qa-release-health.service"
 
+node_dir=$(dirname -- "$(type -P node)")
+for file in "$unit_dir"/*.service; do
+  assert_grep "Environment=\"PATH=$node_dir:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"" "$file"
+done
+
+# A host whose PATH has no node (#1778): only the tools the installer needs, never node.
+bare_bin=$scratch/bare-bin
+mkdir -p "$bare_bin"
+for tool in bash git dirname install chmod mktemp sed cmp mv rm; do
+  ln -s "$(type -P "$tool")" "$bare_bin/$tool"
+done
+nvm_bin=$scratch/nvm/bin
+mkdir -p "$nvm_bin"
+ln -s "$(node -p process.execPath)" "$nvm_bin/node"
+bare_setup() {
+  OGM_NODE=${1:-} \
+    HOME=$scratch/bare-home \
+    XDG_CONFIG_HOME=$scratch/bare-config \
+    OGM_SYSTEMCTL=$fake_bin/systemctl \
+    OGM_SYSTEMCTL_LOG=$scratch/bare-systemctl.log \
+    PATH=$fake_bin:$bare_bin \
+    "$repo/ops/bin/ogm-host-setup.sh"
+}
+
+if bare_setup > "$scratch/bare.out" 2> "$scratch/bare.err"; then
+  fail 'setup without node should fail'
+fi
+assert_grep 'no node found' "$scratch/bare.err"
+[[ ! -e $scratch/bare-config/systemd/user ]] || fail 'setup without node should render no units'
+
+bare_setup "$nvm_bin/node" > "$scratch/bare.out"
+health=$scratch/bare-config/systemd/user/ogm-qa-game-health.service
+assert_grep "Environment=\"PATH=$nvm_bin:" "$health"
+rendered_path=$(sed -n 's/^Environment="PATH=\(.*\)"$/\1/p' "$health")
+[[ $(env -i PATH="$rendered_path" bash -c 'type -P node') == "$nvm_bin/node" ]] ||
+  fail 'the rendered unit PATH should resolve node'
+
 env_mode=$(stat -c '%a' "$home/.config/ogm/env")
 assert_eq "700" "$env_mode" "environment directory should be private"
 
