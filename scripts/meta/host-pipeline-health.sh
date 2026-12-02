@@ -61,6 +61,10 @@ for r in "$HOME/games/open-game-maker-2000" "$HOME/games/open-games"; do (cd "$r
 for R in its-everdred/open-game-maker its-everdred/open-games; do n=$(gh issue list -R $R --state open --label agent:error --json number -q 'length' 2>/dev/null); [ "${n:-0}" -ge 3 ] && echo "ERROR-PILE $R $n tickets in agent:error: if they fail the same CI job, main or a shared test broke; fix it, rerun the PRs, swap error->rework and resume"; done
 # 15. The core bump into open-games is red (12-01: a RestoreBound manifest broke PR #1258 for 1 h+ and no line said so; every game stopped getting core).
 b=$(gh pr list -R its-everdred/open-games --state open --head executor/core-bump --json number -q '.[0].number' 2>/dev/null); [ -n "$b" ] && [ -f "$E/og-merge-$b.log" ] && tail -1 "$E/og-merge-$b.log" | grep -q '^exit=[1-9]' && echo "BUMP-RED core bump PR #$b failed og-merge: $(grep -m1 -E 'build FAILED|test FAILED|typecheck FAILED' "$E/og-merge-$b.log") (fix the game it names, then re-run)"
+# 16. Disk use (12-02: NVMe at 79%; cold data moves to the SATA SSD at /mnt/data, ogm-purge.timer prunes daily).
+df -P / /mnt/data 2>/dev/null | awk 'NR>1 && $5+0>85 {print "DISK-HIGH "$6" at "$5" (run ~/.local/bin/ogm-purge.sh dry, then move cold data to /mnt/data)"}'
+mountpoint -q /mnt/data || echo "SSD-UNMOUNTED /mnt/data is not mounted: assets-local/packs and the archive point there"
+systemctl --user is-active -q ogm-purge.timer || echo "PURGE-TIMER-OFF ogm-purge.timer not active (systemctl --user enable --now ogm-purge.timer)"
 # 14. Every open agent ticket is moving (Kevin 2026-12-01: "ensure you dont let any tickets fall through the cracks"). One STUCK line per idle ticket.
 python3 "$ROOT/scripts/meta/ticket-ledger.py" 2>/dev/null
 exit 0
