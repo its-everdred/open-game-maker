@@ -176,6 +176,46 @@ it('refuses a playable build without playtest notes', async () => {
   expect(result.err.join(' ')).toContain('carries no playtest notes');
 });
 
+it('rejects composite provenance when a source image changed', async () => {
+  const root = tempDir('gm-review-provenance-stale-');
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  mkdirSync(join(root, 'review'), { recursive: true });
+  const sourceImage = Buffer.from('source image');
+  const composite = Buffer.from('composite image');
+  const sourceRecord = JSON.stringify({ kind: 'image', out: 'review', file: 'source.png' });
+  writeFileSync(join(root, 'review/source.png'), sourceImage);
+  writeFileSync(join(root, 'review/composite.png'), composite);
+  writeFileSync(join(root, 'review/source.json'), sourceRecord);
+  writeFileSync(
+    join(root, 'review/composite.png.provenance.json'),
+    JSON.stringify({
+      source_record: 'review/source.json',
+      record_sha256: createHash('sha256').update(sourceRecord).digest('hex'),
+      source_image_sha256: '0'.repeat(64),
+      image_sha256: createHash('sha256').update(composite).digest('hex'),
+    }),
+  );
+  const submission = join(root, 'round.json');
+  writeFileSync(
+    submission,
+    JSON.stringify({
+      id: 'd9428888-122b-4b0e-b1c8-9f7900000012',
+      track: 'art',
+      phase: 'concept',
+      category: 'art',
+      ticket: '42',
+      sha: 'a'.repeat(40),
+      question: 'Does this composition read?',
+      media: [{ kind: 'still', ref: 'file:review/composite.png' }],
+    }),
+  );
+
+  const result = await gm(['review', 'post', submission], { cwd: root });
+
+  expect(result.code).toBe(1);
+  expect(result.err.join(' ')).toContain('image provenance changed');
+});
+
 it('posts a live build reference without uploading a preview', async () => {
   const root = tempDir('gm-review-live-');
   execFileSync('git', ['init', '-q'], { cwd: root });

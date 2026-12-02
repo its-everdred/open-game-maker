@@ -1,6 +1,24 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { parseReadabilityAnswer, readabilityPass } from '../src/look/readability.js';
+import { gm, tempDir } from './helpers.js';
+
+function readabilityWorkspace(answer: string): string {
+  const root = tempDir('gm-look-readability-');
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  const broker = join(root, '.claude/skills/gm-image-mock/scripts/request-mock.py');
+  mkdirSync(join(root, '.claude/skills/gm-image-mock/scripts'), { recursive: true });
+  writeFileSync(
+    broker,
+    `import pathlib, sys\nargs=sys.argv[1:]\nout=pathlib.Path(args[args.index('--out')+1])\nout.mkdir(parents=True, exist_ok=True)\nanswer=${JSON.stringify(answer)}\nfile=out/'answer.json'\nfile.write_text(answer, encoding='utf-8')\nprint(file)\n`,
+  );
+  writeFileSync(join(root, 'character.png'), 'synthetic image');
+  return root;
+}
 
 describe('readability gate', () => {
   it('passes only when value, silhouette, and palette each meet the threshold', () => {
@@ -18,5 +36,24 @@ describe('readability gate', () => {
     expect(() => parseReadabilityAnswer('{"value":11,"silhouette":7,"palette":9,"differences":[]}')).toThrow(
       'invalid scores or differences',
     );
+  });
+
+  it('records a passing broker verdict for the image digest', async () => {
+    const root = readabilityWorkspace('{"value":8,"silhouette":7,"palette":9,"differences":[]}');
+    const result = await gm(['look', 'readability', 'character.png'], { cwd: root, json: true });
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out[0]!)).toMatchObject({
+      verdict: 'pass',
+      scores: { value: 8, silhouette: 7, palette: 9 },
+    });
+    const reports = readdirSync(join(root, '.gm-mock/readability'));
+    expect(reports.some((name) => /^[a-f0-9]{64}\.json$/u.test(name))).toBe(true);
+  });
+
+  it('fails the command when any broker readability score misses threshold', async () => {
+    const root = readabilityWorkspace('{"value":8,"silhouette":6,"palette":9,"differences":["outline merges"]}');
+    const result = await gm(['look', 'readability', 'character.png'], { cwd: root, json: true });
+    expect(result.code).toBe(1);
+    expect(JSON.parse(result.out[0]!)).toMatchObject({ verdict: 'fail', scores: { silhouette: 6 } });
   });
 });
