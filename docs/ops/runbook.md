@@ -14,6 +14,10 @@ ops/bin/ogm-host-setup.sh --stop      # disable and stop them all
 Units are rendered from `ops/systemd/` with this checkout's path; re-run after pulling unit changes. A service whose
 build is missing runs `ops/bin/ogm-run`'s placeholder instead (see Placeholders).
 
+Every service gets `PATH` with the directory of the `node` setup found (`OGM_NODE`, else `node` on `PATH`), because the
+systemd user manager's `PATH` has no nvm or mise node. Setup stops if it finds none. Re-run it after changing node
+versions.
+
 ## CPU and IO priority
 
 Prod serving (API, games host, rooms, commit, voice host) runs in `ogm-prod.slice` (CPUWeight=10000, IOWeight=1000),
