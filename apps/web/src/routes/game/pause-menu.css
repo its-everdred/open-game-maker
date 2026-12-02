@@ -7,9 +7,10 @@
   margin: 0;
 }
 
-/* The play menu takes the OGM Glass sheet over the Glass scrim, so the scene's colours show through (ticket 1700). */
+/* The play menu takes the OGM Glass sheet over the Glass scrim's blur, undimmed like the Blobs pause it replaces, so the
+   scene's colours show through the glass (ticket 1700). */
 .platform-pause-shade:has(.game-menu) {
-  background: var(--ogm-component-scrim-fill);
+  background: none;
   -webkit-backdrop-filter: var(--ogm-component-scrim-blur);
   backdrop-filter: var(--ogm-component-scrim-blur);
 }
