@@ -46,7 +46,7 @@ it('captures play, game, menu and edit in the packaged app with a touch viewport
       source
         .replace(
           'Bridge fixture</div>',
-          '<button data-gm-play-area>Waiting</button><img id="stretched" src="café scene.png" alt="" style="width:90px;height:30px"><div style="width:90px;height:30px;background:url(\'café scene.png\') 0 0 / 90px 30px"></div> </div>',
+          '<button data-gm-play-area>Waiting</button><img id="stretched" src="café scene.png" alt="" style="width:90px;height:30px"><div style="width:90px;height:30px;background:url(\'café scene.png\') 0 0 / 90px 30px"></div><p style="position:fixed;top:0;right:0;width:140px;height:80px;margin:0;font-size:20px;color:#fff;background:#000">Coins</p> </div>',
         )
         .replace(/<script type="module">[\s\S]*?<\/script>/, '<script type="module" src="fixture.js"></script>'),
     );
@@ -88,10 +88,17 @@ it('captures play, game, menu and edit in the packaged app with a touch viewport
     expect(distortions).toContainEqual(expect.objectContaining({ element: 'sdk-sprite', screen: 'play' }));
     expect(distortions.filter((item) => item.element === 'document')).toEqual([]);
     // The fixture's unstyled Start button keeps the browser's 13.33 px default, under the 16 px HUD floor.
-    expect(JSON.parse(readFileSync(join(out, 'hud.json'), 'utf8'))).toContainEqual({
+    const hud = JSON.parse(readFileSync(join(out, 'hud.json'), 'utf8')) as unknown[];
+    expect(hud).toContainEqual({
       viewport: '390x844',
       screen: 'play',
       problem: 'text "Start" is 13.3 px, below 16 px',
+    });
+    // Read from the real shell: the fixture's top-right label sits under the host's Menu orb.
+    expect(hud).toContainEqual({
+      viewport: '390x844',
+      screen: 'play',
+      problem: 'text "Coins" is under the host\'s Menu control',
     });
     expect(JSON.parse(readFileSync(join(out, 'play-area.json'), 'utf8'))).toMatchObject(
       ['390x844', '844x390', '820x1180', '1180x820'].flatMap((viewport) =>

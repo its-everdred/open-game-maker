@@ -17,11 +17,18 @@ icons it shows in its own HUD. Layout of prompts on screen (bottom centre, clear
 ## Prompts in the game's HUD
 
 Kevin's rule is icons, never letters, for controller buttons, and games never draw the controller.
-`host.controls.glyph(action)` returns `{ icon, svg }`: the icon the host overlay draws for that action in the current
-control set. Draw that SVG (in the DOM, or as an image on a canvas) beside the action's words:
+`host.controls?.glyph(action)` returns `{ icon, svg }`: the icon the host overlay draws for that action in the current
+control set (an action in no set gets the icon guessed from its name). The SVG strokes in `currentColor` at 100% of
+its box. Show it beside the action's words; without `host.controls`, show the words alone.
+
+- DOM: `iconBox.innerHTML = glyph.svg` in a sized element whose `color` sets the stroke.
+- Canvas: an image ignores `currentColor`, so set it first:
+  `img.src = 'data:image/svg+xml,' + encodeURIComponent(glyph.svg.replace('<svg ', '<svg color="#fff" '))`, then
+  `ctx.drawImage(img, x, y, 32, 32)` once it loads.
 
 - Word prompts by intent: the verb and the object ("Open chest", "Talk") with the action's glyph. Never a key name, a
-  face-button letter, or a drawn picture of a pad button; `gm check controls` fails on "Press E to open" or "Hold X".
+  face-button letter, or a drawn picture of a pad button; `gm check controls` fails on "Press E to open" or "Hold X"
+  anywhere in source (comments too): reword it.
 - Never show a device-specific glyph set the game draws itself (an Xbox A, a PlayStation cross): the player's device and
   bindings are the host's, and a remap would make it lie.
 - Show a prompt only while it applies (contextual layer), at most one at a time, and keep it inside the safe insets.

@@ -86,7 +86,9 @@ declared input. Build menus with `createMenu` (gm-input's Menus).
   replays it and saves `hud.png` on the phone viewport at that tick. Choose ticks past the script's last step.
 - In the real app shell: `gm look shell --dist dist --out <dir> --tap 'Play' --mp4` captures every review viewport with
   the host's Menu, Back and controls drawn; it reports image distortion, board fill, and DOM HUD text under 16 px,
-  below 4.5:1 contrast (3:1 large) against its worst background, or under a host control.
+  below 4.5:1 contrast (3:1 large) against its worst background, or under a host control. Fix by raising the size,
+  adding a plate or outline, or moving it out of the reserved corners. `gm check images` checks declared image slots
+  statically; this shell gate reads the live DOM (canvas text is still checked by eye).
 - `gm check` runs the play-area, distortion and HUD gates on a fresh build, plus `gm check images` (aspect-set slots, text
   size and contrast) and `gm check controls` (no game-drawn controller).
 

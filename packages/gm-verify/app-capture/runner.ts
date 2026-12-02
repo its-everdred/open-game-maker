@@ -220,23 +220,33 @@ try {
           }
         };
         const measureHud = async (screen: string) => {
-          const frame = gameFrame(page);
-          const box = frame && (await (await frame.frameElement()).boundingBox());
-          if (!frame || !box) return;
-          const frameWidth = await frame.evaluate(() => innerWidth);
-          const scale = box.width / frameWidth;
-          const texts = (await frame.evaluate(inspectHudText)).map((item) => ({
-            ...item,
-            fontPx: item.fontPx * scale,
-            rect: {
-              left: box.x + item.rect.left * scale,
-              top: box.y + item.rect.top * scale,
-              width: item.rect.width * scale,
-              height: item.rect.height * scale,
-            },
-          }));
-          for (const problem of hudProblems(texts, await page.evaluate(inspectHostZones)))
-            hud.push({ viewport: size, screen, problem });
+          try {
+            const frame = gameFrame(page);
+            const box = frame && (await (await frame.frameElement()).boundingBox());
+            if (!frame || !box) throw new Error('game frame is hidden');
+            const frameWidth = await frame.evaluate(() => innerWidth);
+            const scale = box.width / frameWidth;
+            const { texts, truncated } = await frame.evaluate(inspectHudText);
+            const scaled = texts.map((item) => ({
+              ...item,
+              fontPx: item.fontPx * scale,
+              rect: {
+                left: box.x + item.rect.left * scale,
+                top: box.y + item.rect.top * scale,
+                width: item.rect.width * scale,
+                height: item.rect.height * scale,
+              },
+            }));
+            const problems = hudProblems(scaled, await page.evaluate(inspectHostZones));
+            if (truncated) problems.push('more visible text than the HUD check reads; the rest is unchecked');
+            for (const problem of problems) hud.push({ viewport: size, screen, problem });
+          } catch (error) {
+            hud.push({
+              viewport: size,
+              screen,
+              problem: `could not read the HUD: ${error instanceof Error ? error.message : String(error)}`,
+            });
+          }
         };
         await measureImages('play', 'play');
         await measure('play');
@@ -250,6 +260,7 @@ try {
           await target.tap({ timeout: 45_000 });
           await page.waitForTimeout(1_200);
           await measureImages(`after ${text}`);
+          await measureHud(`after ${text}`);
         }
         const clipStartS = Math.max(0, (Date.now() - recordingStartedAt) / 1000);
         if (taps.length) {

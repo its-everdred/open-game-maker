@@ -52,7 +52,7 @@ wrong action kind, and common game-drawn controller markup.
 
 On-screen controller buttons always show icons, never letters (preference `controller-icons`): give each button an
 `icon` from the shared set (`attack`, `jump`, `use`, `confirm`, `back` and the rest of the contract's list) and a spoken
-`label`. A tutorial or interact prompt shows `host.controls.glyph(action)` (the icon the host draws for that action),
+`label`. A tutorial or interact prompt shows `host.controls?.glyph(action)` (the icon the host draws for that action),
 never a key or face-button letter; `gm check controls` fails on prompts such as "Press E to open" or "Hold X" in source,
 but a string built at runtime escapes it, so read every prompt yourself. Offer a tap-to-toggle `gameOptions` choice for every `hold` button that lasts longer than a
 moment, and never require mashing. Prompt wording, keyboard and pad remapping (`controlBindings`), radial selection and
