@@ -35,10 +35,13 @@ provenance (`--provenance <id>=@<file>.json`) when you offer it, so the check ca
   decided later, one stage at a time, from real media as the prototype ladder climbs
   (`../gm-new-game-plan/references/prototype-ladder.md`); here record only the direction the player already gave and
   any hard constraints. There is no question cap; stop asking about details a sensible default covers.
-- **Look starts with concepts.** The first visual review is always generated mock-ups of the player's screen in the
-  chosen kit (`gm-image-mock`): four options that differ greatly. That is stage 1 of the five-stage ladder (concepts,
-  dioramas, rendered gameplay clips, real gameplay, iterations), and may run during the conversation or right after the
-  spec.
+- **Look starts with mocks.** The first visual review is always generated mock-ups of the player's screen in the
+  chosen kit: about ten options per screen that differ greatly
+  ([review-option-count](https://github.com/its-everdred/open-game-maker/blob/main/preferences/review-option-count.json)),
+  made by `gm-design-mock` with `gm-image-mock`. That is the mock step of `gm-design-loop` (mock, prototype,
+  implement); the prototype ladder's stages (concepts, dioramas, rendered gameplay clips, real gameplay, iterations)
+  map onto those steps for a new game. It may run during the conversation
+  or right after the spec.
 - **Show, don't only tell.** Offer options as concrete samples where they help: an asset lineup or mock-up still, a
   short GIF or clip, a music or sound clip from the library, a story beat in prose, a tiny playable sketch. Pick the
   format that best answers that decision; label mock-ups as mock-ups.
@@ -110,3 +113,6 @@ A spec is complete when the Executor can plan without a second interview: core l
 levels, progression, win and loss, the features that climb the prototype ladder (the screens and moments the creator
 reviews, each with its flow node), acceptance criteria, and the open questions with their defaults. Characters, style picks, UI and audio may hold only a direction: their stages decide
 them later. The first inventory is an initial review batch, not a promise that every later-stage detail is ready.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets search`, `gm assets sheet`, `gm decide`, `gm decisions check`, `gm decisions raise`, `gm decisions render`, `gm options check`, `gm options reject`, `gm scope done`.

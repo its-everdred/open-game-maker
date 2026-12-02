@@ -184,7 +184,7 @@ record_check 'source integrity' passed
 STAGE_STARTED="$(date +%s)"
 cp -R "$ROOT/apps/web/dist/." "$DEPLOY_DIR/"
 node "$ROOT/apps/web/tools/stage-prototype.mjs" \
-  "$ROOT/prototypes/studio-v0" "$ROOT/prototypes/ui-v0/site" "$DEPLOY_DIR/proto" "${ASSET_FILTER_ARGS[@]}"
+  "$ROOT/prototypes/studio-v0" "$ROOT/apps/web/public" "$DEPLOY_DIR/proto" "${ASSET_FILTER_ARGS[@]}"
 # Keep the checked-in showcase images when the archived prototype build lacks
 # its separately captured Goblin Cellar stills.
 cp -R "$ROOT/apps/web/public/proto/art/." "$DEPLOY_DIR/proto/art/"

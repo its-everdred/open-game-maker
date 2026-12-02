@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -311,6 +311,16 @@ describe('gm maps search', () => {
     expect((await search(['--grid', 'triangular'])).code).toBe(2);
     expect((await search(['--flow', 'spiral'])).code).toBe(2);
     expect((await search(['--rooms', 'many'])).code).toBe(2);
+  });
+
+  it('fails a graph query on an index with no layout graphs instead of answering "no matches" (#1798)', async () => {
+    const library = mapsLibrary();
+    for (const collection of ['profantasy-cartographers-annual', 'vision-only-maps', 'cc0-dungeon-maps'])
+      rmSync(join(library, 'inspiration', collection, 'layouts'), { recursive: true });
+    const result = await search(['--rooms', '3'], library);
+    expect(result.code).toBe(1);
+    expect(result.err).toContainEqual(expect.stringContaining('has a layout graph'));
+    expect((await search(['--biome', 'crypt'], library)).code).toBe(0);
   });
 
   it('asks for the index instead of scanning the library when none is built', async () => {

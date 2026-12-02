@@ -84,13 +84,18 @@ Each phase has an `id` and literal `template`; the first can specify its existin
 of later phases when approval creates their tickets. Gameplay submissions need
 a `build` reference from `gm preview` and a `question`. Every `build` item names the `scenario` it reviews, one of
 the game's `GameModule.scenarios`; `gm review post` refuses a build item without one, because the review card plays the
-build from that moment. Sound submissions after mock need a `clip` reference to a
+build from that moment. Each build item also carries a non-empty `notes` array with concise playtest observations.
+Sound submissions after mock need a `clip` reference to a
 MP4 containing video and audio, with `hasAudio: true`; sound mocks can also use an audio file. Clip refs must use
 `file:` paths inside the workspace so their opening can be checked before upload. Clips are limited to 20 seconds;
 use `--allow-long-clip` only when the ticket asks for more. Media entries use `kind` and `ref`.
 Clip validation requires `ffmpeg` and `ffprobe` on the worker.
 To compare against a concept, include one still with `role: "target"` alongside the submitted work. The review shows
 the target and work side by side.
+
+`gm look readability <image>` asks the look broker to score value separation, silhouette clarity, and palette
+separation from 0 to 10. It exits successfully only when all three scores are at least 7 and stores local results under
+`.gm-mock/readability/`.
 
 ## Publish a game
 
@@ -123,7 +128,9 @@ runbook), after `gm qa frame-check <frame url> --app <origin>...` frames that bu
 `gm qa cards-check [<cards.json>] --app <origin> --out <dir>` checks every games-list card's thumbnail and logo load
 and stay visible for 5 s (`--hold`; `--load` caps the wait for each, 30 s) in WebKit. For a direct check, use
 `gm qa health-check <game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir>` to
-exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates. See the ops
+exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates. Its JSON
+output and saved report include `missingQaInvite` when an authenticated session receives an explicit missing-grant denial;
+the matrix verifies the session's role before treating that diagnosis as a skip. See the ops
 runbook for session provisioning and the hourly matrix.
 For review reconciliation, use
 `gm qa publish-review-check <slug> <build-id>`; `gm qa publish-review-check --all` lists any published builds still
@@ -151,11 +158,13 @@ gm check hooks [--json]
 gm check controls [--json]
 gm check images [--json]
 gm images compose
+gm images record <composite> --from <image-record.json>
 gm check boot [--dist <dir>] [--viewport both|phone|tablet-landscape] [--json]
 gm test [--inputs <script.json>] [--ticks <count>] [--deadline <seconds>] [--serve <dir>] [--out <dir>] [--json]
 gm run [--verify-source] [--frame host|app|bare] [--viewport touch|all|<one>] [--inputs <script.json>] [--frames <seconds,...>] [--out <dir>]
 gm look sheet <screen> --still <png> [--target <png>]
 gm look check [--changed [<base>] | --all] [--screen <id> ...] [--phase mock|prototype|build|polish] [--json]
+gm look readability <image>
 gm look scope add <screen> --still <png> [--still <png> ...] [--base <base>]
 gm look evidence --body <file> [--json]
 gm prefs list [--scope <scope>] [--json]
@@ -204,7 +213,8 @@ Pass `--lane creative` or `--lane clone` when checking a PR for those ticket lan
 game source; changed mock images need their `request-mock.py` image record with two real pack/set references, or the
 game logo for title, loading, end, and thumbnail screens. Prototype and build rungs require an approved target in the
 checked-in review decisions with an approval `phase` (`mock`, `prototype`, `build`, or `polish`): prototype work accepts
-`mock` or later, while build work needs `prototype` or later. Clone lane PRs require a valid `recipe.json`, its generated sprite output, creator approval,
+`mock` or later, while build work needs `prototype` or later. Creative prototype PRs also cannot change game source;
+engine changes wait for the build rung. Clone lane PRs require a valid `recipe.json`, its generated sprite output, creator approval,
 attached originals, numeric scores and passing `gate_results`.
 `gm publish` requires a prototype review round for the commit when the game has a decision inventory; games without an
 inventory continue with a reported gate line.
@@ -221,6 +231,9 @@ loading art, or `images` slots pass without image checks.
 
 `gm images compose` renders every layered image slot into its declared viewport variants. It writes 2x PNGs under
 `public/media/slots/` by default, or to the paths listed in the slot's `variants` map.
+`gm images record <composite> --from <image-record.json>` writes a hash-bound provenance sidecar linking a composite
+to its image-generation record and source image (`<composite>.provenance.json`; re-running replaces it). `gm review post`
+refuses a still whose sidecar no longer matches its files and carries verified provenance with the still.
 
 `gm prefs list` lists active creator preferences, including all-game rules when a scope is supplied. `gm prefs check` validates the registry and reports unresolved conflicts with their quotes and dates, and detects differing installed preference sections. `gm prefs refresh` adds a missing section without replacing local context; if a section differs, update the CLI and skill pack first so an older CLI cannot overwrite newer preferences. `gm prefs sync` refreshes the generated section in gm-core after registry edits.
 
@@ -383,7 +396,8 @@ Checks, each with a stable id: `connected-runs` (fence and wall runs end at a po
 `coherent-buildings` (closed shell, roof over the footprint, a door), `no-overlap` (shared cells, sprites overlapping in
 one depth band, characters inside solids), `facing` (shipped facings, edge pieces along their run, doors onto walkable
 cells), `traversable` (the spawn reaches every character, door and gate; paths connect two places),
-`natural-placement` (density, regular grids unless tagged `formal`, pieces over the void, void inside the frame) and,
+`natural-placement` (density, regular grids unless tagged `formal`, pieces over the void, void inside the frame, a
+single-file line of five or more trees unless tagged `formal`, one species for three quarters of the trees) and,
 with `--mock`, `framing`. Tiles may carry `role`, `tags` (`ruin`, `formal`, `gate`, `exit`) and `elevation`. A failing
 high finding exits 1 unless `--allow` lists its id or check as a known limitation. `--out <base>` writes `<base>.json`
 and `<base>.md`; `--overlay` writes a numbered diagnostic map.
@@ -445,9 +459,11 @@ an unknown topic exits 2 with a list hint. Pattern retrieval is offline and neve
 ```text
 gm chat post --job <id> --text "<one line>" [--image <png>]
 gm chat post --job <id> --text "<one line>" --clip <mp4> --poster <png>
-gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--choice-kind media|gameplay|confirmation|verdict] [--media <id>=<chat-message-id> | --audio <id>=<workspace-file> | --preview <id>=<workspace-png>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
+gm command request [--job <id>] --question "<question>" --option <id>=<label> --option <id>=<label> [--choice-kind media|gameplay|rules|feel|controls|confirmation|verdict] [--play-link <published-build-url>] [--media <id>=<chat-message-id> | --audio <id>=<workspace-file> | --preview <id>=<workspace-png>] [--playable <id>=<scenario query>] [--seconds <id>=<n>] [--lead-in <id>=<move>] [--branch <name>] [--provenance <id>=<json|@file>] [--recommend <id>] [--key <decision-key>] [--blocking]
 gm command wait <command-id|decision-id> [--timeout <seconds>]
 ```
+
+Gameplay, rules, feel and controls choices require `--play-link` with an HTTPS published-build URL (`/play/<slug>`, `/live/<slug>/<ticket>`, or `/g/<game>?build=<id>`) and gameplay choices also require `--playable` for every option. If no build is playable yet, ship the recommendation before raising the review.
 
 `gm chat post` copies media into `.gm/outbox/media/` and prints the chat message id. `gm command request` requires
 an image, audio, or video attachment for each option, then prints
@@ -667,7 +683,8 @@ t1:<collection>/<map>@<version>  crypt  crypt  battlemap  square@32  4/1/1  smal
 
 The columns are the id, the map type (or the tileset set), the biome, the scale, the grid and its cell size, rooms /
 loops / secrets, the size class, the flow and the drawn features. A filter never matches a row whose column is unknown,
-so `--rooms 3-5` excludes a map with no layout spec rather than assuming it has three rooms. The command prints a facet
+so `--rooms 3-5` excludes a map with no layout spec rather than assuming it has three rooms. When no indexed row has a
+layout graph at all, `--rooms`, `--loops` and `--secret` exit 1 instead of printing no matches. The command prints a facet
 line (`2 of 2 (map 1, tileset 1) — biome: crypt 1, dungeon 1`) so a caller narrows instead of paging.
 
 Vision-authorized maps include a thumbnail and source location for local inspection. With `--maps` and text, search

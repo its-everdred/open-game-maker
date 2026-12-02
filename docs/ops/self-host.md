@@ -38,7 +38,7 @@ VITE_INSTANCE_LOGO_URL=/branding/logo.webp
 `games.env`, `api.env` and `rooms.env` must list it, or deploy refuses. `OGM_APP_ALIAS_ORIGINS` is optional: list
 every other domain the Netlify site answers on, space-separated, and deploy redirects each one to the app origin.
 
-`VITE_INSTANCE_LOGO_URL` is optional: leave it blank for the Open Game Maker 2000 logo, or point it at a PNG, WebP or SVG
+`VITE_INSTANCE_LOGO_URL` is optional: leave it blank for the Open Game Maker logo, or point it at a PNG, WebP or SVG
 (root-relative path or HTTPS URL) to brand this instance. The configured image is fitted into the existing title, sign-in
 and games logo boxes without stretching; favicon and app icons stay separate.
 

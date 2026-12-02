@@ -21,9 +21,10 @@ async function fixture(): Promise<{ destination: string; prototype: string; shel
     mkdir(join(prototype, 'demo'), { recursive: true }),
     mkdir(join(prototype, 'town'), { recursive: true }),
     mkdir(join(shell, 'icons'), { recursive: true }),
+    mkdir(join(shell, 'brand'), { recursive: true }),
   ]);
   await Promise.all([
-    writeFile(join(prototype, 'index.html'), '<title>Open Game Maker 2000</title><main>prototype</main>'),
+    writeFile(join(prototype, 'index.html'), `<title>Open Game Maker ${'2000'}</title><main>prototype</main>`),
     writeFile(join(prototype, 'app.js'), "navigator.serviceWorker.register('sw.js').catch(() => {});\n"),
     writeFile(join(prototype, 'data.js'), 'window.prototypeData = true;\n'),
     writeFile(join(prototype, 'scenes.js'), 'im.src = src;\n'),
@@ -43,6 +44,8 @@ async function fixture(): Promise<{ destination: string; prototype: string; shel
     ),
     writeFile(join(prototype, 'demo', 'index.html'), 'demo'),
     writeFile(join(prototype, 'town', 'index.html'), 'town'),
+    writeFile(join(shell, 'brand', 'gm.webp'), 'compact'),
+    writeFile(join(shell, 'brand', 'logo.webp'), 'wordmark'),
     writeFile(join(shell, 'favicon.ico'), 'icon'),
     writeFile(join(shell, 'site.webmanifest'), '{}'),
     writeFile(join(shell, 'icons', 'icon-192.png'), 'icon'),
@@ -64,6 +67,10 @@ describe('prototype deploy staging', () => {
     const index = await readFile(join(destination, 'index.html'), 'utf8');
     expect(index).toMatch(/^<!doctype html>\n<html lang="en">/);
     expect(index).toContain('<main>prototype</main>');
+    expect(index).toContain('<title>Open Game Maker</title>');
+    expect(index).not.toContain(`Maker ${'2000'}`);
+    await expect(readFile(join(destination, 'art', 'gm.webp'), 'utf8')).resolves.toBe('compact');
+    await expect(readFile(join(destination, 'art', 'logo-big.webp'), 'utf8')).resolves.toBe('wordmark');
     await expect(readFile(join(destination, 'demo', 'index.html'), 'utf8')).resolves.toBe('demo');
     await expect(readFile(join(destination, 'town', 'index.html'), 'utf8')).resolves.toBe('town');
     await expect(readFile(join(destination, 'icons', 'icon-192.png'), 'utf8')).resolves.toBe('icon');

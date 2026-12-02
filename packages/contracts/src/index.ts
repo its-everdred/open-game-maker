@@ -53,3 +53,4 @@ export * from './scene.js';
 export * from './game-headers.js';
 export * from './editor-library.js';
 export * from './assets-allowlist.js';
+export * from './published-play-link.js';

@@ -1,4 +1,4 @@
-# Open Game Maker 2000: release plan (V1 = MVP, V2, V3)
+# Open Game Maker: release plan (V1 = MVP, V2, V3)
 
 This is the single place that says what ships in each version. Every research report and spec draft is read through it.
 
