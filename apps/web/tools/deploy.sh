@@ -311,7 +311,12 @@ fi
 if timed game-health "$ROOT/ops/bin/ogm-qa-game-health" --repo "$ROOT"; then
   record_check game-health passed
 else
+  health_rc=$?
   record_check game-health failed
-  report_attention 'P0 game health check failed after web deploy (see the deploy log and game-health evidence)'
+  if ((health_rc == 1)); then
+    report_attention 'P0 game health check failed after web deploy (see the deploy log and game-health evidence)'
+  else
+    report_attention 'Game health check incomplete after web deploy (see the deploy log and game-health evidence)'
+  fi
 fi
 total done
