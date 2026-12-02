@@ -114,6 +114,10 @@ function ticketGate(cwd: string, body: string, base: string, lane?: string, phas
     if (source.length) problems.push(`phase:mock may not change game source: ${source.join(', ')}`);
     problems.push(...mockReferenceProblems(changed, cwd));
   }
+  if (effectiveLabels.has('lane:creative') && effectiveLabels.has('phase:prototype')) {
+    const source = changed.filter((path) => /^(?:games\/[^/]+\/src|src)\//.test(path));
+    if (source.length) problems.push(`phase:prototype may not change game source: ${source.join(', ')}`);
+  }
   if (
     effectiveLabels.has('lane:creative') &&
     (effectiveLabels.has('phase:prototype') || effectiveLabels.has('phase:build'))
