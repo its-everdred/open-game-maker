@@ -2,6 +2,7 @@ import { assetManifestSchema, cachePlanSchema, type AssetManifest, type Tier } f
 import {
   Group,
   ImageBitmapLoader,
+  LOD,
   SRGBColorSpace,
   Texture,
   TextureLoader,
@@ -32,6 +33,8 @@ export interface ResolvedAsset {
   file: string;
   mesh?: string;
   bounds?: [number, number, number];
+  /** Coarser model levels after `file`, finest first, from the same tier as `file`. */
+  lod?: string[];
   meta?: AssetEntry['meta'];
   license: AssetEntry['license'];
 }
@@ -139,21 +142,28 @@ export class AssetLoader {
     if (!entry) throw new AssetNotFound(id);
 
     const tried = TIER_CHAINS[this.tier];
-    const file = tried.map((tier) => entry.file[tier]).find((candidate) => candidate !== undefined);
+    const fileTier = tried.find((tier) => entry.file[tier] !== undefined);
+    const file = fileTier === undefined ? undefined : entry.file[fileTier];
     if (!file) throw new AssetUnavailable(id, tried);
+    const lod = fileTier === '*' ? undefined : entry.lod?.[fileTier!];
 
     return {
       url: new URL(file, this.#manifestUrl).toString(),
       file,
       ...(entry.mesh ? { mesh: entry.mesh } : {}),
       ...(entry.bounds ? { bounds: entry.bounds } : {}),
+      ...(lod?.length ? { lod } : {}),
       ...(entry.meta ? { meta: entry.meta } : {}),
       license: entry.license,
     };
   }
 
   async preload(ids: string[]): Promise<void> {
-    await Promise.all(ids.map((id) => this.#fetchFile(this.resolve(id).file)));
+    const files = ids.flatMap((id) => {
+      const resolved = this.resolve(id);
+      return [resolved.file, ...(resolved.lod ?? [])];
+    });
+    await Promise.all(files.map((file) => this.#fetchFile(file)));
   }
 
   /** Load a lazy group. Progress is reported in completed files, including cached files. */
@@ -266,16 +276,37 @@ export class AssetLoader {
   /** Clone a locked model hierarchy for independent placement in a scene. */
   async object(id: string): Promise<Object3D> {
     const resolved = this.resolve(id);
-    const gltf = await this.#gltf(resolved.file);
-    const object = resolved.mesh ? gltf.scene.getObjectByName(resolved.mesh) : gltf.scene;
-    if (!object) throw new Error(`Asset ${id} contains no object named ${resolved.mesh}`);
+    return this.#placed(id, resolved.file, resolved.mesh);
+  }
+
+  async #placed(id: string, file: string, mesh: string | undefined): Promise<Object3D> {
+    const gltf = await this.#gltf(file);
+    const object = mesh ? gltf.scene.getObjectByName(mesh) : gltf.scene;
+    if (!object) throw new Error(`Asset ${id} contains no object named ${mesh}`);
     gltf.scene.updateMatrixWorld(true);
     const clone = object.clone(true);
-    if (resolved.mesh) object.matrixWorld.decompose(clone.position, clone.quaternion, clone.scale);
+    if (mesh) object.matrixWorld.decompose(clone.position, clone.quaternion, clone.scale);
     const placement = new Group();
     placement.name = object.name;
     placement.add(clone);
     return placement;
+  }
+
+  /**
+   * A `THREE.LOD` of the model: the tier's file at distance 0, then each coarser level the build made at the next
+   * distance (metres from the camera, ascending). Levels beyond `distances` are left out; a model without levels
+   * gives a LOD with one level.
+   */
+  async lod(id: string, distances: number[]): Promise<LOD> {
+    const resolved = this.resolve(id);
+    const lod = new LOD();
+    lod.name = id;
+    lod.addLevel(await this.object(id), 0);
+    const levels = (resolved.lod ?? []).slice(0, distances.length);
+    for (const [index, file] of levels.entries()) {
+      lod.addLevel(await this.#placed(id, file, resolved.mesh), distances[index]);
+    }
+    return lod;
   }
 
   async mesh(id: string): Promise<Mesh> {

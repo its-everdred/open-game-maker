@@ -51,8 +51,10 @@ This file covers the rig and clips any 3D game ships.
 - **One-shots** (attack, hit, death) do not loop: set `action.setLoop(THREE.LoopOnce)` and `clampWhenFinished = true`,
   and hold a named end pose when the vocabulary has one.
 - **Contact and event frames** (foot plant, hit, release, cast) are measured from the motion, such as the fastest hand
-  frame or the lowest sole, never guessed as a fraction of the duration. Store them with the clip (glTF `extras` or a
-  `clips.json` beside the GLB) so gameplay code reads the frame rather than a constant.
+  frame or the lowest sole, never guessed as a fraction of the duration. Store them in `<name>.clips.json` beside the
+  GLB, so gameplay code reads the frame rather than a constant:
+  `{"fps": 30, "clips": {"Attack_Slash": {"contact": [9], "cancel": 14}}}`. `check_glb.py --rig` fails a frame outside
+  its clip, a cancel before the first contact, a name that is not a clip, and an `Attack*` clip with no contact.
 - **Crossfades:** 0.15–0.25 s between locomotion states and 0.05–0.1 s into an attack or a hit. A long fade into an
   attack delays its contact frame and feels unresponsive. Runtime API: `vendor/threejs/threejs-animation`.
 
@@ -105,6 +107,7 @@ Keep every source file in `assets-local/`. Video-to-mocap (FreeMoCap and similar
 
 ## Export and round-trip asserts
 
+`check_glb.py --rig` checks the weights, roots, armature transform and clip names of the written GLB without Blender.
 Use the glTF exporter, not FBX, for anything three.js loads: `bpy.ops.export_scene.gltf(filepath=..., export_format='GLB',
 export_animations=True, export_animation_mode='ACTIONS', export_force_sampling=True, export_def_bones=True,
 export_all_influences=False, export_apply=False)`. Then reimport the GLB into a factory-startup scene and assert:

@@ -85,12 +85,18 @@ route (KayKit, Mixamo, Quaternius, mocap BVH, three.js `SkeletonUtils.retargetCl
 1. **Measure:** `python3 -I scripts/assets/check_glb.py --budget low|medium|high --texture-cap 2048 --height <m>
    --require-lod1 <item.glb>` exits 1 on any failure. Keep its JSON beside the item. `--lineup` prints to-scale
    positions and a scale bar for the set still. `--jobs prep.json` resumes a batch without redoing finished items.
-2. **Round trip:** reimport the GLB into an empty Blender scene. Assert the triangle count per LOD, the bone names, clip
+   Add `--rig` for anything skinned (influences, unweighted vertices, roots, bone and clip lists, and the
+   `<name>.clips.json` contact and cancel frames) and `--texel [--texel-min <px/m>]` for texel density.
+2. **Validate:** `gm assets validate <item.glb>` runs the Khronos glTF validator and exits 1 on any error.
+3. **Round trip:** reimport the GLB into an empty Blender scene. Assert the triangle count per LOD, the bone names, clip
    names and lengths, and the image count, and check the height is within 1% with nothing below Y = 0. Script it;
    `references/rigging-animation.md` has the asserts.
-3. **Build tiers:** in the game, `gm build assets --tier desktop,mobile,low --budget mobile --json` simplifies to 50% and
-   25% (meshopt), resizes textures and fails any budget overrun. Fix the source; never raise the limit.
-4. **Perf:** `gm perf --device iphone13` on the built game. A new model must not push phone load time or the budget
+4. **Build tiers:** in the game, `gm build assets --tier desktop,mobile,low --budget mobile --json` simplifies to 50% and
+   25% (meshopt), resizes textures and fails any budget overrun. Fix the source; never raise the limit. With `--lod` it
+   also writes a LOD1 per tier (about a quarter of that tier's triangles) for each unrigged model of 1,000 triangles or
+   more that is not packed into a kit. Load it with `assets.lod(id, [switchMetres])`, which returns a `THREE.LOD`. LOD
+   files count toward the tier's budget.
+5. **Perf:** `gm perf --device iphone13` on the built game. A new model must not push phone load time or the budget
    past its limit.
 
 ## 6. Look at it (verification)
@@ -111,8 +117,9 @@ route (KayKit, Mixamo, Quaternius, mocap BVH, three.js `SkeletonUtils.retargetCl
 The NUC hosts game servers. Every Blender, Unity or Unreal job runs in `systemd-run --user --slice=ogm-heavy.slice -p
 OOMScoreAdjust=800 ...`, one heavy editor at a time, with at least 8 GB of memory and swap free (`free -g`). Big
 scratch goes under `~/.cache`, never `/tmp`. The PC (RTX 4080) is the render studio for GPU Blender, Unity and Unreal
-pack stills and trailers. It is an Executor host step: workers stage the render (scene, camera, frames, output) in the
-ticket and the Executor runs it over SSH through `gpu-run` with the game guard. Detail: [host renders](references/host-renders.md).
+pack stills and trailers. It is an Executor host step: workers write a render spec, check it with `python3 -I scripts/assets/render_spec.py
+check spec.json` and attach it to the ticket; the Executor runs `render_spec.py run spec.json`, which goes over SSH
+through `gpu-run` with the game guard. Detail: [host renders](references/host-renders.md).
 
 ## Runtime (three.js), load on demand
 
@@ -131,4 +138,4 @@ The local example builds a procedural bevelled cube with a ring and three colour
 Workbench turntable and writes `assets-local/sets/examples/gm-3d/turntable.mp4`. It contains no downloaded asset.
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets info`, `gm assets register`, `gm assets search`, `gm assets sheet`, `gm assets variant`, `gm build assets`, `gm packs assemble`, `gm perf`, `gm prefs`, `gm py`, `gm py setup`, `gm run`, `gm shot`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets info`, `gm assets register`, `gm assets search`, `gm assets sheet`, `gm assets validate`, `gm assets variant`, `gm build assets`, `gm packs assemble`, `gm perf`, `gm prefs`, `gm py`, `gm py setup`, `gm run`, `gm shot`.

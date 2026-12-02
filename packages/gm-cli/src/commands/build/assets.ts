@@ -111,12 +111,17 @@ function reportBuildFailures(
 export const command: GmCommand = {
   name: 'build assets',
   summary: 'build tiered, content-hashed game assets and enforce budgets',
-  usage: '[--tier desktop,mobile,low] [--budget mobile] [--out public/a] [--ktx2] [--no-cache] [--strict]',
+  usage: '[--tier desktop,mobile,low] [--budget mobile] [--out public/a] [--lod] [--ktx2] [--no-cache] [--strict]',
   example: 'build assets --tier desktop,mobile,low --budget mobile --json',
   flags: {
     tier: { type: 'string', default: 'desktop,mobile,low', help: 'comma-separated output tiers' },
     budget: { type: 'string', default: 'mobile', help: 'tier whose limits determine the exit code' },
     out: { type: 'string', default: 'public/a', help: 'generated asset file directory inside the game repo' },
+    lod: {
+      type: 'boolean',
+      default: false,
+      help: 'also write a LOD1 (a quarter of the triangles) per tier for unrigged models of 1,000+ triangles',
+    },
     ktx2: { type: 'boolean', default: false, help: 'encode KTX2 textures when the external tool is available' },
     'no-cache': { type: 'boolean', default: false, help: 'ignore and do not update the asset cache' },
     strict: { type: 'boolean', default: false, help: 'stop at the first asset failure' },
@@ -165,6 +170,12 @@ export const command: GmCommand = {
       blobRoot: ctx.blobRoot,
       collections,
     });
+    if (flags.lod === true) {
+      for (const job of planned.jobs.filter((candidate) => candidate.kind === 'model')) {
+        job.lod = true;
+        job.recipe = { ...job.recipe, lod: true };
+      }
+    }
     const failures: BuildFailure[] = [...planned.failures];
     if (strict && failures.length > 0) {
       reportBuildFailures(ctx, { tiers, failures: failures.slice(0, 1), strict });
