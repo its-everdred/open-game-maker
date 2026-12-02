@@ -16,8 +16,8 @@ interface Applied {
   haze: Phaser.Filters.ColorMatrix;
 }
 
-/** Fewer separable blur passes sharply reduce GPU work; high retains one extra pass for a smoother band. */
-export const BLUR_STEPS_BY_QUALITY = { low: 1, high: 2 } as const;
+/** One pass per layer; high uses the medium shader for smoother blur samples. */
+const BLUR_STEPS = 1;
 /** How far one Phaser blur pass reaches per unit offset: the low shader samples at 1.333, the medium at 3.23. */
 const PASS_REACH = { low: 1.333, high: 3.2307692308 } as const;
 
@@ -55,7 +55,7 @@ export function createPhaserFocus(deps: PhaserFocusDeps, state: FocusState): Foc
       const internal = layer.filters!.internal;
       entry = {
         haze: internal.addColorMatrix(),
-        blur: internal.addBlur(0, 0, 0, 1, 0xffffff, BLUR_STEPS_BY_QUALITY.high),
+        blur: internal.addBlur(0, 0, 0, 1, 0xffffff, BLUR_STEPS),
       };
       applied.set(layer, entry);
     }
@@ -95,8 +95,8 @@ export function createPhaserFocus(deps: PhaserFocusDeps, state: FocusState): Foc
         // ColorMatrix offsets are 0-255 and the filter works on unpremultiplied colour.
         hazeRgb = [1, 3, 5].map((at) => Number.parseInt((hazeColor ?? '#000000').slice(at, at + 2), 16));
       }
-      const blurSteps = BLUR_STEPS_BY_QUALITY[config.quality === 'high' ? 'high' : 'low'];
-      const reach = PASS_REACH[config.quality === 'high' ? 'high' : 'low'] * blurSteps;
+      const blurQuality = config.quality === 'high' ? 1 : 0;
+      const reach = PASS_REACH[config.quality === 'high' ? 'high' : 'low'] * BLUR_STEPS;
       for (const layer of layers) {
         const radius =
           config.mode === 'tiltShift'
@@ -111,8 +111,8 @@ export function createPhaserFocus(deps: PhaserFocusDeps, state: FocusState): Foc
         }
         const entry = filtersFor(layer);
         entry.blur.active = radius > 0.25;
-        entry.blur.quality = config.quality === 'high' ? 1 : 0;
-        entry.blur.steps = blurSteps;
+        entry.blur.quality = blurQuality;
+        entry.blur.steps = BLUR_STEPS;
         entry.blur.x = entry.blur.y = radius / reach;
         entry.haze.active = amount > 0;
         const keep = 1 - amount;
