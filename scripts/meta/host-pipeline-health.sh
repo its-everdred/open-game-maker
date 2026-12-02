@@ -67,9 +67,9 @@ df -P / /mnt/data 2>/dev/null | awk 'NR>1 && $5+0>85 {print "DISK-HIGH "$6" at "
 mountpoint -q /mnt/data || echo "SSD-UNMOUNTED /mnt/data is not mounted: assets-local/packs and the archive point there"
 { mountpoint -q /mnt/data && ! touch /mnt/data/.rw-probe 2>/dev/null; } && echo "SSD-READONLY /mnt/data is mounted read-only (disk fault: journalctl -k | grep ata); stop writers, Kevin checks the cable/SMART"
 [ -f ~/.local/state/ogm/ssd-paused ] || systemctl --user is-active -q ogm-purge.timer || echo "PURGE-TIMER-OFF ogm-purge.timer not active (systemctl --user enable --now ogm-purge.timer)"
-# 14. Every open agent ticket is moving (Kevin 2026-12-01: "ensure you dont let any tickets fall through the cracks"). One STUCK line per idle ticket.
-python3 "$ROOT/scripts/meta/ticket-ledger.py" 2>/dev/null
 # Prod game health checks (hourly + post-deploy) must be installed and running (never installed 11-30 → 12-02; #1764/#1773 slipped by).
 systemctl --user is-active -q ogm-qa-game-health.timer || echo "QA-HEALTH-OFF ogm-qa-game-health.timer not active: prod play checks are not running"
 n=$(ls ~/.local/state/ogm/qa/game-health-requests/tick.* 2>/dev/null | wc -l); [ "$n" -gt 5 ] && echo "QA-HEALTH-BACKLOG $n game-health requests queued (drain not running?)"
+# 14. Every open agent ticket is moving (Kevin 2026-12-01: "ensure you dont let any tickets fall through the cracks"). One STUCK line per idle ticket. Last and unbuffered: it can take 10+ min under load and health-to-inbox kills the audit at 600 s.
+python3 -u "$ROOT/scripts/meta/ticket-ledger.py" 2>/dev/null
 exit 0
