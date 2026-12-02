@@ -11,14 +11,21 @@ import { collectScreenRoutes, screenRouteObjects } from './router';
 import type { ScreenRoute } from './screen';
 
 const captureError = vi.hoisted(() => vi.fn());
-const capability = vi.hoisted(() => ({ current: 'creator' as 'creator' | 'player', needsName: false }));
+const capability = vi.hoisted(() => ({
+  current: 'creator' as 'creator' | 'player',
+  needsName: false,
+  error: false,
+  noData: false,
+  refetch: vi.fn(),
+}));
 const session = vi.hoisted(() => ({ signedIn: false }));
 vi.mock('../lib/api/capability', () => ({
   useCapability: () => ({
-    data: { capability: capability.current, nameSetupRequired: capability.needsName },
+    data: capability.noData ? undefined : { capability: capability.current, nameSetupRequired: capability.needsName },
     isPending: false,
     isFetching: false,
-    isError: false,
+    isError: capability.error,
+    refetch: capability.refetch,
   }),
   useCreatorCapability: () => capability.current === 'creator',
 }));
@@ -112,6 +119,9 @@ describe('screen route collection', () => {
   afterEach(() => {
     capability.current = 'creator';
     capability.needsName = false;
+    capability.error = false;
+    capability.noData = false;
+    capability.refetch.mockReset();
     session.signedIn = false;
     cleanup();
     captureError.mockReset();
@@ -143,6 +153,45 @@ describe('screen route collection', () => {
     render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />);
     expect(screen.getByText('Required name form')).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Title' })).toBeNull();
+  });
+
+  it('asks a newly signed-in account for a name before a shared play link', () => {
+    session.signedIn = true;
+    capability.needsName = true;
+    const routes = collectScreenRoutes({
+      '../routes/play/route.tsx': {
+        route: { path: '/play/:ref', element: <h1>Shared game</h1>, chrome: 'bare', auth: 'none' },
+      },
+    });
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/play/missing'] })} />);
+    expect(screen.getByText('Required name form')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Shared game' })).toBeNull();
+  });
+
+  it('keeps an established screen mounted on a background account error', () => {
+    session.signedIn = true;
+    capability.error = true;
+    const routes = collectScreenRoutes({
+      '../routes/games/route.tsx': {
+        route: { path: '/all', element: <h1>Games</h1>, chrome: 'bare', auth: 'required' },
+      },
+    });
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/all'] })} />);
+    expect(screen.getByRole('heading', { name: 'Games' })).toBeVisible();
+  });
+
+  it('offers retry when the first account request fails', () => {
+    session.signedIn = true;
+    capability.error = true;
+    capability.noData = true;
+    const routes = collectScreenRoutes({
+      '../routes/games/route.tsx': {
+        route: { path: '/all', element: <h1>Games</h1>, chrome: 'bare', auth: 'required' },
+      },
+    });
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/all'] })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(capability.refetch).toHaveBeenCalledOnce();
   });
 
   it.each(['/new/', '/NEW', '/n%65w'])('redirects a Player from %s on client navigation', async (path) => {

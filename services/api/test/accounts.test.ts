@@ -37,6 +37,8 @@ describe('accounts routes', () => {
         headers: { ...asUser(owner.userId), 'content-type': 'application/json' },
         body: JSON.stringify({ name }),
       });
+    expect((await update(owner.email.toUpperCase())).status).toBe(400);
+    expect(deps.db.select().from(schema.user).get()?.nameSetupRequired).toBe(true);
     expect((await update('  Uncle Kevin  ')).status).toBe(200);
     expect(deps.db.select().from(schema.user).get()?.name).toBe('Uncle Kevin');
     expect(deps.db.select().from(schema.user).get()?.nameSetupRequired).toBe(false);

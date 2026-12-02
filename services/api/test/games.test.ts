@@ -104,10 +104,17 @@ describe('games routes', () => {
       body: JSON.stringify({ creatorName: 'Finn' }),
     });
     expect(patch.status).toBe(200);
+    expect(await patch.json()).toMatchObject({ creatorName: 'Finn' });
     expect((await list()).games[0]?.creatorName).toBe('Finn');
     expect(await (await app.request(`/api/v1/games/${game.id}`, { headers })).json()).toMatchObject({
       creatorName: 'Finn',
     });
+    const clear = await app.request(`/api/v1/games/${game.id}`, {
+      method: 'PATCH',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ creatorName: null }),
+    });
+    expect(await clear.json()).toMatchObject({ creatorName: 'Kevin' });
   });
   it('exposes only the selected coming soon card image', async () => {
     const deps = makeDeps();

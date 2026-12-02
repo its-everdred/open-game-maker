@@ -47,7 +47,7 @@ export function collectScreenRoutes(routeModules: Record<string, ScreenModule>):
       }
       if (screen.auth === 'required') {
         element = <RequireSession>{element}</RequireSession>;
-      } else if (screen.path === '/') {
+      } else if (screen.path === '/' || screen.path === '/play/:ref') {
         element = <RequireNameIfSignedIn>{element}</RequireNameIfSignedIn>;
       }
       element = <GameMenuProvider>{element}</GameMenuProvider>;
@@ -85,7 +85,15 @@ function RequireNameIfSignedIn({ children }: { children: ReactNode }) {
 function RequireName({ children }: { children: ReactNode }) {
   const account = useCapability();
   if (account.isPending) return null;
-  if (account.isError) return <p role="alert">Could not load your account. Please try again.</p>;
+  if (!account.data && account.isError)
+    return (
+      <div role="alert">
+        Could not load your account.{' '}
+        <button type="button" onClick={() => void account.refetch()}>
+          Try again
+        </button>
+      </div>
+    );
   if (account.data?.nameSetupRequired)
     return (
       <main className="auth-screen signin-screen">

@@ -82,6 +82,18 @@ describe('allow-list enforcement on Better Auth', () => {
     expect(deps.sqlite.prepare('SELECT name_setup_required FROM user WHERE email = ?').get('kim@example.com')).toEqual({
       name_setup_required: 1,
     });
+    await app.request('/auth/update-user', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: APP_ORIGIN,
+        cookie: cookiePair(verified, SESSION_COOKIE)!,
+      },
+      body: JSON.stringify({ nameSetupRequired: false }),
+    });
+    expect(deps.sqlite.prepare('SELECT name_setup_required FROM user WHERE email = ?').get('kim@example.com')).toEqual({
+      name_setup_required: 1,
+    });
   });
 
   it('keeps the retired age endpoint as a side-effect-free compatibility no-op', async () => {

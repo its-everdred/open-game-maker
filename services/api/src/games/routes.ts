@@ -469,7 +469,8 @@ const routes = new Hono<ApiBindings>()
           .values({ gameId: game.id, gameSlug: slug, createdAt: new Date().toISOString() })
           .run();
     });
-    return c.json(gameResponse(findGame(db, game.id)));
+    const updated = findGame(db, game.id);
+    return c.json({ ...gameResponse(updated), creatorName: gameCreatorName(db, updated) });
   })
   .post('/games/:id/provision', async (c) => {
     const principal = requirePrincipal(c, ['user']);

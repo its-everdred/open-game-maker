@@ -32,3 +32,33 @@ it('saves the entered name and refreshes account and games', async () => {
   );
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['games'] }));
 });
+
+it('keeps the name stable while saving and explains an email-shaped name refusal', async () => {
+  let respond!: (value: Response) => void;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          respond = resolve;
+        }),
+    ),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NameForm />
+    </QueryClientProvider>,
+  );
+  const input = screen.getByLabelText('Name');
+  fireEvent.change(input, { target: { value: 'person@example.test' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(input).toHaveAttribute('readonly');
+  respond(
+    new Response(JSON.stringify({ error: 'name_matches_email' }), {
+      status: 400,
+      headers: { 'content-type': 'application/json' },
+    }),
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent('Choose a name that is not your email address.');
+  expect(input).not.toHaveAttribute('readonly');
+});

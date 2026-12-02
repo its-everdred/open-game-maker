@@ -20,6 +20,14 @@ const routes = new Hono<ApiBindings>()
   .patch('/me/name', async (c) => {
     const principal = requirePrincipal(c, ['user']);
     const { name } = await parseBody(c, displayNameBody);
+    const account = c
+      .get('deps')
+      .db.select({ email: schema.user.email })
+      .from(schema.user)
+      .where(eq(schema.user.id, principal.userId))
+      .get();
+    if (!account) throw new HttpError(404, 'user_not_found');
+    if (name.toLowerCase() === account.email.trim().toLowerCase()) throw new HttpError(400, 'name_matches_email');
     const result = c
       .get('deps')
       .db.update(schema.user)
