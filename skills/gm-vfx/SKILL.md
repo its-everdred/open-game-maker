@@ -53,6 +53,14 @@ vfx.destroy();
 
 ## Author an effect
 
+For the directional hit-spark and debris starter, run `python3 skills/gm-vfx/scripts/effects.py <outdir>` and export
+`<outdir>/hit-spark.efkproj` with `skills/gm-vfx/scripts/effekseer.sh export <outdir>/hit-spark.efkproj`. Copy the
+resulting `hit-spark.efk` and `Texture/` beside each other. Its generator function accepts a horizontal direction and
+`small`, `medium` or `large` feel tier; the effect is one-shot.
+
+For pixelfx phone-review clips, use `node apps/web/title-town/tools/pixelfx-previews.mjs --out <directory>` with the
+local gallery served; the capture page produces looping GIFs and H.264 MP4s per effect.
+
 Effects are written as `.efkproj` XML by Python and exported to `.efk` by the editor's command line, with no GUI and
 no display. Never use a paid pack's textures. The starters need none of this and work offline; a new effect needs the
 editor, which `fetch` downloads, so author on a host with network (or one where `GM_EFFEKSEER_HOME` already holds it).
