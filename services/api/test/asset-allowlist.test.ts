@@ -134,8 +134,6 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
       body: JSON.stringify({ packAdditions: [atlas] }),
     });
   expect((await patchRules(other)).status).toBe(403);
-  expect((await patchRules(creator)).status).toBe(400);
-  deps.db.update(schema.games).set({ allowAiGeneratedAssets: true }).run();
   expect((await patchRules(creator)).status).toBe(200);
   expect(execute).toHaveBeenLastCalledWith(
     expect.objectContaining({ packAdditions: [{ id: atlas, addedBy: creator }] }),

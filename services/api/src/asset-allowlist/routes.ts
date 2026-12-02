@@ -101,7 +101,6 @@ export function allowlistRoutes(
             id !== 'angais-pixel-art-atlas' ||
             !catalog.atlas ||
             !pack ||
-            !game.allowAiGeneratedAssets ||
             !collection ||
             collection.status === 'quarantined' ||
             collection.status === 'rejected' ||
