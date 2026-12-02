@@ -229,6 +229,16 @@ describe('POST /internal/voice/instruct', () => {
 
       at: new Date(NOW),
     });
+    deps.db
+      .insert(schema.draftBudget)
+      .values({
+        draftId: draft.id,
+        familyId: ids.family,
+        userId: ids.creator,
+        capMicroUsd: 1_000_000,
+        startedAt: NOW.toISOString(),
+      })
+      .run();
     gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 42, NOW.toISOString());
     deps.db
       .insert(schema.gameDaemons)
