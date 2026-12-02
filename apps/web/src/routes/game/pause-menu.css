@@ -73,7 +73,7 @@
 .platform-pause-dialog.is-fit .ogm-glass-button.ogm-tone-go {
   min-height: 68px;
   border: 0;
-  background: #94d742;
+  background: var(--action-primary);
   box-shadow: 0 10px 24px rgb(0 0 0 / 22%);
   color: #1d1b16;
   font-size: 22px;
