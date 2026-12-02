@@ -71,6 +71,25 @@ describe('game lockfile scope', () => {
       scopedLockfile(stringify(base), stringify(head), 'games/a', JSON.stringify({ dependencies: { old: '1.0.0' } })),
     ).toBe(false);
   });
+  it('accepts an auto-installed declared peer and rejects an undeclared one', () => {
+    const { base, head } = locks();
+    (head.importers['games/a'].dependencies as Record<string, unknown>).peer = { specifier: '1.0.0', version: '1.0.0' };
+    head.packages['peer@1.0.0'] = {};
+    head.snapshots['peer@1.0.0'] = {};
+    const declared = JSON.stringify({ dependencies: { old: '2.0.0' }, peerDependencies: { peer: '1.0.0' } });
+    expect(scopedLockfile(stringify(base), stringify(head), 'games/a', declared)).toBe(true);
+    const undeclared = JSON.stringify({ dependencies: { old: '2.0.0' } });
+    expect(scopedLockfile(stringify(base), stringify(head), 'games/a', undeclared)).toBe(false);
+    const optional = JSON.stringify({
+      dependencies: { old: '2.0.0' },
+      peerDependencies: { peer: '1.0.0' },
+      peerDependenciesMeta: { peer: { optional: true } },
+    });
+    delete (head.importers['games/a'].dependencies as Record<string, unknown>).peer;
+    delete head.packages['peer@1.0.0'];
+    delete head.snapshots['peer@1.0.0'];
+    expect(scopedLockfile(stringify(base), stringify(head), 'games/a', optional)).toBe(true);
+  });
   it('refuses changing another game’s optional peer context', () => {
     const { base, head } = locks();
     Object.assign(base.packages['other@1.0.0'], {

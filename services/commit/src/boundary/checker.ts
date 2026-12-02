@@ -105,6 +105,7 @@ export class BoundaryChecker {
           built.input.scopedRootLockfile = scopedLockfile(base, head, game.path, manifest);
           if (built.input.scopedRootLockfile) {
             const metadata = await verifiedLockfileMetadata(base, head, this.#registryFetch);
+            if (metadata.unavailable) throw new Error('npm registry unavailable for lockfile verification');
             built.input.scopedRootLockfile = metadata.complete;
             built.input.verifiedLockfileIntegrities = metadata.integrities;
             built.input.publicLockfileEmailMatches = metadata.emailMatches;

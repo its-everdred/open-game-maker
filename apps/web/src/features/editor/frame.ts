@@ -287,7 +287,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       mode: options.mode,
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
-      capabilities: [...(options.hostBack ? ['host.back'] : []), ...(options.onPauseRequest ? ['host.pause'] : [])],
+      capabilities: [
+        ...(options.hostBack ? ['host.back'] : []),
+        ...(options.onPauseRequest ? ['host.pause', 'host.menuResume'] : []),
+      ],
       ...(hostOwnsGameAudio()
         ? {
             audioOutput: {

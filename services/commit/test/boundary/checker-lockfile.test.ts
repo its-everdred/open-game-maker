@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { stringify } from 'yaml';
 import { BoundaryChecker } from '../../src/boundary/checker.js';
 import { GitHubRequestError } from '../../src/github-request.js';
@@ -27,11 +27,7 @@ const encoded = (text: string) => ({
   size: Buffer.byteLength(text),
 });
 
-it.each([
-  ['valid base and registry', false, true, 'success'],
-  ['missing base', true, true, 'failure'],
-  ['unverified registry metadata', false, false, 'failure'],
-] as const)('checks a game manifest and root lockfile with %s', async (_label, missing, verified, expected) => {
+function makeChecker(missing: boolean, registryFetch: typeof fetch) {
   const manifest = JSON.stringify({ dependencies: { foo: '2.0.0' } });
   const { request, calls } = fakeRequest(({ route, parameters }) => {
     if (route.endsWith('/check-runs') && route.startsWith('GET')) return { check_runs: [] };
@@ -57,22 +53,43 @@ it.each([
     app: context.app,
     api: { activeRepositories: async () => [], piiTerms: async () => [] },
     blocklist: { load: async () => new Set() },
-    registryFetch: async () =>
-      new Response(
-        JSON.stringify({
-          name: 'foo',
-          version: '2.0.0',
-          deprecated,
-          dist: { integrity: verified ? integrity : 'different' },
-        }),
-      ),
+    registryFetch,
   });
-  await checker.check({
-    repository,
-    pull: { number: 1, draft: true, headSha: 'head' },
-    games: [{ gameId: 'game', path: gamePath }],
-  });
-  expect(
-    calls.find(({ route }) => route.startsWith('POST') && route.endsWith('/check-runs'))?.parameters.conclusion,
-  ).toBe(expected);
+  const check = () =>
+    checker.check({
+      repository,
+      pull: { number: 1, draft: true, headSha: 'head' },
+      games: [{ gameId: 'game', path: gamePath }],
+    });
+  const conclusions = () =>
+    calls
+      .filter(({ route }) => route.startsWith('POST') && route.endsWith('/check-runs'))
+      .map(({ parameters }) => parameters.conclusion);
+  return { check, conclusions };
+}
+
+const registry = (valid: boolean) => async () =>
+  new Response(
+    JSON.stringify({ name: 'foo', version: '2.0.0', deprecated, dist: { integrity: valid ? integrity : 'different' } }),
+  );
+
+it('allows a verified scoped lock and refuses missing or mismatched metadata', async () => {
+  const valid = makeChecker(false, registry(true));
+  await valid.check();
+  expect(valid.conclusions()).toEqual(['success']);
+  const missing = makeChecker(true, registry(true));
+  await missing.check();
+  expect(missing.conclusions()).toEqual(['failure']);
+  const forged = makeChecker(false, registry(false));
+  await forged.check();
+  expect(forged.conclusions()).toEqual(['failure']);
+});
+
+it('retries a temporary registry outage on the same head', async () => {
+  const fetcher = vi.fn<typeof fetch>().mockRejectedValueOnce(new Error('offline')).mockImplementation(registry(true));
+  const fixture = makeChecker(false, fetcher);
+  await expect(fixture.check()).rejects.toThrow('npm registry unavailable');
+  expect(fixture.conclusions()).toEqual([]);
+  await fixture.check();
+  expect(fixture.conclusions()).toEqual(['success']);
 });

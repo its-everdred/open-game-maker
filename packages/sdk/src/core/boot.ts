@@ -337,7 +337,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           return;
         case 'navigation.menuResume':
           menuResumePending = true;
-          if (!lifecyclePaused && !networkPaused) deliverMenuResume();
+          if (!lifecyclePaused && !networkPaused && !cancelPausePreparation) deliverMenuResume();
           return;
         case 'lifecycle.pause':
           if (lifecyclePaused) return;
@@ -359,7 +359,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           active.discardPendingInput();
           active.instance.resume();
           active.clock.resume();
-          deliverMenuResume();
+          if (!cancelPausePreparation) deliverMenuResume();
           for (const recovery of deferredRecoveries.splice(0)) active.handleNet('net.recovery', recovery);
           events.push(++eventCursor, 'resume');
           return;

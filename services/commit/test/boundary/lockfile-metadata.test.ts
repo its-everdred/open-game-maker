@@ -17,6 +17,7 @@ it('only trusts registry-confirmed package digests and the exact public metadata
   const verified = await verifiedLockfileMetadata(base, head, fetcher as typeof fetch);
   expect(verified.integrities).toEqual(new Set([integrity]));
   expect(verified.complete).toBe(true);
+  expect(verified.unavailable).toBe(false);
   expect(verified.emailMatches).toEqual(new Set([`${line + 1}:${position}:maintainer@example.org`]));
   expect(fetcher).toHaveBeenCalledWith(
     'https://registry.npmjs.org/example/1.0.0',
@@ -30,6 +31,7 @@ it('only trusts registry-confirmed package digests and the exact public metadata
     integrities: new Set(),
     emailMatches: new Set(),
     complete: false,
+    unavailable: false,
   });
   const unavailable = vi.fn(async () => {
     throw new Error('offline');
@@ -38,6 +40,7 @@ it('only trusts registry-confirmed package digests and the exact public metadata
     integrities: new Set(),
     emailMatches: new Set(),
     complete: false,
+    unavailable: true,
   });
   const missingIntegrity = stringify({ packages: { 'example@1.0.0': { resolution: {} } } });
   expect((await verifiedLockfileMetadata(base, missingIntegrity, fetcher as typeof fetch)).complete).toBe(false);

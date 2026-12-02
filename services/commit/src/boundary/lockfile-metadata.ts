@@ -37,8 +37,14 @@ export async function verifiedLockfileMetadata(
   integrities: Set<string>;
   emailMatches: Set<string>;
   complete: boolean;
+  unavailable: boolean;
 }> {
-  const result = { integrities: new Set<string>(), emailMatches: new Set<string>(), complete: false };
+  const result = {
+    integrities: new Set<string>(),
+    emailMatches: new Set<string>(),
+    complete: false,
+    unavailable: false,
+  };
   const verifiedDescriptions = new Map<string, { text: string; emails: Set<string> }>();
   try {
     const before = object(object(parse(baseText, { maxAliasCount: 0 }))?.packages);
@@ -77,6 +83,14 @@ export async function verifiedLockfileMetadata(
         return result;
       const tarball = resolution?.tarball;
       if (tarball !== undefined && typeof tarball !== 'string') return result;
+      if (tarball !== undefined) {
+        try {
+          const url = new URL(tarball);
+          if (url.origin !== 'https://registry.npmjs.org' || url.username || url.password) return result;
+        } catch {
+          return result;
+        }
+      }
       const match = PACKAGE.exec(key);
       if (!unchanged && !match) return result;
       if (match)
@@ -103,7 +117,11 @@ export async function verifiedLockfileMetadata(
               signal: AbortSignal.any([deadline, AbortSignal.timeout(5_000)]),
             },
           );
-          if (!response.ok || Number(response.headers.get('content-length') ?? 0) > 1_000_000) continue;
+          if (!response.ok) {
+            if (response.status === 429 || response.status >= 500) result.unavailable = true;
+            continue;
+          }
+          if (Number(response.headers.get('content-length') ?? 0) > 1_000_000) continue;
           const metadata = object(JSON.parse(await boundedBody(response)) as unknown);
           if (
             metadata?.name !== item.name ||
@@ -112,14 +130,7 @@ export async function verifiedLockfileMetadata(
           )
             continue;
           if (item.tarball !== undefined) {
-            const url = new URL(item.tarball);
-            if (
-              object(metadata.dist)?.tarball !== item.tarball ||
-              url.origin !== 'https://registry.npmjs.org' ||
-              url.username ||
-              url.password
-            )
-              continue;
+            if (object(metadata.dist)?.tarball !== item.tarball) continue;
           }
           result.integrities.add(item.integrity);
           verifiedPackages.add(item.key);
@@ -128,11 +139,12 @@ export async function verifiedLockfileMetadata(
             verifiedDescriptions.set(`${item.name}@${item.version}`, { text: item.deprecated, emails });
           }
         } catch {
-          // Unavailable or unverifiable registry metadata never grants an exemption.
+          result.unavailable = true;
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(8, pending.length) }, verify));
+    if (deadline.aborted && cursor < pending.length) result.unavailable = true;
     const document = parseDocument(headText);
     if (document.errors.length) return result;
     const ranges: Array<{ start: number; end: number; emails: Set<string> }> = [];

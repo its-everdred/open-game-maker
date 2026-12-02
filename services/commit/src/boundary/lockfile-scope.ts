@@ -59,13 +59,22 @@ export function scopedLockfile(baseText: string, headText: string, gamePath: str
       const manifest = object(JSON.parse(manifestText) as unknown);
       const importer = object(after[gamePath]);
       const sections = ['dependencies', 'devDependencies', 'optionalDependencies'];
+      const peers = manifest.peerDependencies === undefined ? {} : object(manifest.peerDependencies);
+      const explicit = new Set(
+        sections.flatMap((section) => Object.keys(manifest[section] === undefined ? {} : object(manifest[section]))),
+      );
+      const autoPeers = head.settings === undefined || object(head.settings).autoInstallPeers !== false;
       if (Object.keys(importer).some((key) => !sections.includes(key))) return false;
       for (const section of sections) {
         const declared = manifest[section] === undefined ? {} : object(manifest[section]);
         const locked = importer[section] === undefined ? {} : object(importer[section]);
-        if (!isDeepStrictEqual(Object.keys(declared).sort(), Object.keys(locked).sort())) return false;
-        for (const [name, specifier] of Object.entries(declared)) {
-          const dependency = object(locked[name]);
+        if (Object.keys(declared).some((name) => !(name in locked))) return false;
+        for (const [name, raw] of Object.entries(locked)) {
+          const specifier =
+            declared[name] ??
+            (section === 'dependencies' && autoPeers && !explicit.has(name) ? peers[name] : undefined);
+          if (typeof specifier !== 'string') return false;
+          const dependency = object(raw);
           if (!isDeepStrictEqual(Object.keys(dependency).sort(), ['specifier', 'version'])) return false;
           if (dependency.specifier !== specifier) return false;
         }
