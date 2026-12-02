@@ -27,6 +27,7 @@ import {
 } from '../../qa-health-check.js';
 import { readEnvFile } from '../publish/index.js';
 import { tapGameStep } from '../../qa-tap-path.js';
+import { healthChromiumDns } from '../../qa-health-dns.js';
 
 const USER_AGENTS = {
   iphone:
@@ -88,6 +89,7 @@ export const command: GmCommand = {
     let observedBuild: string | undefined;
     let actualRole: string | undefined;
     let sessionUserHash: string | undefined;
+    let gamesHostMapping: { hostname: string; address: string } | undefined;
     const envDir = ctx.env?.OGM_ENV_DIR || join(ctx.home ?? homedir(), '.config', 'ogm', 'env');
     const api = readEnvFile(join(envDir, 'api.env'));
     const perGame = join(envDir, `qa-health-${role}-${gameId}.env`);
@@ -129,7 +131,7 @@ export const command: GmCommand = {
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, sessionUserHash, device, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, sessionUserHash, device, gamesHostMapping, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
@@ -183,7 +185,19 @@ export const command: GmCommand = {
       const slot = await verify.acquireSlot({ runtimeDir: ctx.config.runtimeDir, waitMs: 90_000 });
       let browser: Awaited<ReturnType<typeof verify.launch>> | undefined;
       try {
-        const launch = device === 'iphone' ? verify.launchWebkit() : verify.launch(ctx.config.verifySoftwareGl);
+        let dns: Awaited<ReturnType<typeof healthChromiumDns>> | undefined;
+        if (device === 'android') {
+          try {
+            dns = await bounded(healthChromiumDns(games), 15_000, 'public DNS');
+          } catch {
+            throw new Error('public games host DNS unavailable');
+          }
+        }
+        gamesHostMapping = dns?.mapping;
+        const launch =
+          device === 'iphone'
+            ? verify.launchWebkit()
+            : verify.launch(ctx.config.verifySoftwareGl, false, true, dns?.args);
         try {
           browser = await bounded(launch, 30_000, 'browser launch');
         } catch (error) {
