@@ -38,7 +38,8 @@ lists providers (and, if wanted, local routes) to try before the rest, which kee
 and `fal:<endpoint-id>` one fal.ai model. Image-only `--route broker` explicitly sends the request
 to the host mock broker; it is never part of automatic routing, accepts at most 8 references, and
 supports native 1:1, 4:3, 3:2, 16:9, 9:16 and 9:19.5 aspects. The default square size maps to 1:1;
-`auto` maps to 9:16. The broker reports no price estimate. Every API route is checked against its model's record in
+`auto` maps to 9:16. The broker reports no price estimate and refuses `--budget-usd`, `--max-calls`, and a set
+`FORGE_MAX_PAID_REQUESTS` cap because it cannot enforce or record them. Every API route is checked against its model's record in
 [capabilities.json](capabilities.json) before anything runs. A route that cannot take the request
 is skipped with the reason: too many references, a resolution it does not render, a first frame it
 refuses, or a fal.ai image model with no reference to edit. A request is adapted, with a note, when:

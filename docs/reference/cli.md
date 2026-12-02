@@ -211,7 +211,8 @@ Pass `--lane creative` or `--lane clone` when checking a PR for those ticket lan
 game source; changed mock images need their `request-mock.py` image record with two real pack/set references, or the
 game logo for title, loading, end, and thumbnail screens. Prototype and build rungs require an approved target in the
 checked-in review decisions with an approval `phase` (`mock`, `prototype`, `build`, or `polish`): prototype work accepts
-`mock` or later, while build work needs `prototype` or later. Clone lane PRs require a valid `recipe.json`, its generated sprite output, creator approval,
+`mock` or later, while build work needs `prototype` or later. Creative prototype PRs also cannot change game source;
+engine changes wait for the build rung. Clone lane PRs require a valid `recipe.json`, its generated sprite output, creator approval,
 attached originals, numeric scores and passing `gate_results`.
 `gm publish` requires a prototype review round for the commit when the game has a decision inventory; games without an
 inventory continue with a reported gate line.

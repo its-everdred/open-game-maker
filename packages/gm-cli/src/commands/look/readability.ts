@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
-import { join, relative, resolve, sep } from 'node:path';
+import { extname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
@@ -32,21 +32,35 @@ export const command: GmCommand = {
     const scratch = join(root, '.gm-mock', 'readability');
     await mkdir(scratch, { recursive: true });
     const id = randomUUID();
+    const imageBytes = await readFile(image);
+    const reference = join(scratch, `${id}${extname(image) || '.png'}`);
+    await writeFile(reference, imageBytes);
+    const referenceLocal = relative(root, reference).split(sep).join('/');
     const promptFile = join(scratch, `${id}.txt`);
     await writeFile(promptFile, PROMPT);
     const script = join(catalogRoot(root, ctx.skillsDir), 'gm-image-mock', 'scripts', 'request-mock.py');
     try {
       const result = await exec(
         'python3',
-        [script, '--kind', 'look', '--no-look-log', '--ref', local, '--prompt-file', promptFile, '--out', scratch],
+        [
+          script,
+          '--kind',
+          'look',
+          '--no-look-log',
+          '--ref',
+          referenceLocal,
+          '--prompt-file',
+          promptFile,
+          '--out',
+          scratch,
+        ],
         { cwd: root, timeout: 620_000 },
       );
       const answer = await readFile(resolve(root, result.stdout.trim()), 'utf8');
       const scores = parseReadabilityAnswer(answer);
       const pass = readabilityPass(scores);
       const output = { image: local, verdict: pass ? 'pass' : 'fail', scores };
-      const bytes = await readFile(image);
-      const report = join(scratch, `${createHash('sha256').update(bytes).digest('hex')}.json`);
+      const report = join(scratch, `${createHash('sha256').update(imageBytes).digest('hex')}.json`);
       await writeFile(report, `${JSON.stringify(output, null, 2)}\n`);
       ctx.out(JSON.stringify(output));
       return pass ? EXIT.ok : EXIT.failed;

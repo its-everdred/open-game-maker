@@ -443,6 +443,12 @@ def check_inputs(args: argparse.Namespace) -> list:
     if args.command == "image":
         if args.size is not None and not SIZE.fullmatch(args.size):
             raise RouteError("--size must be auto or WIDTHxHEIGHT, for example 1024x1024")
+        if args.route == "broker" and args.budget_usd is not None:
+            raise RouteError("the mock broker cannot enforce --budget-usd")
+        if args.route == "broker" and args.max_calls is not None:
+            raise RouteError("the mock broker cannot enforce --max-calls")
+        if args.route == "broker" and media_ledger.max_paid_requests() is not None:
+            raise RouteError("the mock broker cannot enforce FORGE_MAX_PAID_REQUESTS")
         max_references = 8 if args.route == "broker" else MAX_IMAGE_REFERENCES
         if len(args.reference) > max_references:
             raise RouteError(f"at most {max_references} reference images")

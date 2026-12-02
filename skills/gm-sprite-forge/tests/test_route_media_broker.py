@@ -11,6 +11,7 @@ import unittest
 from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[2] / "vendor/sprite-forge/generate2dmedia/scripts"
 sys.path.insert(0, str(SCRIPT))
@@ -40,6 +41,37 @@ class BrokerRouteTests(unittest.TestCase):
             "image", candidate, route_media.Wanted(size="1000x1700")))
         self.assertIn("at most 8", route_media.unsupported_broker(
             "image", candidate, route_media.Wanted(size="1024x1024", references=[None] * 9)))
+
+    def test_broker_refuses_caps_it_cannot_enforce_before_writing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prompt = root / "prompt.txt"
+            prompt.write_text("draw an icon", encoding="utf-8")
+            for budget, max_calls, message in ((1.0, None, "--budget-usd"), (None, 1, "--max-calls")):
+                output = root / "output"
+                args = Namespace(
+                    command="image",
+                    route="broker",
+                    prompt_file=str(prompt),
+                    reference=[],
+                    last_frame=None,
+                    out_dir=str(output),
+                    dry_run=False,
+                    model=None,
+                    provider_option=[],
+                    size="1024x1024",
+                    budget_usd=budget,
+                    max_calls=max_calls,
+                )
+                with self.assertRaisesRegex(route_media.RouteError, message):
+                    route_media.check_inputs(args)
+                self.assertFalse(output.exists())
+            with patch.dict(os.environ, {"FORGE_MAX_PAID_REQUESTS": "1"}):
+                args.budget_usd = None
+                args.max_calls = None
+                with self.assertRaisesRegex(route_media.RouteError, "FORGE_MAX_PAID_REQUESTS"):
+                    route_media.check_inputs(args)
+                self.assertFalse(output.exists())
 
     def test_broker_dispatch_forwards_refs_aspect_and_returns_artifact_record(self):
         with tempfile.TemporaryDirectory() as directory:
