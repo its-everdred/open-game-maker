@@ -6,6 +6,8 @@ import {
   costLine,
   cancelFailedDictation,
   dictationFailure,
+  dictationAttemptHealth,
+  dictationSocketHealth,
   endVoiceConversation,
   elevenLabsUsage,
   LABELS,
@@ -22,6 +24,20 @@ import { gm, tempDir } from './helpers.js';
 afterEach(() => vi.unstubAllGlobals());
 
 const frame = (value: Record<string, unknown>) => JSON.stringify(value);
+
+it('requires a final transcript and clean end on the dictation socket', () => {
+  const final = frame({ type: 'transcript', kind: 'final', text: 'hello' });
+  const ended = frame({ type: 'ended' });
+  expect(dictationSocketHealth([final, ended])).toBe(true);
+  expect(dictationSocketHealth([final])).toBe(false);
+  expect(dictationSocketHealth([ended, final])).toBe(false);
+  expect(dictationSocketHealth([ended, final, ended])).toBe(false);
+  expect(dictationAttemptHealth([[final], [ended]])).toBe(false);
+  expect(dictationAttemptHealth([[final, ended], [final]])).toBe(false);
+  expect(dictationAttemptHealth([[final, ended]])).toBe(true);
+  expect(dictationSocketHealth([final, ended, frame({ type: 'error' })])).toBe(false);
+  expect(dictationSocketHealth([frame({ type: 'transcript', kind: 'final', text: ' ' }), ended])).toBe(false);
+});
 
 it('waits for the final commit and rejects an error even when partial text looks complete', async () => {
   let checks = 0;

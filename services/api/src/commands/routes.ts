@@ -14,6 +14,7 @@ import { authorizedCreatorReviewGame, authorizedReviewGame } from '../games/auth
 import { isReviewAdmin } from '../games/review-admin.js';
 import { reviewDecisionFields, reviewProblem } from '../reviews/review-answer.js';
 import { tryRecordReview } from '../reviews/store.js';
+import { answerReportApproval, isReportDecision } from '../reports/approval.js';
 import { toGameCommand } from './aiur.js';
 import { currentRung, deliverQueuedAdvance, discardAdvance, queueAdvance } from './advance.js';
 import coreRoutes, { hasMissingDeclaredMedia } from './core.js';
@@ -132,6 +133,10 @@ export default new Hono<ApiBindings>()
     const deps = c.get('deps');
     const body = await parseBody(c, AnswerCommandBody);
     const decisionId = c.req.param('decisionId');
+    if (isReportDecision(decisionId)) {
+      const { userId } = requirePrincipal(c, ['user']);
+      return c.json(await answerReportApproval(deps, game, userId, decisionId, body));
+    }
     // A game with no daemon row has no aiur instance to answer to; that is a conflict, not a server error.
     const client = await deps.aiurClientForGame(game.id).catch((error: unknown) => {
       if (error instanceof HttpError) throw new HttpError(409, 'daemon_not_found');

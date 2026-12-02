@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 
 import type { GameManifest } from '@ogm/contracts/browser';
 
-import { AiBadge, withAiGeneratedLabel } from '../../components/AiBadge';
 import { FocusZone } from '../../lib/input';
 import { EDITOR_FOCUS_ZONES } from './focus';
 import { SceneryThumbnail } from './SceneryThumbnail';
@@ -71,7 +70,7 @@ export function Palette({
                 className="palette-item tap-primary"
                 type="button"
                 key={item.prefab}
-                aria-label={`${withAiGeneratedLabel(item.label, item.aiGenerated)}${item.madeByGameMaker ? ', Made by Game Maker' : ''}`}
+                aria-label={`${item.label}${item.madeByGameMaker ? ', Made by Game Maker' : ''}`}
                 title={item.hint}
                 onPointerDown={() => onPick(item.prefab)}
                 onClick={(event) => {
@@ -87,7 +86,7 @@ export function Palette({
                 ) : (
                   <TerrainThumbnail prefab={item.prefab} />
                 )}
-                {item.aiGenerated ? <AiBadge /> : null}
+
                 <span>{item.label}</span>
                 {item.madeByGameMaker ? <span className="made-by-gm">Made by Game Maker</span> : null}
               </button>

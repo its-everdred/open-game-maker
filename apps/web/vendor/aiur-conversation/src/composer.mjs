@@ -285,6 +285,12 @@ export class AiurComposer extends HTMLElementBase {
       if (typeof final === 'string' && final.trim()) text = final.trim();
     } catch (error) {
       this.#fail('dictation', error);
+      if (end === 'voice') {
+        this.#show(dictation, text);
+        this.#dictation = null;
+        this.#render();
+        return false;
+      }
     }
     this.#show(dictation, text);
     this.#dictation = null;
