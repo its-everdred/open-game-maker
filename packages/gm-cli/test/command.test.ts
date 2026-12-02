@@ -362,7 +362,9 @@ describe('gm command request', () => {
     const result = await gm(
       [
         ...args,
-        ...(args[0] === 'command' ? media : [...media.slice(0, -2), '--choice-kind', 'gameplay']),
+        ...(args[0] === 'command'
+          ? media
+          : [...media.slice(0, -2), '--choice-kind', 'gameplay', '--play-link', 'https://example.test/play/demo']),
         '--option',
         'a=Generated',
         '--option',
@@ -400,6 +402,70 @@ describe('gm command request', () => {
   });
 
   // Gameplay-feel questions (#608) are answered by playing each option in the card, not by following a link.
+  it.each(['gameplay', 'rules', 'feel', 'controls'])(
+    'requires a published play link for %s decisions',
+    async (kind) => {
+      const root = workspace();
+      const args = [
+        'command',
+        'request',
+        '--question',
+        'How does it play?',
+        '--choice-kind',
+        kind,
+        '--option',
+        'a=Slow',
+        '--option',
+        'b=Fast',
+        ...previews(root, ['a', 'b']),
+        '--playable',
+        'a=scenario=test&speed=slow',
+        '--playable',
+        'b=scenario=test&speed=fast',
+        '--json',
+      ];
+      const missing = await gm(args, { cwd: root });
+      expect(missing.code).not.toBe(0);
+      expect(missing.err.join('\n')).toContain('ship your recommendation');
+      const invalid = await gm([...args, '--play-link', 'https://example.test/not-a-build'], { cwd: root });
+      expect(invalid.code).not.toBe(0);
+      const accepted = await gm([...args, '--play-link', 'https://example.test/play/demo?scenario=test'], {
+        cwd: root,
+      });
+      expect(accepted.code, accepted.err.join('\n')).toBe(0);
+      expect(JSON.parse(accepted.out[0]!).emit_event.payload.context.long_context_markdown).toContain(
+        '<!-- gm-play-link:https://example.test/play/demo?scenario=test -->',
+      );
+    },
+  );
+
+  it.each(['rules', 'feel', 'controls'])(
+    'accepts a published build for %s without per-option scenarios',
+    async (kind) => {
+      const root = workspace();
+      const result = await gm(
+        [
+          'command',
+          'request',
+          '--question',
+          'How does it play?',
+          '--choice-kind',
+          kind,
+          '--option',
+          'a=First',
+          '--option',
+          'b=Second',
+          ...previews(root, ['a', 'b']),
+          '--play-link',
+          'https://example.test/play/demo?scenario=test',
+          '--json',
+        ],
+        { cwd: root },
+      );
+      expect(result.code, result.err.join('\n')).toBe(0);
+    },
+  );
+
   it('writes each option’s playable slice with its seconds, lead-in and branch', async () => {
     const root = workspace();
     const result = await gm(
@@ -413,6 +479,8 @@ describe('gm command request', () => {
         ...previews(root, ['slow', 'fast']),
         '--choice-kind',
         'gameplay',
+        '--play-link',
+        'https://example.test/play/demo?scenario=test',
         '--option',
         'slow=Slow',
         '--option',
@@ -446,6 +514,7 @@ describe('gm command request', () => {
     // The slices also ride in aiur's own copy, so the Command plays wherever it is read from.
     const context = printed.emit_event.payload.context as { long_context_markdown: string };
     expect([...playablesFromMarker(context.long_context_markdown).keys()]).toEqual(['slow', 'fast']);
+    expect(commandLine(root).payload.play_url).toBe('https://example.test/play/demo?scenario=test');
     expect(commandLine(root).payload.options).toEqual([
       {
         id: 'slow',
@@ -470,6 +539,8 @@ describe('gm command request', () => {
       ...previews(root, ['a', 'b']),
       '--choice-kind',
       'gameplay',
+      '--play-link',
+      'https://example.test/play/demo?scenario=test',
       '--option',
       'a=Meadow',
       '--option',
@@ -502,6 +573,8 @@ describe('gm command request', () => {
         ...previews(root, ['a', 'b']),
         '--choice-kind',
         'gameplay',
+        '--play-link',
+        'https://example.test/play/demo?scenario=test',
         '--option',
         'a=Slow',
         '--option',
@@ -540,6 +613,8 @@ describe('gm command request', () => {
         ...previews(root, ['a', 'b']),
         '--choice-kind',
         'gameplay',
+        '--play-link',
+        'https://example.test/play/demo?scenario=test',
         '--option',
         'a=Slow',
         '--option',
@@ -715,6 +790,8 @@ describe('gm command request', () => {
         ...flags.slice(0, -2),
         '--choice-kind',
         'gameplay',
+        '--play-link',
+        'https://example.test/play/demo?scenario=test',
       ],
       { cwd: root },
     );

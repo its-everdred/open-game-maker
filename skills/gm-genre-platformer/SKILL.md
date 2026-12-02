@@ -6,7 +6,8 @@ description: Load for a platformer, side-scroller, jump-and-run, or a request to
 # Platformer build route
 
 Load when `gm scope` names a platformer, side-scroller, jump-and-run, or jump-feel tuning. The scope still owns every
-mechanic, role, theme, and name; this skill supplies implementation patterns only.
+mechanic, role, theme, and name; this skill supplies implementation patterns only. Feel notes ("floaty", "slippery",
+"hits feel weak") are translated and verified per `gm-game-feel`; fighting is `gm-combat`.
 
 ## Core loop
 
@@ -20,14 +21,16 @@ mechanic, role, theme, and name; this skill supplies implementation patterns onl
 
 | Brief need | Card |
 |---|---|
-| forgiving jump timing | `jump-buffer-coyote` |
+| forgiving jump timing, variable jump height | `jump-buffer-coyote` |
+| run start, stop, turn and air control | `run-accel-turn` |
 | stable side-view framing | `deadzone-camera` |
 | jump-through surfaces | `one-way-platforms` |
-| proportional impact response | `hit-feedback-tiers` |
+| proportional impact response | `hit-feedback-tiers` (in `gm-game-feel`) |
 
 ## References to open only when needed
 
-- Jump math and feel ranges: `vendor/gamedev/platformer` and its `references/feel-tuning.md`.
+- Numbers by feel word and Celeste's constants: `gm-game-feel` `references/controls-feel.md`.
+- Jump math, apex hang and corner correction: `vendor/gamedev/platformer` and its `references/feel-tuning.md`.
 - General feel tuning: `vendor/gamedev/physics-tuning` and `vendor/gamedev/game-feel`.
 - Arcade bodies: `vendor/phaser/physics-arcade`.
 - Level collision: `vendor/phaser/tilemaps`.
@@ -40,3 +43,6 @@ mechanic, role, theme, and name; this skill supplies implementation patterns onl
 - Smooth and bound the camera; snapping on each jump is a verification failure.
 - Derive each move's duration from its path and feel target, never from a fixed content slot.
 - Keep role names (`Player`, `Hazard`, `Pickup`) until the scope supplies presentation names.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm chat post`, `gm docs pattern`, `gm run`, `gm scope`.

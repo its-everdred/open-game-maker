@@ -113,6 +113,7 @@ describe('command outbox and budget', () => {
           { id: 'iron', label: 'Iron', media_id: otherMedia.id },
         ],
         topic: 'Door material',
+        play_url: 'https://example.test/play/demo',
       }),
       {
         jobId: JOB_ID,
@@ -130,6 +131,7 @@ describe('command outbox and budget', () => {
       decision_id: '',
       status: 'open',
       topic: 'Door material',
+      play_url: 'https://example.test/play/demo',
       options: [{ id: 'wood', media_id: validMedia.id }, { id: 'iron' }],
     });
     expect(publish).toHaveBeenCalledWith(JOB_ID);

@@ -23,7 +23,7 @@ it('refuses an unreadable review clip before upload', async () => {
       question: 'How does it play?',
       media: [
         { kind: 'clip', ref: 'file:clip.mp4', hasAudio: false },
-        { kind: 'build', ref: 'live', scenario: 'yard' },
+        { kind: 'build', ref: 'live', scenario: 'yard', notes: ['movement checked'] },
       ],
     }),
   );
@@ -53,7 +53,7 @@ it.skipIf(
         question: 'How does it play?',
         media: [
           { kind: 'clip', ref: 'file:clip.mp4', hasAudio: false },
-          { kind: 'build', ref: 'live', scenario: 'yard' },
+          { kind: 'build', ref: 'live', scenario: 'yard', notes: ['movement checked'] },
         ],
       }),
     );
@@ -142,7 +142,7 @@ it('refuses a playable build that names no scenario', async () => {
       ticket: '42',
       sha: 'a'.repeat(40),
       question: 'Does wave 3 feel fair?',
-      media: [{ kind: 'build', ref: 'build_1', ...build }],
+      media: [{ kind: 'build', ref: 'build_1', notes: ['movement checked'], ...build }],
     });
   writeFileSync(file, round({}));
   const unnamed = await gm(['review', 'post', file], { cwd: root });
@@ -153,17 +153,97 @@ it('refuses a playable build that names no scenario', async () => {
   expect(named.err.join(' ')).not.toContain('names no scenario');
 });
 
+it('refuses a playable build without playtest notes', async () => {
+  const root = tempDir('gm-review-post-notes-');
+  const file = join(root, 'round.json');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      id: 'd9428888-122b-4b0e-b1c8-9f7900000002',
+      track: 'gameplay',
+      phase: 'prototype',
+      category: 'gameplay',
+      ticket: '42',
+      sha: 'a'.repeat(40),
+      question: 'Does wave 3 feel fair?',
+      media: [{ kind: 'build', ref: 'build_1', scenario: 'wave-3' }],
+    }),
+  );
+
+  const result = await gm(['review', 'post', file], { cwd: root });
+
+  expect(result.code).not.toBe(0);
+  expect(result.err.join(' ')).toContain('carries no playtest notes');
+});
+
+it('rejects composite provenance when a source image changed', async () => {
+  const root = tempDir('gm-review-provenance-stale-');
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  mkdirSync(join(root, 'review'), { recursive: true });
+  const sourceImage = Buffer.from('source image');
+  const composite = Buffer.from('composite image');
+  const sourceRecord = JSON.stringify({ kind: 'image', out: 'review', file: 'source.png' });
+  writeFileSync(join(root, 'review/source.png'), sourceImage);
+  writeFileSync(join(root, 'review/composite.png'), composite);
+  writeFileSync(join(root, 'review/source.json'), sourceRecord);
+  writeFileSync(
+    join(root, 'review/composite.png.provenance.json'),
+    JSON.stringify({
+      source_record: 'review/source.json',
+      record_sha256: createHash('sha256').update(sourceRecord).digest('hex'),
+      source_image_sha256: '0'.repeat(64),
+      image_sha256: createHash('sha256').update(composite).digest('hex'),
+    }),
+  );
+  const submission = join(root, 'round.json');
+  writeFileSync(
+    submission,
+    JSON.stringify({
+      id: 'd9428888-122b-4b0e-b1c8-9f7900000012',
+      track: 'art',
+      phase: 'concept',
+      category: 'art',
+      ticket: '42',
+      sha: 'a'.repeat(40),
+      question: 'Does this composition read?',
+      media: [{ kind: 'still', ref: 'file:review/composite.png' }],
+    }),
+  );
+
+  const result = await gm(['review', 'post', submission], { cwd: root });
+
+  expect(result.code).toBe(1);
+  expect(result.err.join(' ')).toContain('image provenance changed');
+});
+
 it('posts a live build reference without uploading a preview', async () => {
   const root = tempDir('gm-review-live-');
   execFileSync('git', ['init', '-q'], { cwd: root });
   const game = join(root, 'games', 'demo');
   const context = join(root, '.gm', 'context');
   const relay = join(root, '.gm', 'preview');
+  const review = join(root, 'review');
   mkdirSync(game, { recursive: true });
   mkdirSync(context, { recursive: true });
   mkdirSync(relay, { recursive: true });
+  mkdirSync(review, { recursive: true });
   writeFileSync(join(game, 'gm.manifest.json'), '{}');
   writeFileSync(join(context, 'preview.json'), JSON.stringify({ token: 'scoped-token' }));
+  const sourceImage = Buffer.from('source image');
+  const composite = Buffer.from('composite image');
+  const sourceRecord = JSON.stringify({ kind: 'image', out: 'review', file: 'source.png', refs: [], prompt: 'art' });
+  writeFileSync(join(review, 'source.png'), sourceImage);
+  writeFileSync(join(review, 'composite.png'), composite);
+  writeFileSync(join(review, 'source.json'), sourceRecord);
+  writeFileSync(
+    join(review, 'composite.png.provenance.json'),
+    JSON.stringify({
+      source_record: 'review/source.json',
+      record_sha256: createHash('sha256').update(sourceRecord).digest('hex'),
+      source_image_sha256: createHash('sha256').update(sourceImage).digest('hex'),
+      image_sha256: createHash('sha256').update(composite).digest('hex'),
+    }),
+  );
   const id = 'd9428888-122b-4b0e-b1c8-9f7900000002';
   const file = join(root, 'round.json');
   writeFileSync(
@@ -176,7 +256,10 @@ it('posts a live build reference without uploading a preview', async () => {
       ticket: '42',
       sha: 'a'.repeat(40),
       question: 'How does it feel?',
-      media: [{ kind: 'build', ref: 'live', scenario: 'yard' }],
+      media: [
+        { kind: 'still', ref: 'file:../../review/composite.png' },
+        { kind: 'build', ref: 'live', scenario: 'yard', notes: ['movement checked'] },
+      ],
     }),
   );
   let handled = false;
@@ -184,7 +267,18 @@ it('posts a live build reference without uploading a preview', async () => {
     if (handled || !name?.endsWith('.json')) return;
     handled = true;
     const request = JSON.parse(readFileSync(join(relay, name), 'utf8'));
-    expect(request.submission.media[0]).toEqual({ kind: 'build', ref: `live-${id}`, scenario: 'yard' });
+    expect(request.submission.media[1]).toEqual({
+      kind: 'build',
+      ref: `live-${id}`,
+      scenario: 'yard',
+      notes: ['movement checked'],
+    });
+    expect(request.submission.media[0].provenance).toEqual({
+      source_record: 'review/source.json',
+      record_sha256: createHash('sha256').update(sourceRecord).digest('hex'),
+      source_image_sha256: createHash('sha256').update(sourceImage).digest('hex'),
+      image_sha256: createHash('sha256').update(composite).digest('hex'),
+    });
     writeFileSync(join(relay, name.replace(/\.json$/u, '.response')), JSON.stringify({ state: 'done', id, round: 1 }));
   });
   try {

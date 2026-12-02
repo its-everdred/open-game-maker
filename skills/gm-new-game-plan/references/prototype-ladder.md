@@ -20,7 +20,24 @@ build with it. A stage that is only judged against the stage before it can never
 | 4 | **Video to real gameplay** | The approved clips implemented as playable slices that look and sound like the clips; the video-to-game study and compare scripts make the side-by-side | Play-then-vote cards beside the approved clip (`gm decide --playable`) | role:gameplay, role:qa |
 | 5 | **Gameplay iterations** | Tuned snippets (feel, speed, difficulty, modes) as playable variants | Play-then-vote per variant, one feature at a time | role:gameplay, role:qa |
 
-One feature ticket carries the union of roles needed across its activities, plus `game:<slug>`. The five activities map to the four `gm-design-loop` phases: concepts to mock, dioramas and clips to prototype, playable slices to build, and iterations to polish. What each `phase:prototype` round delivers is in `gm-design-prototype`.
+One feature ticket carries the union of roles needed across its activities, plus `game:<slug>`.
+
+## Steps and activities
+
+`gm-design-loop` is the ticket mechanism (three steps on one ticket, moved by approval through the `phase:*` labels);
+the five stages are the evidence a feature's rounds produce inside those steps. Each step keeps its tool (Kevin,
+2026-12-02: mocks with Codex image generation, prototypes with Claude on a Claude Design canvas), so the in-engine
+work of stages 2–4 belongs to the build step:
+
+| Step (label) | Stage activities in its rounds |
+|---|---|
+| Mock (`phase:mock`) | 1 Concepts |
+| Prototype (`phase:prototype`) | 2 Dioramas, canvas half: the concept composed from real kit sprites or renders, and the feasibility list; a greybox slice for gameplay |
+| Build (`phase:build`) | 2 Dioramas in the engine (`gm-scene-clone`), 3 Rendered gameplay clips, 4 Video to real gameplay, one round each |
+| Polish (`phase:polish`) | 5 Gameplay iterations |
+
+What each `phase:prototype` round delivers is in `gm-design-prototype`; each build round's rules are in
+`gm-design-implement`, and every playable round runs the `gm-playtest` pass.
 
 ## Rules
 
@@ -42,11 +59,12 @@ One feature ticket carries the union of roles needed across its activities, plus
 
 ### 1. Concepts
 
-- Looks: four generated stills of the screen in the chosen kit that differ greatly (`gm-image-mock`). Characters: first
+- Looks: about ten generated stills of the screen in the chosen kit that differ greatly (`gm-image-mock`; preference
+  `review-option-count`, Kevin 2026-12-01: "always send more than 3 options, let's say 10"). Characters: first
   ask how many the game starts with, then twice that many image cards, each with a name and a one-line personality,
   voted per item.
-- Audio: 3–4 library music tracks by mood (`gm assets search --kind audio`), 2–3 sound-effect sets, an announcer and
-  character voices (`gm-voiceover`: six samples per character, the same two lines in character, expressive). Library
+- Audio: about ten library music tracks by mood (`gm assets search --kind audio`), about ten sound-effect sets, an announcer and
+  character voices (`gm-voiceover`: about ten voices per character, the same two lines in character, expressive). Library
   first; generation is samples only until the creator picks.
 - `gm options check` against `design/feedback.json` before any option set goes out.
 
@@ -88,7 +106,7 @@ One feature ticket carries the union of roles needed across its activities, plus
 
 ### 5. Gameplay iterations
 
-- One feature at a time, 2–4 playable variants of the one value it is about (fall speed, rotate rules, chain timing,
+- One feature at a time, about ten playable variants (URL knob values, so they are cheap) of the one value it is about (fall speed, rotate rules, chain timing,
   CPU difficulty, a mode), recommendation first.
 - The build reads each knob from its URL (`?scenario=sandbox&speed=slow`, plus `lead_in=<move>` when given), so the
   scenario loader exposes the knob before the Command opens.
@@ -110,10 +128,10 @@ One feature ticket carries the union of roles needed across its activities, plus
 
 | Stage | Accepted when |
 |---|---|
-| 1 Concepts | Options that differ greatly (four looks, 2x roster, 3–4 tracks); each looked at or listened to; `gm options check` passes |
+| 1 Concepts | Options that differ greatly (about ten looks, 2x roster, about ten tracks); each looked at or listened to; `gm options check` passes |
 | 2 Dioramas | Every concept element mapped to card ids and engine features, or named as a gap in the Command; `request-mock.py --kind look --ref <shot> --ref <concept>` answered "matches" on every point; no primitive, placeholder or debug view |
 | 3 Clips | Rendered in the real renderer; look-checked against the diorama; audio peaks below -1 dBFS and lands on the event marks frame by frame; phone MP4 looked at |
-| 4 Real gameplay | `gm check`, `gm test`, `gm run` green; each scenario opens to its stated state; the compare script's side-by-side against the clip looked at; iPhone Safari and sound listed unchecked until the creator plays it |
+| 4 Real gameplay | `gm check`, `gm test`, `gm run` green; the `gm-playtest` pass done (every mode, feel and frame rows marked); each scenario opens to its stated state; the compare script's side-by-side against the clip looked at; iPhone Safari and sound listed unchecked until the creator plays it |
 | 5 Iterations | Each variant opens from its scenario query with its knob applied; keeps the stage 4 slice's scenarios; still matches the clip and diorama |
 
 Numeric checks (pixel counts, luminance, file sizes) never count as looking. A look check that fails is fixed, or the

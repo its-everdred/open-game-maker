@@ -1,3 +1,5 @@
+import { publishedPlayLink } from './published-play-link.ts';
+
 export interface Media {
   kind: 'img' | 'video' | 'audio';
   src: string;
@@ -34,8 +36,9 @@ export interface Card {
   rows?: { label: string; cells: (Option & { orig: boolean })[] }[];
   link?: string;
   play?: string;
+  requiresPlay?: boolean;
   /** Internal precedence marker, removed before cards are published. */
-  playSource?: 'preview';
+  playSource?: 'preview' | 'command';
   take?: string;
   top?: number;
   big?: number;
@@ -91,13 +94,19 @@ export function commandCard(repo: string, command: Command, resolveMedia: (items
       );
   }
   const distinct = new Set(options.map((option) => JSON.stringify(option.media))).size > 1;
-  const choiceKind = command.context?.long_context_markdown?.match(/<!-- gm-choice-kind:([a-z]+) -->/)?.[1];
+  const choiceKind = command.context?.long_context_markdown?.match(/<!-- gm-choice-kind:([a-z]+) -->/i)?.[1];
+  const requiresPlay = [choiceKind, command.kind].some((kind) =>
+    ['gameplay', 'rules', 'feel', 'controls'].includes(kind?.toLowerCase() ?? ''),
+  );
+  const play = publishedPlayLink(
+    command.context?.long_context_markdown?.match(/<!-- gm-play-link:([^\s<>]+) -->/)?.[1] ?? '',
+  );
   const perOption =
     distinct ||
     choiceKind === 'audio' ||
     (choiceKind !== 'confirmation' &&
       choiceKind !== 'verdict' &&
-      choiceKind !== 'gameplay' &&
+      !requiresPlay &&
       options.length > 1 &&
       options.every((option) => option.media.some((item) => item.kind === 'audio')));
   if (distinct && options.some((option) => option.media.length === 0))
@@ -114,7 +123,7 @@ export function commandCard(repo: string, command: Command, resolveMedia: (items
     options.length < 8 &&
     (choiceKind === 'media' ||
       choiceKind === 'audio' ||
-      (choiceKind !== 'gameplay' &&
+      (!requiresPlay &&
         choiceKind !== 'confirmation' &&
         choiceKind !== 'verdict' &&
         distinct &&
@@ -131,6 +140,8 @@ export function commandCard(repo: string, command: Command, resolveMedia: (items
     mode: perOption ? 'multi' : 'review',
     shared,
     options,
+    ...(requiresPlay ? { requiresPlay: true } : {}),
+    ...(play ? { play, playSource: 'command' as const } : {}),
   };
   if (distinct && options.filter((option) => option.label.includes(' / ')).length >= 4) {
     const rows = new Map<string, (Option & { orig: boolean })[]>();

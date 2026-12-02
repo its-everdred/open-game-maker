@@ -7,6 +7,7 @@ import { ReviewSubmission, type ViewportId } from '@ogm/contracts';
 import { validateReviewClip } from '@ogm/gm-verify';
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
+import { verifyImageProvenance } from '../../image-provenance.js';
 import { submitReviewRelay } from '../../review-relay.js';
 import { putBlob } from '../../blobs.js';
 import { buildComposites } from '../../review-composites.js';
@@ -44,7 +45,43 @@ export const command: GmCommand = {
         'a playable build item names no scenario',
         'declare the slice in the game\'s scenarios and add "scenario": "<name>" to the build item',
       );
+    if (parsed.data.media.some((media) => media.kind === 'build' && !media.notes?.length))
+      throw new UsageError(
+        'a playable build item carries no playtest notes',
+        'add "notes": ["what was checked", "what still needs attention"] to the build item',
+      );
     const root = realpathSync(workspaceRoot(ctx.cwd));
+    for (const media of parsed.data.media) {
+      if (media.kind !== 'still' || !media.ref.startsWith('file:')) continue;
+      const candidate = resolve(ctx.cwd, media.ref.slice(5));
+      if (!existsSync(candidate)) continue;
+      const imagePath = realpathSync(candidate);
+      const imageRelative = relative(root, imagePath);
+      if (
+        !imageRelative ||
+        imageRelative === '..' ||
+        imageRelative.startsWith(`..${sep}`) ||
+        imageRelative.split(sep).includes('.gm')
+      )
+        throw new CommandError('review media must be inside the workspace');
+      const sidecar = `${imagePath}.provenance.json`;
+      if (!existsSync(sidecar)) continue;
+      const sidecarPath = realpathSync(sidecar);
+      const sidecarRelative = relative(root, sidecarPath);
+      if (!sidecarRelative || sidecarRelative === '..' || sidecarRelative.startsWith(`..${sep}`))
+        throw new CommandError('image provenance must be inside the workspace');
+      let provenance: unknown;
+      try {
+        provenance = JSON.parse(readFileSync(sidecarPath, 'utf8')) as unknown;
+      } catch {
+        throw new CommandError(`invalid image provenance record: ${sidecarRelative}`);
+      }
+      try {
+        media.provenance = verifyImageProvenance(root, imagePath, provenance, sidecarRelative);
+      } catch (error) {
+        throw new CommandError(error instanceof Error ? error.message : String(error));
+      }
+    }
     const slottedStills = parsed.data.media.filter(
       (media): media is Extract<(typeof parsed.data.media)[number], { kind: 'still' }> =>
         media.kind === 'still' && Boolean(media.slot),

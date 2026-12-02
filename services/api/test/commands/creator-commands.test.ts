@@ -473,6 +473,7 @@ describe('a job’s Commands in the decision inbox', () => {
         command_id: commandId,
         decision_id: decisionId,
         version: 1,
+        choice_kind: 'media',
         question: 'Which door?',
         options: [
           { id: 'wood', label: 'Wooden door', playable: { scenario: 'door=wood', seconds: 8 } },
