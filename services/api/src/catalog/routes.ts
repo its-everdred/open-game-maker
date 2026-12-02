@@ -280,11 +280,19 @@ async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStor
   }
   const apiPack = async (id: string) => {
     const card = byPack.get(id);
+    const eligible =
+      card &&
+      /^(?:assets-local\/)?packs\//.test(card.collection_info?.pack_manifest ?? '') &&
+      card.status !== 'quarantined' &&
+      card.status !== 'rejected' &&
+      card.resolved.rights.uses.includes('in-game');
     return {
       id,
       name: card?.title ?? id,
       thumbnailUrl: await thumbnailUrl(blobStore, card),
       aiGenerated: card?.generation?.method === 'ai',
+      ...(eligible && card.cameras ? { cameras: card.cameras } : {}),
+      ...(eligible && card.settings ? { settings: card.settings } : {}),
     };
   };
   return Promise.all(

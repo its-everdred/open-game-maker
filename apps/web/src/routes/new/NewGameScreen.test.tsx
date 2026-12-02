@@ -33,6 +33,8 @@ const catalog = [
             thumbnailUrl: '/knight.webp',
             aiGenerated: false,
             compatibleWith: [],
+            cameras: ['isometric'],
+            settings: ['forest'],
           },
         ],
       },
@@ -67,6 +69,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window.navigator, 'vibrate');
 });
+
+async function openCameraStep() {
+  renderScreen('/new?step=family');
+  fireEvent.click(await screen.findByRole('button', { name: 'Isometric' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Select SmallScaleInt' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+}
 
 function renderScreen(entry = '/new?step=genre') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -180,19 +189,66 @@ describe('NewGameScreen', () => {
     expect(button('Side view')).toBeDisabled();
     fireEvent.click(button('Isometric'));
     fireEvent.click(button('Next'));
-    fireEvent.click(button('Skip'));
+    expect(button('Forest')).toBeEnabled();
+    expect(button('Desert')).toBeDisabled();
+    fireEvent.click(button('Forest'));
+    fireEvent.click(button('Next'));
     fireEvent.click(button('Solo'));
     fireEvent.click(button('Next'));
 
     expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();
   });
 
+  it("offers the cameras and settings the look's packs declare", async () => {
+    const pack = catalog[0]!.sets[0]!.packs[0]!;
+    pack.cameras = ['isometric', 'side'];
+    try {
+      await openCameraStep();
+      expect(button('Side view')).toBeEnabled();
+      expect(button('Top-down')).toBeDisabled();
+      fireEvent.click(button('Side view'));
+      fireEvent.click(button('Next'));
+      expect(button('Forest')).toBeEnabled();
+      expect(button('Desert')).toBeDisabled();
+    } finally {
+      pack.cameras = ['isometric'];
+    }
+  });
+
+  it("falls back to the look's views when its packs declare no cameras", async () => {
+    const pack = catalog[0]!.sets[0]!.packs[0]! as Partial<(typeof catalog)[0]['sets'][0]['packs'][0]>;
+    delete pack.cameras;
+    delete pack.settings;
+    try {
+      await openCameraStep();
+      expect(button('Isometric')).toBeEnabled();
+      fireEvent.click(button('Isometric'));
+      fireEvent.click(button('Next'));
+      expect(button('Desert')).toBeEnabled();
+    } finally {
+      pack.cameras = ['isometric'];
+      pack.settings = ['forest'];
+    }
+  });
+
   it('lets a creator change their camera selection', () => {
     renderScreen('/new?step=view');
+    expect(button('Skip')).toBeDisabled();
     fireEvent.click(button('Isometric'));
     fireEvent.click(button('Top-down'));
     expect(button('Top-down')).toHaveAttribute('aria-pressed', 'true');
     expect(button('Isometric')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('clears settings when the camera changes', () => {
+    renderScreen('/new?step=view');
+    fireEvent.click(button('Isometric'));
+    fireEvent.click(button('Next'));
+    fireEvent.click(button('Forest'));
+    fireEvent.click(button('Back'));
+    fireEvent.click(button('Top-down'));
+    fireEvent.click(button('Next'));
+    expect(button('Forest')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('replaces an Other style with the selected catalog set', async () => {

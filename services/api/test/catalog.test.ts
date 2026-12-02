@@ -28,6 +28,7 @@ async function library(
   thumbs: Record<string, { hash: string; visibility?: string }> = {},
   publicPacks: string[] = [],
   generatedPacks: string[] = [],
+  metadata: Record<string, { cameras: string[]; settings: string[]; status?: string; noInGame?: boolean }> = {},
 ): Promise<string> {
   const root = mkdtempSync(join(tmpdir(), 'ogm-api-catalog-'));
   cpSync(FIXTURE, root, { recursive: true });
@@ -54,6 +55,13 @@ async function library(
     const card = Object.values(index.collections).find((candidate) => candidate.id.startsWith(`t1:${pack}@`));
     if (!card) throw new Error(`no fixture collection ${pack}`);
     card.generation = { method: 'ai', tool: 'fixture generator' };
+  }
+  for (const [pack, fields] of Object.entries(metadata)) {
+    const card = Object.values(index.collections).find((candidate) => candidate.id.startsWith(`t1:${pack}@`));
+    if (!card) throw new Error(`no fixture collection ${pack}`);
+    const { noInGame, ...cardFields } = fields;
+    Object.assign(card, cardFields);
+    if (noInGame) card.resolved.rights.uses = card.resolved.rights.uses.filter((use) => use !== 'in-game');
   }
   await writeIndex(root, index);
   return root;
@@ -206,6 +214,23 @@ describe('setRequiresPrivateRepository', () => {
 });
 
 describe('GET /api/catalog/style-families', () => {
+  it('exposes camera and setting metadata only for eligible packs', async () => {
+    const root = await library({}, [...packsOfSet('kenney-tiny'), 'kenney-castle-kit', 'kenney-mini-forest'], [], {
+      'kenney-mini-dungeon': { cameras: ['isometric', 'first-person'], settings: ['dungeon'] },
+      'kenney-castle-kit': { cameras: ['isometric'], settings: ['castle'], status: 'quarantined' },
+      'kenney-mini-forest': { cameras: ['side'], settings: ['forest'], noInGame: true },
+    });
+    const { app } = appWith(root);
+    const families = (await (await get(app)).json()) as StyleFamilyApi[];
+    expect(packOf(families, 'kenney-mini-dungeon')).toMatchObject({
+      cameras: ['isometric', 'first-person'],
+      settings: ['dungeon'],
+    });
+    expect(packOf(families, 'kenney-castle-kit')).not.toHaveProperty('cameras');
+    expect(packOf(families, 'kenney-castle-kit')).not.toHaveProperty('settings');
+    expect(packOf(families, 'kenney-mini-forest')).not.toHaveProperty('cameras');
+  });
+
   it('is mounted by the route scan and needs no principal', async () => {
     const { app } = await makeApp();
     const response = await app.request('/api/catalog/style-families');

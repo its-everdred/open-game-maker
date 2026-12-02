@@ -13,6 +13,7 @@ import { StyleStep } from './StyleStep';
 import {
   STEP_ORDER,
   STATIC_STEPS,
+  PACK_SETTING_OPTIONS,
   choiceLabels,
   scopeChoicesFrom,
   type ChoiceKey,
@@ -35,6 +36,14 @@ const VIEW_LABELS: Record<string, string> = {
   fps: 'First person',
   orbit: 'Orbit',
   fixed: 'Fixed',
+};
+
+const PACK_CAMERA_VIEWS: Record<string, string> = {
+  isometric: 'iso',
+  'top-down': 'topdown',
+  'third-person': 'follow',
+  'first-person': 'fps',
+  side: 'side',
 };
 
 const STEP_COLORS: Record<ChoiceKey, string> = {
@@ -72,7 +81,23 @@ export function NewGameScreen() {
   const step = validStep(search.get('step'));
   const stepIndex = step === 'sound' ? 2 : PROTOTYPE_STEPS.indexOf(step);
   const selectedFamily = families.find(({ id }) => id === choices.family?.picks[0]);
-  const availableViews = selectedFamily?.id === 'smallscaleint' ? ['iso'] : selectedFamily?.views;
+  const packsDeclareCameras = selectedFamily?.packs.some((pack) => pack.cameras) ?? false;
+  const availableViews = packsDeclareCameras
+    ? selectedFamily?.packs.flatMap((pack) =>
+        (pack.cameras ?? []).flatMap((camera) => (PACK_CAMERA_VIEWS[camera] ? [PACK_CAMERA_VIEWS[camera]!] : [])),
+      )
+    : selectedFamily?.id === 'smallscaleint'
+      ? ['iso']
+      : selectedFamily?.views;
+  const selectedCamera = Object.keys(PACK_CAMERA_VIEWS).find(
+    (camera) => PACK_CAMERA_VIEWS[camera] === choices.view?.picks[0],
+  );
+  const availableSettings =
+    packsDeclareCameras && selectedFamily?.packs.some((pack) => pack.settings)
+      ? selectedFamily.packs.flatMap((pack) =>
+          selectedCamera && pack.cameras?.includes(selectedCamera) ? (pack.settings ?? []) : [],
+        )
+      : undefined;
 
   testState.step = step;
   testState.picks = choices;
@@ -147,12 +172,16 @@ export function NewGameScreen() {
 
   const toggle = (key: ChoiceKey, id: string, max: number) => {
     const current = choices[key] ?? { picks: [] };
-    if (current.picks.includes(id)) {
-      setChoice(key, { ...current, picks: current.picks.filter((pick) => pick !== id) });
+    if (key === 'view') {
+      setChoices((currentChoices) => ({
+        ...currentChoices,
+        view: { picks: current.picks.includes(id) ? [] : [id] },
+        world: undefined,
+      }));
       return;
     }
-    if (key === 'view') {
-      setChoice(key, { picks: [id] });
+    if (current.picks.includes(id)) {
+      setChoice(key, { ...current, picks: current.picks.filter((pick) => pick !== id) });
       return;
     }
     if (current.picks.length + (current.other ? 1 : 0) >= max) {
@@ -173,7 +202,7 @@ export function NewGameScreen() {
     go('view');
   }, [audio.isLoading, audioFamilies.length, go, step]);
 
-  const current = step === 'talk' ? undefined : stepDefinition(step, families, availableViews);
+  const current = step === 'talk' ? undefined : stepDefinition(step, families, availableViews, availableSettings);
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
   const count = selected ? selected.picks.length + (selected.other ? 1 : 0) : 0;
 
@@ -249,6 +278,7 @@ export function NewGameScreen() {
                       ...currentChoices,
                       family: { ...family, picks: family.picks.filter((id) => allowedIds.has(id)) },
                       view: undefined,
+                      world: undefined,
                     };
                   });
                 }}
@@ -258,10 +288,16 @@ export function NewGameScreen() {
                     ...currentChoices,
                     family: { picks: selected?.picks ?? [], ...(other ? { other } : {}) },
                     view: undefined,
+                    world: undefined,
                   }))
                 }
                 onSelect={(id) => {
-                  setChoices((currentChoices) => ({ ...currentChoices, family: { picks: [id] }, view: undefined }));
+                  setChoices((currentChoices) => ({
+                    ...currentChoices,
+                    family: { picks: [id] },
+                    view: undefined,
+                    world: undefined,
+                  }));
                 }}
               />
             ) : (
@@ -275,7 +311,7 @@ export function NewGameScreen() {
                     onToggle={() => toggle(current.key, item.id, current.max)}
                   />
                 ))}
-                {current && current.key !== 'view' ? (
+                {current && current.key !== 'view' && current.key !== 'world' ? (
                   <OtherTile
                     title={current.title}
                     value={selected?.other}
@@ -289,7 +325,9 @@ export function NewGameScreen() {
                 ) : null}
               </div>
             )}
-            {current && current.max > 1 ? <PickCapacity count={count} max={current.max} /> : null}
+            {current && current.max > 1 && current.key !== 'world' ? (
+              <PickCapacity count={count} max={current.max} />
+            ) : null}
           </>
         )}
       </div>
@@ -299,6 +337,7 @@ export function NewGameScreen() {
           <button
             className="new-next tap-primary"
             type="button"
+            disabled={step === 'view' && count === 0}
             onClick={() => go(step === 'sound' ? 'view' : (PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk'))}
           >
             {count ? 'Next' : 'Skip'}
@@ -327,6 +366,7 @@ function stepDefinition(
   step: Exclude<StepKey, 'talk'>,
   families: { id: string; label: string }[],
   familyViews: string[] | undefined,
+  availableSettings: string[] | undefined,
 ): StepDefinition {
   if (step === 'family') {
     return {
@@ -348,6 +388,17 @@ function stepDefinition(
       disabled: familyViews !== undefined && !familyViews.includes(id),
     }));
     return { key: 'view', title: 'Camera', ask: 'How do you see it?', hint: 'Pick one', max: 1, options };
+  }
+  if (step === 'world') {
+    return {
+      ...STATIC_STEPS.world,
+      hint: undefined,
+      max: PACK_SETTING_OPTIONS.length,
+      options: PACK_SETTING_OPTIONS.map((item) => ({
+        ...item,
+        disabled: availableSettings !== undefined && !availableSettings.includes(item.id),
+      })),
+    };
   }
   return STATIC_STEPS[step];
 }

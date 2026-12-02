@@ -7,6 +7,8 @@ export type CatalogPack = {
   thumbnailUrl: string | null;
   aiGenerated: boolean;
   compatibleWith?: string[];
+  cameras?: string[];
+  settings?: string[];
 };
 
 export type CatalogSet = {

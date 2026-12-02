@@ -79,7 +79,7 @@ export type StyleFamilyApi = {
   views: PovId[];
   creationChoice: boolean;
   coverage: Coverage;
-  packs: { id: string; name: string; thumbnailUrl: string | null; aiGenerated: boolean }[];
+  packs: CatalogPackApi[];
   sets: {
     id: string;
     label: string;
@@ -87,9 +87,18 @@ export type StyleFamilyApi = {
     vendors: string[];
     traits: StyleSetTraits;
     requiresPrivateRepository: boolean;
-    packs: { id: string; name: string; thumbnailUrl: string | null; aiGenerated: boolean; compatibleWith: string[] }[];
+    packs: (CatalogPackApi & { compatibleWith: string[] })[];
     showcase?: StyleShowcase;
   }[];
+};
+
+export type CatalogPackApi = {
+  id: string;
+  name: string;
+  thumbnailUrl: string | null;
+  aiGenerated: boolean;
+  cameras?: string[];
+  settings?: string[];
 };
 
 const coverageSchema = z.strictObject(

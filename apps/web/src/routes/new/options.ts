@@ -23,6 +23,20 @@ export type NewGameChoices = Partial<Record<ChoiceKey, StepChoice>>;
 
 const option = (id: string, label: string): Option => ({ id, label });
 
+export const PACK_SETTING_OPTIONS: Option[] = [
+  option('medieval-village', 'Medieval village'),
+  option('tavern', 'Tavern'),
+  option('castle', 'Castle'),
+  option('crypt', 'Crypt'),
+  option('cave', 'Cave'),
+  option('dungeon', 'Dungeon'),
+  option('ruins', 'Ruins'),
+  option('forest', 'Forest'),
+  option('desert', 'Desert'),
+  option('modern-city', 'Modern city'),
+  option('sci-fi', 'Sci-fi'),
+];
+
 export const STATIC_STEPS = {
   genre: {
     key: 'genre',
@@ -112,7 +126,9 @@ export function viewsFor(familyViews: string[], genres: string[]): string[] {
 }
 
 function labelsFor(key: 'genre' | 'vibe' | 'world', picks: string[]): string[] {
-  const labels = new Map(STATIC_STEPS[key].options.map(({ id, label }) => [id, label]));
+  const options =
+    key === 'world' ? [...STATIC_STEPS.world.options, ...PACK_SETTING_OPTIONS] : STATIC_STEPS[key].options;
+  const labels = new Map(options.map(({ id, label }) => [id, label]));
   return picks.map((pick) => labels.get(pick) ?? pick);
 }
 
