@@ -187,7 +187,9 @@ test('settings holds credits and keeps the game menu hidden until returning to p
   await installAuthRoutes(page, { signedIn: true });
   await installGameApi(page);
   await openReadyGame(page);
-  await page.getByRole('button', { name: 'Menu' }).click({ force: true });
+  const frame = page.frames().find((candidate) => candidate.url().startsWith(`${bridgeOrigin}/d/`));
+  if (!frame) throw new Error('Bridge fixture frame is missing');
+  await frame.evaluate(() => (window as Window & { __fixture: FixtureHook }).__fixture.send('host.pause', {}));
   const menuRow = page.getByRole('group', { name: 'Menu' });
   await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });

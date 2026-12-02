@@ -44,7 +44,7 @@ const test = base.extend<{ system: System }>({
           return route.continue({ url: target.href });
         }
         try {
-          await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0 }) });
+          await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0, maxRetries: 2 }) });
         } catch {
           if (!closing && !page.isClosed()) {
             // Let the browser observe a failed request, including navigation-cancelled background reads.
@@ -489,6 +489,16 @@ for (const viewport of [
         },
       );
       await page.goto(`/g/${game.gameId}?test`, { waitUntil: 'domcontentloaded' });
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () =>
+                (window as Window & { __ogmHost?: { game?: { bridgeState: string } } }).__ogmHost?.game?.bridgeState,
+            ),
+          { timeout: 120_000 },
+        )
+        .toBe('ready');
       await page.getByRole('button', { name: 'Menu', exact: true }).tap({ timeout: 120_000 });
       const menu = page.getByRole('dialog', { name: 'Menu' });
       await menu.getByRole('button', { name: 'Report a bug' }).tap();
