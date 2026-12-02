@@ -40,4 +40,13 @@ describe('SceneryThumbnail', () => {
     await waitFor(() => expect(screen.getByRole('presentation')).toHaveAttribute('src', 'data:image/png;base64,YQ=='));
     expect(renderModel).toHaveBeenCalledWith('/locked/tree.glb');
   });
+  it('retries a failed first render instead of staying blank', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    renderModel.mockRejectedValueOnce(new Error('cold load')).mockResolvedValue('data:image/png;base64,YQ==');
+    render(<SceneryThumbnail url="/locked/tree.glb" />);
+    await waitFor(() => expect(screen.getByRole('presentation')).toHaveAttribute('src', 'data:image/png;base64,YQ=='), {
+      timeout: 2_000,
+    });
+    expect(renderModel).toHaveBeenCalledTimes(2);
+  });
 });
