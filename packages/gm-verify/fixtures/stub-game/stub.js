@@ -69,7 +69,20 @@ window.__gm = {
     draw();
   },
   probes() {
-    return { tick: Math.round(t / stepMs), alive: true, ...(lastAction ? { lastAction } : {}) };
+    return {
+      tick: Math.round(t / stepMs),
+      alive: true,
+      ...(lastAction ? { lastAction } : {}),
+      /* A pacing slice: one death a second, a reward every half second, the run's seed. */
+      ...(q.has('scenario')
+        ? {
+            scenario: q.get('scenario'),
+            seed: Number(q.get('seed')),
+            deaths: Math.floor(t / 1000),
+            rewards: Math.floor(t / 500),
+          }
+        : {}),
+    };
   },
 };
 if (q.has('noRestore')) delete window.__gm.restore;

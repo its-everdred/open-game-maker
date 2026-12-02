@@ -21,3 +21,5 @@ export * from './trailer.js';
 export * from './trailer-check.js';
 export * from './trailer-menus.js';
 export * from './play-area.js';
+export * from './probe-trace.js';
+export * from './sim.js';

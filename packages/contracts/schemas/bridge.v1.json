@@ -1132,6 +1132,19 @@
                 },
                 "reduceMotion": {
                   "type": "boolean"
+                },
+                "reduceFlash": {
+                  "type": "boolean"
+                },
+                "shakeStrength": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "effectIntensity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
                 }
               },
               "required": [

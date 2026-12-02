@@ -434,6 +434,12 @@ export type PlayerSettings = {
   haptics?: boolean;
   textScale: number;
   reduceMotion: boolean;
+  /** No full-screen flashes (photosensitivity); the SDK feel module reads it. */
+  reduceFlash?: boolean;
+  /** Camera shake strength, 0 (none) to 1 (full). */
+  shakeStrength?: number;
+  /** Status-effect and particle intensity, 0 to 1. */
+  effectIntensity?: number;
   gameOptions?: Record<string, boolean | string | number>;
   keyboardBindings?: Record<string, string>;
 };

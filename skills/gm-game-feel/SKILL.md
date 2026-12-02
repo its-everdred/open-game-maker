@@ -35,7 +35,10 @@ Ask the creator only what a player would notice (gm-design-review); pick the kno
    the two fighters; input keeps buffering through it (gm-input buffers presses in simulation state).
 
 Hit-stop counts in fixed 1/60 s ticks of the SDK clock (`FixedClock`), so a two-frame stop is the same on every
-device. Light is 2-3 frames, medium 4-6, heavy 6-9, a finisher 12-20 plus a small camera push; never above 20.
+device. Use the SDK `feel` module (`import { createFeel } from '@gm/sdk/feel'`) rather than writing these by hand:
+`feel.hitStop.request(frames)` is the hit-stop bus (longest request wins; skip simulation while `hitStop.step()` is
+true), `feel.camera` is the trauma camera (`add`, `step(dt)`, `offset()`), `feel.haptic('tap' | 'hit' | 'heavy' |
+'impact')` the haptic tiers, and `feel.scale()` the player's settings as multipliers. Light is 2-3 frames, medium 4-6, heavy 6-9, a finisher 12-20 plus a small camera push; never above 20.
 
 ## Controls feel
 
@@ -54,8 +57,10 @@ or in a small corner toast; never stop play for it. Toasts are icon-first: no ta
 
 ## Accessibility and the host
 
-- Read `PlayerSettings.reduceMotion` through `HostApi.settings` and scale trauma, zoom punch and camera roll to 0
-  when it is on. Hit-stop and flash stay, because they carry timing information.
+- `createFeel(host)` follows `HostApi.settings` for you: `reduceMotion` and the `shakeStrength` setting scale trauma
+  (scale zoom punch and camera roll by `feel.scale().shake` too), `reduceFlash` sets `feel.scale().flash` to 0 (swap
+  full-screen flashes for an edge tint), and `effectIntensity` sets `feel.scale().effects` for status effects and
+  particles. Hit-stop stays, because it carries timing information.
 - Large-area flashes: at most three in any one second (WCAG 2.3.1). Sprite flashes are small and exempt, a full
   screen white is not. Prefer a tint or vignette at the screen edge.
 - Phones: pair heavy and finisher tiers with `HostApi.haptics` (`light`, `medium`, `heavy`); the host drops it
@@ -76,15 +81,18 @@ ranges from the card, tuned by outcome (`gm-editor-tuning/references/tune-by-out
 ## Verify by frames, not adjectives
 
 1. Unit: test the feel state on the fixed clock with `gm test` (tier order, return to rest, reduce-motion, caps).
-   Expose the live values from the instance's `probes()` (`hitStopMs`, `trauma`, `flashMs`, `combo`) so
-   `GmTestHooks.probes` can read them.
-2. Scripted run: drive the exact input with `gm run --inputs inputs.json --record 4s --record-fps 60`, and tile the
-   moment of the hit with `--timeline <t>:<t+0.4>:0.0167`. Count frozen frames per tier, check the flash lasts the
-   card's frames, and check every channel is back at rest in the last tile.
-3. Look like a player: gm-verify (phone sizes, timeline, clip for the phone) and a gm-qa journey with a `look`
+   Expose the live values from the instance's `probes()` (spread `feel.probes()` for `hitStop` and `trauma`, plus
+   `flashMs`, `combo`) so `GmTestHooks.probes` can read them.
+2. Frame windows: `gm run --frame bare --scenario <name> --inputs inputs.json --probe-trace 4s` steps every tick and
+   writes `probe-trace.csv` (one row per tick). Count the rows where `hitStop` is above 0 after each hit per tier,
+   check `trauma` returns to 0, and check the flash probe lasts the card's frames. Add `--record 4s --record-fps 60`
+   and `--timeline <t>:<t+0.4>:0.0167` for the picture of the same moment.
+3. Real input: `gm qa playtest <game> --scenario <name> --probe feel` reports each hit-stop window in ticks and the
+   input latency (ms from a press to the first probe change) at phone sizes; median over 100 ms is a regression.
+4. Look like a player: gm-verify (phone sizes, timeline, clip for the phone) and a gm-qa journey with a `look`
    question such as "Did the heavy hit stop longer than the light one?". `gm qa playtest <game> --all-modes` proves no
    mode broke.
-4. Report the measured frames and ms beside the tunable values, not "feels better". Name what you could not check
+5. Report the measured frames and ms beside the tunable values, not "feels better". Name what you could not check
    (sound on iPhone, real haptics).
 
 ## References

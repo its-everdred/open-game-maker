@@ -18,6 +18,7 @@ await build({
     'audio/index': 'src/audio/index.ts',
     'camera/index': 'src/camera/index.ts',
     'core/index': 'src/core/index.ts',
+    'feel/index': 'src/feel/index.ts',
     'fx/index': 'src/fx/index.ts',
     'hd2d/index': 'src/hd2d/index.ts',
     'hd2d/schemas': 'src/hd2d/schemas.ts',

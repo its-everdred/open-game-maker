@@ -94,10 +94,14 @@ roll i-frames 0.24 s, parry 0.15 s, enemy wind-up 0.6 s).
 
 1. `gm test`: card tests and game tests on the fixed clock: buffered press fires at the first legal frame, one hit
    per swing, i-frames block, tokens cap attackers.
-2. Expose `attackPhase`, `phaseFrame`, `iFrames`, `tokensInUse`, `hp` from the instance's `probes()`; read them
-   with `GmTestHooks.probes` while an `inputs.json` script plays.
+2. Expose `attackPhase`, `phaseFrame`, `iFrames`, `tokensInUse`, `hp` (and `feel.probes()` for `hitStop`) from the
+   instance's `probes()`, then `gm run --frame bare --scenario <encounter> --inputs inputs.json --probe-trace 6s`:
+   `probe-trace.csv` has one row per tick, so the frame data is a count of rows per `attackPhase` value, the
+   i-frame window is the rows with `iFrames` above 0, and `tokensInUse` never exceeds the cap. Compare them with
+   the tunables.
 3. `gm run --inputs inputs.json --record 6s --record-fps 60` and a `--timeline` at 1/60 s steps across one exchange:
-   count wind-up, active and recovery frames on screen and compare them with the tunables.
+   check the counted phases read on screen. `gm qa playtest <game> --scenario <encounter> --probe feel` adds
+   hit-stop windows and input latency under real input.
 4. A gm-qa journey that fights one encounter on phone touch and one on keys, with a `look` question ("Could you see
    the attack coming before it hit?"), plus `gm qa playtest <game> --all-modes`.
 5. Report a frame-data table (move, startup, active, recovery, cancel, i-frames) measured from the run, beside the
