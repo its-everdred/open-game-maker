@@ -84,13 +84,18 @@ Each phase has an `id` and literal `template`; the first can specify its existin
 of later phases when approval creates their tickets. Gameplay submissions need
 a `build` reference from `gm preview` and a `question`. Every `build` item names the `scenario` it reviews, one of
 the game's `GameModule.scenarios`; `gm review post` refuses a build item without one, because the review card plays the
-build from that moment. Sound submissions after mock need a `clip` reference to a
+build from that moment. Each build item also carries a non-empty `notes` array with concise playtest observations.
+Sound submissions after mock need a `clip` reference to a
 MP4 containing video and audio, with `hasAudio: true`; sound mocks can also use an audio file. Clip refs must use
 `file:` paths inside the workspace so their opening can be checked before upload. Clips are limited to 20 seconds;
 use `--allow-long-clip` only when the ticket asks for more. Media entries use `kind` and `ref`.
 Clip validation requires `ffmpeg` and `ffprobe` on the worker.
 To compare against a concept, include one still with `role: "target"` alongside the submitted work. The review shows
 the target and work side by side.
+
+`gm look readability <image>` asks the look broker to score value separation, silhouette clarity, and palette
+separation from 0 to 10. It exits successfully only when all three scores are at least 7 and stores local results under
+`.gm-mock/readability/`.
 
 ## Publish a game
 
@@ -151,11 +156,13 @@ gm check hooks [--json]
 gm check controls [--json]
 gm check images [--json]
 gm images compose
+gm images record <composite> --from <image-record.json>
 gm check boot [--dist <dir>] [--viewport both|phone|tablet-landscape] [--json]
 gm test [--inputs <script.json>] [--ticks <count>] [--deadline <seconds>] [--serve <dir>] [--out <dir>] [--json]
 gm run [--verify-source] [--frame host|app|bare] [--viewport touch|all|<one>] [--inputs <script.json>] [--frames <seconds,...>] [--out <dir>]
 gm look sheet <screen> --still <png> [--target <png>]
 gm look check [--changed [<base>] | --all] [--screen <id> ...] [--phase mock|prototype|build|polish] [--json]
+gm look readability <image>
 gm look scope add <screen> --still <png> [--still <png> ...] [--base <base>]
 gm look evidence --body <file> [--json]
 gm prefs list [--scope <scope>] [--json]
@@ -221,6 +228,8 @@ loading art, or `images` slots pass without image checks.
 
 `gm images compose` renders every layered image slot into its declared viewport variants. It writes 2x PNGs under
 `public/media/slots/` by default, or to the paths listed in the slot's `variants` map.
+`gm images record <composite> --from <image-record.json>` writes a hash-bound provenance sidecar linking a composite
+to its image-generation record and source image. `gm review post` carries verified sidecar provenance with the still.
 
 `gm prefs list` lists active creator preferences, including all-game rules when a scope is supplied. `gm prefs check` validates the registry and reports unresolved conflicts with their quotes and dates, and detects differing installed preference sections. `gm prefs refresh` adds a missing section without replacing local context; if a section differs, update the CLI and skill pack first so an older CLI cannot overwrite newer preferences. `gm prefs sync` refreshes the generated section in gm-core after registry edits.
 

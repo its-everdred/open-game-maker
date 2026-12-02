@@ -59,8 +59,9 @@ system carries his verdict back to you. A Command is the transport: how to raise
    full commit SHA and `prNumber` when known. Media are `still` or `clip` entries with `sha256:…` refs (clips carry
    `hasAudio`) or `file:<path>` for a local PNG, JPEG or MP4; copy shared media into the workspace first.
 3. **A playable round** runs `gm live-build` after each change and carries a build item with `"ref": "live"`, its
-   scenario and a `question`, with `https://<app-host>/live/<slug>/<ticket>?scenario=<name>` as `preview_url`. The
-   creator plays it at once; CI and merges never hold a review.
+   scenario, a `question`, and a non-empty `notes` array of concise playtest observations, with
+   `https://<app-host>/live/<slug>/<ticket>?scenario=<name>` as `preview_url`. The creator plays it at once; CI and
+   merges never hold a review.
 4. **The prototype review section** goes in the round and the PR body:
 
    ```md

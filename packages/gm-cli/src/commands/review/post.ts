@@ -3,7 +3,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
 
-import { ReviewSubmission, type ViewportId } from '@ogm/contracts';
+import { ImageProvenance, ReviewSubmission, type ViewportId } from '@ogm/contracts';
 import { validateReviewClip } from '@ogm/gm-verify';
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
@@ -44,7 +44,80 @@ export const command: GmCommand = {
         'a playable build item names no scenario',
         'declare the slice in the game\'s scenarios and add "scenario": "<name>" to the build item',
       );
+    if (parsed.data.media.some((media) => media.kind === 'build' && !media.notes?.length))
+      throw new UsageError(
+        'a playable build item carries no playtest notes',
+        'add "notes": ["what was checked", "what still needs attention"] to the build item',
+      );
     const root = realpathSync(workspaceRoot(ctx.cwd));
+    for (const media of parsed.data.media) {
+      if (media.kind !== 'still' || !media.ref.startsWith('file:')) continue;
+      const candidate = resolve(ctx.cwd, media.ref.slice(5));
+      if (!existsSync(candidate)) continue;
+      const imagePath = realpathSync(candidate);
+      const imageRelative = relative(root, imagePath);
+      if (
+        !imageRelative ||
+        imageRelative === '..' ||
+        imageRelative.startsWith(`..${sep}`) ||
+        imageRelative.split(sep).includes('.gm')
+      )
+        throw new CommandError('review media must be inside the workspace');
+      const sidecar = `${imagePath}.provenance.json`;
+      if (!existsSync(sidecar)) continue;
+      const sidecarPath = realpathSync(sidecar);
+      const sidecarRelative = relative(root, sidecarPath);
+      if (!sidecarRelative || sidecarRelative === '..' || sidecarRelative.startsWith(`..${sep}`))
+        throw new CommandError('image provenance must be inside the workspace');
+      let provenance: unknown;
+      try {
+        provenance = JSON.parse(readFileSync(sidecarPath, 'utf8')) as unknown;
+      } catch {
+        throw new CommandError(`invalid image provenance record: ${sidecarRelative}`);
+      }
+      const checked = ImageProvenance.safeParse(provenance);
+      if (!checked.success) throw new CommandError(`invalid image provenance record: ${sidecarRelative}`);
+      const sourcePath = realpathSync(resolve(root, checked.data.source_record));
+      const sourceRelative = relative(root, sourcePath);
+      if (
+        !sourceRelative ||
+        sourceRelative === '..' ||
+        sourceRelative.startsWith(`..${sep}`) ||
+        sourceRelative.split(sep).includes('.gm')
+      )
+        throw new CommandError(`image provenance source is outside the workspace: ${sidecarRelative}`);
+      const imageBytes = readFileSync(imagePath);
+      const recordBytes = readFileSync(sourcePath);
+      let sourceRecord: { kind?: unknown; out?: unknown; file?: unknown };
+      try {
+        sourceRecord = JSON.parse(recordBytes.toString('utf8')) as { kind?: unknown; out?: unknown; file?: unknown };
+      } catch {
+        throw new CommandError(`invalid source image record: ${sourceRelative}`);
+      }
+      if (
+        sourceRecord.kind !== 'image' ||
+        typeof sourceRecord.out !== 'string' ||
+        typeof sourceRecord.file !== 'string'
+      )
+        throw new CommandError(`invalid source image record: ${sourceRelative}`);
+      const sourceImagePath = realpathSync(resolve(root, sourceRecord.out, sourceRecord.file));
+      const sourceImageRelative = relative(root, sourceImagePath);
+      if (
+        !sourceImageRelative ||
+        sourceImageRelative === '..' ||
+        sourceImageRelative.startsWith(`..${sep}`) ||
+        sourceImageRelative.split(sep).includes('.gm')
+      )
+        throw new CommandError(`image provenance source image is outside the workspace: ${sidecarRelative}`);
+      const sourceImageBytes = readFileSync(sourceImagePath);
+      if (
+        createHash('sha256').update(imageBytes).digest('hex') !== checked.data.image_sha256 ||
+        createHash('sha256').update(recordBytes).digest('hex') !== checked.data.record_sha256 ||
+        createHash('sha256').update(sourceImageBytes).digest('hex') !== checked.data.source_image_sha256
+      )
+        throw new CommandError(`image provenance changed: ${sidecarRelative}`);
+      media.provenance = checked.data;
+    }
     const slottedStills = parsed.data.media.filter(
       (media): media is Extract<(typeof parsed.data.media)[number], { kind: 'still' }> =>
         media.kind === 'still' && Boolean(media.slot),
