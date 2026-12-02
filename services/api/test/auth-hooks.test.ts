@@ -79,6 +79,9 @@ describe('allow-list enforcement on Better Auth', () => {
     const verified = await followLink(app, mails[0].text);
     expect(cookiePair(verified, SESSION_COOKIE)).toBeDefined();
     expect(users(deps)).toEqual([{ email: 'kim@example.com', age_band: null, age_attested_at: null }]);
+    expect(deps.sqlite.prepare('SELECT name_setup_required FROM user WHERE email = ?').get('kim@example.com')).toEqual({
+      name_setup_required: 1,
+    });
   });
 
   it('keeps the retired age endpoint as a side-effect-free compatibility no-op', async () => {

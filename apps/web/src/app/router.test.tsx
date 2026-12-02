@@ -11,10 +11,11 @@ import { collectScreenRoutes, screenRouteObjects } from './router';
 import type { ScreenRoute } from './screen';
 
 const captureError = vi.hoisted(() => vi.fn());
-const capability = vi.hoisted(() => ({ current: 'creator' as 'creator' | 'player' }));
+const capability = vi.hoisted(() => ({ current: 'creator' as 'creator' | 'player', needsName: false }));
+const session = vi.hoisted(() => ({ signedIn: false }));
 vi.mock('../lib/api/capability', () => ({
   useCapability: () => ({
-    data: { capability: capability.current },
+    data: { capability: capability.current, nameSetupRequired: capability.needsName },
     isPending: false,
     isFetching: false,
     isError: false,
@@ -75,7 +76,10 @@ vi.mock('../lib/notify', () => ({
 
 vi.mock('../lib/sound', () => soundApi);
 
-vi.mock('../lib/api/session', () => ({ useSession: () => ({ data: null, isPending: false }) }));
+vi.mock('../lib/api/session', () => ({
+  useSession: () => ({ data: session.signedIn ? { user: { id: 'u1' } } : null, isPending: false }),
+}));
+vi.mock('../features/account/NameForm', () => ({ NameForm: () => <p>Required name form</p> }));
 
 const routeTable = [
   '/',
@@ -107,12 +111,38 @@ const routeTable = [
 describe('screen route collection', () => {
   afterEach(() => {
     capability.current = 'creator';
+    capability.needsName = false;
+    session.signedIn = false;
     cleanup();
     captureError.mockReset();
     soundApi.setMuted.mockReset();
     soundApi.setVolume.mockReset();
     soundApi.unlock.mockReset();
     vi.restoreAllMocks();
+  });
+
+  it('asks new accounts for a name before showing protected screens', () => {
+    session.signedIn = true;
+    capability.needsName = true;
+    const routes = collectScreenRoutes({
+      '../routes/games/route.tsx': {
+        route: { path: '/all', element: <h1>Games</h1>, chrome: 'bare', auth: 'required' },
+      },
+    });
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/all'] })} />);
+    expect(screen.getByText('Required name form')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Games' })).toBeNull();
+  });
+
+  it('asks a newly signed-in account for a name on the title screen', () => {
+    session.signedIn = true;
+    capability.needsName = true;
+    const routes = collectScreenRoutes({
+      '../routes/title/route.tsx': { route: { path: '/', element: <h1>Title</h1>, chrome: 'bare', auth: 'none' } },
+    });
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />);
+    expect(screen.getByText('Required name form')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Title' })).toBeNull();
   });
 
   it.each(['/new/', '/NEW', '/n%65w'])('redirects a Player from %s on client navigation', async (path) => {

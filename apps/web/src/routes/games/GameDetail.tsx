@@ -158,6 +158,7 @@ export function GameDetail({
       </button>
       <div className="games-spotlight-copy">
         <h1>{game.title}</h1>
+        {game.creatorName && <p className="games-detail-meta">{game.creatorName}</p>}
         {meta && <p className="games-detail-meta">{meta}</p>}
         {description && <p className="games-tagline">{description}</p>}
         {tags.length > 0 && (

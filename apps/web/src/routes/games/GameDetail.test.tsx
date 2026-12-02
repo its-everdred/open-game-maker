@@ -76,6 +76,10 @@ function shape(element: Element): string {
 }
 
 describe('game detail', () => {
+  it('shows the creator in the selected game detail', () => {
+    detail({ ...blobs, creatorName: 'Uncle Kevin' });
+    expect(screen.getByText('Uncle Kevin')).toBeVisible();
+  });
   it('focuses the close control without scrolling the page', () => {
     const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     try {

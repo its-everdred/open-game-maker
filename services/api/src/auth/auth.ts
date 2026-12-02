@@ -149,6 +149,9 @@ export function createAuth(deps: {
             if (!isAllowed(user.email)) throw signInNotAllowed();
             return { data: user };
           },
+          after: async (user) => {
+            db.update(schema.user).set({ nameSetupRequired: true }).where(eq(schema.user.id, user.id)).run();
+          },
         },
       },
       session: {
