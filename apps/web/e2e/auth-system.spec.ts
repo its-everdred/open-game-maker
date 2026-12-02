@@ -139,7 +139,11 @@ for (const viewport of [
       const admin = await page.evaluate(() => fetch('/api/v1/admin/users').then((response) => response.status));
       expect(admin).toBe(403);
       const commands = await page.evaluate(() => fetch('/api/v1/me/commands').then((response) => response.status));
-      expect(commands).toBe(200);
+      expect(commands).toBe(403);
+      system.seedChat();
+      system.setInstanceOwner();
+      const ownerCommands = await page.evaluate(() => fetch('/api/v1/me/commands').then((response) => response.status));
+      expect(ownerCommands).toBe(200);
       expect(system.reviewLog()).toContain('creator_commands');
     });
 
@@ -431,6 +435,7 @@ for (const viewport of [
     test('review records a verdict and note', async ({ page, system }) => {
       await signIn(page, system);
       system.seedChat();
+      system.setInstanceOwner();
       system.seedReview();
       await page.goto('/test-game/review', { waitUntil: 'domcontentloaded' });
       const review = page.getByRole('region', { name: 'Review for ticket 42' });
