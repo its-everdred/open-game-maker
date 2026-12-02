@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { BoundaryChecker } from '../../src/boundary/checker.js';
@@ -6,6 +7,8 @@ import { contextWith, fakeRequest } from '../helpers.js';
 
 const repository = { owner: 'alice', name: 'instance', visibility: 'private' } as const;
 const gamePath = 'games/castle-game';
+const integrity = `sha512-${createHash('sha512').update('foo').digest('base64')}`;
+const deprecated = 'Contact maintainer@example.org';
 const base = {
   lockfileVersion: '9.0',
   importers: { [gamePath]: { dependencies: { foo: { specifier: '1.0.0', version: '1.0.0' } } } },
@@ -15,7 +18,7 @@ const base = {
 const head = {
   lockfileVersion: '9.0',
   importers: { [gamePath]: { dependencies: { foo: { specifier: '2.0.0', version: '2.0.0' } } } },
-  packages: { 'foo@1.0.0': {}, 'foo@2.0.0': {} },
+  packages: { 'foo@1.0.0': {}, 'foo@2.0.0': { resolution: { integrity }, deprecated } },
   snapshots: { 'foo@1.0.0': {}, 'foo@2.0.0': {} },
 };
 const encoded = (text: string) => ({
@@ -25,9 +28,10 @@ const encoded = (text: string) => ({
 });
 
 it.each([
-  ['present', false, 'success'],
-  ['missing', true, 'failure'],
-] as const)('checks a game manifest and root lockfile when the base lock is %s', async (_label, missing, expected) => {
+  ['valid base and registry', false, true, 'success'],
+  ['missing base', true, true, 'failure'],
+  ['unverified registry metadata', false, false, 'failure'],
+] as const)('checks a game manifest and root lockfile with %s', async (_label, missing, verified, expected) => {
   const manifest = JSON.stringify({ dependencies: { foo: '2.0.0' } });
   const { request, calls } = fakeRequest(({ route, parameters }) => {
     if (route.endsWith('/check-runs') && route.startsWith('GET')) return { check_runs: [] };
@@ -53,6 +57,15 @@ it.each([
     app: context.app,
     api: { activeRepositories: async () => [], piiTerms: async () => [] },
     blocklist: { load: async () => new Set() },
+    registryFetch: async () =>
+      new Response(
+        JSON.stringify({
+          name: 'foo',
+          version: '2.0.0',
+          deprecated,
+          dist: { integrity: verified ? integrity : 'different' },
+        }),
+      ),
   });
   await checker.check({
     repository,

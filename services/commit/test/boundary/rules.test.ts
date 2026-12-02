@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import type { AssetsLock, LockEntry } from '@ogm/contracts';
@@ -106,6 +107,23 @@ describe('size rule', () => {
 });
 
 describe('secret rule', () => {
+  it('accepts scoped pnpm integrity hashes while still rejecting secrets', () => {
+    const hash = createHash('sha512').update('package contents').digest('base64');
+    const content = `  resolution: {integrity: sha512-${hash}}\n`;
+    const allowed = input({
+      files: [file('pnpm-lock.yaml', { content })],
+      scopedRootLockfile: true,
+      verifiedLockfileIntegrities: new Set([`sha512-${hash}`]),
+    });
+    expect(codes(evaluateDiff(allowed))).not.toContain('secret');
+    expect(codes(evaluateDiff({ ...allowed, scopedRootLockfile: false }))).toContain('secret');
+    expect(codes(evaluateDiff({ ...allowed, verifiedLockfileIntegrities: new Set() }))).toContain('secret');
+    expect(
+      codes(
+        evaluateDiff({ ...allowed, files: [file('pnpm-lock.yaml', { content: `${content}ghp_${'a'.repeat(36)}\n` })] }),
+      ),
+    ).toContain('secret');
+  });
   it('reports a token class and path without quoting the token', () => {
     const token = 'ghp_abcdefghijklmnopqrstuvwxyz123456';
     const verdict = evaluateDiff(input({ files: [file('README.md', { content: `token=${token}\n` })] }));
@@ -143,6 +161,26 @@ describe('secret rule', () => {
 });
 
 describe('pii rule', () => {
+  it('only exempts verified public registry email in the scoped lockfile', () => {
+    const content = 'deprecated: contact maintainer@example.org\n';
+    const emailMatches = new Set([`1:${content.indexOf('maintainer@example.org')}:maintainer@example.org`]);
+    const scoped = input({
+      files: [file('pnpm-lock.yaml', { content })],
+      scopedRootLockfile: true,
+      publicLockfileEmailMatches: emailMatches,
+    });
+    expect(codes(evaluateDiff(scoped))).not.toContain('pii');
+    expect(codes(evaluateDiff({ ...scoped, publicLockfileEmailMatches: new Set() }))).toContain('pii');
+    expect(codes(evaluateDiff({ ...scoped, files: [file('games/a/readme.md', { content })] }))).toContain('pii');
+    expect(
+      codes(evaluateDiff({ ...scoped, files: [file('pnpm-lock.yaml', { content: `${content}private@example.net` })] })),
+    ).toContain('pii');
+    expect(
+      codes(
+        evaluateDiff({ ...scoped, files: [file('pnpm-lock.yaml', { content: `${content}maintainer@example.org` })] }),
+      ),
+    ).toContain('pii');
+  });
   it('allows sprite palette rows but refuses plausible email addresses', () => {
     const verdict = evaluateDiff(
       input({

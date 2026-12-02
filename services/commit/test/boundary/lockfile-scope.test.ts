@@ -25,7 +25,12 @@ function locks() {
   head.snapshots['old@2.0.0'] = {};
   return { base, head };
 }
-const check = (base: unknown, head: unknown) => scopedLockfile(stringify(base), stringify(head), 'games/a');
+const check = (base: unknown, head: ReturnType<typeof locks>['head']) => {
+  const dependencies = Object.fromEntries(
+    Object.entries(head.importers['games/a'].dependencies).map(([name, entry]) => [name, entry.specifier]),
+  );
+  return scopedLockfile(stringify(base), stringify(head), 'games/a', JSON.stringify({ dependencies }));
+};
 
 describe('game lockfile scope', () => {
   it('allows a game to add or replace its own dependency', () => {
@@ -55,7 +60,7 @@ describe('game lockfile scope', () => {
     const { base, head } = locks();
     head.settings.autoInstallPeers = false;
     expect(check(base, head)).toBe(false);
-    expect(scopedLockfile('bad: [', stringify(head), 'games/a')).toBe(false);
+    expect(scopedLockfile('bad: [', stringify(head), 'games/a', '{}')).toBe(false);
   });
   it('requires the selected importer to match the changed game manifest', () => {
     const { base, head } = locks();
@@ -66,7 +71,7 @@ describe('game lockfile scope', () => {
       scopedLockfile(stringify(base), stringify(head), 'games/a', JSON.stringify({ dependencies: { old: '1.0.0' } })),
     ).toBe(false);
   });
-  it('accepts a newly selected optional peer but refuses an unrelated peer substitution', () => {
+  it('refuses changing another game’s optional peer context', () => {
     const { base, head } = locks();
     Object.assign(base.packages['other@1.0.0'], {
       peerDependencies: { peer: '^1.0.0' },
@@ -82,7 +87,7 @@ describe('game lockfile scope', () => {
     head.importers['games/b'].dependencies.other.version = '1.0.0(peer@1.0.0)';
     delete head.snapshots['other@1.0.0'];
     head.snapshots['other@1.0.0(peer@1.0.0)'] = { optionalDependencies: { peer: '1.0.0' } };
-    expect(check(base, head)).toBe(true);
+    expect(check(base, head)).toBe(false);
     head.importers['games/b'].dependencies.other.version = '1.0.0(peer@2.0.0)';
     delete head.snapshots['other@1.0.0(peer@1.0.0)'];
     head.snapshots['other@1.0.0(peer@2.0.0)'] = { optionalDependencies: { peer: '2.0.0' } };

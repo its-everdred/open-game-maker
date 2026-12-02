@@ -15,6 +15,8 @@ onto `main` directly, so the PR check attributes each pull request to the one ga
 that spans folders or `packages/`.
 When a game changes its package manifest, the PR may also update the root `pnpm-lock.yaml`: the check compares it with
 the base, verifies that the importer matches the manifest, and rejects unrelated dependency or shared metadata changes.
+New integrity values are checked against the public npm registry; if the registry is unavailable or a value cannot be
+verified, the boundary refuses the lockfile. Existing games' resolved peer contexts must remain unchanged.
 
 A game's folder stays fixed for the life of the game, so renaming a game never moves its history; release tags are
 namespaced by the game's slug (`<slug>/v<version>`) so two games can each have v1.0.0. No production instance has per-game

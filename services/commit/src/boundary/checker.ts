@@ -7,6 +7,7 @@ import { evaluateDiff } from './evaluate.js';
 import { isGameAllowlistPath } from './allowlist-path.js';
 import { buildDiffInput, pullChangedFiles } from './inputs.js';
 import { scopedLockfile } from './lockfile-scope.js';
+import { verifiedLockfileMetadata } from './lockfile-metadata.js';
 import type { BoundaryCheckRequest } from './poller.js';
 
 export type PullFile = { filename: string; status: string; sha: string };
@@ -34,12 +35,20 @@ export class BoundaryChecker {
   readonly #api: BoundaryApi;
   readonly #blocklist: BlocklistLoader;
   readonly #poster: BoundaryCheckPoster;
+  readonly #registryFetch: typeof fetch;
 
-  constructor(options: { app: GitHubApp; api: BoundaryApi; blocklist: BlocklistLoader; poster?: BoundaryCheckPoster }) {
+  constructor(options: {
+    app: GitHubApp;
+    api: BoundaryApi;
+    blocklist: BlocklistLoader;
+    poster?: BoundaryCheckPoster;
+    registryFetch?: typeof fetch;
+  }) {
     this.#app = options.app;
     this.#api = options.api;
     this.#blocklist = options.blocklist;
     this.#poster = options.poster ?? new BoundaryCheckPoster();
+    this.#registryFetch = options.registryFetch ?? fetch;
   }
 
   async check(request: BoundaryCheckRequest): Promise<void> {
@@ -94,6 +103,12 @@ export class BoundaryChecker {
         if (original?.data.encoding === 'base64' && head !== undefined && manifest !== undefined) {
           const base = Buffer.from(original.data.content.replaceAll('\n', ''), 'base64').toString('utf8');
           built.input.scopedRootLockfile = scopedLockfile(base, head, game.path, manifest);
+          if (built.input.scopedRootLockfile) {
+            const metadata = await verifiedLockfileMetadata(base, head, this.#registryFetch);
+            built.input.scopedRootLockfile = metadata.complete;
+            built.input.verifiedLockfileIntegrities = metadata.integrities;
+            built.input.publicLockfileEmailMatches = metadata.emailMatches;
+          }
         }
       }
     }
