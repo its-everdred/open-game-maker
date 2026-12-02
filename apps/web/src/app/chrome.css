@@ -566,6 +566,19 @@
     width: auto;
     background: var(--surface-card);
   }
+
+  body:has(.studio-reviews-page) .job-conversation-backdrop:has(.decision-deck, .question-session) {
+    background: transparent;
+  }
+
+  body:has(.studio-reviews-page) .job-conversation-backdrop:has(.decision-deck, .question-session) > section {
+    position: absolute;
+    inset: 90px 24px 24px 41%;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+  }
 }
 
 .studio-menu-volume {

@@ -980,7 +980,7 @@ describe('StudioMenu', () => {
 
     expect(screen.getByRole('dialog', { name: 'Gate' })).toBeVisible();
     expect(screen.getByText('Which d2?')).toBeVisible();
-    expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(list).toBeVisible();
   });
 
   // Kevin (#612): queued words-only questions are one entry, set apart from the decisions, and open only when tapped.
@@ -999,7 +999,7 @@ describe('StudioMenu', () => {
     fireEvent.click(entry);
 
     expect(screen.getByRole('dialog', { name: 'Voice chat Castle' })).toHaveTextContent('user-1 6');
-    expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Reviews' })).toBeVisible();
   });
 
   it('does not announce existing reviews when the initial command feed loads', () => {
@@ -1382,8 +1382,7 @@ describe('StudioMenu', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
   });
 
-  // The decision row that opened the deck is gone once the menu closes, so closing the deck lands on the menu button.
-  it('returns focus to the hamburger when the deck opened from the menu closes', () => {
+  it('returns focus to the review row when the tablet deck closes', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.decisions = [decision('d1')];
     renderMenu('/games');
@@ -1396,7 +1395,7 @@ describe('StudioMenu', () => {
 
     fireEvent.click(within(screen.getByRole('dialog', { name: /Topic d1/ })).getByRole('button', { name: 'Close' }));
 
-    expect(trigger).toHaveFocus();
+    expect(row).toHaveFocus();
   });
 
   it('closes on Escape and returns focus to the hamburger', () => {

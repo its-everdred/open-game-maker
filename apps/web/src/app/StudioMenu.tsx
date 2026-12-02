@@ -643,13 +643,17 @@ export function StudioMenu() {
                   workerError
                 }
                 onDecision={(command) => {
-                  trigger.current?.focus();
-                  close();
+                  if (!(window.innerWidth >= 900 && window.innerWidth > window.innerHeight)) {
+                    trigger.current?.focus();
+                    close();
+                  }
                   if (creatorId) setDeck({ creatorId, command });
                 }}
                 onQuestions={(session) => {
-                  trigger.current?.focus();
-                  close();
+                  if (!(window.innerWidth >= 900 && window.innerWidth > window.innerHeight)) {
+                    trigger.current?.focus();
+                    close();
+                  }
                   if (creatorId) setQuestions({ creatorId, session });
                 }}
               />
