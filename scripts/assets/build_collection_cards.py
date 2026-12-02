@@ -26,6 +26,7 @@ sys.path.insert(0, str(HERE))
 import smallscaleint
 import smallscaleint_thumbnails
 import limezu_layout
+import limezu_source_cards
 import tinyrpg_layout
 import ansimuz_fx
 import caseportman_sfx
@@ -56,7 +57,10 @@ ITEM_BUILDERS = {
         "ansimuz-explosion-tutorial": ansimuz_fx.build_cards,
     },
     "caseportman": {"caseportman-cute-cozy-ui-sfx": caseportman_sfx.build_cards},
-    "limezu": {"limezu-modern-farm": limezu_layout.build_cards},
+    "limezu": {"limezu-modern-farm": limezu_layout.build_cards,
+               **{pid: limezu_source_cards.build_cards for pid in (
+                   "limezu-modern-interiors", "limezu-modern-exteriors", "limezu-modern-user-interface",
+                   "limezu-fantasy-battlers", "limezu-fungus-cave")}},
     "tinyrpg": {
         "tinyrpg-characters-01-soldier-orc": tinyrpg_layout.build_cards,
         "tinyrpg-characters-02-demon-blood-monster": tinyrpg_layout.build_cards,
@@ -319,7 +323,8 @@ def validate(cards: dict) -> dict:
             f = Path(tmp) / f"{i}.json"
             f.write_text(json.dumps(cards[pid]))
             files.append(str(f))
-        r = subprocess.run(["node", str(VALIDATOR), "--no-fixtures", *files], capture_output=True, text=True)
+        r = subprocess.run(["node", str(VALIDATOR), "--no-fixtures", "--paths-stdin"],
+                           input=json.dumps(files), capture_output=True, text=True)
         if r.returncode not in (0, 1):
             sys.exit(f"validator failed to run: {r.stderr.strip()}")
         for line in r.stdout.splitlines():
@@ -347,6 +352,19 @@ def run(root: Path, only: str = "*", dry_run: bool = False, table: dict | None =
             if pid in smallscaleint.PACKS:
                 items[pid] = smallscaleint.build_cards(pj.parent, built[pid])
             elif builder := ITEM_BUILDERS.get(vendor_of[pid], {}).get(pid):
+                if builder is limezu_source_cards.build_cards:
+                    if not cc.exists():
+                        raise ValueError('source-card backfill requires an existing collection card')
+                    built[pid] = json.loads(cc.read_text())
+                    if built[pid].get('id') != f"t1:{pid}@{json.loads(pj.read_text())['current']}":
+                        raise ValueError('collection card does not match current pack version')
+                    for existing in (pj.parent / 'cards').rglob('*.card.json'):
+                        old = json.loads(existing.read_text())
+                        if old.get('provenance', {}).get('*', {}).get('tool') != limezu_source_cards.TOOL:
+                            raise ValueError(f'refusing to replace curated item card: {existing.relative_to(pj.parent)}')
+                    for existing in (pj.parent / 'cards').rglob('*'):
+                        if existing.is_symlink() or (existing.is_file() and not existing.name.endswith('.card.json')):
+                            raise ValueError(f'refusing to replace other card data: {existing.relative_to(pj.parent)}')
                 cards = builder(pj.parent / built[pid]["collection_info"]["version"] / "extracted", built[pid])
                 if not cards:
                     raise ValueError(f'no recognized assets in {pid}')
