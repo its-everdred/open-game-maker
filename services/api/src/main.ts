@@ -18,6 +18,7 @@ import { API_HOST, loadApiEnv } from './app/env.js';
 import { createAppEvents } from './app/events.js';
 import { createRegistry } from './app/registry.js';
 import { scanRoutes } from './app/routes-scan.js';
+import { publicFetch } from './app/public-fetch.js';
 import type { AppDeps, LogLine } from './app/types.js';
 import { readGitVersion } from './app/version.js';
 import { startAnalyticsRetention } from './analytics/retention.js';
@@ -300,6 +301,7 @@ const stopBriefingPush =
         sqlite,
         events: deps.events,
         defaults: budgetDefaults,
+        ...(deps.config.instanceOwnerId ? { instanceOwnerId: deps.config.instanceOwnerId } : {}),
         questionSession: (gameId) => questionSession(deps, gameId),
         url: env.OGM_VOICE_HOST_INTERNAL_URL,
         secret: env.OGM_VOICE_INTERNAL_SECRET,
@@ -391,7 +393,13 @@ await fleet
     log({ event: 'daemon_hooks_refresh_failed', reason: error instanceof Error ? error.name : 'unknown_error' }),
   );
 const server = serve({ fetch: app.fetch, hostname: API_HOST, port: env.OGM_API_PORT });
+const publicServer = serve({
+  fetch: publicFetch(app.fetch, deps.config.internalToken),
+  hostname: API_HOST,
+  port: env.OGM_PUBLIC_API_PORT,
+});
 server.once('listening', () => log({ event: 'listening', host: API_HOST, port: env.OGM_API_PORT }));
+publicServer.once('listening', () => log({ event: 'public_listening', host: API_HOST }));
 process.once('SIGTERM', () => {
   clearInterval(resourceMailTimer);
   intake.stop();
@@ -416,5 +424,5 @@ process.once('SIGTERM', () => {
     firstPlayableNotifications.idle(),
     appCheckQueueDone,
     resourceMailPending,
-  ]).finally(() => server.close(() => sqlite.close()));
+  ]).finally(() => publicServer.close(() => server.close(() => sqlite.close())));
 });

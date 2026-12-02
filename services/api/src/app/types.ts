@@ -75,5 +75,5 @@ export interface AppDeps {
 }
 
 export type ApiBindings = {
-  Variables: { deps: AppDeps; principal: Principal; requestId: string };
+  Variables: { deps: AppDeps; principal: Principal; requestId: string; agentAuthenticated: boolean };
 };

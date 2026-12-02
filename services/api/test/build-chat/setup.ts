@@ -70,11 +70,22 @@ export type FakeAiur = Pick<AiurClient, 'message' | 'progress' | 'decisions' | '
 
 export function makeChatDeps(jobs = jobTable(chatJob()), client?: FakeAiur, seedGame = true) {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = users.owner.userId;
   const now = '2026-11-01T00:00:00.000Z';
   if (seedGame) {
     deps.db
       .insert(schema.families)
       .values({ id: FAMILY, name: 'Family', ownerUserId: users.owner.userId, createdAt: now })
+      .run();
+    deps.db
+      .insert(schema.familyMembers)
+      .values({
+        familyId: FAMILY,
+        userId: users.owner.userId,
+        role: 'owner',
+        capability: 'creator',
+        joinedAt: now,
+      })
       .run();
     deps.db
       .insert(schema.games)
@@ -98,6 +109,7 @@ export async function makeChatApp(jobs = jobTable(chatJob()), client?: FakeAiur,
   const result = await makeApp(makeChatDeps(jobs, client, seedGame));
   result.deps.registry.principalResolvers.push(async (c) => {
     const user = c.req.header('x-test-user') as keyof typeof users | undefined;
+    if (user && user in users) c.set('agentAuthenticated', true);
     return user && user in users ? users[user] : null;
   });
   return { ...result, jobs };

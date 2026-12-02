@@ -15,8 +15,9 @@ it('returns a session-bound alias and forbids caching the live capability', asyn
   const { deps } = world();
   let signedIn = true;
   deps.registry.principalResolvers = [
-    async (c) =>
-      signedIn && c.req.header('cookie') === 'session=owner'
+    async (c) => {
+      c.set('agentAuthenticated', true);
+      return signedIn && c.req.header('cookie') === 'session=owner'
         ? {
             kind: 'user',
             userId: ids.user,
@@ -25,7 +26,8 @@ it('returns a session-bound alias and forbids caching the live capability', asyn
             platformRole: 'none',
             capability: 'creator',
           }
-        : null,
+        : null;
+    },
   ];
   const app = createApp(deps);
   app.route('/api/v1', previewRoutes);
@@ -55,14 +57,17 @@ it('allows an editor to view a live preview and revokes its alias on access remo
     .values({ id: 'editor', email, name: 'Editor', emailVerified: true, createdAt: now, updatedAt: now })
     .run();
   deps.registry.principalResolvers = [
-    async () => ({
-      kind: 'user',
-      userId: 'editor',
-      familyId: ids.family,
-      displayName: 'Editor',
-      platformRole: 'none',
-      capability: 'creator',
-    }),
+    async (c) => {
+      c.set('agentAuthenticated', true);
+      return {
+        kind: 'user',
+        userId: 'editor',
+        familyId: ids.family,
+        displayName: 'Editor',
+        platformRole: 'none',
+        capability: 'creator',
+      };
+    },
   ];
   const app = createApp(deps);
   app.route('/api/v1', previewRoutes);
@@ -88,13 +93,16 @@ it('revokes a cross-game administrator preview when the administrator is demoted
   const { deps } = world();
   let admin = true;
   deps.registry.principalResolvers = [
-    async () => ({
-      kind: 'user',
-      userId: 'admin-user',
-      familyId: 'other-family',
-      platformRole: admin ? 'admin' : 'none',
-      capability: 'creator',
-    }),
+    async (c) => {
+      c.set('agentAuthenticated', true);
+      return {
+        kind: 'user',
+        userId: 'admin-user',
+        familyId: 'other-family',
+        platformRole: admin ? 'admin' : 'none',
+        capability: 'creator',
+      };
+    },
   ];
   const alias = bindPreview(deps, ids.game, 'preview-source', 'admin-user', new Headers());
   expect(await validPreview(deps, ids.game, alias)).toBe('preview-source');
@@ -106,13 +114,16 @@ it('allows only an administrator to resolve and open another game’s active liv
   const { deps } = world();
   let admin = true;
   deps.registry.principalResolvers = [
-    async () => ({
-      kind: 'user',
-      userId: 'other',
-      familyId: 'other-family',
-      platformRole: admin ? 'admin' : 'none',
-      capability: 'creator',
-    }),
+    async (c) => {
+      c.set('agentAuthenticated', true);
+      return {
+        kind: 'user',
+        userId: 'other',
+        familyId: 'other-family',
+        platformRole: admin ? 'admin' : 'none',
+        capability: 'creator',
+      };
+    },
   ];
   postRound(deps.db, {
     id: 'round',

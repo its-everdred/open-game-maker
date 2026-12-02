@@ -450,6 +450,9 @@ It runs two parts and never creates or deletes a game on prod:
 - **Prod:** the QA session, `ogm-qa-signin`, `gm qa voice-e2e`, `gm qa review-e2e`, `gm qa ticket-chat`,
   `qa-energy-budget`, `ogm-qa-paid-apis`, `ogm-qa-game-boot`, `ogm-qa-game-play` and `ogm-qa-coming-soon`.
 
+The agent-facing QA creator checks currently cannot pass with the internally minted QA session; see the sign-in
+limitation under “Check new game creation on prod”.
+
 The table keeps app checks and game checks apart, records the checkout, where each row ran and on which surface, and
 lists every prod write with its reason under Prod writes; a new check that writes to prod needs that line. GO means
 every row passed: a failed or skipped test is NO-GO. Exit codes: 0 GO, 1 NO-GO, 64 bad usage. `--attention <file>`
@@ -479,6 +482,10 @@ address, origin or database.
 
 ## Check new game creation on prod
 
+The internally minted `ogm-qa-session` session does not have passkey or magic-link proof and cannot call agent-facing
+routes. The automated QA creator checks below require an updated sign-in workflow before they can run under this policy.
+The QA player sign-in remains usable for play and for checking that agent routes are denied.
+
 On the host after deploy, run `gm qa new-game-e2e --sha <deployed sha>` with the QA creator session from
 `ops/bin/ogm-qa-session`. The host needs ffmpeg, its user service manager, and a `gh` credential with write access to
 the QA repository (and the instance repository when cleaning older runs). The command creates a game at each phone orientation, sends two text messages,
@@ -506,15 +513,16 @@ Actual paid spend remains unknown when the upstream data cannot distinguish bill
 The API checks resource readings every minute and emails allowed administrators and configured maintainers at 95% use,
 once per resource and reset period; unavailable or stale readings do not trigger mail.
 
-After deploy, run `ops/bin/ogm-qa-session`, then `ops/bin/qa-energy-budget` on the API host. The check sets the
-dedicated QA account's weekly limits to zero and verifies the draft, job and report routes return the personal interim-limit
+The following check requires an eligible non-QA creator session with fresh passkey or magic-link proof; the current
+`ogm-qa-session` cannot provide it. `ops/bin/qa-energy-budget` must be updated for that workflow before it can run
+on the API host. The current check sets the dedicated QA account's weekly limits to zero and verifies the draft, job and report routes return the personal interim-limit
 refusal and reset. Its fence prevents dispatch even if a limit check fails. The command restores the prior QA budget and
 removes its probe report. If the command is interrupted, run `ops/bin/qa-energy-budget --recover` before the next check.
 
 ## Check the review deck on prod
 
-`gm qa review-e2e` completes a review round and a three-option Command in the deployed app as the QA creator, so a
-review change is checked without anyone's sign-in. The QA creator is its own account: a maker in a family of its own
+`gm qa review-e2e` requires an updated sign-in workflow before it can access agent routes. It is intended to check a
+review round and a three-option Command in the deployed app. The current QA creator is its own account: a maker in a family of its own
 that owns one private game (`QA Review`), never a person's account, and unlike the family member `ogm-qa-signin`
 signs in. The QA game has no repository and no aiur instance: its rounds and Commands are seeded on the host, and what
 the app sends to aiur for it is recorded on the host instead of starting an agent.
@@ -606,8 +614,8 @@ fails. Run `ops/bin/ogm-voice-host build` and `restart` before it when the voice
 
 ## Check the ticket chat round trip
 
-`gm qa ticket-chat` (#1417) chats with a running QA ticket as the QA creator (`qa.env`, from `ops/bin/ogm-qa-session`),
-over the API routes the app's ticket chat uses. It seeds a running ticket and a worker reply on the QA game, then:
+`gm qa ticket-chat` (#1417) requires an updated sign-in workflow before it can access agent routes. It is intended to
+chat with a running QA ticket over the app API. It seeds a running ticket and a worker reply on the QA game, then:
 
 1. send: uploads a picture and posts it with words to the ticket's conversation.
 2. thread: the conversation shows the message as delivered, with the picture, which loads.
