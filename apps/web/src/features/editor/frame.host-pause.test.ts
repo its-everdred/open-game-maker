@@ -62,6 +62,13 @@ it('relays pause requests only while the frame is mounted', () => {
   expect(onPauseRequest).toHaveBeenCalledOnce();
 });
 
+it('forwards the host menu resume to the game', () => {
+  const { controller, frame } = mount();
+  controller.menuResume?.();
+  expect(frame.send).toHaveBeenCalledWith('navigation.menuResume', {});
+  controller.dispose();
+});
+
 it('reports the game asking to hide and show the host Pause control', () => {
   const { controller, states, tell } = mount();
   expect(controller.state().hostPauseVisible).toBeUndefined();

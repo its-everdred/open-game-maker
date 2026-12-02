@@ -10,6 +10,7 @@ const mounts: MountGameFrameOptions[] = [];
 const frame = {
   pause: vi.fn(),
   resume: vi.fn(),
+  menuResume: vi.fn(),
   dispose: vi.fn(),
   setSettings: vi.fn(),
   onEvent: vi.fn(() => () => undefined),
@@ -72,6 +73,7 @@ it('opens the authorized workspace generation at the linked scenario', async () 
   expect(screen.getByRole('dialog', { name: 'Paused' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
   await waitFor(() => expect(frame.resume).toHaveBeenCalled());
+  expect(frame.menuResume).toHaveBeenCalledOnce();
   act(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
     document.dispatchEvent(new Event('visibilitychange'));
@@ -99,6 +101,7 @@ it('opens the authorized workspace generation at the linked scenario', async () 
   expect(screen.getByRole('dialog', { name: 'Paused' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
   expect(sessionStorage.getItem('ogm.live.away.demo.12')).toBeNull();
+  expect(frame.menuResume).toHaveBeenCalledOnce();
 }, 15_000);
 
 it('waits for a fresh generation instead of mounting a cached one', async () => {

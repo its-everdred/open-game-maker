@@ -63,6 +63,27 @@ describe('boot', () => {
     bridge.onMessage = undefined;
   });
 
+  it('delivers a menu resume only after lifecycle resume, not after an ordinary pause', async () => {
+    const onMenuResume = vi.fn();
+    window.addEventListener('gm-menu-resume', onMenuResume);
+    const { runtime } = await start();
+    bridge.onMessage!(message('lifecycle.pause', {}));
+    bridge.onMessage!(message('lifecycle.resume', {}));
+    expect(onMenuResume).not.toHaveBeenCalled();
+    bridge.onMessage!(message('lifecycle.pause', {}));
+    bridge.onMessage!(message('navigation.menuResume', {}));
+    expect(onMenuResume).not.toHaveBeenCalled();
+    bridge.onMessage!(message('lifecycle.resume', {}));
+    expect(onMenuResume).toHaveBeenCalledOnce();
+    // The UI can send the menu-close notification after the lifecycle resume.
+    bridge.onMessage!(message('navigation.menuResume', {}));
+    expect(onMenuResume).toHaveBeenCalledTimes(2);
+    bridge.onMessage!(message('lifecycle.resume', {}));
+    expect(onMenuResume).toHaveBeenCalledTimes(2);
+    window.removeEventListener('gm-menu-resume', onMenuResume);
+    runtime.dispose();
+  });
+
   it('answers a screenshot request even when no canvas is available', async () => {
     const { runtime } = await start({ helloBuild: 'published' });
     const request = message('report.capture', {});

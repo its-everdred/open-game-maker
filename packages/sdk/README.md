@@ -4,6 +4,10 @@ When `host.capabilities.has('host.pause')`, games can call `host.requestPause?.(
 The host pauses play and owns resume, restart, and leave; games should not show a second pause screen. Older hosts
 and embedded surfaces that do not offer the menu do not advertise this capability.
 
+External-game adapters may listen for `gm-menu-resume` on `window` to deliver the wrapped game's START input after
+the player resumes from the OGM menu. It fires after the game resumes, and does not fire for startup or app switching.
+Map the game's START input to `host.requestPause?.()` instead of passing it directly to the wrapped game.
+
 ## UI sprite measurements
 
 In draft builds, canvas and WebGL UI renderers can report visible sprites to the shell's distortion gate with
