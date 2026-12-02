@@ -6,10 +6,12 @@ export function healthFrameReady(
   trace: readonly { dir: string; t: string }[],
   spread: number,
   minimumSpread: number,
+  loadingVisible: boolean,
 ): boolean {
   return (
     Number.isFinite(spread) &&
     spread >= minimumSpread &&
+    !loadingVisible &&
     trace.some((entry) => entry.dir === 'in' && entry.t === 'ready') &&
     trace.some((entry) => entry.dir === 'in' && (entry.t === 'load.done' || entry.t === 'load.frame'))
   );
