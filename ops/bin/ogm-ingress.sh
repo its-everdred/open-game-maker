@@ -36,7 +36,12 @@ port() {
 # Port 443 and :80 serve other apps on this node; OGM owns only 8443 and 10000.
 commands=()
 if [[ $mode == on ]]; then
-  api=$(port api OGM_API_PORT)
+  api=$(port api OGM_PUBLIC_API_PORT)
+  private_api=$(port api OGM_API_PORT)
+  if [[ $api == "$private_api" ]]; then
+    printf 'ogm-ingress: public and private API ports must differ\n' >&2
+    exit 1
+  fi
   rooms=$(port rooms OGM_ROOMS_PORT)
   voice=$(port voice-host OGM_VOICE_PORT)
   games=$(port games OGM_GAMES_PORT)

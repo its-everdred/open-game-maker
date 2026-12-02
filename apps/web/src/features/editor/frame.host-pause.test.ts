@@ -42,6 +42,7 @@ function mount(onPauseRequest: (() => void) | null = vi.fn()) {
   });
   expect(options?.capabilities).toContain('host.back');
   expect(options?.capabilities.includes('host.pause')).toBe(onPauseRequest !== null);
+  expect(options?.capabilities.includes('host.menuResume')).toBe(onPauseRequest !== null);
   options?.onReady?.({ id: 'blobs', title: 'Blobs', inputs: { actions: {} } } as GameManifest, []);
   const tell = (visible: boolean) => listeners.get('host.pause.visible')?.({ visible } as never);
   const tellBack = (enabled: boolean, label?: string) => listeners.get('host.back')?.({ enabled, label } as never);
@@ -60,6 +61,13 @@ it('relays pause requests only while the frame is mounted', () => {
   expect(stops.get('host.pause')).toHaveBeenCalledOnce();
   requestPause();
   expect(onPauseRequest).toHaveBeenCalledOnce();
+});
+
+it('forwards the host menu resume to the game', () => {
+  const { controller, frame } = mount();
+  controller.menuResume?.();
+  expect(frame.send).toHaveBeenCalledWith('navigation.menuResume', {});
+  controller.dispose();
 });
 
 it('reports the game asking to hide and show the host Pause control', () => {

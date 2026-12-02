@@ -20,6 +20,15 @@ function active(overrides: Partial<ActiveRepository> & Pick<ActiveRepository, 'g
 }
 
 describe('gameForChangedFiles', () => {
+  it('attributes a game and root lockfile while refusing a lockfile on its own', () => {
+    expect(gameForChangedFiles(files('games/castle/package.json', 'pnpm-lock.yaml'), [CASTLE, DUNGEON])).toEqual(
+      CASTLE,
+    );
+    expect(gameForChangedFiles(files('pnpm-lock.yaml'), [CASTLE])).toBeNull();
+    expect(
+      gameForChangedFiles(files('games/castle/a', 'games/dungeon/b', 'pnpm-lock.yaml'), [CASTLE, DUNGEON]),
+    ).toBeNull();
+  });
   it('attributes only the exact matching allowlist alongside game files', () => {
     expect(
       gameForChangedFiles(files('games/castle/a.png', 'docs/castle/assets.allow.json'), [CASTLE, DUNGEON]),

@@ -32,19 +32,22 @@ const archive = () => execFileSync('tar', ['--format=ustar', '-czf', '-', '-C', 
 
 function setup(authorizedLive = false) {
   const { deps } = world();
+  deps.config.instanceOwnerId = ids.user;
   deps.registry.reviewHold = async () => false;
-  deps.registry.principalResolvers.push(async (c) =>
-    c.req.header('cookie') === 'session=test'
-      ? {
-          kind: 'user',
-          userId: ids.user,
-          familyId: ids.family,
-          displayName: 'Owner',
-          platformRole: 'none',
-          capability: 'creator',
-        }
-      : null,
-  );
+  deps.registry.principalResolvers.push(async (c) => {
+    if (c.req.header('cookie') === 'session=test') {
+      c.set('agentAuthenticated', true);
+      return {
+        kind: 'user',
+        userId: ids.user,
+        familyId: ids.family,
+        displayName: 'Owner',
+        platformRole: 'none',
+        capability: 'creator',
+      };
+    }
+    return null;
+  });
   const app = createApp(deps);
   const publishLog = vi.fn(async () => {});
   app.route(

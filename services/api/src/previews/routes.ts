@@ -15,6 +15,7 @@ import { bindPreview, canAccessDraft } from '../artifacts/grants.js';
 import type { GameRow } from '../games/games.js';
 import { issueLiveAccess } from './live.js';
 import { captureRoundTrack } from '../review-rounds/capture-track.js';
+import { requireCommandOwner } from '../commands/owner.js';
 import { latestRoundForTicket, roundForBuild } from '../review-rounds/store.js';
 import {
   beginReviewAnswer,
@@ -122,6 +123,7 @@ export default new Hono<ApiBindings>()
     return c.json({ rev: 0, doc });
   })
   .post('/games/:gameId/previews/:ticket/answer', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedCreatorReviewGame(c);
     const { buildId, verdict, note, reReview } = await parseBody(c, Verdict);
     const ticket = c.req.param('ticket');

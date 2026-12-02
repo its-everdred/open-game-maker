@@ -52,13 +52,15 @@ function mediaStates(root: Element): MediaState[] {
 }
 
 export async function openTicketBuilds(page: Page, timeout = 20_000) {
-  const button = page.locator('.worker-tracker-button');
-  // Builds is mounted after the signed-in creator's games and review data load. Keep the ordinary click timeout for
-  // hit-target failures, but allow the initial data load the same budget as the app navigation (#843).
-  await reviewStep('wait for Builds button', () =>
+  const button = page.getByRole('button', { name: 'Menu', exact: true });
+  // The menu mounts after the signed-in creator's data loads; allow slow host navigation and hit-target readiness.
+  await reviewStep('wait for menu button', () =>
     button.waitFor({ state: 'visible', timeout: Math.max(timeout, 60_000) }),
   );
-  await reviewStep('click Builds button', () => button.click({ timeout }));
+  await reviewStep('open menu', () => button.click({ timeout: Math.max(timeout, SLOW_HOST_ACTION_TIMEOUT_MS) }));
+  await reviewStep('open Activity', () =>
+    page.getByRole('button', { name: 'Activity', exact: true }).click({ timeout }),
+  );
   await reviewStep('wait for Builds panel', () => page.getByRole('region', { name: 'Builds' }).waitFor({ timeout }));
 }
 

@@ -4,6 +4,11 @@ When `host.capabilities.has('host.pause')`, games can call `host.requestPause?.(
 The host pauses play and owns resume, restart, and leave; games should not show a second pause screen. Older hosts
 and embedded surfaces that do not offer the menu do not advertise this capability.
 
+When `host.capabilities.has('host.menuResume')`, external-game adapters may listen for `gm-menu-resume` on `window`
+to deliver the wrapped game's START input after the player resumes from the OGM menu. It fires after the game resumes,
+and does not fire for startup or app switching. Map START to `host.requestPause?.()` on those hosts. On older hosts
+without `host.menuResume`, pass START directly to the wrapped game.
+
 ## UI sprite measurements
 
 In draft builds, canvas and WebGL UI renderers can report visible sprites to the shell's distortion gate with
@@ -93,6 +98,35 @@ line.play({ onSentence: (_index, sentence) => showCaption(sentence) });
 
 Use `SpokenText.fromText(text, lang)` when rendered audio is unavailable. It keeps sentence callbacks and uses the
 browser's `speechSynthesis` voice.
+
+Preload packed cues before a busy scene and avoid an immediate repeated sample when choosing a variation:
+
+```ts
+await audio.preload(['theme', 'pickup-a', 'pickup-b']);
+audio.playOneOf(['pickup-a', 'pickup-b'], { pan: -0.4 });
+```
+
+`pan` ranges from `-1` (left) to `1` (right); values outside that range are clamped. `playOneOf()` does not repeat the
+same choice twice in a row when the candidate list stays the same.
+
+Loop stems can share a fade and loop range while keeping independent gain and pan:
+
+```ts
+audio.musicStems(
+  [
+    { id: 'drums', gain: 0.7 },
+    { id: 'melody', gain: 0.35, pan: 0.2 },
+  ],
+  { fade: 1.2, vol: 0.45, loop: [8, 40] },
+);
+```
+
+For pattern songs, `audio.song(song, { onBar })` reports 1-based bar numbers and wraps them at `loopBars`; stopping the
+returned handle clears the callback.
+
+Shape the shared music bus without constructing another audio graph: `audio.musicBus.lowPass(1_200)` softens the
+music, `duck(0.25)` lowers it under voice or a major effect, and `unduck()` restores it. Trailer captures preserve
+these controls with the other music bus automation.
 
 ## Editor integration
 

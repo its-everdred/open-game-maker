@@ -68,7 +68,12 @@ describe('build chat routes', () => {
   it('stops an open chat stream when its creator is demoted', async () => {
     const { app, deps } = await makeChatApp();
     let creator = true;
-    deps.registry.principalResolvers = [async () => ({ ...users.owner, capability: creator ? 'creator' : 'player' })];
+    deps.registry.principalResolvers = [
+      async (c) => {
+        c.set('agentAuthenticated', true);
+        return { ...users.owner, capability: creator ? 'creator' : 'player' };
+      },
+    ];
     const response = await app.request(url(), { headers: as('owner') });
     expect(response.status).toBe(200);
     const stream = sse(response);
@@ -244,7 +249,10 @@ describe('build chat routes', () => {
   it('ends an open stream when the caller loses creator access', async () => {
     const { app, deps } = await makeChatApp();
     let capability: 'creator' | 'player' = 'creator';
-    deps.registry.principalResolvers.unshift(async () => ({ ...users.owner, capability }));
+    deps.registry.principalResolvers.unshift(async (c) => {
+      c.set('agentAuthenticated', true);
+      return { ...users.owner, capability };
+    });
     insertChatRow(deps.sqlite, { jobId: JOB_ID, actor: 'agent', kind: 'text', text: 'before' });
     const stream = sse(await app.request(url(), { headers: as('owner') }));
     expect((await stream.next()).data.text).toBe('before');

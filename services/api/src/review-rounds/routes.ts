@@ -14,6 +14,7 @@ import { answerRound, getRound, latestPublishedPrototypeRound, latestRoundForTic
 import { bindReviewEpisode, markReviewAnswered, readReviewEpisode } from './answer-guard.js';
 import { captureRoundTrack } from './capture-track.js';
 import { logReviewFeedRefresh } from './feed-log.js';
+import { requireCommandOwner } from '../commands/owner.js';
 
 export const prefix = '/api/v1';
 const Answer = z
@@ -197,6 +198,7 @@ export default new Hono<ApiBindings>()
     });
   })
   .post('/games/:gameId/review-rounds/:id/missing-media', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedCreatorReviewGame(c);
     const deps = c.get('deps');
     const round = getRound(deps.db, game.id, c.req.param('id'));
@@ -251,6 +253,7 @@ export default new Hono<ApiBindings>()
     return c.json({ status: 'asked' });
   })
   .post('/games/:gameId/review-rounds/:id/answer', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedCreatorReviewGame(c);
     const answer = await parseBody(c, Answer);
     const deps = c.get('deps');

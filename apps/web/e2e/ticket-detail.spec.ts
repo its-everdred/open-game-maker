@@ -65,7 +65,7 @@ test('opens a running and a closed ticket’s detail from the hammer', async ({ 
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
     await openTicketBuilds(page);
-    const close = page.getByRole('button', { name: 'Close builds' });
+    const close = page.getByRole('button', { name: 'Close menu' });
     await expect(close).toBeInViewport();
     await openRunningTicket(page, 'Forest backdrop');
     let dialog = page.getByRole('dialog', { name: 'Forest backdrop' });

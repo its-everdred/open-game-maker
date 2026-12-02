@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9ad92063-f755-4058-99fd-9da213faddad",
+  "id": "aba31846-e744-47c6-bf54-1bddc70333b2",
   "prevId": "88d54315-04d3-4a0e-a916-628962ee029a",
   "tables": {
     "app_meta": {
@@ -2704,13 +2704,6 @@
         },
         "released_at": {
           "name": "released_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "failure_reasons": {
-          "name": "failure_reasons",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -7721,6 +7714,79 @@
         "game_drafts_ticket_pair": {
           "name": "game_drafts_ticket_pair",
           "value": "\"game_drafts\".\"ticket_number\" IS NULL OR \"game_drafts\".\"ticket_repo\" IS NOT NULL"
+        }
+      }
+    },
+    "draft_budget": {
+      "name": "draft_budget",
+      "columns": {
+        "draft_id": {
+          "name": "draft_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cap_micro_usd": {
+          "name": "cap_micro_usd",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "settled_at": {
+          "name": "settled_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "draft_budget_owner": {
+          "name": "draft_budget_owner",
+          "columns": ["family_id", "user_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "draft_budget_family_id_families_id_fk": {
+          "name": "draft_budget_family_id_families_id_fk",
+          "tableFrom": "draft_budget",
+          "tableTo": "families",
+          "columnsFrom": ["family_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "draft_budget_cap": {
+          "name": "draft_budget_cap",
+          "value": "\"draft_budget\".\"cap_micro_usd\" > 0"
         }
       }
     },

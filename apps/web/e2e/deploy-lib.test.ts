@@ -30,6 +30,14 @@ afterEach(async () => {
   await Promise.all(scratch.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
+it('writes a validated build identity into the staged payload', async () => {
+  const root = await dir();
+  const sha = 'a'.repeat(40);
+  expect(bash('write_build_marker "$ROOT" "$SHA"', { ROOT: root, SHA: sha }).status).toBe(0);
+  expect(JSON.parse(await readFile(join(root, 'ogm-build.json'), 'utf8'))).toEqual({ sha });
+  expect(bash('write_build_marker "$ROOT" "$SHA"', { ROOT: root, SHA: 'invalid' }).status).not.toBe(0);
+});
+
 // A deploy under load spent most of its time rebuilding the town and prototype art from unchanged inputs (#1264).
 describe('deploy build cache', () => {
   async function build(root: string) {
@@ -202,6 +210,15 @@ describe('post-upload checks', () => {
     expect(source.slice(upload)).toMatch(
       /if timed load-check load_check; then[\s\S]*?else[\s\S]*?report_attention[\s\S]*?fi/,
     );
+  });
+
+  it('queues catalogue QA after the web upload with the built commit', () => {
+    const source = readFileSync(deploy, 'utf8');
+    const upload = source.indexOf('netlify deploy --prod');
+    const queue = source.indexOf('ops/bin/ogm-qa-catalogue-queue');
+    expect(upload).toBeGreaterThan(0);
+    expect(queue).toBeGreaterThan(upload);
+    expect(source.slice(queue)).toMatch(/--sha "\$BUILD_GIT_SHA"/);
   });
 });
 

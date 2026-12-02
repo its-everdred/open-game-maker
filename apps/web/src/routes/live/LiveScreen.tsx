@@ -67,6 +67,7 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
   const awayKey = liveAwayKey(slug, ticket);
   const [paused, setPaused] = useState(() => liveAwayStored(awayKey));
   const awayHold = useRef(paused);
+  const menuResumePending = useRef(false);
   // A cached capability points at an earlier generation. Wait for the fresh lookup on each visit.
   const live = access.isFetching || access.isError ? undefined : access.data;
   useEarlyAwayHold(Boolean(slug && ticket), '', awayHold, () => {
@@ -90,6 +91,7 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
       resumeAfterStartup: () => !awayHold.current,
       onState: (next) => setState(next.bridgeState),
       onPauseRequest: () => {
+        menuResumePending.current = true;
         awayHold.current = true;
         frame.pause();
         setPaused(true);
@@ -98,6 +100,7 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
     if (awayHold.current) frame.pause();
     setFrame(frame);
     return () => {
+      menuResumePending.current = false;
       frame.dispose();
       setFrame(undefined);
       setPaused(awayHold.current);
@@ -119,6 +122,8 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
           open={paused}
           paused={paused}
           onResume={() => {
+            if (menuResumePending.current) frame.menuResume?.();
+            menuResumePending.current = false;
             awayHold.current = false;
             storeLiveAway(awayKey, false);
             setPaused(false);

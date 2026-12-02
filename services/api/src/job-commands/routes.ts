@@ -14,6 +14,7 @@ import { createCommandPoller } from './poller.js';
 import { recordSupervisorTokenStatus } from './health.js';
 import { getChatRuntime } from '../build-chat/routes.js';
 import { allowAnswer, commandRuntime, setupCommandRuntime } from './runtime.js';
+import { requireCommandOwner } from '../commands/owner.js';
 
 export const prefix = '/api/v1/jobs';
 // A plain answer is `{ option_id }`; a review deck's answer also carries the whole like/dislike map (A3).
@@ -65,10 +66,12 @@ export function answerResponse(c: Context<ApiBindings>, outcome: AnswerOutcome) 
 
 export default new Hono<ApiBindings>()
   .get('/:jobId/commands/budget', async (c) => {
+    requireCommandOwner(c);
     const job = await authorizedChatJob(c);
     return c.json(commandBudget(c.get('deps').sqlite, job.jobId, job.kind));
   })
   .post('/:jobId/commands/:commandId/answer', async (c) => {
+    requireCommandOwner(c);
     const job = await authorizedChatJob(c);
     const deps = c.get('deps');
     if (!allowAnswer(commandRuntime(deps), job.jobId)) throw new HttpError(429, 'rate_limited');
@@ -92,6 +95,7 @@ export default new Hono<ApiBindings>()
   // Skipping a question takes the recommendation, which is an answer like any other: dependent tickets unblock and the
   // decision history records that the player delegated rather than chose.
   .post('/:jobId/commands/:commandId/skip', async (c) => {
+    requireCommandOwner(c);
     const job = await authorizedChatJob(c);
     const deps = c.get('deps');
     if (!allowAnswer(commandRuntime(deps), job.jobId)) throw new HttpError(429, 'rate_limited');

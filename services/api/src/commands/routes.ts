@@ -30,6 +30,7 @@ import {
 } from '../review-rounds/answer-guard.js';
 import { getRound } from '../review-rounds/store.js';
 import { logReviewFeedRefresh } from '../review-rounds/feed-log.js';
+import { requireCommandOwner } from './owner.js';
 
 export const prefix = '/api/v1';
 
@@ -62,6 +63,7 @@ export default new Hono<ApiBindings>()
     return c.json({ games });
   })
   .get('/games/:gameId/commands', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedReviewGame(c);
     const principal = requirePrincipal(c, ['user']);
     // A product question waits for a voice session (#612); the game's inbox shows the decisions only.
@@ -79,6 +81,7 @@ export default new Hono<ApiBindings>()
   })
   // The menu's decision inbox: the caller's player-facing Commands across every game they may edit.
   .get('/me/commands', async (c) => {
+    requireCommandOwner(c);
     const principal = requirePrincipal(c, ['user']);
     const page = await listCreatorCommands(
       c.get('deps'),
@@ -98,6 +101,7 @@ export default new Hono<ApiBindings>()
     return c.json(page);
   })
   .post('/games/:gameId/commands/:decisionId/missing-media', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedCreatorReviewGame(c);
     const deps = c.get('deps');
     const command = await findGameCommand(deps, game, c.req.param('decisionId'));
@@ -129,6 +133,7 @@ export default new Hono<ApiBindings>()
   // A Command with no job: the player answered one the game's own aiur instance holds. Aiur's canonical Decision API
   // validates the option and the version, so an answer from here lands exactly as one from the aiur dashboard would.
   .post('/games/:gameId/commands/:decisionId/answer', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedCreatorReviewGame(c);
     const deps = c.get('deps');
     const body = await parseBody(c, AnswerCommandBody);
