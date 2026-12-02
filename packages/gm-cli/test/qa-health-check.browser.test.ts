@@ -19,6 +19,7 @@ let triggerSave = false;
 let saveWrites = 0;
 let qaSession = false;
 let playerSession = false;
+let gameDenial: string | undefined;
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'health-browser-'));
   server = createServer((req, res) => {
@@ -54,7 +55,13 @@ beforeAll(async () => {
       res.statusCode = 404;
       return res.end('{}');
     }
-    if (path === '/api/v1/games/g1') return res.end(JSON.stringify({ ownerId: 'owner', familyId: 'f' }));
+    if (path === '/api/v1/games/g1') {
+      if (gameDenial) {
+        res.statusCode = 403;
+        return res.end(JSON.stringify({ error: gameDenial }));
+      }
+      return res.end(JSON.stringify({ ownerId: 'owner', familyId: 'f' }));
+    }
     if (path === '/g/g1/b1/manifest.json')
       return res.end(
         JSON.stringify({
@@ -120,18 +127,47 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-async function check(device: string, out: string, build = 'b1', expectBuild = false, role = 'owner') {
+async function check(
+  device: string,
+  out: string,
+  build = 'b1',
+  expectBuild = false,
+  role = 'owner',
+  output?: string[],
+) {
   const ctx = {
     cwd: root,
     config: { verifySoftwareGl: true, verifyQueue: false, runtimeDir: root },
     env: { OGM_ENV_DIR: join(root, 'env') },
-    out: () => {},
+    json: !!output,
+    out: (line: string) => output?.push(line),
     err: () => {},
   } as unknown as GmContext;
   return command.run(ctx, ['g1', build], { role, device, out, 'expect-build': expectBuild });
 }
 
 describe('real tile-to-pause check', () => {
+  it.each([
+    ['game_grant_required', true],
+    ['game_hidden', false],
+  ])(
+    'reports the explicit %s denial without guessing from 403',
+    async (denial, missingQaInvite) => {
+      playerSession = true;
+      gameDenial = denial as string;
+      try {
+        const output: string[] = [];
+        expect(await check('android', `denial-${denial}`, 'b1', false, 'player', output)).toBe(1);
+        const report = JSON.parse(readFileSync(join(root, `denial-${denial}`, 'health-check.json'), 'utf8'));
+        expect(report.missingQaInvite).toBe(missingQaInvite);
+        expect(JSON.parse(output.at(-1)!).missingQaInvite).toBe(missingQaInvite);
+      } finally {
+        playerSession = false;
+        gameDenial = undefined;
+      }
+    },
+    120_000,
+  );
   it.each([
     ['player', 'iphone'],
     ['player', 'android'],

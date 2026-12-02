@@ -88,6 +88,8 @@ export const command: GmCommand = {
     let observedBuild: string | undefined;
     let actualRole: string | undefined;
     let sessionUserHash: string | undefined;
+    let missingQaInvite = false;
+    let sessionFamilyHash: string | undefined;
     const envDir = ctx.env?.OGM_ENV_DIR || join(ctx.home ?? homedir(), '.config', 'ogm', 'env');
     const api = readEnvFile(join(envDir, 'api.env'));
     const perGame = join(envDir, `qa-health-${role}-${gameId}.env`);
@@ -129,7 +131,7 @@ export const command: GmCommand = {
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, sessionUserHash, device, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
@@ -140,6 +142,7 @@ export const command: GmCommand = {
           observedBuild,
           role,
           actualRole,
+          missingQaInvite,
           device,
           failures: safeFailures,
         });
@@ -284,10 +287,29 @@ export const command: GmCommand = {
                 signal: AbortSignal.timeout(15000),
               }),
             ]);
+            if (me.ok && game.status === 403) {
+              const account = await me.json();
+              const denial = await game.json().catch(() => null);
+              return { me: account, denial: denial?.error };
+            }
             if (!me.ok || !game.ok) return null;
             return { me: await me.json(), game: await game.json() };
           }, gameId);
-          if (!identity || !healthRoleMatches(role, identity.me, identity.game))
+          if (
+            identity &&
+            'denial' in identity &&
+            ['game_grant_required', 'private_game'].includes(identity.denial) &&
+            identity.me?.user?.id &&
+            identity.me.platformRole !== 'qa' &&
+            ((role === 'player' && identity.me.capability === 'player') ||
+              (role === 'family' && identity.me.family?.id))
+          ) {
+            missingQaInvite = true;
+            sessionUserHash = createHash('sha256').update(identity.me.user.id).digest('hex');
+            if (identity.me.family?.id)
+              sessionFamilyHash = createHash('sha256').update(identity.me.family.id).digest('hex');
+          }
+          if (!identity || !('game' in identity) || !healthRoleMatches(role, identity.me, identity.game))
             throw new Error(`session is not the requested ${role} for this game`);
           actualRole = identity.me.platformRole === 'qa' ? 'qa' : role;
           sessionUserHash = createHash('sha256').update(identity.me.user.id).digest('hex');

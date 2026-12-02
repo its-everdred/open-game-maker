@@ -9,12 +9,12 @@ mkdir -p "$scratch/repo"
 python3 - "$scratch/db" <<'PY'
 import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
-c.execute('create table games (id text, slug text, delisted_at text, release_state text)')
+c.execute('create table games (id text, slug text, delisted_at text, release_state text, family_id text, owner_id text)')
 c.execute('create table builds (id text, game_id text, status text, created_at text)')
 c.execute('create table branches (game_id text, name text, latest_build_id text)')
-c.execute("insert into games values ('g1', 'blobs', null, 'released')")
-c.execute("insert into games values ('g2', null, null, 'released')")
-c.execute("insert into games values ('g3', 'soon', null, 'coming_soon')")
+c.execute("insert into games values ('g1', 'blobs', null, 'released', 'f1', 'owner')")
+c.execute("insert into games values ('g2', null, null, 'released', 'f1', 'owner')")
+c.execute("insert into games values ('g3', 'soon', null, 'coming_soon', 'f1', 'owner')")
 c.execute("insert into builds values ('b1', 'g1', 'tested', '2026-01-01')")
 c.execute("insert into builds values ('b2', 'g2', 'tested', '2026-01-01')")
 c.execute("insert into builds values ('draft', 'g1', 'tested', '2026-02-01')")
@@ -28,6 +28,25 @@ printf '%s\n' "$*" >> "$CALLS"
 role=$6 device=$8 out=${10}
 if [[ $role == owner && ${MISSING_OWNER:-} == 1 ]]; then
   printf '{"failures":["missing owner session"]}\n' > "$out/health-check.json"
+  exit 1
+fi
+if [[ $role == player && ${NO_INVITE:-} == 1 ]]; then
+  printf -v hash '%064d' 0
+  hash=${hash//0/b}
+  if [[ ${EXTRA_FAILURE:-} == 1 ]]; then
+    printf '{"sessionUserHash":"%s","missingQaInvite":true,"failures":["session is not the requested player for this game","HTTP 403 https://app.example/api/v1/games/g1","HTTP 504 https://app.example/all"]}\n' "$hash" > "$out/health-check.json"
+  else
+    printf '{"sessionUserHash":"%s","missingQaInvite":true,"failures":["session is not the requested player for this game","HTTP 403 https://app.example/api/v1/games/g1"]}\n' "$hash" > "$out/health-check.json"
+  fi
+  exit "${NO_INVITE_EXIT:-1}"
+fi
+if [[ $role == family && ${FAMILY_NO_INVITE:-} == 1 ]]; then
+  user=family family=f1
+  [[ ${WRONG_FAMILY:-} != 1 ]] || family=other
+  [[ ${FAMILY_OWNER:-} != 1 ]] || user=owner
+  user_hash=$(printf '%s' "$user" | sha256sum | cut -d ' ' -f1)
+  family_hash=$(printf '%s' "$family" | sha256sum | cut -d ' ' -f1)
+  printf '{"sessionUserHash":"%s","sessionFamilyHash":"%s","missingQaInvite":true,"failures":["session is not the requested family for this game","HTTP 403 https://app.example/api/v1/games/g1"]}\n' "$user_hash" "$family_hash" > "$out/health-check.json"
   exit 1
 fi
 if [[ $role == player && ${TIMEOUT:-} == 1 ]]; then
@@ -63,6 +82,34 @@ assert_grep 'g2 family/android: ok' "$scratch/out"
 assert_grep 'qa health-check g1 b1' "$scratch/calls"
 MISSING_OWNER=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 assert_grep 'owner/iphone: skipped (owner QA session is not provisioned)' "$scratch/out"
+NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+assert_grep 'player/iphone: skipped (no QA invite)' "$scratch/out"
+set +e
+NO_INVITE=1 NO_INVITE_EXIT=2 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 2 "$rc" 'a failed check must not be treated as a skip'
+if grep -Fq 'player/iphone: skipped' "$scratch/out"; then fail 'unexpected subprocess exit was skipped'; fi
+set +e
+NO_INVITE=1 SAME_ACCOUNT=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 2 "$rc" 'a skipped player still participates in distinct-account validation'
+FAMILY_NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+assert_grep 'family/iphone: skipped (no QA invite)' "$scratch/out"
+for invalid in WRONG_FAMILY FAMILY_OWNER; do
+  set +e
+  env FAMILY_NO_INVITE=1 "$invalid"=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+  rc=$?
+  set -e
+  assert_eq 2 "$rc" 'a family account must match the family and not be the owner'
+  if grep -Fq 'family/iphone: skipped' "$scratch/out"; then fail 'invalid family identity was skipped'; fi
+done
+set +e
+NO_INVITE=1 EXTRA_FAILURE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'an access denial must not hide other failures'
 set +e
 TIMEOUT=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 rc=$?
