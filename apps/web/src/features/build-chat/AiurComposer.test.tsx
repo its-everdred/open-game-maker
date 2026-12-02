@@ -107,13 +107,49 @@ it('disables the muted waveform transition in the stacked layout', async () => {
 it('sends a draft through the host job adapter', async () => {
   const startJob = vi.fn().mockResolvedValue('job-1');
   const postText = vi.fn();
-  const { container } = render(<AiurComposer jobId="draft" startJob={startJob} postText={postText} />);
+  const onOptimistic = vi.fn();
+  const { container } = render(
+    <AiurComposer jobId="draft" startJob={startJob} postText={postText} onOptimistic={onOptimistic} />,
+  );
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.onSend).toBeTypeOf('function'));
   composer.value = 'Make it brighter';
   await composer.send();
   expect(startJob).toHaveBeenCalledWith('Make it brighter');
   expect(postText).not.toHaveBeenCalled();
+  expect(onOptimistic.mock.calls[0][0].job_id).toMatch(/^pending:/);
+  expect(onOptimistic.mock.calls.at(-1)![0]).toMatchObject({ job_id: 'job-1', awaitingAdmission: true });
+  expect(onOptimistic.mock.calls[0][0].id).toBe(onOptimistic.mock.calls.at(-1)![0].id);
+});
+
+it('shows the first draft message while admission is pending and removes it on failure', async () => {
+  let rejectAdmission: (error: Error) => void = () => {};
+  const startJob = vi.fn(
+    () =>
+      new Promise<string>((_resolve, reject) => {
+        rejectAdmission = reject;
+      }),
+  );
+  const onOptimistic = vi.fn();
+  const onFailed = vi.fn();
+  const { container } = render(
+    <AiurComposer
+      jobId="draft"
+      startJob={startJob}
+      postText={vi.fn()}
+      onOptimistic={onOptimistic}
+      onFailed={onFailed}
+    />,
+  );
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.onSend).toBeTypeOf('function'));
+  composer.value = 'Hello';
+  const sending = composer.send();
+  await waitFor(() => expect(startJob).toHaveBeenCalledOnce());
+  expect(onOptimistic).toHaveBeenCalledWith(expect.objectContaining({ text: 'Hello', optimistic: true }));
+  rejectAdmission(new Error('offline'));
+  expect(await sending).toBe(false);
+  expect(onFailed).toHaveBeenCalledWith(onOptimistic.mock.calls[0][0].id);
 });
 
 it('posts a text instruction separately when admission reused an existing voice job', async () => {

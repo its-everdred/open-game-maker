@@ -3,7 +3,10 @@ name: ci
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    # No `edited`: aiur and workers edit PR bodies many times per hour, and every edit cancelled the ~18-min run on the
+    # same head (cancel-in-progress), so CI rarely finished (2026-12-01: PRs #1643, #1443, #1714 cancelled 3-5x per sha).
+    # The PR-body check reads the body when a run starts; after a body edit, push a commit (or re-run) to re-check it.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   merge_group:

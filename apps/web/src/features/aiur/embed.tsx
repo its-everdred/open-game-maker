@@ -71,18 +71,24 @@ function assign(label: string, ref: React.RefObject<HTMLElement | null>, propert
   if (node) Object.assign(node, { ...properties, label });
 }
 
-function listen<T>(ref: React.RefObject<HTMLElement | null>, name: string, handler: (detail: T) => void) {
+function listen<T>(
+  ref: React.RefObject<HTMLElement | null>,
+  name: string,
+  handler: (detail: T) => void,
+  active = true,
+) {
   const latest = useRef(handler);
   useEffect(() => {
     latest.current = handler;
   }, [handler]);
   useEffect(() => {
+    if (!active) return;
     const node = ref.current;
     if (!node) return;
     const listener = (event: Event) => latest.current((event as CustomEvent<T>).detail);
     node.addEventListener(name, listener);
     return () => node.removeEventListener(name, listener);
-  }, [name, ref]);
+  }, [name, ref, active]);
 }
 
 export function AiurCommands({
@@ -110,17 +116,19 @@ export function AiurConversation({
   title,
   onAnswer,
   children,
+  enabled = true,
 }: {
   scope: AiurEmbedScope;
   title: string;
   onAnswer(answer: AiurCommandAnswer): void;
   children: ReactNode;
+  enabled?: boolean;
 }) {
   const ref = useRef<HTMLElement | null>(null);
   useEffect(() => {
     assign(AIUR_CONVERSATION_TAG, ref, { scope, title, features: features() });
-  }, [scope, title]);
-  listen<AiurCommandAnswer>(ref, 'aiur-answer', (detail) => onAnswer(detail));
-  if (!aiurElementRegistered(AIUR_CONVERSATION_TAG)) return <>{children}</>;
+  }, [scope, title, enabled]);
+  listen<AiurCommandAnswer>(ref, 'aiur-answer', (detail) => onAnswer(detail), enabled);
+  if (!enabled || !aiurElementRegistered(AIUR_CONVERSATION_TAG)) return <>{children}</>;
   return createElement(AIUR_CONVERSATION_TAG, { ref, 'data-tickets': scope.tickets.join(' ') });
 }
