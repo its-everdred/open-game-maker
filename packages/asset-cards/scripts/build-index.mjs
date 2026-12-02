@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-import { buildIndex, writeIndex } from '../dist/index.js';
+import { buildIndex, loadCatalog, writeCatalogSnapshot, writeIndex } from '../dist/index.js';
 
 const root = resolve(process.argv.slice(2).find((argument) => argument !== '--') ?? fileURLToPath(new URL('../../../assets-local', import.meta.url)));
 const packs = await stat(join(root, 'packs')).catch(() => null);
@@ -18,3 +18,7 @@ if (index.errors.length) {
 }
 const output = await writeIndex(root, index);
 process.stdout.write(`${index.cards.length} cards, ${index.errors.length} errors -> ${output}\n`);
+// Searches read this persisted snapshot instead of rebuilding the catalogue per call (#1771).
+if (await stat(join(root, 'catalog.json')).catch(() => null)) {
+  process.stdout.write(`catalogue search snapshot -> ${writeCatalogSnapshot(root, await loadCatalog(root, index), index)}\n`);
+}

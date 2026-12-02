@@ -1,12 +1,14 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 
 import {
   buildIndex,
   buildMapIndex,
   coverageTable,
+  loadCatalog,
   loadFamilies,
   recompute,
+  writeCatalogSnapshot,
   writeFamilies,
   writeIndex,
   writeMapIndex,
@@ -110,6 +112,8 @@ async function runIndex(ctx: GmContext, flags: Record<string, unknown>): Promise
   const { specs } = await indexedSpecs(root, index);
   const { maps, hidden } = buildMapIndex(index, specs);
   await Promise.all([writeMapIndex(root, maps), writeMapLayouts(root, maps, specs)]);
+  // Searches read this persisted catalogue snapshot instead of re-walking every pack per call (#1771).
+  if (existsSync(join(root, 'catalog.json'))) writeCatalogSnapshot(root, await loadCatalog(root, index), index);
 
   const summary = {
     cards: index.cards.length,

@@ -47,6 +47,7 @@ assets-local/
   audio-styles/<style>-<mood>.mp3      # 60 s style montages the Sound step plays (style_montages.py), host-local
   index/cards.index.json               # gm's card index (gm packs index rebuilds it)
   index/maps.index.json                # gm maps index: rights-gated map and tileset metadata
+  index/catalog-search.sqlite          # gm assets search / gm work search snapshot (gm packs index, or the first search after a change)
   inbox/                               # Drive watch-folder intake (scripts/drive-sync/)
     queue.jsonl                        # one line per downloaded drop, appended by the listener
     quarantine/<time>-<slug>-<id8>/
@@ -157,7 +158,7 @@ assets-local/packs/<pack-id>/
   attribution, or source metadata. Run `python3 scripts/assets/audit_license_metadata.py assets-local` after imports.
 - `import_synty.py`: moves the listed Synty downloads from `~/Downloads` into `packs/`, then unpacks and writes `pack.json`. Add new rows to `PACKS` for new downloads. Packs already extracted are skipped.
 - `import_kenney_bundle.py`: splits the Kenney All-in-1 zip into one pack per folder, reads each `License.txt`, and installs the launcher under `tools/`. Some archive packs ship as a zip inside the bundle; those were unpacked afterwards, and `pack.json` records them in `inner_archives_unpacked`.
-- `build_catalog.py`: rebuilds `catalog.json`. Run it after any import.
+- `build_catalog.py`: rebuilds `catalog.json`. Run it after any import, then `gm packs index` so searches read a fresh snapshot instead of rebuilding it (about a minute on the full library, every call when the library is read-only).
 - `build_collection_cards.py --only <pack-id>` validates collection and supported item cards before writing them.
   Modern Farm uses 32 px originals as primary files and records matching sizes as companions; GIF timing comes from
   the GIF. Curated compatible packs are recorded as `pairs-with` collection
@@ -180,7 +181,7 @@ One pass runs over the whole library, in this order:
 ```sh
 .venv/bin/python -I scripts/py/audio/analyze.py --packs assets-local/packs       # measures + CLAP embeddings, one sidecar per file
 .venv/bin/python -I scripts/py/audio/build_audio_cards.py --packs assets-local/packs   # the cards, validated by the contracts validator
-gm packs index                                                                   # rebuilds index/cards.index.json
+gm packs index                                                                   # rebuilds index/cards.index.json and index/catalog-search.sqlite
 ```
 
 `analyze.py` writes a sidecar next to nothing that ships (beats, sections, loudness curve, loop points, embeddings) and

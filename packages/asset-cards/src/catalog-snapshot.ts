@@ -1,0 +1,357 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import process from 'node:process';
+import { DatabaseSync } from 'node:sqlite';
+
+import { ATLAS_COLLECTION_ID, cardById } from './atlas.js';
+import { INDEX_PATH, loadIndex } from './build.js';
+import { loadCatalog } from './catalog-load.js';
+import { catalogSearchState as state, searchCatalog, searchCatalogPage, searchTokens } from './catalog.js';
+import type { CatalogAsset, CatalogIndex, CatalogQuery } from './catalog.js';
+import type { CatalogKind } from './catalog-kind.js';
+import type { PreparedSearchRank } from './search.js';
+import type { CardIndex, ResolvedCard } from './types.js';
+import { USED_IN_PATH } from './used-in.js';
+
+/** The persisted search projection: rebuilt by `gm packs index` or the first search after an input changes. */
+export const CATALOG_SNAPSHOT_PATH = join('index', 'catalog-search.sqlite');
+const SNAPSHOT_VERSION = '2';
+const TOPS = ['packs', 'inspiration', 'sets'];
+
+type Dep = [path: string, mtimeMs: number, size: number];
+type RowState = {
+  text: string;
+  status?: boolean;
+  kinds?: CatalogKind[];
+  allowedKinds?: CatalogKind[];
+  set?: string;
+  rank?: Omit<PreparedSearchRank, 'names'> & { names: string[] };
+};
+type Row = { asset: CatalogAsset; state: RowState };
+export type CatalogHit = { asset: CatalogAsset; card?: ResolvedCard };
+
+const LEAN_EMPTY = ['tags', 'previews', 'usedIn', 'clips'];
+/** Only what filtering and ranking read; media, clips and the card load for the final page alone. */
+function leanOf(asset: CatalogAsset): CatalogAsset {
+  const { id, title, kind, cardType, kinds, pack, license, rights, aiGenerated, style } = asset;
+  return {
+    id,
+    title,
+    kind,
+    ...(cardType ? { cardType } : {}),
+    ...(kinds ? { kinds } : {}),
+    pack,
+    license,
+    rights,
+    aiGenerated,
+    style,
+    tags: [],
+    previews: {},
+    usedIn: [],
+    clips: [],
+  };
+}
+
+/** Card files exactly as `cardFiles` lists them, read synchronously: 48k files cost under a second this way. */
+function cardFilesSync(root: string): string[] {
+  const list = (dir: string, recursive = false) => {
+    try {
+      return readdirSync(dir, { recursive }) as string[];
+    } catch {
+      return [];
+    }
+  };
+  const files: string[] = [];
+  for (const top of TOPS) {
+    for (const id of list(join(root, top)).sort()) {
+      const base = join(root, top, id);
+      if (list(base).includes('collection.card.json')) files.push(join(top, id, 'collection.card.json'));
+      const cards = join(base, 'cards');
+      if (list(cards).includes('.indexignore')) continue;
+      for (const name of list(cards, true)
+        .filter((n) => n.endsWith('.card.json'))
+        .sort())
+        files.push(join(top, id, 'cards', name));
+    }
+  }
+  return files;
+}
+
+function stamp(root: string, path: string): Dep {
+  try {
+    const info = statSync(join(root, path));
+    return [path, info.mtimeMs, info.size];
+  } catch {
+    return [path, -1, -1];
+  }
+}
+
+/** Inputs whose change invalidates the snapshot; uncarded extracted trees are versioned, so their roots suffice. */
+function dependencies(root: string, catalogue: CatalogIndex): string[] {
+  return [
+    'catalog.json',
+    INDEX_PATH,
+    USED_IN_PATH,
+    ...catalogue.packs.map((pack) => join('packs', pack.id, 'pack.json')),
+    ...catalogue.uncardedRoots,
+  ];
+}
+
+/** Write the snapshot atomically beside the card index. Throws when the library is read-only. */
+export function writeCatalogSnapshot(root: string, catalogue: CatalogIndex, index: CardIndex): string {
+  const directory = join(root, 'index');
+  mkdirSync(directory, { recursive: true });
+  const target = join(root, CATALOG_SNAPSHOT_PATH);
+  const temporary = join(directory, `.catalog-search.${process.pid}.${randomUUID()}.tmp`);
+  const built = Date.now();
+  const db = new DatabaseSync(temporary);
+  try {
+    db.exec(`PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;
+      CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE rows (
+        position INTEGER PRIMARY KEY, collection INTEGER NOT NULL, status INTEGER NOT NULL, kind TEXT NOT NULL,
+        lean TEXT NOT NULL, asset TEXT NOT NULL);
+      CREATE TABLE cards (id TEXT PRIMARY KEY, data TEXT NOT NULL) WITHOUT ROWID;
+      CREATE VIRTUAL TABLE words USING fts5(text, content='', detail=none);`);
+    db.exec('BEGIN');
+    const row = db.prepare(
+      'INSERT INTO rows (position, collection, status, kind, lean, asset) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    const word = db.prepare('INSERT INTO words (rowid, text) VALUES (?, ?)');
+    const card = db.prepare('INSERT OR IGNORE INTO cards (id, data) VALUES (?, ?)');
+    const assetIds = new Set(catalogue.assets.map((asset) => asset.id));
+    for (const resolved of index.cards) if (assetIds.has(resolved.id)) card.run(resolved.id, JSON.stringify(resolved));
+    catalogue.assets.forEach((asset, position) => {
+      const text = state.textOf(asset);
+      const rank = state.rankDocuments.get(asset);
+      const kinds = state.collectionKinds.get(asset);
+      const allowedKinds = state.collectionAllowedKinds.get(asset);
+      const saved: RowState = {
+        text,
+        status: state.searchableStatus.get(asset),
+        kinds: kinds && [...kinds],
+        allowedKinds: allowedKinds && [...allowedKinds],
+        set: state.generatedSets.get(asset),
+        rank: rank && { ...rank, names: [...rank.names] },
+      };
+      const lean = leanOf(asset);
+      // The full asset is the lean row plus the fields it dropped, in the asset's own key order.
+      const rest = Object.fromEntries(
+        Object.entries(asset).filter(([key]) => !(key in lean) || LEAN_EMPTY.includes(key)),
+      );
+      // Unranked (uncarded) rows rank as collection 0, status 2 when there are no words (catalogRank).
+      row.run(
+        position,
+        rank?.collection ?? 0,
+        rank?.status ?? 2,
+        asset.cardType === 'collection' ? '*' : (asset.kind ?? ''),
+        JSON.stringify({ asset: lean, state: saved } satisfies Row),
+        JSON.stringify([Object.keys(asset), rest]),
+      );
+      word.run(position, text);
+    });
+    db.exec('CREATE INDEX rows_unranked ON rows (collection, status DESC, position)');
+    const atlas = index.collections[ATLAS_COLLECTION_ID];
+    const meta = {
+      version: SNAPSHOT_VERSION,
+      built: String(built),
+      generation: catalogue.generation,
+      catalogPackCount: String(catalogue.catalogPackCount),
+      packs: JSON.stringify(catalogue.packs),
+      atlas: JSON.stringify(atlas ?? null),
+      cardIndex: JSON.stringify({ version: index.version, built: index.built, vocab: index.vocab }),
+      inputs: JSON.stringify(index.inputs ?? []),
+      deps: JSON.stringify(dependencies(root, catalogue).map((path) => stamp(root, path))),
+    };
+    const put = db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)');
+    for (const [key, value] of Object.entries(meta)) put.run(key, value);
+    db.exec('COMMIT');
+    db.close();
+    renameSync(temporary, target);
+  } catch (error) {
+    if (db.isOpen) db.close();
+    try {
+      unlinkSync(temporary);
+    } catch {
+      /* already gone */
+    }
+    throw error;
+  }
+  return target;
+}
+
+/** The open snapshot when every recorded input is unchanged and no card file is newer; otherwise undefined. */
+function openFresh(root: string): { db: DatabaseSync; meta: Record<string, string> } | undefined {
+  const path = join(root, CATALOG_SNAPSHOT_PATH);
+  if (!existsSync(path)) return undefined;
+  let db: DatabaseSync | undefined;
+  try {
+    db = new DatabaseSync(path, { readOnly: true });
+    const meta = Object.fromEntries(
+      (db.prepare('SELECT key, value FROM meta').all() as { key: string; value: string }[]).map((r) => [
+        r.key,
+        r.value,
+      ]),
+    );
+    const built = Number(meta.built);
+    const fresh =
+      meta.version === SNAPSHOT_VERSION &&
+      (JSON.parse(meta.deps!) as Dep[]).every((dep) => {
+        const now = stamp(root, dep[0]);
+        return now[1] === dep[1] && now[2] === dep[2];
+      }) &&
+      unchangedCards(root, JSON.parse(meta.inputs!) as string[], built);
+    if (fresh) return { db, meta };
+  } catch {
+    /* A damaged or foreign file is rebuilt like a stale one. */
+  }
+  db?.close();
+  return undefined;
+}
+
+/** The same test as the card index's freshness check: identical card file list, none modified since `built`. */
+function unchangedCards(root: string, inputs: string[], built: number): boolean {
+  for (const top of TOPS) {
+    let ids: string[] = [];
+    try {
+      ids = readdirSync(join(root, top));
+    } catch {
+      continue;
+    }
+    for (const id of ids) {
+      try {
+        if (statSync(join(root, top, id, 'cards')).mtimeMs > built) return false;
+      } catch {
+        /* no cards directory */
+      }
+    }
+  }
+  const files = cardFilesSync(root);
+  if (files.length !== inputs.length || files.some((file, at) => file !== inputs[at])) return false;
+  return files.every((file) => statSync(join(root, file)).mtimeMs <= built);
+}
+
+function restore(row: Row): CatalogAsset {
+  const { asset, state: saved } = row;
+  state.searchableText.set(asset, saved.text);
+  if (saved.status !== undefined) state.searchableStatus.set(asset, saved.status);
+  if (saved.kinds) state.collectionKinds.set(asset, new Set(saved.kinds));
+  if (saved.allowedKinds) state.collectionAllowedKinds.set(asset, new Set(saved.allowedKinds));
+  if (saved.set) state.generatedSets.set(asset, saved.set);
+  if (saved.rank) state.rankDocuments.set(asset, { ...saved.rank, names: new Set(saved.rank.names) });
+  return asset;
+}
+
+/** Search the snapshot: FTS narrows the rows, then the shared catalogue search ranks them exactly as in memory. */
+function searchSnapshot(
+  root: string,
+  db: DatabaseSync,
+  meta: Record<string, string>,
+  query: CatalogQuery,
+  limit: number,
+): CatalogHit[] {
+  const tokens = [...new Set(searchTokens(query.words ?? ''))];
+  if (query.words?.trim() && !tokens.length) return [];
+  const positions = new Map<CatalogAsset, number>();
+  const parse = (row: unknown) => {
+    const { position, lean } = row as { position: number; lean: string };
+    const asset = restore(JSON.parse(lean) as Row);
+    positions.set(asset, position);
+    return asset;
+  };
+  const atlas = JSON.parse(meta.atlas!) as ResolvedCard | null;
+  const shell: CardIndex = {
+    ...(JSON.parse(meta.cardIndex!) as Pick<CardIndex, 'version' | 'built' | 'vocab'>),
+    cards: [],
+    collections: atlas ? { [ATLAS_COLLECTION_ID]: atlas } : {},
+    soundSets: [],
+    errors: [],
+  };
+  const packs = JSON.parse(meta.packs!) as CatalogIndex['packs'];
+  const catalogue = (assets: CatalogAsset[]): CatalogIndex => ({
+    assets,
+    packs,
+    catalogPackCount: Number(meta.catalogPackCount),
+    recovered: new Map(),
+    collectionStyles: new Map(),
+    uncardedRoots: [],
+    atlas: { root, cards: shell },
+    generation: meta.generation!,
+  });
+  // A superset of searchCatalog's kind test: collections ('*') match through their member kinds.
+  const kinds = !query.kind ? [] : query.kind === 'sprite' ? ['sprite', 'tile', 'sheet', '*'] : [query.kind, '*'];
+  const kindFilter = kinds.length ? `kind IN (${kinds.map(() => '?').join(', ')})` : '1';
+  let assets: CatalogAsset[];
+  if (tokens.length) {
+    assets = db
+      .prepare(
+        `SELECT position, lean FROM rows WHERE ${kindFilter}
+          AND position IN (SELECT rowid FROM words WHERE words MATCH ?) ORDER BY position`,
+      )
+      .all(...kinds, tokens.map((token) => `"${token}"`).join(' AND '))
+      .map(parse);
+  } else {
+    // Without words every row ranks by (collection, status, id), so walk that order and stop after a full page.
+    assets = [];
+    let chunk: CatalogAsset[] = [];
+    const flush = () => {
+      assets.push(...searchCatalog(catalogue(chunk), query, false));
+      chunk = [];
+    };
+    for (const row of db
+      .prepare(`SELECT position, lean FROM rows WHERE ${kindFilter} ORDER BY collection, status DESC, position`)
+      .iterate(...kinds)) {
+      chunk.push(parse(row));
+      if (chunk.length === 2000) flush();
+      if (assets.length >= limit) break;
+    }
+    flush();
+  }
+  const fullAsset = db.prepare('SELECT asset FROM rows WHERE position = ?');
+  const fullCard = db.prepare('SELECT data FROM cards WHERE id = ?');
+  return searchCatalogPage(catalogue(assets), query, limit, undefined, false).assets.map((hit) => {
+    const position = positions.get(hit);
+    let asset = hit;
+    if (position !== undefined) {
+      const [keys, rest] = JSON.parse((fullAsset.get(position) as { asset: string }).asset) as [
+        string[],
+        Record<string, unknown>,
+      ];
+      const lean = hit as Record<string, unknown>;
+      asset = Object.fromEntries(keys.map((key) => [key, key in rest ? rest[key] : lean[key]])) as CatalogAsset;
+    }
+    const card = fullCard.get(asset.id) as { data: string } | undefined;
+    return { asset, card: card ? (JSON.parse(card.data) as ResolvedCard) : cardById(root, shell, asset.id) };
+  });
+}
+
+/**
+ * Ordinary catalogue search for one-shot callers (the CLI). Reads the persisted snapshot; when it is missing or
+ * stale, rebuilds it once and saves it, or searches the fresh in-memory projection when the library is read-only.
+ */
+export async function searchCatalogue(root: string, query: CatalogQuery, limit: number): Promise<CatalogHit[]> {
+  const open = openFresh(root);
+  if (open) {
+    try {
+      return searchSnapshot(root, open.db, open.meta, query, limit);
+    } finally {
+      open.db.close();
+    }
+  }
+  const index = await loadIndex(root);
+  const catalogue = await loadCatalog(root, index);
+  try {
+    writeCatalogSnapshot(root, catalogue, index);
+  } catch (error) {
+    process.emitWarning(
+      `catalogue search snapshot could not be written; searching in memory (${error instanceof Error ? error.message : String(error)})`,
+      { code: 'OGM_CATALOG_SNAPSHOT_READ_ONLY' },
+    );
+  }
+  const byId = new Map(index.cards.map((card) => [card.id, card]));
+  return searchCatalogPage(catalogue, query, limit, undefined, false).assets.map((asset) => ({
+    asset,
+    card: byId.get(asset.id) ?? cardById(root, index, asset.id),
+  }));
+}

@@ -1,0 +1,133 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
+import { join } from 'node:path';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  CATALOG_SNAPSHOT_PATH,
+  loadCatalog,
+  loadIndex,
+  searchCatalogPage,
+  searchCatalogue,
+  type CatalogQuery,
+} from '../src/index.js';
+import { FIXTURE, libraryCopy } from './helpers.js';
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    chmodSync(join(root, 'packs', 'loose-music', 'v1', 'extracted'), 0o755);
+    if (existsSync(join(root, 'index'))) chmodSync(join(root, 'index'), 0o755);
+    rmSync(root, { recursive: true, force: true });
+  }
+  vi.restoreAllMocks();
+});
+
+/** The fixture library with a catalogue of its packs plus one uncarded pack whose files are walked. */
+function library(): string {
+  const root = libraryCopy();
+  roots.push(root);
+  const extracted = join(root, 'packs', 'loose-music', 'v1', 'extracted', 'Music');
+  mkdirSync(extracted, { recursive: true });
+  writeFileSync(join(extracted, 'zanzibar theme.ogg'), 'audio');
+  writeFileSync(join(extracted, 'forest walk.ogg'), 'audio');
+  writeFileSync(
+    join(root, 'packs', 'loose-music', 'pack.json'),
+    JSON.stringify({
+      versions: { v1: { usage_rights: { uses: ['in-game'], audience: 'public', redistribution: 'in-build' } } },
+    }),
+  );
+  const packs = readdirSync(join(FIXTURE, 'packs')).map((id) => ({ id, title: id }));
+  packs.push({ id: 'loose-music', title: 'Loose Music', version: 'v1', card: null } as never);
+  writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs }));
+  return root;
+}
+
+const QUERIES: CatalogQuery[] = [
+  { words: 'orc' },
+  { words: 'wall', use: 'in-game' },
+  { words: 'zanzibar theme' },
+  { kind: 'music' },
+  { kind: 'sprite', use: 'in-game' },
+  {},
+  { use: 'vision-input' },
+  { gameFamily: 'chunky-low-poly' },
+  { words: 'no such thing' },
+];
+
+async function inMemory(root: string, query: CatalogQuery, limit: number): Promise<string[]> {
+  const index = await loadIndex(root);
+  const catalogue = await loadCatalog(root, index);
+  return searchCatalogPage(catalogue, query, limit, undefined, false).assets.map((asset) => JSON.stringify(asset));
+}
+
+describe('persisted catalogue search snapshot', () => {
+  it('returns exactly the in-memory catalogue results, with full assets and cards', async () => {
+    const root = library();
+    for (const query of QUERIES) {
+      for (const limit of [2, 10]) {
+        const expected = await inMemory(root, query, limit);
+        const hits = await searchCatalogue(root, query, limit);
+        expect(
+          hits.map((hit) => JSON.stringify(hit.asset)),
+          JSON.stringify({ query, limit }),
+        ).toEqual(expected);
+      }
+    }
+    expect(existsSync(join(root, CATALOG_SNAPSHOT_PATH))).toBe(true);
+    const [orc] = await searchCatalogue(root, { words: 'orc' }, 1);
+    expect(orc!.card).toEqual((await loadIndex(root)).cards.find((card) => card.id === orc!.asset.id));
+  });
+
+  it('answers from the snapshot without walking pack files again', async () => {
+    const root = library();
+    await searchCatalogue(root, { words: 'zanzibar' }, 10);
+    // An unreadable tree would drop the file from a fresh projection; the snapshot still has it.
+    chmodSync(join(root, 'packs', 'loose-music', 'v1', 'extracted'), 0o000);
+    const hits = await searchCatalogue(root, { words: 'zanzibar' }, 10);
+    expect(hits.map((hit) => hit.asset.title)).toEqual(['zanzibar theme']);
+  });
+
+  it('rebuilds when a card file changes in place', async () => {
+    const root = library();
+    expect((await searchCatalogue(root, { words: 'orc' }, 1))[0]!.asset.title).toBe('Orc');
+    const file = join(root, 'packs', 'kenney-mini-dungeon', 'cards', 'character-orc.card.json');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('"title": "Orc"', '"title": "Orc Chief"'));
+    const later = new Date(Date.now() + 5_000);
+    utimesSync(file, later, later);
+    expect((await searchCatalogue(root, { words: 'orc' }, 1))[0]!.asset.title).toBe('Orc Chief');
+  });
+
+  it('rebuilds when catalog.json changes', async () => {
+    const root = library();
+    expect(await searchCatalogue(root, { words: 'zanzibar' }, 10)).toHaveLength(1);
+    const catalog = JSON.parse(readFileSync(join(root, 'catalog.json'), 'utf8')) as { packs: { id: string }[] };
+    writeFileSync(
+      join(root, 'catalog.json'),
+      JSON.stringify({ packs: catalog.packs.filter((pack) => pack.id !== 'loose-music') }),
+    );
+    expect(await searchCatalogue(root, { words: 'zanzibar' }, 10)).toHaveLength(0);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('searches in memory with a warning when the library is read-only', async () => {
+    const root = library();
+    await loadIndex(root);
+    chmodSync(join(root, 'index'), 0o555);
+    const warn = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+    const hits = await searchCatalogue(root, { words: 'orc' }, 10);
+    expect(hits.map((hit) => JSON.stringify(hit.asset))).toEqual(await inMemory(root, { words: 'orc' }, 10));
+    expect(
+      warn.mock.calls.some(([, options]) => (options as { code?: string })?.code === 'OGM_CATALOG_SNAPSHOT_READ_ONLY'),
+    ).toBe(true);
+    expect(existsSync(join(root, CATALOG_SNAPSHOT_PATH))).toBe(false);
+  });
+});
