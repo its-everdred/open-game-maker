@@ -19,8 +19,12 @@ Loop:
    - a note goes as a ticket comment plus `executor/decide.sh <og|core> <ticket> <his words>`;
    - append the key to the relayed-keys file.
 2. Every Kevin-facing round needs a card. Compare tickets in agent:human-review with open cards, and raise the missing ones with a Play link that passes QA.
-3. Rebuild and publish the page after any change.
-4. Stay silent on quiet ticks. When you near your turn budget or your context feels heavy (after about 6 h):
+3. Every ~10 min, run `aiur-main commands --filter open` in both repos, with </dev/null.
+   - An Executor-addressed question older than 15 min gets answered from Kevin's standing words, using executor/decide.sh plus operator-relay-answer.
+   - A question that needs Kevin's taste gets a card.
+   - No question sits blocking: three sat 86–124 min on 12-02.
+4. Rebuild and publish the page after any change.
+5. Stay silent on quiet ticks. When you near your turn budget or your context feels heavy (after about 6 h):
    - append successor notes to the notes file: newest pick handled, the live version, the open count, anything half-done;
    - end with a one-paragraph report.
 
