@@ -25,6 +25,8 @@ let uploadAnswer: { status: number; body: string } = { status: 201, body: '' };
 let dropUploads = 0;
 // Uploads to answer with headers and then cut off mid-body, after the API has acted on them.
 let breakUploads = 0;
+// Release-gate refusals the recovery read returns for a failed publish.
+let failedReasons: string[] = [];
 let root: string;
 let origin: string;
 let checkout: string;
@@ -279,7 +281,14 @@ node -e 'const body = process.env.GH_NONE_PR === process.argv[1] ? "Prototype re
       )
         return json(200, '{"recorded":false}');
       if (request.method === 'GET' && request.url?.startsWith('/internal/operator/games/blobs/builds/')) {
-        return json(200, JSON.stringify({ state: 'failed', buildId: null }));
+        return json(
+          200,
+          JSON.stringify({
+            state: 'failed',
+            buildId: null,
+            ...(failedReasons.length ? { failureReasons: failedReasons } : {}),
+          }),
+        );
       }
       if (request.method === 'POST' && request.url === '/internal/operator/games/blobs/builds') {
         if (dropUploads > 0) {
@@ -667,6 +676,22 @@ describe('gm publish', () => {
     );
     expect(requests.map((r) => r.method)).toEqual(['GET', 'POST', 'POST', 'GET']);
     expect(readdirSync(join(run.home, '.local', 'state', 'ogm', 'publish'))).toEqual([]);
+  });
+
+  it('prints the refused files when the connection drops and the publish failed at the release gate', async () => {
+    breakUploads = 1;
+    failedReasons = ['games/blobs/card.png: blobs/card: locked asset file is missing'];
+    try {
+      const run = await publish(['blobs', '--api', api]);
+
+      expect(run.code).toBe(1);
+      expect(run.err).toEqual([
+        `not published (${remoteSha}): auto_publish_failed`,
+        '  games/blobs/card.png: blobs/card: locked asset file is missing',
+      ]);
+    } finally {
+      failedReasons = [];
+    }
   });
 
   it('does not send the upload again when its answer breaks off, as the API has already acted on it', async () => {

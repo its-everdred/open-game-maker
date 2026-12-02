@@ -535,7 +535,8 @@ class PublishFailure extends Error {}
 
 // One line per refused item: `auto_publish_failed` alone hid restorebound's missing files for days (#1786).
 function gateErrors(error: unknown): string[] {
-  if (!(error instanceof ReleaseError)) return [errorName(error)];
+  if (!(error instanceof ReleaseError))
+    return [error instanceof Error ? `${error.name}: ${error.message}` : errorName(error)];
   const payload = error.payload;
   const reasons = payload ? ('rights' in payload ? payload.rights : payload.verdict.reasons) : [];
   return reasons.length ? reasons.map((r) => (r.path ? `${r.path}: ${r.detail}` : r.detail)) : [error.code];

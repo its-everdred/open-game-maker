@@ -664,6 +664,7 @@ export const command: GmCommand = {
                 state?: string;
                 buildId?: string | null;
                 publishResult?: string;
+                failureReasons?: string[];
               };
               if (result.state === 'done' && result.buildId)
                 return {
@@ -672,6 +673,17 @@ export const command: GmCommand = {
                     buildId: result.buildId,
                     jobId: requestId,
                     publishResult: result.publishResult,
+                  }),
+                };
+              // A lost connection must still show the gate's refusals (#1786).
+              if (result.state === 'failed' && result.failureReasons?.length)
+                return {
+                  status: 422,
+                  body: JSON.stringify({
+                    state: 'failed',
+                    jobId: requestId,
+                    reason: 'auto_publish_failed',
+                    errors: result.failureReasons,
                   }),
                 };
               if (!result.state || result.state === 'failed' || result.state === 'cancelled') return null;
