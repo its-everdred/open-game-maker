@@ -26,6 +26,10 @@ cat > "$scratch/gm" <<'GM'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$CALLS"
 role=$6 device=$8 out=${10}
+if [[ $role == player && $device == android && ${DNS_FAIL:-} == 1 ]]; then
+  printf '{"failures":["public games host DNS unavailable"]}\n' > "$out/health-check.json"
+  exit 1
+fi
 if [[ $role == owner && ${MISSING_OWNER:-} == 1 ]]; then
   printf '{"failures":["missing owner session"]}\n' > "$out/health-check.json"
   exit 1
@@ -116,6 +120,12 @@ rc=$?
 set -e
 assert_eq 2 "$rc" 'capacity timeout is incomplete, not a broken game'
 assert_grep 'player/iphone: check incomplete: no free capture slot' "$scratch/out"
+set +e
+DNS_FAIL=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 2 "$rc" 'public DNS failure is incomplete, not a broken game'
+assert_grep 'player/android: check incomplete: public games host DNS unavailable' "$scratch/out"
 set +e
 TIMEOUT=1 DEADLINE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 rc=$?
