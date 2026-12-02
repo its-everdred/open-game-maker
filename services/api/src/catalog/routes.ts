@@ -275,6 +275,14 @@ export async function thumbnailUrl(
   return (await blobStore.signedGet(hash, new Date(Date.now() + THUMB_TTL_MS))).url;
 }
 
+const POV_CAMERAS: Record<string, string> = {
+  iso: 'isometric',
+  topdown: 'top-down',
+  follow: 'third-person',
+  fps: 'first-person',
+  side: 'side',
+};
+
 async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStore): Promise<StyleFamilyApi[]> {
   const byPack = new Map<string, ResolvedCard>();
   if (assetsRoot) {
@@ -291,14 +299,18 @@ async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStor
       card.status !== 'quarantined' &&
       card.status !== 'rejected' &&
       card.resolved.rights.uses.includes('in-game');
+    // Pack-level fields win; otherwise the tagged pov fit and settings carry the same answer (#1351).
+    const cameras =
+      card?.cameras ?? card?.resolved.pov_fit?.flatMap((pov) => (POV_CAMERAS[pov] ? [POV_CAMERAS[pov]] : []));
+    const settings = card?.settings ?? card?.resolved.settings;
     return {
       id,
       name: card?.title ?? id,
       thumbnailUrl: await thumbnailUrl(blobStore, card),
       aiGenerated: card?.generation?.method === 'ai',
       tags: tagsOfPack(id),
-      ...(eligible && card.cameras ? { cameras: card.cameras } : {}),
-      ...(eligible && card.settings ? { settings: card.settings } : {}),
+      ...(eligible && cameras ? { cameras } : {}),
+      ...(eligible && settings ? { settings } : {}),
     };
   };
   return Promise.all(

@@ -14,14 +14,14 @@ import { emptyAdjustSelection, countAdjustChoices } from './adjust-selection';
 import { loadAdjustInventory } from './adjust-inventory';
 import { emptyAdjustSaveState, saveAdjustSelection } from './adjust-save';
 import { FontsStep } from './FontsStep';
-import { adjustStyleChoices, styleChoices, useAudioStyles, useCatalog } from './catalog';
+import { adjustStyleChoices, styleChoices, useAudioStyles, useCatalog, type CatalogPack } from './catalog';
 import { OptionTile } from './OptionTile';
 import { OtherTile } from './OtherTile';
 import { StyleStep } from './StyleStep';
 import {
   STEP_ORDER,
   STATIC_STEPS,
-  PACK_SETTING_OPTIONS,
+  WORLD_OPTIONS,
   choiceLabels,
   scopeChoicesFrom,
   type ChoiceKey,
@@ -123,6 +123,25 @@ export function NewGameScreen() {
           selectedCamera && pack.cameras?.includes(selectedCamera) ? (pack.settings ?? []) : [],
         )
       : undefined;
+  const allPacks = useMemo(() => families.flatMap((family) => family.packs), [families]);
+  const lookPacks = selectedFamily?.packs ?? [];
+  const cameraImage = (view: string) => {
+    const camera = Object.keys(PACK_CAMERA_VIEWS).find((key) => PACK_CAMERA_VIEWS[key] === view);
+    const shows = (pack: CatalogPack) => Boolean(camera && pack.cameras?.includes(camera));
+    return (
+      thumbnail(lookPacks, packsDeclareCameras ? shows : () => availableViews?.includes(view) ?? false) ??
+      thumbnail(allPacks, shows)
+    );
+  };
+  const worldImage = (settings: string[]) => {
+    const shows = (pack: CatalogPack) => Boolean(pack.settings?.some((setting) => settings.includes(setting)));
+    return (
+      thumbnail(
+        lookPacks,
+        (pack) => shows(pack) && (!selectedCamera || !pack.cameras || pack.cameras.includes(selectedCamera)),
+      ) ?? thumbnail(allPacks, shows)
+    );
+  };
   const genrePicks = choices.genre?.picks;
   const suggestedTags = useMemo(() => suggestedTagsFor(genrePicks ?? []), [genrePicks]);
   const suggestedBy = STATIC_STEPS.genre.options.find(
@@ -269,7 +288,7 @@ export function NewGameScreen() {
   const current =
     step === 'talk' || step === 'fonts' || step === 'adjust' || step === 'summary'
       ? undefined
-      : stepDefinition(step, families, availableViews, availableSettings);
+      : stepDefinition(step, families, availableViews, availableSettings, cameraImage, worldImage);
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
   const count = selected ? selected.picks.length + (selected.other ? 1 : 0) : 0;
 
@@ -423,7 +442,12 @@ export function NewGameScreen() {
                 }}
               />
             ) : (
-              <div className="new-option-grid" role="group" aria-label={current?.ask}>
+              <div
+                className="new-option-grid"
+                role="group"
+                aria-label={current?.ask}
+                data-layout={step === 'view' ? 'rows' : step === 'world' ? 'tiles' : undefined}
+              >
                 {current?.options.map((item) => (
                   <OptionTile
                     key={item.id}
@@ -485,6 +509,10 @@ function PickCapacity({ count, max }: { count: number; max: number }) {
   );
 }
 
+function thumbnail(packs: CatalogPack[], matches: (pack: CatalogPack) => boolean): string | null {
+  return packs.find((pack) => pack.thumbnailUrl && matches(pack))?.thumbnailUrl ?? null;
+}
+
 function validStep(value: string | null): StepKey {
   return STEP_ORDER.includes(value as StepKey) ? (value as StepKey) : 'genre';
 }
@@ -494,6 +522,8 @@ function stepDefinition(
   families: { id: string; label: string }[],
   familyViews: string[] | undefined,
   availableSettings: string[] | undefined,
+  cameraImage: (view: string) => string | null,
+  worldImage: (settings: string[]) => string | null,
 ): StepDefinition {
   if (step === 'family') {
     return {
@@ -513,6 +543,7 @@ function stepDefinition(
       id,
       label: VIEW_LABELS[id] ?? id,
       disabled: familyViews !== undefined && !familyViews.includes(id),
+      image: cameraImage(id),
     }));
     return { key: 'view', title: 'Camera', ask: 'How do you see it?', hint: 'Pick one', max: 1, options };
   }
@@ -520,10 +551,11 @@ function stepDefinition(
     return {
       ...STATIC_STEPS.world,
       hint: undefined,
-      max: PACK_SETTING_OPTIONS.length,
-      options: PACK_SETTING_OPTIONS.map((item) => ({
+      max: WORLD_OPTIONS.length,
+      options: WORLD_OPTIONS.map(({ settings, ...item }) => ({
         ...item,
-        disabled: availableSettings !== undefined && !availableSettings.includes(item.id),
+        disabled: availableSettings !== undefined && !settings.some((setting) => availableSettings.includes(setting)),
+        image: worldImage(settings),
       })),
     };
   }

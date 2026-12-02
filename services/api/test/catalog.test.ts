@@ -28,7 +28,16 @@ async function library(
   thumbs: Record<string, { hash: string; visibility?: string }> = {},
   publicPacks: string[] = [],
   generatedPacks: string[] = [],
-  metadata: Record<string, { cameras: string[]; settings: string[]; status?: string; noInGame?: boolean }> = {},
+  metadata: Record<
+    string,
+    {
+      cameras?: string[];
+      settings?: string[];
+      status?: string;
+      noInGame?: boolean;
+      tagged?: { pov_fit?: string[]; settings?: string[] };
+    }
+  > = {},
 ): Promise<string> {
   const root = mkdtempSync(join(tmpdir(), 'ogm-api-catalog-'));
   cpSync(FIXTURE, root, { recursive: true });
@@ -59,8 +68,9 @@ async function library(
   for (const [pack, fields] of Object.entries(metadata)) {
     const card = Object.values(index.collections).find((candidate) => candidate.id.startsWith(`t1:${pack}@`));
     if (!card) throw new Error(`no fixture collection ${pack}`);
-    const { noInGame, ...cardFields } = fields;
+    const { noInGame, tagged, ...cardFields } = fields;
     Object.assign(card, cardFields);
+    if (tagged) Object.assign(card.resolved, tagged);
     if (noInGame) card.resolved.rights.uses = card.resolved.rights.uses.filter((use) => use !== 'in-game');
   }
   await writeIndex(root, index);
@@ -231,6 +241,18 @@ describe('GET /api/catalog/style-families', () => {
     expect(packOf(families, 'kenney-mini-forest')).not.toHaveProperty('cameras');
   });
 
+  it('falls back to the tagged pov fit and settings when the pack card has neither', async () => {
+    const root = await library({}, packsOfSet('kenney-tiny'), [], {
+      'kenney-mini-dungeon': { tagged: { pov_fit: ['iso', 'fps', 'orbit'], settings: ['fantasy', 'horror'] } },
+    });
+    const { app } = appWith(root);
+    const families = (await (await get(app)).json()) as StyleFamilyApi[];
+    expect(packOf(families, 'kenney-mini-dungeon')).toMatchObject({
+      cameras: ['isometric', 'first-person'],
+      settings: ['fantasy', 'horror'],
+    });
+  });
+
   it('is mounted by the route scan and needs no principal', async () => {
     const { app } = await makeApp();
     const response = await app.request('/api/catalog/style-families');
@@ -263,6 +285,8 @@ describe('GET /api/catalog/style-families', () => {
       thumbnailUrl: null,
       aiGenerated: false,
       tags: [],
+      cameras: ['isometric', 'top-down', 'third-person'],
+      settings: ['fantasy', 'medieval'],
     });
     expect(packOf(families, 'kenney-castle-kit')?.name).toBe('kenney-castle-kit');
     const tiny = families.find((family) => family.id === 'pixel-art')?.sets.find((set) => set.id === 'kenney-tiny');

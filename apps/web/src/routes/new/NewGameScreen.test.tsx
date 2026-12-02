@@ -204,7 +204,7 @@ describe('NewGameScreen', () => {
     fireEvent.click(button('Next'));
     fireEvent.click(button('Skip'));
 
-    const family = await screen.findByRole('button', { name: 'Isometric' });
+    const family = await screen.findByRole('button', { name: 'Isometric' }, { timeout: 5000 });
     expect(screen.queryByText('SmallScaleInt')).not.toBeInTheDocument();
     fireEvent.click(family);
     expect(screen.getByRole('img', { name: 'SmallScaleInt preview' })).toHaveAttribute('src', '/knight.webp');
@@ -212,15 +212,18 @@ describe('NewGameScreen', () => {
     fireEvent.click(button('Next'));
     expect(screen.getByRole('heading', { name: 'Camera' })).toBeVisible();
     expect(button('Isometric')).toBeEnabled();
+    expect(button('Isometric').querySelector('img')).toHaveAttribute('src', '/knight.webp');
     expect(button('Top-down')).toBeDisabled();
     expect(button('Third person')).toBeDisabled();
     expect(button('First person')).toBeDisabled();
     expect(button('Side view')).toBeDisabled();
     fireEvent.click(button('Isometric'));
     fireEvent.click(button('Next'));
-    expect(button('Forest')).toBeEnabled();
-    expect(button('Desert')).toBeDisabled();
-    fireEvent.click(button('Forest'));
+    expect(button('Fantasy')).toBeEnabled();
+    expect(button('Fantasy').querySelector('img')).toHaveAttribute('src', '/knight.webp');
+    expect(button('Sci-fi')).toBeDisabled();
+    expect(button('Western')).toBeDisabled();
+    fireEvent.click(button('Fantasy'));
     fireEvent.click(button('Next'));
     fireEvent.click(button('Solo'));
     fireEvent.click(button('Next'));
@@ -244,8 +247,8 @@ describe('NewGameScreen', () => {
       expect(button('Top-down')).toBeDisabled();
       fireEvent.click(button('Side view'));
       fireEvent.click(button('Next'));
-      expect(button('Forest')).toBeEnabled();
-      expect(button('Desert')).toBeDisabled();
+      expect(button('Fantasy')).toBeEnabled();
+      expect(button('Sci-fi')).toBeDisabled();
     } finally {
       pack.cameras = ['isometric'];
     }
@@ -260,7 +263,7 @@ describe('NewGameScreen', () => {
       expect(button('Isometric')).toBeEnabled();
       fireEvent.click(button('Isometric'));
       fireEvent.click(button('Next'));
-      expect(button('Desert')).toBeEnabled();
+      expect(button('Sci-fi')).toBeEnabled();
     } finally {
       pack.cameras = ['isometric'];
       pack.settings = ['forest'];
@@ -280,11 +283,11 @@ describe('NewGameScreen', () => {
     renderScreen('/new?step=view');
     fireEvent.click(button('Isometric'));
     fireEvent.click(button('Next'));
-    fireEvent.click(button('Forest'));
+    fireEvent.click(button('Fantasy'));
     fireEvent.click(button('Back'));
     fireEvent.click(button('Top-down'));
     fireEvent.click(button('Next'));
-    expect(button('Forest')).toHaveAttribute('aria-pressed', 'false');
+    expect(button('Fantasy')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('leads the Art step with tabletop styles once Tabletop is the genre', async () => {

@@ -21,7 +21,7 @@ export const STEP_ORDER = [
 ] as const;
 export type StepKey = (typeof STEP_ORDER)[number];
 export type ChoiceKey = Exclude<StepKey, 'adjust' | 'summary' | 'fonts' | 'talk'>;
-export type Option = { id: string; label: string; disabled?: boolean };
+export type Option = { id: string; label: string; disabled?: boolean; image?: string | null };
 export type StepDefinition = {
   key: ChoiceKey;
   title: string;
@@ -35,18 +35,29 @@ export type NewGameChoices = Partial<Record<ChoiceKey, StepChoice>>;
 
 const option = (id: string, label: string): Option => ({ id, label });
 
-export const PACK_SETTING_OPTIONS: Option[] = [
-  option('medieval-village', 'Medieval village'),
-  option('tavern', 'Tavern'),
-  option('castle', 'Castle'),
-  option('crypt', 'Crypt'),
-  option('cave', 'Cave'),
-  option('dungeon', 'Dungeon'),
-  option('ruins', 'Ruins'),
-  option('forest', 'Forest'),
-  option('desert', 'Desert'),
-  option('modern-city', 'Modern city'),
-  option('sci-fi', 'Sci-fi'),
+/** The World step's options (#1351 approved mock), each with the pack `settings` it covers (tagged and pack-card vocabularies). */
+export const WORLD_OPTIONS: (Option & { settings: string[] })[] = [
+  {
+    ...option('fantasy', 'Fantasy'),
+    settings: [
+      'fantasy',
+      'medieval',
+      'medieval-village',
+      'tavern',
+      'castle',
+      'crypt',
+      'cave',
+      'dungeon',
+      'ruins',
+      'forest',
+      'desert',
+    ],
+  },
+  { ...option('sci-fi', 'Sci-fi'), settings: ['sci-fi'] },
+  { ...option('modern', 'Modern'), settings: ['modern', 'modern-city'] },
+  { ...option('western', 'Western'), settings: ['western'] },
+  { ...option('pirate', 'Pirate'), settings: ['pirate'] },
+  { ...option('horror', 'Horror'), settings: ['horror', 'crypt'] },
 ];
 
 export const STATIC_STEPS = {
@@ -139,8 +150,7 @@ export function viewsFor(familyViews: string[], genres: string[]): string[] {
 }
 
 function labelsFor(key: 'genre' | 'vibe' | 'world', picks: string[]): string[] {
-  const options =
-    key === 'world' ? [...STATIC_STEPS.world.options, ...PACK_SETTING_OPTIONS] : STATIC_STEPS[key].options;
+  const options = key === 'world' ? [...STATIC_STEPS.world.options, ...WORLD_OPTIONS] : STATIC_STEPS[key].options;
   const labels = new Map(options.map(({ id, label }) => [id, label]));
   return picks.map((pick) => labels.get(pick) ?? pick);
 }
