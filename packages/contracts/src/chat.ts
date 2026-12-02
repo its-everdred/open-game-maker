@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { publishedPlayLink } from './published-play-link.js';
 
 import { Id, IsoTime } from './api.js';
 import { CommandReview } from './review.js';
@@ -148,6 +149,11 @@ export const ChatCommand = z.object({
   pick: z.enum(['one', 'many']).optional(),
   // The Command's 2-5 word topic (`gm decide --topic`), its title in the inbox and modal. Older Commands have none.
   topic: z.string().optional(),
+  choice_kind: z.enum(['media', 'gameplay', 'rules', 'feel', 'controls', 'confirmation', 'verdict']).optional(),
+  play_url: z
+    .url()
+    .refine((url) => publishedPlayLink(url) !== undefined)
+    .optional(),
   status: z.enum(['open', 'answered', 'moot']),
   option_id: z.string().optional(),
   // A review deck's answer: the likes and dislikes the creator chose, with their words on a dislike (A3).
@@ -226,9 +232,20 @@ export const CommandRequestPayload = z
     pick: z.enum(['one', 'many']).optional(),
     // The 2-5 word topic `gm decide` requires; the inbox titles the Command with it.
     topic: z.string().trim().min(1).max(80).optional(),
+    choice_kind: z.enum(['media', 'gameplay', 'rules', 'feel', 'controls', 'confirmation', 'verdict']).optional(),
+    play_url: z
+      .url()
+      .refine((url) => publishedPlayLink(url) !== undefined)
+      .optional(),
   })
   .strict()
   .superRefine((payload, ctx) => {
+    if (
+      payload.choice_kind &&
+      ['gameplay', 'rules', 'feel', 'controls'].includes(payload.choice_kind) &&
+      !payload.play_url
+    )
+      ctx.addIssue({ code: 'custom', path: ['play_url'], message: 'gameplay decisions need a published play link' });
     const ids = payload.options.map(({ id }) => id);
     if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', message: 'option ids must be unique' });
     if (payload.recommend !== undefined && !ids.includes(payload.recommend)) {

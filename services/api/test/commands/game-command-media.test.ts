@@ -458,6 +458,7 @@ describe('a jobless Command’s option media', () => {
           command_id: 'local',
           decision_id: 'dec_blobs',
           version,
+          choice_kind: 'media',
           question: 'Which?',
           options: [
             { id: 'pip', label: 'Pip', media_id: '01JBX2Q7M3K8V5N4R6T9W0YZAC' },

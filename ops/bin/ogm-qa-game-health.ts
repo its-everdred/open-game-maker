@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -43,7 +44,7 @@ function argsOf(argv: string[]): Record<string, string> {
   return args;
 }
 
-type Row = { id: string; slug: string | null; build: string | null };
+type Row = { id: string; slug: string | null; build: string | null; familyId: string; ownerId: string };
 async function main(): Promise<number> {
   const args = argsOf(process.argv.slice(2));
   const attention = args['--attention'] || attentionPath();
@@ -83,7 +84,7 @@ async function main(): Promise<number> {
         : `(select br.latest_build_id from branches br where br.game_id = g.id and br.name = 'main')`;
       rows = db
         .prepare(
-          `select g.id, g.slug, ${buildExpr} as build from games g where g.delisted_at is null and g.release_state = 'released' and (g.slug is null or g.slug not like 'qa-%') order by g.slug, g.id`,
+          `select g.id, g.slug, g.family_id as familyId, g.owner_id as ownerId, ${buildExpr} as build from games g where g.delisted_at is null and g.release_state = 'released' and (g.slug is null or g.slug not like 'qa-%') order by g.slug, g.id`,
         )
         .all() as Row[];
       if (args['--game']) {
@@ -160,15 +161,19 @@ async function main(): Promise<number> {
           const result = spawnSync(gm[0]!, command, { cwd: repo, encoding: 'utf8', timeout: 540_000 });
           let failures: unknown[];
           let actualRole: string | undefined;
+          let missingQaInvite = false;
           try {
             const report = JSON.parse(readFileSync(join(out, 'health-check.json'), 'utf8')) as {
               failures?: unknown;
               actualRole?: unknown;
               sessionUserHash?: unknown;
+              sessionFamilyHash?: unknown;
+              missingQaInvite?: unknown;
             };
             if (!Array.isArray(report.failures)) throw new Error('invalid report');
             failures = report.failures;
-            if (result.status === 0 && failures.length === 0) {
+            missingQaInvite = report.missingQaInvite === true;
+            if ((result.status === 0 && failures.length === 0) || missingQaInvite) {
               if (typeof report.sessionUserHash !== 'string' || !/^[0-9a-f]{64}$/u.test(report.sessionUserHash)) {
                 failures.push('session identity was not recorded');
               } else {
@@ -178,6 +183,14 @@ async function main(): Promise<number> {
                 if ([...identities].some(([otherRole, hash]) => otherRole !== role && hash === report.sessionUserHash))
                   failures.push('two role legs use the same account');
                 identities.set(role, report.sessionUserHash);
+                if (
+                  missingQaInvite &&
+                  role === 'family' &&
+                  (report.sessionFamilyHash !== createHash('sha256').update(row.familyId).digest('hex') ||
+                    report.sessionUserHash === createHash('sha256').update(row.ownerId).digest('hex'))
+                ) {
+                  failures.push('session is not the requested family for this game');
+                }
               }
             }
             if (
@@ -192,16 +205,37 @@ async function main(): Promise<number> {
             process.stdout.write(`${slug} ${role}/${device}: skipped (owner QA session is not provisioned)\n`);
             continue;
           }
+          const deniedGameResponse = (item: unknown): boolean => {
+            if (typeof item !== 'string' || !item.startsWith('HTTP 403 ')) return false;
+            try {
+              return new URL(item.slice(9)).pathname === `/api/v1/games/${row.id}`;
+            } catch {
+              return false;
+            }
+          };
+          if (
+            missingQaInvite &&
+            result.status === 1 &&
+            !result.error &&
+            role !== 'owner' &&
+            failures.length === 2 &&
+            failures.includes(`session is not the requested ${role} for this game`) &&
+            failures.some(deniedGameResponse)
+          ) {
+            process.stdout.write(`${slug} ${role}/${device}: skipped (no QA invite)\n`);
+            continue;
+          }
           const browserDeadline = failures.includes('health check exceeded its browser deadline');
           const infrastructure =
             failures.length > 0 &&
             failures.every(
               (item) =>
+                (missingQaInvite && deniedGameResponse(item)) ||
                 (browserDeadline &&
                   /^(?:(?:page|locator|frame)\.[\w]+: )?(?:Target page, context or browser has been closed|Timeout \d+ms exceeded\.?)/u.test(
                     String(item),
                   )) ||
-                /^(?:no free capture slot after \d+ ms|health check exceeded its browser deadline|(?:page\.evaluate: )?TimeoutError.*|browser (?:launch|context|page) timed out|browser (?:context )?did not close|(?:page\.[\w]+: )?Target page, context or browser has been closed|check did not produce a valid report|app or games origin is missing|missing (?:or expired )?(?:owner|player|family) session|(?:owner|player|family) session file must have mode 0600|session is not the requested (?:owner|player|family) for this game|session identity was not recorded|role uses different accounts across devices|two role legs use the same account)$/u.test(
+                /^(?:no free capture slot after \d+ ms|health check exceeded its browser deadline|public games host DNS unavailable|(?:page\.evaluate: )?TimeoutError.*|browser (?:launch|context|page) timed out|browser (?:context )?did not close|(?:page\.[\w]+: )?Target page, context or browser has been closed|check did not produce a valid report|app or games origin is missing|missing (?:or expired )?(?:owner|player|family) session|(?:owner|player|family) session file must have mode 0600|session is not the requested (?:owner|player|family) for this game|session identity was not recorded|role uses different accounts across devices|two role legs use the same account)$/u.test(
                   String(item),
                 ),
             );
