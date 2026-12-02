@@ -128,7 +128,7 @@ export function GameScreen({
   const { gameId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { open: menuOpen, setOpen: setMenuOpen, setMoreHost, setCloseLocked } = useGameMenu();
+  const { open: menuOpen, globalOpen, setOpen: setMenuOpen, setMoreHost, setCloseLocked } = useGameMenu();
   const branch = searchParams.get('v')?.trim() || 'main';
   const roomId = searchParams.get('room')?.trim() || undefined;
   const scenario = searchParams.get('scenario');
@@ -617,7 +617,7 @@ export function GameScreen({
     if (wasMatchPaused.current && !paused && !awayHold.current) setMenuOpen(false);
     wasMatchPaused.current = paused;
   }, [room.snapshot?.matchPause, setMenuOpen]);
-  const requestRoomPause = useMenuRoomPause({ menuOpen, mode, roomId, room });
+  const requestRoomPause = useMenuRoomPause({ menuOpen: menuOpen || globalOpen, mode, roomId, room });
   requestEarlyRoomPause.current = () => requestRoomPause(true);
   useEffect(() => {
     if (roomId !== undefined && awayHold.current && frameState.bridgeState === 'ready') frameController?.pause();
@@ -812,6 +812,14 @@ export function GameScreen({
     frameController.pause();
     return () => frameController.resume();
   }, [frameController, menuOpen, mode, roomId]);
+
+  useEffect(() => {
+    if (mode !== 'play' || !globalOpen || !frameController || roomId !== undefined) return;
+    frameController.pause();
+    return () => {
+      if (!menuOpenRef.current && !awayHold.current) frameController.resume();
+    };
+  }, [frameController, globalOpen, mode, roomId]);
 
   useEffect(() => {
     if (mode !== 'edit' || room.snapshot?.role !== 'peer' || room.snapshot.phase !== 'editing') return;
@@ -1033,6 +1041,20 @@ export function GameScreen({
       mode === 'play' || frameState.manifest?.capabilities.includes('scenery')
         ? {
             actions: [
+              ...(mode === 'edit'
+                ? [
+                    {
+                      id: 'play',
+                      label: 'Play',
+                      icon: 'play',
+                      disabled: room.snapshot?.role === 'peer',
+                      onSelect: (): void => {
+                        if (editorPlaying) void requestMode('play');
+                        else setEditorPlaying(true);
+                      },
+                    },
+                  ]
+                : []),
               {
                 id: 'games',
                 label: 'Games',
@@ -1069,10 +1091,21 @@ export function GameScreen({
             ],
             extras: gameExtraElements('topbar', extraProps),
             editorGameId: canEdit ? gameId : undefined,
+            bug: { file: fileBug, readLog: readBugLog, captureStills: captureBugStills },
             hideButton: hidesHostPause(mode, frameState),
           }
         : {
             actions: [
+              {
+                id: 'play',
+                label: 'Play',
+                icon: 'play',
+                disabled: room.snapshot?.role === 'peer',
+                onSelect: (): void => {
+                  if (editorPlaying) void requestMode('play');
+                  else setEditorPlaying(true);
+                },
+              },
               { id: 'games', label: 'Games', icon: 'games', onSelect: (): void => void leaveRoom() },
               ...preferenceAction,
               ...(canCreate
@@ -1089,19 +1122,24 @@ export function GameScreen({
             ],
             extras: gameExtraElements('topbar', extraProps),
             editorGameId: canEdit ? gameId : undefined,
+            bug: { file: fileBug, readLog: readBugLog, captureStills: captureBugStills },
           },
     [
       askForChange,
       canCreate,
       canEdit,
+      captureBugStills,
       extraProps,
+      editorPlaying,
       gameId,
       frameState.bridgeState,
       frameState.hostPauseVisible,
       frameState.back?.enabled,
+      fileBug,
       leaveRoom,
       mode,
       requestMode,
+      readBugLog,
       room.snapshot?.role,
       preferenceAction,
     ],
@@ -1207,7 +1245,7 @@ export function GameScreen({
         room.snapshot?.matchPause === undefined ? (
           <button
             type="button"
-            className="studio-back-button studio-menu-button"
+            className="ogm-glass-orb ogm-tone-glass ogm-size-md studio-back-button studio-menu-button"
             data-game-play="true"
             aria-label={frameState.back.label ?? 'Back'}
             onClick={() => frameRef.current?.back?.()}
@@ -1340,6 +1378,14 @@ export function GameScreen({
               room.snapshot?.role === 'peer' ||
               !canEdit ||
               (roomId !== undefined && room.snapshot?.status !== 'connected')
+            }
+            playerOnly={
+              !verified ||
+              !(
+                me.data?.capability === 'creator' ||
+                me.data?.platformRole === 'admin' ||
+                me.data?.platformRole === 'maintainer'
+              )
             }
             onMoreHost={setMoreHost}
             onFileBug={fileBug}

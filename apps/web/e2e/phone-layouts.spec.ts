@@ -76,7 +76,7 @@ for (const [device, viewport] of Object.entries(landscapes)) {
     await page.route('**/api/v1/jobs?gameId=*', (route) => route.fulfill({ json: { jobs: [] } }));
     await page.route('**/api/v1/budget/status', (route) => route.fulfill({ json: { unitLabel: 'coins' } }));
     await page.route('**/api/v1/games/*/commands', (route) => route.fulfill({ json: { commands } }));
-    await page.route('**/api/v1/me/commands', (route) =>
+    await page.route('**/api/v1/me/commands**', (route) =>
       route.fulfill({
         json: { commands: commands.map((command) => ({ ...command, game_id: 'g_2', game_title: 'Goblin Cellar' })) },
       }),
@@ -117,16 +117,12 @@ for (const [device, viewport] of Object.entries(landscapes)) {
         (await cover.boundingBox())!,
       ];
       expect(copy.x + copy.width).toBeLessThanOrEqual(media.x + 1);
-      for (const control of [
-        page.getByRole('button', { name: 'Menu', exact: true }),
-        page.locator('.studio-library-volume button'),
-      ]) {
+      for (const control of [page.getByRole('button', { name: 'Menu', exact: true })]) {
         await expect(control).toBeVisible();
         await expectApart(close, control);
       }
     } else {
       // A tablet keeps the cover rail beside the opened game, with the next game always on screen.
-      await expectApart(close, page.locator('.studio-library-volume button'));
       await expect(page.locator('[data-game-id]:not(.is-selected) .game-tile').first()).toBeInViewport();
     }
     const session = await page.context().newCDPSession(page);
@@ -141,9 +137,8 @@ for (const [device, viewport] of Object.entries(landscapes)) {
     await notice.evaluate((element) => element.remove());
 
     // With the game closed the menu and its decisions are back.
-    await page.locator('.studio-library-volume button').press('Shift+F10');
-    await page.getByRole('button', { name: 'Decisions: 3' }).click();
-    await expect(page.getByRole('button', { name: 'Blobs character voices, Goblin Cellar' })).toBeVisible();
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Blobs character voices.*Review/ })).toBeVisible();
   });
 }
 

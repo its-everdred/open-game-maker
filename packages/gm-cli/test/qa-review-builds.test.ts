@@ -22,7 +22,11 @@ it('opens Builds when signed-in review data mounts it after a slow load', async 
       },
     };
     const panel = { waitFor: async () => {} };
-    const page = { locator: () => button, getByRole: () => panel } as unknown as Parameters<typeof openTicketBuilds>[0];
+    const activity = { click: async () => {} };
+    const page = {
+      getByRole: (_role: string, options: { name: string }) =>
+        options.name === 'Menu' ? button : options.name === 'Activity' ? activity : panel,
+    } as unknown as Parameters<typeof openTicketBuilds>[0];
     const result = openTicketBuilds(page).then(
       () => 'opened',
       () => 'failed',
