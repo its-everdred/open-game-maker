@@ -351,7 +351,7 @@ export function EditMenu({
                   Games
                 </Link>
               )}
-              {signedIn ? <EnergySection onClose={onClose} /> : null}
+              {signedIn && open ? <EnergySection onClose={onClose} /> : null}
             </div>
             {showUtilities ? (
               <button

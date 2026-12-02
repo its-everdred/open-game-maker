@@ -169,6 +169,13 @@ describe('edit menu (#1326)', () => {
     expect(screen.getByRole('link', { name: 'Minerals 38%, Gas –' })).toHaveAttribute('href', '/settings/energy');
   });
 
+  it('removes the energy link while the menu is closed', () => {
+    const { rerender } = renderMenu();
+    expect(screen.getByLabelText('Minerals 38%, Gas –')).toBeInTheDocument();
+    rerender({ open: false });
+    expect(screen.queryByLabelText('Minerals 38%, Gas –')).toBeNull();
+  });
+
   it('offers Ask for a change when nothing is in progress', () => {
     const { onClose, ask } = renderMenu({ cards: [], rows: [] });
     fireEvent.click(screen.getByRole('button', { name: 'Ask for a change' }));

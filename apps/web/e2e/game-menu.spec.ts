@@ -153,7 +153,7 @@ for (const viewport of viewports) {
     await expect(dialog).toBeHidden();
   });
 
-  test(`play menu offers Resume, sound and File a bug in ${viewport.name}`, async ({ page }, testInfo) => {
+  test(`play menu offers close, sound and bug reporting in ${viewport.name}`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'the test sets each phone viewport itself');
     test.setTimeout(900_000);
     await page.setViewportSize(viewport);
@@ -163,19 +163,16 @@ for (const viewport of viewports) {
     await openGame(page, 'test');
 
     const menu = page.getByRole('button', { name: 'Menu' });
-    await expect(menu.locator('.studio-menu-badge')).toHaveCount(0);
     await menu.click();
-    const dialog = page.getByRole('dialog', { name: 'Paused' });
-    for (const name of ['Resume', 'Restart', 'Leave', 'Sound', 'File a bug']) {
-      await expect(dialog.getByRole('button', { name, exact: true })).toBeInViewport();
-    }
-    await dialog.getByRole('button', { name: 'Sound' }).click();
-    await expect(dialog.getByRole('slider', { name: 'Volume' })).toBeVisible();
-    await expect(dialog).not.toContainText('Work');
+    const dialog = page.getByRole('dialog', { name: 'Menu' });
+    await expect(dialog.getByRole('button', { name: 'Close menu' })).toBeInViewport();
+    await dialog.getByRole('button', { name: 'Activity' }).click();
+    await dialog.getByRole('button', { name: 'More' }).click();
+    await expect(dialog.getByRole('button', { name: /^(Mute|Unmute)$/ })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`play-menu-${viewport.name}.png`), timeout: 400_000 });
 
-    await dialog.getByRole('button', { name: 'File a bug' }).click();
-    const bug = page.getByRole('dialog', { name: 'File a bug' });
+    await dialog.getByRole('button', { name: 'Report a problem' }).click();
+    const bug = dialog;
     await expect(bug.getByRole('textbox', { name: 'Describe the issue' })).toBeVisible();
     await expect(bug).toContainText('game.log');
     await bug.getByRole('textbox', { name: 'Describe the issue' }).fill('The goblin froze right after the gate opened');

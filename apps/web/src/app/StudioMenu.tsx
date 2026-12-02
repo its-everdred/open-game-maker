@@ -57,6 +57,7 @@ import { useAdminReviewGames } from '../features/worker-builds/useAdminReviewGam
 import { useWorkerFinishes, type FinishedWorker } from '../features/worker-builds/useWorkerFinishes';
 import { usePastTickets } from '../features/worker-builds/usePastTickets';
 import { EditMenu } from '../features/game-menu/EditMenu';
+import { BugComposer } from '../features/game-menu/BugComposer';
 import { reviewCards, workRows } from '../features/game-menu/model';
 
 const RECENT_BUILD_MS = 5 * 60 * 1000;
@@ -81,7 +82,7 @@ export function StudioMenu() {
     return host;
   });
   const location = useLocation();
-  const { controls, moreHost, pausePanelVisible, setOpen: setGameMenuOpen } = useGameMenu();
+  const { controls, moreHost, pausePanelVisible, setOpen: setGameMenuOpen, setGlobalOpen } = useGameMenu();
   const [open, setOpen] = useState(false);
   const lastLocationKey = useRef(location.key);
   useEffect(() => {
@@ -133,6 +134,13 @@ export function StudioMenu() {
   const game = isShowcase ? null : matchPath('/g/:gameId/*', location.pathname);
   const isGameView = Boolean(game || isShowcase);
   const gameId = game?.params.gameId;
+  const hasGameControls = Boolean(controls);
+  useEffect(() => {
+    setGlobalOpen(
+      Boolean(isGameView && hasGameControls && new URLSearchParams(location.search).get('mode') !== 'edit' && open),
+    );
+    return () => setGlobalOpen(false);
+  }, [isGameView, hasGameControls, location.search, open, setGlobalOpen]);
   useEffect(() => {
     if (!gameId || !location.state?.openActivity) return;
     setSheet('builds');
@@ -489,7 +497,14 @@ export function StudioMenu() {
     );
   } else if (sheet === 'bug') {
     // A report that finishes after another circle was tapped must not close that circle's sheet.
-    sheetContent = (
+    sheetContent = controls?.bug ? (
+      <BugComposer
+        fileBug={controls.bug.file}
+        log={controls.bug.readLog()}
+        captureStills={controls.bug.captureStills}
+        onBack={() => setSheet(undefined)}
+      />
+    ) : (
       <BugSheet draft={bugDraft} close={() => setSheet((current) => (current === 'bug' ? undefined : current))} />
     );
   } else if (sheet === 'builds') {

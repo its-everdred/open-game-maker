@@ -39,7 +39,10 @@ for (const viewport of viewports) {
     expect(await topEdgeElement(page)).toBe('IFRAME');
     const gameBox = await page.locator('.game-frame iframe').boundingBox();
 
-    await menu.click();
+    // Exercise the host pause panel requested by the game; Menu now opens the global menu.
+    await fixture(page).evaluate(() =>
+      (window as Window & { __fixture: FixtureHook }).__fixture.send('host.pause', {}),
+    );
     const paused = page.getByRole('dialog', { name: 'Paused' });
     await expectModal(page, paused);
     expect(await page.locator('.game-frame iframe').boundingBox()).toEqual(gameBox);
@@ -58,7 +61,7 @@ for (const viewport of viewports) {
     await page.screenshot({ path: testInfo.outputPath(`failed-${viewport.width}x${viewport.height}.png`) });
 
     await menu.click();
-    await expectModal(page, paused);
+    await expectTopmost(page, page.getByRole('dialog', { name: 'Menu' }));
   });
 }
 

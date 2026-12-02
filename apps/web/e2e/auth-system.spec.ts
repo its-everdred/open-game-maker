@@ -490,9 +490,9 @@ for (const viewport of [
       );
       await page.goto(`/g/${game.gameId}?test`, { waitUntil: 'domcontentloaded' });
       await page.getByRole('button', { name: 'Menu', exact: true }).tap({ timeout: 120_000 });
-      const paused = page.getByRole('dialog', { name: 'Paused' });
-      await paused.getByRole('button', { name: 'File a bug' }).tap();
-      const bug = page.getByRole('dialog', { name: 'File a bug' });
+      const menu = page.getByRole('dialog', { name: 'Menu' });
+      await menu.getByRole('button', { name: 'Report a bug' }).tap();
+      const bug = menu;
       await bug.getByRole('textbox', { name: 'Describe the issue' }).fill('The lantern vanished');
       await bug.getByRole('button', { name: 'Send', exact: true }).tap();
       await expect
@@ -846,13 +846,13 @@ for (const viewport of [
       const playingTick = await tick();
       expect(playingTick).toBeGreaterThan(beforePlay);
       await page.getByRole('button', { name: 'Menu', exact: true }).tap();
-      const paused = page.getByRole('dialog', { name: 'Paused' });
+      const paused = page.getByRole('dialog', { name: 'Menu' });
       await expect(paused).toBeVisible();
       await expect.poll(() => frame.evaluate(() => (window as TestWindow).__gm?.runtime.clock.paused)).toBe(true);
       const pausedTick = await tick();
       await frame.evaluate(() => (window as TestWindow).advanceTime!(500));
       expect(await tick()).toBe(pausedTick);
-      await paused.getByRole('button', { name: 'Resume' }).tap();
+      await paused.getByRole('button', { name: 'Close menu' }).tap();
       await expect(paused).toBeHidden();
       await expect.poll(() => frame.evaluate(() => (window as TestWindow).__gm?.runtime.clock.paused)).toBe(false);
       await frame.evaluate(() => (window as TestWindow).advanceTime!(500));

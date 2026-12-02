@@ -10,7 +10,7 @@ import type { WorkerReview } from '../features/worker-builds/useWorkerReviews';
 import { buildChatJob } from '../features/build-chat/test-fixtures';
 
 import { useDeckDraft, useReviewDraft } from '../features/commands-inbox/drafts';
-import { GameMenuProvider, useGameMenuControls, type GameMenuControls } from './GameMenu';
+import { GameMenuProvider, useGameMenu, useGameMenuControls, type GameMenuControls } from './GameMenu';
 import { StudioMenu } from './StudioMenu';
 import { queryClient } from './query';
 import { notifyState, pushUpdate, scopedUpdates, setUpdateOwner } from '../lib/notify/slice';
@@ -84,6 +84,11 @@ function GameMenuScreen({ hideButton }: { hideButton: boolean }) {
   const controls = useMemo(() => ({ actions: [], extras: [], hideButton }), [hideButton]);
   useGameMenuControls(controls);
   return null;
+}
+
+function GlobalMenuState() {
+  const { globalOpen } = useGameMenu();
+  return <span data-testid="global-menu-state">{String(globalOpen)}</span>;
 }
 
 const state = vi.hoisted(() => ({
@@ -528,6 +533,52 @@ describe('StudioMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
     expect(trigger).toHaveFocus();
     view.unmount();
+  });
+
+  it('reports the global play menu opening and closing to the game', async () => {
+    render(
+      <MemoryRouter initialEntries={['/g/game-1']}>
+        <GameMenuProvider>
+          <StudioMenu />
+          <GameMenuScreen hideButton={false} />
+          <GlobalMenuState />
+        </GameMenuProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    await waitFor(() => expect(screen.getByTestId('global-menu-state')).toHaveTextContent('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    await waitFor(() => expect(screen.getByTestId('global-menu-state')).toHaveTextContent('false'));
+  });
+
+  it('uses the game bug composer and sends its log from the player menu', async () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.admin = { data: { platformRole: 'none', capability: 'player' }, attested: true };
+    const file = vi.fn().mockResolvedValue({});
+    function GameControls() {
+      const controls = useMemo(
+        () => ({ actions: [], extras: [], bug: { file, readLog: () => 'frame log', captureStills: async () => [] } }),
+        [],
+      );
+      useGameMenuControls(controls);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={['/g/game-1']}>
+        <GameMenuProvider>
+          <StudioMenu />
+          <GameControls />
+        </GameMenuProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report a bug' }));
+    expect(screen.getByText(/game\.log/)).toBeVisible();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
+      target: { value: 'The gate froze' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(file).toHaveBeenCalledWith('The gate froze', 'frame log', expect.any(String), []));
   });
 
   it('opens a sheet on the title with a report entry and no signed-in links', () => {

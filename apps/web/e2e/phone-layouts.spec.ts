@@ -76,7 +76,7 @@ for (const [device, viewport] of Object.entries(landscapes)) {
     await page.route('**/api/v1/jobs?gameId=*', (route) => route.fulfill({ json: { jobs: [] } }));
     await page.route('**/api/v1/budget/status', (route) => route.fulfill({ json: { unitLabel: 'coins' } }));
     await page.route('**/api/v1/games/*/commands', (route) => route.fulfill({ json: { commands } }));
-    await page.route('**/api/v1/me/commands', (route) =>
+    await page.route('**/api/v1/me/commands**', (route) =>
       route.fulfill({
         json: { commands: commands.map((command) => ({ ...command, game_id: 'g_2', game_title: 'Goblin Cellar' })) },
       }),
@@ -138,8 +138,7 @@ for (const [device, viewport] of Object.entries(landscapes)) {
 
     // With the game closed the menu and its decisions are back.
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.getByRole('button', { name: 'Activity', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Blobs character voices, Goblin Cellar' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Blobs character voices.*Review/ })).toBeVisible();
   });
 }
 

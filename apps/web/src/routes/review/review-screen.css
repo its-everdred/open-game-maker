@@ -28,7 +28,7 @@
 }
 
 /* Keep the review deck clear of the logo and chat dock. */
-.app-chrome:has(.review-screen) :is(.studio-logo, #chat-dock-slot) {
+.app-chrome:has(.review-screen) :is(.studio-menu-control, .studio-logo, #chat-dock-slot) {
   display: none;
 }
 

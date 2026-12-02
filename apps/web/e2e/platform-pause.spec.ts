@@ -61,7 +61,10 @@ for (const viewport of viewports) {
       timeout: 120_000,
     });
 
-    await menu.click();
+    // The global menu replaces the old pause trigger; the game can still request the host pause panel.
+    const frame = page.frames().find((candidate) => candidate.url().startsWith(`${bridgeOrigin}/d/`));
+    if (!frame) throw new Error('Bridge fixture frame is missing');
+    await frame.evaluate(() => (window as Window & { __fixture: FixtureHook }).__fixture.send('host.pause', {}));
     const pauseDialog = page.getByRole('dialog', { name: 'Paused' });
     await expect(pauseDialog).toBeVisible();
     await expect.poll(() => fixtureMessages(page)).toContain('lifecycle.pause');

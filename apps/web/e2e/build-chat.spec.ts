@@ -304,9 +304,11 @@ test('asking for a change with no build running starts an edit job and streams i
   await expect.poll(() => jobResponses).toBeGreaterThan(0);
   // Waiting for the empty jobs response lets the live game frame start moving the menu controls; this test targets
   // refresh rather than their registration timing.
-  // Play mode carries no agent context (#1326): asking for a change starts from the editor's menu.
+  // Open the editor through the global menu before asking for a change.
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Activity', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Ask for a change' }).first().click();
   await expect(page.getByRole('heading', { name: 'Goblin Cellar' })).toBeVisible();
