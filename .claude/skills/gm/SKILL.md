@@ -91,6 +91,7 @@ Kevin 2026-11-27: "treating symptoms is a very common problem". Every recovery (
 
 ## Hourly pass
 - When a ticket other tickets depend on ships its first part, remove it as their blocker the same turn (or split the remainder into its own ticket); an open parent with a merged deliverable held 6 core tickets idle on 11-30 (core #1449).
+- A non-Monday core ticket STUCK in `agent:todo` behind the NUC cap moves to the PC that pass (strip every agent:* label, add pc:queued + pc:todo, tell PC-Aiur); 7 sat 4–6 h across two passes on 12-02 while the PC fleet had room.
 - Confirm a host-steps lane and a review relay agent are both running; start a successor for any that ended (11-29: no host-steps lane for 4 h).
 - Refresh Kevin's build queue board (Kevin 2026-12-02: "keep build queue up to date"): read its `submissions` (ArtifactData query, out_dir `<scratchpad>/queue-board/subs`) and act on his notes, run `python3 <scratchpad>/queue-board/refresh.py`, write cards for its `NEW` lines, then republish artifact GogckeBqynUrnP5Z4fw4Qs (index.html + `files` from files.json, capabilities kept).
 - List open tickets with no `agent:*` label on the launch path (Executor-owned: design passes, host steps), and run them; also list launch tickets blocked by non-launch tickets and cut those dependencies. OG #1132 sat unseen for a day blocking #1133, and #1528/#1533 waited on non-Monday blockers (2026-11-29).
