@@ -145,6 +145,16 @@ def cards_check(gm, repo, app):
     return code, output, out
 
 
+def resume_check(gm, repo, app):
+    out = os.path.join(repo, 'assets-local', 'review', 'app', 'resume-check')
+    command = [*gm, 'qa', 'resume-check', '--app', app, '--out', out]
+    try:
+        run = subprocess.run(command, cwd=repo, capture_output=True, text=True, timeout=600)
+        return run.returncode, (run.stdout + run.stderr).strip(), out
+    except subprocess.TimeoutExpired:
+        return 124, 'timed out after 600 s', out
+
+
 def main(argv):
     frames_only = '--frames-only' in argv
     argv = [arg for arg in argv if arg != '--frames-only']
@@ -241,6 +251,18 @@ def main(argv):
             if attention:
                 with open(attention, 'a') as handle:
                     handle.write(f'{stamp()} qa-cards-check failed: {line}\n')
+        # A targeted publish sweep has a five-minute service deadline; the full resume sample alone takes 330 s.
+        if '--game' not in args:
+            code, output, out = resume_check(gm, repo, apps[0])
+            if code == 0:
+                print('resume: ok (simulated WebKit visibility)')
+            else:
+                failed = 1
+                line = f'resume: {clean(output, 600)}; report {out}'
+                print(line)
+                if attention:
+                    with open(attention, 'a') as handle:
+                        handle.write(f'{stamp()} qa-resume-check failed: {line}\n')
     if frames_only:
         rows = []
     for game_id, slug, build_id in rows:
