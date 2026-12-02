@@ -115,6 +115,11 @@
   transform: translateY(-3px);
   background: var(--surface-raised);
 }
+.new-option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
 .new-option[aria-pressed='true'] {
   border-color: var(--option-color, var(--new-color));
   box-shadow: 0 16px 48px -14px var(--option-color, var(--new-color, var(--ink)));

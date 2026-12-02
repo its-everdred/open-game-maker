@@ -104,7 +104,7 @@ describe('NewGameScreen', () => {
       screen.getByRole('button', { name: 'Back' }),
     );
     expect(container.querySelector('.new-game-head > h1')).toHaveTextContent('Genre');
-    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 6');
+    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 7');
     expect(screen.queryByText(/Create your game|Game setup|Choose a template/)).toBeNull();
   });
 
@@ -172,11 +172,27 @@ describe('NewGameScreen', () => {
     expect(screen.getByRole('img', { name: 'SmallScaleInt preview' })).toHaveAttribute('src', '/knight.webp');
     fireEvent.click(screen.getByRole('button', { name: 'Select SmallScaleInt' }));
     fireEvent.click(button('Next'));
+    expect(screen.getByRole('heading', { name: 'Camera' })).toBeVisible();
+    expect(button('Isometric')).toBeEnabled();
+    expect(button('Top-down')).toBeDisabled();
+    expect(button('Third person')).toBeDisabled();
+    expect(button('First person')).toBeDisabled();
+    expect(button('Side view')).toBeDisabled();
+    fireEvent.click(button('Isometric'));
+    fireEvent.click(button('Next'));
     fireEvent.click(button('Skip'));
     fireEvent.click(button('Solo'));
     fireEvent.click(button('Next'));
 
     expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();
+  });
+
+  it('lets a creator change their camera selection', () => {
+    renderScreen('/new?step=view');
+    fireEvent.click(button('Isometric'));
+    fireEvent.click(button('Top-down'));
+    expect(button('Top-down')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('Isometric')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('replaces an Other style with the selected catalog set', async () => {
@@ -354,11 +370,11 @@ describe('NewGameScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select Chiptune · Playful' }));
 
     fireEvent.click(button('Next'));
-    expect(await screen.findByRole('heading', { name: 'World' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Camera' })).toBeVisible();
   });
 
   it('skips the sound step when no audio style has a montage', async () => {
     renderScreen('/new?step=sound');
-    expect(await screen.findByRole('heading', { name: 'World' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Camera' })).toBeVisible();
   });
 });

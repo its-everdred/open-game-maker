@@ -9,7 +9,7 @@ import {
 export const STEP_ORDER = ['genre', 'vibe', 'family', 'sound', 'world', 'players', 'view', 'talk'] as const;
 export type StepKey = (typeof STEP_ORDER)[number];
 export type ChoiceKey = Exclude<StepKey, 'talk'>;
-export type Option = { id: string; label: string };
+export type Option = { id: string; label: string; disabled?: boolean };
 export type StepDefinition = {
   key: ChoiceKey;
   title: string;

@@ -16,12 +16,14 @@ const ICON_ALIASES: Record<string, string> = {
 export function OptionTile({
   id,
   label,
+  disabled = false,
   pressed,
   limitFeedback = 0,
   onToggle,
 }: {
   id: string;
   label: string;
+  disabled?: boolean;
   pressed: boolean;
   limitFeedback?: number;
   onToggle(): void;
@@ -31,6 +33,7 @@ export function OptionTile({
     <button
       className={`new-option tap-primary${pressed && limitFeedback ? ' new-limit-shake' : ''}`}
       type="button"
+      disabled={disabled}
       aria-pressed={pressed}
       data-limit-feedback={pressed && limitFeedback ? limitFeedback % 2 : undefined}
       style={{ '--option-color': `var(--option-${icon}, var(--new-color))` } as CSSProperties}

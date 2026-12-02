@@ -15,7 +15,6 @@ import {
   STATIC_STEPS,
   choiceLabels,
   scopeChoicesFrom,
-  viewsFor,
   type ChoiceKey,
   type NewGameChoices,
   type Option,
@@ -32,7 +31,7 @@ const VIEW_LABELS: Record<string, string> = {
   iso: 'Isometric',
   topdown: 'Top-down',
   side: 'Side view',
-  follow: 'Follow',
+  follow: 'Third person',
   fps: 'First person',
   orbit: 'Orbit',
   fixed: 'Fixed',
@@ -48,7 +47,7 @@ const STEP_COLORS: Record<ChoiceKey, string> = {
   view: 'var(--yellow-b)',
 };
 
-const PROTOTYPE_STEPS: StepKey[] = ['genre', 'vibe', 'family', 'world', 'players', 'talk'];
+const PROTOTYPE_STEPS: StepKey[] = ['genre', 'vibe', 'family', 'view', 'world', 'players', 'talk'];
 
 const testState: { step: StepKey; picks: NewGameChoices; sessionId?: string } = {
   step: 'genre',
@@ -71,8 +70,9 @@ export function NewGameScreen() {
   );
   const audioFamilies = audio.data ?? [];
   const step = validStep(search.get('step'));
-  const stepIndex = step === 'sound' ? 2 : step === 'view' ? 4 : PROTOTYPE_STEPS.indexOf(step);
+  const stepIndex = step === 'sound' ? 2 : PROTOTYPE_STEPS.indexOf(step);
   const selectedFamily = families.find(({ id }) => id === choices.family?.picks[0]);
+  const availableViews = selectedFamily?.id === 'smallscaleint' ? ['iso'] : selectedFamily?.views;
 
   testState.step = step;
   testState.picks = choices;
@@ -151,6 +151,10 @@ export function NewGameScreen() {
       setChoice(key, { ...current, picks: current.picks.filter((pick) => pick !== id) });
       return;
     }
+    if (key === 'view') {
+      setChoice(key, { picks: [id] });
+      return;
+    }
     if (current.picks.length + (current.other ? 1 : 0) >= max) {
       rejectLimit();
       return;
@@ -160,17 +164,16 @@ export function NewGameScreen() {
 
   const back = () => {
     if (stepIndex === 0) navigate('/all');
-    else go(step === 'sound' ? 'family' : step === 'view' ? 'players' : PROTOTYPE_STEPS[stepIndex - 1]!);
+    else go(step === 'sound' ? 'family' : PROTOTYPE_STEPS[stepIndex - 1]!);
   };
 
   // A Sound step with no carded audio offers no tiles; skip past it rather than show an empty screen.
   useEffect(() => {
     if (step !== 'sound' || audio.isLoading || audioFamilies.length > 0) return;
-    go('world');
+    go('view');
   }, [audio.isLoading, audioFamilies.length, go, step]);
 
-  const current =
-    step === 'talk' ? undefined : stepDefinition(step, families, selectedFamily?.views, choices.genre?.picks);
+  const current = step === 'talk' ? undefined : stepDefinition(step, families, availableViews);
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
   const count = selected ? selected.picks.length + (selected.other ? 1 : 0) : 0;
 
@@ -198,7 +201,7 @@ export function NewGameScreen() {
         {step === 'talk' ? (
           <TalkStep
             choices={choices}
-            familyViews={selectedFamily?.views}
+            familyViews={availableViews}
             allowAiGeneratedAssets={allowAiGeneratedAssets}
             onFinish={finish}
             onSession={(sessionId) => {
@@ -245,15 +248,20 @@ export function NewGameScreen() {
                     return {
                       ...currentChoices,
                       family: { ...family, picks: family.picks.filter((id) => allowedIds.has(id)) },
+                      view: undefined,
                     };
                   });
                 }}
                 onFull={rejectLimit}
                 onOtherChange={(other) =>
-                  setChoice('family', { picks: selected?.picks ?? [], ...(other ? { other } : {}) })
+                  setChoices((currentChoices) => ({
+                    ...currentChoices,
+                    family: { picks: selected?.picks ?? [], ...(other ? { other } : {}) },
+                    view: undefined,
+                  }))
                 }
                 onSelect={(id) => {
-                  setChoice('family', { picks: [id] });
+                  setChoices((currentChoices) => ({ ...currentChoices, family: { picks: [id] }, view: undefined }));
                 }}
               />
             ) : (
@@ -267,7 +275,7 @@ export function NewGameScreen() {
                     onToggle={() => toggle(current.key, item.id, current.max)}
                   />
                 ))}
-                {current ? (
+                {current && current.key !== 'view' ? (
                   <OtherTile
                     title={current.title}
                     value={selected?.other}
@@ -291,9 +299,7 @@ export function NewGameScreen() {
           <button
             className="new-next tap-primary"
             type="button"
-            onClick={() =>
-              go(step === 'sound' ? 'world' : step === 'view' ? 'talk' : (PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk'))
-            }
+            onClick={() => go(step === 'sound' ? 'view' : (PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk'))}
           >
             {count ? 'Next' : 'Skip'}
           </button>
@@ -321,7 +327,6 @@ function stepDefinition(
   step: Exclude<StepKey, 'talk'>,
   families: { id: string; label: string }[],
   familyViews: string[] | undefined,
-  genres: string[] | undefined,
 ): StepDefinition {
   if (step === 'family') {
     return {
@@ -337,11 +342,12 @@ function stepDefinition(
     return { key: 'sound', title: 'Sound', ask: 'How should it sound?', hint: 'Pick one', max: 1, options: [] };
   }
   if (step === 'view') {
-    const options: Option[] = viewsFor(familyViews ?? ['fixed'], genres ?? []).map((id) => ({
+    const options: Option[] = ['iso', 'topdown', 'follow', 'fps', 'side'].map((id) => ({
       id,
       label: VIEW_LABELS[id] ?? id,
+      disabled: familyViews !== undefined && !familyViews.includes(id),
     }));
-    return { key: 'view', title: 'Point of view', ask: 'How do you see it?', hint: 'Pick one', max: 1, options };
+    return { key: 'view', title: 'Camera', ask: 'How do you see it?', hint: 'Pick one', max: 1, options };
   }
   return STATIC_STEPS[step];
 }
