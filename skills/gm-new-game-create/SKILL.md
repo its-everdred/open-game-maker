@@ -12,11 +12,14 @@ Run it with the creator (typed or voice). It ends with the game design spec and 
 
 ## 2. Deep research ticket, filed as soon as the conversation ends
 File one `kind:research` ticket on the game (`game:<slug>`, `role:game-design`, `priority:1`) that runs `research-spike` (with `anthropic-skills:deep-research` for outside sources) on the spec:
-- **Comparable games:** what to copy and what to avoid.
-- **Mechanics:** rules and numbers per core system.
+- **Comparable games and genre patterns:** the best-known games in the chosen genre, plus games that match the spec's context (camera, player count, platform, session length, tone). Cover their core loops, the design patterns the genre relies on (progression, difficulty curve, controls, camera, world structure, juice and feedback), and what to copy and what to avoid. Use web research and `gm maps search` for layouts.
+- **Mechanics:** rules and numbers per core system, taken from those games and tuned to the spec.
+- **Design order:** theme, then story, characters, enemies, locations, world. Later steps build on the earlier ones.
 - **Assets:** packs and sets in the library (`gm assets search`, `gm maps search --maps` for settings), with gaps and their pack candidates.
 - **Engine and tech:** risks and the netcode layer if there are several players.
 - **Answers to the spec's open questions,** each with a recommended default.
+
+Research is not one-shot: any builder that gets stuck on a weak reference or missing information goes back to it (a research child ticket), not to guessing.
 
 Output goes to `docs/<slug>/research/*.md` in open-games. Every implementation ticket from step 3 is blocked on it (native GitHub blocked-by). The flow-diagram and skeleton tickets are the exceptions: they may start in parallel.
 
@@ -41,6 +44,16 @@ Leave out a context the game truly lacks, and say why in the plan.
 - **Search first:** before cutting a ticket, search the open and closed work in every feature it touches, the core's shared features included (controls, saves, the OGM host, review), with `gm work search` or `gh issue list --search`.
 - **Extend, don't duplicate:** extend or depend on existing work instead of duplicating it.
 - **Split by feature:** a ticket that spans features is split so each piece sits in its feature and lane, joined by blocked-by edges. Shared engine or core work goes to the core repo's feature, not the game's.
+
+**Lock the references, then build against them.**
+- **Lock first:** the creator's approved concept (and later each approved round) becomes the locked reference in `decisions.json`. Every later mock, asset and build is judged against it. Generate candidates with `gm-image-mock` from real pack assets, let the creator pick, then lock (`gm-design-loop`).
+- **Point agents at the tools:**
+  - assets: `gm-assets` (packs first), `gm-asset-variants` and `gm-sprite-forge` (the clone lane);
+  - motion: `gm-video` and the `video2dsprite` skill (frames from a motion clip);
+  - settings: `gm-map-inspiration`;
+  - checking: `gm-verify` and `gm-reference-qa`.
+- **Builders and critics:** every round is built by one agent and judged against the locked reference by a separate check covering style, design, motion and performance: the look parity gate, `style-check.py`, `gm design parity` for app screens, and QA play checks. A round that makes things worse is reverted, not patched over.
+- **One status record:** each game keeps its state in its decision inventory and each ticket's workpad, re-read after every compaction, so the history of changes stays traceable.
 
 ## 4. One Build Order of all tickets: `aiur-build`
 Publish the whole plan as one Build Order, registering the epic, its features (with their icons) and each feature's lanes as `aiur-build` publication does. It holds:
