@@ -9,7 +9,7 @@
   "owner_ticket": 1788,
   "check": {
     "kind": "review-only",
-    "reason": "Visual review verifies that each logo and icon uses the chosen red and omits the old number."
+    "reason": "Visual review verifies that each OGM logo and icon uses the chosen red and omits the old number."
   },
   "status": "active"
 }
