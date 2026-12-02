@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import type { Patch } from './bridge.js';
 import type { ActionFrame, ActionValue, ControlsLayout, Insets, Vec3 } from './input.js';
-import { touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
+import { controlSetSchema, touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
 import { netManifestSchema } from './net.js';
 
 /* Manifest strings are rendered as text by consumers (A4 §4 rule 3); caps keep them bounded. */
@@ -36,7 +36,7 @@ export type Widget =
   | { kind: 'toggle' }
   | { kind: 'choice'; options: { value: string; label: string; icon?: string }[] }
   | { kind: 'color'; palette?: string[] }
-  | { kind: 'count'; min: number; max: number; semantics: 'param' | 'instances' }
+  | { kind: 'count'; min: number; max: number; semantics: 'param' | 'instances'; prefab?: string }
   | { kind: 'text'; maxLength: number }
   | { kind: 'place'; prefab: string }
   | { kind: 'path' }
@@ -65,6 +65,7 @@ export const widgetSchema: z.ZodType<Widget> = z.lazy(() =>
       min: z.number().int(),
       max: z.number().int(),
       semantics: z.enum(['param', 'instances']),
+      prefab: z.string().min(1).max(200).optional(),
     }),
     z.looseObject({ kind: z.literal('text'), maxLength: z.number().int().positive() }),
     z.looseObject({ kind: z.literal('place'), prefab: z.string().min(1) }),
@@ -111,7 +112,23 @@ export const SCENARIO_NAME = /^[a-z0-9][a-z0-9_-]{0,63}(?:\/[a-z0-9][a-z0-9_-]{0
 export const scenarioNameSchema = z.string().regex(SCENARIO_NAME);
 
 /** A4 §6 `core.manifest` fields plus the B7 §3 minimum additions. */
+/** A game-declared editor action runs transiently and never enters its design document. */
+export const editorActionSchema = z.looseObject({
+  id: z.string().max(64).regex(CONTROL_ID_PATTERN),
+  label,
+  group: z.string().max(200).optional(),
+});
+export type EditorAction = z.infer<typeof editorActionSchema>;
+
+export const editorPanelSchema = z.looseObject({
+  id: z.enum(['map', 'arena', 'visuals', 'characters', 'tuning', 'audio']),
+  controls: z.array(z.string().regex(CONTROL_ID_PATTERN)).max(100),
+  actions: z.array(editorActionSchema).max(100).optional(),
+});
+
 export const gameManifestSchema = z.looseObject({
+  /** Optional game-declared developer panels; unsupported panels stay hidden. */
+  editorPanels: z.array(editorPanelSchema).max(6).optional(),
   id: z.string().min(1).max(64),
   /** Semver range of the SDK the game targets. */
   sdk: z.string().min(1).max(64),
@@ -148,8 +165,10 @@ export const gameManifestSchema = z.looseObject({
     .optional(),
   inputs: z.looseObject({
     actions: z.record(z.string().min(1).max(32), z.enum(['button', 'axis', 'stick'])),
-    /** The game draws its own touch controls instead of using the host overlay. */
-    touch: z.literal('self').optional(),
+    /** Self-drawn controller overlays are forbidden. */
+    touch: z.never().optional(),
+    /** Named screen or context control sets, selected through host.controls. */
+    controls: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/u), controlSetSchema).optional(),
     /** The icon each host touch button shows; an undeclared button gets one picked from its action's name. */
     icons: z.record(z.string().min(1).max(32), touchIconSchema).optional(),
     /** Gameplay touch buttons grouped at the left and right edges, in display order. */
@@ -307,6 +326,8 @@ export interface GameInstance<D, S> {
   pause(): void;
   resume(): void;
   dispose(): void;
+  /** Run a declared transient editor action in edit mode. */
+  editorAction?(id: string): void;
   /** Deterministic given `next` (E04-15). */
   applyDesign(next: D, patches: Patch[]): 'live' | 'restart-scene';
   /** Also the `renderGameToText` source (A9 §3.1). */
@@ -428,6 +449,8 @@ export interface HostApi {
   test: { register(hooks: GmTestHooks): void };
   /** Hide the host Pause control on the game's own menu screens; it shows by default and again after a reload. */
   setHostPauseVisible?(visible: boolean): void;
+  /** Open the host-owned pause menu. The player resumes through that menu. */
+  requestPause?(): void;
   /** Declare the host Back button and register its action. It is hidden until enabled. */
   back?: { set(options: { enabled: boolean; label?: string }): void; on(callback: () => void): () => void };
   /** Choose the host touch controls for the current screen; `gameplay` until set, and again after a reload. */

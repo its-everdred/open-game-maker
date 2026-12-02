@@ -31,6 +31,7 @@ const editorApi = vi.hoisted(() => ({
   NO_BUILD_ID: 'build_00000000000000000000000000',
   acquireLease: vi.fn(),
   getBuildDesign: vi.fn(),
+  getEditorBaseline: vi.fn(),
   getDesignSnapshot: vi.fn(),
   getGame: vi.fn(),
   getFallbackPalette: vi.fn(),
@@ -61,6 +62,7 @@ vi.mock('../../lib/api/capability', () => ({
 const host = vi.hoisted(() => {
   const controller = {
     applyDesign: vi.fn(),
+    editorAction: vi.fn(),
     back: vi.fn(),
     camera: vi.fn(),
     dispose: vi.fn(),
@@ -109,6 +111,41 @@ vi.mock('../admin/api', async (importOriginal) => ({
   }),
 }));
 const branchList = vi.hoisted(() => ({ value: undefined as Array<{ id: string; name: string }> | undefined }));
+const roomOverride = vi.hoisted(() => ({
+  enabled: false,
+  update: (paused: boolean): void => void paused,
+  setConnected: (connected: boolean): void => void connected,
+  session: { send: vi.fn() },
+  handleGameMessage: vi.fn(),
+}));
+vi.mock('../../features/room/useRoomRuntime', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../features/room/useRoomRuntime')>();
+  const React = await import('react');
+  return {
+    ...actual,
+    useRoomRuntime: (options: Parameters<typeof actual.useRoomRuntime>[0]) => {
+      if (!roomOverride.enabled) return actual.useRoomRuntime(options);
+      const [paused, setPaused] = React.useState(false);
+      const [connected, setConnected] = React.useState(true);
+      roomOverride.update = setPaused;
+      roomOverride.setConnected = setConnected;
+      const snapshot = React.useMemo(
+        () => ({
+          status: connected ? 'connected' : 'connecting',
+          phase: 'playing',
+          members: {},
+          ...(paused ? { matchPause: { by: 'owner', name: 'Owner' } } : {}),
+        }),
+        [paused, connected],
+      );
+      return {
+        session: roomOverride.session,
+        snapshot,
+        handleGameMessage: roomOverride.handleGameMessage,
+      };
+    },
+  };
+});
 vi.mock('../games/useBranches', () => ({ useBranches: () => ({ data: branchList.value }) }));
 vi.mock('../../features/editor/frame', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../features/editor/frame')>()),
@@ -214,6 +251,7 @@ beforeEach(() => {
   editorApi.getPreviewDesign.mockResolvedValue({ rev: 0, doc: { schemaVersion: 1, globals: {}, entities: {} } });
   fallbackAdmission.admitJob.mockResolvedValue({ kind: 'accepted', jobId: 'job' });
   editorApi.getOptionalPublished.mockResolvedValue({ available: false });
+  editorApi.getEditorBaseline.mockResolvedValue({ rev: 4, doc: { schemaVersion: 1, globals: {}, entities: {} } });
   editorApi.getBuildDesign.mockResolvedValue({
     rev: 0,
     buildId: 'build',
@@ -251,7 +289,10 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  Reflect.deleteProperty(document, 'visibilityState');
+  roomOverride.enabled = false;
   vi.clearAllMocks();
+  vi.restoreAllMocks();
   delete window.__ogmHost;
 });
 
@@ -945,6 +986,7 @@ describe('GameScreen', () => {
   });
 
   it('pauses a solo game while the menu is open and resumes it when the menu closes', async () => {
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     renderGame();
     await readyPlayFrame();
 
@@ -957,6 +999,7 @@ describe('GameScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
     await waitFor(() => expect(host.controller.resume).toHaveBeenCalledOnce());
     expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
+    focus.mockRestore();
   });
 
   // #1326: the editor's menu is a paused modal too, so a solo game must not keep running behind it.
@@ -982,6 +1025,68 @@ describe('GameScreen', () => {
     expect(screen.getByRole('group', { name: 'Menu' })).toBeVisible();
     expect(host.controller.pause).not.toHaveBeenCalled();
   });
+
+  it('holds a room departure that happens before the game frame mounts', async () => {
+    roomOverride.enabled = true;
+    let finishGrant!: (value: { grant: string }) => void;
+    editorApi.requestDraftGrant.mockReturnValueOnce(new Promise((resolve) => (finishGrant = resolve)));
+    renderGame('/g/game?room=room-1&test');
+    await waitFor(() => expect(editorApi.requestDraftGrant).toHaveBeenCalled());
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Reflect.deleteProperty(document, 'visibilityState');
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(roomOverride.session.send).toHaveBeenCalledWith({ t: 'match.pause.request', away: true });
+    await act(async () => finishGrant({ grant: 'test-grant' }));
+    await readyPlayFrame();
+    expect(await screen.findByRole('dialog', { name: 'Paused' })).toBeVisible();
+    expect(host.controller.pause).toHaveBeenCalled();
+  }, 15_000);
+
+  it('keeps an away player paused when a peer resumes the room', async () => {
+    roomOverride.enabled = true;
+    renderGame('/g/game?room=room-1&test');
+    await readyPlayFrame();
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      roomOverride.update(true);
+    });
+    expect(await screen.findByRole('dialog', { name: 'Paused' })).toBeVisible();
+    act(() => roomOverride.setConnected(false));
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+    act(() => roomOverride.setConnected(true));
+    act(() => {
+      Reflect.deleteProperty(document, 'visibilityState');
+      document.dispatchEvent(new Event('visibilitychange'));
+      roomOverride.update(false);
+    });
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Paused' })).not.toBeInTheDocument());
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      roomOverride.update(true);
+    });
+    expect(await screen.findByRole('dialog', { name: 'Paused' })).toBeVisible();
+    act(() => {
+      Reflect.deleteProperty(document, 'visibilityState');
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const edit = within(screen.getByRole('dialog', { name: 'Paused' })).getByRole('button', { name: 'Edit' });
+    expect(edit).toBeEnabled();
+    roomOverride.session.send.mockClear();
+    fireEvent.click(edit);
+    expect(roomOverride.session.send).toHaveBeenCalledWith({ t: 'match.resume.request' });
+    expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
+    act(() => roomOverride.update(false));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Paused' })).not.toBeInTheDocument());
+  }, 15_000);
 
   it('exposes live game state directly under the test hook', async () => {
     const baseHost: OgmHost = {
@@ -1107,6 +1212,89 @@ describe('GameScreen', () => {
     });
     expect(await screen.findByText(/Last autosave/)).toBeVisible();
   });
+
+  it('opens declared developer panels and dispatches actions in edit mode', async () => {
+    host.mountGameFrame.mockImplementationOnce(() => host.controller);
+    editorApi.getDesignSnapshot.mockResolvedValue({
+      rev: 4,
+      buildId: 'build',
+      doc: { schemaVersion: 1, globals: { 'hero.speed': 4 }, entities: {} },
+    });
+    editorApi.getBuildDesign.mockResolvedValue({
+      rev: 0,
+      buildId: 'build',
+      doc: { schemaVersion: 1, globals: { 'hero.speed': 1 }, entities: {} },
+    });
+    renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled(), { timeout: 10000 });
+    act(() => {
+      host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
+        bridgeState: 'ready',
+        dropped: 0,
+        manifest: {
+          id: 'cellar',
+          sdk: '^1',
+          title: 'Goblin Cellar',
+          inputs: { actions: {} },
+          presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+          view: 'main',
+          dimension: '2d',
+          capabilities: [],
+          palette: { categories: [], items: [] },
+          tools: [],
+          gizmos: {},
+          saves: false,
+          overrides: { aliases: {}, retired: [] },
+          controls: [
+            {
+              id: 'hero.speed',
+              label: 'Speed',
+              scope: 'global',
+              path: '/globals/hero.speed',
+              widget: { kind: 'slider', min: 0, max: 10 },
+              default: 1,
+            },
+          ],
+          editorPanels: [
+            { id: 'arena', controls: ['hero.speed'], actions: [{ id: 'enemy.clear', label: 'Clear all' }] },
+          ],
+        },
+      });
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Arena' }, { timeout: 5000 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    expect(host.controller.setMode).toHaveBeenCalledWith('edit');
+    expect(host.controller.editorAction).toHaveBeenCalledWith('enemy.clear');
+    const actionOrder = host.controller.editorAction.mock.invocationCallOrder.at(-1)!;
+    const modeCalls = host.controller.setMode.mock.calls;
+    const modeOrders = host.controller.setMode.mock.invocationCallOrder;
+    const before =
+      modeOrders
+        .map((order, index) => ({ order, index }))
+        .filter(({ order }) => order < actionOrder)
+        .at(-1)?.index ?? -1;
+    const after = modeOrders.findIndex((order) => order > actionOrder);
+    expect(modeCalls[before]).toEqual(['edit']);
+    expect(modeCalls[after]).toEqual(['play']);
+    fireEvent.click(screen.getByRole('button', { name: 'Save as default' }));
+    await waitFor(() =>
+      expect(fallbackAdmission.admitJob).toHaveBeenCalledWith(
+        expect.objectContaining({
+          plan: expect.objectContaining({ summary: expect.stringContaining('hero.speed') }),
+        }),
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
+    await waitFor(() =>
+      expect(editorApi.postTransaction).toHaveBeenCalledWith(
+        'game',
+        expect.anything(),
+        expect.objectContaining({
+          commands: [expect.objectContaining({ op: 'reset', control: 'hero.speed' })],
+        }),
+      ),
+    );
+  }, 15000);
 
   it('renders manifest palette controls only in edit mode', async () => {
     host.mountGameFrame.mockImplementationOnce(() => host.controller);

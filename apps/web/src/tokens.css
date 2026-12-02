@@ -252,6 +252,18 @@
   --orb-edge: rgb(255 255 255 / 0.38);
   --orb-edge-bright: rgb(255 255 255 / 0.55);
   --orb-highlight: rgb(255 255 255 / 0.5);
+  /* Games list, one game per row (prototypes/ogm-glass/GamesList.html, #1639). The card rim reuses .glass-controls. */
+  --glass-fill-strong: rgb(30 27 40 / 0.88);
+  --orb-fill: rgb(55 51 64 / 0.5);
+  --games-card-shadow: 0 10px 24px -6px rgb(0 0 0 / 0.5);
+  --games-unit-shadow: 0 18px 44px rgb(0 0 0 / 0.4);
+  --games-bar-fade: linear-gradient(to bottom, rgb(15 14 22 / 0.92) 60%, rgb(15 14 22 / 0));
+  --games-tag-fill: rgb(57 54 67 / 0.45);
+  --games-button-highlight: rgb(255 255 255 / 0.6);
+  --games-row-fill: rgb(57 54 67 / 0.5);
+  --games-row-edge: rgb(242 234 214 / 0.08);
+  --games-scrim: rgb(15 14 22 / 0.5);
+  --games-tags-fade: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 28px), transparent);
   /* Scene chips over the game on the edit page. */
   --scene-chip-ink: rgb(245 231 200 / 0.82);
   --scene-chip-fill: rgb(255 255 255 / 0.08);

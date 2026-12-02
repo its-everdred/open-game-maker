@@ -1,9 +1,168 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { renderPage } from './build.js';
+
+it('leaves the previous bundle untouched when a new Command has invalid audio', () => {
+  const root = mkdtempSync(join(tmpdir(), 'review-incomplete-'));
+  try {
+    const output = join(root, 'output');
+    const state = join(root, 'state');
+    mkdirSync(output);
+    mkdirSync(state);
+    writeFileSync(join(output, 'index.html'), 'previous page');
+    writeFileSync(join(output, 'bundle.json'), 'previous bundle');
+    const command = {
+      decision_id: 'dec_ab',
+      question: 'Which music?',
+      created_at: '2026-12-02T00:00:00Z',
+      ticket: { identifier: 9 },
+      options: [
+        {
+          id: 'a',
+          label: 'A',
+          media: [{ kind: 'audio', locator: { kind: 'url', value: 'https://example.invalid/a.mp3' } }],
+        },
+        { id: 'b', label: 'B', media: [] },
+      ],
+    };
+    const aiur = join(root, 'aiur');
+    writeFileSync(
+      aiur,
+      `#!${process.execPath}\nif(process.argv.includes('--filter')) console.log('Commands captured\\ndec_ab Needs you'); else console.log(${JSON.stringify(JSON.stringify({ data: { selected: command } }))});\n`,
+    );
+    chmodSync(aiur, 0o755);
+    const gh = join(root, 'gh');
+    writeFileSync(
+      gh,
+      `#!${process.execPath}\nconsole.log(process.argv.includes('labels') ? '{"labels":[]}' : '[]');\n`,
+    );
+    chmodSync(gh, 0o755);
+    const inventory = join(root, 'inventory.json');
+    writeFileSync(inventory, '[]');
+    const config = join(root, 'config.json');
+    writeFileSync(
+      config,
+      JSON.stringify({
+        sources: [{ key: 'core', checkout: root, repository: 'example/repo', aiur, gh, decideRepo: 'core' }],
+        mediaRoots: [root],
+        output,
+        state,
+        artifactUrl: 'https://example.invalid/artifact',
+        initialPublished: inventory,
+      }),
+    );
+    expect(() => execFileSync(process.execPath, [resolve('src/cli.ts'), 'build', config], { stdio: 'pipe' })).toThrow(
+      'Command dec_ab',
+    );
+    expect(readFileSync(join(output, 'index.html'), 'utf8')).toBe('previous page');
+    expect(readFileSync(join(output, 'bundle.json'), 'utf8')).toBe('previous bundle');
+    expect(existsSync(join(state, 'pending.json'))).toBe(false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30000);
+
+it('keeps a historical card while its private repair is pending', () => {
+  const root = mkdtempSync(join(tmpdir(), 'review-repair-'));
+  try {
+    const output = join(root, 'output');
+    const state = join(root, 'state');
+    mkdirSync(output);
+    mkdirSync(state);
+    writeFileSync(join(output, 'index.html'), 'previous page');
+    writeFileSync(
+      join(state, 'cards.json'),
+      JSON.stringify([
+        {
+          key: 'dec_ab',
+          repo: 'core',
+          ticket: 9,
+          decision: 'dec_ab',
+          title: 'Music?',
+          at: '2026-11-30T00:00:00Z',
+          mode: 'review',
+          shared: [{ kind: 'img', src: 'https://example.invalid/old.png' }],
+          options: [],
+        },
+      ]),
+    );
+    const command = {
+      decision_id: 'dec_ab',
+      version: 2,
+      question: 'Music?',
+      created_at: '2026-11-30T00:00:00Z',
+      ticket: { identifier: 9 },
+      options: [
+        {
+          id: 'a',
+          label: 'A',
+          media: [{ kind: 'audio', locator: { kind: 'url', value: 'https://example.invalid/a.mp3' } }],
+        },
+        { id: 'b', label: 'B', media: [] },
+      ],
+    };
+    const aiur = join(root, 'aiur');
+    writeFileSync(
+      aiur,
+      `#!${process.execPath}\nif(process.argv.includes('--filter')) console.log('Commands captured\\ndec_ab Needs you'); else console.log(${JSON.stringify(JSON.stringify({ data: { selected: command } }))});\n`,
+    );
+    chmodSync(aiur, 0o755);
+    const gh = join(root, 'gh');
+    writeFileSync(gh, `#!${process.execPath}\nconsole.log('[]');\n`);
+    chmodSync(gh, 0o755);
+    const inventory = join(root, 'inventory.json');
+    writeFileSync(inventory, '[]');
+    const config = join(root, 'config.json');
+    const source = {
+      key: 'core',
+      checkout: root,
+      repository: 'example/repo',
+      aiur,
+      gh,
+      decideRepo: 'core',
+      repair: '',
+    };
+    const settings = {
+      sources: [source],
+      mediaRoots: [root],
+      output,
+      state,
+      artifactUrl: 'https://example.invalid/artifact',
+      initialPublished: inventory,
+    };
+    writeFileSync(config, JSON.stringify(settings));
+    expect(() => execFileSync(process.execPath, [resolve('src/cli.ts'), 'build', config], { stdio: 'pipe' })).toThrow(
+      'Cannot route repair',
+    );
+    expect(readFileSync(join(output, 'index.html'), 'utf8')).toBe('previous page');
+    expect(JSON.parse(readFileSync(join(state, 'quarantined-commands.json'), 'utf8'))[0]).toMatchObject({
+      decision: 'dec_ab',
+      version: 2,
+      ticket: 9,
+    });
+    const repair = join(root, 'repair');
+    writeFileSync(
+      repair,
+      `#!${process.execPath}\nconst x=JSON.parse(process.argv[2]); if(x.message_id!=='review-media:dec_ab:2') process.exit(1); console.log('{"status":"accepted"}');\n`,
+    );
+    chmodSync(repair, 0o755);
+    source.repair = repair;
+    writeFileSync(config, JSON.stringify(settings));
+    expect(() => execFileSync(process.execPath, [resolve('src/cli.ts'), 'build', config], { stdio: 'pipe' })).toThrow(
+      'Repair for Command dec_ab is pending',
+    );
+    expect(readFileSync(join(output, 'index.html'), 'utf8')).toBe('previous page');
+    expect(existsSync(join(state, 'pending.json'))).toBe(false);
+    writeFileSync(aiur, `#!${process.execPath}\nconsole.log('Commands captured');\n`);
+    execFileSync(process.execPath, [resolve('src/cli.ts'), 'build', config], { stdio: 'pipe' });
+    expect(existsSync(join(state, 'pending.json'))).toBe(true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 120000);
 
 it('restores media for a recent answered card on the first build', () => {
   const root = mkdtempSync(join(tmpdir(), 'review-migration-'));

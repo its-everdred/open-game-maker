@@ -20,10 +20,8 @@ test('keeps logos inside the card and clear of its controls', async ({ page }, t
   await mockGamesRoutes(page);
   await page.route('**/api/v1/games', (route) => route.fulfill({ json: { games: fixture.games } }));
   await page.goto('/all?test', { waitUntil: 'domcontentloaded' });
-  await page.locator('[data-game-id="g_2"] .game-tile').click({ timeout: 60_000 });
-  await expect(page.getByRole('button', { name: 'Close game' })).toBeVisible();
   await expect(page.locator('.game-tile .game-logo').first()).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator('.game-building-chip').first()).toBeVisible();
+  await expect(page.locator('.game-building-chip')).toHaveCount(0);
   await expect(page.locator('.game-new-badge').first()).toBeVisible();
   await expect(page.locator('.game-demo-pill').first()).toBeVisible();
   for (const viewport of [
@@ -32,11 +30,17 @@ test('keeps logos inside the card and clear of its controls', async ({ page }, t
     { width: 1180, height: 820 },
   ]) {
     await page.setViewportSize(viewport);
+    const close = page.getByRole('button', { name: 'Close game' });
+    if (await close.isVisible()) await close.click();
     await expect.poll(async () => page.locator('.game-tile .game-logo').count()).toBe(5);
+    if (viewport.width === 844) {
+      await page.locator('.game-tile').last().click();
+      await expect(close).toBeVisible();
+    }
     const failures = await page.locator('.game-tile').evaluateAll((tiles) => {
       const failures: string[] = [];
-      for (const tile of tiles) {
-        if (tile.closest('.is-selected')) continue;
+      // On a phone held sideways the opened game fills the screen and the other cards are not drawn.
+      for (const tile of tiles.filter((item) => item.checkVisibility())) {
         const logo = tile.querySelector('.game-logo')!;
         const cover = tile.querySelector('.game-cover')!.getBoundingClientRect();
         const rect = logo.getBoundingClientRect();

@@ -422,6 +422,10 @@ export function AiurComposer({
       const { startJob, postText, onPosted, onOptimistic, onFailed, uploadAttachment, wasAdmissionReused } =
         callbacks.current;
       const instruction = text.trim();
+      const initial =
+        startJob && instruction && attachments.length === 0 ? optimisticMessage(jobId, instruction, []) : undefined;
+      const opening = initial ? { ...initial, job_id: `pending:${initial.id}`, awaitingAdmission: true } : undefined;
+      if (opening) onOptimistic?.(opening);
       let target: string | undefined = jobId;
       if (startJob) {
         if (pendingAdmission.current?.text === instruction) {
@@ -431,12 +435,20 @@ export function AiurComposer({
           try {
             target = await startJob(instruction);
             if (target) lastAdmittedJob.current = target;
+          } catch (error) {
+            if (opening) onFailed?.(opening.id);
+            throw error;
           } finally {
             admissionInFlight.current = false;
           }
         }
       }
-      if (!target) throw codedError('not_sent', 'Message not sent');
+      if (!target) {
+        if (opening) onFailed?.(opening.id);
+        throw codedError('not_sent', 'Message not sent');
+      }
+      const separateText = !startJob || wasAdmissionReused?.() === true;
+      if (opening) onOptimistic?.({ ...opening, job_id: target, awaitingAdmission: !separateText });
       if (startJob) pendingAdmission.current = { text: instruction, jobId: target };
       const uploaded = await Promise.all(
         attachments.map(async (attachment) => {
@@ -447,22 +459,25 @@ export function AiurComposer({
           return uploadAttachment(target, file, type);
         }),
       );
-      const separateText = !startJob || wasAdmissionReused?.() === true;
       if ((separateText && text.trim()) || uploaded.length) {
-        const optimistic = optimisticMessage(
-          target,
-          separateText ? text.trim() : '',
-          attachments.map(({ file }) => file as File),
-        );
-        onOptimistic?.(optimistic);
+        const optimistic =
+          opening ??
+          optimisticMessage(
+            target,
+            separateText ? text.trim() : '',
+            attachments.map(({ file }) => file as File),
+          );
+        if (!opening) onOptimistic?.(optimistic);
         try {
           const posted = await postText(
             target,
             separateText ? text.trim() : '',
             uploaded.length ? uploaded.map(({ id }) => id) : undefined,
           );
-          if (posted && typeof posted === 'object' && 'id' in posted)
+          if (posted && typeof posted === 'object' && 'id' in posted) {
+            onFailed?.(optimistic.id);
             onPosted?.(posted as Parameters<NonNullable<Props['onPosted']>>[0]);
+          }
         } catch (error) {
           onFailed?.(optimistic.id);
           throw error;

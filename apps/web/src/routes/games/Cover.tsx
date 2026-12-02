@@ -4,17 +4,7 @@ import { ShowcaseCover } from './ShowcaseCover';
 
 type CoverGame = Pick<GameSummary, 'title' | 'coverUrl' | 'coverImage' | 'logoUrl' | 'showcase' | 'slotImages'>;
 
-export function Cover({
-  game,
-  hero = false,
-  eager = false,
-  showFallbackTitle = true,
-}: {
-  game: CoverGame;
-  hero?: boolean;
-  eager?: boolean;
-  showFallbackTitle?: boolean;
-}) {
+export function Cover({ game, hero = false, eager = false }: { game: CoverGame; hero?: boolean; eager?: boolean }) {
   if (game.coverUrl) {
     return (
       <DisplayImage
@@ -34,14 +24,11 @@ export function Cover({
     );
   }
 
-  if (game.showcase)
-    return (
-      <ShowcaseCover id={game.showcase.id} title={game.logoUrl || !showFallbackTitle ? '' : game.title} hero={hero} />
-    );
+  if (game.showcase) return <ShowcaseCover id={game.showcase.id} title={game.logoUrl ? '' : game.title} hero={hero} />;
 
   return (
     <div className="game-cover-placeholder" aria-hidden="true">
-      {showFallbackTitle && !game.logoUrl && <span>{game.title}</span>}
+      {!game.logoUrl && <span>{game.title}</span>}
     </div>
   );
 }

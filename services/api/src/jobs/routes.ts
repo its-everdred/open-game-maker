@@ -64,6 +64,7 @@ const routes = new Hono<ApiBindings>()
             defaults: defaults(deps),
             newGameDailyLimit: deps.config.testerNewGamesPerDay,
             qaEnergyProbe: isEnergyProbe(c, principal.userId),
+            recordTypedOpening: true,
           },
           body,
           actorFromPrincipal(principal),

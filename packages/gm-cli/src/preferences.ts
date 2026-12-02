@@ -30,7 +30,15 @@ export function validatePreferences(entries: Preference[]): { active: Preference
     if (byId.has(entry.id)) errors.push(`duplicate preference id: ${entry.id}`);
     byId.set(entry.id, entry);
     if (entry.check.kind === 'rule') {
-      if (entry.check.id !== 'image-distortion')
+      if (entry.check.id === 'review-option-count') {
+        if (
+          entry.id !== 'review-option-count' ||
+          entry.topic !== 'review-option-count' ||
+          entry.value !== 'about-10' ||
+          entry.scope !== 'all'
+        )
+          errors.push(`${entry.id}: review-option-count does not enforce this preference`);
+      } else if (entry.check.id !== 'image-distortion')
         errors.push(`${entry.id}: unregistered gm check rule ${entry.check.id}`);
       else if (
         entry.id !== 'image-distortion' ||
@@ -144,7 +152,10 @@ export function renderPreferenceSection(entries: Preference[]): string {
     '',
     'Apply all-game entries and entries matching the ticket game, role or lane. Run `gm prefs check` when the registry changes.',
     ...active.map((entry) => {
-      const check = entry.check.kind === 'rule' ? `gm check: ${entry.check.id}` : `review only: ${entry.check.reason}`;
+      const check =
+        entry.check.kind === 'rule'
+          ? `${entry.check.id === 'review-option-count' ? 'gm command request and gm decisions raise' : 'gm check'}: ${entry.check.id}`
+          : `review only: ${entry.check.reason}`;
       return `- [${entry.id}](${entry.source}) (${entry.date}, ${entry.scope}; owner #${entry.owner_ticket}; ${check}): “${entry.quote}”`;
     }),
     '<!-- preferences:end -->',

@@ -246,7 +246,7 @@ describe('gm skills config', () => {
     expect(result.out.slice(0, 7)).toEqual([
       'agent:',
       '  skills:',
-      '    preload_max_bytes: 49152',
+      '    preload_max_bytes: 98304',
       '    by_label:',
       '      "game:blobs": [gm-core, gm-set-kaykit]',
       '      "game:sketch": [gm-core]',
@@ -256,6 +256,9 @@ describe('gm skills config', () => {
       '      "role:assets": [gm-core, gm-verify, gm-asset-variants, gm-pack-adapter, gm-asset-showcase, gm-dream-loop]',
     );
     expect(result.out).toContain('      "role:gameplay": [gm-core, gm-input, gm-verify, gm-qa, gm-map-inspiration]');
+    expect(result.out).toContain(
+      '      "role:setting": [gm-core, gm-map-inspiration, gm-assets, gm-design-loop, gm-verify]',
+    );
   });
 });
 

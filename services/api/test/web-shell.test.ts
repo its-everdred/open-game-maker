@@ -74,6 +74,71 @@ describe('web shell authorization', () => {
     expect(getShell).toHaveBeenCalledTimes(2);
   });
 
+  it('allows catalogue games by slug and id while rejecting non-catalogue slugs', async () => {
+    const deps = makeDeps();
+    deps.db
+      .insert(schema.families)
+      .values({ id: 'family', name: 'Family', ownerUserId: creator.userId, createdAt: '2026-01-01' })
+      .run();
+    const game = createGameRow(deps.db, {
+      familyId: 'family',
+      ownerId: creator.userId,
+      title: 'Catalogue Game',
+      repoVisibility: 'private',
+    });
+    const other = createGameRow(deps.db, {
+      familyId: 'family',
+      ownerId: creator.userId,
+      title: 'Other Game',
+      repoVisibility: 'private',
+    });
+    setPlayerCatalogue(deps.db, [game.id]);
+    installUsers(deps, [player, creator]);
+    const { app } = await makeApp(deps);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>app</html>')));
+    expect((await app.request(`/api/v1/web-shell/g/${game.id}`, { headers: asUser(player.userId) })).status).toBe(200);
+    expect((await app.request(`/api/v1/web-shell/g/${game.slug}`, { headers: asUser(player.userId) })).status).toBe(
+      200,
+    );
+    expect((await app.request(`/api/v1/web-shell/g/${other.slug}`, { headers: asUser(player.userId) })).status).toBe(
+      403,
+    );
+  });
+
+  it('serves the last good shell while an upstream refresh stalls', async () => {
+    const deps = makeDeps();
+    installUsers(deps, [creator]);
+    const { app } = await makeApp(deps);
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('<html>cached</html>'))
+      .mockImplementation(() => new Promise(() => {}));
+    vi.stubGlobal('fetch', fetch);
+    expect(await (await app.request('/api/v1/web-shell/join/token')).text()).toBe('<html>cached</html>');
+    expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('<html>cached</html>');
+  });
+
+  it('replaces the cached shell after a successful refresh', async () => {
+    const deps = makeDeps();
+    const { app } = await makeApp(deps);
+    let resolve!: (response: Response) => void;
+    const pending = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('old'))
+      .mockReturnValueOnce(pending)
+      .mockResolvedValue(new Response('new'));
+    vi.stubGlobal('fetch', fetch);
+    expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('old');
+    expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('old');
+    resolve(new Response('new'));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await pending;
+    await vi.waitFor(async () => expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('new'));
+  });
+
   it('fails closed if the app shell cannot be fetched', async () => {
     const deps = makeDeps();
     installUsers(deps, [creator]);

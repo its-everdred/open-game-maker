@@ -64,6 +64,7 @@ export type GameFrameController = {
   setMode(mode: 'play' | 'edit'): void;
   setSettings(settings: PlayerSettings): void;
   applyDesign(rev: number, doc: DesignDoc, patches: readonly Patch[]): void;
+  editorAction?(id: string): void;
   pick(x: number, y: number): void;
   pickAt(x: number, y: number): Promise<TargetRef[]>;
   project(x: number, y: number, prefab?: string): Promise<[number, number, number] | null>;
@@ -125,6 +126,7 @@ export type MountGameFrameOptions = {
   onEvent?(kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown): void;
   /** A non-fatal failure inside the game frame; the game keeps running. */
   onFault?(fault: GameFault): void;
+  onPauseRequest?(): void;
   onRoomMessage?(envelope: Envelope<string, unknown>): void;
   onLoadDone?(measurement: GameLoadDone): void;
   onLoadStalled?(measurement: GameLoadMeasurement): void;
@@ -279,7 +281,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       mode: options.mode,
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
-      capabilities: options.hostBack ? ['host.back'] : [],
+      capabilities: [...(options.hostBack ? ['host.back'] : []), ...(options.onPauseRequest ? ['host.pause'] : [])],
       ...(hostOwnsGameAudio()
         ? {
             audioOutput: {
@@ -427,6 +429,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     current = { ...current, hostPauseVisible: visible };
     publish();
   });
+  const stopPauseRequest = frame.on('host.pause', () => {
+    if (!disposed) options.onPauseRequest?.();
+  });
   const stopBack = frame.on('host.back', (back) => {
     if (disposed) return;
     current = { ...current, back };
@@ -468,6 +473,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     setSettings: (settings) => frame.setSettings(settings),
     applyDesign: (rev, doc, patches) => {
       frame.send('design.apply', { rev, doc, patches: [...patches] });
+    },
+    editorAction: (id) => {
+      frame.send('editor.action', { id });
     },
     pick: (x, y) => {
       frame.send('editor.pick', { x, y });
@@ -574,6 +582,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopStartupWrites();
       stopPlacement();
       stopHostPause();
+      stopPauseRequest();
       stopBack();
       stopHd2d();
       for (const stop of stopRoomMessages) stop();

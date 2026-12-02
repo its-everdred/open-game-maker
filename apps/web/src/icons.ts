@@ -16,11 +16,6 @@ const duo = (fill: string, body: string) =>
   );
 
 export const ICONS: Record<string, string> = {
-  'home-activity-next': newGame('<path d="M9 5l7 7-7 7"/>'),
-  'sheet-published': newGame(
-    '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
-  ),
-  'home-private': newGame('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   'ng-shooter': newGame(
     '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
   ),

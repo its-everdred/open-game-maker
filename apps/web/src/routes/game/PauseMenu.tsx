@@ -13,6 +13,7 @@ type PauseMenuProps = {
   volume: number;
   resumeRef: Ref<HTMLButtonElement>;
   editDisabled?: boolean;
+  resumeDisabled?: boolean;
   onResume(): void;
   onRestart?(): void;
   onLeave?(): void;
@@ -37,6 +38,7 @@ export function PauseMenu({
   volume,
   resumeRef,
   editDisabled,
+  resumeDisabled,
   onResume,
   onRestart,
   onLeave,
@@ -75,7 +77,7 @@ export function PauseMenu({
             className="game-menu-big is-go"
             type="button"
             onClick={onResume}
-            disabled={countdown !== undefined}
+            disabled={countdown !== undefined || resumeDisabled}
           >
             <Icon name="play" className="is-solid" />
             Resume
