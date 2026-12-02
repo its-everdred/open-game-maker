@@ -269,6 +269,21 @@ describe('rights rule', () => {
     );
   });
 
+  it('matches game-relative lock paths against a games-monorepo tree (RestoreBound 2026-12-02)', () => {
+    // A monorepo tree names files under the game folder; the lock names them relative to it.
+    const vendored = { ...asset, source: 'vendored' as const };
+    const prefixed = [file(`games/restorebound/${asset.path}`), file('games/restorebound/assets.lock.json')];
+    expect(
+      evaluateTree(
+        input({ draft: false, gamePath: 'games/restorebound', files: prefixed, lockfile: lock([vendored]) }),
+      ),
+    ).toEqual({ allowed: true, reasons: [] });
+    const changed = [file(`games/restorebound/${asset.path}`, { sha256: 'f'.repeat(64) })];
+    expect(
+      evaluateDiff(input({ gamePath: 'games/restorebound', files: changed, lockfile: lock([vendored]) })).reasons,
+    ).toContainEqual(expect.objectContaining({ detail: expect.stringContaining('sha256') }));
+  });
+
   it('treats vendored companions as locked repo files and reports a missing one', () => {
     const companion = { path: 'assets/props/colormap.png', sha256: cleanSha };
     const vendored = { ...asset, source: 'vendored' as const, files: [companion] };
