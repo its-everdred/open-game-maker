@@ -383,6 +383,22 @@ describe('search', () => {
 });
 
 describe('audio direction', () => {
+  it('ranks the local tagger’s strongest mood first when no words are supplied', () => {
+    const base = index.cards.find((card) => card.id === LOOP);
+    if (!base) throw new Error('fixture music missing');
+    const modelSource = { by: 'model', tool: 'build_audio_cards@0.1' };
+    const provenance = { ...base.provenance, describe: modelSource, 'describe.moods': modelSource };
+    const weaker = { ...base, id: 'a', describe: { ...base.describe, moods: ['energetic', 'dark'] }, provenance };
+    const stronger = { ...base, id: 'z', describe: { ...base.describe, moods: ['dark', 'energetic'] }, provenance };
+    expect(
+      search({ ...index, cards: [weaker, stronger] } as CardIndex, { moods: ['dark'] }).map((card) => card.id),
+    ).toEqual(['z', 'a']);
+    const humanOverride = { ...weaker, provenance: { ...provenance, 'describe.moods': { by: 'human', locked: true } } };
+    expect(
+      search({ ...index, cards: [humanOverride, stronger] } as CardIndex, { moods: ['dark'] }).map((card) => card.id),
+    ).toEqual(['a', 'z']);
+  });
+
   it('finds music by mood and by kind without any search words', () => {
     expect(ids({ words: [], kind: 'audio', moods: ['tense'] })).toEqual([LOOP]);
     expect(ids({ words: [], kind: 'audio', moods: ['tense', 'mysterious'] })).toEqual([LOOP]);

@@ -46,15 +46,19 @@ scripts/py/audio/.venv/bin/python -I scripts/py/audio/build_audio_cards.py
 python3 -I scripts/py/audio/card_coverage.py --packs assets-local/packs
 ```
 
-- **Music or effect** is decided in `name_tags.is_music`, and only the listed families are music (`sidetrax-*`,
-  `kenney-music-*`, `pixabay-music-*`, `abstraction-music-loop-*`, `drive-barbarian-chiptune`). A music pack gets key,
-  tempo, meter, sections, energy and **loop points**; an effect pack gets neither. Adding a family means adding it there.
+- **Music or effect** uses known families from `name_tags.is_music`, existing card subkinds and pack hints. Music is
+  measured for key, tempo, meter, sections, energy and loopability when the file supports them; internal loop points are
+  recorded when found. Effects skip the music-specific measurements.
 - **Name tags** (`name_tags.py`, standard library only): a UCS CatID becomes `audio.ucs_cat_id` and the subkind, a
   filename minus its variation number becomes `audio.variation_group` when a set really has siblings, and the category
   and descriptive words become `describe.keywords`. A name beats the model wherever it has something to say.
-- **Coverage** (`card_coverage.py`, standard library only) prints one row per pack and a totals row for music and for
-  effects. `--min 0.9` gates on the fields a card must carry to be searchable and exits 1 naming the pack that is short;
-  without `--min` it only reports. A loop pack is additionally held to `audio.loop_points`.
+- **Coverage** (`card_coverage.py`, standard library plus the built card validator for index checks) prints one row per
+  pack and a totals row for music and effects. `--min 1` gates music on mood, genre, instruments, energy, loopability,
+  duration, preview metadata and keywords; a loop pack also needs either a seamless whole file or valid internal loop
+  points. The report does not verify that a preview file exists or that it can be heard; audition it separately.
+  `--check-index assets-local/index/cards.index.json` additionally checks freshness, source identity and index coverage,
+  reports unclassified audio, and evaluates fields on current indexed music cards with verified sources. Without it the field report includes the
+  local card inventory. Run `pnpm --filter @ogm/contracts build` first. Without either flag it only reports.
 - **Re-runs** skip a file whose sidecar still matches its sha256. `analyze.py --refresh` redoes them, which is how a new
   sidecar field (the name tags and the clip, for example) reaches files that were carded before it existed. Run it with
   `--only` so a refresh stays inside one family.

@@ -25,6 +25,13 @@ effects freely across every pack whose cards match it. Turn the axes into flags 
 then widen one axis when a pack's cards are thin. When no card matches, read `gm assets facets --kind audio` and take the
 closest mood; never force a pack the creator did not pick.
 
+For a music round, translate each slot into a sound brief (for example, a dungeon might call for dark ambient drones,
+drips and sparse percussion). Search that brief across at least five different packs and sources, and say the pack and
+source beside every option. Listen to the candidates before offering them; a matching tag alone does not prove the music
+fits the scene. Inspect `gm assets info <id> --json` for each card's rights and preview before local playback. If the
+workspace cannot play a candidate, record the exact audition as an unchecked post-deploy check instead of claiming it
+was heard.
+
 ## Samples and generated cues
 
 Find pack samples by what they sound like, not by pack. `gm assets search --kind audio --mood tense` returns the
