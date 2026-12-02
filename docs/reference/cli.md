@@ -232,7 +232,8 @@ loading art, or `images` slots pass without image checks.
 `gm images compose` renders every layered image slot into its declared viewport variants. It writes 2x PNGs under
 `public/media/slots/` by default, or to the paths listed in the slot's `variants` map.
 `gm images record <composite> --from <image-record.json>` writes a hash-bound provenance sidecar linking a composite
-to its image-generation record and source image. `gm review post` carries verified sidecar provenance with the still.
+to its image-generation record and source image (`<composite>.provenance.json`; re-running replaces it). `gm review post`
+refuses a still whose sidecar no longer matches its files and carries verified provenance with the still.
 
 `gm prefs list` lists active creator preferences, including all-game rules when a scope is supplied. `gm prefs check` validates the registry and reports unresolved conflicts with their quotes and dates, and detects differing installed preference sections. `gm prefs refresh` adds a missing section without replacing local context; if a section differs, update the CLI and skill pack first so an older CLI cannot overwrite newer preferences. `gm prefs sync` refreshes the generated section in gm-core after registry edits.
 

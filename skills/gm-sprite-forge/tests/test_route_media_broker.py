@@ -11,7 +11,6 @@ import unittest
 from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
-from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[2] / "vendor/sprite-forge/generate2dmedia/scripts"
 sys.path.insert(0, str(SCRIPT))

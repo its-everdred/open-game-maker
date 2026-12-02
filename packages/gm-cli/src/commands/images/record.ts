@@ -18,7 +18,7 @@ export const command: GmCommand = {
     try {
       const root = realpathSync(workspaceRoot(ctx.cwd));
       const { image, provenance } = createCompositeProvenance(root, ctx.cwd, args[0]!, flags.from);
-      writeFileSync(`${image.absolute}.provenance.json`, `${JSON.stringify(provenance, null, 2)}\n`, { flag: 'wx' });
+      writeFileSync(`${image.absolute}.provenance.json`, `${JSON.stringify(provenance, null, 2)}\n`);
       if (ctx.json) ctx.out(JSON.stringify({ image: image.relative, ...provenance }));
       else ctx.out(`recorded image provenance: ${image.relative}`);
       return EXIT.ok;

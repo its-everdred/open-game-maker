@@ -89,6 +89,7 @@ LOCAL_CLI = {"codex-cli": "codex", "grok-cli": "grok", "grok-acp": "grok"}
 VIDEO_RESOLUTIONS = ("480p", "720p", "1080p")
 TIERS = media_providers.TIERS
 XAI_RATIOS = {"1:1": 1.0, "16:9": 16 / 9, "9:16": 9 / 16, "4:3": 4 / 3, "3:4": 3 / 4, "3:2": 3 / 2, "2:3": 2 / 3}
+BROKER_MAX_REFERENCES = 8
 BROKER_ASPECTS = {"1:1": 1.0, "4:3": 4 / 3, "3:2": 3 / 2, "16:9": 16 / 9, "9:16": 9 / 16,
                   "9:19.5": 9 / 19.5}
 SIZE = re.compile(r"auto|[1-9]\d{1,4}x[1-9]\d{1,4}")
@@ -402,7 +403,7 @@ def unsupported_broker(kind: str, candidate: Candidate, wanted: Wanted) -> str |
         return "the mock broker supports images only"
     if wanted.model or wanted.transparent:
         return "the mock broker does not accept a model or transparent-background option"
-    if len(wanted.references) > 8:
+    if len(wanted.references) > BROKER_MAX_REFERENCES:
         return "the mock broker accepts at most 8 reference images"
     size = wanted.size or "9:16"
     if size == "auto":
@@ -449,7 +450,7 @@ def check_inputs(args: argparse.Namespace) -> list:
             raise RouteError("the mock broker cannot enforce --max-calls")
         if args.route == "broker" and media_ledger.max_paid_requests() is not None:
             raise RouteError("the mock broker cannot enforce FORGE_MAX_PAID_REQUESTS")
-        max_references = 8 if args.route == "broker" else MAX_IMAGE_REFERENCES
+        max_references = BROKER_MAX_REFERENCES if args.route == "broker" else MAX_IMAGE_REFERENCES
         if len(args.reference) > max_references:
             raise RouteError(f"at most {max_references} reference images")
     else:
