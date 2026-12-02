@@ -106,23 +106,24 @@ export function NewGameScreen() {
   const step = validStep(search.get('step'));
   const stepIndex = step === 'sound' ? 2 : PROTOTYPE_STEPS.indexOf(step);
   const selectedFamily = families.find(({ id }) => id === choices.family?.picks[0]);
-  const packsDeclareCameras = selectedFamily?.packs.some((pack) => pack.cameras) ?? false;
-  const availableViews = packsDeclareCameras
+  const packsDeclareCameras = selectedFamily?.packs.some((pack) => pack.cameras?.length) ?? false;
+  const declaredViews = packsDeclareCameras
     ? selectedFamily?.packs.flatMap((pack) =>
         (pack.cameras ?? []).flatMap((camera) => (PACK_CAMERA_VIEWS[camera] ? [PACK_CAMERA_VIEWS[camera]!] : [])),
       )
-    : selectedFamily?.id === 'smallscaleint'
-      ? ['iso']
-      : selectedFamily?.views;
+    : undefined;
+  // SmallScaleInt's sprites are drawn isometric, so pack data cannot widen it.
+  const availableViews =
+    selectedFamily?.id === 'smallscaleint' ? ['iso'] : declaredViews?.length ? declaredViews : selectedFamily?.views;
   const selectedCamera = Object.keys(PACK_CAMERA_VIEWS).find(
     (camera) => PACK_CAMERA_VIEWS[camera] === choices.view?.picks[0],
   );
-  const availableSettings =
-    packsDeclareCameras && selectedFamily?.packs.some((pack) => pack.settings)
-      ? selectedFamily.packs.flatMap((pack) =>
-          selectedCamera && pack.cameras?.includes(selectedCamera) ? (pack.settings ?? []) : [],
-        )
-      : undefined;
+  // A pack that names no camera fits every camera.
+  const fitsCamera = (pack: CatalogPack) =>
+    !selectedCamera || !pack.cameras?.length || pack.cameras.includes(selectedCamera);
+  const availableSettings = selectedFamily?.packs.some((pack) => pack.settings?.length)
+    ? selectedFamily.packs.flatMap((pack) => (fitsCamera(pack) ? (pack.settings ?? []) : []))
+    : undefined;
   const allPacks = useMemo(() => families.flatMap((family) => family.packs), [families]);
   const lookPacks = selectedFamily?.packs ?? [];
   const cameraImage = (view: string) => {
@@ -135,12 +136,7 @@ export function NewGameScreen() {
   };
   const worldImage = (settings: string[]) => {
     const shows = (pack: CatalogPack) => Boolean(pack.settings?.some((setting) => settings.includes(setting)));
-    return (
-      thumbnail(
-        lookPacks,
-        (pack) => shows(pack) && (!selectedCamera || !pack.cameras || pack.cameras.includes(selectedCamera)),
-      ) ?? thumbnail(allPacks, shows)
-    );
+    return thumbnail(lookPacks, (pack) => shows(pack) && fitsCamera(pack)) ?? thumbnail(allPacks, shows);
   };
   const genrePicks = choices.genre?.picks;
   const suggestedTags = useMemo(() => suggestedTagsFor(genrePicks ?? []), [genrePicks]);

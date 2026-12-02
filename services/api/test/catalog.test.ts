@@ -253,6 +253,16 @@ describe('GET /api/catalog/style-families', () => {
     });
   });
 
+  it('omits cameras when the tagged pov fit names none of the five cameras', async () => {
+    const root = await library({}, packsOfSet('kenney-tiny'), [], {
+      'kenney-mini-dungeon': { tagged: { pov_fit: ['orbit', 'fixed'], settings: [] } },
+    });
+    const { app } = appWith(root);
+    const families = (await (await get(app)).json()) as StyleFamilyApi[];
+    expect(packOf(families, 'kenney-mini-dungeon')).not.toHaveProperty('cameras');
+    expect(packOf(families, 'kenney-mini-dungeon')).not.toHaveProperty('settings');
+  });
+
   it('is mounted by the route scan and needs no principal', async () => {
     const { app } = await makeApp();
     const response = await app.request('/api/catalog/style-families');

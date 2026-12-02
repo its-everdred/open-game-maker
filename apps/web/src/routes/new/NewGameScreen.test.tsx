@@ -42,6 +42,39 @@ const catalog = [
   },
 ];
 
+type CatalogPackFixture = {
+  id: string;
+  name: string;
+  thumbnailUrl: string | null;
+  aiGenerated: boolean;
+  cameras?: string[];
+  settings?: string[];
+};
+let catalogResponse: unknown[] = catalog;
+
+/** The catalog plus a 3D look whose cameras come from its packs, not a hardcoded set. */
+function withLowPoly(packs: CatalogPackFixture[], views = ['follow', 'fps']) {
+  catalogResponse = [
+    ...catalog,
+    {
+      ...catalog[0]!,
+      id: 'low-poly-3d',
+      label: 'Low poly',
+      dimension: '3d',
+      views,
+      sets: [],
+      packs: packs.map((pack) => ({ ...pack, tags: [] })),
+    },
+  ];
+}
+
+async function openLook(tab: string, look: string) {
+  renderScreen('/new?step=family');
+  fireEvent.click(await screen.findByRole('button', { name: tab }));
+  fireEvent.click(screen.getByRole('button', { name: `Select ${look}` }));
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+}
+
 beforeEach(() => {
   vi.stubGlobal(
     'fetch',
@@ -61,7 +94,7 @@ beforeEach(() => {
           Response.json({ assets: [], facets: { pack: { 'smallscaleint-knight': 1 } }, nextCursor: null }),
         );
       return Promise.resolve(
-        new Response(JSON.stringify(catalog), {
+        new Response(JSON.stringify(catalogResponse), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         }),
@@ -71,6 +104,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  catalogResponse = catalog;
   cleanup();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window.navigator, 'vibrate');
@@ -239,35 +273,86 @@ describe('NewGameScreen', () => {
   });
 
   it("offers the cameras and settings the look's packs declare", async () => {
-    const pack = catalog[0]!.sets[0]!.packs[0]!;
-    pack.cameras = ['isometric', 'side'];
-    try {
-      await openCameraStep();
-      expect(button('Side view')).toBeEnabled();
-      expect(button('Top-down')).toBeDisabled();
-      fireEvent.click(button('Side view'));
-      fireEvent.click(button('Next'));
-      expect(button('Fantasy')).toBeEnabled();
-      expect(button('Sci-fi')).toBeDisabled();
-    } finally {
-      pack.cameras = ['isometric'];
-    }
+    withLowPoly([
+      {
+        id: 'keep',
+        name: 'Keep',
+        thumbnailUrl: null,
+        aiGenerated: false,
+        cameras: ['isometric', 'side'],
+        settings: ['castle'],
+      },
+    ]);
+    await openLook('Low poly', 'Low poly');
+    expect(button('Side view')).toBeEnabled();
+    expect(button('Top-down')).toBeDisabled();
+    fireEvent.click(button('Side view'));
+    fireEvent.click(button('Next'));
+    expect(button('Fantasy')).toBeEnabled();
+    expect(button('Sci-fi')).toBeDisabled();
+  });
+
+  it('keeps SmallScaleInt isometric even when its packs name other cameras', async () => {
+    // Its sprites are drawn isometric; Kevin: "smallscale only worked with isometric due to sprites".
+    const knight = catalog[0]!.sets[0]!.packs[0]!;
+    catalogResponse = [
+      {
+        ...catalog[0]!,
+        sets: [{ ...catalog[0]!.sets[0]!, packs: [{ ...knight, cameras: ['isometric', 'side'] }] }],
+      },
+    ];
+    await openCameraStep();
+    expect(button('Isometric')).toBeEnabled();
+    expect(button('Side view')).toBeDisabled();
   });
 
   it("falls back to the look's views when its packs declare no cameras", async () => {
-    const pack = catalog[0]!.sets[0]!.packs[0]! as Partial<(typeof catalog)[0]['sets'][0]['packs'][0]>;
-    delete pack.cameras;
-    delete pack.settings;
-    try {
-      await openCameraStep();
-      expect(button('Isometric')).toBeEnabled();
-      fireEvent.click(button('Isometric'));
-      fireEvent.click(button('Next'));
-      expect(button('Sci-fi')).toBeEnabled();
-    } finally {
-      pack.cameras = ['isometric'];
-      pack.settings = ['forest'];
-    }
+    withLowPoly([{ id: 'keep', name: 'Keep', thumbnailUrl: null, aiGenerated: false }]);
+    await openLook('Low poly', 'Low poly');
+    expect(button('Third person')).toBeEnabled();
+    expect(button('First person')).toBeEnabled();
+    expect(button('Isometric')).toBeDisabled();
+    fireEvent.click(button('Third person'));
+    fireEvent.click(button('Next'));
+    expect(button('Sci-fi')).toBeEnabled();
+  });
+
+  it('never locks every camera when packs carry an empty camera list', async () => {
+    withLowPoly([{ id: 'keep', name: 'Keep', thumbnailUrl: null, aiGenerated: false, cameras: [] }]);
+    await openLook('Low poly', 'Low poly');
+    expect(button('Third person')).toBeEnabled();
+  });
+
+  it("counts a pack that names no camera toward every camera's worlds", async () => {
+    withLowPoly([
+      { id: 'keep', name: 'Keep', thumbnailUrl: null, aiGenerated: false, cameras: ['side'], settings: ['castle'] },
+      { id: 'station', name: 'Station', thumbnailUrl: null, aiGenerated: false, settings: ['sci-fi'] },
+    ]);
+    await openLook('Low poly', 'Low poly');
+    fireEvent.click(button('Side view'));
+    fireEvent.click(button('Next'));
+    expect(button('Fantasy')).toBeEnabled();
+    expect(button('Sci-fi')).toBeEnabled();
+    expect(button('Modern')).toBeDisabled();
+    fireEvent.click(button('Fantasy'));
+    fireEvent.click(button('Sci-fi'));
+    expect(button('Fantasy')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('Sci-fi')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('clears the camera and world when the look changes', async () => {
+    withLowPoly([{ id: 'keep', name: 'Keep', thumbnailUrl: null, aiGenerated: false }], ['iso', 'follow']);
+    await openCameraStep();
+    fireEvent.click(button('Isometric'));
+    fireEvent.click(button('Next'));
+    fireEvent.click(button('Fantasy'));
+    fireEvent.click(button('Back'));
+    fireEvent.click(button('Back'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Low poly' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select Low poly' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(button('Isometric')).toHaveAttribute('aria-pressed', 'false');
+    expect(button('Skip')).toBeDisabled();
   });
 
   it('lets a creator change their camera selection', () => {
