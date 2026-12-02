@@ -17,7 +17,11 @@ export const command: GmCommand = {
   flags: {
     script: { type: 'string', help: 'JSON array of named scenarios, durations and timed inputs' },
     out: { type: 'string', help: 'output directory for the trailer and its frame record' },
-    portrait: { type: 'boolean', default: false, help: 'capture a 9:16 phone review cut instead of the trailer' },
+    portrait: {
+      type: 'boolean',
+      default: false,
+      help: '9:16 phone review cut (trailer-portrait.mp4); keep it out of public/media',
+    },
     check: { type: 'boolean', default: false, help: 'check the published trailer instead of capturing one' },
     dir: { type: 'string', help: "media directory to check (default: the game's public/media)" },
     fps: { type: 'number', default: 30, help: 'output frame rate from 1 to 60' },
@@ -66,6 +70,11 @@ export const command: GmCommand = {
     }
     if (typeof flags.script !== 'string' || typeof flags.out !== 'string')
       throw new UsageError('--script and --out are required', 'gm trailer <game> --script scenarios.json --out media/');
+    if (flags.portrait === true && resolve(ctx.cwd, flags.out) === join(game, 'public', 'media'))
+      throw new UsageError(
+        'the portrait cut is for review, not public/media',
+        'gm trailer <game> --script scenarios.json --out review/ --portrait',
+      );
     if (typeof flags.fps !== 'number' || !Number.isInteger(flags.fps) || flags.fps < 1 || flags.fps > 60)
       throw new UsageError(
         '--fps must be an integer from 1 to 60',

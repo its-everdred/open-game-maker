@@ -61,6 +61,11 @@ it('builds the named game in test mode with staged assets before recording', asy
   });
   await gm(['trailer', 'demo', '--script', 'scenes.json', '--out', 'media', '--portrait'], { cwd: root });
   expect(captured.portrait).toBe(true);
+  const published = await gm(['trailer', 'demo', '--script', 'scenes.json', '--out', 'public/media/', '--portrait'], {
+    cwd: root,
+  });
+  expect(published.code).toBe(2);
+  expect(published.err.join('\n')).toContain('not public/media');
   expect(existsSync(captured.build)).toBe(false);
   const json = await gm(['trailer', 'demo', '--script', 'scenes.json', '--out', 'media', '--json'], { cwd: root });
   expect(json.code).toBe(0);
@@ -87,7 +92,9 @@ it('checks the game media against the trailer standard and fails on a second cut
   });
   const capture = await gm(['trailer', 'demo', '--check', '--out', 'media'], { cwd: root });
   expect(capture.code).toBe(2);
-  expect((await gm(['trailer', 'demo', '--check', '--portrait'], { cwd: root })).code).toBe(2);
+  const portrait = await gm(['trailer', 'demo', '--check', '--portrait'], { cwd: root });
+  expect(portrait.code).toBe(2);
+  expect(portrait.err.join('\n')).toContain('--check does not capture');
 });
 
 it('refuses a manifest whose menu markers are malformed', async () => {
