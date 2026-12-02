@@ -47,6 +47,7 @@ import {
 import { completeTriage, DIAGNOSTICS_MAX_BYTES, storeDiagnostics } from './triage.js';
 import { activeEnergyProbe, isEnergyProbe } from '../qa/energy-probe.js';
 import { cleanupEnergyProbeReport } from '../qa/energy-report.js';
+import { allowJobCreate } from '../jobs/rate-limit.js';
 
 const BUNDLE_TYPES = new Set(['application/octet-stream', 'application/json', 'application/gzip']);
 const BUNDLE_URL_TTL_MS = 5 * 60 * 1000;
@@ -119,6 +120,8 @@ export async function routeRepair(
     setReportRoute(deps.db, report.id, 'stored');
     return { route: 'stored' };
   }
+
+  if (!allowJobCreate(deps, game.ownerId)) throw new HttpError(429, 'rate_limited');
 
   let outcome;
   try {
@@ -196,6 +199,10 @@ const routes = new Hono<ApiBindings>()
     requireAuthorization(authorize(actor, 'game.play', resource));
     requireAuthorization(authorize(actor, 'report.file'));
     const canEdit = authorize(actor, 'game.edit', resource).ok;
+    if (canEdit && actor.userId === game.ownerId && !body.skipRepair) {
+      if (principal.capability !== 'creator' || principal.platformRole === 'qa') throw new HttpError(403, 'forbidden');
+      if (!c.get('agentAuthenticated')) throw new HttpError(401, 'fresh_sign_in_required');
+    }
 
     const probe = isEnergyProbe(c, principal.userId);
     const probeId = probe ? c.req.header('x-ogm-qa-energy-probe') : undefined;
@@ -219,7 +226,15 @@ const routes = new Hono<ApiBindings>()
         reporterId: actor.userId,
         ...(canEdit ? {} : { approval: { reporterType: actor.capability } }),
         now: new Date(),
-        ...(!probe ? { qaOrigin: deps.config.appOrigin } : {}),
+        ...(!probe &&
+        canEdit &&
+        actor.userId === game.ownerId &&
+        actor.userId === deps.config.instanceOwnerId &&
+        principal.capability === 'creator' &&
+        principal.platformRole !== 'qa' &&
+        c.get('agentAuthenticated')
+          ? { qaOrigin: deps.config.appOrigin }
+          : {}),
       });
       const { report, signature: sig } = intake;
       if (probe && report.route !== 'game_repair') throw new HttpError(409, 'qa_energy_probe_wrong_route');
@@ -229,7 +244,7 @@ const routes = new Hono<ApiBindings>()
         return c.json(response, 201);
       }
       if (report.route === 'game_repair') {
-        if (actor.userId === game.ownerId && !body.skipRepair) {
+        if (canEdit && actor.userId === game.ownerId && !body.skipRepair) {
           Object.assign(response, await routeRepair(deps, intake, game, probe));
         } else {
           setReportRoute(deps.db, report.id, 'stored');

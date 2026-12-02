@@ -59,7 +59,6 @@ describe('temporary game drafts', () => {
       familyId: user.familyId,
       creatorId: user.userId,
       choices,
-      allowAiGeneratedAssets: false,
     });
     deps.db
       .insert(schema.draftBudget)
@@ -179,7 +178,6 @@ describe('temporary game drafts', () => {
       familyId: user.familyId,
       creatorId: user.userId,
       choices,
-      allowAiGeneratedAssets: false,
     });
     gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', null);
     close.mockRejectedValueOnce(new Error('cancel unavailable'));
