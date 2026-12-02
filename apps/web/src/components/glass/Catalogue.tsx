@@ -1,5 +1,4 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import { AiBadge, withAiGeneratedLabel } from '../AiBadge';
 import { CatalogueIcon } from './CatalogueIcon';
 import './catalogue.css';
 
@@ -42,7 +41,6 @@ export function AssetTile({
   image,
   kind,
   licence,
-  aiGenerated,
   usedInCount,
   usedInUnit,
   selectionMarker,
@@ -54,7 +52,6 @@ export function AssetTile({
   image?: string;
   kind?: string | null;
   licence: LicenceKind;
-  aiGenerated?: boolean;
   usedInCount?: number;
   usedInUnit?: 'game' | 'place';
   selectionMarker?: 'allowed' | 'selected' | 'empty';
@@ -67,7 +64,7 @@ export function AssetTile({
       className={`catalogue-tile${selected ? ' is-selected' : ''}`}
       data-kind={kind ?? undefined}
       aria-pressed={selected}
-      aria-label={withAiGeneratedLabel(`${title}, ${pack}`, aiGenerated)}
+      aria-label={`${title}, ${pack}`}
     >
       <span className="catalogue-image">
         {image ? (
@@ -80,7 +77,7 @@ export function AssetTile({
           )
         )}
         <LicenceBadge kind={licence} />
-        {aiGenerated && <AiBadge />}
+
         {usedInCount !== undefined && <UsedInBadge count={usedInCount} unit={usedInUnit} />}
         {selectionMarker && (
           <span

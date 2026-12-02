@@ -6,9 +6,10 @@ import { createMemoryRouter, MemoryRouter, useLocation, useNavigate, type Initia
 import { commandFixture } from '../../features/commands-inbox/fixtures';
 import { App } from '../../app/App';
 import { GameMenuProvider, useGameMenu } from '../../app/GameMenu';
+import { route as gameRoute } from '../game/route';
 import { GamesScreen } from './GamesScreen';
 import { startTrailer } from './trailerVideo';
-import type { GameSummary } from './types';
+import type { GameSummary, JobView } from './types';
 
 const session = vi.hoisted(() => ({
   userId: undefined as string | undefined,
@@ -31,7 +32,13 @@ vi.mock('../admin/api', async (importOriginal) => ({
       : undefined,
   }),
 }));
-vi.mock('../../lib/sound', () => ({ set: vi.fn(), getVolume: () => 1, status: () => 'on', onChange: () => () => {} }));
+const music = vi.hoisted(() => ({ set: vi.fn() }));
+vi.mock('../../lib/sound', () => ({
+  set: music.set,
+  getVolume: () => 1,
+  status: () => 'on',
+  onChange: () => () => {},
+}));
 
 const games = [
   {
@@ -78,7 +85,7 @@ const games = [
 
 let gamesResponse: GameSummary[] = games;
 
-const jobs = [
+const jobs: JobView[] = [
   {
     id: 'j_1',
     gameId: 'g_1',
@@ -143,12 +150,13 @@ function MenuProbe() {
 function renderGames(
   entry: InitialEntry = '/all',
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  props: Parameters<typeof GamesScreen>[0] = {},
 ) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
         <GameMenuProvider>
-          <GamesScreen />
+          <GamesScreen {...props} />
           <LocationProbe />
           <MenuProbe />
         </GameMenuProvider>
@@ -172,6 +180,7 @@ function setGridColumns(columns: number) {
 }
 
 beforeEach(() => {
+  music.set.mockClear();
   session.userId = 'u_1';
   session.capability = 'creator';
   session.attested = true;
@@ -184,7 +193,7 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith('/api/v1/games/g_2') && init?.method === 'PATCH') {
-        const preference = JSON.parse(String(init.body)) as { allowAiGeneratedAssets: boolean };
+        const preference = JSON.parse(String(init.body)) as Record<string, unknown>;
         gamesResponse = gamesResponse.map((game) => (game.id === 'g_2' ? { ...game, ...preference } : game));
         return json(gamesResponse.find((game) => game.id === 'g_2'));
       }
@@ -352,7 +361,7 @@ describe('GamesScreen', () => {
   it('does not open a restricted game with Enter', async () => {
     gamesResponse = [{ ...games[1]!, releaseState: 'coming_soon', canPlay: false, creationStatus: 'failed' }];
     renderGames('/all?test');
-    fireEvent.click(await screen.findByRole('button', { name: 'Goblin Cellar: Coming Soon' }, { timeout: 20_000 }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Goblin Cellar: Coming soon' }, { timeout: 20_000 }));
     expect(await screen.findByRole('region', { name: 'Goblin Cellar spotlight' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Play Goblin Cellar' })).toBeDisabled();
     fireEvent.keyDown(screen.getByRole('grid', { name: 'Your games' }), { key: 'Enter' });
@@ -402,7 +411,7 @@ describe('GamesScreen', () => {
     expect(screen.queryByRole('region', { name: /spotlight/ })).toBeNull();
   });
 
-  it('updates build progress without selecting a game', async () => {
+  it('keeps build status off tiles and the selected game', async () => {
     session.userId = 'u_1';
     let resolveJobs!: (response: Response) => void;
     const pendingJobs = new Promise<Response>((resolve) => {
@@ -418,26 +427,35 @@ describe('GamesScreen', () => {
       return json({ error: 'unexpected' }, 500);
     });
     setGridColumns(2);
-    const { container } = renderGames('/all?test');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = renderGames('/all?test', client);
 
-    await screen.findByRole('button', { name: /^Midnight Crumbs/ });
+    await screen.findByRole('button', { name: /^Midnight Crumbs/ }, { timeout: 10000 });
     expect(screen.queryByRole('region', { name: /spotlight/ })).toBeNull();
 
-    resolveJobs(json({ jobs: [{ ...jobs[0]!, gameId: 'g_2' }] }));
+    await act(async () => {
+      resolveJobs(json({ jobs: [{ ...jobs[0]!, gameId: 'g_1' }] }));
+      await pendingJobs;
+    });
 
-    expect(await screen.findByText('Building 40%')).toBeVisible();
+    await waitFor(() => expect(client.getQueryData(['jobs', 'active', 'u_1', 'creator', 'none'])).toHaveLength(1));
+    expect(screen.queryByText('Building 40%')).not.toBeInTheDocument();
     expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
     expect(container.querySelector<HTMLElement>('[data-game-id]')?.dataset.gameId).toBe('g_1');
+    expect(container.querySelector('[data-game-id="g_1"] .game-new-badge')).toHaveTextContent('New');
+    fireEvent.click(screen.getByRole('button', { name: /^Midnight Crumbs/ }));
+    expect(await screen.findByRole('button', { name: 'Play Midnight Crumbs' })).toBeVisible();
+    expect(screen.queryByText('Building 40%')).not.toBeInTheDocument();
   });
 
-  it('renders real tiles, prioritizes the building game, and shows its friendly progress', async () => {
+  it('renders real tiles and retains new badges during a build', async () => {
     session.userId = 'u_1';
     const { container } = renderGames();
 
     await screen.findByRole('button', { name: /^Midnight Crumbs/ });
     const tiles = [...container.querySelectorAll<HTMLElement>('[data-game-id]')];
     expect(tiles.slice(0, 3).map((tile) => tile.dataset.gameId)).toEqual(['g_1', 'g_3', 'g_2']);
-    expect(screen.getByText('Building 40%')).toBeVisible();
+    expect(screen.queryByText('Building 40%')).not.toBeInTheDocument();
     expect(screen.getAllByText('New').length).toBeGreaterThanOrEqual(2);
   }, 10_000);
 
@@ -453,6 +471,115 @@ describe('GamesScreen', () => {
     expect(screen.getByRole('button', { name: 'Edit Midnight Crumbs' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Play Midnight Crumbs' }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/g/g_1?mode=play'));
+  });
+
+  it('carries the selected list location into an edit transition', async () => {
+    renderGames('/all?spotlight=g_1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Midnight Crumbs' }, AUTO_SELECT));
+    expect(screen.getByTestId('location')).toHaveTextContent('/g/g_1?mode=edit');
+    const state = JSON.parse(screen.getByTestId('location-state').textContent!);
+    expect(state.editOrigin).toMatchObject({
+      pathname: '/all',
+      search: '?spotlight=g_1',
+      transition: expect.any(String),
+    });
+    expect(JSON.stringify(state)).not.toContain('Midnight Crumbs');
+  });
+
+  it('keeps the real list while the real editor checks access without title music', async () => {
+    const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      String(input).endsWith('/api/v1/games/g_1') ? new Promise(() => {}) : originalFetch(input, init),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/all',
+          element: (
+            <GameMenuProvider>
+              <GamesScreen />
+            </GameMenuProvider>
+          ),
+        },
+        { path: '/g/:gameId', element: <GameMenuProvider>{gameRoute.element}</GameMenuProvider> },
+        { path: '/', element: <h1>Title screen</h1> },
+      ],
+      { initialEntries: ['/all?spotlight=g_1'] },
+    );
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <App router={router} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Midnight Crumbs' }, AUTO_SELECT));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/g/g_1'));
+    expect(await screen.findByRole('button', { name: 'Edit Midnight Crumbs' })).toHaveAttribute('aria-busy', 'true');
+    expect(container.querySelector('.game-screen')).not.toBeNull();
+    expect(screen.queryByText('Title screen')).toBeNull();
+    expect(music.set.mock.calls.some(([name]) => name === 'title' || name === 'loading')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Close game' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/all'));
+    expect(await screen.findByRole('button', { name: 'Edit Midnight Crumbs' })).toBeEnabled();
+  }, 20_000);
+
+  it('returns to the list without title music when edit access was revoked', async () => {
+    const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      String(input).endsWith('/api/v1/games/g_1')
+        ? Promise.resolve(json({ ...games[0], canEdit: false }))
+        : originalFetch(input, init),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/all',
+          element: (
+            <GameMenuProvider>
+              <GamesScreen />
+            </GameMenuProvider>
+          ),
+        },
+        { path: '/g/:gameId', element: <GameMenuProvider>{gameRoute.element}</GameMenuProvider> },
+        { path: '/', element: <h1>Title screen</h1> },
+      ],
+      { initialEntries: ['/all?spotlight=g_1'] },
+    );
+    render(
+      <QueryClientProvider client={client}>
+        <App router={router} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Midnight Crumbs' }, AUTO_SELECT));
+    await waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/api/v1/games/g_1'))).toBe(true),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe('/all'));
+    expect(screen.queryByText('Title screen')).toBeNull();
+    expect(music.set.mock.calls.some(([name]) => name === 'title' || name === 'loading')).toBe(false);
+  }, 20_000);
+
+  it('holds the selected game from the snapshot during edit re-attestation', async () => {
+    session.attested = false;
+    const { container } = renderGames('/all?spotlight=g_1', undefined, {
+      editLoading: true,
+      editSnapshot: { games, jobs },
+    });
+    expect(await screen.findByRole('heading', { name: 'Midnight Crumbs' })).toBeVisible();
+    expect(container.querySelector<HTMLElement>('[data-game-id]')?.dataset.gameId).toBe('g_1');
+    expect(screen.getByRole('button', { name: 'Edit Midnight Crumbs' })).toBeDisabled();
+  });
+
+  it('locks owner actions while the editor loads so none can abandon the held list', async () => {
+    const owned = { ...games[0], canManageAccess: true, canManageRelease: true, releaseState: 'coming_soon' as const };
+    renderGames('/all?spotlight=g_1', undefined, {
+      editLoading: true,
+      editSnapshot: { games: [owned, ...games.slice(1)], jobs },
+    });
+    expect(await screen.findByRole('heading', { name: 'Midnight Crumbs' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Midnight Crumbs settings' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Play Midnight Crumbs' })).toBeDisabled();
   });
 
   it('offers a player-only account no editing or game creation', async () => {
@@ -588,7 +715,7 @@ describe('GamesScreen', () => {
     setGridColumns(20);
     renderGames();
     expect(screen.getAllByRole('button', { name: /Midnight Crumbs/ }).length).toBeGreaterThan(0);
-    expect(await screen.findByText('Building 40%')).toBeVisible();
+    await waitFor(() => expect(screen.queryByText('Building 40%')).not.toBeInTheDocument());
     expect(screen.queryByRole('progressbar', { name: 'Loading' })).toBeNull();
     expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
   });

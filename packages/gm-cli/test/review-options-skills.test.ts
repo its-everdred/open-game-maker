@@ -6,26 +6,55 @@ import { expect, it } from 'vitest';
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const read = (path: string) => readFileSync(`${ROOT}/${path}`, 'utf8').replace(/\s+/g, ' ');
 
-/* Kevin, #885: a multi-screen mock round bundled title, mode and character screens into each of A–E; he picks per screen. */
-it('asks one option set per screen in a multi-screen mock round', () => {
-  expect(read('.claude/skills/gm-design-loop/SKILL.md')).toContain('One choice per screen');
-  const prototype = read('skills/gm-prototype/SKILL.md');
-  expect(prototype).toContain('gives each screen its own option set');
-  expect(prototype).toContain('one question per screen');
-  expect(prototype).not.toContain('Post one round and one question,');
+it('redirects the mapped verify skill and keeps the three mapped files below the preload budget', () => {
+  const mapped = [
+    '.claude/skills/gm-design-loop/SKILL.md',
+    '.claude/skills/gm-assets/SKILL.md',
+    '.claude/skills/gm-verify/SKILL.md',
+  ];
+  expect(read(mapped[2]!)).toContain('skills/gm-verify/SKILL.md');
+  expect(mapped.reduce((bytes, path) => bytes + readFileSync(`${ROOT}/${path}`).length, 0)).toBeLessThanOrEqual(32768);
+  expect(read('skills/gm-verify/SKILL.md')).toContain('open every reference separately');
+  expect(read('skills/gm-verify/SKILL.md')).toContain(
+    'Preserve explicitly requested changes and functional requirements',
+  );
 });
 
-it('delivers three in-engine prototype variations while the recommendation proceeds', () => {
-  const prototype = read('skills/gm-prototype/SKILL.md');
-  expect(prototype).toContain('exactly three in-engine variations (A/B/C)');
+/* Kevin, #885: a multi-screen mock round bundled title, mode and character screens into each of A–E; he picks per screen. */
+it('asks one option set per screen in a multi-screen mock round', () => {
+  /* The rule lives once, in the review contract every game ticket loads; the loop only points at it. */
+  expect(read('.claude/skills/gm-design-loop/SKILL.md')).toContain('one option set per screen');
+  const review = read('skills/gm-design-review/SKILL.md');
+  expect(review).toContain('One question per screen');
+  expect(review).toContain('gives each its own option set');
+  expect(review).toContain('options rendered in the real game');
+  expect(review).not.toContain('Post one round and one question,');
+});
+
+it('delivers about ten in-engine prototype variations while the recommendation proceeds', () => {
+  const prototype = read('skills/gm-design-prototype/SKILL.md');
+  expect(prototype).toContain('about ten variations of the approved mock in one round');
   expect(prototype).toContain('beside the approved mock');
   expect(prototype).toContain('web-design skills mapped to the visual lane (Impeccable)');
-  expect(prototype).toContain('keep building and ship your recommendation as provisional');
+  expect(read('skills/gm-design-review/SKILL.md')).toContain('build the recommendation, ship it as provisional');
   const ladder = read('skills/gm-new-game-plan/references/prototype-ladder.md');
-  expect(ladder).toContain('Every `phase:prototype` round delivers three in-engine variations (A/B/C)');
+  expect(ladder).toContain('What each `phase:prototype` round delivers is in `gm-design-prototype`');
+});
+
+it('asks for about ten visual and voice samples', () => {
+  const mock = read('skills/gm-image-mock/SKILL.md');
+  expect(mock).toContain('about ten mocks in `media[]`');
+  expect(mock).toContain('Offer about ten voices per character choice');
+});
+
+it('includes provenance for every option in both scope-choice commands', () => {
+  const scope = read('skills/gm-scope-options/SKILL.md');
+  expect(scope).toContain('offer about ten clearly different takes');
+  for (const id of 'abcdefgh')
+    expect(scope.match(new RegExp(`--provenance ${id}=@provenance/${id}\\.json`, 'g'))).toHaveLength(2);
 });
 
 /* The Blobs trailer came out High at level 6.2 and never played on the creator's phone. */
 it('states the phone-safe H.264 profile and level for every MP4 sent to the creator', () => {
-  expect(read('.claude/skills/gm-verify/SKILL.md')).toContain('-profile:v main -level:v 4.1 -r <fps>');
+  expect(read('skills/gm-verify/SKILL.md')).toContain('-profile:v main -level:v 4.1 -r <fps>');
 });

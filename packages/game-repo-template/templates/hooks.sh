@@ -62,9 +62,9 @@ after_create: |
         done
       fi
     fi
-    if [ "$kind" = feature ] && [ ! -f .claude/skills/gm-prototype/SKILL.md ]; then
+    if [ "$kind" = feature ] && [ ! -f .claude/skills/gm-design-loop/SKILL.md ]; then
       echo "bundle inputs incomplete" > .gm/context/bundle.missing
-      echo "required gm-prototype skill is unavailable" >&2
+      echo "required gm-design-loop skill is unavailable" >&2
       exit 1
     fi
     if [ "$kind" = new_game ] && { [ ! -f .claude/skills/gm-new-game-plan/scripts/context.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/relay.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/child.mjs ]; }; then
@@ -262,11 +262,11 @@ before_run: |
     rm -f $context_path/attachments.retry
   fi
   kind="$(node -p "require('$context_path/bundle.json').kind || ''" 2>/dev/null || true)"
-  if { [ "$kind" = feature ] && [ ! -f .claude/skills/gm-prototype/SKILL.md ]; } || { [ "$kind" = new_game ] && { [ ! -f .claude/skills/gm-new-game-plan/scripts/context.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/relay.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/child.mjs ]; }; } || { [ "$recovered_bundle" = yes ] && { [ "$kind" = feature ] || [ "$kind" = new_game ]; }; }; then
+  if { [ "$kind" = feature ] && [ ! -f .claude/skills/gm-design-loop/SKILL.md ]; } || { [ "$kind" = new_game ] && { [ ! -f .claude/skills/gm-new-game-plan/scripts/context.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/relay.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/child.mjs ]; }; } || { [ "$recovered_bundle" = yes ] && { [ "$kind" = feature ] || [ "$kind" = new_game ]; }; }; then
     url="$(node -e 'const v=require(process.env.OGM_CONTEXT_PATH+"/bundle.json").skillPackVersion; const b=new URL(process.env.OGM_INTERNAL_URL); if(typeof v!=="string" || !/^[A-Za-z0-9._+-]{1,120}$/.test(v) || b.protocol!=="http:" || b.hostname!=="127.0.0.1" || b.username || b.password) process.exit(1); process.stdout.write(new URL("/internal/skills/"+encodeURIComponent(v)+".tgz",b).href)')" || exit 1
     if [ -z "$secret" ] || ! safe_curl skills.tgz -fsS --max-time 60 --retry 3 --retry-connrefused --retry-delay 1 -H "Authorization: Bearer ${secret}" "$url"; then
       if [ "$kind" = new_game ]; then echo "required gm-new-game-plan skill is unavailable" >&2
-      else echo "required gm-prototype skill is unavailable" >&2; fi
+      else echo "required gm-design-loop skill is unavailable" >&2; fi
       exit 1
     fi
     for dir in .claude .claude/skills .codex .codex/skills .agents .agents/skills; do
@@ -288,8 +288,8 @@ before_run: |
         fi
       done
     done
-    if [ "$kind" = feature ] && [ ! -f .claude/skills/gm-prototype/SKILL.md ]; then
-      echo "required gm-prototype skill is unavailable" >&2
+    if [ "$kind" = feature ] && [ ! -f .claude/skills/gm-design-loop/SKILL.md ]; then
+      echo "required gm-design-loop skill is unavailable" >&2
       exit 1
     fi
     if [ "$kind" = new_game ] && { [ ! -f .claude/skills/gm-new-game-plan/scripts/context.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/relay.mjs ] || [ ! -f .claude/skills/gm-new-game-plan/scripts/child.mjs ]; }; then
@@ -303,12 +303,12 @@ before_run: |
     done
     mkdir -p .codex/skills .agents/skills
     for target in .codex/skills .agents/skills; do
-      if [ -L "$target/gm-prototype" ]; then
-        [ "$(readlink "$target/gm-prototype")" = '../../.claude/skills/gm-prototype' ] || { echo "unsafe skill discovery link" >&2; exit 1; }
-      elif [ -e "$target/gm-prototype" ]; then
+      if [ -L "$target/gm-design-loop" ]; then
+        [ "$(readlink "$target/gm-design-loop")" = '../../.claude/skills/gm-design-loop' ] || { echo "unsafe skill discovery link" >&2; exit 1; }
+      elif [ -e "$target/gm-design-loop" ]; then
         echo "unsafe skill discovery entry" >&2; exit 1
       else
-        ln -s '../../.claude/skills/gm-prototype' "$target/gm-prototype"
+        ln -s '../../.claude/skills/gm-design-loop' "$target/gm-design-loop"
       fi
     done
   fi

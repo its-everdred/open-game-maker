@@ -1,12 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { useMutation } from '@tanstack/react-query';
 
 import { registerTestApi } from '../../app/testHook';
 import { useAdminMe } from '../admin/api';
 import { useSession } from '../../lib/api/session';
 import { set as setMusic } from '../../lib/sound';
-import { api } from '../../lib/api/client';
 import { GameCell } from './GameCell';
 import {
   cancelGlides,
@@ -18,8 +16,9 @@ import {
   type CoverRect,
   type TileRects,
 } from './flip';
-import { GameDetail } from './GameDetail';
+import { GameDetail, gameAccent } from './GameDetail';
 import { GameAccess } from './GameAccess';
+import { GameSettings } from './GameSettings';
 import { startTrailer, stopOtherTrailers, stopTrailers } from './trailerVideo';
 import { mergeShowcase } from './showcase';
 import { Tile } from './Tile';
@@ -30,8 +29,10 @@ import { useBranches } from './useBranches';
 import { useGames } from './useGames';
 import { measureGridColumns, useGridNav } from './useGridNav';
 import { useGridCapacity } from './useGridCapacity';
+import { rememberEditTransition } from './edit-transition';
 import './games.css';
 import './games-responsive.css';
+import './games-list.css';
 
 // Cards a phone or a desktop row shows before scrolling: their art loads first.
 const FIRST_SCREEN = 4;
@@ -39,8 +40,18 @@ const NO_GAMES: GameSummary[] = [];
 let gamesApiRegistered = false;
 const gamesTestSnapshot: { selected: string | null; tiles: string[] } = { selected: null, tiles: [] };
 
-export function GamesScreen() {
+export function GamesScreen({
+  editLoading = false,
+  editSnapshot,
+  onCancelEdit,
+}: {
+  editLoading?: boolean;
+  editSnapshot?: { games: GameSummary[]; jobs: JobView[] };
+  onCancelEdit?: () => void;
+} = {}) {
   const [accessGame, setAccessGame] = useState<GameSummary | null>(null);
+  const [settingsGame, setSettingsGame] = useState<GameSummary | null>(null);
+  const landscape = useSyncExternalStore(subscribeLandscape, landscapeSnapshot, () => false);
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -48,23 +59,24 @@ export function GamesScreen() {
 
   const { data: session } = useSession();
   const me = useAdminMe(Boolean(session));
-  const role = me.attested !== false && me.data?.user?.id === session?.user?.id ? me.data?.capability : undefined;
+  const role = editLoading
+    ? 'creator'
+    : me.attested !== false && me.data?.user?.id === session?.user?.id
+      ? me.data?.capability
+      : undefined;
   const gamesQuery = useGames(role);
   const canCreate =
-    Boolean(session?.user?.id) &&
-    me.attested !== false &&
-    me.data?.user?.id === session?.user?.id &&
-    me.data?.capability === 'creator';
-  const release = useMutation({
-    mutationFn: ({ gameId, releaseState }: { gameId: string; releaseState: 'released' | 'coming_soon' }) =>
-      api(`/games/${encodeURIComponent(gameId)}`, { method: 'PATCH', json: { releaseState } }),
-    onSuccess: () => gamesQuery.refetch(),
-  });
+    editLoading ||
+    (Boolean(session?.user?.id) &&
+      me.attested !== false &&
+      me.data?.user?.id === session?.user?.id &&
+      me.data?.capability === 'creator');
   const jobsQuery = useActiveJobs();
   const realGames =
-    role === 'player' && (gamesQuery.isFetching || gamesQuery.isError) ? NO_GAMES : (gamesQuery.data ?? NO_GAMES);
+    editSnapshot?.games ??
+    (role === 'player' && (gamesQuery.isFetching || gamesQuery.isError) ? NO_GAMES : (gamesQuery.data ?? NO_GAMES));
   const games = useMemo(() => mergeShowcase(realGames), [realGames]);
-  const jobs = canCreate ? (jobsQuery.data ?? []) : [];
+  const jobs = editSnapshot?.jobs ?? (canCreate ? (jobsQuery.data ?? []) : []);
   const selectedId = searchParams.get('spotlight');
   const selected = games.find((game) => game.id === selectedId) ?? null;
   const goblin = realGames.find(
@@ -119,6 +131,7 @@ export function GamesScreen() {
   };
 
   const select = (index: number) => {
+    if (editLoading) return;
     const game = sortedGames[index];
     if (!game) return;
     startTrailer(game);
@@ -131,6 +144,10 @@ export function GamesScreen() {
   };
 
   const close = () => {
+    if (editLoading) {
+      onCancelEdit?.();
+      return;
+    }
     stopTrailers();
     scrollSettling.current?.finish();
     scrollSettling.current = null;
@@ -145,6 +162,7 @@ export function GamesScreen() {
   };
 
   const open = (index: number, mode: 'play' | 'edit' = 'play') => {
+    if (editLoading) return;
     const game = sortedGames[index];
     if (
       !game ||
@@ -161,7 +179,21 @@ export function GamesScreen() {
     if (!target) return;
     // Opens at once; the game screen resolves main itself and shows the loading screen until the build is ready.
     const version = branch?.latestBuildId ? `v=${encodeURIComponent(branch.id)}&` : '';
-    navigate(`/g/${encodeURIComponent(target.id)}?${version}mode=${mode}`);
+    const transition =
+      mode === 'edit' && session?.user.id
+        ? rememberEditTransition({
+            userId: session.user.id,
+            sessionId: session.session?.id ?? null,
+            games: realGames,
+            jobs,
+          })
+        : undefined;
+    navigate(`/g/${encodeURIComponent(target.id)}?${version}mode=${mode}`, {
+      state:
+        mode === 'edit'
+          ? { editOrigin: { pathname: location.pathname, search: location.search, transition } }
+          : undefined,
+    });
   };
 
   const nav = useGridNav({
@@ -273,7 +305,9 @@ export function GamesScreen() {
     );
 
   return (
-    <div className={`games-screen${fitsThumbnailRow ? ' games-single-row' : ''}`}>
+    <div
+      className={`games-screen glass-controls${fitsThumbnailRow ? ' games-single-row' : ''}${selected ? ' is-open' : ''}`}
+    >
       {gamesQuery.isError && games.length === 0 ? (
         <RetryLine onRetry={() => void gamesQuery.refetch()} />
       ) : (
@@ -307,13 +341,13 @@ export function GamesScreen() {
                     game={game}
                     selected={game.id === selected?.id}
                     eager={index < FIRST_SCREEN}
+                    accent={game.id === selected?.id ? gameAccent(game) : undefined}
                     tile={
                       <>
                         <Tile
                           game={game}
-                          sharedCover
+                          sharedCover={!(landscape && game.id === selected?.id)}
                           eager={index < FIRST_SCREEN}
-                          job={activeJobs.get(game.id)}
                           selected={false}
                           tabIndex={nav.tabIndexFor(index)}
                           onFocus={() => nav.focusAt(index)}
@@ -336,19 +370,10 @@ export function GamesScreen() {
                             }
                           }}
                           sharedCover
-                          job={activeJobs.get(selected.id)}
                           onPlay={() => open(selectedIndex ?? -1, 'play')}
                           onEdit={canCreate && selected.canEdit ? () => open(selectedIndex ?? -1, 'edit') : undefined}
-                          onAccess={() => setAccessGame(selected)}
-                          onPublish={() => navigate(`/g/${encodeURIComponent(selected.id)}/releases`)}
-                          onVersions={() => navigate(`/g/${encodeURIComponent(selected.id)}/versions`)}
-                          onActivity={() =>
-                            navigate(`/g/${encodeURIComponent(selected.id)}`, { state: { openActivity: true } })
-                          }
-                          onRelease={() => release.mutate({ gameId: selected.id, releaseState: 'released' })}
-                          onComingSoon={() => release.mutate({ gameId: selected.id, releaseState: 'coming_soon' })}
-                          releasePending={release.isPending}
-                          releaseError={release.isError && release.variables?.gameId === selected.id}
+                          editLoading={editLoading}
+                          onSettings={() => setSettingsGame(selected)}
                           onClose={close}
                         />
                       ) : null
@@ -361,6 +386,19 @@ export function GamesScreen() {
         </>
       )}
 
+      {settingsGame && (
+        <GameSettings
+          game={settingsGame}
+          job={activeJobs.get(settingsGame.id)}
+          onVersions={() => navigate(`/g/${encodeURIComponent(settingsGame.id)}/versions`)}
+          onActivity={() => navigate(`/g/${encodeURIComponent(settingsGame.id)}`, { state: { openActivity: true } })}
+          onAccess={() => {
+            setSettingsGame(null);
+            setAccessGame(settingsGame);
+          }}
+          onClose={() => setSettingsGame(null)}
+        />
+      )}
       {accessGame && (
         <GameAccess gameId={accessGame.id} ownerId={accessGame.ownerId} onClose={() => setAccessGame(null)} />
       )}
@@ -401,14 +439,27 @@ function settleGameScroll(cell: HTMLElement): (align?: boolean) => void {
 
 function scrollToGame(cell: HTMLElement) {
   const rect = cell.getBoundingClientRect();
-  const safeTop = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-t')) || 0;
-  const top = window.scrollY + rect.top - safeTop;
+  // The cell's scroll margin keeps it below the top controls' strip.
+  const margin = Number.parseFloat(getComputedStyle(cell).scrollMarginTop) || 0;
+  const top = window.scrollY + rect.top - margin;
   const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
   const bottom = window.scrollY + rect.bottom - window.innerHeight;
   window.scrollTo({
     top: Math.max(0, Math.min(maxScroll, cell.nextElementSibling && top <= maxScroll ? top : bottom)),
     behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
   });
+}
+
+// Landscape swaps the list for a cover rail beside the opened game, where the opened tile keeps its own cover.
+const landscapeQuery = '(orientation: landscape)';
+function subscribeLandscape(callback: () => void) {
+  if (typeof window.matchMedia !== 'function') return () => {};
+  const media = window.matchMedia(landscapeQuery);
+  media.addEventListener?.('change', callback);
+  return () => media.removeEventListener?.('change', callback);
+}
+function landscapeSnapshot() {
+  return typeof window.matchMedia === 'function' && window.matchMedia(landscapeQuery).matches;
 }
 
 // The dismissal rides on the history entry so the few-games select view stays dismissed.

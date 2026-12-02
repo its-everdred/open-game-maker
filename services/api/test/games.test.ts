@@ -62,15 +62,11 @@ function seedFamily(deps: ReturnType<typeof makeDeps>) {
     .run();
 }
 
-async function createGame(
-  app: Awaited<ReturnType<typeof makeApp>>['app'],
-  user = creator,
-  allowAiGeneratedAssets = true,
-) {
+async function createGame(app: Awaited<ReturnType<typeof makeApp>>['app'], user = creator) {
   return app.request('/api/v1/games', {
     method: 'POST',
     headers: { ...asUser(user.userId), 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Castle Game', repoVisibility: 'private', allowAiGeneratedAssets }),
+    body: JSON.stringify({ title: 'Castle Game', repoVisibility: 'private' }),
   });
 }
 
@@ -413,7 +409,6 @@ describe('games routes', () => {
       githubRepo: 'games',
       githubPath: `games/${body.slug}`,
       repoUrl: 'https://github.com/instance/games',
-      allowAiGeneratedAssets: true,
     });
     await expect(deps.registry.gameResolver?.(body.id)).resolves.toEqual({
       familyId,
@@ -849,25 +844,20 @@ describe('games routes', () => {
     expect(await refreshed.json()).toMatchObject({ games: [{ id: game.id, demo: false }] });
   });
 
-  it('stores and patches the per-game AI-generated asset setting', async () => {
+  it('rejects the removed AI asset preference', async () => {
     const deps = makeDeps();
     seedFamily(deps);
     deps.registry.repoProvisioner = new NullRepoProvisioner();
     const { app } = await makeApp(deps);
-    const created = await createGame(app, creator, false);
-    const body = (await created.json()) as { id: string; allowAiGeneratedAssets: boolean };
-    expect(body.allowAiGeneratedAssets).toBe(false);
-
+    const created = await createGame(app);
+    const body = (await created.json()) as { id: string };
+    expect(body).not.toHaveProperty('allowAiGeneratedAssets');
     const patched = await app.request(`/api/v1/games/${body.id}`, {
       method: 'PATCH',
       headers: { ...asUser(creator.userId), 'content-type': 'application/json' },
-      body: JSON.stringify({ allowAiGeneratedAssets: true }),
+      body: JSON.stringify({ allowAiGeneratedAssets: false }),
     });
-
-    expect(patched.status).toBe(200);
-    expect((await patched.json()) as { allowAiGeneratedAssets: boolean }).toMatchObject({
-      allowAiGeneratedAssets: true,
-    });
+    expect(patched.status).toBe(400);
   });
 
   it('creates a game for a creator who never connected GitHub', async () => {

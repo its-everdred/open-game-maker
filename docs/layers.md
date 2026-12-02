@@ -5,7 +5,7 @@ Vendored on-demand sets include AnyMachine (`skills/vendor/anymachine/`), for cu
 ## System planning and related work
 
 `gm-new-game-plan` groups a game's streams under system epics and features, and names the prototype where they converge.
-`gm-prototype` asks workers to inspect in-flight and built work before each round and record whether to build, extend,
+`gm-design-loop` asks workers to inspect in-flight and built work before each round and record whether to build, extend,
 or fold into an owner. Aiur's overlap reviewer supplies advisory dispatch and round verdicts and periodic feature
 scans. `gm work search <feature>` uses the local aiur feature registry, GitHub, the asset catalog and
 local decision inventories to collect context. Its limitations are part of the output: a missing match is not proof
@@ -13,6 +13,14 @@ that no related work exists. PR checks with `gm check --body <file>` require a `
 `Reused:`, `Overlap:` and `Verdict:` lines, except for documentation-only changes.
 The hourly meta pass can summarize per-feature consolidation proposals and reviewed weekly duplicate metrics with
 [`scripts/meta/overlap-report.ts`](../scripts/meta/overlap-report.md); missing reviewer coverage remains unknown.
+
+## Creator review and Commands
+
+`aiur-command` (aiur `.claude/skills/aiur-command`, bundled into every aiur issue worker) is the generic Command
+interface: when to ask, blocking vs non-blocking, raising, answering, relaying and delivery. `gm-design-review` (core
+`skills/gm-design-review`) is OGM's creator-review contract on top of it: when a round is due, what it shows, `gm review
+post`, playable rounds, never blocking and verdicts. `roles.ts` maps it to every `game:<slug>` ticket and every
+`phase:*` and `lane:creative` label; `gm-design-loop`, `gm-verify`, `gm-core` and the decision inventory point to it.
 
 ## App domains
 

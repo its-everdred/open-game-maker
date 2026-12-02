@@ -54,6 +54,7 @@ export interface GameFrameOptions {
    * Web Audio cannot start without a tap inside it). The games host's injected audio-output script mirrors the game's
    * audio graph here. */
   audioOutput?: HostAudioOutputOptions;
+  gateEntryAudio?: boolean;
   onRawKey?: (code: string, down: boolean) => void;
   onError?: (failure: HostFailure) => void;
   /** A non-fatal failure inside the game frame (uncaught error, CSP block, failed asset, lost WebGL context). */
@@ -69,12 +70,16 @@ export interface GameFrame {
   viewport: ViewportTracker;
   send<T extends HostType>(type: T, payload: HostPayload<T>): void;
   request<T extends Extract<HostType, `test.${string}`>>(type: T, payload: HostPayload<T>): Promise<unknown>;
+  captureStill(offsetMs: 0 | 5_000 | 10_000): Promise<string | undefined>;
   restoreSave?(payload: HostPayload<'save.restore'>): Promise<HostPayload<'save.restore'>>;
+  captureReport(): Promise<string | undefined>;
   project(x: number, y: number, prefab?: string): Promise<[number, number, number] | null>;
   pick(x: number, y: number): ReturnType<HostBridge['pick']>;
   on<T extends GameType>(type: T, callback: (payload: GamePayload<T>) => void): () => void;
   setMode(mode: 'play' | 'edit'): void;
   setSettings(settings: Settings): void;
+  /** Connect host-owned game audio held by `gateEntryAudio`. */
+  releaseAudio(): void;
   dispose(): void;
 }
 
@@ -134,8 +139,12 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   /* The frame's audio-output script mirrors the game's audio only with this flag, and the port only comes with it. */
   if (options.audioOutput) source.searchParams.set('audioOutput', 'host');
   else source.searchParams.delete('audioOutput');
+  if (options.gateEntryAudio) source.searchParams.set('entryAudio', 'hold');
+  else source.searchParams.delete('entryAudio');
   iframe.src = source.href;
-  const stopAudioOutput = options.audioOutput ? hostAudioOutput(iframe, options.audioOutput) : () => {};
+  const audioOutput = options.audioOutput
+    ? hostAudioOutput(iframe, { ...options.audioOutput, held: !!options.gateEntryAudio })
+    : undefined;
   const layer = document.createElement('div');
   wrapper.append(iframe, layer);
   options.container.append(wrapper);
@@ -166,7 +175,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     if (disposed) return;
     disposed = true;
     window.removeEventListener('message', observeFirstFrame);
-    stopAudioOutput();
+    audioOutput?.stop();
     gamepads.stop();
     overlay.dispose();
     viewport.dispose();
@@ -315,7 +324,9 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     viewport,
     send: bridge.send.bind(bridge) as GameFrame['send'],
     request: bridge.request.bind(bridge) as GameFrame['request'],
+    captureStill: bridge.captureStill.bind(bridge),
     restoreSave: bridge.restoreSave.bind(bridge),
+    captureReport: bridge.captureReport.bind(bridge),
     project: bridge.project.bind(bridge),
     pick: bridge.pick.bind(bridge),
     on: bridge.on.bind(bridge) as GameFrame['on'],
@@ -329,6 +340,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
       haptics.setSettings(value);
       settings.set(value);
     },
+    releaseAudio: () => audioOutput?.release(),
     dispose,
   };
 }

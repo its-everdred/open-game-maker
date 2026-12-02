@@ -11,6 +11,13 @@ export interface HostAudioOutputOptions {
   destination: AudioNode;
   /** Called once per game load, when the game first starts a sound longer than an unlock blip. */
   onStart?: () => void;
+  /** Keep the game's audio unconnected (its clock stopped) until `release()`, so music starts from its beginning. */
+  held?: boolean;
+}
+
+export interface HostAudioOutput {
+  stop(): void;
+  release(): void;
 }
 
 type Target = { destination: number } | { node: number } | { param: [number, string] } | number | undefined;
@@ -37,19 +44,32 @@ const NODE_METHODS = new Set(['start', 'stop', 'setPeriodicWave']);
 const CLOCK_MS = 250;
 
 /* Each load of the game document gets a fresh port and graph; the previous game's sound stops with it. */
-export function hostAudioOutput(iframe: HTMLIFrameElement, output: HostAudioOutputOptions): () => void {
+export function hostAudioOutput(iframe: HTMLIFrameElement, output: HostAudioOutputOptions): HostAudioOutput {
   let session: (() => void) | null = null;
+  let held = !!output.held;
+  let loaded = false;
+  let stopped = false;
   const connect = () => {
+    loaded = true;
+    if (held || stopped) return;
     session?.();
     const channel = new MessageChannel();
     session = mirror(channel.port1, output);
     iframe.contentWindow?.postMessage({ ogmAudioOutput: 'host' }, '*', [channel.port2]);
   };
   iframe.addEventListener('load', connect);
-  return () => {
-    iframe.removeEventListener('load', connect);
-    session?.();
-    session = null;
+  return {
+    stop: () => {
+      stopped = true;
+      iframe.removeEventListener('load', connect);
+      session?.();
+      session = null;
+    },
+    release: () => {
+      if (!held) return;
+      held = false;
+      if (loaded) connect();
+    },
   };
 }
 

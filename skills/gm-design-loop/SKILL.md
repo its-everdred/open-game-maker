@@ -1,56 +1,75 @@
 ---
 name: gm-design-loop
-description: Use for any creator request to make or change part of a game, scene, screen or effect ("add a scene", "make the city...", "change how X looks"). The core loop Game Maker's agents follow: assets first, options before the final build, verify by looking, deliver something the creator can watch on a phone, then persist what was decided. Dogfooded by Claude in this repo.
+description: Use for every creator request to make or change part of a game or the app (a scene, screen, HUD, menu, art, sound, gameplay or effect), whether it comes from New Game creation or the editor chat, and on every ticket labelled phase:mock, phase:prototype, phase:build or phase:polish. The three-step wrapper: mock, prototype, implement; each step ends in a creator review round (gm-design-review), and approval loads the next step automatically.
 ---
 
 # gm-design-loop
 
-The creator talks; the agent designs. Designing is the product's core loop, so do it the same way every time.
+The creator talks; the agent designs. A creator request climbs three steps on **one ticket**, each step reviewed by
+the creator. This skill holds what every step shares; each step's own rules live in its skill, which the step's
+`phase:*` label loads for you. When a round is due, what it shows, how to post it, why it never blocks and what each
+verdict does live in `gm-design-review`, which every game ticket and every step loads.
 
-When copying concept art, follow the matching-concept loop in `gm-verify` on every iteration: measure positions and
-sizes as fractions of a cell, score and judge the settled capture, fix the top differences, and repeat until it passes
-or the documented stall procedure applies. Include the score JSON and side-by-side in ready posts.
+| Step (label) | Effort | Skill | Tool | Delivers |
+|---|---|---|---|---|
+| Mock (`phase:mock`) | low | `gm-design-mock` | Codex image generation (`gm-image-mock`, the mock broker) from real pack assets | About ten image mocks, rough sound takes, a clip or paper mock of the gameplay |
+| Prototype (`phase:prototype`) | medium | `gm-design-prototype` | Claude on a Claude Design canvas | About ten variations of the approved mock, in context, with exported source |
+| Implement (`phase:build`, then `phase:polish`) | xhigh, then high | `gm-design-implement` | The game or app code, from the exported source | The real thing at every screen size, then polish rounds on the live build |
 
-For every environment apply [natural environments](https://github.com/its-everdred/open-game-maker/blob/main/preferences/natural-environments.json) and the concrete
-map, ground and boundary guidance in `gm-map-inspiration`. Verify the rendered setting with `gm-verify` before delivery.
+Each step uses the best tool for its job (Kevin, 2026-12-02: "mocking should always use the codex image generation
+tool, prototyping should always use claude + claude design"). No step is skipped: a prototype needs the creator's
+approved mock, an implementation needs the approved prototype. Every `lane:creative` ticket (towns, settings, UI
+screens, HUD, menus, title, loading and end screens, logos, thumbnails) starts at `phase:mock`. Lessons and evidence:
+`references/lessons.md`. New-game staging: `../gm-new-game-plan/references/prototype-ladder.md`.
 
-## The loop
+## The system moves the steps
+- **Approval advances the step.** When the creator approves a round, the review relay (`tools/review-page/src/phase.ts`)
+  and the API's advance command (`services/api/src/commands/advance.ts`) swap `phase:*` and `model:<effort>` to the next
+  step on this ticket and rework it. The next turn loads the next step's skill. Never change those labels yourself,
+  never ask for more effort, and never pretend to have more.
+- **`gm check` enforces each step** on the PR: a mock may not change game source and needs request-mock records; a
+  prototype or build must carry the approved step forward.
+- After the last step is approved, the close gate allows the close.
 
-1. **Restate** the ask in one line, plus the constraints already known: the creator's taste and past decisions
-   (memory, the scene list), the game's style, what must not change. Ask only if the choice is genuinely theirs. Never hide, remove, or move
-   functional menu, pause, or back controls as a visual fix without the creator's explicit request or a decision card.
-2. **Assets first** (`gm-assets`). Search the packs, render a lineup of candidates, and pick from it (show the creator
-   when the choice is visible). Missing? Fetch a free pack (tier 2) or clone a variant (`gm-asset-variants`).
-   Building a model procedurally is the last resort, and you say so.
-3. **Options before the final build.** For a big or visible decision (a scene, a style, a character, a layout) make
-   2-5 quick variations (A/B/C) and recommend one. Small changes skip this.
-   - One choice per screen: a round that mocks several screens (title, mode select, character select) gives each
-     screen its own A/B/C set. Never bundle screens into one option.
-   - One step at a time: the creator signs off a scene before the next starts. Don't build several at once.
-4. **Build.** Every moving thing runs on its own loop with its own period. Keep a capture mode (time set from
-   outside) so recordings are exact.
-   - Characters: a one-shot clip (punch, swipe, hit) plays **once** and holds; never let it loop over a long slot (an
-     0.8 s punch over 2 s reads as three punches). Slow clips with a rate for big creatures, crossfade ~0.3 s between
-     moves, and fire impacts on the clip's contact frame. Vary the moves and let them react (flinch, knockback).
-   - Pace from distance: a walk is ~3.5 m/s, a sprint ~10+, so derive each move's time from its path, never a fixed
-     slot (a 5 s slot for a 2 s walk read as "3 times as long as it should"). Route paths along open streets with no
-     doglegs, and keep characters on top of rubble and fliers above landmarks for the whole path, not just the key
-     frames.
-   - Sharing a ShaderMaterial's live uniforms: `{ ...mat.uniforms, own: {...} }`; `clone()` copies them frozen.
-   - **Show as you go.** Post a screenshot (or a short clip) with one line at each visible milestone (new sprite,
-     first pass of the motion, each fix the creator asked for) so they can steer mid-build instead of after it. Keep
-     building while they look; fold their notes in at the next step.
-5. **Verify by looking** (`gm-verify`) before anything is sent: stills at desktop and phone sizes, a timeline of the
-   motion, and a look at every frame you cite.
-6. **Deliver for a phone.** Post each track review round with `gm review post` as described in `gm-verify` so it
-   reaches the review screen and its verdict returns to the worker. Use MP4 for motion and a clip with audio for
-   sound. A Needs changes verdict with Re-review checked requires a new round. When unchecked, apply clear notes and use `gm review changed <ticket> <round-id-or-preview-id> <commit-sha> <pr-number>`; keep the PR limited to those notes and add `Changed per notes: <round-id>` to its body; if the notes are ambiguous, post another round. Deploy only when the creator says so.
-7. **Persist decisions** where the next agent will find them: the scene list and taste in memory, product-level
-   decisions in the scope. Maintain `games/<game>/design/MEDIA.md` as an index of the game's concept art and current
-   media, updating it as media changes. Lessons about the process itself go through `meta-improve`.
+## Every turn
+1. **Restate** the ask in one line, plus what is already known: the creator's taste and past decisions, the game's
+   style, what must not change. Never hide, remove or move functional menu, pause or back controls as a visual fix
+   without the creator's explicit request or a decision card.
+2. **Search related work first.** Run `gm work search <feature or topic>` and read the Aiur overlap review on the
+   ticket: decisions, open and recent tickets and PRs, branches, merged code, tools, pipelines and approved assets.
+   Record a verdict in the workpad: **build** (and why this is new ground), **extend** the named module or PR, or
+   **fold into #<ticket>**. Never start a parallel implementation of an existing capability; if streams overlap, name
+   one owner and move the rest there. Before handing off a PR, save the search's `--json` and pass it to `gm check
+   --body <pr-body> --work-bundle <file> --pr <number>`; name what this work extends in `## Related work`; then run
+   `gm work pr-check --body <pr-body> --base origin/main --pr <number>`, the check CI runs first: it also needs the
+   `Closes`/`Refs` ticket link and the overlap-review note's target named (in the core repo, use the command in AGENTS.md).
+3. **Raise decisions** on the first turn: the ticket's `open` inventory decisions, non-blocking (`gm-design-review`).
+4. **Assets first** (`gm-assets`): search the packs, render a lineup, pick from it. Missing? Fetch a free pack or clone
+   a variant (`gm-asset-variants`). Building a model procedurally is the last resort, and you say so. For every
+   environment apply [natural environments](https://github.com/its-everdred/open-game-maker/blob/main/preferences/natural-environments.json)
+   and `gm-map-inspiration`.
+5. **Start from the last approved output:** the approved round's sha and media, never your own last trial. Score against
+   the creator's real target (his concept crop or the approved media) with `gm-verify`'s measured feature inventory and
+   matching-concept loop; include the score JSON and side-by-side in ready posts.
+6. **Fold in every note** from the last verdict and carry earlier notes forward (`gm-design-review`, "The verdict
+   comes back").
+7. **Show the thing itself:** about ten options, each with its own media and caption, one option set per screen
+   (`gm-design-review`, "What a round shows").
+8. **Verify by looking** (`gm-verify`) before anything is sent: stills at 390x844, 844x390, 820x1180 and 1180x820, a
+   timeline of the motion, a look at every frame you cite. Never post estimates, fixture tests or a still that stopped
+   short of the screen.
+9. **Post one round, then end the turn** in human-review, and ship each round that beats prod
+   (`gm-design-review`, "Post a round"). Engineering choices are yours; only what a player would notice goes to the
+   creator.
+10. **Persist what was decided:** record what the approved round leaves to build on (`gm decisions answer <id> <label>
+    --reuse <path> --generator <script>`), keep `games/<game>/design/MEDIA.md` current, and send process lessons
+    through `meta-improve`.
 
-## Taste and pushback
-
-Each creator's preferences live in memory (feedback notes). Read them before step 3 and apply them without being
-asked again. When the creator pushes back, fix the instance and update the note or skill that would have prevented
-it (one line, in place).
+## Building motion (any step)
+- A one-shot clip (punch, swipe, hit) plays **once** and holds; slow clips with a rate for big creatures, crossfade
+  ~0.3 s between moves, fire impacts on the contact frame, and let targets react.
+- Pace from distance (a walk ~3.5 m/s, a sprint ~10+), never a fixed slot; route paths along open streets and keep
+  characters on top of rubble and fliers above landmarks for the whole path.
+- Every moving thing runs on its own loop with a capture mode (time set from outside) so recordings are exact.
+- Sharing a ShaderMaterial's live uniforms: `{ ...mat.uniforms, own: {...} }`; `clone()` copies them frozen.
+- Show as you go: post a still or short clip at each visible milestone and fold notes in at the next step.

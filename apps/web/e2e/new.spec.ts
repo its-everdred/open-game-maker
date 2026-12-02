@@ -331,7 +331,7 @@ test('style detail fits its media and navigation into phone and desktop viewport
   });
 });
 
-test('Pixel Art Atlas is badged and the per-game setting filters and restores it', async ({ page }, testInfo) => {
+test('Pixel Art Atlas remains available without AI markers or a filter', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   await installAuthRoutes(page, { signedIn: true, github: 'kim' });
   await installNewRoutes(page);
@@ -352,22 +352,11 @@ test('Pixel Art Atlas is badged and the per-game setting filters and restores it
       await page.waitForFunction(() => window.__ogmHost?.get('new') !== undefined);
       await page.getByRole('button', { name: 'Pixel art' }).dispatchEvent('click');
 
-      const atlas = page.getByRole('button', { name: 'Pixel Art Atlas, AI-generated' });
+      const atlas = page.getByRole('button', { name: 'Pixel Art Atlas' });
       await expect(atlas).toBeVisible();
-      await expect(atlas.getByLabel('AI-generated')).toHaveText('AI');
-      await expect(page.getByRole('button', { name: 'Pixel Town' }).getByLabel('AI-generated')).toHaveCount(0);
+      await expect(page.getByLabel('AI-generated')).toHaveCount(0);
+      await expect(page.getByRole('switch', { name: 'AI-generated assets' })).toHaveCount(0);
       await attachCdpScreenshot(page, testInfo, `pixel-art-atlas-${viewport.width}x${viewport.height}`);
-
-      const setting = page.getByRole('switch', { name: 'AI-generated assets' });
-      await expect(setting).toBeChecked();
-      await setting.dispatchEvent('click');
-      await expect(atlas).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Pixel Town' })).toBeVisible();
-
-      await setting.dispatchEvent('click');
-      await expect(
-        page.getByRole('button', { name: 'Pixel Art Atlas, AI-generated' }).getByLabel('AI-generated'),
-      ).toHaveText('AI');
     });
   }
 });

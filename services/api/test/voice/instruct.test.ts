@@ -211,7 +211,7 @@ describe('POST /internal/voice/instruct', () => {
         players: 'single',
         pov: 'iso',
       },
-      allowAiGeneratedAssets: true,
+
       at: new Date(NOW),
     });
     gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 42, NOW.toISOString());

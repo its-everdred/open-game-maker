@@ -100,17 +100,35 @@ for (const [device, viewport] of Object.entries(landscapes)) {
       timeout: 60_000,
     });
     await expect(page.getByRole('button', { name: 'New game' })).toHaveCount(0);
-    await expectApart(close, cover);
     await expectApart(close, notice);
-    await expectApart(close, page.locator('.studio-library-volume button'));
     expect(
       await close.evaluate((element) => {
         const box = element.getBoundingClientRect();
         return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
       }),
     ).toBe(true);
-    expect((await spotlight.boundingBox())!.height).toBeLessThanOrEqual(viewport.height * 0.71);
-    await expect(page.locator('[data-game-id]:not(.is-selected) .game-tile').first()).toBeInViewport();
+    await expect(spotlight.getByRole('button', { name: 'Play Goblin Cellar' })).toBeInViewport({ ratio: 1 });
+    if (viewport.height < 600) {
+      // Kevin, approved 2026-12-01: on a phone held sideways the opened game fills the screen, details on the left,
+      // cover on the right. The menu stays reachable over it ("make menu accessible from game select").
+      expect(await spotlight.boundingBox()).toEqual({ x: 0, y: 0, width: viewport.width, height: viewport.height });
+      const [copy, media] = [
+        (await spotlight.locator('.games-spotlight-copy').boundingBox())!,
+        (await cover.boundingBox())!,
+      ];
+      expect(copy.x + copy.width).toBeLessThanOrEqual(media.x + 1);
+      for (const control of [
+        page.getByRole('button', { name: 'Menu', exact: true }),
+        page.locator('.studio-library-volume button'),
+      ]) {
+        await expect(control).toBeVisible();
+        await expectApart(close, control);
+      }
+    } else {
+      // A tablet keeps the cover rail beside the opened game, with the next game always on screen.
+      await expectApart(close, page.locator('.studio-library-volume button'));
+      await expect(page.locator('[data-game-id]:not(.is-selected) .game-tile').first()).toBeInViewport();
+    }
     const session = await page.context().newCDPSession(page);
     try {
       const { data } = await session.send('Page.captureScreenshot', { format: 'png', fromSurface: true });
@@ -121,19 +139,11 @@ for (const [device, viewport] of Object.entries(landscapes)) {
     await close.click();
     await expect(spotlight).toHaveCount(0);
     await notice.evaluate((element) => element.remove());
-    await page.goto('/all?spotlight=g_2', { waitUntil: 'domcontentloaded' });
 
-    // the rest of the list and Play stay reachable
-    const play = spotlight.getByRole('button', { name: 'Play Goblin Cellar' });
-    await play.scrollIntoViewIfNeeded();
-    await expect(play).toBeInViewport();
+    // With the game closed the menu and its decisions are back.
     await page.locator('.studio-library-volume button').press('Shift+F10');
     await page.getByRole('button', { name: 'Decisions: 3' }).click();
     await expect(page.getByRole('button', { name: 'Blobs character voices, Goblin Cellar' })).toBeVisible();
-
-    await page.keyboard.press('Escape');
-    await close.click();
-    await expect(spotlight).toHaveCount(0);
   });
 }
 
