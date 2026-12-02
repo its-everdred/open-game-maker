@@ -189,17 +189,17 @@ export async function currentRung(
   return phase;
 }
 
-// What the ticket moves to and what the worker is told, from the gm-prototype rung table.
+// What the ticket moves to and what the worker is told; each step's rules live in its gm-design-* skill.
 const STEPS: Record<FidelityPhase, { to?: FidelityPhase; reason: string }> = {
   mock: {
     to: 'prototype',
     reason:
-      'The creator approved the mock round; you are now at phase:prototype (effort medium): build the approved mock in the engine as three in-context variations (A/B/C), recreating its style with the real assets.',
+      'The creator approved the mock round; you are now at phase:prototype (effort medium): follow gm-design-prototype (Claude Design variations of the approved mock, exported source).',
   },
   prototype: {
     to: 'build',
     reason:
-      'The creator approved the prototype round; you are now at phase:build (effort xhigh): build the approved prototype in the game itself at every screen size, recreating its style with the real assets.',
+      'The creator approved the prototype round; you are now at phase:build (effort xhigh): follow gm-design-implement (build from the exported source at every screen size).',
   },
   build: {
     to: 'polish',

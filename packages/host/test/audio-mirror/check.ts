@@ -113,7 +113,7 @@ const wav = (() => {
   return data;
 })();
 
-const appHtml = (gameOrigin: string) => `<!doctype html><body><button id="tap">tap</button><script type="module">
+const appHtml = (game: string) => `<!doctype html><body><button id="tap">tap</button><script type="module">
 ${hostBundle}
 const context = new AudioContext();
 const analyser = context.createAnalyser();
@@ -125,7 +125,7 @@ document.getElementById('tap').addEventListener('click', () => {
   context.resume();
   const iframe = document.createElement('iframe');
   hostAudioOutput(iframe, { context, destination: analyser, onStart: () => { window.__started = true; } });
-  iframe.src = '${gameOrigin}/' + location.hash.slice(1) + '.html?audioOutput=host';
+  iframe.src = '${game}/' + location.hash.slice(1) + '.html?audioOutput=host';
   document.body.append(iframe);
   const samples = new Float32Array(analyser.fftSize);
   setInterval(() => {
@@ -154,36 +154,37 @@ export const ENGINES: Engine[] = [
 ];
 
 export async function checkAudioMirror(engines: Engine[]): Promise<MirrorResult[]> {
-  const gameServer = await serve(0, {
-    '/graph.html': [gamePage(GAME_SCRIPT), 'text/html', { 'content-security-policy': 'sandbox allow-scripts' }],
-    '/sdk.html': [gamePage(sdkBundle), 'text/html', { 'content-security-policy': 'sandbox allow-scripts' }],
-    '/track.wav': [wav, 'audio/wav', { 'access-control-allow-origin': '*' }],
-    '/shim.js': [AUDIO_OUTPUT, 'text/javascript'],
-  });
-  const gameAddress = gameServer.address();
-  if (!gameAddress || typeof gameAddress === 'string') throw new Error('Missing game server address');
-  const gameOrigin = `http://localhost:${gameAddress.port}`;
-  let appServer: Server | undefined;
-
-  const results: MirrorResult[] = [];
+  const servers: Server[] = [];
   try {
-    appServer = await serve(0, { '/': [appHtml(gameOrigin), 'text/html'] });
+    const gameServer = await serve(0, {
+      '/graph.html': [gamePage(GAME_SCRIPT), 'text/html', { 'content-security-policy': 'sandbox allow-scripts' }],
+      '/sdk.html': [gamePage(sdkBundle), 'text/html', { 'content-security-policy': 'sandbox allow-scripts' }],
+      '/track.wav': [wav, 'audio/wav', { 'access-control-allow-origin': '*' }],
+      '/shim.js': [AUDIO_OUTPUT, 'text/javascript'],
+    });
+    servers.push(gameServer);
+    const gameAddress = gameServer.address();
+    if (!gameAddress || typeof gameAddress === 'string') throw new Error('Game server has no TCP address');
+    const gameUrl = `http://localhost:${gameAddress.port}`;
+    const appServer = await serve(0, { '/': [appHtml(gameUrl), 'text/html'] });
+    servers.push(appServer);
     const appAddress = appServer.address();
-    if (!appAddress || typeof appAddress === 'string') throw new Error('Missing app server address');
-    const appOrigin = `http://127.0.0.1:${appAddress.port}`;
+    if (!appAddress || typeof appAddress === 'string') throw new Error('App server has no TCP address');
+    const appUrl = `http://127.0.0.1:${appAddress.port}`;
+    const results: MirrorResult[] = [];
     for (const [engineName, engine, args] of engines)
       for (const game of ['graph', 'sdk']) {
         const name = `${engineName} ${game}`;
         const browser = await engine.launch({ args });
         try {
           const page = await browser.newPage();
-          await page.goto(`${appOrigin}/#${game}`);
+          await page.goto(`${appUrl}/#${game}`);
           await page.click('#tap');
           await page
             .waitForFunction(() => (window as unknown as { __started: boolean }).__started, null, { timeout: 5_000 })
             .catch(() => undefined);
           await page.waitForTimeout(800);
-          const frame = page.frames().find((candidate) => candidate.url().startsWith(gameOrigin))!;
+          const frame = page.frames().find((candidate) => candidate.url().startsWith(gameUrl))!;
           const result = {
             appState: await page.evaluate(
               () => (window as unknown as { __appContext: AudioContext }).__appContext.state,
@@ -214,11 +215,10 @@ export async function checkAudioMirror(engines: Engine[]): Promise<MirrorResult[
           await browser.close();
         }
       }
+    return results;
   } finally {
-    appServer?.close();
-    gameServer.close();
+    for (const server of servers) server.close();
   }
-  return results;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

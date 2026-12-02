@@ -21,9 +21,9 @@ into each game daemon's config, and `gm plan check` refuses a ticket whose roles
 
 ## The game label
 
-`game:<slug>` maps to `gm-core` and the set skill `gm-set-<set>`, where `<set>` is the `set` in
-`games/<slug>/gm.lock.json` (a game with no set gets `gm-core` alone). It carries game-wide context only; the work
-skills come from the roles.
+`game:<slug>` maps to `gm-core`, `gm-design-review` (any game ticket can owe the creator a round) and the set skill
+`gm-set-<set>`, where `<set>` is the `set` in `games/<slug>/gm.lock.json` (a game with no set gets no set skill). It
+carries game-wide context only; the work skills come from the roles.
 
 ## Recommended vendored skills
 

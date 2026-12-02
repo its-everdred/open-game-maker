@@ -50,6 +50,7 @@ const createRoomBody = z
     pauseOnDisconnect: z.boolean().optional(),
     rulesetHash: z.string().max(64).optional(),
     mode: z.string().min(1).max(32).optional(),
+    requireMatch: z.boolean().optional(),
   })
   .strict();
 const revokeBody = z
@@ -88,6 +89,10 @@ const routes = new Hono<ApiBindings>()
     const principal = requirePrincipal(c, ['user']);
     if (!joinLimiter(c)(clientIp(c.req.raw.headers))) throw new HttpError(429, 'rate_limited');
     c.header('cache-control', 'no-store');
+    const { gameId, branchId, buildId } = c.req.query();
+    const anyExpected = gameId !== undefined || branchId !== undefined || buildId !== undefined;
+    if (anyExpected && (!gameId || !branchId || !buildId)) throw new HttpError(400, 'invalid_room_pin');
+    const expectedPin = gameId && branchId && buildId ? { gameId, branchId, buildId } : undefined;
     const deps = c.get('deps');
     const token = c.req.param('inviteToken');
     const invitation = deps.db
@@ -95,8 +100,11 @@ const routes = new Hono<ApiBindings>()
       .from(schema.invitations)
       .where(eq(schema.invitations.tokenHash, hashOf(token)))
       .get();
-    if (invitation?.kind === 'member') return c.json(await acceptInvitation(deps, token, principal.userId));
-    return c.json(await joinRoom(deps, principal, token));
+    if (invitation?.kind === 'member') {
+      if (expectedPin) throw new HttpError(400, 'invalid_room_pin');
+      return c.json(await acceptInvitation(deps, token, principal.userId));
+    }
+    return c.json(await joinRoom(deps, principal, token, Date.now(), expectedPin));
   })
   .get('/api/v1/rooms/:roomId/grant', async (c) => {
     const principal = requirePrincipal(c, ['user']);

@@ -101,6 +101,49 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
     additions: [{ id: 'asset-a', addedBy: creator }],
     removals: [],
   });
+  const remove = (user: string, ids: string[]) =>
+    app.request(url, {
+      method: 'DELETE',
+      headers: { ...asUser(user), 'content-type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    });
+  expect((await app.request(url, { method: 'DELETE' })).status).toBe(401);
+  expect((await remove(other, ['asset-a'])).status).toBe(403);
+  expect((await remove(creator, [])).status).toBe(400);
+  expect((await remove(creator, ['asset-a'])).status).toBe(200);
+  expect(execute).toHaveBeenLastCalledWith({
+    kind: 'update_asset_allowlist',
+    gameId: game,
+    additions: [],
+    removals: ['asset-a'],
+  });
+  const atlas = 'angais-pixel-art-atlas';
+  index.packs.push({ id: atlas } as CatalogIndex['packs'][number]);
+  index.atlas = {
+    root: 'fixture',
+    cards: {
+      collections: {
+        't1:angais-pixel-art-atlas@1.4m': { status: 'published', resolved: { rights: { uses: ['in-game'] } } },
+      },
+    },
+  } as unknown as CatalogIndex['atlas'];
+  const patchRules = (user: string) =>
+    app.request(`${url}/rules`, {
+      method: 'PATCH',
+      headers: { ...asUser(user), 'content-type': 'application/json' },
+      body: JSON.stringify({ packAdditions: [atlas] }),
+    });
+  expect((await patchRules(other)).status).toBe(403);
+  expect((await patchRules(creator)).status).toBe(200);
+  expect(execute).toHaveBeenLastCalledWith(
+    expect.objectContaining({ packAdditions: [{ id: atlas, addedBy: creator }] }),
+  );
+  const atlasSprite = `t1:${atlas}/sprites/1@1.4m`;
+  index.assets.push({ ...asset, id: atlasSprite, aiGenerated: true } as CatalogIndex['assets'][number]);
+  expect((await post(creator, [atlasSprite])).status).toBe(200);
+  expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ restore: [atlasSprite] }));
+  expect((await remove(creator, [atlasSprite])).status).toBe(200);
+  expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ exclusions: [atlasSprite] }));
   const listed = await app.request(url, { headers: asUser(creator) });
   expect(await listed.json()).toMatchObject({ assets: [{ id: 'asset-a', asset: { usedIn: [asset.usedIn[0]] } }] });
   expect((await post(creator, ['generated'])).status).toBe(200);
@@ -108,4 +151,6 @@ it('allows only the game editor to add catalogue assets and reads used-in data',
   expect((await app.request(url, { headers: asUser(creator) })).status).toBe(502);
   execute.mockRejectedValueOnce(new CommitUnavailable('offline'));
   expect((await post(creator, ['asset-a'])).status).toBe(502);
+  execute.mockRejectedValueOnce(new CommitUnavailable('offline'));
+  expect((await remove(creator, ['asset-a'])).status).toBe(502);
 });

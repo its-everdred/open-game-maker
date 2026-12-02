@@ -1,12 +1,19 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-import { serializeAssetAllowlist, updateAssetAllowlist } from '@ogm/contracts';
+import { serializeAssetAllowlist, serializeAssetPackRules, updateAssetAllowlist } from '@ogm/contracts';
 
 import { gm, tempDir } from './helpers.js';
 import { ORC, WALL, preparedLibrary } from './assets-fixture.js';
+import {
+  readAllowlist,
+  readPackRules,
+  readSelection,
+  withAllowlistLock,
+  writeSelection,
+} from '../src/assets-allowlist.js';
 
 function gameWorkspace(): { root: string; game: string; file: string } {
   const root = tempDir();
@@ -18,6 +25,56 @@ function gameWorkspace(): { root: string; game: string; file: string } {
 }
 
 describe('gm assets allow', () => {
+  it('fails closed and recovers a two-file update after the second write fails', () => {
+    const { file } = gameWorkspace();
+    mkdirSync(file, { recursive: true });
+    const list = { version: 1 as const, assets: [{ id: ORC, addedBy: 'creator' }] };
+    const rules = { version: 1 as const, packs: [{ id: 'kenney-mini-dungeon', addedBy: 'creator' }], excluded: [] };
+    expect(() => writeSelection(file, list, rules)).toThrow();
+    expect(() => readPackRules(file)).toThrow('incomplete asset selection update');
+    writeFileSync(`${file}.lock`, '');
+    expect(() => withAllowlistLock(file, () => {})).toThrow('remove it if no gm assets allow is running');
+    rmSync(`${file}.lock`);
+    rmdirSync(file);
+    withAllowlistLock(file, () => expect(readAllowlist(file)).toEqual(list));
+    expect(readPackRules(file)).toEqual({ ...rules, revision: expect.any(String) });
+  });
+
+  it('does not overwrite an existing transaction while staging another', () => {
+    const { file } = gameWorkspace();
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(`${file}.transaction`, 'existing');
+    expect(() => writeSelection(file, { version: 1, assets: [] }, { version: 1, packs: [], excluded: [] })).toThrow();
+    expect(readFileSync(`${file}.transaction`, 'utf8')).toBe('existing');
+    expect(() => readAllowlist(file)).toThrow('incomplete asset selection update');
+  });
+
+  it('retries a snapshot if a two-file update finishes between its reads', () => {
+    const oldRules = { version: 1 as const, packs: [], excluded: [], revision: 'old' };
+    const newRules = { version: 1 as const, packs: [], excluded: ['one'], revision: 'new' };
+    let calls = 0;
+    const snapshot = readSelection('unused', {
+      rules: () => (++calls === 1 ? oldRules : newRules),
+      list: () => ({ version: 1, assets: calls === 1 ? [{ id: 'one', addedBy: 'creator' }] : [] }),
+    });
+    expect(snapshot).toEqual({ list: { version: 1, assets: [] }, rules: newRules });
+  });
+
+  it('reads a selection without writing in a read-only directory', () => {
+    const { file } = gameWorkspace();
+    const directory = join(file, '..');
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(file, serializeAssetAllowlist({ version: 1, assets: [] }));
+    chmodSync(directory, 0o555);
+    try {
+      expect(readSelection(file)).toEqual({
+        list: { version: 1, assets: [] },
+        rules: { version: 1, packs: [], excluded: [] },
+      });
+    } finally {
+      chmodSync(directory, 0o755);
+    }
+  });
   it('adds, lists, and removes entries in the game-owned file', async () => {
     const { game, file } = gameWorkspace();
     const env = { OGM_ASSETS_ROOT: preparedLibrary() };
@@ -55,7 +112,7 @@ describe('gm assets allow', () => {
     await gm(['assets', 'allow', ORC, '--added-by', 'agent'], { cwd: game, env });
     expect((await gm(['assets', 'allow', '--list'], { cwd: game })).out).toEqual([`${ORC}  creator`]);
     writeFileSync(file, '{invalid');
-    expect((await gm(['assets', 'allow', 'asset-b'], { cwd: game })).code).not.toBe(0);
+    expect((await gm(['assets', 'allow', ORC], { cwd: game, env })).code).not.toBe(0);
     expect(readFileSync(file, 'utf8')).toBe('{invalid');
   });
 
@@ -81,6 +138,40 @@ describe('gm assets allow', () => {
     expect(withOrc.code).toBe(0);
     expect(withOrc.out.join('\n')).toContain(ORC);
   });
+
+  it('includes admitted packs while excluding specific assets', async () => {
+    const { game, file } = gameWorkspace();
+    const env = { OGM_ASSETS_ROOT: preparedLibrary() };
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(
+      join(game, 'assets.lock.json'),
+      JSON.stringify({ version: 1, family: 'unrelated-family', assets: [] }),
+    );
+    writeFileSync(file, serializeAssetAllowlist({ version: 1, assets: [] }));
+    const rulesFile = join(file, '..', 'assets.pack-rules.json');
+    writeFileSync(
+      rulesFile,
+      serializeAssetPackRules({
+        version: 1,
+        packs: [{ id: 'kenney-mini-dungeon', addedBy: 'creator' }],
+        excluded: [ORC],
+      }),
+    );
+    const excluded = await gm(['assets', 'search', 'orc', '--allowed'], { cwd: game, env });
+    expect(excluded.out.join('\n')).not.toContain(ORC);
+    writeFileSync(
+      rulesFile,
+      serializeAssetPackRules({ version: 1, packs: [{ id: 'kenney-mini-dungeon', addedBy: 'creator' }], excluded: [] }),
+    );
+    const admitted = await gm(['assets', 'search', 'orc', '--allowed'], { cwd: game, env });
+    expect(admitted.code).toBe(0);
+    expect(admitted.out.join('\n')).toContain(ORC);
+    expect((await gm(['assets', 'allow', '--list'], { cwd: game })).out).toContain('pack:kenney-mini-dungeon  creator');
+    await gm(['assets', 'allow', '--remove', ORC], { cwd: game, env });
+    expect((await gm(['assets', 'search', 'orc', '--allowed'], { cwd: game, env })).out.join('\n')).not.toContain(ORC);
+    await gm(['assets', 'allow', ORC], { cwd: game, env });
+    expect((await gm(['assets', 'search', 'orc', '--allowed'], { cwd: game, env })).out.join('\n')).toContain(ORC);
+  }, 120_000);
 
   it('refuses a symlinked allowlist rather than overwriting another file', async () => {
     const { root, game, file } = gameWorkspace();

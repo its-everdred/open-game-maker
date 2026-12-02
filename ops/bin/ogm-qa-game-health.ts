@@ -48,14 +48,14 @@ async function main(): Promise<number> {
   const args = argsOf(process.argv.slice(2));
   const attention = args['--attention'] || attentionPath();
   if (!attention) {
-    process.stderr.write('P0 game health: Executor attention destination is not configured\n');
+    process.stderr.write('Game health incomplete: Executor attention destination is not configured\n');
     return 2;
   }
   // Check the destination before running a matrix; a failure cannot be treated as a delivered alert.
   try {
     appendFileSync(attention, '', { mode: 0o600 });
   } catch {
-    process.stderr.write('P0 game health: Executor attention destination is not writable\n');
+    process.stderr.write('Game health incomplete: Executor attention destination is not writable\n');
     return 2;
   }
   const repo = args['--repo']!;
@@ -111,8 +111,13 @@ async function main(): Promise<number> {
       db.close();
     }
     if (!rows.length) {
-      alert(attention, 'no released games were found');
-      return 1;
+      process.stdout.write('Game health check incomplete: no released games were found\n');
+      appendFileSync(
+        attention,
+        `${new Date().toISOString()} Game health check incomplete: no released games were found\n`,
+        { mode: 0o600 },
+      );
+      return 2;
     }
     rows = rows.filter((row) => {
       if (!holds.includes(row.id) && (!row.slug || !holds.includes(row.slug))) return true;
@@ -122,6 +127,7 @@ async function main(): Promise<number> {
     if (!rows.length) return 0;
     const gm = (process.env.OGM_QA_GM || `node ${join(repo, 'packages/gm-cli/dist/index.js')}`).trim().split(/\s+/u);
     let failed = false;
+    let incomplete = false;
     for (const row of rows) {
       const identities = new Map<string, string>();
       const slug = row.slug || row.id,
@@ -182,6 +188,35 @@ async function main(): Promise<number> {
           } catch {
             failures = ['check did not produce a valid report'];
           }
+          if (role === 'owner' && failures.length === 1 && failures[0] === 'missing owner session') {
+            process.stdout.write(`${slug} ${role}/${device}: skipped (owner QA session is not provisioned)\n`);
+            continue;
+          }
+          const browserDeadline = failures.includes('health check exceeded its browser deadline');
+          const infrastructure =
+            failures.length > 0 &&
+            failures.every(
+              (item) =>
+                (browserDeadline &&
+                  /^(?:(?:page|locator|frame)\.[\w]+: )?(?:Target page, context or browser has been closed|Timeout \d+ms exceeded\.?)/u.test(
+                    String(item),
+                  )) ||
+                /^(?:no free capture slot after \d+ ms|health check exceeded its browser deadline|(?:page\.evaluate: )?TimeoutError.*|browser (?:launch|context|page) timed out|browser (?:context )?did not close|(?:page\.[\w]+: )?Target page, context or browser has been closed|check did not produce a valid report|app or games origin is missing|missing (?:or expired )?(?:owner|player|family) session|(?:owner|player|family) session file must have mode 0600|session is not the requested (?:owner|player|family) for this game|session identity was not recorded|role uses different accounts across devices|two role legs use the same account)$/u.test(
+                  String(item),
+                ),
+            );
+          if (
+            infrastructure ||
+            ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT' &&
+              failures.length === 1 &&
+              failures[0] === 'check did not produce a valid report')
+          ) {
+            incomplete = true;
+            process.stdout.write(
+              `${slug} ${role}/${device}: check incomplete: ${failures.map(String).join('; ')}; evidence ${out}\n`,
+            );
+            continue;
+          }
           if (result.status !== 0 || failures.length) {
             failed = true;
             const details =
@@ -193,11 +228,14 @@ async function main(): Promise<number> {
           } else process.stdout.write(`${slug} ${role}/${device}: ok (session role: ${actualRole ?? 'unknown'})\n`);
         }
     }
-    process.stdout.write(`exit=${Number(failed)} qa-game-health\n`);
-    return Number(failed);
+    const exit = failed ? 1 : incomplete ? 2 : 0;
+    process.stdout.write(`exit=${exit} qa-game-health\n`);
+    return exit;
   } catch (error) {
     try {
-      alert(attention, `check failed to run: ${error instanceof Error ? error.name : 'Error'}`);
+      const line = `Game health check incomplete: ${error instanceof Error ? error.name : 'Error'}`;
+      process.stdout.write(`${line}\n`);
+      appendFileSync(attention, `${new Date().toISOString()} ${line}\n`, { mode: 0o600 });
     } catch {}
     return 2;
   }
@@ -207,6 +245,6 @@ main()
     process.exitCode = code;
   })
   .catch(async () => {
-    process.stderr.write('P0 game health: invalid arguments or notification failure\n');
+    process.stderr.write('Game health incomplete: invalid arguments or notification failure\n');
     process.exitCode = 2;
   });

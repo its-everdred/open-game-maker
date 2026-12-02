@@ -29,6 +29,7 @@ import { useBranches } from './useBranches';
 import { useGames } from './useGames';
 import { measureGridColumns, useGridNav } from './useGridNav';
 import { useGridCapacity } from './useGridCapacity';
+import { rememberEditTransition } from './edit-transition';
 import './games.css';
 import './games-responsive.css';
 import './games-list.css';
@@ -39,7 +40,15 @@ const NO_GAMES: GameSummary[] = [];
 let gamesApiRegistered = false;
 const gamesTestSnapshot: { selected: string | null; tiles: string[] } = { selected: null, tiles: [] };
 
-export function GamesScreen() {
+export function GamesScreen({
+  editLoading = false,
+  editSnapshot,
+  onCancelEdit,
+}: {
+  editLoading?: boolean;
+  editSnapshot?: { games: GameSummary[]; jobs: JobView[] };
+  onCancelEdit?: () => void;
+} = {}) {
   const [accessGame, setAccessGame] = useState<GameSummary | null>(null);
   const [settingsGame, setSettingsGame] = useState<GameSummary | null>(null);
   const landscape = useSyncExternalStore(subscribeLandscape, landscapeSnapshot, () => false);
@@ -50,18 +59,24 @@ export function GamesScreen() {
 
   const { data: session } = useSession();
   const me = useAdminMe(Boolean(session));
-  const role = me.attested !== false && me.data?.user?.id === session?.user?.id ? me.data?.capability : undefined;
+  const role = editLoading
+    ? 'creator'
+    : me.attested !== false && me.data?.user?.id === session?.user?.id
+      ? me.data?.capability
+      : undefined;
   const gamesQuery = useGames(role);
   const canCreate =
-    Boolean(session?.user?.id) &&
-    me.attested !== false &&
-    me.data?.user?.id === session?.user?.id &&
-    me.data?.capability === 'creator';
+    editLoading ||
+    (Boolean(session?.user?.id) &&
+      me.attested !== false &&
+      me.data?.user?.id === session?.user?.id &&
+      me.data?.capability === 'creator');
   const jobsQuery = useActiveJobs();
   const realGames =
-    role === 'player' && (gamesQuery.isFetching || gamesQuery.isError) ? NO_GAMES : (gamesQuery.data ?? NO_GAMES);
+    editSnapshot?.games ??
+    (role === 'player' && (gamesQuery.isFetching || gamesQuery.isError) ? NO_GAMES : (gamesQuery.data ?? NO_GAMES));
   const games = useMemo(() => mergeShowcase(realGames), [realGames]);
-  const jobs = canCreate ? (jobsQuery.data ?? []) : [];
+  const jobs = editSnapshot?.jobs ?? (canCreate ? (jobsQuery.data ?? []) : []);
   const selectedId = searchParams.get('spotlight');
   const selected = games.find((game) => game.id === selectedId) ?? null;
   const goblin = realGames.find(
@@ -116,6 +131,7 @@ export function GamesScreen() {
   };
 
   const select = (index: number) => {
+    if (editLoading) return;
     const game = sortedGames[index];
     if (!game) return;
     startTrailer(game);
@@ -128,6 +144,10 @@ export function GamesScreen() {
   };
 
   const close = () => {
+    if (editLoading) {
+      onCancelEdit?.();
+      return;
+    }
     stopTrailers();
     scrollSettling.current?.finish();
     scrollSettling.current = null;
@@ -142,6 +162,7 @@ export function GamesScreen() {
   };
 
   const open = (index: number, mode: 'play' | 'edit' = 'play') => {
+    if (editLoading) return;
     const game = sortedGames[index];
     if (
       !game ||
@@ -158,7 +179,21 @@ export function GamesScreen() {
     if (!target) return;
     // Opens at once; the game screen resolves main itself and shows the loading screen until the build is ready.
     const version = branch?.latestBuildId ? `v=${encodeURIComponent(branch.id)}&` : '';
-    navigate(`/g/${encodeURIComponent(target.id)}?${version}mode=${mode}`);
+    const transition =
+      mode === 'edit' && session?.user.id
+        ? rememberEditTransition({
+            userId: session.user.id,
+            sessionId: session.session?.id ?? null,
+            games: realGames,
+            jobs,
+          })
+        : undefined;
+    navigate(`/g/${encodeURIComponent(target.id)}?${version}mode=${mode}`, {
+      state:
+        mode === 'edit'
+          ? { editOrigin: { pathname: location.pathname, search: location.search, transition } }
+          : undefined,
+    });
   };
 
   const nav = useGridNav({
@@ -337,6 +372,7 @@ export function GamesScreen() {
                           sharedCover
                           onPlay={() => open(selectedIndex ?? -1, 'play')}
                           onEdit={canCreate && selected.canEdit ? () => open(selectedIndex ?? -1, 'edit') : undefined}
+                          editLoading={editLoading}
                           onSettings={() => setSettingsGame(selected)}
                           onClose={close}
                         />

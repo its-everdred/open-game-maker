@@ -15,9 +15,9 @@ class MissingAssetError extends Error {}
 const licensedMusic = new Set([MUSIC.title.file, MUSIC.menu.file]);
 let missingLicensedMusicLogged = false;
 
-/** A name is a file in public/art/<dir>; a full URL (a game's own loading track) is fetched as it is. */
+/** A name is a file in public/art/<dir>; a game's loading track URL is fetched as it is. */
 export function load(dir: 'music' | 'sfx', name: string): Promise<AudioBuffer | null> {
-  const url = /^https?:\/\//u.test(name);
+  const url = /^https?:\/\//u.test(name) || name.startsWith('/api/v1/artifacts/media/');
   const key = url ? name : `${dir}/${name}`;
   let file = files.get(key);
   if (!file) {

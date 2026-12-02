@@ -111,8 +111,8 @@ game_health() {
   rc=$?
   if ((rc != 0)); then
     worst=1
-    # The runner writes per-game P0s; this covers crashes and timeouts as well.
-    [[ -n $attention ]] && printf '%s P0 game health run failed (exit %s): %s\n' "$(date -u +%FT%TZ)" "$rc" "$log" >> "$attention"
+    # The runner writes per-game P0s. Crashes and capacity timeouts are incomplete checks.
+    [[ -n $attention ]] && printf '%s Game health run incomplete or failed (exit %s): %s\n' "$(date -u +%FT%TZ)" "$rc" "$log" >> "$attention"
   fi
 }
 

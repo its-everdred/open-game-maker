@@ -85,6 +85,18 @@ export function styleChoices(families: CatalogFamily[]): StyleChoice[] {
   });
 }
 
+/** Adjust can browse every available set, including families not offered as an initial art choice. */
+export function adjustStyleChoices(families: CatalogFamily[]): StyleChoice[] {
+  const all = styleChoices(families.map((family) => ({ ...family, creationChoice: true })));
+  for (const family of families) {
+    if (!family.sets.length) continue;
+    const covered = new Set(family.sets.flatMap((set) => set.packs.map((pack) => pack.id)));
+    const packs = family.packs.filter((pack) => !covered.has(pack.id));
+    if (packs.length) all.push({ ...choiceForFamily(family), id: `family:${family.id}`, packs });
+  }
+  return [...new Map(all.map((choice) => [choice.id, choice])).values()];
+}
+
 export function pickerFamilies(families: CatalogFamily[], suggestedTags: readonly string[] = []): PickerFamily[] {
   const suggested = (id: string) => setsForFamily(families, id, suggestedTags).some(isSuggested(suggestedTags));
   return families

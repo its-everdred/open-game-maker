@@ -142,6 +142,21 @@
   --ogm-component-option-fill: rgba(255, 255, 255, 0.03);
   --ogm-component-option-selected-base: rgba(255, 255, 255, 0.02);
   --ogm-component-option-font: 700 13px/1.1 var(--ogm-font-body);
+  --ogm-component-option-catalogue-fill: rgba(40, 36, 52, 0.62);
+  --ogm-component-option-catalogue-edge: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.3),
+    rgba(0, 0, 0, 0.42) 20px,
+    rgba(0, 0, 0, 0.42) calc(100% - 20px),
+    rgba(255, 255, 255, 0.3)
+  );
+  --ogm-component-option-catalogue-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  --ogm-component-option-catalogue-font: 700 14px/1 var(--ogm-font-body);
+  --ogm-component-option-catalogue-radius: 20px;
+  --ogm-component-option-catalogue-blur: blur(16px) saturate(1.3);
+  --ogm-component-font-preview-title-size: 44px;
+  --ogm-component-font-preview-subtitle-size: 16px;
+  --ogm-component-font-license-size: 10px;
   --ogm-component-cover-fill: #000000;
   --ogm-component-cover-shade: linear-gradient(
     to top,
@@ -220,6 +235,13 @@
     var(--ogm-action-color)
   );
   --ogm-component-option-shadow: 0 16px 40px -16px var(--ogm-action-color);
+  --ogm-component-option-catalogue-selected-fill: color-mix(
+    in srgb,
+    var(--ogm-action-color) 26%,
+    rgba(40, 36, 52, 0.62)
+  );
+  --ogm-component-option-catalogue-selected-shadow:
+    var(--ogm-component-option-catalogue-shadow), inset 0 0 0 2px var(--ogm-action-color);
 }
 .ogm-glass-slider {
   --ogm-component-slider-track: linear-gradient(

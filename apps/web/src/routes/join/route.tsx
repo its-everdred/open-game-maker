@@ -55,6 +55,7 @@ export function JoinScreen() {
         }
         storeRoomGrant(joined);
         const query = new URLSearchParams({ v: joined.pin.branchId, room: joined.roomId });
+        if (new URLSearchParams(location.search).has('test')) query.set('test', '');
         navigate(`/g/${encodeURIComponent(joined.pin.gameId)}?${query.toString()}`, { replace: true });
       })
       .catch((error: unknown) => {

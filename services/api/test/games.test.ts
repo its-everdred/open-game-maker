@@ -472,7 +472,7 @@ describe('games routes', () => {
     expect(await list()).not.toHaveProperty('loadingMusicUrl');
     writeFileSync(join(directory, 'media', 'cellar.mp3'), 'mp3');
     expect((await list()).loadingMusicUrl).toMatch(
-      new RegExp(`^https://games\\.example\\.test/d/${id}/build1/[A-Za-z0-9_-]{44,2048}/media/cellar\\.mp3$`),
+      new RegExp(`^/api/v1/artifacts/media/d/${id}/build1/media/cellar\\.mp3$`),
     );
     writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ loadingMusic: '../secret.mp3' }));
     expect(await list()).not.toHaveProperty('loadingMusicUrl');
@@ -580,11 +580,7 @@ describe('games routes', () => {
       }),
     );
     const draftPath = (path: string) =>
-      expect.stringMatching(
-        new RegExp(
-          `^https://games\\.example\\.test/d/${id}/build1/[A-Za-z0-9_-]{44,2048}/${path.replace('.', '\\.')}$`,
-        ),
-      );
+      expect.stringMatching(new RegExp(`^/api/v1/artifacts/media/d/${id}/build1/${path.replace('.', '\\.')}$`));
     const pendingMedia = await list();
     expect(pendingMedia.logoUrl).toEqual(draftPath(`a/${'1'.repeat(64)}.png`));
     expect(pendingMedia.coverUrl).toEqual(draftPath(`a/${'2'.repeat(64)}.png`));

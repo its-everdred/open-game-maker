@@ -2,16 +2,12 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '../../lib/api/client';
-import {
-  AssetTile,
-  CatalogueChip,
-  CatalogueIcon,
-  CatalogueSearch,
-  LicenceBadge,
-  type LicenceKind,
-} from '../../components/glass';
+import { AssetTile, CatalogueChip, CatalogueIcon, CatalogueSearch, LicenceBadge } from '../../components/glass';
 import { cataloguePage, cataloguePacks, previewUrl, type Asset, type Filters } from './api';
+import { assetLicence } from './licence';
 import './catalogue-screen.css';
+
+export { assetLicence } from './licence';
 
 const kinds = [
   ['sprite', 'Sprites'],
@@ -31,17 +27,6 @@ const rightsOptions = [
   ['in-game', 'In-game'],
   ['no-ai', 'NoAI'],
 ] as const;
-
-export function assetLicence(asset: Asset): LicenceKind {
-  if (!asset.rights.uses.includes('in-game'))
-    return asset.rights.uses.some((use) => use === 'style-reference' || use === 'vision-input')
-      ? 'Reference'
-      : 'Restricted';
-  if (!asset.rights.uses.includes('style-reference') && !asset.rights.uses.includes('vision-input')) return 'NoAI';
-  if (asset.license.toUpperCase().startsWith('CC0')) return 'CC0';
-  if (asset.rights.attribution) return 'Credit';
-  return 'In-game';
-}
 
 export function CatalogueScreen() {
   const navigate = useNavigate();

@@ -1,11 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
+import { createMemoryRouter, MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { OgmHost } from '../../app/testHook';
 import { GameMenuProvider, useGameMenu } from '../../app/GameMenu';
+import { App } from '../../app/App';
 import { bugContext } from '../../features/bug-report';
+import { GamesScreen } from '../games/GamesScreen';
+import { route as gameRoute } from './route';
 
 type MockFrameState = {
   bridgeState: 'connecting' | 'ready' | 'error';
@@ -102,6 +105,7 @@ const session = vi.hoisted(() => ({
   capability: 'creator' as 'creator' | 'player',
   platformRole: 'none' as 'none' | 'qa',
   attested: true,
+  meError: false,
 }));
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: session.userId } } }) }));
 vi.mock('../admin/api', async (importOriginal) => ({
@@ -109,6 +113,8 @@ vi.mock('../admin/api', async (importOriginal) => ({
   useAdminMe: () => ({
     data: { user: { id: session.userId }, capability: session.capability, platformRole: session.platformRole },
     attested: session.attested,
+    isError: session.meError,
+    refetch: vi.fn(),
   }),
 }));
 const branchList = vi.hoisted(() => ({ value: undefined as Array<{ id: string; name: string }> | undefined }));
@@ -193,14 +199,18 @@ function GameMenuProbe() {
   );
 }
 
-function renderGame(entry = '/g/game', client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+function renderGame(
+  entry = '/g/game',
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  props: { holdingList?: boolean; onEntryReady?: () => void } = {},
+) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
         <GameMenuProvider>
           <GameMenuProbe />
           <Routes>
-            <Route path="/g/:gameId" element={<GameScreen />}>
+            <Route path="/g/:gameId" element={<GameScreen {...props} />}>
               <Route path="versions" element={<div>Versions</div>} />
             </Route>
             <Route path="/all" element={<h1>Games destination</h1>} />
@@ -247,6 +257,7 @@ beforeEach(() => {
   session.platformRole = 'none';
   session.capability = 'creator';
   session.attested = true;
+  session.meError = false;
   editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: true });
   editorApi.requestDraftGrant.mockResolvedValue({ grant: 'test-grant' });
   editorApi.getFallbackPalette.mockResolvedValue({ mode: 'request', palette: { categories: [], items: [] } });
@@ -297,6 +308,7 @@ afterEach(() => {
   Reflect.deleteProperty(document, 'visibilityState');
   roomOverride.enabled = false;
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   delete window.__ogmHost;
 });
@@ -1409,6 +1421,131 @@ describe('loading music', () => {
     load: { phase: 'ready' as const, loaded: 1, total: 1, done: true },
   };
   const lastCall = () => music.set.mock.calls.at(-1);
+
+  it('keeps the real list and menu music through the real editor first frame', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        const body = url.endsWith('/api/v1/games')
+          ? { games: [{ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', familyId: 'family', canEdit: true }] }
+          : url.includes('/jobs')
+            ? { jobs: [] }
+            : { branches: [] };
+        return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/all',
+          element: (
+            <GameMenuProvider>
+              <GamesScreen />
+            </GameMenuProvider>
+          ),
+        },
+        { path: '/g/:gameId', element: <GameMenuProvider>{gameRoute.element}</GameMenuProvider> },
+        { path: '/', element: <h1>Title screen</h1> },
+      ],
+      { initialEntries: ['/all?spotlight=game'] },
+    );
+    render(
+      <QueryClientProvider client={client}>
+        <App router={router} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Goblin Cellar' }, { timeout: 10_000 }));
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled(), { timeout: 10_000 });
+    expect(screen.getByRole('button', { name: 'Edit Goblin Cellar' })).toHaveAttribute('aria-busy', 'true');
+    expect(music.set.mock.calls.some(([name]) => name === 'loading' || name === 'title')).toBe(false);
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.(shown));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit Goblin Cellar' })).toBeNull());
+    expect(screen.queryByText('Title screen')).toBeNull();
+    expect(music.set.mock.calls.some(([name]) => name === 'loading' || name === 'title')).toBe(false);
+  }, 30_000);
+
+  it('offers retry without title music if edit access cannot be checked', async () => {
+    editorApi.getGame.mockRejectedValueOnce(new Error('offline'));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        const body = url.endsWith('/api/v1/games')
+          ? { games: [{ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', familyId: 'family', canEdit: true }] }
+          : url.includes('/jobs')
+            ? { jobs: [] }
+            : { branches: [] };
+        return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/all',
+          element: (
+            <GameMenuProvider>
+              <GamesScreen />
+            </GameMenuProvider>
+          ),
+        },
+        { path: '/g/:gameId', element: <GameMenuProvider>{gameRoute.element}</GameMenuProvider> },
+      ],
+      { initialEntries: ['/all?spotlight=game'] },
+    );
+    render(
+      <QueryClientProvider client={client}>
+        <App router={router} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Goblin Cellar' }, { timeout: 10_000 }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }, { timeout: 10_000 }));
+    await waitFor(() => expect(editorApi.getGame).toHaveBeenCalledTimes(2));
+    expect(music.set.mock.calls.some(([name]) => name === 'loading' || name === 'title')).toBe(false);
+  }, 30_000);
+
+  it('keeps edit retry visible when re-attestation fails with cached game data', async () => {
+    session.meError = true;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['game', 'game', 'owner', undefined], { id: 'game', title: 'Goblin Cellar', canEdit: true });
+    renderGame('/g/game?mode=edit', client);
+    expect(await screen.findByRole('button', { name: 'Try again' }, { timeout: 10_000 })).toBeVisible();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(music.set.mock.calls.some(([name]) => name === 'loading' || name === 'title')).toBe(false);
+  }, 20_000);
+
+  it('holds the list and its music until the edit frame is fully drawn', async () => {
+    const ready = vi.fn();
+    renderGame('/g/game?mode=edit', undefined, { holdingList: true, onEntryReady: ready });
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled(), { timeout: 10_000 });
+    expect(ready).not.toHaveBeenCalled();
+    expect(music.set).not.toHaveBeenCalled();
+    expect(host.mountGameFrame).toHaveBeenCalledWith(expect.objectContaining({ gateEntryAudio: true }));
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({ ...shown, firstFrame: false }));
+    expect(ready).not.toHaveBeenCalled();
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.(shown));
+    await waitFor(() => expect(ready).toHaveBeenCalled());
+    expect(music.set).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it('does not start play loading music while edit access is being checked', async () => {
+    let resolveGame!: (game: { id: string; title: string; ownerId: string; canEdit: boolean }) => void;
+    editorApi.getGame.mockReturnValue(
+      new Promise((resolve) => {
+        resolveGame = resolve;
+      }),
+    );
+    renderGame('/g/game?mode=edit');
+    expect(music.set.mock.calls.some(([name]) => name === 'loading')).toBe(false);
+    await act(async () => resolveGame({ id: 'game', title: 'Goblin Cellar', ownerId: 'owner', canEdit: true }));
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    expect(music.set.mock.calls.some(([name]) => name === 'loading')).toBe(false);
+  });
 
   it("plays the game's loading track while it loads and fades out when the game is on screen", async () => {
     editorApi.getGame.mockResolvedValue({

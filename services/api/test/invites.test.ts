@@ -130,6 +130,19 @@ describe('invitation routes', () => {
     expect((await app.request(`/api/v1/join/${token}`, { headers: asUser(wrongUser.userId) })).status).not.toBe(200);
   });
 
+  it('does not consume a family invitation as a pinned game room', async () => {
+    const { deps, mail } = setup();
+    const { app } = await makeApp(deps);
+    await createInvite(app, admin, { kind: 'member', email: invitee.email, capability: 'player' });
+    const token = tokenFrom(mail);
+    const response = await app.request(`/api/v1/join/${token}?gameId=g-1&branchId=b-1&buildId=build-1`, {
+      headers: asUser(invitee.userId),
+    });
+    expect(response.status).toBe(400);
+    expect(deps.db.select().from(schema.invitations).get()?.acceptedAt).toBeNull();
+    expect((await app.request(`/api/v1/join/${token}`, { headers: asUser(invitee.userId) })).status).toBe(200);
+  });
+
   it('stores only a hash and allows the same member to retry acceptance', async () => {
     const { deps, mail } = setup();
     const { app } = await makeApp(deps);

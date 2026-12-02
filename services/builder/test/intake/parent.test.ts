@@ -123,7 +123,7 @@ function harness(kind: 'new_game' | 'feature' = 'new_game', plannerShipped = tru
   let issueNumber = 0;
   const created: { title: string; body: string; labels: string[] }[] = [];
   const issues: IssuesClient = {
-    hasPrototypeSkill: vi.fn().mockResolvedValue(true),
+    hasDesignLoopSkill: vi.fn().mockResolvedValue(true),
     ensureLabel: vi.fn(async (_repo, name) => {
       calls.push(`ensure:${name}`);
     }),
@@ -184,7 +184,7 @@ function harness(kind: 'new_game' | 'feature' = 'new_game', plannerShipped = tru
     fleet,
     issues,
     aiurForGame: async () => aiur,
-    shippedSkills: ['gm-core', 'gm-verify', 'gm-prototype', ...(plannerShipped ? ['gm-new-game-plan'] : [])],
+    shippedSkills: ['gm-core', 'gm-verify', 'gm-design-loop', ...(plannerShipped ? ['gm-new-game-plan'] : [])],
     coreRepo: 'example/core',
     failJob,
     now: () => NOW,
@@ -237,6 +237,30 @@ describe('New Game parent issue', () => {
     expect(parent?.body).not.toContain('the lighthouse lights up');
     expect(parent?.body).not.toContain('- included: lanterns');
     expect(parent?.body).not.toContain('gm-ticket:T1');
+    close(input);
+  });
+
+  it('carries font choices into the parent while redacting private text', () => {
+    const input = harness();
+    input.db
+      .update(schema.scopeSessions)
+      .set({
+        choices: JSON.stringify({
+          ...CHOICES,
+          fonts: {
+            title: { assetId: 't1:fonts/title@1', bold: true, italic: false },
+            gameText: { assetId: 'private@example.test', bold: false, italic: true },
+          },
+        }),
+      })
+      .where(eq(schema.scopeSessions.id, SESSION_ID))
+      .run();
+    const job = input.db.select().from(schema.jobs).where(eq(schema.jobs.id, 'j_1')).get()!;
+    const game = input.db.select().from(schema.games).where(eq(schema.games.id, 'g_1')).get()!;
+    const body = parentIssueFor(input.db, job, game)!.body;
+    expect(body).toContain('- Title font: t1:fonts/title@1 (bold)');
+    expect(body).toContain('- Game text font: [redacted] (italic)');
+    expect(body).not.toContain('private@example.test');
     close(input);
   });
 

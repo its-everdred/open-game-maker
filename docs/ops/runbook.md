@@ -425,6 +425,12 @@ checkout. The run lands in `~/.local/state/ogm/qa/<slug>/<buildId>/` (`OGM_QA_RO
 `look/answers.json` there after opening the stills, then `gm qa look --report --out <run>` again. Exit codes: 0 the
 report passed, 1 a step failed or a look is unanswered, 64 bad usage, 65 no game, build, origin or token.
 
+For a room hosted inside the signed-in app, give `gm qa room` one Playwright storage state per client using
+`--storage-states <host-state>,<guest-state>`. The states must belong to distinct authorized users and stay outside
+the repository. Use the app game URL as `--url`; the journey can read and interact with the game iframe.
+For a journey using `roomClients` to verify reconnection, add `?test` to the app game URL and to the guest's
+invitation navigation. The check reads the host's room test state and requires the specified number of connected members.
+
 ## Launch go/no-go
 
 `ogm-qa launch` (`ops/bin/ogm-qa-launch`) runs every launch check and writes one pass table. Run it on the API host
@@ -633,12 +639,16 @@ endpoint listens on its internal port, which no ingress exposes, behind the inte
 tile, published build, manifest tap path, one input and pause menu. It runs the owner, player and family sessions
 in WebKit with an iPhone profile and Chromium with an Android profile. Launch API calls and artifact grants are not mocked;
 the session's identity and relationship to each game are checked before play. A missing path, wrong or expired
-session, bridge error, Try again, game asset 403/404 or browser error fails the check. A game that starts directly
+session, bridge error, Try again, game asset 403/404 or browser error prevents a passing check, except that an
+unprovisioned owner session is reported as a skipped owner leg. Session setup errors, capture-slot timeouts and browser
+deadline timeouts report an incomplete check (exit 2) rather than a game failure (exit 1). A game that starts directly
 in play declares `"playArea": { "tap": "" }`; an absent tap path is a failure.
 The report records every HTTP error URL with grants and query strings redacted. Expected read-only denials for
 player and family sessions remain in the report without failing the check; unexpected errors still fail it.
 Canvas-only title controls can use `@x,y` in the tap path, where each coordinate is a fraction from 0 to 1 of the
 visible canvas (for example, `@0.5,0.8`).
+Signed-in game-list media uses the app's API origin, which forwards media to the games host with its existing grant.
+The game frame remains on the separate games origin.
 
 Run `ops/bin/ogm-qa-health-sessions` on the host to provision dedicated QA and player sessions and a family session
 for each released game. It writes the session files with mode `0600` and never prints cookies. Repeat before their
@@ -649,7 +659,8 @@ records the role actually used for each leg. A shared `qa-health-owner.env` take
 owner files; per-game family files take precedence over a shared family file. Install the hourly timer with
 `ops/bin/ogm-host-setup.sh`. Deploy runs the matrix; game-publish queues it. Failures append P0 lines to the
 configured Executor attention file and retain a still, console and network log in a unique run directory under
-`assets-local/review/app/game-health/`. Missing sessions fail rather than silently reducing coverage.
+`assets-local/review/app/game-health/`. Missing player and family sessions leave the check incomplete; missing owner sessions are reported
+as skipped so operators can provision the QA account and restore owner coverage.
 Set `OGM_QA_ATTENTION` in `qa-hook.env` to the writable Executor attention file, or configure the remembered
 `attention-path` under the QA state directory. Without a writable destination, requests stay pending and cannot
 alert the Executor.

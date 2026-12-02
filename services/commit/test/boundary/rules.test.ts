@@ -146,11 +146,23 @@ describe('pii rule', () => {
   it('allows sprite palette rows but refuses plausible email addresses', () => {
     const verdict = evaluateDiff(
       input({
-        files: [file('sprites.js', { content: '"x@@@@@@@x@x@j...abc"\n"@x@j.example"\nContact alice@example.com' })],
+        files: [
+          file('sprites.js', {
+            content: [
+              '"x@@@@@@@x@x@j...abc"',
+              '"@x@j.example"',
+              'Contact alice@example.com',
+              // RestoreBound sprites.js line 3811, refused by the release gate (core #1763).
+              '  "...............j@j.jjjj@@@@@@@jjjj..j@j.............",',
+              'Write to first.last+tag@mail.example.co.uk.',
+            ].join('\n'),
+          }),
+        ],
       }),
     );
     expect(verdict.reasons.filter(({ code }) => code === 'pii')).toEqual([
       expect.objectContaining({ detail: 'personal information (email address) at line 3' }),
+      expect.objectContaining({ detail: 'personal information (email address) at line 5' }),
     ]);
   });
 
@@ -393,7 +405,15 @@ describe('game folder rule', () => {
       allowed: true,
       reasons: [],
     });
-    for (const path of ['docs/castle-game/other.json', 'docs/other/assets.allow.json']) {
+    expect(evaluateDiff(input({ files: [file('docs/castle-game/assets.pack-rules.json')], gamePath }))).toEqual({
+      allowed: true,
+      reasons: [],
+    });
+    for (const path of [
+      'docs/castle-game/other.json',
+      'docs/other/assets.allow.json',
+      'docs/other/assets.pack-rules.json',
+    ]) {
       expect(evaluateDiff(input({ files: [file(path)], gamePath })).reasons).toEqual(
         expect.arrayContaining([expect.objectContaining({ code: 'path', path })]),
       );

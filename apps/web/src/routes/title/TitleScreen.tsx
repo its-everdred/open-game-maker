@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { InstanceLogo } from '../../app/InstanceLogo';
 import { StudioMenu } from '../../app/StudioMenu';
 import { Icon } from '../../components/Icon';
+import { GlassButton } from '../../components/glass/Glass';
 import { useSession } from '../../lib/api/session';
 import { FocusZone, useFocusable, useInitialFocus } from '../../lib/input';
 import { onChange, set, status } from '../../lib/sound';
@@ -32,7 +33,7 @@ export function TitleScreen({ townSrc }: { townSrc?: string }) {
       <TitleTown active src={townSrc} />
       <StudioMenu />
       <h1 className="title-logo">
-        <InstanceLogo defaultSource="/art/logo.webp" alt="Open Game Maker 2000" width="1400" height="788" />
+        <InstanceLogo defaultSource="/brand/logo.webp" alt="Open Game Maker 2000" width="1400" height="788" />
       </h1>
       {sound === 'tap' && (
         <p className="title-sound">
@@ -62,8 +63,8 @@ export function TitleScreen({ townSrc }: { townSrc?: string }) {
 function MenuButton({ className, onClick, children }: { className: string; onClick: () => void; children: string }) {
   const { ref } = useFocusable();
   return (
-    <button ref={ref} type="button" className={className} onClick={onClick}>
+    <GlassButton ref={ref} tone="go" size="lg" block className={className} onClick={onClick}>
       {children}
-    </button>
+    </GlassButton>
   );
 }

@@ -16,9 +16,21 @@ import { Hono } from 'hono';
 
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
+import { catalogueUsageCount } from './usage.js';
 
 export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined>): Hono<ApiBindings> {
   return new Hono<ApiBindings>()
+    .get('/usage', async (c) => {
+      requirePrincipal(c, ['user']);
+      const packs = c.req.queries('pack') ?? [];
+      if (!packs.length || packs.length > 100 || packs.some((pack) => !/^[a-z0-9][a-z0-9-]*$/.test(pack)))
+        return c.json({ error: 'invalid_packs' }, 400);
+      const ai = c.req.query('aiGenerated');
+      if (ai !== undefined && ai !== 'true' && ai !== 'false') return c.json({ error: 'invalid_ai_generated' }, 400);
+      const source = await index();
+      if (!source) return c.json({ error: 'catalog_unavailable' }, 503);
+      return c.json({ count: catalogueUsageCount(source, new Set(packs), ai !== 'false') });
+    })
     .get('/assets', async (c) => {
       requirePrincipal(c, ['user']);
       const kind = c.req.query('kind');

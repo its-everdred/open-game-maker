@@ -721,7 +721,7 @@ gm assets search <words...> [--family <id>] [--set <id>] [--kind <kind/subkind>]
 ```
 
 Catalogue searches accept `--kind sprite`, `sheet`, `model`, `animation`, `map`, `tile`, `effect`, `music`, `sfx`,
-`voice`, or `ui-kit`. Searches use the same index and result order as the signed-in catalogue API; inside a game repo the lock's family and
+`voice`, `ui-kit`, or `font`. Searches use the same index and result order as the signed-in catalogue API; inside a game repo the lock's family and
 sets filter those results. The default use remains `in-game`. A file-only entry represents an unclaimed pack file without an asset card and exposes its
 verified rights and preview in JSON. File-only entries need an asset card before `gm assets info`, `why`, or `use` can resolve
 them. Specialist card filters retain their existing restrictions.
@@ -751,7 +751,15 @@ gm assets allow --list [--json]
 ```
 
 Run these from a game workspace. The commands read or update `docs/<slug>/assets.allow.json`, the same versioned list
-used by the app. Additions must exist in the catalogue. The allowlist records permitted choices; `assets.lock.json` separately records assets actually used by the game.
+used by the app. Additions must exist in the catalogue. The
+allowlist records permitted choices; `assets.lock.json` separately records assets actually used by the game.
+When the app admits a whole pack, its rules live separately in `docs/<slug>/assets.pack-rules.json` and `--list` shows
+a `pack:` entry. Removing one of its assets records an `excluded:`
+exception; adding that asset again clears the exception. `assets search --allowed` respects both.
+Because those choices were explicitly approved, `--allowed` searches them even when they sit outside the game's initial
+style lock.
+If an interrupted update leaves a lock, first confirm no `gm assets allow` is running; remove the reported stale lock
+and retry the command to recover the pending update.
 
 ## Reference and vendor game assets
 
