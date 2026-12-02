@@ -40,12 +40,15 @@ vi.mock('../../components/glass', async (importOriginal) => {
       tracks: { title: string }[];
       candidates: { title: string; url: string }[];
       onChoose(track: { title: string; url: string }): void;
-      onKindChange(kind: 'sfx'): void;
+      onKindChange(kind: 'music' | 'sfx'): void;
     }) => (
       <div>
         <span>Tracks: {tracks.map((t) => t.title).join(', ')}</span>
         <button type="button" onClick={() => onKindChange('sfx')}>
           SFX
+        </button>
+        <button type="button" onClick={() => onKindChange('music')}>
+          Music
         </button>
         {candidates.map((candidate) => (
           <button key={candidate.url} type="button" onClick={() => onChoose(candidate)}>
@@ -192,6 +195,49 @@ it('compares audio with another accessible catalogue track', async () => {
   );
   mount('first');
   expect(await screen.findByText('Tracks: first, second')).toBeInTheDocument();
+});
+
+it('does not play a different track when the selected audio has no accessible media', async () => {
+  const missing = { ...item('missing', 'music'), previews: {} };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async (url: string) =>
+        new Response(
+          JSON.stringify(
+            url.includes('?') ? { assets: [item('other', 'music')], facets: {}, nextCursor: null } : missing,
+          ),
+        ),
+    ),
+  );
+  mount('missing');
+  expect(await screen.findByText('Preview unavailable')).toBeInTheDocument();
+  expect(screen.getByText('Tracks:')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'other' })).not.toBeInTheDocument();
+});
+
+it('can return to music after switching to an empty audio category', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async (url: string) =>
+        new Response(
+          JSON.stringify(
+            url.includes('kind=sfx')
+              ? { assets: [], facets: {}, nextCursor: null }
+              : url.includes('?')
+                ? { assets: [item('first', 'music')], facets: {}, nextCursor: null }
+                : item('first', 'music'),
+          ),
+        ),
+    ),
+  );
+  mount('first');
+  expect(await screen.findByText('Tracks: first')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'SFX' }));
+  expect(await screen.findByText('Preview unavailable')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+  expect(await screen.findByText('Tracks: first')).toBeInTheDocument();
 });
 
 it('chooses another comparison track and can switch audio category', async () => {

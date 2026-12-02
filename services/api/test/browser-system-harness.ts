@@ -349,6 +349,12 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
         deps!.registry.chatJobs = createChatJobDirectory(deps!.db);
         return jobId;
       },
+      setInstanceOwner() {
+        const user = deps!.sqlite.prepare('SELECT id FROM user WHERE email = ?').get('player@example.test') as
+          { id: string } | undefined;
+        if (!user) throw new Error('sign in before setting the instance owner');
+        deps!.config.instanceOwnerId = user.id;
+      },
       seedReview() {
         deps!.db
           .insert(schema.reviewRounds)

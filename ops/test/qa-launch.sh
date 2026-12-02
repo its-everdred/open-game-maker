@@ -99,6 +99,7 @@ tmp=$(grep -o 'tmp=[^ ]*' "$OGM_TEST_CALLS" | head -n 1 | cut -d= -f2)
 [[ ! -e $tmp ]] || fail "the system temp folder must be removed"
 assert_grep 'pnpm exec playwright test e2e/auth-system.spec.ts --project=desktop --reporter=json' "$OGM_TEST_CALLS"
 assert_grep 'gm qa voice-e2e --sha' "$OGM_TEST_CALLS"
+assert_grep 'gm qa catalogue-check' "$OGM_TEST_CALLS"
 assert_grep 'pnpm --filter @ogm/gm-cli build' "$OGM_TEST_CALLS"
 assert_grep 'gh issue comment 1423 --body-file' "$OGM_TEST_CALLS"
 cmp -s "$report" "$OGM_TEST_POSTED" || fail "the posted comment must be the table"

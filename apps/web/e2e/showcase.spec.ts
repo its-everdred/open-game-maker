@@ -8,7 +8,7 @@ test('renders prototype showcase art and opens a detail sheet', async ({ page })
   await mockGamesRoutes(page);
   await page.route('**/api/v1/jobs?gameId=*', (route) => route.fulfill({ json: { jobs: [] } }));
   await page.goto('/all?test');
-  const logo = page.getByRole('link', { name: 'Open Game Maker 2000' }).locator('img');
+  const logo = page.getByRole('link', { name: 'Open Game Maker' }).locator('img');
   await expect(logo).toHaveAttribute('src', '/brand/gm.webp');
   await expect.poll(() => logo.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   for (const asset of ['goblin-fight.webp', 'town.png', 'splats/splat00.png']) {

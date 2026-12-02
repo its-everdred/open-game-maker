@@ -2,7 +2,23 @@
 
 Run the renderer locally with Python, Pillow, NumPy, SciPy and ffmpeg (including libx264). It reads the originals without modifying them. Keep pack files local and save review media outside the pack.
 
-For each review round, generate a flat image option through the free Codex route (`request-mock.py` or `image_gen`), attaching the original as reference and asking for the same sprite and style (or the requested variation). Produce a Blender rig render as the 3D pipeline option. Never send paid-pack assets to cloud processing; use a locally made, non-pack reference instead when the original is a paid-pack asset, and note this limitation in the review.
+## What every round contains
+
+For every rebuild or variation review, prepare both an image-gen option and a 3D pipeline option for each original (when the creator asks to compare approaches, one labelled option per skill or tool, each with the minutes it took). Make the image option with gm-image-mock's `request-mock.py` (never a built-in `image_gen`; it is off for workers), attaching the original pack frames as references and asking for the same sprite and style (or the requested variation). The broker accepts a pack ref only when the pack's effective rights (`collection.card.json` `rights.uses`, else `pack.json` `usage_rights`) include `style-reference`; the SmallScaleInt packs do, `processing: local-only` included (that field forbids other cloud processing, not mock references; creator 2026-11-20, broker rule 2026-11-24). When the broker refuses a pack, post the 3D option alone and say why in the round; never substitute a different pack's frames. Never post an image option that was generated without the original attached or that covers fewer directions than the original shows. Generated images are review options, not production sprites. Produce a Blender rig render as the 3D pipeline option.
+
+Every review image ships with a sidecar `recipe.json` (or `<image>.meta.json`) naming kind (pack original, image generation, 3D model render, 3D→2D render), model, cost, skill and arm, tools and time, which the review page prints under it, and every candidate is shown next to its original, as one row per candidate (`Original | 3D | 2D pixel`) when it went through a 3D model (creator, 2026-11-21).
+
+## Vegetation review cells
+
+To prepare seven-column vegetation review cells, run:
+
+```sh
+python skills/gm-sprite-forge/scripts/vegetation_matrix_media.py matrix.json review-output/ --recipe recipe.json
+```
+
+The manifest has a `rows` array of 10–16 entries; each entry has an `id` slug, display `name`, `original` PNG path, five `variants` PNG paths and a `mock` PNG path. The tool writes individually labelled media and `options.json`, alongside the supplied recipe. It checks for duplicate variants and requires each finished render's alpha bounding-box width, height, coverage and ground-shadow coverage to be within 15% of the original. Ground-shadow coverage counts visible partial-alpha pixels with near-black RGB (0–3), excluding alpha-1 specks and dark-green foliage. Cells are enlarged 4×. It never submits the review or approves the assets. For a single row, check the five finished render paths with `python skills/gm-sprite-forge/scripts/vegetation_footprint.py original.png v1.png v2.png v3.png v4.png v5.png` before posting.
+
+## Comparison sheets
 
 Render one enlarged review sheet with all directions. For a first round use `--first-round` and three images per view:
 
@@ -34,7 +50,7 @@ python skills/gm-sprite-forge/scripts/compare.py sheet original.png rebuild.png 
 
 The directory contains a GIF and phone-compatible H.264 MP4 per row, `still-8dir.png` with the gate and scores, and `scores.json` with per-frame scores and gate results. The still uses the first frame of each row, original above rebuild. `--zoom` controls pixel enlargement (default 4). Sheet dimensions must match and be divisible by the cell size. Undefined metrics fail their gates; the verdict does not replace visual review.
 
-For a creator rebuild round, first generate a flat image mock with the original attached as reference (always permitted; see SKILL.md). Then use the actual previous round the creator saw:
+For a creator rebuild round, first generate a flat image mock with the original attached as reference ([What every round contains](#what-every-round-contains)). Then use the actual previous round the creator saw:
 
 ```sh
 python skills/gm-sprite-forge/scripts/compare.py review original.png image-gen.png previous.png rebuild.png --cell 64 --out review.png

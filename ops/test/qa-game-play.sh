@@ -34,6 +34,11 @@ PY
 # The fake gm records its call and writes the report the real `gm qa play-check` would: g_bad is stuck on Try again.
 cat > "$scratch/gm" << 'GM'
 #!/usr/bin/env bash
+if [[ $2 == resume-check ]]; then
+  printf '%s\n' "$*" >> "$OGM_TEST_CALLS.resume"
+  [[ -n ${OGM_TEST_RESUME_FAIL:-} ]] && { printf 'fail: selected game did not return\n'; exit 1; }
+  exit 0
+fi
 if [[ $2 == cards-check ]]; then
   printf '%s\n' "$*" >> "$OGM_TEST_CALLS.cards"
   [[ -n ${OGM_TEST_CARDS_FAIL:-} ]] && { printf 'fail: Dusk Helm logo: disappeared 1.2 s after it showed (loading)\n'; exit 1; }
@@ -182,10 +187,20 @@ assert_grep 'qa-frame-check failed: frames bad build_bad: fail https://bare.exam
 # Every game card's thumbnail and logo must show and stay on the app origin's list (#1312), on web deploys too; a
 # card that blanks fails and wakes the Executor after one more check.
 : > "$scratch/calls.cards"
+: > "$scratch/calls.resume"
 "$check" --db "$db" --repo "$stack" --game ok > "$scratch/out"
 cards="qa cards-check --app https://app.example --out $stack/assets-local/review/app/cards-check"
 assert_eq "$cards" "$(cat "$scratch/calls.cards")" 'the cards are checked once on the app origin'
 assert_grep 'cards: ok' "$scratch/out"
+[[ ! -s $scratch/calls.resume ]] || fail 'a targeted publish must not run the long resume check'
+: > "$attention"
+set +e
+OGM_TEST_RESUME_FAIL=1 "$check" --db "$db" --repo "$stack" --frames-only --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'a slow resume fails'
+assert_grep "qa resume-check --app https://app.example --out $stack/assets-local/review/app/resume-check" "$scratch/calls.resume"
+assert_grep 'qa-resume-check failed: resume: fail: selected game did not return' "$attention"
 : > "$scratch/calls.cards"
 : > "$attention"
 set +e

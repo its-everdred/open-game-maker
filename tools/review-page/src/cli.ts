@@ -1,3 +1,4 @@
+import { publishedPlayLink } from './published-play-link.ts';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
@@ -164,7 +165,12 @@ function build(config: Config): void {
         (card) =>
           !commands.some((command) => {
             const existing = mediaPaths(command);
-            return command.ticket === card.ticket && card.shared.every((item) => existing.has(item.src));
+            return (
+              (!command.requiresPlay || !!command.play) &&
+              command.ticket === card.ticket &&
+              ((card.shared.length > 0 && card.shared.every((item) => existing.has(item.src))) ||
+                (!!card.play && card.play === command.play))
+            );
           }),
       ),
     ];
@@ -176,12 +182,21 @@ function build(config: Config): void {
   if (config.playLinks && !existsSync(config.playLinks)) throw new Error('Missing play-links file');
   const playLinks = config.playLinks ? readJson<Record<string, string>>(config.playLinks, {}) : {};
   for (const card of open) {
-    const explicitPreview = card.playSource === 'preview';
+    const explicitPlay = card.playSource === 'preview' || card.playSource === 'command';
     delete card.playSource;
-    if (explicitPreview || !playLinks[card.key]) continue;
+    if (explicitPlay || !playLinks[card.key]) continue;
     const url = new URL(playLinks[card.key]!);
     if (url.protocol !== 'https:') throw new Error(`Invalid play link for ${card.key}`);
-    card.play = url.href;
+    card.play = card.requiresPlay ? publishedPlayLink(url.href) : url.href;
+  }
+  const blockedKeys = new Set<string>();
+  for (let i = open.length - 1; i >= 0; i--) {
+    const card = open[i]!;
+    if (card.requiresPlay && !card.play) {
+      console.error(`CARD-BLOCKED ${card.key}: gameplay review needs a play link`);
+      blockedKeys.add(card.key);
+      open.splice(i, 1);
+    }
   }
   const labelsByTicket = new Map<string, string[]>();
   for (const card of open.filter(isReviewable)) {
@@ -208,7 +223,7 @@ function build(config: Config): void {
   const picks = readJson<Record<string, number>>(join(config.state, 'picks-at.json'), {});
   const previous = previousCards(config);
   const baselines = readJson<Record<string, { at: number; card: Card }>>(join(config.state, 'baselines.json'), {});
-  const selected = selectCards(open, previous, picks, Date.now(), baselines);
+  const selected = selectCards(open, previous, picks, Date.now(), baselines, blockedKeys);
   writeFileSync(join(config.state, 'quarantined-commands.json'), JSON.stringify(quarantined, null, 2) + '\n', {
     mode: 0o600,
   });
@@ -217,7 +232,7 @@ function build(config: Config): void {
     JSON.stringify([...new Set(invalidTextAudio)], null, 2) + '\n',
     { mode: 0o600 },
   );
-  const cards = selected.filter(isReviewable);
+  const cards = selected.filter((card) => isReviewable(card) && (!card.requiresPlay || !!card.play));
   const skipped = selected.filter((card) => !isReviewable(card));
   if (skipped.length) console.error(`Skipped ${skipped.length} cards without media or a review link`);
   cards.sort((a, b) => (b.top ?? 0) - (a.top ?? 0) || b.at.localeCompare(a.at) || a.key.localeCompare(b.key));

@@ -9,7 +9,7 @@ it('uses the recolored mark in the app chrome', () => {
       <StudioLogo />
     </MemoryRouter>,
   );
-  expect(screen.getByRole('link', { name: 'Open Game Maker 2000' }).querySelector('img')).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Open Game Maker' }).querySelector('img')).toHaveAttribute(
     'src',
     '/brand/gm.webp',
   );

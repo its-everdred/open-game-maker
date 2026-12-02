@@ -9,6 +9,13 @@ describe('makeApiEnv', () => {
   });
 });
 
+it('requires a public API listener distinct from the private listener', () => {
+  expect(() => loadApiEnv(makeApiEnv({ OGM_API_PORT: '4100', OGM_PUBLIC_API_PORT: '4100' }))).toThrow(
+    /OGM_PUBLIC_API_PORT/,
+  );
+  expect(() => loadApiEnv(makeApiEnv({ OGM_PUBLIC_API_PORT: undefined }))).toThrow(/OGM_PUBLIC_API_PORT/);
+});
+
 it('accepts only a loopback core daemon URL and leaves missing core settings unset', () => {
   expect(loadApiEnv(makeApiEnv()).AIUR_API_URL).toBeUndefined();
   expect(

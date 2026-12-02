@@ -117,7 +117,10 @@ function GameMenuProbe() {
               type="button"
               aria-label={action.label}
               disabled={action.disabled}
-              onClick={action.onSelect}
+              onClick={() => {
+                if (action.checked === undefined) setOpen(false);
+                action.onSelect();
+              }}
             />
           ))}
           {controls.extras}

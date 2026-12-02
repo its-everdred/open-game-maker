@@ -1,6 +1,12 @@
 # Helpers for deploy.sh: step timings, an input-hash cache for the slow asset builds, the CI typecheck lookup and
 # the post-upload attention line. Sourced, never run.
 
+# Write the public identity used to detect deployments during long QA runs.
+write_build_marker() {
+  [[ $2 =~ ^[0-9a-f]{40}$ ]] || return 1
+  printf '{"sha":"%s"}\n' "$2" > "$1/ogm-build.json"
+}
+
 # Run one step and log its wall time: `timed <name> <command...>`.
 timed() {
   local name="$1" started status=0

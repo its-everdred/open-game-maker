@@ -33,7 +33,7 @@ export function TitleScreen({ townSrc }: { townSrc?: string }) {
       <TitleTown active src={townSrc} />
       <StudioMenu />
       <h1 className="title-logo">
-        <InstanceLogo defaultSource="/brand/logo.webp" alt="Open Game Maker 2000" width="1400" height="788" />
+        <InstanceLogo defaultSource="/brand/logo.webp" alt="Open Game Maker" width="1400" height="788" />
       </h1>
       {sound === 'tap' && (
         <p className="title-sound">

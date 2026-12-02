@@ -80,6 +80,14 @@ it('serves only indexed media to signed-in users with byte ranges', async () => 
   const url = catalogMedia(card).thumb!;
   expect((await app.request(url)).status).toBe(401);
   expect((await app.request('/api/catalog/assets')).status).toBe(401);
+  expect((await app.request('/api/catalog/identity')).status).toBe(401);
+  const identity = await app.request('/api/catalog/identity', { headers: asUser('u_media') });
+  expect(identity.status).toBe(200);
+  expect(await identity.json()).toMatchObject({
+    generation: expect.any(String),
+    version: deps.version,
+    startedAtMs: deps.startedAtMs,
+  });
   const listing = await app.request('/api/catalog/assets?q=orc&kind=model', { headers: asUser('u_media') });
   expect(listing.status).toBe(200);
   const body = (await listing.json()) as {

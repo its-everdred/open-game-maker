@@ -13,6 +13,7 @@ import { normalizeEmail } from './access.js';
 import type { AuthEnv } from './env.js';
 import type { MailSender } from './mail.js';
 import { clientIp, createRateLimiter } from './rate-limit.js';
+import { recordAgentProof } from './agent-proof.js';
 
 export const MAGIC_LINK_TTL_SEC = 15 * 60;
 export const MAGIC_LINK_RESPONSE = {
@@ -80,7 +81,7 @@ export function createAuth(deps: {
       : {};
 
   return betterAuth({
-    appName: 'Open Game Maker 2000',
+    appName: 'Open Game Maker',
     baseURL: appOrigin,
     basePath: '/auth',
     secret: env.OGM_SESSION_SECRET,
@@ -105,7 +106,7 @@ export function createAuth(deps: {
           try {
             await mail.send({
               to: email,
-              subject: 'Your Open Game Maker 2000 sign-in link',
+              subject: 'Your Open Game Maker sign-in link',
               text: `Open this link to sign in (it works once, for 15 minutes):\n\n${url}\n`,
             });
           } catch {
@@ -117,7 +118,7 @@ export function createAuth(deps: {
           }
         },
       }),
-      passkey({ rpID: new URL(appOrigin).hostname, rpName: 'Open Game Maker 2000', origin: appOrigin }),
+      passkey({ rpID: new URL(appOrigin).hostname, rpName: 'Open Game Maker', origin: appOrigin }),
       bearer(),
     ],
     hooks: {
@@ -160,6 +161,11 @@ export function createAuth(deps: {
               .where(eq(schema.user.id, session.userId))
               .get();
             if (!user || !isAllowed(user.email)) throw signInNotAllowed();
+          },
+          after: async (session, ctx) => {
+            if (ctx?.path === '/magic-link/verify' || ctx?.path === '/passkey/verify-authentication') {
+              recordAgentProof(db, session.id, session.userId);
+            }
           },
         },
       },

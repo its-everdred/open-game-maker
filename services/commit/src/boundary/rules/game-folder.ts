@@ -19,6 +19,7 @@ export const gameFolderRule: BoundaryRule = (input) => {
   for (const file of input.files) {
     const path = file.path.replaceAll('\\', '/');
     if (path.startsWith(prefix) || isGameAllowlistPath(path, gamePath)) continue;
+    if (path === 'pnpm-lock.yaml' && input.scopedRootLockfile === true) continue;
     if (input.promotion === true && (path === PACKAGES_ROOT || path.startsWith(`${PACKAGES_ROOT}/`))) continue;
     reasons.push(
       reason(

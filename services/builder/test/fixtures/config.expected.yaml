@@ -71,17 +71,34 @@ agent:
       role:3d:
         - gm-core
         - gm-3d
+        - gm-reference-qa
         - gm-verify
-        - gm-dream-loop
       role:gameplay:
         - gm-core
         - gm-input
         - gm-verify
         - gm-qa
         - gm-map-inspiration
+        - gm-game-feel
+        - gm-playtest
+      role:combat:
+        - gm-core
+        - gm-combat
+        - gm-game-feel
+        - gm-input
+        - gm-editor-tuning
+        - gm-verify
+        - gm-qa
+      role:progression:
+        - gm-core
+        - gm-progression
+        - gm-editor-tuning
+        - gm-playtest
+        - gm-qa
       role:setting:
         - gm-core
         - gm-map-inspiration
+        - gm-level-design
         - gm-assets
         - gm-design-loop
         - gm-verify
@@ -89,10 +106,32 @@ agent:
         - gm-core
         - gm-audio
         - gm-voiceover
+      role:concept:
+        - gm-core
+        - gm-design-mock
+        - gm-image-mock
+        - gm-assets
+        - gm-verify
+      role:sprite:
+        - gm-core
+        - gm-sprite-animation
+        - gm-asset-variants
+        - gm-verify
+      role:ui:
+        - gm-core
+        - gm-ui-hud
+        - gm-input
+        - gm-verify
+      role:vfx:
+        - gm-core
+        - gm-vfx
+        - gm-performance
+        - gm-verify
       role:qa:
         - gm-core
         - gm-qa
         - gm-verify
+        - gm-playtest
       role:multiplayer:
         - gm-core
         - gm-multiplayer-ready

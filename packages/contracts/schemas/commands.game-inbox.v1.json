@@ -51,6 +51,10 @@
             "minLength": 1,
             "maxLength": 8000
           },
+          "play_url": {
+            "type": "string",
+            "format": "uri"
+          },
           "options": {
             "minItems": 2,
             "maxItems": 12,

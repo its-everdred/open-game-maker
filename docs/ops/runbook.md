@@ -14,6 +14,10 @@ ops/bin/ogm-host-setup.sh --stop      # disable and stop them all
 Units are rendered from `ops/systemd/` with this checkout's path; re-run after pulling unit changes. A service whose
 build is missing runs `ops/bin/ogm-run`'s placeholder instead (see Placeholders).
 
+Every service gets `PATH` with the directory of the `node` setup found (`OGM_NODE`, else `node` on `PATH`), because the
+systemd user manager's `PATH` has no nvm or mise node. Setup stops if it finds none. Re-run it after changing node
+versions.
+
 ## CPU and IO priority
 
 Prod serving (API, games host, rooms, commit, voice host) runs in `ogm-prod.slice` (CPUWeight=10000, IOWeight=1000),
@@ -450,6 +454,9 @@ It runs two parts and never creates or deletes a game on prod:
 - **Prod:** the QA session, `ogm-qa-signin`, `gm qa voice-e2e`, `gm qa review-e2e`, `gm qa ticket-chat`,
   `qa-energy-budget`, `ogm-qa-paid-apis`, `ogm-qa-game-boot`, `ogm-qa-game-play` and `ogm-qa-coming-soon`.
 
+The agent-facing QA creator checks currently cannot pass with the internally minted QA session; see the sign-in
+limitation under “Check new game creation on prod”.
+
 The table keeps app checks and game checks apart, records the checkout, where each row ran and on which surface, and
 lists every prod write with its reason under Prod writes; a new check that writes to prod needs that line. GO means
 every row passed: a failed or skipped test is NO-GO. Exit codes: 0 GO, 1 NO-GO, 64 bad usage. `--attention <file>`
@@ -479,6 +486,10 @@ address, origin or database.
 
 ## Check new game creation on prod
 
+The internally minted `ogm-qa-session` session does not have passkey or magic-link proof and cannot call agent-facing
+routes. The automated QA creator checks below require an updated sign-in workflow before they can run under this policy.
+The QA player sign-in remains usable for play and for checking that agent routes are denied.
+
 On the host after deploy, run `gm qa new-game-e2e --sha <deployed sha>` with the QA creator session from
 `ops/bin/ogm-qa-session`. The host needs ffmpeg, its user service manager, and a `gh` credential with write access to
 the QA repository (and the instance repository when cleaning older runs). The command creates a game at each phone orientation, sends two text messages,
@@ -506,15 +517,16 @@ Actual paid spend remains unknown when the upstream data cannot distinguish bill
 The API checks resource readings every minute and emails allowed administrators and configured maintainers at 95% use,
 once per resource and reset period; unavailable or stale readings do not trigger mail.
 
-After deploy, run `ops/bin/ogm-qa-session`, then `ops/bin/qa-energy-budget` on the API host. The check sets the
-dedicated QA account's weekly limits to zero and verifies the draft, job and report routes return the personal interim-limit
+The following check requires an eligible non-QA creator session with fresh passkey or magic-link proof; the current
+`ogm-qa-session` cannot provide it. `ops/bin/qa-energy-budget` must be updated for that workflow before it can run
+on the API host. The current check sets the dedicated QA account's weekly limits to zero and verifies the draft, job and report routes return the personal interim-limit
 refusal and reset. Its fence prevents dispatch even if a limit check fails. The command restores the prior QA budget and
 removes its probe report. If the command is interrupted, run `ops/bin/qa-energy-budget --recover` before the next check.
 
 ## Check the review deck on prod
 
-`gm qa review-e2e` completes a review round and a three-option Command in the deployed app as the QA creator, so a
-review change is checked without anyone's sign-in. The QA creator is its own account: a maker in a family of its own
+`gm qa review-e2e` requires an updated sign-in workflow before it can access agent routes. It is intended to check a
+review round and a three-option Command in the deployed app. The current QA creator is its own account: a maker in a family of its own
 that owns one private game (`QA Review`), never a person's account, and unlike the family member `ogm-qa-signin`
 signs in. The QA game has no repository and no aiur instance: its rounds and Commands are seeded on the host, and what
 the app sends to aiur for it is recorded on the host instead of starting an agent.
@@ -606,8 +618,8 @@ fails. Run `ops/bin/ogm-voice-host build` and `restart` before it when the voice
 
 ## Check the ticket chat round trip
 
-`gm qa ticket-chat` (#1417) chats with a running QA ticket as the QA creator (`qa.env`, from `ops/bin/ogm-qa-session`),
-over the API routes the app's ticket chat uses. It seeds a running ticket and a worker reply on the QA game, then:
+`gm qa ticket-chat` (#1417) requires an updated sign-in workflow before it can access agent routes. It is intended to
+chat with a running QA ticket over the app API. It seeds a running ticket and a worker reply on the QA game, then:
 
 1. send: uploads a picture and posts it with words to the ticket's conversation.
 2. thread: the conversation shows the message as delivered, with the picture, which loads.
@@ -655,6 +667,8 @@ deadline timeouts report an incomplete check (exit 2) rather than a game failure
 in play declares `"playArea": { "tap": "" }`; an absent tap path is a failure.
 The report records every HTTP error URL with grants and query strings redacted. Expected read-only denials for
 player and family sessions remain in the report without failing the check; unexpected errors still fail it.
+An explicit missing game grant for an authenticated, verified player or family session is reported as `skipped (no QA
+invite)`; unrelated failures and unverified identities are still reported. A 404 alone does not establish a missing invite.
 Canvas-only title controls can use `@x,y` in the tap path, where each coordinate is a fraction from 0 to 1 of the
 visible canvas (for example, `@0.5,0.8`).
 Signed-in game-list media uses the app's API origin, which forwards media to the games host with its existing grant.
@@ -701,6 +715,20 @@ only an instance with no tested build skips it. WebKit comes from the setup's
 `playwright install --with-deps chromium webkit`. `apps/web/tools/deploy.sh` runs `ogm-qa-game-play --frames-only`
 after every upload.
 
+`gm qa catalogue-check [--app <app origin>]` opens each catalogue tab with the QA session in WebKit and checks that it
+lists assets. It walks every page of each audio category and checks that each item's playback advances. A failure appends a
+`qa-catalogue-check triggered by ... failed or needs retry` line to the attention file. After catalogue changes, the post-deploy review hook queues a
+durable `ogm-qa-catalogue.service` request after the time-sensitive checks; the web upload also queues an audit after the
+new payload is live. Neither waits for the audit. The retry
+timer restarts retained infrastructure failures, refreshing the QA session on each attempt. The full audio walk can take hours; it has no overall deadline by default.
+An inactivity watchdog stops a silent worker after 15 minutes; set `OGM_QA_CATALOGUE_IDLE_SEC` or
+`OGM_QA_CATALOGUE_TIMEOUT_SEC` to change the idle or overall limit. The audit reads the deployed build marker before,
+during, and after the walk, along with the API process and catalogue generation; a changed or unavailable identity makes it incomplete and keeps the request for retry. Install
+the service and timer with host setup before relying on this check; logs under the QA root's `catalogue/` directory append
+each attempt under its trigger commit, with the actual audited identities recorded in the output.
+Configure the QA attention file so a failed audit can be reported and removed from the queue.
+If reporting fails, the request remains queued for the retry timer.
+
 Next, `gm qa cards-check --app <app origin> --out <dir>` opens the games list in WebKit at 390x844 with the QA session,
 showing every game's real card (the API's internal `/internal/qa/cards`, QA and delisted games left out), and requires
 each card's thumbnail and logo to load within 30 s and stay visible for 5 s (#1312). It visits twice, as a returning
@@ -708,6 +736,11 @@ phone does: first with the cards' originals only, then a reload that shows that 
 its display variants, images slowed to a phone's pace) lands, so a card that blanks while its art changes fails. It runs in every mode, including
 `--frames-only`; a failure is checked once more, then appends one `qa-cards-check failed` line naming the card, the
 image and what it did, with `cards-check.json` and a still under `assets-local/review/app/cards-check/`.
+
+The full play check and web-deploy `--frames-only` check also run `gm qa resume-check --app <app origin> --out <dir>`
+with the QA session and real network; targeted game-publish checks skip its long wait.
+Phone and tablet WebKit simulate visibility changes after 30 seconds and five minutes and record selected-game timings,
+request categories, service-worker control, image decode samples and stills. This does not simulate physical iOS suspension; check that on a device.
 
 `ops/bin/ogm-qa-game-play` is a diagnostic replay of each published game's latest tested build
 (#1272). For each game it runs `gm qa play-check <game id> <build id>`: production's app shell at 390×844 and 844×390, signed in as

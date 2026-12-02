@@ -1,4 +1,4 @@
-# Open Game Maker 2000: operating notes for coding agents
+# Open Game Maker: operating notes for coding agents
 
 ## Commands
 

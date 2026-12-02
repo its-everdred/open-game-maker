@@ -33,8 +33,12 @@ export function CatalogueScreen() {
   const [searchParams] = useSearchParams();
   const rigId = searchParams.get('rig');
   const queryClient = useQueryClient();
-  const [filters, setFilters] = useState<Filters>(empty);
-  const [search, setSearch] = useState('');
+  const [filters, setFilters] = useState<Filters>(() => ({
+    ...empty,
+    q: searchParams.get('q') ?? '',
+    kind: kinds.some(([kind]) => kind === searchParams.get('kind')) ? (searchParams.get('kind') ?? '') : '',
+  }));
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const cursorRecovery = useRef(false);
   useEffect(() => {
@@ -50,6 +54,7 @@ export function CatalogueScreen() {
     queryKey: ['catalogue-facets'],
     queryFn: ({ signal }) => cataloguePage(empty, null, signal),
     staleTime: 60_000,
+    retry: false,
   });
   const packs = useQuery({ queryKey: ['catalogue-packs'], queryFn: ({ signal }) => cataloguePacks(signal) });
   const packNames = new Map((packs.data?.packs ?? []).map((pack) => [pack.id, pack.title]));
@@ -67,12 +72,13 @@ export function CatalogueScreen() {
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+    retry: false,
   });
   useEffect(() => {
     cursorRecovery.current = false;
   }, [filters]);
   const resetCatalogue = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['catalogue-facets'], exact: true, refetchType: 'none' });
+    await queryClient.invalidateQueries({ queryKey: ['catalogue-facets'], exact: true });
     await queryClient.resetQueries({ queryKey: ['catalogue', filters], exact: true });
   };
   useEffect(() => {
@@ -189,6 +195,7 @@ export function CatalogueScreen() {
           </div>
         </aside>
         <div className="catalogue-results" aria-busy={result.isFetching}>
+          {result.isPending && <p role="status">Loading assets…</p>}
           {result.isError && !result.isFetchNextPageError && (
             <div role="alert">
               <p>Could not load the catalogue.</p>

@@ -39,7 +39,10 @@ for (const viewport of viewports) {
     expect(await topEdgeElement(page)).toBe('IFRAME');
     const gameBox = await page.locator('.game-frame iframe').boundingBox();
 
-    await menu.click();
+    // Exercise the host pause panel requested by the game; Menu now opens the global menu.
+    await fixture(page).evaluate(() =>
+      (window as Window & { __fixture: FixtureHook }).__fixture.send('host.pause', {}),
+    );
     const paused = page.getByRole('dialog', { name: 'Paused' });
     await expectModal(page, paused);
     expect(await page.locator('.game-frame iframe').boundingBox()).toEqual(gameBox);
@@ -58,7 +61,7 @@ for (const viewport of viewports) {
     await page.screenshot({ path: testInfo.outputPath(`failed-${viewport.width}x${viewport.height}.png`) });
 
     await menu.click();
-    await expectModal(page, paused);
+    await expectTopmost(page, page.getByRole('dialog', { name: 'Menu' }));
   });
 }
 
@@ -79,15 +82,16 @@ async function expectModal(page: Page, dialog: ReturnType<Page['getByRole']>): P
 /** Hit-tests the box's centre and its top and bottom bands, so a layer covering part of it fails. */
 async function expectTopmost(page: Page, target: ReturnType<Page['getByRole']>): Promise<void> {
   await expect(target).toBeVisible();
-  const box = await target.boundingBox();
-  if (!box) throw new Error('target has no box');
-  for (const y of [box.y + 4, box.y + box.height / 2, box.y + box.height - 4]) {
-    const inside = await target.evaluate(
-      (element, [x, pointY]) => element.contains(document.elementFromPoint(x, pointY)),
-      [box.x + box.width / 2, y] as const,
-    );
-    expect(inside, `topmost at y=${Math.round(y)}`).toBe(true);
-  }
+  await expect
+    .poll(() =>
+      target.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return [box.top + 4, box.top + box.height / 2, box.bottom - 4].every((y) =>
+          element.contains(document.elementFromPoint(box.left + box.width / 2, y)),
+        );
+      }),
+    )
+    .toBe(true);
 }
 
 /** What is drawn across the top of the screen while playing: the game itself, with no bar above it. */

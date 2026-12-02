@@ -16,6 +16,7 @@ entries; fix the warnings before relying on the page as a complete inventory.
 |---|---|
 | `id` | Stable, `<area>-<short-name>` (`enemies-first-biome`). Never reused or renumbered. |
 | `area` | `enemies`, `town`, `classes`, `combat`, `inventory-ui`, `loot`, `upgrades-progression`, `world-biomes`, `bosses`, `hud-controls`, `audio`, `story-townsfolk`, `meta-run-structure`, `look`. Add areas the genre needs (a puzzle game: `pieces`, `modes`, `scoring`). |
+| `kind`, `play_link` | For gameplay, rules, feel or controls, set `kind` and the published HTTPS build URL in `play_link`; gameplay options also need a `playable` scenario query. |
 | `question` | What the creator decides, in player words, a few words long. |
 | `why` | What it changes in play, one line. |
 | `options[]` | `{label, media}` or `{label, media_needed}`: `media` names the still, clip, audio or playable; audio must be a workspace file so it can be checked before raising. `media_needed` says what to make before it can be asked. |

@@ -52,7 +52,8 @@ the deliverable gate are `python3 -I scripts/assets/set_critic.py`; detail is in
   and the full commit SHA. Include `prNumber` when available and `media` entries with blob references: stills use
   `{ "kind": "still", "ref": "sha256:..." }`, motion uses an MP4 `{ "kind": "clip", "ref": "sha256:...", "hasAudio": false }`,
   and sound uses a capture clip with `hasAudio: true`. Gameplay needs `gm preview --ticket <number>` first, a
-  `{ "kind": "build", "ref": "<build-id>" }` entry and a `question`. The submission must reference uploaded
+  `{ "kind": "build", "ref": "<build-id>", "scenario": "<name>", "notes": ["what was checked"] }` entry and a
+  `question`. The submission must reference uploaded
   media; for local PNG, JPEG or MP4 files use `file:<path>` as the ref and `gm review post` uploads them. Copy
   captures from the shared `assets-local/review` library into the workspace first. Keep the same UUID when retrying
   an uncertain post; use a new UUID for the next round.

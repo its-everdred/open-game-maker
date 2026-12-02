@@ -60,7 +60,23 @@ export async function deliverQaReport(
   if (!row) return false;
   const reportId = row.id.slice(3);
   const report = deps.db.select().from(schema.reports).where(eq(schema.reports.id, reportId)).get();
-  if (!report) {
+  const authorization = deps.db
+    .select()
+    .from(schema.appMeta)
+    .where(eq(schema.appMeta.key, `qa-report-authorized:${reportId}`))
+    .get();
+  const game = report ? deps.db.select().from(schema.games).where(eq(schema.games.id, report.gameId)).get() : undefined;
+  const member = report
+    ? deps.db.select().from(schema.familyMembers).where(eq(schema.familyMembers.userId, report.reporterId)).get()
+    : undefined;
+  if (
+    !report ||
+    !authorization ||
+    authorization.value !== report.reporterId ||
+    report.reporterId !== deps.config.instanceOwnerId ||
+    game?.ownerId !== report.reporterId ||
+    member?.capability !== 'creator'
+  ) {
     deps.db
       .update(schema.platformIssueQueue)
       .set({ status: 'dismissed' })

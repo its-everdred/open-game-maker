@@ -173,11 +173,12 @@ import { useDock } from '../../features/build-chat/dock';
 import { GameScreen } from './GameScreen';
 
 function GameMenuProbe() {
-  const { controls, open, setOpen } = useGameMenu();
+  const { controls, open, setOpen, globalOpen, setGlobalOpen } = useGameMenu();
   return (
     <aside data-testid="game-menu-probe">
       {controls ? <span data-testid="menu-controls">{Object.keys(controls).join(',')}</span> : null}
       <button type="button" aria-label="Menu" onClick={() => setOpen(!open)} />
+      <button type="button" aria-label="Global menu" onClick={() => setGlobalOpen(!globalOpen)} />
       {open && controls ? (
         <div role="group" aria-label="Menu">
           {controls.actions.map((action) => (
@@ -186,7 +187,10 @@ function GameMenuProbe() {
               type="button"
               aria-label={action.label}
               disabled={action.disabled}
-              onClick={action.onSelect}
+              onClick={() => {
+                if (action.checked === undefined) setOpen(false);
+                action.onSelect();
+              }}
             />
           ))}
           {controls.extras}
@@ -612,7 +616,7 @@ describe('GameScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.getByRole('button', { name: 'Games' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ask for a change' })).toBeVisible();
-    fireEvent.click(play);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Menu' })).getByRole('button', { name: 'Play' }));
     await waitFor(() => expect(container.querySelector('.game-screen.is-playing')).toBeVisible());
   });
   it('forwards only the scenario to the game while retaining edit mode', async () => {
@@ -954,6 +958,41 @@ describe('GameScreen', () => {
     await waitFor(() => expect(host.controller.resume).toHaveBeenCalledOnce());
     expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
     focus.mockRestore();
+  });
+
+  it('pauses play behind the global menu and resumes on close', async () => {
+    renderGame();
+    await readyPlayFrame();
+    host.controller.pause.mockClear();
+    host.controller.resume.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    await waitFor(() => expect(host.controller.pause).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    await waitFor(() => expect(host.controller.resume).toHaveBeenCalledOnce());
+  });
+
+  it('does not resume an away game when the global menu closes', async () => {
+    renderGame();
+    await readyPlayFrame();
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    await waitFor(() => expect(host.controller.pause).toHaveBeenCalled());
+    host.controller.resume.mockClear();
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    expect(host.controller.resume).not.toHaveBeenCalled();
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  it('requests a shared pause when the global menu opens in a room', async () => {
+    roomOverride.enabled = true;
+    renderGame('/g/game?room=room-1&test');
+    await readyPlayFrame();
+    roomOverride.session.send.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Global menu' }));
+    await waitFor(() => expect(roomOverride.session.send).toHaveBeenCalledWith({ t: 'match.pause.request' }));
   });
 
   // #1326: the editor's menu is a paused modal too, so a solo game must not keep running behind it.
