@@ -3,7 +3,8 @@
 Standard library only; the ffmpeg check skips where ffmpeg is missing, the schema check where contracts is unbuilt.
 Run: python3 -I scripts/py/audio/test_pixabay_cards.py -v
 """
-import json, shutil, subprocess, sys, tempfile, unittest
+import ast, json, re, shutil, subprocess, sys, tempfile, unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -36,7 +37,36 @@ class PixabayCardTests(unittest.TestCase):
         shutil.rmtree(self.packs, ignore_errors=True)
 
     def cards(self):
-        return {card["title"]: (path, card) for path, card in pc.card_pack(self.packs, measure=lambda f: dict(FACTS), now="2026-12-02T00:00:00+00:00")}
+        return {card["title"]: (path, card) for path, card in pc.card_pack(self.packs, measure_fn=lambda f: dict(FACTS), now="2026-12-02T00:00:00+00:00")}
+
+    def run_main(self, *args):
+        with mock.patch.object(pc, "measure", lambda f: dict(FACTS)), mock.patch.object(sys, "argv", ["pixabay_cards.py", "--packs", str(self.packs), *args]):
+            pc.main()
+
+    def test_main_writes_cards_and_audio_counts(self):
+        (self.packs / pc.PACK / "collection.card.json").write_text(json.dumps({"id": self.collection, "collection_info": {"counts": {"audio": 1, "sprite": 3}}}))
+        self.run_main("--no-validate")
+        root = self.packs / pc.PACK
+        self.assertTrue((root / "cards/cosmos-22139477/audiocoffee-cosmic-space-138116.card.json").is_file())
+        self.assertEqual(list(root.rglob("*.part")), [])
+        counts = json.loads((root / "collection.card.json").read_text())["collection_info"]["counts"]
+        self.assertEqual(counts, {"sprite": 3, "audio": 2, "audio/music/track": 2})  # the tagged stand-in card has no kind
+
+    def test_a_failed_validation_promotes_nothing(self):
+        with mock.patch.object(pc.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "FAIL card", "")):
+            with self.assertRaises(SystemExit):
+                self.run_main()
+        root = self.packs / pc.PACK
+        self.assertEqual(list(root.rglob("*.part")), [])
+        self.assertFalse((root / "cards/cosmos-22139477/audiocoffee-cosmic-space-138116.card.json").exists())
+
+    def test_names_with_underscores_short_tracks_and_bare_names(self):
+        self.assertEqual(pc.split_name("the_mountain-dark-ambient-117219"), ("the_mountain", ["dark", "ambient"]))
+        self.assertEqual(pc.split_name("lullaby-218734"), (None, ["lullaby"]))
+        card = pc.track_card("bare/lullaby-218734.mp3", self.packs / pc.PACK / "pack.json", self.collection, "2026-11-03",
+                             {**FACTS, "duration_s": 8.0}, "2026-12-02T00:00:00+00:00")
+        self.assertEqual((card["title"], card["subkind"]), ("Lullaby", "music/stinger"))
+        self.assertNotIn("vendor", card["audio"])
 
     def test_one_card_per_uncarded_track(self):
         """A tagged card from the CLAP pass is kept; every other song gets its own card."""
@@ -55,7 +85,12 @@ class PixabayCardTests(unittest.TestCase):
 
     def test_ids_match_the_clap_card_step(self):
         """build_audio_cards.kebab names the same file the same way, so its later pass replaces these cards."""
-        self.assertEqual(pc.kebab("Cosmos 22139477/AudioCoffee_cosmic space-1"), "cosmos-22139477/audio-coffee-cosmic-space-1")
+        source = (Path(pc.__file__).parent / "build_audio_cards.py").read_text()
+        theirs = {}
+        exec(compile(ast.Module([n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == "kebab"], []), "kebab", "exec"),
+             {"re": re}, theirs)  # numpy-free: only their kebab, not the module
+        for name in ("Cosmos 22139477/AudioCoffee_cosmic space-1", "zen-meditation-23032217/sergequadrado-weightlessness-213970"):
+            self.assertEqual(pc.kebab(name), theirs["kebab"](name))
 
     @unittest.skipIf(not VALIDATOR_BUILT, "contracts dist not built")
     def test_cards_pass_the_card_schema(self):
@@ -64,7 +99,7 @@ class PixabayCardTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(card))
             paths.append(str(path))
-        r = subprocess.run(["node", str(pc.VALIDATOR), *paths], capture_output=True, text=True)
+        r = subprocess.run(["node", str(pc.VALIDATOR), "--paths-stdin"], input=json.dumps(paths), capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     @unittest.skipIf(not HAS_FFMPEG, "ffmpeg not installed")

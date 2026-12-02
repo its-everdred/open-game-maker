@@ -1,6 +1,6 @@
 """One card per track for the Pixabay music pack, from names and ffprobe alone, so catalogue search finds a song (#1828).
 
-usage: python3 -I pixabay_cards.py [--packs DIR] [--pack ID] [--no-validate]
+usage: python3 -I pixabay_cards.py [--packs DIR] [--no-validate]   (validation needs `pnpm --filter @ogm/contracts build`)
 reads  packs/<id>/pack.json, collection.card.json and <current>/extracted/<playlist>/<uploader>-<song>-<id>.mp3
 writes packs/<id>/cards/<playlist>/<file>.card.json (status `measured`) for every track without a card, and the
 collection card's audio counts.
@@ -35,13 +35,12 @@ def kebab(s):
 
 
 def split_name(stem):
-    """`audiocoffee-cosmic-space-138116` -> ("audiocoffee", ["cosmic", "space"]). Uploader names carry no dash."""
-    words = [w for w in re.split(r"[-_\s]+", stem) if w]
-    if len(words) > 1 and re.fullmatch(r"\d{3,}", words[-1]):
-        words = words[:-1]
-    if len(words) > 1:
-        return words[0], words[1:]
-    return None, words
+    """`audiocoffee-cosmic-space-138116` -> ("audiocoffee", ["cosmic", "space"]). Uploader names carry no dash, but may
+    carry an underscore (`the_mountain`), so only the first dash ends the uploader."""
+    stem = re.sub(r"-\d{3,}$", "", stem)
+    uploader, dash, song = stem.partition("-")
+    words = [w for w in re.split(r"[-_\s]+", song) if w]
+    return (uploader, words) if dash and uploader and words else (None, [w for w in re.split(r"[-_\s]+", stem) if w])
 
 
 def playlist_words(folder):
@@ -113,20 +112,20 @@ def track_card(rel: str, f: Path, collection: str, version: str, facts: dict, no
                            **({"audio.vendor": by_name} if uploader else {})}}
 
 
-def card_pack(packs: Path, pack: str = PACK, measure=measure, now: str | None = None) -> list[tuple[Path, dict]]:
+def card_pack(packs: Path, measure_fn=None, now: str | None = None) -> list[tuple[Path, dict]]:
     """Cards for every uncarded track, not yet written: (path, card)."""
     now = now or datetime.now().astimezone().isoformat(timespec="seconds")
-    root = packs / pack
-    version = json.loads((root / "pack.json").read_text())["current"]
-    extracted = audio_rights.extracted_root(root, version)
+    root = packs / PACK
+    extracted = audio_rights.extracted_root(root, json.loads((root / "pack.json").read_text())["current"])
     collection = json.loads((root / "collection.card.json").read_text())["id"]
+    version = collection.rsplit("@", 1)[1]  # the version build_audio_cards.py puts in the same card's id
     carded = audio_rights.source_cards(root, extracted)
     out = []
     for f in tracks(extracted):
         rel = f.relative_to(extracted).as_posix()
         if audio_rights.cards_for_stem(carded, rel):
             continue
-        card = track_card(rel, f, collection, version, measure(f), now)
+        card = track_card(rel, f, collection, version, (measure_fn or measure)(f), now)
         out.append((root / "cards" / (card["id"].split("/", 1)[1].rsplit("@", 1)[0] + ".card.json"), card))
     return out
 
@@ -144,13 +143,10 @@ def audio_counts(cards: list[dict]) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--packs", type=Path, default=ROOT / "packs")
-    ap.add_argument("--pack", default=PACK)
     ap.add_argument("--no-validate", action="store_true")
     a = ap.parse_args()
-    if a.pack != PACK and not a.pack.startswith("pixabay-"):
-        raise SystemExit("pixabay_cards: only Pixabay packs follow the <uploader>-<song>-<id> naming")
-    written = card_pack(a.packs, a.pack)
-    root = a.packs / a.pack
+    written = card_pack(a.packs)
+    root = a.packs / PACK
     staged = []
     for out, card in written:
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -166,16 +162,23 @@ def main():
     cc_part.write_text(json.dumps(cc, indent=2) + "\n")
     staged.append((cc_part, root / "collection.card.json"))
     if not a.no_validate:
-        r = subprocess.run(["node", str(VALIDATOR), "--paths-stdin"], input=json.dumps([str(p) for p, _ in staged]),
-                           capture_output=True, text=True)
-        if r.returncode:
+        try:
+            r = subprocess.run(["node", str(VALIDATOR), "--paths-stdin"], input=json.dumps([str(p) for p, _ in staged]),
+                               capture_output=True, text=True)
+            failure = (r.stdout + r.stderr)[-3000:] if r.returncode else None
+        except OSError as error:
+            failure = f"cannot run the card validator: {error}"
+        if failure:
             for part, _ in staged:
                 part.unlink(missing_ok=True)
-            print((r.stdout + r.stderr)[-3000:], file=sys.stderr)
+            print(failure, file=sys.stderr)
             raise SystemExit(1)
     for part, out in staged:
-        part.replace(out)
-    print(json.dumps({"pack": a.pack, "cards": len(written), "counts": info["counts"]}))
+        if out.name.endswith(".card.json") and out.name != "collection.card.json" and out.exists():
+            part.unlink()  # a CLAP pass wrote this track's card while we measured: its card wins
+        else:
+            part.replace(out)
+    print(json.dumps({"pack": PACK, "cards": len(written), "counts": info["counts"]}))
 
 
 if __name__ == "__main__":
