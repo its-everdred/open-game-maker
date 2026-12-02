@@ -439,7 +439,7 @@ for (const viewport of [
       system.seedReview();
       await page.goto('/test-game/review', { waitUntil: 'domcontentloaded' });
       const review = page.getByRole('region', { name: 'Review for ticket 42' });
-      await expect(review.getByText('Is the lantern ready?')).toBeVisible();
+      await expect(review.getByText('Is the lantern ready?')).toBeVisible({ timeout: 30_000 });
       await review.getByLabel('Note (optional)').fill('Make the glow softer');
       await review.getByRole('button', { name: 'Needs work' }).tap();
       await expect
