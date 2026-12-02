@@ -5,20 +5,26 @@ import { z } from 'zod';
 import {
   controlDeclSchema,
   OverrideKeySchema,
+  OverrideEntrySchema,
+  EntityOverrideSchema,
   StableIdSchema,
   TransactionSchema,
   type Principal,
   type Transaction,
 } from '@ogm/contracts';
-import { PatchTooLargeError, validateCommands, validatePatches } from '@ogm/design-log';
+import { canonical, fold, PatchTooLargeError, reduce, validateCommands, validatePatches } from '@ogm/design-log';
+import { schema } from '@ogm/db';
 import { authorize } from '@ogm/policy';
+import { and, eq } from 'drizzle-orm';
 
 import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
+import { currentPublishedBuild } from '../artifacts/published.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
-import { findGameForFamily, hasGameGrant, type GameRow } from '../games/games.js';
+import { findGameForPlay, getGameAccess, hasGameAccess, hasGameGrant, type GameRow } from '../games/games.js';
+import { authorizedGame, isCurrentGameEditor } from '../games/authorize.js';
 import { FsBaseDocSource, type BaseDocSource } from './base-doc.js';
 import { acquireLease, heartbeatLease, LeaseMismatch, releaseLease } from './lease.js';
 import {
@@ -28,13 +34,18 @@ import {
   getReport,
   ManifestInvalid,
   switchBranchBuild,
+  effectiveTransactions,
 } from './reapply.js';
 import { snapshotAt } from './snapshot.js';
+import { inverseCommandsForControls } from './inverse-commands.js';
+import { publishedSnapshot } from './published-snapshot.js';
 import {
   appendTransaction,
   BranchArchived,
   BranchNotFound,
+  findTransaction,
   readTransactions,
+  readChain,
   resolveBranch,
   StaleBaseRev,
 } from './store.js';
@@ -106,22 +117,21 @@ function ownedGame(c: Parameters<typeof requirePrincipal>[0]): {
   game: GameRow;
 } {
   const principal = requirePrincipal(c, ['user']);
-  const game = findGameForFamily(c.get('deps').db, routeParam(c, 'gameId'), principal.familyId);
-  requireAuthorization(
-    authorize(actorFromPrincipal(principal), 'game.edit', { familyId: game.familyId, ownerId: game.ownerId }),
-  );
+  const game = authorizedGame(c, 'game.edit');
   return { principal, game };
 }
 
 function readableGame(c: Parameters<typeof requirePrincipal>[0]): GameRow {
   const principal = requirePrincipal(c, ['user']);
-  const game = findGameForFamily(c.get('deps').db, routeParam(c, 'gameId'), principal.familyId);
+  const game = findGameForPlay(c.get('deps').db, routeParam(c, 'gameId'), actorFromPrincipal(principal));
   requireAuthorization(
     authorize(actorFromPrincipal(principal), 'game.play', {
       familyId: game.familyId,
       ownerId: game.ownerId,
       visibility: game.visibility,
-      granted: hasGameGrant(c.get('deps').db, game.id, principal.userId),
+      releaseState: game.releaseState,
+      granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
+      gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
     }),
   );
   return game;
@@ -171,6 +181,97 @@ async function validateTransaction(
   }
 
   if (branch.latestBuildId === null || body.commands.length === 0) return;
+  const restores = body.commands.filter((command) => command.op === 'invoke' && command.command === 'entity.restore');
+  if (restores.length) {
+    const txs = effectiveTransactions(readChain(deps.sqlite, branch.id));
+    const previous = [...txs]
+      .reverse()
+      .find((tx) =>
+        tx.commands.some(
+          (command) =>
+            command.op === 'invoke' &&
+            command.command === 'entity.reset' &&
+            JSON.stringify(command.args) === JSON.stringify(restores[0]?.args),
+        ),
+      );
+    const matches =
+      previous &&
+      new Set(restores.map((restore) => JSON.stringify(restore.args))).size === restores.length &&
+      canonical(body.patches) === canonical(previous.inverse) &&
+      canonical(body.inverse) === canonical(previous.patches) &&
+      restores.every((restore) =>
+        previous.commands.some(
+          (command) =>
+            command.op === 'invoke' &&
+            command.command === 'entity.reset' &&
+            typeof command.args === 'object' &&
+            command.args !== null &&
+            typeof (command.args as Record<string, unknown>).resetToken === 'string' &&
+            JSON.stringify(command.args) === JSON.stringify(restore.args) &&
+            previous.inverse.some(
+              (patch) =>
+                patch.op === 'add' &&
+                patch.path.length === 2 &&
+                patch.path[0] === 'entities' &&
+                patch.path[1] === (command.args as Record<string, unknown>).entityId,
+            ),
+        ),
+      );
+    if (!matches) throw new HttpError(422, 'invalid_entity_restore');
+    try {
+      const base = await runtime.source.load(branch.gameId, branch.latestBuildId);
+      const index = txs.findIndex((tx) => tx.id === previous.id);
+      const local = findTransaction(deps.sqlite, previous.id);
+      if (index < 0 || !local || local.branchId !== branch.id || local.baseBuildId !== branch.latestBuildId)
+        throw new HttpError(422, 'invalid_entity_restore');
+      const input = { gameId: branch.gameId, branchId: branch.id, buildId: branch.latestBuildId, baseDoc: base };
+      const before = reduce({ ...input, txs: txs.slice(0, index) });
+      const resetState = reduce({ ...input, txs: txs.slice(0, index + 1) });
+      const currentState = reduce({ ...input, txs });
+      const after = reduce({
+        ...input,
+        txs: [
+          ...txs,
+          {
+            ...previous,
+            rev: (txs.at(-1)?.rev ?? 0) + 1,
+            commands: body.commands,
+            patches: body.patches,
+            inverse: body.inverse,
+          },
+        ],
+      });
+      const state = (working: typeof before) => ({
+        entries: Object.fromEntries(
+          Object.entries(working.entries).map(([key, { txId, rev, ...entry }]) => {
+            void txId;
+            void rev;
+            return [key, entry];
+          }),
+        ),
+        entityOps: Object.fromEntries(
+          Object.entries(working.entityOps).map(([key, { txId, ...entity }]) => {
+            void txId;
+            return [key, entity];
+          }),
+        ),
+      });
+      const normalized = (working: typeof before) => canonical(JSON.parse(JSON.stringify(state(working))));
+      const [resetDoc, currentDoc] = await Promise.all([
+        snapshotAt(deps.sqlite, runtime.source, branch.id, local.rev),
+        snapshotAt(deps.sqlite, runtime.source, branch.id, branch.headRev),
+      ]);
+      if (
+        normalized(resetState) !== normalized(currentState) ||
+        canonical(resetDoc.doc) !== canonical(currentDoc.doc) ||
+        normalized(before) !== normalized(after)
+      )
+        throw new HttpError(422, 'invalid_entity_restore');
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      throw new HttpError(422, 'invalid_entity_restore');
+    }
+  }
   const { doc } = await snapshotAt(deps.sqlite, runtime.source, branch.id, branch.headRev);
   const manifest = await runtime.source.manifest(branch.gameId, branch.latestBuildId);
   const controlsResult = z.array(controlDeclSchema).safeParse((manifest as Record<string, unknown>).controls ?? []);
@@ -302,8 +403,21 @@ const routes = new Hono<ApiBindings>()
     }
     const branch = branchFor(c, gameId);
     validateBodyPath(body, gameId, branch.id, routeParam(c, 'branch'));
+    if (branch.headRev !== body.baseRev) return c.json({ headRev: branch.headRev }, 409);
     const runtime = getDesignRuntime(deps);
     await validateTransaction(deps, runtime, branch, body);
+    let inverseCommands;
+    if (branch.latestBuildId && body.commands.length && body.commands.every((command) => command.op !== 'invoke')) {
+      const baseDoc = await runtime.source.load(gameId, branch.latestBuildId);
+      const prior = reduce({
+        gameId,
+        branchId: branch.id,
+        buildId: branch.latestBuildId,
+        baseDoc,
+        txs: effectiveTransactions(readChain(deps.sqlite, branch.id)),
+      });
+      inverseCommands = inverseCommandsForControls(body.commands, prior);
+    }
 
     try {
       const transaction = appendTransaction(deps.sqlite, {
@@ -321,7 +435,7 @@ const routes = new Hono<ApiBindings>()
         sessionId: body.sessionId,
       });
       runtime.stream.publish(branch.id, transaction);
-      return c.json({ rev: transaction.rev });
+      return c.json({ rev: transaction.rev, ...(inverseCommands ? { inverseCommands } : {}) });
     } catch (error) {
       if (error instanceof StaleBaseRev) return c.json({ headRev: error.headRev }, 409);
       if (error instanceof LeaseMismatch) return c.json({ holder: 'other-session' }, 423);
@@ -330,7 +444,9 @@ const routes = new Hono<ApiBindings>()
     }
   })
   .get('/games/:gameId/branches/:branch/transactions', (c) => {
-    const game = readableGame(c);
+    const principal = requirePrincipal(c, ['user']);
+    if (principal.capability === 'player') throw new HttpError(403, 'forbidden');
+    const game = principal.platformRole !== 'none' ? readableGame(c) : ownedGame(c).game;
     const branch = branchFor(c, game.id);
     const query = parseQuery(c, transactionsQuery);
     const after = effectiveAfter(c, query.after);
@@ -340,9 +456,36 @@ const routes = new Hono<ApiBindings>()
     return transactionStream(c, branch.id, after, c.get('deps'), getDesignRuntime(c.get('deps')).stream);
   })
   .get('/games/:gameId/branches/:branch/design', async (c) => {
+    const principal = requirePrincipal(c, ['user']);
     const game = readableGame(c);
     const branch = branchFor(c, game.id);
     const query = parseQuery(c, designQuery);
+    if (principal.capability === 'player' && c.get('deps').config.artifactReleaseGate) {
+      if (branch.name !== 'main' || (query.rev !== undefined && query.rev !== 'head'))
+        throw new HttpError(403, 'not_allowed');
+      const buildId = currentPublishedBuild(c.get('deps'), game.id);
+      if (!buildId) throw new HttpError(404, 'build_not_found');
+      return c.json(await publishedSnapshot(c.get('deps'), getDesignRuntime(c.get('deps')).source, game.id, buildId));
+    }
+    const canEdit = isCurrentGameEditor(c.get('deps'), game, principal);
+    if (principal.capability === 'player' || (principal.platformRole === 'none' && !canEdit)) {
+      const deps = c.get('deps');
+      const current = currentPublishedBuild(deps, game.id);
+      const emptyEarlyAccess =
+        game.releaseState === 'coming_soon' &&
+        hasGameGrant(deps.db, game.id, principal.userId) &&
+        branch.latestBuildId === null;
+      if (
+        deps.config.artifactReleaseGate ||
+        branch.name !== 'main' ||
+        (query.rev !== undefined && query.rev !== 'head') ||
+        (!emptyEarlyAccess && (!current || current !== branch.latestBuildId))
+      ) {
+        throw new HttpError(403, 'not_allowed');
+      }
+      // With the release gate disabled the main branch is the existing playable game.
+      return c.json(await snapshotAt(deps.sqlite, getDesignRuntime(deps).source, branch.id));
+    }
     return c.json(
       await snapshotAt(
         c.get('deps').sqlite,
@@ -356,6 +499,48 @@ const routes = new Hono<ApiBindings>()
   .get('/games/:gameId/builds/:buildId/design', async (c) => {
     const game = readableGame(c);
     const buildId = stableRouteParam(c, 'buildId');
+    const principal = requirePrincipal(c, ['user']);
+    if (principal.capability === 'player') {
+      if (currentPublishedBuild(c.get('deps'), game.id) !== buildId) throw new HttpError(404, 'build_not_found');
+      if (c.get('deps').config.artifactReleaseGate) {
+        return c.json(await publishedSnapshot(c.get('deps'), getDesignRuntime(c.get('deps')).source, game.id, buildId));
+      }
+      const branch = resolveBranch(c.get('deps').sqlite, game.id, 'main');
+      return c.json(await snapshotAt(c.get('deps').sqlite, getDesignRuntime(c.get('deps')).source, branch.id));
+    }
+    if (principal.platformRole === 'none' && !isCurrentGameEditor(c.get('deps'), game, principal)) {
+      const deps = c.get('deps');
+      const release = deps.db
+        .select({ buildId: schema.releases.buildId, snapshotId: schema.releases.snapshotId })
+        .from(schema.releases)
+        .where(and(eq(schema.releases.id, game.publishedReleaseId ?? ''), eq(schema.releases.gameId, game.id)))
+        .get();
+      if (!release || release.buildId !== buildId) throw new HttpError(403, 'not_published');
+      const snapshot = deps.db
+        .select()
+        .from(schema.overrideSnapshots)
+        .where(eq(schema.overrideSnapshots.id, release.snapshotId))
+        .get();
+      if (!snapshot || snapshot.gameId !== game.id || snapshot.buildId !== buildId)
+        throw new HttpError(404, 'snapshot_not_found');
+      const entries = z.array(OverrideEntrySchema).parse(JSON.parse(snapshot.entriesJson));
+      const operations = z.array(EntityOverrideSchema).parse(JSON.parse(snapshot.entityOpsJson));
+      const workingSet = {
+        gameId: game.id,
+        branchId: snapshot.branchId,
+        buildId,
+        headRev: snapshot.headRev,
+        entries: Object.fromEntries(entries.map((entry) => [entry.key, entry])),
+        entityOps: Object.fromEntries(operations.map((operation) => [operation.entityId, operation])),
+      };
+      let base;
+      try {
+        base = await getDesignRuntime(deps).source.load(game.id, buildId);
+      } catch {
+        throw new HttpError(404, 'build_not_found');
+      }
+      return c.json({ rev: snapshot.headRev, buildId, doc: fold(base, workingSet).doc });
+    }
     let doc;
     try {
       doc = await getDesignRuntime(c.get('deps')).source.load(game.id, buildId);
@@ -365,7 +550,9 @@ const routes = new Hono<ApiBindings>()
     return c.json({ rev: 0, buildId, doc });
   })
   .get('/games/:gameId/branches/:branch/reapply/:buildId', async (c) => {
-    const game = readableGame(c);
+    const principal = requirePrincipal(c, ['user']);
+    if (principal.capability === 'player') throw new HttpError(403, 'forbidden');
+    const game = principal.platformRole !== 'none' ? readableGame(c) : ownedGame(c).game;
     const branch = branchFor(c, game.id);
     const buildId = stableRouteParam(c, 'buildId');
     try {

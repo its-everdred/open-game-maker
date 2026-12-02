@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { access as fileAccess, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
 
 import { creditsDocumentSchema, DesignDocSchema, gameManifestSchema, type ReviewSubmission } from '@ogm/contracts';
+import { schema } from '@ogm/db';
 import { buildDir, markComplete } from '@ogm/games-host/layout';
 
 import type { AppDeps } from '../app/types.js';
@@ -84,7 +86,20 @@ export async function createPreview(
   branchId = 'main',
 ) {
   checkKey(deps, gameId, ticket);
+  const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
+  if (!game?.githubOwner || !game.githubRepo || !deps.registry.reviewHold)
+    throw new BadArchive('review_hold_unavailable');
+  const assertAllowed = async () => {
+    try {
+      if (await deps.registry.reviewHold!(`${game.githubOwner}/${game.githubRepo}`, ticket))
+        throw new BadArchive('review_ticket_held');
+    } catch (error) {
+      if (error instanceof BadArchive) throw error;
+      throw new BadArchive('review_hold_unavailable');
+    }
+  };
   return withArtifactMutation(async () => {
+    await assertAllowed();
     const buildId = `preview-${randomUUID()}`;
     const directory = root(deps, gameId);
     const temporary = join(directory, `.${buildId}`);
@@ -133,12 +148,18 @@ export async function createPreview(
         answered: false,
         ...access(),
       };
+      await assertAllowed();
       if (previous && /^preview-[0-9a-f-]{36}$/u.test(previous.buildId)) {
         const history = join(directory, '.history');
         await mkdir(history, { recursive: true });
         await writePreview(join(history, `${previous.buildId}.json`), { ...previous, ...access() });
       }
       await writePreview(join(directory, `${ticket}.json`), preview);
+      deps.db
+        .insert(schema.appMeta)
+        .values({ key: `review:latest-preview:${gameId}:${ticket}`, value: buildId })
+        .onConflictDoUpdate({ target: schema.appMeta.key, set: { value: buildId } })
+        .run();
       return preview;
     } catch (error) {
       if (installed) await rm(target, { recursive: true, force: true });
@@ -150,6 +171,19 @@ export async function createPreview(
 }
 
 // Serialize posting against preview replacement and recheck the exact current build under the same lock.
+export async function assertReviewMayPost(deps: AppDeps, gameId: string, submission: ReviewSubmission): Promise<void> {
+  if (getRound(deps.db, gameId, submission.id)) return;
+  const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
+  if (!game?.githubOwner || !game.githubRepo || !deps.registry.reviewHold) throw new Error('review_hold_unavailable');
+  let held: boolean;
+  try {
+    held = await deps.registry.reviewHold(`${game.githubOwner}/${game.githubRepo}`, submission.ticket);
+  } catch {
+    throw new Error('review_hold_unavailable');
+  }
+  if (held) throw new Error('review_ticket_held');
+}
+
 export async function submitReviewRound(
   deps: AppDeps,
   gameId: string,
@@ -170,6 +204,7 @@ export async function submitReviewRound(
       )
         throw new Error('preview_not_found');
     }
+    await assertReviewMayPost(deps, gameId, submission);
     return submitRound(deps.db, gameId, submission, effort, audioVerified);
   });
 }
@@ -256,6 +291,7 @@ export async function answerPreview(
   message: string,
   verdict: 'looks right' | 'needs work',
   note: string | undefined,
+  reReview?: boolean,
 ): Promise<boolean> {
   checkKey(deps, gameId, ticket);
   return withArtifactMutation(async () => {
@@ -263,7 +299,12 @@ export async function answerPreview(
     const preview = await readPreview(file);
     if (!preview || preview.answered || preview.buildId !== buildId) return false;
     if (!currentPreview(deps, preview)) return false;
-    if (preview.pendingMessage !== undefined && preview.pendingMessage !== message) return false;
+    if (preview.pendingMessage !== undefined && preview.pendingMessage !== message) {
+      const legacy = `Preview review of ${buildId}: ${verdict}.${note ? `\n${note}` : ''}`;
+      if (preview.pendingMessage !== legacy) return false;
+      message = preview.pendingMessage;
+      reReview = undefined; // the legacy message carried no flag, so the verdict keeps none
+    }
     const round = roundForBuild(deps.db, gameId, ticket, buildId);
     if (round) {
       const accepted = deps.db.transaction(
@@ -272,6 +313,7 @@ export async function answerPreview(
           answerRound(tx, gameId, round.id, {
             verdict: verdict === 'looks right' ? 'approved' : 'needs_work',
             notes: note ?? null,
+            reReview,
             source: 'preview',
             at: new Date().toISOString(),
           }),
@@ -283,6 +325,25 @@ export async function answerPreview(
       await writePreview(file, { ...preview, ...access(), pendingMessage: message, answered: true });
       return true;
     }
+    const verdictKey = `review:preview-verdict:${buildId}`;
+    const verdictValue = JSON.stringify({
+      gameId,
+      ticket,
+      sha: preview.sha,
+      at: preview.createdAt,
+      reReview:
+        verdict === 'needs work' ? (reReview ?? null) : note?.trim() || reReview === true ? (reReview ?? null) : null,
+      message,
+    });
+    deps.db.transaction((tx) => {
+      const existing = tx.select().from(schema.appMeta).where(eq(schema.appMeta.key, verdictKey)).get();
+      if (existing && existing.value !== verdictValue) throw new Error('preview_verdict_conflict');
+      tx.insert(schema.appMeta).values({ key: verdictKey, value: verdictValue }).onConflictDoNothing().run();
+      tx.insert(schema.appMeta)
+        .values({ key: `review:latest-preview:${gameId}:${ticket}`, value: buildId })
+        .onConflictDoUpdate({ target: schema.appMeta.key, set: { value: buildId } })
+        .run();
+    });
     if (preview.pendingMessage === undefined) await writePreview(file, { ...preview, pendingMessage: message });
     const client = await deps.aiurClientForGame(gameId);
     const receipt = await client.message(ticket, message, `preview:${buildId}`, AbortSignal.timeout(20_000));

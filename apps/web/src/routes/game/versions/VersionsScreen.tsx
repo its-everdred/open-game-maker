@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router';
 
 import { archiveVersion, useBuilds, useVersionBranches } from './api';
 import { NewVersionDialog, versionError } from './NewVersionDialog';
+import { PublishSection } from './PublishSection';
 import { VersioningDialog } from './VersioningDialog';
 import { VersionRow } from './VersionRow';
 import { canCreateVersion, type VersionBranch } from './rules';
 import './versioning.css';
 
 export function VersionsScreen() {
+  const readOnly = useOutletContext<{ readOnly?: boolean } | undefined>()?.readOnly === true;
   const { gameId = '' } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -63,7 +65,7 @@ export function VersionsScreen() {
         <button
           className="tap-primary version-new"
           type="button"
-          disabled={!canCreateVersion(rows) || current?.status !== 'active'}
+          disabled={readOnly || !canCreateVersion(rows) || current?.status !== 'active'}
           onClick={() => setCreating(true)}
         >
           New version from here
@@ -71,6 +73,7 @@ export function VersionsScreen() {
       </header>
 
       <div className="versioning-body">
+        <PublishSection gameId={gameId} main={main} builds={builds.data ?? []} readOnly={readOnly} />
         {branches.isPending || builds.isPending ? <p className="versioning-state">Loading versions…</p> : null}
         {branches.isError || builds.isError ? (
           <p className="versioning-state" role="alert">
@@ -92,6 +95,7 @@ export function VersionsScreen() {
                 build={builds.data?.find(({ id }) => id === branch.latestBuildId)}
                 buildStatusUnavailable={builds.isError}
                 current={branch.id === current?.id}
+                readOnly={readOnly}
                 mainBranchId={main?.id}
                 onOpen={open}
                 onArchive={(candidate) => {

@@ -39,6 +39,9 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@ogm/gm-cli':
+        specifier: workspace:*
+        version: link:../../packages/gm-cli
       '@playwright/test':
         specifier: 1.64.1
         version: 1.64.1
@@ -434,6 +437,9 @@ importers:
       three:
         specifier: 0.186.1
         version: 0.186.1
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
       ulid:
         specifier: 3.0.2
         version: 3.0.2
@@ -453,6 +459,9 @@ importers:
       '@types/yauzl':
         specifier: 2.10.3
         version: 2.10.3
+      opentype.js:
+        specifier: 2.0.0
+        version: 2.0.0
 
   packages/gm-verify:
     dependencies:
@@ -851,6 +860,9 @@ importers:
 
   services/commit:
     dependencies:
+      '@gm/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       '@hono/node-server':
         specifier: 2.1.5
         version: 2.1.5(hono@4.13.16)
@@ -1046,6 +1058,9 @@ importers:
 
   skills/gm-map-inspiration:
     devDependencies:
+      '@gm/pack-smallscaleint':
+        specifier: workspace:*
+        version: link:../../packages/pack-adapters/smallscaleint
       '@ogm/gm-cli':
         specifier: workspace:*
         version: link:../../packages/gm-cli

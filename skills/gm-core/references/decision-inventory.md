@@ -8,8 +8,9 @@ defect, and so is a playable build the creator was never shown.
 ## The inventory
 
 One per game, in the instance repo: `docs/<slug>/decisions.json` (an array) and `docs/<slug>/decisions.md`, rendered
-from it in the same commit (grouped by area; one row per decision: id, question, options, recommendation, status,
-answer, ticket). Never edit the `.md` alone.
+from it in the same commit (grouped by area; one row per decision, including its rationale, sources and answer date).
+Never edit the `.md` by hand. `gm decisions render` warns with the ID of each invalid entry and renders the valid
+entries; fix the warnings before relying on the page as a complete inventory.
 
 | Field | Holds |
 |---|---|
@@ -17,13 +18,13 @@ answer, ticket). Never edit the `.md` alone.
 | `area` | `enemies`, `town`, `classes`, `combat`, `inventory-ui`, `loot`, `upgrades-progression`, `world-biomes`, `bosses`, `hud-controls`, `audio`, `story-townsfolk`, `meta-run-structure`, `look`. Add areas the genre needs (a puzzle game: `pieces`, `modes`, `scoring`). |
 | `question` | What the creator decides, in player words, a few words long. |
 | `why` | What it changes in play, one line. |
-| `options[]` | `{label, media}` or `{label, media_needed}`: `media` is a path or URL to the still, clip, audio or playable; `media_needed` says what to make before it can be asked. |
+| `options[]` | `{label, media}` or `{label, media_needed}`: `media` names the still, clip, audio or playable; audio must be a workspace file so it can be checked before raising. `media_needed` says what to make before it can be asked. |
 | `recommendation` | The option label the agent would ship, and why in one line. |
 | `sources[]` | Where it came from: a New Game form field, a privacy-safe summary of the conversation (never the raw words), a ticket, a doc path. |
 | `ticket` | The ticket that builds it; `null` until one exists. |
 | `phase` | The approval rung represented by a `review/decisions.json` screen target or answered ticket decision: `mock`, `prototype`, `build`, or `polish`. Creative prototype PRs require `mock` or later; build PRs require `prototype` or later. |
 | `status` | `open` (not yet asked) → `asked` (a Command is raised) → `answered` (the creator picked) or `defaulted` (the recommendation stands after silence; a later answer still wins). |
-| `answer`, `answered_at` | The picked label plus any note; ISO time. `null` until then. |
+| `answer`, `answered_at` | The picked label plus any note; ISO time or a historical date. `null` until then. |
 | `reuse` | Optional, once a round is approved: `{paths, generator?, notes?}`, the files and folders it left to build on, the script that made them, and how to extend them. `gm context` points later tickets at them. |
 
 ```json
@@ -57,7 +58,7 @@ settled; each settled item enters the inventory as `answered`).
    spec before queueing tickets (`gm-new-game-plan`). For a feature on an existing game, whoever scopes it adds the
    feature's decisions first (`gm-scope-options`). Each ticket body lists its ids under `## Creator decisions`.
 2. **Building.** At the start of a ticket, raise each of its `open` decisions as a non-blocking Command with media on
-   every option: one decision per Command, or one multi-question Command when the creator judges each option
+   every option: offer about ten options (at least eight), each with its own media; audio options need a playable audio file. Use one decision per Command, or one multi-question Command when the creator judges each option
    separately (like or dislike each enemy). Default to letting the creator pick several (like or dislike each option);
    a single pick only when the options truly exclude each other (creator, 2026-11-20: "i should be able to pick
    multiple, i like all 3"). Motion media (clips, GIFs) is a short seamless loop that plays muted on its own.
@@ -92,3 +93,5 @@ Play: <play link>   Clip: <phone-playable MP4>
 - **Weigh in on** names 3–6 inventory ids this build makes judgeable, each raised as its own decision.
 - Put the same section in the PR body; a PR with no creator-visible change writes `Prototype review: none`.
 - Ship the recommendation meanwhile. The build is not delivered until its review is raised.
+
+A Needs changes verdict with Re-review checked requires another round. If unchecked, apply clear notes and record the completion with `gm review changed <ticket> <round-id-or-preview-id> <commit-sha> <pr-number>`; keep the PR limited to those notes and add `Changed per notes: <round-id>` to its body; if the notes are ambiguous, post another round instead.

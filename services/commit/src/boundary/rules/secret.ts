@@ -30,6 +30,9 @@ function knownHash(line: string, token: string): boolean {
   return /^[0-9a-f]{64}$/iu.test(token) && /["']?sha256["']?\s*[:=]/iu.test(line);
 }
 
+/** Game Maker's own record ids (`build_` + a ULID) are random by design; a README naming a build is not a secret. */
+const OGM_ID = /^(?:build|rel|snap|j|job|g|u)_[0-9A-HJKMNP-TV-Z]{26}$/u;
+
 function textFile(path: string): boolean {
   return (
     TEXT_EXTENSIONS.has(posix.extname(path).slice(1).toLocaleLowerCase()) || posix.basename(path).startsWith('.env')
@@ -50,7 +53,7 @@ export const secretRule: BoundaryRule = (input) => {
       if (line.includes('data:')) return;
       ENTROPY_TOKEN.lastIndex = 0;
       const tokenLike = [...line.matchAll(ENTROPY_TOKEN)].some(
-        ({ 0: token }) => !knownHash(line, token) && entropy(token) > 4.5,
+        ({ 0: token }) => !knownHash(line, token) && !OGM_ID.test(token) && entropy(token) > 4.5,
       );
       if (tokenLike)
         reasons.push({ code: 'secret', path: file.path, detail: `high-entropy string at line ${index + 1}` });

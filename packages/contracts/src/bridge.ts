@@ -106,6 +106,7 @@ export const hostToGameSchema = z
         tier: tierSchema.optional(),
       }),
     ),
+    envelope('navigation.back', empty),
     envelope('lifecycle.pause', empty),
     envelope('lifecycle.resume', empty),
     envelope(
@@ -119,6 +120,7 @@ export const hostToGameSchema = z
       'design.apply',
       z.looseObject({ rev: z.number().int().min(0), doc: z.unknown(), patches: z.array(patchSchema) }),
     ),
+    envelope('editor.action', z.looseObject({ id: z.string().min(1).max(64) })),
     envelope('editor.select', z.looseObject({ ids: z.array(z.string()) })),
     /** Normalized 0..1 of the frame. */
     envelope('editor.pick', z.looseObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })),
@@ -166,6 +168,7 @@ export const hostToGameSchema = z
       }),
     ),
     envelope('save.restore', save),
+    envelope('report.capture', empty),
     envelope(
       'net.players',
       z.looseObject({
@@ -269,6 +272,8 @@ export type HostToGame = z.infer<typeof hostToGameSchema>;
 const sharedMedia = (extensions: string) => z.string().regex(new RegExp(`^/a/[0-9a-f]{64}\\.(${extensions})$`, 'u'));
 const buildLoading = gameManifestSchema.shape.loading.unwrap().shape;
 const readyManifestSchema = gameManifestSchema.extend({
+  // Published builds embed their original manifest and cannot be rewritten. New manifests still reject this field.
+  inputs: gameManifestSchema.shape.inputs.extend({ touch: z.literal('self').optional() }),
   logo: gameManifestSchema.shape.logo.unwrap().or(sharedMedia('png|webp|svg')).optional(),
   loading: z
     .looseObject({
@@ -350,13 +355,17 @@ export const gameToHostSchema = z
     ),
     /** Hides the host Pause control while false (the game shows its own menu); a reload or exit shows it again. */
     envelope('host.pause.visible', z.looseObject({ visible: z.boolean() })),
+    /** Ask the host to open its pause menu. */
+    envelope('host.pause', z.looseObject({})),
     /** Which host touch controls the current screen shows; `gameplay` until the game says otherwise. */
     envelope('host.controls', z.looseObject({ layout: controlsLayoutSchema })),
+    envelope('host.back', z.looseObject({ enabled: z.boolean(), label: z.string().min(1).max(80).optional() })),
     /** Host hotkeys while the iframe has focus. */
     envelope('input.rawKey', z.looseObject({ code: z.string().max(32), down: z.boolean() })),
     /** The host fills identity and slot. */
     envelope('save.write', save),
     envelope('save.restored', z.looseObject({ save: save.optional() })),
+    envelope('report.captured', z.looseObject({ screenshot: save.shape.thumbnail })),
     envelope(
       'capture.frame',
       z.looseObject({

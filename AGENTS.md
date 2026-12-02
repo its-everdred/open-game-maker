@@ -2,6 +2,7 @@
 
 ## Commands
 
+- For a playable prototype round, run `gm live-build` in the game folder after each change and attach `https://<app-host>/live/<slug>/<ticket>?scenario=<name>` to the round.
 - Install exactly from the lockfile: `pnpm install --frozen-lockfile`.
 - Before committing, run `pnpm exec prettier --write <changed files>`; the installed pre-commit hook also formats and re-stages staged files.
 - Run the repository gates: `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build`.
@@ -15,6 +16,7 @@ Product code lives in `apps/*`, `packages/*`, `services/*`, `skills/*`, `templat
 (see `docs/plans/ogm-v1-build/architecture.md` §2 on the `research` branch). Package names are `@ogm/<dir>`;
 the engine-side exceptions are `@gm/sdk` and `@gm/host`.
 Setting up a host: `SETUP.md` (generated from `apps/site/content/setup.yaml`; edit the YAML).
+Approved OGM UI: `prototypes/ogm-glass/` (open `index.html`); match it exactly.
 
 ## New package
 
@@ -48,7 +50,8 @@ turns `ci / required` red.
 
 ## Pull requests
 
-Start the body with `Closes #<issue>`. Include `## Local tests` with Policy, a 40-character Tested head SHA, Base as
+Start a final PR body with `Closes #<issue>`. A review-round PR starts with `Refs #<issue>` so merging a round does not
+close its ticket; the final PR uses `Closes` after the review and verification are complete. Include `## Local tests` with Policy, a 40-character Tested head SHA, Base as
 `<ref> @ <sha>`, Selection, and one bullet per command with its result. Update the evidence after every push.
 
 Before opening a PR, run the `ce-code-review` skill on the branch's full diff against `main`, fix every finding it rates blocking, and add a `## Review` section to the body: the personas that ran, each blocking finding with the commit that fixed it, and the non-blocking findings left with a one-line reason each. The Executor only checks that the PR does what its ticket says; a PR without `## Review` is sent back unread.
@@ -59,3 +62,7 @@ For `packages/pack-adapters/*`, check: themeless exports, required tunables, no 
 
 Never commit `assets-local/`, keys, download links, licence serials, or `prototypes/ui-v0/tools/_pf.mjs`. Prototypes are
 frozen. Deploys are manual because Netlify credits are limited.
+
+Creator preferences are recorded in `preferences/`; use `gm prefs list` for applicable active entries and `gm prefs check` to find conflicts.
+
+When Kevin states a new preference, record his exact words and date in the registry with an automated check or a reason it requires review. Resolve a clear replacement with reciprocal supersession links; raise a creator decision for ambiguous conflicts with both quotes and dates, recommending the newest.

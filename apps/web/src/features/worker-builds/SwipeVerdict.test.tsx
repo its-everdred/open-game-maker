@@ -36,7 +36,7 @@ it('opens notes on a left swipe and sends them after the undo window', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Send changes' }));
   expect(send).not.toHaveBeenCalled();
   await act(async () => vi.advanceTimersByTimeAsync(5000));
-  expect(send).toHaveBeenCalledWith('needs_work', 'Try blue');
+  expect(send).toHaveBeenCalledWith('needs_work', 'Try blue', false);
 });
 
 it('opens an image on tap without sending a verdict', () => {
@@ -123,4 +123,21 @@ it('allows an audio card to be swiped outside its native controls', () => {
   fireEvent.pointerDown(card, { pointerId: 1, clientX: 10, clientY: 100, isPrimary: true });
   fireEvent.pointerUp(card, { pointerId: 1, clientX: 120, clientY: 100 });
   expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
+});
+
+it('sends an explicitly requested re-review after the undo window', async () => {
+  vi.useFakeTimers();
+  const send = vi.fn().mockResolvedValue(undefined);
+  render(
+    <SwipeVerdict disabled={false} onSend={send}>
+      <div>Media</div>
+    </SwipeVerdict>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Needs changes' }));
+  const checkbox = screen.getByRole('checkbox', { name: 'Re-review' });
+  expect(checkbox).not.toBeChecked();
+  fireEvent.click(checkbox);
+  fireEvent.click(screen.getByRole('button', { name: 'Send changes' }));
+  await act(async () => vi.advanceTimersByTimeAsync(5000));
+  expect(send).toHaveBeenCalledWith('needs_work', '', true);
 });

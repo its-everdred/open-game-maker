@@ -155,6 +155,140 @@ describe('gm check assets', () => {
     expect(result.err).toContain('assets/extra.png  unknown-id  file is not represented in assets.lock.json');
   });
 
+  describe('--artifact (the API release rights check runs it in the build output)', () => {
+    const DOOR = 't3:coin-hop/model/door';
+
+    /** A build as `gm publish` uploads it: Vite chunks, wasm and gm's JSON under assets/, locked assets under a/. */
+    function builtRelease(): { dir: string; planEntries: Array<Record<string, unknown>> } {
+      const dir = tempDir();
+      writeBlobLock(dir, 'door-bytes');
+      mkdirSync(join(dir, 'assets'), { recursive: true });
+      mkdirSync(join(dir, 'a'), { recursive: true });
+      for (const file of [
+        'index-BsCcN6rP.js',
+        'KTX2Loader-UmwnRKZt.js',
+        'basis_transcoder-VXdx5NbI.wasm',
+        'budget.json',
+      ]) {
+        writeFileSync(join(dir, 'assets', file), 'bundler output');
+        writeFileSync(join(dir, 'assets', `${file}.br`), 'compressed');
+      }
+      writeFileSync(join(dir, 'index.html'), '<script src="./assets/index-BsCcN6rP.js"></script>');
+      const built = 'door-built-bytes';
+      const sha256 = createHash('sha256').update(built).digest('hex');
+      writeFileSync(join(dir, 'a', `${sha256}.glb`), built);
+      const planEntries: Array<Record<string, unknown>> = [
+        {
+          sha256,
+          url: `../a/${sha256}.glb`,
+          bytes: built.length,
+          kind: 'model',
+          phase: 'boot',
+          tiers: ['*'],
+          ids: [DOOR],
+        },
+        {
+          sha256: '0'.repeat(64),
+          url: 'assets/index-BsCcN6rP.js',
+          sourcePath: 'assets/index-BsCcN6rP.js',
+          bytes: 14,
+          kind: 'code',
+          phase: 'boot',
+          tiers: ['*'],
+        },
+      ];
+      writePlan(dir, planEntries);
+      return { dir, planEntries };
+    }
+
+    function writePlan(dir: string, entries: Array<Record<string, unknown>>): void {
+      const totals = { boot: { bytes: 0, files: 0 }, ready: { bytes: 0, files: 0 }, stream: { bytes: 0, files: 0 } };
+      const plan = {
+        version: 1,
+        gameId: 'g_1',
+        buildId: 'build_1',
+        built: '2026-11-29T00:00:00.000Z',
+        sdkVersion: '*',
+        tiers: ['desktop', 'mobile', 'low'],
+        entries,
+        totals: { desktop: totals, mobile: totals, low: totals },
+      };
+      writeFileSync(join(dir, 'assets', 'cache-plan.json'), JSON.stringify(plan));
+      writeFileSync(join(dir, 'assets', 'cache-plan.json.br'), 'compressed');
+    }
+
+    const check = (cwd: string) =>
+      gm(['check', 'assets', '--publish', '--artifact', '--repo-visibility', 'private', '--json'], { cwd });
+
+    it('passes a built release: bundler output is not a licensed asset, and its a/ files are all locked', async () => {
+      const { dir } = builtRelease();
+      const result = await check(dir);
+      expect(JSON.parse(result.out[0]!)).toEqual({ allowed: true, reasons: [] });
+      expect(result.code).toBe(0);
+    });
+
+    it('refuses a planted image under a/ that the cache plan does not name', async () => {
+      const { dir } = builtRelease();
+      const planted = createHash('sha256').update('planted').digest('hex');
+      writeFileSync(join(dir, 'a', `${planted}.png`), 'planted');
+      const result = await check(dir);
+      expect(result.code).toBe(1);
+      expect(JSON.parse(result.out[0]!)).toMatchObject({
+        allowed: false,
+        reasons: [{ code: 'rights', path: `a/${planted}.png` }],
+      });
+    });
+
+    it('refuses a shipped asset built from an id the lock does not hold', async () => {
+      const { dir, planEntries } = builtRelease();
+      const sha256 = createHash('sha256').update('sneaky').digest('hex');
+      writeFileSync(join(dir, 'a', `${sha256}.png`), 'sneaky');
+      writePlan(dir, [
+        ...planEntries,
+        {
+          sha256,
+          url: `../a/${sha256}.png`,
+          bytes: 6,
+          kind: 'sprite',
+          phase: 'boot',
+          tiers: ['*'],
+          ids: ['t1:paid-pack/sprite/hero'],
+        },
+      ]);
+      const result = await check(dir);
+      expect(result.code).toBe(1);
+      expect(JSON.parse(result.out[0]!).reasons).toEqual([
+        expect.objectContaining({
+          path: `a/${sha256}.png`,
+          detail: expect.stringContaining('t1:paid-pack/sprite/hero unknown-id'),
+        }),
+      ]);
+    });
+
+    it('still applies the publish rights rules to the locked entries', async () => {
+      const { dir } = builtRelease();
+      const path = join(dir, 'assets.lock.json');
+      const lock = JSON.parse(readFileSync(path, 'utf8')) as AssetsLock;
+      lock.assets[0]!.rights.uses = ['placeholder'];
+      writeFileSync(path, JSON.stringify(lock));
+      const result = await check(dir);
+      expect(result.code).toBe(1);
+      expect(JSON.parse(result.out[0]!).reasons).toContainEqual(
+        expect.objectContaining({ detail: expect.stringContaining(`${DOOR} `) }),
+      );
+    });
+
+    it('refuses a build that ships assets but carries no lock', async () => {
+      const { dir } = builtRelease();
+      rmSync(join(dir, 'assets.lock.json'));
+      const result = await check(dir);
+      expect(result.code).toBe(1);
+      expect(JSON.parse(result.out[0]!).reasons).toContainEqual(
+        expect.objectContaining({ detail: expect.stringContaining(`${DOOR} unknown-id`) }),
+      );
+    });
+  });
+
   it('emits a failed check event for an invalid lock', async () => {
     const cwd = tempDir();
     const events = join(cwd, 'events.jsonl');

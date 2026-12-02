@@ -1,11 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { ORC, preparedLibrary } from './assets-fixture.js';
 import { gm, tempDir } from './helpers.js';
 import { ReviewSubmission } from '@ogm/contracts';
 
@@ -16,6 +18,8 @@ type Logged = { method: string; url: string; token: string; sha: string; body: B
 let server: Server;
 let api: string;
 let requests: Logged[] = [];
+let changedPrs = new Set<string>();
+let checkRecords: unknown[] = [];
 let uploadAnswer: { status: number; body: string } = { status: 201, body: '' };
 // Uploads still to drop by closing the connection without an answer, as a reset keep-alive socket does.
 let dropUploads = 0;
@@ -30,6 +34,15 @@ let remoteSha: string;
 let brokenSha: string;
 let unlistedSha: string;
 let slowSha: string;
+let failingTestSha: string;
+let failingInstallSha: string;
+let captureSymlinkSha: string;
+let smokeTestSha: string;
+let wrongServeSha: string;
+let mutatingSmokeSha: string;
+let mutationSha: string;
+let sourceMutationSha: string;
+let untrackedMutationSha: string;
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8' }).trim();
@@ -43,9 +56,9 @@ function writeGame(repo: string, marker: string): void {
     join(game, 'build.sh'),
     [
       'set -eu',
-      'if [[ -n ${ASSET_CACHE_SENTINEL:-} ]]; then test "$(cat .gm/cache/assets/sentinel)" = "$ASSET_CACHE_SENTINEL"; fi',
+      'if [[ -n ${ASSET_CACHE_SENTINEL:-} ]]; then test ! -e .gm/cache/assets/sentinel; fi',
       'printf "%s\\n" "$*" > "$BUILD_ARGS_LOG"',
-      'printf "token=%s mode=%s assets=%s\\n" "${OGM_INTERNAL_TOKEN:-}" "$NODE_ENV" "${OGM_ASSETS_ROOT:-}" > "$BUILD_ENV_LOG"',
+      'printf "token=%s github=%s mode=%s assets=%s\\n" "${OGM_INTERNAL_TOKEN:-}" "${GITHUB_TOKEN:-}" "$NODE_ENV" "${OGM_ASSETS_ROOT:-}" > "$BUILD_ENV_LOG"',
       'mkdir -p dist/design dist/assets',
       `printf '<!doctype html><script type="module" src="./assets/main.js"></script><!-- ${marker} -->\\n' > dist/index.html`,
       'printf "console.log(1)\\n" > dist/assets/main.js',
@@ -55,7 +68,10 @@ function writeGame(repo: string, marker: string): void {
       '',
     ].join('\n'),
   );
-  writeFileSync(join(game, 'package.json'), '{"name":"blobs","private":true,"scripts":{"build":"sh build.sh"}}\n');
+  writeFileSync(
+    join(game, 'package.json'),
+    '{"name":"blobs","private":true,"scripts":{"build":"sh build.sh","test":"test -f dist/index.html"}}\n',
+  );
   writeFileSync(join(game, 'gm.manifest.json'), '{"id":"blobs","capabilities":[]}\n');
   writeFileSync(join(game, 'manifest.json'), '{"id":"blobs","sdk":"1.0.0"}\n');
   writeFileSync(join(game, 'design', 'design.json'), '{"schemaVersion":1,"globals":{},"entities":{}}\n');
@@ -69,6 +85,15 @@ beforeAll(async () => {
   mkdirSync(origin);
   git(origin, 'init', '-q', '-b', 'main');
   writeGame(origin, 'old');
+  // Another game in the same repository, whose code names the asset it lists on its second line.
+  const dusk = join(origin, 'games', 'dusk-helm');
+  mkdirSync(join(dusk, 'src'), { recursive: true });
+  const used = await gm(['assets', 'use', ORC, '--family', 'chunky-low-poly', '--pov', 'iso'], {
+    cwd: dusk,
+    env: { OGM_ASSETS_ROOT: preparedLibrary() },
+  });
+  expect(used.code).toBe(0);
+  writeFileSync(join(dusk, 'src', 'main.ts'), `export {};\nspawn('${ORC}');\n`);
   mkdirSync(join(origin, 'docs', 'blobs'), { recursive: true });
   writeFileSync(
     join(origin, 'docs', 'blobs', 'decisions.json'),
@@ -102,6 +127,65 @@ beforeAll(async () => {
   writeFileSync(join(origin, 'games', 'blobs', 'build.sh'), 'sleep 2\n');
   git(origin, 'commit', '-qam', 'slow build fixture');
   slowSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'failing-install', 'main');
+  writeFileSync(join(origin, '.fail-install'), 'yes');
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-qm', 'failing install fixture');
+  failingInstallSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'capture-symlink', 'main');
+  writeFileSync(
+    join(origin, 'games', 'blobs', 'build.sh'),
+    'rm "$TMPDIR/stderr"\nln -s "$HOME/.config/ogm/env/api.env" "$TMPDIR/stderr"\nexit 9\n',
+  );
+  git(origin, 'commit', '-qam', 'capture symlink fixture');
+  captureSymlinkSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'failing-test', 'main');
+  writeFileSync(
+    join(origin, 'games', 'blobs', 'package.json'),
+    '{"name":"blobs","private":true,"scripts":{"build":"sh build.sh","test":"exit 7"}}\n',
+  );
+  git(origin, 'commit', '-qam', 'failing test fixture');
+  failingTestSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'smoke-test', 'main');
+  writeFileSync(
+    join(origin, 'games', 'blobs', 'package.json'),
+    '{"name":"blobs","private":true,"scripts":{"build":"sh build.sh","test":"gm test"}}\n',
+  );
+  git(origin, 'commit', '-qam', 'smoke test fixture');
+  smokeTestSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'mutating-smoke', 'smoke-test');
+  writeFileSync(join(origin, 'games', 'blobs', '.mutate-test'), 'yes');
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-qm', 'mutating smoke fixture');
+  mutatingSmokeSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'wrong-serve', 'main');
+  writeFileSync(
+    join(origin, 'games', 'blobs', 'package.json'),
+    '{"name":"blobs","private":true,"scripts":{"build":"sh build.sh","test":"gm test --serve old-dist"}}\n',
+  );
+  git(origin, 'commit', '-qam', 'wrong serve fixture');
+  wrongServeSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'mutating-test', 'main');
+  writeFileSync(
+    join(origin, 'games', 'blobs', 'package.json'),
+    '{"name":"blobs","private":true,"scripts":{"build":"sh build.sh","test":"printf changed > dist/index.html"}}\n',
+  );
+  git(origin, 'commit', '-qam', 'mutating test fixture');
+  mutationSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'mutating-source', 'main');
+  writeFileSync(
+    join(origin, 'games', 'blobs', 'package.json'),
+    '{"name":"blobs","private":true,"scripts":{"build":"sh build.sh","test":"printf changed > manifest.json"}}\n',
+  );
+  git(origin, 'commit', '-qam', 'mutating source fixture');
+  sourceMutationSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'untracked-source', 'main');
+  writeFileSync(
+    join(origin, 'games', 'blobs', 'package.json'),
+    '{"name":"blobs","private":true,"scripts":{"build":"sh build.sh","test":"printf generated > generated.ts"}}\n',
+  );
+  git(origin, 'commit', '-qam', 'untracked source fixture');
+  untrackedMutationSha = git(origin, 'rev-parse', 'HEAD');
   git(origin, 'switch', '-q', 'main');
 
   // pnpm stand-in: the scratch repository has nothing to install, and its build is one shell script.
@@ -112,9 +196,14 @@ beforeAll(async () => {
     [
       '#!/usr/bin/env bash',
       'set -eu',
-      'printf "%s\\n" "$*" >> "$PNPM_LOG"',
+      'if [[ "$*" == "store path" ]]; then printf "%s\\n" "$HOME/.local/share/pnpm/store/v10"; exit 0; fi',
+      'printf "%s %s\\n" "${SANDBOX_PROFILE:-host}" "$*" >> "$PNPM_LOG"',
+      'if [[ ${1:-} == install ]] && [[ -f .fail-install ]]; then echo "ERR_PNPM_EROFS cannot link the project" >&2; exit 9; fi',
       '[[ ${1:-} == install ]] && exit 0',
+      'if [[ ${1:-} == exec ]]; then touch dist/.test-mode; exit 0; fi',
       '[[ ${1:-} == run ]] && shift',
+      'if [[ ${1:-} == test ]] && [[ "$(node -p \'require("./package.json").scripts.test\')" == "gm test" ]]; then test -f dist/.test-mode; if [[ -f .mutate-test ]]; then printf changed > dist/index.html; fi; exit; fi',
+      'if [[ ${1:-} == test ]]; then exec sh -c "$(node -p \'require("./package.json").scripts.test\')"; fi',
       '[[ ${1:-} == build ]] && shift',
       '[[ ${1:-} == -- ]] && shift',
       'exec sh -c "$(node -p \'require("./package.json").scripts.build\') $*"',
@@ -122,9 +211,18 @@ beforeAll(async () => {
     ].join('\n'),
   );
   chmodSync(join(bin, 'pnpm'), 0o755);
+  // Like the real sandbox, the stand-in delivers nothing the command writes to its stdout or stderr pipes.
+  writeFileSync(
+    join(bin, 'codex'),
+    '#!/usr/bin/env bash\nexport SANDBOX_PROFILE=$3\nwhile [[ "$1" != -- ]]; do shift; done\nshift\n[[ "$1" == unshare ]] && shift 2\nexec "$@" >/dev/null 2>&1\n',
+  );
+  chmodSync(join(bin, 'codex'), 0o755);
   writeFileSync(
     join(bin, 'gh'),
-    '#!/usr/bin/env bash\nif [[ ${GH_FAIL_PR:-} == "${3:-}" ]]; then exit 1; fi\nif [[ ${GH_NONE_PR:-} == "${3:-}" ]]; then printf "%s\\n" "Prototype review: none"; exit 0; fi\nprintf "%s\\n" "Closes #42" "## Prototype review" "**Works now:** walk around" "**Known limitations:** no attack yet" "**Weigh in on:** enemies-first, loot-drop, town-shop"\nif [[ -n ${GH_PLAY:-} ]]; then printf "Play: %s\\n" "$GH_PLAY"; fi\n',
+    `#!/usr/bin/env bash
+if [[ \${GH_FAIL_PR:-} == "\${3:-}" ]]; then exit 1; fi
+node -e 'const body = process.env.GH_NONE_PR === process.argv[1] ? "Prototype review: none" : "Closes #42\\nChanged per notes: fake-round\\n## Prototype review\\n**Works now:** walk around\\n**Known limitations:** no attack yet\\n**Weigh in on:** enemies-first, loot-drop, town-shop" + (process.env.GH_PLAY ? "\\nPlay: " + process.env.GH_PLAY : "") + (process.env.GH_EXTRA_TICKET ? "\\nRefs #99" : ""); process.stdout.write(JSON.stringify({body,headRefOid:"a".repeat(40)}));' "$3"
+`,
   );
   chmodSync(join(bin, 'gh'), 0o755);
 
@@ -132,6 +230,12 @@ beforeAll(async () => {
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => chunks.push(chunk));
     request.on('end', () => {
+      if (request.method === 'POST' && request.url === '/internal/operator/games/blobs/publish-checks') {
+        checkRecords.push(JSON.parse(Buffer.concat(chunks).toString()));
+        response.writeHead(201, { 'content-type': 'application/json' });
+        response.end('{"id":"pc_test","result":"passed"}');
+        return;
+      }
       requests.push({
         method: request.method ?? '',
         url: request.url ?? '',
@@ -144,6 +248,15 @@ beforeAll(async () => {
         response.end(body);
       };
       if (request.headers['x-ogm-internal'] !== TOKEN) return json(401, '{"error":{"code":"unauthenticated"}}');
+      if (request.method === 'GET' && request.url?.startsWith('/internal/operator/games/blobs/review-change/'))
+        return json(
+          200,
+          JSON.stringify({
+            changedPerNotes: changedPrs.has(request.url!.split('/').at(-1)!.split('?')[0]!),
+            ticket: '42',
+            roundId: 'fake-round',
+          }),
+        );
       if (request.method === 'GET' && request.url === '/internal/operator/games/blobs') {
         return json(
           200,
@@ -179,8 +292,15 @@ beforeAll(async () => {
           response.write('{"state":');
           return setTimeout(() => request.socket.destroy(), 20);
         }
-        return json(uploadAnswer.status, uploadAnswer.body);
+        const answer = JSON.parse(uploadAnswer.body) as Record<string, unknown>;
+        if (uploadAnswer.status === 201 && answer.publishResult === undefined) answer.publishResult = 'published';
+        return json(uploadAnswer.status, JSON.stringify(answer));
       }
+      if (
+        request.method === 'POST' &&
+        request.url?.match(/^\/internal\/operator\/games\/blobs\/builds\/[^/]+\/access$/)
+      )
+        return json(200, JSON.stringify({ url: 'https://games.example/d/g_blobs/build/secret/' }));
       if (request.method === 'POST' && request.url === '/internal/operator/games/blobs/prototype-reviews')
         return json(201, '{"id":"review-1","round":1,"state":"posted"}');
       if (request.method === 'GET' && request.url?.includes('/prototype-review'))
@@ -190,7 +310,7 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   api = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-});
+}, 120_000);
 
 afterAll(async () => {
   server?.closeAllConnections();
@@ -218,10 +338,12 @@ async function publish(argv: string[], options: { home?: string; cwd?: string; e
     OGM_QA_GM: 'true',
     OGM_QA_GAME_BOOT: 'true',
     OGM_QA_GAME_PLAY: 'true',
+    OGM_QA_GAME_HEALTH_QUEUE: 'true',
     GITHUB_TOKEN: 'test-token',
     ...options.env,
   };
   requests = [];
+  checkRecords = [];
   const result = await gm(['publish', ...argv], { home, env, ...(options.cwd ? { cwd: options.cwd } : {}) });
   const read = (name: string) => (existsSync(join(logs, name)) ? readFileSync(join(logs, name), 'utf8') : '');
   return { ...result, home, pnpm: read('pnpm'), args: read('args'), buildEnv: read('env') };
@@ -231,19 +353,31 @@ describe('gm publish', () => {
   it("builds the repository's remote main, not the checkout's stale origin/main, and prints the build and play link", async () => {
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_publish","buildId":"build_publish"}' };
     expect(git(checkout, 'rev-parse', 'origin/main')).toBe(staleSha);
+    const queueHome = join(tempDir('gm-publish-queue-'), 'home');
+    const queue = join(bin, 'health-queue');
+    writeFileSync(queue, '#!/bin/sh\nprintf "%s" "$HOME" > "$QUEUE_HOME_LOG"\n', { mode: 0o755 });
 
     // The token in the environment reaches the API and never the build.
-    const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN } });
+    const run = await publish(['blobs', '--api', api], {
+      env: {
+        OGM_INTERNAL_TOKEN: TOKEN,
+        GITHUB_TOKEN: 'private',
+        OGM_QA_GAME_HEALTH_QUEUE: queue,
+        QUEUE_HOME_LOG: queueHome,
+      },
+    });
 
     expect(run.err).toEqual([]);
     expect(run.code).toBe(0);
+    expect(readFileSync(queueHome, 'utf8')).toBe(run.home);
     expect(run.out).toEqual([
       `building games/blobs at ${remoteSha}`,
       `published games/blobs at ${remoteSha}: build build_publish`,
-      'play https://games.example/g/g_blobs/build_publish/',
+      'play https://play.example/g/g_blobs?build=build_publish',
     ]);
     const upload = requests.find((r) => r.method === 'POST')!;
     expect(upload).toMatchObject({ url: '/internal/operator/games/blobs/builds', token: TOKEN, sha: remoteSha });
+    expect(requests.some((r) => r.url.endsWith('/builds/build_publish/access') && r.token === TOKEN)).toBe(true);
     const review = requests.find((r) => r.url.endsWith('/prototype-reviews'))!;
     expect(JSON.parse(review.body.toString())).toMatchObject({
       track: 'prototype-publish',
@@ -256,9 +390,30 @@ describe('gm publish', () => {
     });
     expect(ReviewSubmission.safeParse(JSON.parse(review.body.toString())).success).toBe(true);
     // The production build: relative base, published mode, the asset library, and never the operator's token.
-    expect(run.pnpm).toContain('install --frozen-lockfile');
+    // #1570: only the install may write the pnpm store; the game's own build and tests run in the narrower profile.
+    expect(run.pnpm).toContain('gameinstall install --frozen-lockfile');
+    // The game's tests may serve on loopback (Blobs' voice renderer), so they get their own loopback-only profile.
+    expect(run.pnpm).toContain('gametest run test');
+    expect(run.pnpm).not.toMatch(/gameinstall (run|exec)/);
+    expect(checkRecords).toContainEqual({
+      gitSha: remoteSha,
+      artifactSha256: createHash('sha256').update(upload.body).digest('hex'),
+      surface: 'game',
+      sizes: [],
+      checks: [
+        { name: 'asset references', result: 'passed' },
+        { name: 'asset rights and files', result: 'passed' },
+        { name: 'dependency install', result: 'passed' },
+        { name: 'pnpm run build', result: 'passed' },
+        { name: 'production snapshot', result: 'passed' },
+        { name: 'pnpm run test', result: 'passed' },
+        { name: 'source integrity', result: 'passed' },
+        { name: 'production build integrity', result: 'passed' },
+        { name: 'publish artifact', result: 'passed' },
+      ],
+    });
     expect(run.args.trim()).toBe('--base=./ --mode=published');
-    expect(run.buildEnv.trim()).toBe(`token= mode=production assets=${join(root, 'assets-local')}`);
+    expect(run.buildEnv.trim()).toMatch(/token= github= mode=production assets=.*\/assets$/);
     const archive = join(tempDir('gm-publish-archive-'), 'upload.tgz');
     writeFileSync(archive, upload.body);
     const listing = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' });
@@ -272,7 +427,46 @@ describe('gm publish', () => {
     expect(git(checkout, 'worktree', 'list').split('\n')).toHaveLength(1);
   });
 
-  it('seeds generated asset cache files into the fresh publish worktree', async () => {
+  it("rebuilds the library's used-in index from main's games when it publishes main, and not for a --sha", async () => {
+    const index = join(root, 'assets-local', 'index', 'used-in.json');
+    const saved = () =>
+      JSON.parse(readFileSync(index, 'utf8')) as { games: Record<string, { sha: string; assets: object }> };
+    const originUrl = git(checkout, 'remote', 'get-url', 'origin');
+    const record = (source: string) => ({ sha: staleSha, source, builtAt: 'then', assets: { [ORC]: [] } });
+    mkdirSync(join(root, 'assets-local', 'index'), { recursive: true });
+
+    // A half-written index is replaced, not a reason to keep stale usage.
+    writeFileSync(index, '{"version": 1, "games": {');
+    // The API built main but skipped the automatic release: main's code is still what the index must follow.
+    uploadAnswer = {
+      status: 201,
+      body: '{"state":"done","jobId":"j_used","buildId":"build_used","publishResult":"skipped"}',
+    };
+    expect((await publish(['blobs', '--api', api])).code).toBe(0);
+    expect(saved().games['dusk-helm']).toMatchObject({
+      sha: remoteSha,
+      assets: { [ORC]: [{ file: 'src/main.ts', line: 2 }] },
+    });
+
+    // A game this repository no longer holds is dropped; a game from another repository stays.
+    writeFileSync(
+      index,
+      JSON.stringify({
+        version: 1,
+        games: { 'old-game': record(originUrl), 'shell-game': record('https://example.test/other.git') },
+      }),
+    );
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_used","buildId":"build_used"}' };
+    expect((await publish(['blobs', '--api', api])).code).toBe(0);
+    expect(Object.keys(saved().games).sort()).toEqual(['dusk-helm', 'shell-game']);
+
+    // A side commit is not main: its references must not replace what main uses.
+    rmSync(index);
+    expect((await publish(['blobs', '--sha', staleSha, '--api', api])).code).toBe(0);
+    expect(existsSync(index)).toBe(false);
+  });
+
+  it('does not expose old asset cache files to the publish build', async () => {
     const cache = join(checkout, 'games', 'blobs', '.gm', 'cache', 'assets');
     mkdirSync(cache, { recursive: true });
     writeFileSync(join(cache, 'sentinel'), 'reusable cache');
@@ -288,6 +482,56 @@ describe('gm publish', () => {
   });
 
   /* #1281: the published review card plays the slice the merged PR reviewed, so its scenario rides on the build. */
+  it('does not create a prototype review when all merged work is changed per notes', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(origin, 'commit', '--allow-empty', '-qm', 'apply clear notes (#803)');
+    remoteSha = git(origin, 'rev-parse', 'HEAD');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_clear","buildId":"build_clear"}' };
+    changedPrs = new Set(['803']);
+    try {
+      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN } });
+      expect(run.code).toBe(0);
+      expect(requests.some((entry) => entry.url.includes('/review-change/803?'))).toBe(true);
+      expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
+      expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
+    } finally {
+      changedPrs = new Set();
+    }
+  });
+
+  it('keeps a review when a changed-notes PR also references other work', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(origin, 'commit', '--allow-empty', '-qm', 'notes and other work (#804)');
+    remoteSha = git(origin, 'rev-parse', 'HEAD');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_extra","buildId":"build_extra"}' };
+    changedPrs = new Set(['804']);
+    try {
+      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN, GH_EXTRA_TICKET: '1' } });
+      expect(run.code).toBe(0);
+      expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(true);
+    } finally {
+      changedPrs = new Set();
+    }
+  });
+
+  it('skips clear changes while retaining a review for unrelated merged PRs', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(origin, 'commit', '--allow-empty', '-qm', 'apply notes (#801)');
+    git(origin, 'commit', '--allow-empty', '-qm', 'new work (#802)');
+    remoteSha = git(origin, 'rev-parse', 'HEAD');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_mixed","buildId":"build_mixed"}' };
+    changedPrs = new Set(['801']);
+    try {
+      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN } });
+      expect(run.code).toBe(0);
+      expect(requests.some((entry) => entry.url.includes('/review-change/801?'))).toBe(true);
+      expect(requests.some((entry) => entry.url.includes('/review-change/802?'))).toBe(true);
+      expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(true);
+    } finally {
+      changedPrs = new Set();
+    }
+  });
+
   it('carries the merged review Play link scenario onto the published build', async () => {
     git(origin, 'switch', '-q', 'main');
     git(origin, 'commit', '--allow-empty', '-qm', 'wave three slice (#44)');
@@ -360,7 +604,7 @@ describe('gm publish', () => {
         sha: staleSha,
         buildId: 'build_2',
         jobId: 'j_2',
-        play: 'https://games.example/g/g_blobs/build_2/',
+        play: 'https://play.example/g/g_blobs?build=build_2',
         prototypeReview: { state: 'skipped' },
       },
     ]);
@@ -417,11 +661,23 @@ describe('gm publish', () => {
     expect(requests.map((r) => r.method)).toEqual(['GET', 'POST', 'GET']);
   });
 
+  it('reports a skipped automatic release without claiming it was published', async () => {
+    uploadAnswer = {
+      status: 201,
+      body: '{"state":"done","jobId":"j_skipped","buildId":"build_skipped","publishResult":"skipped"}',
+    };
+    const run = await publish(['blobs', '--api', api]);
+    expect(run.code).toBe(0);
+    expect(run.out.join('\n')).toContain('automatic release skipped');
+    expect(run.out.join('\n')).not.toContain('published games/');
+    expect(requests.some((request) => request.url.endsWith('/prototype-reviews'))).toBe(false);
+  });
+
   it('does not send the upload again when it times out, as the API may still be publishing it', async () => {
     const real = globalThis.fetch;
     let uploads = 0;
     const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      if (init?.method !== 'POST') return real(input, init);
+      if (init?.method !== 'POST' || !String(input).endsWith('/builds')) return real(input, init);
       uploads += 1;
       return Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
     });
@@ -449,13 +705,141 @@ describe('gm publish', () => {
     expect(git(checkout, 'worktree', 'list').split('\n')).toHaveLength(1);
   });
 
+  // #1548: inside the sandbox node's pipe output arrives empty, and an install failure read "failed in the worktree:"
+  // followed by nothing. The message must still say how the command ended and what it printed.
+  it('names the exit status and output of a failed sandboxed install whose pipes deliver nothing', async () => {
+    const run = await publish(['blobs', '--sha', failingInstallSha, '--api', api]);
+
+    expect(run.code).toBe(1);
+    const message = run.err.join('\n');
+    expect(message).toContain('pnpm install failed in the worktree');
+    expect(message).toContain('ERR_PNPM_EROFS cannot link the project');
+    expect(message).toContain('exit status 9, signal none');
+    expect(readdirSync(join(run.home, '.local', 'state', 'ogm', 'publish'))).toEqual([]);
+  });
+
+  it('does not follow a sandboxed command replacing its output with a host credential symlink', async () => {
+    const run = await publish(['blobs', '--sha', captureSymlinkSha, '--api', api]);
+
+    expect(run.code).toBe(1);
+    expect(run.err.join('\n')).toContain('exit status 9, signal none');
+    expect(run.err.join('\n')).not.toContain(TOKEN);
+  });
+
+  // #1548: pnpm links each install into its store's project registry; a read-only registry failed every publish.
+  it("creates the host store's project registry so the sandbox can make it writable", async () => {
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_publish","buildId":"build_publish"}' };
+    const run = await publish(['blobs', '--api', api]);
+
+    expect(run.code, run.err.join('\n')).toBe(0);
+    expect(existsSync(join(run.home, '.local', 'share', 'pnpm', 'store', 'v10', 'projects'))).toBe(true);
+  });
+
+  it('does not upload when the game tests fail', async () => {
+    const run = await publish(['blobs', '--sha', failingTestSha, '--api', api]);
+
+    expect(run.code).toBe(1);
+    expect(run.err.join('\n')).toContain("the game's tests failed");
+    expect(checkRecords).toContainEqual({
+      gitSha: failingTestSha,
+      surface: 'game',
+      sizes: [],
+      checks: [
+        { name: 'asset references', result: 'passed' },
+        { name: 'asset rights and files', result: 'passed' },
+        { name: 'dependency install', result: 'passed' },
+        { name: 'pnpm run build', result: 'passed' },
+        { name: 'production snapshot', result: 'passed' },
+        { name: 'pnpm run test', result: 'failed' },
+      ],
+    });
+    expect(requests.map((request) => request.method)).toEqual(['GET']);
+  });
+
+  it('tests a gm smoke build and uploads the saved production snapshot', async () => {
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_smoke","buildId":"build_smoke"}' };
+    const run = await publish(['blobs', '--sha', smokeTestSha, '--api', api]);
+    expect(run.code).toBe(0);
+    expect(run.pnpm).toContain('exec vite build --mode test --base=./');
+    expect(run.pnpm.match(/run build/g)).toHaveLength(1);
+    expect(checkRecords).toContainEqual(
+      expect.objectContaining({
+        testArtifactSha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+        sizes: ['390x844', '1180x820'],
+        checks: expect.arrayContaining([
+          { name: 'test-mode build', result: 'passed' },
+          { name: 'production snapshot', result: 'passed' },
+        ]),
+      }),
+    );
+  });
+
+  it('rejects a smoke test that changes its recorded build', async () => {
+    const run = await publish(['blobs', '--sha', mutatingSmokeSha, '--api', api]);
+    expect(run.code).toBe(1);
+    expect(run.err.join('\n')).toContain('the game checks changed the test build');
+    expect(checkRecords).toContainEqual(
+      expect.objectContaining({
+        gitSha: mutatingSmokeSha,
+        checks: expect.arrayContaining([{ name: 'test build integrity', result: 'failed' }]),
+      }),
+    );
+  });
+
+  it('rejects gm test when it would serve a different build', async () => {
+    const run = await publish(['blobs', '--sha', wrongServeSha, '--api', api]);
+    expect(run.code).toBe(1);
+    expect(run.err.join('\n')).toContain('gm test must use the default dist directory');
+    expect(checkRecords).toContainEqual(
+      expect.objectContaining({
+        gitSha: wrongServeSha,
+        checks: expect.arrayContaining([{ name: 'test configuration', result: 'failed' }]),
+      }),
+    );
+    expect(requests.map((request) => request.method)).toEqual(['GET']);
+  });
+
+  it('does not publish if tests change the production build', async () => {
+    const run = await publish(['blobs', '--sha', mutationSha, '--api', api]);
+    expect(run.code).toBe(1);
+    expect(run.err.join('\n')).toContain('game checks changed the production build');
+    expect(requests.map((request) => request.method)).toEqual(['GET']);
+  });
+
+  it('does not publish if checks change tracked source', async () => {
+    const run = await publish(['blobs', '--sha', sourceMutationSha, '--api', api]);
+    expect(run.code).toBe(1);
+    expect(run.err.join('\n')).toContain('game checks changed the source commit or tracked files');
+    expect(checkRecords).toContainEqual(
+      expect.objectContaining({
+        gitSha: sourceMutationSha,
+        checks: expect.arrayContaining([{ name: 'source integrity', result: 'failed' }]),
+      }),
+    );
+    expect(requests.map((request) => request.method)).toEqual(['GET']);
+  });
+
+  it('does not publish if checks add untracked source', async () => {
+    const run = await publish(['blobs', '--sha', untrackedMutationSha, '--api', api]);
+    expect(run.code).toBe(1);
+    expect(run.err.join('\n')).toContain('game checks changed the source commit or tracked files');
+    expect(checkRecords).toContainEqual(
+      expect.objectContaining({
+        gitSha: untrackedMutationSha,
+        checks: expect.arrayContaining([{ name: 'source integrity', result: 'failed' }]),
+      }),
+    );
+    expect(requests.map((request) => request.method)).toEqual(['GET']);
+  });
+
   it('reports a timed out build with the configured duration instead of missing dist output', async () => {
     const run = await publish(['blobs', '--sha', slowSha, '--api', api], {
       env: { OGM_PUBLISH_BUILD_TIMEOUT_MS: '1000' },
     });
 
     expect(run.code).toBe(1);
-    expect(run.err).toEqual(["the game's build timed out after 1 s"]);
+    // #1548: the timeout message also says how the sandboxed build ended.
+    expect(run.err.join('\n')).toMatch(/^the game's build timed out after 1 s:\n[\s\S]*signal SIGTERM$/);
     expect(run.err.join('\n')).not.toContain('no dist/index.html');
     expect(requests.map((r) => r.method)).toEqual(['GET']);
     expect(readdirSync(join(run.home, '.local', 'state', 'ogm', 'publish'))).toEqual([]);
@@ -510,7 +894,9 @@ it('confirms a newly landed build after the upload times out', async () => {
   const originalFetch = globalThis.fetch;
   let factsReads = 0;
   const mock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    if (init?.method === 'POST') throw new DOMException('timed out', 'TimeoutError');
+    if (String(input).endsWith('/publish-checks')) return originalFetch(input, init);
+    if (init?.method === 'POST' && String(input).endsWith('/builds'))
+      throw new DOMException('timed out', 'TimeoutError');
     factsReads += 1;
     if (factsReads === 2) return new Response('', { status: 404 });
     if (factsReads === 3) return new Response(JSON.stringify({ state: 'filed', buildId: null }), { status: 200 });

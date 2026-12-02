@@ -19,6 +19,14 @@ describe('check-ladder', () => {
     expect(checkLadder(BLOBS)).toEqual([]);
   });
 
+  it('requires system ownership and a convergence prototype for each stream', () => {
+    expect(checkLadder(BLOBS.replace('Example play prototype', ''))).toContain('Systems: fill in Convergence prototype');
+    expect(checkLadder(BLOBS.replace('play screen, chains, character select, round end |', 'play screen, chains |')))
+      .toContain('Systems: assign "round end" to exactly one system');
+    expect(checkLadder(BLOBS.replace('play screen, chains, character select, round end |', 'play screen, chains, character select, round end, missing |')))
+      .toContain('Systems: "missing" is not in Features');
+  });
+
   it('fails the template until it is filled in, so a copied blank plan never reads as ready', () => {
     const problems = checkLadder(TEMPLATE);
     expect(problems).toContain('Features: replace every <placeholder>');
@@ -87,6 +95,13 @@ describe('check-ladder', () => {
   });
 
   it('fails a stage whose review Command or roles are changed or dropped', () => {
+    const oldConceptReview = BLOBS.replace(
+      'pick or reject per concept (about ten options with images or audio)',
+      'pick or reject per concept (A/B/C with images and audio)',
+    );
+    expect(checkLadder(oldConceptReview)).toContain(
+      '1. Concepts: Review line must read "Review: pick or reject per concept (about ten options with images or audio)"',
+    );
     const vague = BLOBS.replace('Review: pick per clip (phone-ready MP4)', 'Review: TBD');
     expect(checkLadder(vague)).toEqual([
       '3. Rendered gameplay clips: Review line must read "Review: pick per clip (phone-ready MP4)"',
@@ -115,6 +130,7 @@ describe('check-ladder', () => {
     expect(checkLadder(noTicket)).toEqual(['1. Concepts: "chains" has no ticket']);
   });
 
+  // Five separate Node launches can exceed Vitest's five-second default on a busy host.
   it('runs as a command that exits 1 with the problems, 0 when clean, 2 without a file', () => {
     const script = path('./check-ladder.ts');
     const runScript = (file: string, ...args: string[]) => {
@@ -136,5 +152,5 @@ describe('check-ladder', () => {
     symlinkSync(path('..'), link);
     /* installed skills are often symlinks (.codex/skills, .agents/skills); the check must still run through one */
     expect(runScript(join(link, 'scripts/check-ladder.ts'), broken).code).toBe(1);
-  });
+  }, 30_000);
 });

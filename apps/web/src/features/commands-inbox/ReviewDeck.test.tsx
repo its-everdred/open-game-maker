@@ -153,6 +153,16 @@ describe('ReviewDeck', () => {
   });
 
   // The deck answers the Command itself once every card has a vote, with the whole map, and marks it sent.
+  it('keeps the checked re-review choice in the draft and sends it', async () => {
+    renderDeck();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Re-review' }));
+    await waitFor(() => expect(draftSaves().at(-1)?.body).toMatchObject({ deck: { reReview: true } }));
+    vote('Like');
+    vote('Like');
+    vote('Like');
+    await waitFor(() => expect(answers()[0]?.body).toMatchObject({ review: { reReview: true } }));
+  });
+
   it('answers the Command once every card has a vote, and not before', async () => {
     const { onAnswered } = renderDeck();
 
@@ -166,7 +176,7 @@ describe('ReviewDeck', () => {
       {
         url: '/api/v1/jobs/j_1/commands/cp_1/answer',
         method: 'POST',
-        body: { option_id: 'v1', review: { likes: ['v1', 'v3'], dislikes: [{ option_id: 'v2' }] } },
+        body: { option_id: 'v1', review: { likes: ['v1', 'v3'], dislikes: [{ option_id: 'v2' }], reReview: false } },
       },
     ]);
     // The rows and the arrows read the sent mark from the drafts, so the question shows as sent everywhere.
@@ -187,7 +197,7 @@ describe('ReviewDeck', () => {
     await waitFor(() =>
       expect(answers()[0]?.body).toEqual({
         option_id: 'v1',
-        review: { likes: ['v1', 'v2'], dislikes: [{ option_id: 'v3', reason: 'too robotic' }] },
+        review: { likes: ['v1', 'v2'], dislikes: [{ option_id: 'v3', reason: 'too robotic' }], reReview: false },
       }),
     );
   });
@@ -204,7 +214,7 @@ describe('ReviewDeck', () => {
         {
           url: '/api/v1/games/g_1/commands/d_blobs/answer',
           method: 'POST',
-          body: { option_id: 'pip', version: 1, review: { likes: ['pip', 'mo'], dislikes: [] } },
+          body: { option_id: 'pip', version: 1, review: { likes: ['pip', 'mo'], dislikes: [], reReview: false } },
         },
       ]),
     );
@@ -225,6 +235,7 @@ describe('ReviewDeck', () => {
     ]);
     expect(draftSaves().at(-1)!.body).toEqual({
       deck: {
+        reReview: false,
         cards: [
           { option_id: 'v1', verdict: 'like' },
           { option_id: 'v2', verdict: 'dislike' },

@@ -10,18 +10,23 @@ The creator talks; the agent designs. Designing is the product's core loop, so d
 When copying concept art, follow the matching-concept loop in `gm-verify` on every iteration: measure positions and
 sizes as fractions of a cell, score and judge the settled capture, fix the top differences, and repeat until it passes
 or the documented stall procedure applies. Include the score JSON and side-by-side in ready posts.
+Before building from any reference, follow `gm-verify`'s measured feature inventory and item-by-item comparison.
+
+For every environment apply [natural environments](https://github.com/its-everdred/open-game-maker/blob/main/preferences/natural-environments.json) and the concrete
+map, ground and boundary guidance in `gm-map-inspiration`. Verify the rendered setting with `gm-verify` before delivery.
 
 ## The loop
 
 1. **Restate** the ask in one line, plus the constraints already known: the creator's taste and past decisions
-   (memory, the scene list), the game's style, what must not change. Ask only if the choice is genuinely theirs.
+   (memory, the scene list), the game's style, what must not change. Ask only if the choice is genuinely theirs. Never hide, remove, or move
+   functional menu, pause, or back controls as a visual fix without the creator's explicit request or a decision card.
 2. **Assets first** (`gm-assets`). Search the packs, render a lineup of candidates, and pick from it (show the creator
    when the choice is visible). Missing? Fetch a free pack (tier 2) or clone a variant (`gm-asset-variants`).
    Building a model procedurally is the last resort, and you say so.
 3. **Options before the final build.** For a big or visible decision (a scene, a style, a character, a layout) make
-   2-5 quick variations (A/B/C) and recommend one. Small changes skip this.
+   about ten quick media-backed variations and recommend one. Small changes skip this.
    - One choice per screen: a round that mocks several screens (title, mode select, character select) gives each
-     screen its own A/B/C set. Never bundle screens into one option.
+     screen its own set of about ten options. Never bundle screens into one option.
    - One step at a time: the creator signs off a scene before the next starts. Don't build several at once.
 4. **Build.** Every moving thing runs on its own loop with its own period. Keep a capture mode (time set from
    outside) so recordings are exact.
@@ -40,7 +45,7 @@ or the documented stall procedure applies. Include the score JSON and side-by-si
    motion, and a look at every frame you cite.
 6. **Deliver for a phone.** Post each track review round with `gm review post` as described in `gm-verify` so it
    reaches the review screen and its verdict returns to the worker. Use MP4 for motion and a clip with audio for
-   sound. Deploy only when the creator says so.
+   sound. A Needs changes verdict with Re-review checked requires a new round. When unchecked, apply clear notes and use `gm review changed <ticket> <round-id-or-preview-id> <commit-sha> <pr-number>`; keep the PR limited to those notes and add `Changed per notes: <round-id>` to its body; if the notes are ambiguous, post another round. Deploy only when the creator says so.
 7. **Persist decisions** where the next agent will find them: the scene list and taste in memory, product-level
    decisions in the scope. Maintain `games/<game>/design/MEDIA.md` as an index of the game's concept art and current
    media, updating it as media changes. Lessons about the process itself go through `meta-improve`.

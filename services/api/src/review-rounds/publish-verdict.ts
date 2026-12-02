@@ -3,7 +3,7 @@ import { schema, type Db } from '@ogm/db';
 import { decisionKeyMarker } from '@ogm/contracts';
 import type { ReviewRound } from './store.js';
 import type { ReworkDelivery } from './rework.js';
-import { reworkMarker } from './rework.js';
+import { reworkMarker, reviewInstruction } from './rework.js';
 
 /** Published prototype rounds fan a creator's notes back to every merged ticket represented by the build. */
 export async function dispatchPublishedPrototypeVerdict(
@@ -33,7 +33,7 @@ export async function dispatchPublishedPrototypeVerdict(
       if (!receipt)
         await delivery.rework(
           ticket,
-          `${ticketMarker}\n${decisionKeyMarker(round.id)}\n${round.notes ?? ''}\n<!-- gm-review-end -->`,
+          `${ticketMarker}\n${decisionKeyMarker(round.id)}\n${round.notes ?? ''}\nReview round: ${round.id}\n${reviewInstruction(round)}\n<!-- gm-review-end -->`,
         );
     }
     if (delivered) {

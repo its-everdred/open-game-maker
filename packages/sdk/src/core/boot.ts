@@ -9,7 +9,7 @@ import { linkedHd2d, watchHd2d } from './hd2d-link.js';
 import { SdkHostApi, type SendEnvelope } from './host-api.js';
 import { RuntimeImpl, type BuildKind, type Runtime } from './runtime.js';
 import { GM_PAUSED_FLAG, GM_PAUSE_EVENT } from '../audio/unlock.js';
-import { deliverMenuFrame, setMenuActionKinds } from '../menu/host-frames.js';
+import { deliverMenuFrame, setMenuControlInputs } from '../menu/host-frames.js';
 import { createNetController } from '../net/index.js';
 import { createSaveMachine, type SaveMachine } from '../saves/machine.js';
 import { createSaveThumbnailCache } from '../saves/thumbnail.js';
@@ -74,7 +74,7 @@ function readyManifest<D, S>(
 
 export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions = {}): Promise<Runtime<D, S>> {
   const configuredHostOrigin = options.hostOrigin ?? module.manifest.hostOrigin;
-  setMenuActionKinds(module.manifest.inputs.actions);
+  setMenuControlInputs(module.manifest.inputs);
   const hostOrigin = configuredHostOrigin ? canonicalOrigin(configuredHostOrigin) : originFromDocument();
   const marks: [string, number][] = [['start', markNow()]];
   const queued: HostToGame[] = [];
@@ -82,6 +82,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   const runtimeState: { current?: RuntimeImpl<D, S> } = {};
   const saveMachineState: { current?: SaveMachine<S> } = {};
   let captureCache: ReturnType<typeof createSaveThumbnailCache> | undefined;
+  let reportScreenshot: (() => string | undefined) | undefined;
   let eventCursor = 0;
   let lifecyclePaused = false;
   let networkPaused = false;
@@ -205,6 +206,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     host.test.register(hooks);
     const thumbnails = createSaveThumbnailCache({ onFrame: (callback) => runtime.onFrame(callback) });
     captureCache = thumbnails;
+    reportScreenshot = () => thumbnails.current();
     if (thumbnails) runtime.addCleanup(() => thumbnails.dispose());
     const saveMachine = createSaveMachine({
       instance,
@@ -324,6 +326,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           send('capture.frame', capture ? { image: capture.image, capturedAt: capture.at } : {}, envelope.id);
           return;
         }
+        case 'navigation.back':
+          host.dispatchBack();
+          return;
         case 'lifecycle.pause':
           if (lifecyclePaused) return;
           lifecyclePaused = true;
@@ -377,6 +382,21 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               // Preserve the original apply failure when game rollback also fails.
             }
             send('error', { code: 'apply_failed', message: String(error) }, envelope.id);
+          }
+          return;
+        }
+        case 'editor.action': {
+          const declared = module.manifest.editorPanels?.some((panel) =>
+            panel.actions?.some((action) => action.id === envelope.payload.id),
+          );
+          if (active.mode !== 'edit' || !declared || !active.instance.editorAction) {
+            send('error', { code: 'unsupported', message: 'editor action is unavailable' }, envelope.id);
+            return;
+          }
+          try {
+            active.instance.editorAction(envelope.payload.id);
+          } catch (error) {
+            send('error', { code: 'editor_action_failed', message: String(error) }, envelope.id);
           }
           return;
         }
@@ -442,6 +462,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           return;
         case 'settings':
           host.updateSettings(envelope.payload as PlayerSettings);
+          return;
+        case 'report.capture':
+          send('report.captured', { screenshot: reportScreenshot?.() }, envelope.id);
           return;
         case 'save.restore': {
           let save = envelope.payload as SaveData<unknown>;

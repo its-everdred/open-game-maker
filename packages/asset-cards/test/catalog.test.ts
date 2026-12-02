@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+
+import { buildCatalog, buildIndex, searchCatalog, searchCatalogPage } from '../src/index.js';
+import { FIXTURE } from './helpers.js';
+
+describe('asset catalogue projection', () => {
+  it('projects sprite playback facts without publishing source file paths', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;
+    card.sprite = {
+      drawn_view: 'side',
+      sheet: { frame_w: 16, frame_h: 32, cols: 2, rows: 1 },
+      animations: [{ name: 'walk', frames: [1, 0], fps: 4, files: ['private.png'] }],
+    };
+    const asset = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]).assets.find((entry) => entry.id === card.id)!;
+    expect(asset.sprite).toEqual({
+      sheet: { frame_w: 16, frame_h: 32, cols: 2, rows: 1 },
+      animations: [{ name: 'walk', frames: [1, 0], fps: 4 }],
+    });
+    expect(JSON.stringify(asset.sprite)).not.toContain('private.png');
+  });
+
+  it('projects compatible rig identifiers and canonical clip roles', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;
+    card.rig = { rig_type: 'humanoid', rig_id: 'rig:89200673d97d', joint_count: 23, clips: [] };
+    card.anim = { target_rig_id: 'rig:89200673d97d', clips: [{ name: 'Idle_A', duration_s: 1, canonical: 'idle' }] };
+    const asset = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]).assets.find((entry) => entry.id === card.id)!;
+    expect(asset.rigId).toBe('rig:89200673d97d');
+    expect(asset.targetRigId).toBe(asset.rigId);
+    expect(asset.clips[0]).toMatchObject({ name: 'Idle_A', canonical: 'idle' });
+  });
+  it('keeps every catalogued pack, maps cards, and searches by facets and rights', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const index = buildCatalog(cards, [
+      { id: 'kenney-mini-dungeon', title: 'Mini Dungeon', vendor: 'Kenney' },
+      { id: 'kenney-music-loops', title: 'Music Loops', vendor: 'Kenney' },
+      { id: 'empty-pack', title: 'Empty' },
+    ]);
+    expect(index.packs.map((pack) => pack.id)).toEqual(
+      expect.arrayContaining(['empty-pack', 'kenney-mini-dungeon', 'kenney-music-loops']),
+    );
+    const orc = index.assets.find((asset) => asset.id.includes('character-orc'))!;
+    expect(orc.kind).toBe('model');
+    expect(orc.rights).toMatchObject(cards.cards.find((card) => card.id === orc.id)!.resolved.rights);
+    expect(orc.previews.thumb).toContain('/media/thumb');
+    expect(orc.usedIn).toEqual([]);
+    expect(searchCatalog(index, { words: 'orc', kind: 'model' }).map((asset) => asset.id)).toContain(orc.id);
+    expect(searchCatalog(index, { words: 'orc', kind: 'music' })).toEqual([]);
+    expect(searchCatalog(index, { words: 'orc', use: 'not-a-use' })).toEqual([]);
+    expect(index.assets.some((asset) => asset.kind === 'music')).toBe(true);
+    expect(index.assets.find((asset) => asset.id.includes('infinite-descent'))?.durationSeconds).toBe(12);
+  });
+
+  it('does not count the same broad and detailed collection totals twice', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const collection = cards.cards.find((card) => card.id.startsWith('t1:kenney-mini-dungeon@'))!;
+    collection.collection_info!.counts = { model: 10, 'model/character': 3 };
+    const index = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    expect(index.packs[0]!.counts.model).toBe(10);
+  });
+
+  it('counts projected card assets when collection summaries omit them', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const collection = cards.cards.find((card) => card.id.startsWith('t1:kenney-mini-dungeon@'))!;
+    collection.collection_info!.counts = {};
+    const index = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    expect(index.packs[0]!.counts.model).toBe(2);
+  });
+
+  it('includes reference-only map collections alongside packs', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const catalogue = buildCatalog(cards, []);
+    const maps = searchCatalog(catalogue, { kind: 'map' });
+    expect(maps.map((asset) => asset.id)).toContain(
+      't1:profantasy-cartographers-annual/example-dungeon-01@illustrative',
+    );
+    expect(maps[0]!.rights.uses).toContain('derive-layout');
+    expect(searchCatalog(catalogue, { kind: 'map', use: 'in-game' })).toEqual([]);
+  });
+
+  it('searches card descriptions and normalizes plural query words', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const orc = cards.cards.find((card) => card.id.includes('character-orc'))!;
+    orc.describe = { ...orc.describe, description: 'An enchanted lantern', hints: ['caverns'] };
+    const catalogue = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    expect(searchCatalog(catalogue, { words: 'lanterns cavern' }).map((asset) => asset.id)).toEqual([orc.id]);
+  });
+
+  it('keeps draft audio out of ordinary searches', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const audio = cards.cards.find((card) => card.id.includes('infinite-descent'))!;
+    audio.status = 'draft';
+    const catalogue = buildCatalog(cards, [{ id: 'kenney-music-loops' }]);
+    expect(catalogue.assets.some((asset) => asset.id === audio.id)).toBe(true);
+    expect(searchCatalog(catalogue, {}).some((asset) => asset.id === audio.id)).toBe(false);
+  });
+
+  it('does not advertise previews for a card with no allowed uses', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const orc = cards.cards.find((card) => card.id.includes('character-orc'))!;
+    orc.resolved.rights.uses = [];
+    const catalogue = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    expect(catalogue.assets.find((asset) => asset.id === orc.id)?.previews).toEqual({});
+  });
+
+  it('keeps character relevance and collection discovery across pages', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const original = cards.cards.find((card) => card.id.includes('character-orc'))!;
+    const parent = cards.collections[original.collection!]!;
+    parent.title = 'Needle collection';
+    const distractors = Array.from({ length: 12 }, (_, n) => ({
+      ...original,
+      id: `t1:kenney-mini-dungeon/a-${String(n).padStart(2, '0')}@2.0`,
+      title: 'Other prop',
+      subkind: 'prop',
+      describe: { ...original.describe, description: 'needle' },
+    }));
+    const character = { ...original, id: 't1:kenney-mini-dungeon/z-needle@2.0', title: 'Needle', subkind: 'character' };
+    cards.cards = [parent, ...distractors, character];
+    const catalogue = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = searchCatalogPage(catalogue, { words: 'needle', use: 'in-game' }, 3, cursor);
+      ids.push(...page.assets.map((asset) => asset.id));
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+    expect(ids[0]).toBe(character.id);
+    expect(ids).toHaveLength(14);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain(parent.id);
+    const allowedIds = [distractors[11]!.id, distractors[4]!.id];
+    const filtered = searchCatalogPage(catalogue, { words: 'needle', use: 'in-game', allowedIds }, 1);
+    expect(filtered.assets.map((asset) => asset.id)).toEqual(ids.filter((id) => allowedIds.includes(id)).slice(0, 1));
+    expect(filtered.nextCursor).toBeTruthy();
+    const next = searchCatalogPage(catalogue, { words: 'needle', use: 'in-game', allowedIds }, 1, filtered.nextCursor!);
+    expect(next.assets.map((asset) => asset.id)).toEqual(ids.filter((id) => allowedIds.includes(id)).slice(1));
+    expect(
+      searchCatalogPage(catalogue, { words: 'needle', kind: 'model', use: 'in-game' }, 20).assets.some(
+        (asset) => asset.id === parent.id && asset.kinds?.includes('model'),
+      ),
+    ).toBe(true);
+    expect(
+      searchCatalogPage(catalogue, { words: 'needle', kind: 'music', use: 'in-game' }, 20).assets.some(
+        (asset) => asset.id === parent.id,
+      ),
+    ).toBe(false);
+  });
+
+  it('keeps collections with no classified kinds searchable', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const parent = cards.collections['t1:kenney-mini-dungeon@2.0']!;
+    parent.title = 'Unclassified collection';
+    parent.collection_info!.counts = {};
+    const catalogue = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    const found = searchCatalogPage(catalogue, { words: 'unclassified', use: 'in-game' }, 10).assets;
+    expect(found).toContainEqual(
+      expect.objectContaining({ id: parent.id, cardType: 'collection', kind: null, kinds: [] }),
+    );
+  });
+
+  it('keeps sprite searches inclusive of tile and sheet cards', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const original = cards.cards.find((card) => card.id.includes('character-orc'))!;
+    const tile = {
+      ...original,
+      id: 't1:kenney-mini-dungeon/tile@2.0',
+      kind: 'sprite' as const,
+      subkind: 'tile' as const,
+    };
+    const sheet = {
+      ...original,
+      id: 't1:kenney-mini-dungeon/sheet@2.0',
+      kind: 'sprite' as const,
+      subkind: 'sheet' as const,
+    };
+    cards.cards.push(tile, sheet);
+    const catalogue = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    const spriteIds = searchCatalog(catalogue, { kind: 'sprite' }).map((asset) => asset.id);
+    expect(spriteIds).toEqual(expect.arrayContaining([tile.id, sheet.id]));
+    expect(searchCatalog(catalogue, { kind: 'tile' }).map((asset) => asset.id)).toContain(tile.id);
+    expect(searchCatalog(catalogue, { kind: 'tile' }).map((asset) => asset.id)).not.toContain(sheet.id);
+  });
+});
+
+it('filters effective rights before paging without changing result order', async () => {
+  const cards = await buildIndex(FIXTURE);
+  const catalogue = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+  const assets = catalogue.assets.filter((asset) => asset.cardType !== 'collection');
+  expect(assets.length).toBeGreaterThanOrEqual(2);
+  assets[0]!.rights = { ...assets[0]!.rights, uses: ['in-game'], attribution: 'Credit author' };
+  assets[1]!.rights = { ...assets[1]!.rights, uses: ['in-game', 'style-reference'], attribution: null };
+  assets[0]!.license = 'LicenseRef-restricted';
+  assets[1]!.license = 'CC0-1.0';
+  const ids = (filter: 'cc0' | 'credit' | 'in-game' | 'no-ai') =>
+    searchCatalogPage(catalogue, { rightsFilter: filter }, 100).assets.map((asset) => asset.id);
+  expect(ids('no-ai')).toContain(assets[0]!.id);
+  expect(ids('no-ai')).not.toContain(assets[1]!.id);
+  assets[0]!.rights.uses.push('vision-input');
+  expect(ids('no-ai')).not.toContain(assets[0]!.id);
+  expect(ids('credit')).toContain(assets[0]!.id);
+  expect(ids('credit')).not.toContain(assets[1]!.id);
+  expect(ids('cc0')).toContain(assets[1]!.id);
+  expect(ids('cc0')).not.toContain(assets[0]!.id);
+  expect(ids('in-game')).toEqual(expect.arrayContaining([assets[0]!.id, assets[1]!.id]));
+});

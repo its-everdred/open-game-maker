@@ -306,7 +306,13 @@
   overflow: hidden;
   opacity: 1;
   pointer-events: none;
+  background: var(--surface-deep);
   transition: opacity 220ms ease-out;
+}
+
+.game-loading-layer.is-neutral .game-loading-cover,
+.game-loading-layer.is-neutral .game-loading-glass {
+  opacity: 0;
 }
 
 .game-loading-layer.is-done {
@@ -362,10 +368,17 @@
   align-items: center;
   justify-content: space-between;
   padding: 5vh 24px 10vh;
-  background: color-mix(in srgb, var(--surface-deep) 35%, transparent);
 }
 
-.game-loading-glass > .game-display-picture {
+.game-loading-logo-area {
+  position: absolute;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) calc(10vh + 12px) env(safe-area-inset-left);
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+
+.game-loading-logo-area > .game-display-picture {
   display: block;
   width: min(78%, 560px);
   height: 45%;
@@ -377,7 +390,7 @@
   object-fit: contain;
 }
 
-.game-loading-glass > .game-display-picture .game-loading-logo {
+.game-loading-logo-area > .game-display-picture .game-loading-logo {
   width: 100%;
   height: 100%;
 }
@@ -402,6 +415,15 @@
 
 .game-screen > .screen-error {
   z-index: 20;
+}
+
+/* Play has no top bar (issue 688): a failed game fills the screen, and the pause menu stays a modal over it (issue 1618). */
+.game-screen.is-playing > .screen-error {
+  inset: 0;
+}
+
+.game-screen.is-playing .game-stage:has(> .platform-hud .platform-pause-shade) {
+  z-index: 21;
 }
 
 .platform-hud,

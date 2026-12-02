@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router';
 
 import type { Release } from '@ogm/contracts/browser';
 
@@ -8,18 +8,20 @@ import { getGame } from '../../../features/editor/api';
 import { useBuilds, useVersionBranches } from '../versions/api';
 import { publishableBuild } from '../versions/rules';
 import { PublishDialog } from './PublishDialog';
-import { useReleases } from './api';
+import { usePublishChecks, useReleases } from './api';
 import { RollbackDialog } from './RollbackDialog';
 import '../versions/versioning.css';
 import './releases.css';
 
 export function ReleasesScreen() {
+  const readOnly = useOutletContext<{ readOnly?: boolean } | undefined>()?.readOnly === true;
   const { gameId = '' } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const branches = useVersionBranches(gameId);
   const builds = useBuilds(gameId);
   const releases = useReleases(gameId);
+  const checks = usePublishChecks(gameId);
   const game = useQuery({ queryKey: ['game', gameId], queryFn: () => getGame(gameId), enabled: gameId !== '' });
   const [publishingBuildId, setPublishingBuildId] = useState<string>();
   const [rollback, setRollback] = useState<Release>();
@@ -43,7 +45,7 @@ export function ReleasesScreen() {
           <button
             className="tap-primary release-publish"
             type="button"
-            disabled={eligibleBuild === undefined || game.data === undefined}
+            disabled={readOnly || eligibleBuild === undefined || game.data === undefined}
             onClick={() => setPublishingBuildId(eligibleBuild?.id)}
           >
             Publish
@@ -98,13 +100,47 @@ export function ReleasesScreen() {
                   </ul>
                 ) : null}
                 {release.id !== published?.id ? (
-                  <button className="tap-secondary" type="button" onClick={() => setRollback(release)}>
+                  <button
+                    className="tap-secondary"
+                    type="button"
+                    disabled={readOnly}
+                    onClick={() => setRollback(release)}
+                  >
                     Roll back to {release.version}
                   </button>
                 ) : null}
               </article>
             ))}
           </div>
+        ) : null}
+        {checks.isError ? (
+          <p className="versioning-state" role="alert">
+            Publish checks unavailable.
+          </p>
+        ) : null}
+        {checks.data && checks.data.length > 0 ? (
+          <section aria-label="Publish checks">
+            <h2>Publish checks</h2>
+            {checks.data.map((record) => (
+              <article key={record.id}>
+                <p>
+                  {record.result} · {record.surface} · {record.gitSha} · {new Date(record.createdAt).toLocaleString()}
+                </p>
+                <p>Publish: {record.publishResult}</p>
+                {record.buildId ? <p>Build {record.buildId}</p> : null}
+                {record.artifactSha256 ? <p>Artifact SHA-256: {record.artifactSha256}</p> : null}
+                {record.testArtifactSha256 ? <p>Test build SHA-256: {record.testArtifactSha256}</p> : null}
+                {record.sizes.length > 0 ? <p>Sizes: {record.sizes.join(', ')}</p> : null}
+                <ul>
+                  {record.checks.map((check) => (
+                    <li key={check.name}>
+                      {check.name}: {check.result}
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </section>
         ) : null}
       </div>
 

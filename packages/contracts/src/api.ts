@@ -20,11 +20,11 @@ export type Principal =
       userId: string;
       displayName: string;
       familyId: string;
-      platformRole: 'maintainer' | 'admin' | 'none';
+      platformRole: 'maintainer' | 'admin' | 'qa' | 'none';
       capability: 'creator' | 'player';
     }
   | { kind: 'job'; jobId: string; gameId: string; familyId: string }
-  | { kind: 'service'; service: 'intake' | 'voice-host' | 'commit' | 'builder' | 'rooms' | 'repair' }
+  | { kind: 'service'; service: 'intake' | 'voice-host' | 'commit' | 'builder' | 'rooms' | 'repair' | 'asset-watch' }
   | { kind: 'anonymous' };
 
 export const apiSchemas = {

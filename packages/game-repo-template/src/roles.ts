@@ -10,8 +10,8 @@ export type SkillsConfig = { preload_max_bytes: number; by_label: Record<string,
 // `skills/gm-core/references/roles.md`, relative to a skills root (the platform pack or a game's `.claude/skills`).
 export const ROLES_PATH = 'gm-core/references/roles.md';
 
-// Large enough that a ticket's whole mandatory set inlines (role:visual + role:3d + a game label is about 29 KB).
-export const PRELOAD_MAX_BYTES = 49152;
+// Large enough for a setting ticket, its game set skill and the role's full mandatory set.
+export const PRELOAD_MAX_BYTES = 98304;
 
 const ROW = /^\|\s*`(role:[a-z0-9-]+)`\s*\|[^|]*\|([^|]+)\|\s*$/;
 
@@ -52,5 +52,6 @@ export function skillsConfig(roles: Role[], games: GameSkills[] = []): SkillsCon
   for (const phase of ['prototype', 'build', 'polish']) byLabel[`phase:${phase}`] = ['gm-prototype'];
   byLabel['lane:creative'] = ['gm-image-mock', 'gm-prototype'];
   byLabel['lane:clone'] = ['gm-sprite-forge', 'gm-verify'];
+  byLabel['build-lane:web'] = ['gm-glass'];
   return { preload_max_bytes: PRELOAD_MAX_BYTES, by_label: byLabel };
 }

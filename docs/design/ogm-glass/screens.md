@@ -30,16 +30,23 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Publish + access | [Publish](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Publish) | Monday | releases PublishDialog | #1456, #1405, #1447 |
 | Admin | [Admin](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Admin) | existing | `/admin/*` (8 sections → 4 tabs) | #1421 |
 | Admin invite + access | [AdminInvite](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-AdminInvite) | Monday | `/admin/invites` | #1407, #1448, #1404 |
+| Game access | [Game access](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#page-access) | Round 2 | Owner's game access list; Admin users and invite | #1497 |
 | Versions + rollback | [Versions](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Versions) | future | `/g/:id/versions`, releases | #1453 |
 | Cloud saves + snapshots | [Saves](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Saves) | future | editor/hud/saves | #1454 |
 | Forks + contributions | [Forks](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Forks) | future | `/g/:id/merge` | #1455 |
 | Map builder browse | [MapBrowse](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-MapBrowse) | future | editor/library, map | #1459 |
 | External games | [ExternalGames](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-ExternalGames) | future | none | #1379, #1380, #1386 |
 | Model + effort | [ModelSettings](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-ModelSettings) | future | none | #1458 |
+| Home, one game per row (second list style, awaiting review) | `prototypes/ogm-glass/GamesList.html` (export only, ahead of canvas for #1663) | existing restyle | `/all` GamesScreen, GameDetail | #1639; builds with #1638, #1633 |
+| Game settings behind a cog (awaiting review): Versions with Publish inside, Activity, Access | `prototypes/ogm-glass/AccessEntry.html`, `GameSheet.html`, `Versions.html` (export only, ahead of canvas for #1663) | existing restyle | GameDetail actions, releases PublishDialog, `/g/:id/versions` | #1639; supersedes the Publish artboard |
 | Home desktop / landscape | [HomeDesktop](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-HomeDesktop), [HomeLandscape](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-HomeLandscape) | existing | `/all` | #1419 |
 | Editor desktop / landscape | [EditorDesktop](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-EditorDesktop), [EditorLandscape](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-EditorLandscape) | existing + Monday chat | EditWorkspace | #1420, #1450 |
 | Pause landscape | [PauseLandscape](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseLandscape) | existing | PauseMenu | #1420 |
 | Build order desktop | [BuildOrderDesktop](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-BuildOrderDesktop) | Monday | aiur build-order (aiur `docs/build-order/`) | #1452 |
+
+Instance users have a Player, Editor, or Admin type. An owner sets Hide, Play, or Edit for each user on each game;
+Player users cannot receive Edit access. Editor type permits creating games but does not itself grant access to
+another owner's game.
 
 ## Layout rules for screens without their own landscape or desktop artboard
 
@@ -74,3 +81,9 @@ Canvas page **Developer console**. All of it is **Monday design, post-Monday bui
 **Camera.** Camera angle controls are a game-declared option, shown only when a game exposes them. Dusk Helm's camera is fixed isometric (Kevin 2026-11-27), so its Arena and Visuals have no camera controls; zoom appears only if the game declares it.
 
 **Dusk Helm Arena.** Hero in the centre at the isometric camera. Spawn palette (goblin, skeleton, cave goblin, boss; real SmallScaleInt sprites from the game's packs) with a placed-count badge, count (1/3/5) and placement (near hero / ring), Clear all, enemy AI on/off, class swap (knight, archer, wizard) and weapon, combat sliders (damage, knockback, hit-stop, attack speed, aggression), quick look (HD-2D preset; pixel filter and 2D/3D mix in Visuals).
+
+## Chat pane: Reviews tab (Kevin 2026-11-27)
+The agent chat pane has two tabs, **Chat** and **Reviews**.
+- **Reviews** shows only that conversation's or agent's review cards, using the same card component as the cross-ticket review index.
+- It orders newest at the bottom and scrolls up for history, like the chat.
+- Review decisions also stay inline in the chat log.

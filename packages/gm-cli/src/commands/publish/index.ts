@@ -1,8 +1,22 @@
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  closeSync,
+  constants,
+  cpSync,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ConfigError, loadEnv } from '@ogm/config';
@@ -10,10 +24,14 @@ import { ConfigError, loadEnv } from '@ogm/config';
 import { checkPublishDist } from '../../dist-validation.js';
 import { CommandError, EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { printJson } from '../../context.js';
-import { readLock } from '../../lock.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { scanReferences, unlisted } from '../../references.js';
+import { saveMain, scanMain } from '../../used-in.js';
 import { mergePrototypeReviews, parsePrototypeReview } from '../../prototype-review.js';
+import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js';
+import { publishBuildHash } from '../../publish-build-hash.js';
+import { legacyBlobGrants, readPublishLock, stagePublishAssets } from '../../publish-assets.js';
+import { safePublishTestScript } from '../../publish-test-script.js';
 
 /*
  * The operator's publish for a game registered against a repository whose own tickets are not Game Maker jobs: no
@@ -28,17 +46,20 @@ const ENV = {
   OGM_APP_ORIGIN: { kind: 'url', required: false },
   OGM_GAMES_ORIGIN: { kind: 'url', required: false },
   OGM_ASSETS_ROOT: { kind: 'path', required: false },
+  OGM_BLOB_ROOT: { kind: 'path', required: false },
   OGM_PUBLISH_BUILD_TIMEOUT_MS: { kind: 'int', default: '1800000' },
 } as const;
 
 const OUTPUT_BYTES = 64 * 1024 * 1024;
-// The archive the daemon's hook uploads: dist/ plus the repository's own manifest, base design and achievements.
-const FROM_REPO = ['manifest.json', 'design/design.json', 'achievements.json'];
+// The archive the daemon's hook uploads: dist/ plus the repository's own manifest, base design, achievements and
+// asset lock (the API's release rights check judges the build's a/ files against it).
+const FROM_REPO = ['manifest.json', 'design/design.json', 'achievements.json', 'assets.lock.json'];
 
 type Facts = {
   gameId: string;
   slug: string;
   repoPath: string;
+  repoVisibility: 'public' | 'private';
   checkout: string;
   repo: { owner: string; name: string };
   lastReviewedSha: string | null;
@@ -171,6 +192,7 @@ async function readFacts(api: string, token: string, slug: string): Promise<Fact
     game?: {
       id?: string;
       slug?: string | null;
+      repoVisibility?: 'public' | 'private' | null;
       repo?: { path?: string | null; owner?: string | null; name?: string | null };
     };
     daemon?: { checkoutPath?: string | null } | null;
@@ -190,6 +212,7 @@ async function readFacts(api: string, token: string, slug: string): Promise<Fact
     gameId,
     slug: answer.game?.slug || slug,
     repoPath,
+    repoVisibility: answer.game?.repoVisibility === 'private' ? 'private' : 'public',
     checkout: answer.daemon?.checkoutPath ?? '',
     repo: { owner: answer.game?.repo?.owner ?? '', name: answer.game?.repo?.name ?? '' },
     lastReviewedSha: answer.latestPrototypeReview?.sha ?? null,
@@ -246,25 +269,81 @@ export const command: GmCommand = {
     // The build never sees the token; a fetch that wants credentials fails instead of prompting.
     const childEnv: Record<string, string | undefined> = { ...ctx.env, GIT_TERMINAL_PROMPT: '0' };
     delete childEnv.OGM_INTERNAL_TOKEN;
+    const sandbox = { profile: '' };
     const exec = (
       cmd: string,
       cmdArgs: string[],
       cwd: string,
       extraEnv: Record<string, string> = {},
       timeout = 300_000,
+      profile = 'gamebuilder',
     ) => {
-      const result = spawnSync(cmd, cmdArgs, {
-        cwd,
-        env: { ...childEnv, ...extraEnv },
-        encoding: 'utf8',
-        maxBuffer: OUTPUT_BYTES,
-        timeout,
-      });
+      const sandboxed = cmd === 'pnpm';
+      if (sandboxed && !sandbox.profile) throw new CommandError('game check sandbox is not configured');
+      const sandboxTmp = sandboxed ? mkdtempSync(join(cwd, '.gm-publish-tmp-')) : '';
+      // Node's output to a pipe arrives empty inside the sandbox, so the command writes it to files in its work dir.
+      const outFile = join(sandboxTmp, 'stdout');
+      const errFile = join(sandboxTmp, 'stderr');
+      /* gametest lifts the sandbox's socket filter; the loopback-only network namespace is what keeps it offline. */
+      const loopbackOnly = profile === 'gametest';
+      const result = spawnSync(
+        sandboxed ? 'codex' : cmd,
+        sandboxed
+          ? [
+              'sandbox',
+              '-P',
+              profile,
+              ...(loopbackOnly ? [] : ['--sandbox-state-disable-network']),
+              '-C',
+              cwd,
+              '--',
+              ...(loopbackOnly ? ['unshare', '-rn'] : []),
+              'sh',
+              '-c',
+              `${loopbackOnly ? 'ip link set lo up || echo "gm publish: no loopback for the game tests" >&2; ' : ''}out=$1 err=$2; shift 2; exec "$@" >"$out" 2>"$err"`,
+              'sh',
+              outFile,
+              errFile,
+              cmd,
+              ...cmdArgs,
+            ]
+          : cmdArgs,
+        {
+          cwd,
+          env: sandboxed
+            ? publishSandboxEnv(
+                { ...childEnv, HOME: home, TMPDIR: sandboxTmp, XDG_RUNTIME_DIR: sandboxTmp, ...extraEnv },
+                sandbox.profile,
+              )
+            : { ...childEnv, ...extraEnv },
+          encoding: 'utf8',
+          maxBuffer: OUTPUT_BYTES,
+          timeout,
+        },
+      );
+      const captured = (file: string) => {
+        if (!sandboxed) return '';
+        let fd: number | undefined;
+        try {
+          // The checkout is untrusted: never follow a replaced capture file into the host's filesystem.
+          fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+          return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : '';
+        } catch {
+          return '';
+        } finally {
+          if (fd !== undefined) closeSync(fd);
+        }
+      };
+      const out = `${result.stdout ?? ''}${captured(outFile)}`;
+      const err = `${result.stderr ?? ''}${captured(errFile)}${result.error?.message ?? ''}`;
+      if (sandboxTmp) rmSync(sandboxTmp, { recursive: true, force: true });
+      const output = tail(`${out}\n${err}`);
       return {
         ok: result.status === 0,
         timedOut: (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT',
-        out: result.stdout ?? '',
-        err: `${result.stderr ?? ''}${result.error?.message ?? ''}`,
+        out,
+        err,
+        failure: `${output || '(no output)'}\nexit status ${result.status ?? 'none'}, signal ${result.signal ?? 'none'}`,
       };
     };
     const git = (gitArgs: string[]) => exec('git', ['-C', checkout, ...gitArgs], checkout);
@@ -298,44 +377,151 @@ export const command: GmCommand = {
     // git refuses a worktree path that already exists, so the scratch directory names a child git creates.
     const scratch = mkdtempSync(join(workRoot, `${facts.slug}.`));
     const work = join(scratch, facts.slug);
+    sandbox.profile = join(scratch, 'sandbox-profile');
+    mkdirSync(sandbox.profile, { mode: 0o700 });
+    const assetsRoot = ctx.env?.OGM_ASSETS_ROOT ? ctx.assetsRoot : (env.OGM_ASSETS_ROOT ?? ctx.assetsRoot);
+    const blobRoot = ctx.env?.OGM_BLOB_ROOT ? ctx.blobRoot : (env.OGM_BLOB_ROOT ?? ctx.blobRoot);
+    const protectedRoots = [assetsRoot, blobRoot]
+      .filter((root): root is string => !!root)
+      .flatMap((root) => (existsSync(root) ? [root, realpathSync(root)] : [root]));
+    const stagedAssets = join(scratch, 'assets');
+    // pnpm links every project into its store's registry and adds each local tarball to the store: the install may write
+    // the store, builds and tests only its registry. The host's store is resolved outside the worktree, so a game's
+    // .npmrc cannot choose what becomes writable.
+    const store = spawnSync('pnpm', ['store', 'path'], {
+      cwd: workRoot,
+      env: { ...childEnv, HOME: home },
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+    const storePath = store.status === 0 ? store.stdout.trim() : '';
+    if (!isAbsolute(storePath)) {
+      rmSync(scratch, { recursive: true, force: true });
+      throw new CommandError(
+        `cannot find the pnpm store: ${tail(`${store.stdout ?? ''}\n${store.stderr ?? ''}${store.error?.message ?? ''}`, 3) || '(no output)'}\nexit status ${store.status ?? 'none'}, signal ${store.signal ?? 'none'}`,
+      );
+    }
+    mkdirSync(join(storePath, 'projects'), { recursive: true });
+    writePublishSandbox(sandbox.profile, home, workRoot, work, protectedRoots, [stagedAssets], storePath);
+    childEnv.npm_config_store_dir = storePath;
     const archive = join(workRoot, `${facts.slug}-${commit}.tgz`);
     let stage: string | null = null;
+    let testArtifactSha256: string | undefined;
+    let checkedSizes: string[] = [];
     try {
       const added = git(['worktree', 'add', '--quiet', '--detach', work, commit]);
       if (!added.ok) throw new CommandError(`cannot check ${commit} out of ${checkout}: ${tail(added.err, 3)}`);
       const game = join(work, facts.repoPath);
-      seedAssetCache(join(checkout, facts.repoPath), game);
       if (!existsSync(join(game, 'package.json'))) {
         throw new CommandError(`${facts.repoPath} has no package.json in ${checkout} at ${commit}`);
       }
+      // Main's games, scanned before the build runs their code; saved as the catalogue's used-in index once built.
+      // The repository names the games' source in the index; credentials in its URL never do.
+      const repoSource =
+        git(['remote', 'get-url', 'origin'])
+          .out.trim()
+          .replace(/\/\/[^/@]*@/, '//') || realpathSync(checkout);
+      const usedIn =
+        assetsRoot && typeof flags.sha !== 'string' ? await scanMain(work, commit, repoSource, ctx.err) : null;
       if (!existsSync(join(work, 'docs', facts.slug, 'decisions.json')))
         say(`review gate: no docs/${facts.slug}/decisions.json; prototype review is not configured`);
       // The game's own build script is its production build; a script that already names a base or a mode keeps it.
       // The base stays relative because the games host serves every build under /g/<gameId>/<buildId>/.
       // The asset list is what ships: refuse before building when the code names an asset the list lacks.
-      const listed = (await readLock(game))?.assets.map((entry) => entry.id) ?? [];
+      const record = async (checks: { name: string; result: 'passed' | 'failed' }[], artifactSha256?: string) => {
+        const response = await request(
+          `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/publish-checks`,
+          {
+            method: 'POST',
+            headers: { 'x-ogm-internal': token, 'content-type': 'application/json' },
+            body: JSON.stringify({
+              gitSha: commit,
+              surface: 'game',
+              sizes: checkedSizes,
+              checks,
+              ...(artifactSha256 ? { artifactSha256 } : {}),
+              ...(testArtifactSha256 ? { testArtifactSha256 } : {}),
+            }),
+            signal: AbortSignal.timeout(20_000),
+          },
+        );
+        if (response.status !== 201) throw new CommandError(`cannot record game checks (HTTP ${response.status})`);
+        const value = JSON.parse(response.body) as { id?: unknown };
+        if (typeof value.id !== 'string') throw new CommandError('game check record has no id');
+        return value.id;
+      };
+      const checks: { name: string; result: 'passed' | 'failed' }[] = [];
+      const failCheck = async (name: string) => {
+        checks.push({ name, result: 'failed' });
+        await record(checks);
+      };
+      let listed: string[];
+      try {
+        listed = (await readPublishLock(game))?.assets.map((entry) => entry.id) ?? [];
+      } catch (error) {
+        await failCheck('asset lock');
+        throw new CommandError(
+          `cannot read game asset lock: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
       const missingAssets = unlisted(listed, await scanReferences(game));
       if (missingAssets.length > 0) {
+        await failCheck('asset references');
         const lines = missingAssets.map(({ id, file }) => `${id} (${file})`).join('\n');
         throw new CommandError(
           `assets.lock.json does not list assets the code uses:\n${lines}\nTry: gm assets use <id>`,
         );
       }
+      checks.push({ name: 'asset references', result: 'passed' });
 
-      const pkg = JSON.parse(readFileSync(join(game, 'package.json'), 'utf8')) as { scripts?: { build?: string } };
+      const pkg = JSON.parse(readFileSync(join(game, 'package.json'), 'utf8')) as {
+        scripts?: { build?: string; test?: string };
+      };
       const script = pkg.scripts?.build ?? '';
-      if (!script) throw new CommandError(`${facts.repoPath} has no build script`);
+      if (!script) {
+        await failCheck('build script present');
+        throw new CommandError(`${facts.repoPath} has no build script`);
+      }
+      if (!pkg.scripts?.test) {
+        await failCheck('test script present');
+        throw new CommandError(`${facts.repoPath} has no game test script`);
+      }
       const extra = [
         ...(script.includes('--base') ? [] : ['--base=./']),
         ...(script.includes('--mode') ? [] : ['--mode=published']),
       ];
       const buildEnv: Record<string, string> = { NODE_ENV: 'production' };
-      const assetsRoot = ctx.env?.OGM_ASSETS_ROOT ? ctx.assetsRoot : (env.OGM_ASSETS_ROOT ?? ctx.assetsRoot);
-      if (assetsRoot) buildEnv.OGM_ASSETS_ROOT = assetsRoot;
+      try {
+        await stagePublishAssets(
+          game,
+          stagedAssets,
+          assetsRoot ?? null,
+          blobRoot ?? null,
+          facts.repoVisibility,
+          await legacyBlobGrants(game),
+        );
+        checks.push({ name: 'asset rights and files', result: 'passed' });
+      } catch (error) {
+        await failCheck('asset rights and files');
+        throw new CommandError(`cannot stage game assets: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      buildEnv.OGM_ASSETS_ROOT = stagedAssets;
+      buildEnv.OGM_BLOB_ROOT = join(stagedAssets, 'blob-store');
+      buildEnv.GM_ASSET_CACHE_DIR = mkdtempSync(join(work, '.gm-assets-cache-'));
 
-      const install = exec('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], work, buildEnv);
-      if (!install.ok)
-        throw new CommandError(`pnpm install failed in the worktree:\n${tail(install.err || install.out)}`);
+      const install = exec(
+        'pnpm',
+        ['install', '--frozen-lockfile', '--offline'],
+        work,
+        buildEnv,
+        undefined,
+        'gameinstall',
+      );
+      if (!install.ok) {
+        await failCheck('dependency install');
+        throw new CommandError(`pnpm install failed in the worktree:\n${install.failure}`);
+      }
+      checks.push({ name: 'dependency install', result: 'passed' });
       const buildTimeout = env.OGM_PUBLISH_BUILD_TIMEOUT_MS;
       const build = exec(
         'pnpm',
@@ -344,24 +530,123 @@ export const command: GmCommand = {
         buildEnv,
         buildTimeout,
       );
+      if (!build.ok) await failCheck('pnpm run build');
       if (build.timedOut)
-        throw new CommandError(`the game's build timed out after ${Math.ceil(buildTimeout / 1000)} s`);
-      if (!build.ok) throw new CommandError(`the game's build failed:\n${tail(`${build.out}\n${build.err}`)}`);
-
+        throw new CommandError(
+          `the game's build timed out after ${Math.ceil(buildTimeout / 1000)} s:\n${build.failure}`,
+        );
+      if (!build.ok) throw new CommandError(`the game's build failed:\n${build.failure}`);
+      checks.push({ name: 'pnpm run build', result: 'passed' });
       const dist = join(game, 'dist');
-      const problems = checkPublishDist(dist);
-      if (problems.length) throw new CommandError(problems[0]!);
+      let productionHash: string;
+      const productionSnapshot = join(scratch, 'production-dist');
+      try {
+        productionHash = publishBuildHash(dist);
+        cpSync(dist, productionSnapshot, { recursive: true, verbatimSymlinks: true });
+        for (const file of FROM_REPO) {
+          if (!existsSync(join(game, file))) continue;
+          mkdirSync(dirname(join(productionSnapshot, file)), { recursive: true });
+          cpSync(join(game, file), join(productionSnapshot, file), { verbatimSymlinks: true });
+        }
+      } catch (error) {
+        await failCheck('production snapshot');
+        throw new CommandError(
+          `cannot snapshot the production build: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+
+      checks.push({ name: 'production snapshot', result: 'passed' });
+
+      // The SDK strips its test hooks from published builds. A gm test script needs a test-mode build,
+      // while the immutable production snapshot remains outside the game sandbox.
+      const needsTestBuild = /^\s*gm\s+test(?:\s|$)/u.test(pkg.scripts.test);
+      if (needsTestBuild && !safePublishTestScript(pkg.scripts.test)) {
+        await failCheck('test configuration');
+        throw new CommandError('gm test must use the default dist directory and simple arguments');
+      }
+      let testBuildHash: string | undefined;
+      if (needsTestBuild) {
+        checks.push({ name: 'test configuration', result: 'passed' });
+        const testBuild = exec(
+          'pnpm',
+          ['exec', 'vite', 'build', '--mode', 'test', '--base=./'],
+          game,
+          buildEnv,
+          buildTimeout,
+        );
+        if (!testBuild.ok) {
+          await failCheck('test-mode build');
+          throw new CommandError(`the game's test-mode build failed:\n${testBuild.failure}`);
+        }
+        checks.push({ name: 'test-mode build', result: 'passed' });
+        const testArchive = join(scratch, 'test-build.tgz');
+        const packed = exec('tar', ['--format=ustar', '-czf', testArchive, '-C', join(game, 'dist'), '.'], workRoot);
+        if (!packed.ok) {
+          await failCheck('test-mode archive');
+          throw new CommandError(`cannot identify the test build: ${tail(packed.err, 3)}`);
+        }
+        testArtifactSha256 = createHash('sha256').update(readFileSync(testArchive)).digest('hex');
+        testBuildHash = publishBuildHash(dist);
+      }
+      const test = exec('pnpm', ['run', 'test'], game, buildEnv, buildTimeout, 'gametest');
+      if (!test.ok) await failCheck('pnpm run test');
+      if (test.timedOut)
+        throw new CommandError(
+          `the game's tests timed out after ${Math.ceil(buildTimeout / 1000)} s:\n${test.failure}`,
+        );
+      if (!test.ok) throw new CommandError(`the game's tests failed:\n${test.failure}`);
+      checks.push({ name: 'pnpm run test', result: 'passed' });
+      if (needsTestBuild && publishBuildHash(dist) !== testBuildHash) {
+        await failCheck('test build integrity');
+        throw new CommandError('the game checks changed the test build');
+      }
+      if (needsTestBuild) {
+        checks.push({ name: 'test build integrity', result: 'passed' });
+        checkedSizes = ['390x844', '1180x820'];
+      }
+      if (!needsTestBuild && publishBuildHash(dist) !== productionHash) {
+        await failCheck('production build integrity');
+        throw new CommandError('the game checks changed the production build');
+      }
+      const currentHead = exec('git', ['rev-parse', 'HEAD'], work);
+      const sourceDiff = exec('git', ['diff', '--quiet', 'HEAD', '--'], work);
+      const sourceStatus = exec(
+        'git',
+        [
+          'status',
+          '--porcelain',
+          '--untracked-files=all',
+          '--',
+          '.',
+          `:(exclude)${basename(buildEnv.GM_ASSET_CACHE_DIR)}`,
+        ],
+        work,
+      );
+      if (
+        !currentHead.ok ||
+        currentHead.out.trim() !== commit ||
+        !sourceDiff.ok ||
+        !sourceStatus.ok ||
+        sourceStatus.out
+      ) {
+        await failCheck('source integrity');
+        throw new CommandError('the game checks changed the source commit or tracked files');
+      }
+      checks.push({ name: 'source integrity', result: 'passed' });
+      const problems = checkPublishDist(productionSnapshot);
+      if (!needsTestBuild) checks.push({ name: 'production build integrity', result: 'passed' });
+      checks.push({ name: 'publish artifact', result: problems.length ? 'failed' : 'passed' });
+      if (problems.length) {
+        await record(checks);
+        throw new CommandError(problems[0]!);
+      }
 
       stage = mkdtempSync(join(workRoot, `${facts.slug}-stage.`));
-      cpSync(dist, stage, { recursive: true, verbatimSymlinks: true });
-      for (const file of FROM_REPO) {
-        if (!existsSync(join(game, file))) continue;
-        mkdirSync(dirname(join(stage, file)), { recursive: true });
-        cpSync(join(game, file), join(stage, file));
-      }
+      cpSync(productionSnapshot, stage, { recursive: true, verbatimSymlinks: true });
       // The API's unpacker reads ustar only.
       const tar = exec('tar', ['--format=ustar', '-czf', archive, '-C', stage, '.'], workRoot);
       if (!tar.ok) throw new CommandError(`cannot archive the build: ${tail(tar.err, 3)}`);
+      const checkId = await record(checks, createHash('sha256').update(readFileSync(archive)).digest('hex'));
 
       const requestId = `j_${randomUUID()}`;
       const uploadUrl = `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/builds`;
@@ -375,9 +660,20 @@ export const command: GmCommand = {
           }).catch(() => null);
           if (check?.status === 200) {
             try {
-              const result = JSON.parse(check.body) as { state?: string; buildId?: string | null };
+              const result = JSON.parse(check.body) as {
+                state?: string;
+                buildId?: string | null;
+                publishResult?: string;
+              };
               if (result.state === 'done' && result.buildId)
-                return { status: 201, body: JSON.stringify({ buildId: result.buildId, jobId: requestId }) };
+                return {
+                  status: 201,
+                  body: JSON.stringify({
+                    buildId: result.buildId,
+                    jobId: requestId,
+                    publishResult: result.publishResult,
+                  }),
+                };
               if (!result.state || result.state === 'failed' || result.state === 'cancelled') return null;
             } catch {
               return null;
@@ -395,6 +691,7 @@ export const command: GmCommand = {
           headers: {
             'x-ogm-internal': token,
             'x-gm-sha': commit,
+            'x-gm-check-id': checkId,
             'x-gm-request-id': requestId,
             'content-type': 'application/gzip',
           },
@@ -416,8 +713,26 @@ export const command: GmCommand = {
       }
 
       if (upload.status === 201) {
+        // Main built and the API holds it, released or not: the index follows main's code.
+        if (usedIn && assetsRoot) await saveMain(assetsRoot, usedIn, revParse('refs/remotes/origin/main'), ctx.err);
         const buildId = String(answer.buildId ?? '');
-        const play = `${env.OGM_GAMES_ORIGIN?.replace(/\/+$/, '') ?? ''}/g/${encodeURIComponent(facts.gameId)}/${encodeURIComponent(buildId)}/`;
+        const play = `${env.OGM_APP_ORIGIN?.replace(/\/+$/, '') ?? ''}/g/${encodeURIComponent(facts.gameId)}?build=${encodeURIComponent(buildId)}`;
+        if (answer.publishResult !== 'published') {
+          const outcome = answer.publishResult === 'skipped' ? 'skipped' : 'unknown';
+          if (ctx.json)
+            printJson(ctx, {
+              state: 'done',
+              slug: facts.slug,
+              gameId: facts.gameId,
+              sha: commit,
+              buildId,
+              jobId: answer.jobId,
+              publishResult: outcome,
+              play,
+            });
+          else ctx.out(`built ${facts.repoPath} at ${commit}: build ${buildId}; automatic release ${outcome}`);
+          return EXIT.ok;
+        }
         let reviewState: 'posted' | 'existing' | 'failed' | 'skipped' = 'skipped';
         let reviewRoundId: string | undefined;
         let publishAttention = '';
@@ -428,6 +743,7 @@ export const command: GmCommand = {
         const missingReviewPrs: string[] = [];
         let sourceTickets: string[] = [];
         let mergedPrCount = 0;
+        let changedPrCount = 0;
         if (base && facts.repo.owner && facts.repo.name) {
           const commits = git(['log', '--first-parent', '--reverse', '--format=%H%x09%s', `${base}..${commit}`]);
           if (commits.ok) {
@@ -439,17 +755,7 @@ export const command: GmCommand = {
               mergedPrCount += 1;
               const pr = exec(
                 'gh',
-                [
-                  'pr',
-                  'view',
-                  number,
-                  '--repo',
-                  `${facts.repo.owner}/${facts.repo.name}`,
-                  '--json',
-                  'body',
-                  '--jq',
-                  '.body',
-                ],
+                ['pr', 'view', number, '--repo', `${facts.repo.owner}/${facts.repo.name}`, '--json', 'body,headRefOid'],
                 checkout,
               );
               if (!pr.ok) {
@@ -457,9 +763,48 @@ export const command: GmCommand = {
                 reviewBodies.push('');
                 continue;
               }
-              reviewBodies.push(pr.out);
-              if (parsePrototypeReview(pr.out).disposition === 'missing') missingReviewPrs.push(`#${number}`);
-              for (const match of pr.out.matchAll(/\b(?:closes?|fixes?|resolves?|refs?)\s+#([1-9]\d*)/giu))
+              let body = '';
+              let head = '';
+              try {
+                const metadata = JSON.parse(pr.out) as { body?: unknown; headRefOid?: unknown };
+                body = typeof metadata.body === 'string' ? metadata.body : '';
+                head = typeof metadata.headRefOid === 'string' ? metadata.headRefOid : '';
+              } catch {
+                missingReviewPrs.push(`#${number} (invalid PR metadata)`);
+                reviewBodies.push('');
+                continue;
+              }
+              if (/^[a-f0-9]{40}$/u.test(head)) {
+                const disposition = await request(
+                  `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/review-change/${number}?sha=${head}`,
+                  { headers: { 'x-ogm-internal': token }, signal: AbortSignal.timeout(20_000) },
+                ).catch(() => ({ status: 0, body: '' }));
+                try {
+                  const record = JSON.parse(disposition.body) as {
+                    changedPerNotes?: unknown;
+                    ticket?: unknown;
+                    roundId?: unknown;
+                  };
+                  const refs = [...body.matchAll(/\b(?:closes?|fixes?|resolves?|refs?)\s+#([1-9]\d*)/giu)].map(
+                    (match) => match[1],
+                  );
+                  const changedOnly =
+                    typeof record.ticket === 'string' &&
+                    typeof record.roundId === 'string' &&
+                    refs.length > 0 &&
+                    refs.every((ref) => ref === record.ticket) &&
+                    body.split(/\r?\n/u).some((line) => line.trim() === `Changed per notes: ${record.roundId}`);
+                  if (disposition.status === 200 && record.changedPerNotes === true && changedOnly) {
+                    changedPrCount += 1;
+                    continue;
+                  }
+                } catch {
+                  /* fall back to a review */
+                }
+              }
+              reviewBodies.push(body);
+              if (parsePrototypeReview(body).disposition === 'missing') missingReviewPrs.push(`#${number}`);
+              for (const match of body.matchAll(/\b(?:closes?|fixes?|resolves?|refs?)\s+#([1-9]\d*)/giu))
                 sourceTickets.push(match[1]!);
               void sha;
             }
@@ -476,7 +821,7 @@ export const command: GmCommand = {
             'The publish review references more than 20 source tickets; only the first 20 are attached.';
         }
         const review = mergePrototypeReviews(reviewBodies);
-        if (review.disposition === 'none' || (mergedPrCount === 0 && !publishAttention)) {
+        if (review.disposition === 'none' || (mergedPrCount === changedPrCount && !publishAttention)) {
           const checked = await request(
             `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/builds/${encodeURIComponent(buildId)}/prototype-review-check`,
             { method: 'POST', headers: { 'x-ogm-internal': token }, signal: AbortSignal.timeout(20_000) },
@@ -532,58 +877,74 @@ export const command: GmCommand = {
             }
           };
           if (gamesOrigin) {
-            const url = `${gamesOrigin}/g/${encodeURIComponent(facts.gameId)}/${encodeURIComponent(buildId)}/`;
-            const coreRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
-            const qaExecutable = ctx.env?.OGM_QA_GM === 'true' ? 'true' : process.execPath;
-            const qaArgs =
-              qaExecutable === 'true'
-                ? []
-                : [
-                    join(coreRoot, 'packages/gm-cli/dist/index.js'),
-                    'qa',
-                    'playtest',
-                    game,
-                    '--all-modes',
-                    '--url',
-                    url,
-                    '--out',
-                    captureDir,
-                  ];
-            const capture = exec(qaExecutable, qaArgs, work, {}, 600_000);
-            if (!capture.ok)
-              publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; posted with fallback media.`;
-            let clipPath: string | null = null;
-            if (existsSync(join(captureDir, 'playtest.json'))) {
-              try {
-                const runs = JSON.parse(readFileSync(join(captureDir, 'playtest.json'), 'utf8')) as { clip?: string }[];
-                const clip = runs.find((run) => run.clip)?.clip;
-                if (clip) clipPath = join(captureDir, clip);
-              } catch {
-                /* retain still fallback below */
-              }
-            }
-            if (clipPath && existsSync(clipPath)) {
-              const hash = await uploadMedia(clipPath, 'video/mp4');
-              if (hash) {
-                media.push({ kind: 'clip', ref: hash, hasAudio: false });
-                clipStatus = 'captured';
-              }
-            }
-            if (clipStatus === 'unchecked') {
-              const pngs: string[] = [];
-              const visit = (directory: string) => {
-                if (!existsSync(directory)) return;
-                for (const entry of readdirSync(directory, { withFileTypes: true })) {
-                  const path = join(directory, entry.name);
-                  if (entry.isDirectory()) visit(path);
-                  else if (/\.png$/iu.test(entry.name)) pngs.push(path);
+            try {
+              const access = await request(
+                `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/builds/${encodeURIComponent(buildId)}/access`,
+                {
+                  method: 'POST',
+                  headers: { 'x-ogm-internal': token },
+                  signal: AbortSignal.timeout(20_000),
+                },
+              );
+              const accessBody = access.status === 200 ? (JSON.parse(access.body) as { url?: unknown }) : {};
+              if (typeof accessBody.url !== 'string') throw new Error('draft access unavailable for prototype capture');
+              const url = accessBody.url;
+              const coreRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
+              const qaExecutable = ctx.env?.OGM_QA_GM === 'true' ? 'true' : process.execPath;
+              const qaArgs =
+                qaExecutable === 'true'
+                  ? []
+                  : [
+                      join(coreRoot, 'packages/gm-cli/dist/index.js'),
+                      'qa',
+                      'playtest',
+                      game,
+                      '--all-modes',
+                      '--url',
+                      url,
+                      '--out',
+                      captureDir,
+                    ];
+              const capture = exec(qaExecutable, qaArgs, work, {}, 600_000);
+              if (!capture.ok)
+                publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; posted with fallback media.`;
+              let clipPath: string | null = null;
+              if (existsSync(join(captureDir, 'playtest.json'))) {
+                try {
+                  const runs = JSON.parse(readFileSync(join(captureDir, 'playtest.json'), 'utf8')) as {
+                    clip?: string;
+                  }[];
+                  const clip = runs.find((run) => run.clip)?.clip;
+                  if (clip) clipPath = join(captureDir, clip);
+                } catch {
+                  /* retain still fallback below */
                 }
-              };
-              visit(captureDir);
-              for (const still of pngs.slice(0, 15)) {
-                const hash = await uploadMedia(still, 'image/png');
-                if (hash) media.push({ kind: 'still', ref: hash });
               }
+              if (clipPath && existsSync(clipPath)) {
+                const hash = await uploadMedia(clipPath, 'video/mp4');
+                if (hash) {
+                  media.push({ kind: 'clip', ref: hash, hasAudio: false });
+                  clipStatus = 'captured';
+                }
+              }
+              if (clipStatus === 'unchecked') {
+                const pngs: string[] = [];
+                const visit = (directory: string) => {
+                  if (!existsSync(directory)) return;
+                  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+                    const path = join(directory, entry.name);
+                    if (entry.isDirectory()) visit(path);
+                    else if (/\.png$/iu.test(entry.name)) pngs.push(path);
+                  }
+                };
+                visit(captureDir);
+                for (const still of pngs.slice(0, 15)) {
+                  const hash = await uploadMedia(still, 'image/png');
+                  if (hash) media.push({ kind: 'still', ref: hash });
+                }
+              }
+            } catch {
+              publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; posted with fallback media.`;
             }
           } else publishAttention ||= 'The games origin is unavailable; published prototype capture was skipped.';
           if (media.length === 1 && ctx.env?.OGM_QA_GM !== 'true')
@@ -640,8 +1001,8 @@ export const command: GmCommand = {
             hook,
             hookArgs,
             coreRoot,
-            env.OGM_INTERNAL_TOKEN ? { OGM_INTERNAL_TOKEN: env.OGM_INTERNAL_TOKEN } : {},
-            1_200_000 /* the hook plays the game (#1272): two plays of up to 540 s each, capture-slot wait included */,
+            { HOME: home, ...(env.OGM_INTERNAL_TOKEN ? { OGM_INTERNAL_TOKEN: env.OGM_INTERNAL_TOKEN } : {}) },
+            9_000_000 /* allow bounded review, boot, and both replay attempts to finish */,
           );
           if (publishAttention) ctx.err(`attention: ${publishAttention}`);
           if (!checked.ok && checked.out.trim() && !ctx.json) ctx.out(checked.out.trim());

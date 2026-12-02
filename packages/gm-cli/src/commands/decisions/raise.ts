@@ -2,7 +2,7 @@ import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { inventoryPath, readInventory, writeInventory } from '../../decision-inventory.js';
 import { command as decide } from '../decide/index.js';
 import { postChat } from '../chat/post.js';
-import { resolve } from 'node:path';
+import { extname, resolve } from 'node:path';
 import { alreadyAsked, readDecisions } from '../../ledger/decisions.js';
 import { gameDir } from '../../outbox.js';
 
@@ -41,6 +41,13 @@ export const command: GmCommand = {
       ctx.out(`decision ${entry.id} was already asked; synchronized inventory status`);
       return EXIT.ok;
     }
+    if (entry.options.length < 2)
+      throw new UsageError(`decision ${entry.id} needs at least two options before it can be raised`, 'add options');
+    if (!recommendedOption)
+      throw new UsageError(
+        `decision ${entry.id} needs a recommendation in "option: reason" form before it can be raised`,
+        'update the recommendation to name an option and its rationale',
+      );
     const ids = entry.options.map((option, index) => optionId(option.label, index));
     if (new Set(ids).size !== ids.length)
       throw new UsageError(
@@ -53,12 +60,27 @@ export const command: GmCommand = {
         `decision ${entry.id} option "${missing.label}" needs media${missing.media_needed ? `: ${missing.media_needed}` : ''}`,
         'attach media to every option before raising the decision',
       );
-    const mediaIds: string[] = [];
-    for (const option of entry.options) {
+    if (entry.options.length < 8)
+      throw new UsageError(
+        `decision ${entry.id} needs at least eight media options before it can be raised`,
+        'offer about ten distinct options with media',
+      );
+    const mediaIds = new Map<number, string>();
+    const audioPaths = new Map<number, string>();
+    const previewPaths = new Map<number, string>();
+    for (const [index, option] of entry.options.entries()) {
       const media = option.media!;
+      if (/^(\.mp3|\.wav|\.ogg|\.oga|\.m4a)$/i.test(extname(media))) {
+        audioPaths.set(index, media);
+        continue;
+      }
+      if (/^\.png$/i.test(extname(media))) {
+        previewPaths.set(index, media);
+        continue;
+      }
       const chatId = /^chat:[A-Za-z0-9_-]+$/.test(media) ? media.slice('chat:'.length) : null;
       if (chatId) {
-        mediaIds.push(chatId);
+        mediaIds.set(index, chatId);
       } else {
         const post = await postChat({
           cwd: ctx.cwd,
@@ -67,7 +89,7 @@ export const command: GmCommand = {
           image: resolve(ctx.cwd, media),
           emit: ctx.emit,
         });
-        mediaIds.push(post.id);
+        mediaIds.set(index, post.id);
       }
     }
     const decideContext = {
@@ -92,7 +114,9 @@ export const command: GmCommand = {
       topic,
       question: entry.question,
       option: entry.options.map((option, index) => `${ids[index]}=${option.label}`),
-      media: entry.options.map((_option, index) => `${ids[index]}=${mediaIds[index]}`),
+      media: [...mediaIds].map(([index, id]) => `${ids[index]}=${id}`),
+      audio: [...audioPaths].map(([index, path]) => `${ids[index]}=${path}`),
+      preview: [...previewPaths].map(([index, path]) => `${ids[index]}=${path}`),
       recommend: ids[entry.options.findIndex((option) => entry.recommendation.startsWith(`${option.label}:`))],
       reason: recommendationReason || entry.why,
       blocking: false,

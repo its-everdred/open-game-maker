@@ -11,7 +11,10 @@ const OUTCOMES = fileURLToPath(new URL('./references/tune-by-outcome.md', import
 const sdkExports = {
   ControlDecl: controlDeclSchema.shape,
   GameModule: { controls: 1 } satisfies Pick<Record<keyof GameModule<unknown, unknown>, 1>, 'controls'>,
-  GameInstance: { applyDesign: 1 } satisfies Pick<Record<keyof GameInstance<unknown, unknown>, 1>, 'applyDesign'>,
+  GameInstance: { applyDesign: 1, editorAction: 1 } satisfies Pick<
+    Record<keyof GameInstance<unknown, unknown>, 1>,
+    'applyDesign' | 'editorAction'
+  >,
 };
 
 describe('gm-editor-tuning skill', () => {

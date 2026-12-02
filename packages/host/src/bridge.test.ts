@@ -62,6 +62,14 @@ function harness(
       if (message.t === 'capture.still' && captureUnavailable) throw new Error('capture unavailable');
       if (message.t === 'capture.still' && captureResponse !== undefined)
         return { ...(captureResponse as object), replyTo: message.id } as R;
+      if (message.t === 'report.capture')
+        return {
+          v: 1,
+          id: 'capture-1',
+          replyTo: message.id,
+          t: 'report.captured',
+          payload: { screenshot: 'data:image/webp;base64,UklGRg==' },
+        } as R;
       return (
         message.t === 'capture.still'
           ? {
@@ -152,6 +160,32 @@ describe('HostBridge', () => {
     owner.bridge.send('design.apply', { rev: 1, doc: {}, patches: [] });
     expect(owner.sent).toEqual([expect.objectContaining({ v: 1, t: 'design.apply' })]);
     owner.bridge.close();
+  });
+
+  it('restricts editor actions to editors', async () => {
+    const watcher = harness(() => 'watcher');
+    watcher.inbound(ready());
+    await watcher.bridge.whenReady;
+    expect(watcher.bridge.send('editor.action', { id: 'enemy.clear' })).toBe(false);
+    expect(watcher.sent).toHaveLength(0);
+    watcher.bridge.close();
+    const editor = harness(() => 'editor');
+    editor.inbound(ready());
+    await editor.bridge.whenReady;
+    expect(editor.bridge.send('editor.action', { id: 'enemy.clear' })).toBe(true);
+    expect(editor.sent).toEqual([expect.objectContaining({ t: 'editor.action' })]);
+    editor.bridge.close();
+  });
+
+  it('drops an action queued before a role is revoked', async () => {
+    let role: 'editor' | 'watcher' = 'editor';
+    const test = harness(() => role);
+    test.bridge.send('editor.action', { id: 'enemy.clear' });
+    role = 'watcher';
+    test.inbound(ready());
+    await test.bridge.whenReady;
+    expect(test.sent).toHaveLength(0);
+    test.bridge.close();
   });
 
   // HD-2D edits change the scene the way a design edit does: a room watcher must not relight it for everyone.
@@ -261,6 +295,15 @@ describe('HostBridge', () => {
     const save = { saveSchemaVersion: 1, data: { checkpoint: 2 } };
     await expect(bridge.restoreSave(save)).resolves.toEqual(save);
     expect(requests.at(-1)).toMatchObject({ t: 'save.restore', payload: save });
+    bridge.close();
+  });
+
+  it('requests a screenshot from the running game', async () => {
+    const { bridge, inbound, requests } = harness(() => 'player');
+    inbound(ready());
+    await bridge.whenReady;
+    await expect(bridge.captureReport()).resolves.toBe('data:image/webp;base64,UklGRg==');
+    expect(requests.at(-1)).toMatchObject({ t: 'report.capture', payload: {} });
     bridge.close();
   });
 

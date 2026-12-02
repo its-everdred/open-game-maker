@@ -54,6 +54,7 @@ type PlatformHudProps = {
   open?: boolean;
   /** The global game menu pauses solo play while it is open; room play remains live. */
   paused: boolean;
+  resumeDisabled?: boolean;
   pauseName?: string;
   resumeAt?: number;
   serverOffsetMs?: number;
@@ -156,6 +157,7 @@ export function PlatformHud({
   gameOptions,
   open,
   paused,
+  resumeDisabled,
   pauseName,
   resumeAt,
   serverOffsetMs = 0,
@@ -397,7 +399,13 @@ export function PlatformHud({
       {visible ? (
         <div className="platform-pause-shade" data-gm-overlay-allowed>
           <div
-            className={page === 'pause' || page === 'bug' ? 'platform-pause-dialog game-menu' : 'platform-pause-dialog'}
+            className={
+              page === 'pause'
+                ? 'platform-pause-dialog game-menu is-fit'
+                : page === 'bug'
+                  ? 'platform-pause-dialog game-menu'
+                  : 'platform-pause-dialog'
+            }
             data-studio-menu-boundary
             role="dialog"
             aria-modal="true"
@@ -534,6 +542,7 @@ export function PlatformHud({
                 volume={settings.volume}
                 resumeRef={resumeRef}
                 editDisabled={editDisabled}
+                resumeDisabled={resumeDisabled}
                 onResume={resume}
                 onRestart={onRestart}
                 onLeave={onLeave}

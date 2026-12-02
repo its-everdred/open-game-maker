@@ -4,18 +4,26 @@ import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
 
 import { ReviewSubmission, type ViewportId } from '@ogm/contracts';
+import { validateReviewClip } from '@ogm/gm-verify';
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { submitReviewRelay } from '../../review-relay.js';
 import { putBlob } from '../../blobs.js';
 import { buildComposites } from '../../review-composites.js';
+import { reviewAudioType, validateReviewAudio } from '../../review-audio.js';
 
 export const command: GmCommand = {
   name: 'review post',
   summary: 'post a review round from a JSON submission',
-  usage: '<submission.json>',
-  flags: {},
-  async run(ctx, args) {
+  usage: '<submission.json> [--allow-long-clip]',
+  flags: {
+    'allow-long-clip': {
+      type: 'boolean',
+      default: false,
+      help: 'allow a clip over 20 seconds when the ticket requests it',
+    },
+  },
+  async run(ctx, args, flags) {
     if (args.length !== 1) throw new UsageError('provide a submission JSON file', 'gm help review post');
     let input: unknown;
     try {
@@ -25,6 +33,11 @@ export const command: GmCommand = {
     }
     const parsed = ReviewSubmission.safeParse(input);
     if (!parsed.success) throw new CommandError(parsed.error.issues.map((issue) => issue.message).join('; '));
+    if (parsed.data.media.some((media) => media.kind === 'audio' && !media.ref.startsWith('file:')))
+      throw new CommandError('review audio must use a workspace file ref so it can be uploaded and played');
+    for (const media of parsed.data.media) {
+      if (media.kind === 'build' && media.ref === 'live') media.ref = `live-${parsed.data.id}`;
+    }
     /* The creator plays a review in place, so every playable build starts in the slice it reviews (#1281). */
     if (parsed.data.media.some((media) => media.kind === 'build' && !media.scenario))
       throw new UsageError(
@@ -75,6 +88,8 @@ export const command: GmCommand = {
     });
     const attachments: { index: number; bytes: Buffer; mime: string }[] = [];
     for (const [index, media] of parsed.data.media.entries()) {
+      if (media.kind === 'clip' && !media.ref.startsWith('file:'))
+        throw new CommandError('review clips must use a workspace file ref so their opening can be checked');
       if ((media.kind !== 'still' && media.kind !== 'clip' && media.kind !== 'audio') || !media.ref.startsWith('file:'))
         continue;
       const path = realpathSync(resolve(ctx.cwd, media.ref.slice(5)));
@@ -104,6 +119,16 @@ export const command: GmCommand = {
       const stat = statSync(path);
       if (!stat.isFile() || stat.size <= 0 || stat.size > 64 * 1024 * 1024)
         throw new CommandError('invalid review media size');
+      if (media.kind === 'clip') {
+        try {
+          validateReviewClip(path, 'ffmpeg', flags['allow-long-clip'] === true);
+        } catch (error) {
+          throw new CommandError(
+            `review clip failed validation: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
+      if (media.kind === 'audio') validateReviewAudio(path, reviewAudioType(path)!.format);
       const bytes = readFileSync(path);
       if (!bytes.length || bytes.length > 64 * 1024 * 1024) throw new CommandError('review media exceeds size limit');
       media.ref = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;

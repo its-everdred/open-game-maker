@@ -14,6 +14,144 @@ function pointer(type: string, values: { pointerId: number; clientX: number; cli
 }
 
 describe('TouchOverlay', () => {
+  it('turns a double down tap into a declared hard drop and clears the gesture on layout changes', () => {
+    const layer = document.createElement('div');
+    const onFrame = vi.fn();
+    let time = 100;
+    const overlay = new TouchOverlay({
+      layer,
+      playerIndex: 0,
+      onFrame,
+      touch: 'stick',
+      coarsePointer: () => true,
+      now: () => time,
+      inputs: {
+        actions: { softDrop: 'button', hardDrop: 'button' },
+        icons: { softDrop: 'action', hardDrop: 'action' },
+      },
+    });
+    const down = layer.querySelector<HTMLButtonElement>('[data-action="softDrop"]')!;
+    const tap = (type: string) => down.dispatchEvent(pointer(type, { pointerId: 1, clientX: 0, clientY: 0 }));
+    tap('pointerdown');
+    tap('pointerup');
+    time += 200;
+    tap('pointerdown');
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { softDrop: true, hardDrop: true } }));
+    const hard = layer.querySelector<HTMLButtonElement>('[data-action="hardDrop"]')!;
+    hard.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 0, clientY: 0 }));
+    tap('pointerup');
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { softDrop: false, hardDrop: true } }));
+    hard.dispatchEvent(pointer('pointerup', { pointerId: 2, clientX: 0, clientY: 0 }));
+    expect(onFrame).toHaveBeenLastCalledWith(
+      expect.objectContaining({ actions: { softDrop: false, hardDrop: false } }),
+    );
+    time += 400;
+    tap('pointerdown');
+    tap('pointerup');
+    overlay.setLayout('none');
+    overlay.setLayout('gameplay');
+    time += 100;
+    tap('pointerdown');
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { softDrop: true, hardDrop: false } }));
+    overlay.dispose();
+  });
+  it('honors a named down icon when deriving the double-tap shortcut', () => {
+    const layer = document.createElement('div');
+    const onFrame = vi.fn();
+    let time = 100;
+    const overlay = new TouchOverlay({
+      layer,
+      playerIndex: 0,
+      onFrame,
+      touch: 'stick',
+      coarsePointer: () => true,
+      now: () => time,
+      inputs: {
+        actions: { descend: 'button', plunge: 'button' },
+        icons: { plunge: 'hard-drop' },
+        controls: {
+          gameplay: { layout: 'tap', buttons: [{ action: 'descend', icon: 'down', label: 'Down', behavior: 'hold' }] },
+        },
+      },
+    });
+    const down = layer.querySelector<HTMLButtonElement>('[data-action="descend"]')!;
+    expect(down.querySelector('[data-icon="down"]')).not.toBeNull();
+    const tap = (type: string) => down.dispatchEvent(pointer(type, { pointerId: 1, clientX: 0, clientY: 0 }));
+    tap('pointerdown');
+    tap('pointerup');
+    time += 200;
+    tap('pointerdown');
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { descend: true, plunge: true } }));
+    overlay.dispose();
+  });
+
+  it('renders declared gameplay pairs and restores menu controls', () => {
+    const layer = document.createElement('div');
+    const onFrame = vi.fn();
+    const overlay = new TouchOverlay({
+      layer,
+      playerIndex: 0,
+      onFrame,
+      touch: 'stick',
+      coarsePointer: () => true,
+      inputs: {
+        actions: {
+          move: 'stick',
+          confirm: 'button',
+          back: 'button',
+          left: 'button',
+          right: 'button',
+          softDrop: 'button',
+          rotateCW: 'button',
+        },
+        touchGroups: { left: ['left', 'right'], right: ['softDrop', 'rotateCW'] },
+      },
+    });
+    expect([...layer.querySelectorAll('button')].map((button) => button.dataset.action)).toEqual([
+      'left',
+      'right',
+      'softDrop',
+      'rotateCW',
+    ]);
+    expect(layer.querySelector('[data-stick]')).toBeNull();
+    layer
+      .querySelector<HTMLButtonElement>('[data-action="left"]')!
+      .dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 0, clientY: 0 }));
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { left: true } }));
+    overlay.setLayout('menu');
+    expect(onFrame).toHaveBeenLastCalledWith(expect.objectContaining({ actions: { left: false } }));
+    expect(layer.querySelector('[data-stick="move"]')).not.toBeNull();
+    overlay.setLayout('gameplay');
+    expect(layer.querySelectorAll('button')).toHaveLength(4);
+    overlay.dispose();
+  });
+
+  it('uses named layouts when both named controls and legacy touch groups are declared', () => {
+    const layer = document.createElement('div');
+    const overlay = new TouchOverlay({
+      layer,
+      inputs: {
+        actions: { move: 'stick', left: 'button', right: 'button', jump: 'button' },
+        touchGroups: { left: ['left', 'right'], right: [] },
+        controls: {
+          gameplay: {
+            layout: 'dpad',
+            stick: 'move',
+            buttons: [{ action: 'jump', icon: 'jump', label: 'Jump', behavior: 'tap' }],
+          },
+        },
+      },
+      touch: 'stick',
+      playerIndex: 0,
+      onFrame: vi.fn(),
+      coarsePointer: () => true,
+    });
+    expect(layer.querySelector('[data-dpad]')).not.toBeNull();
+    expect(layer.querySelector('[data-action="jump"]')).not.toBeNull();
+    expect(layer.querySelector('[data-action="left"]')).toBeNull();
+    overlay.dispose();
+  });
+
   it('renders a pass-through stick and accessible button targets', () => {
     const layer = document.createElement('div');
     document.body.append(layer);

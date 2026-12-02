@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Build } from '@ogm/contracts/browser';
@@ -41,6 +41,11 @@ afterEach(() => {
 });
 
 describe('ReleasesScreen', () => {
+  it('disables publishing for a read-only viewer', async () => {
+    stubReleaseApi([main], [tested]);
+    renderScreen('/g/game/releases?v=branch_main', true);
+    expect(await screen.findByRole('button', { name: 'Publish' }, { timeout: 5_000 })).toBeDisabled();
+  }, 15_000);
   it('offers Publish only on main with its tested latest build', async () => {
     stubReleaseApi([main], [tested]);
     const view = renderScreen('/g/game/releases?v=branch_main');
@@ -92,14 +97,25 @@ describe('ReleasesScreen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Releases unavailable');
     expect(screen.queryByText('Nothing published yet.')).not.toBeInTheDocument();
   });
+
+  it('shows the checks and source build for a publish attempt', async () => {
+    stubReleaseApi([main], [tested]);
+    renderScreen('/g/game/releases?v=branch_main');
+    expect(await screen.findByRole('heading', { name: 'Publish checks' })).toBeVisible();
+    expect(screen.getByText(/pnpm run test: passed/)).toBeVisible();
+    expect(screen.getByText(/Build build_main/)).toBeVisible();
+    expect(screen.getByText(/390x844/)).toBeVisible();
+  });
 });
 
-function renderScreen(entry: string) {
+function renderScreen(entry: string, readOnly = false) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[entry]}>
         <Routes>
-          <Route path="/g/:gameId/releases" element={<ReleasesScreen />} />
+          <Route element={<Outlet context={{ readOnly }} />}>
+            <Route path="/g/:gameId/releases" element={<ReleasesScreen />} />
+          </Route>
           <Route path="/g/:gameId" element={<p>Game</p>} />
         </Routes>
       </MemoryRouter>
@@ -118,6 +134,24 @@ function stubReleaseApi(
       const path = input.toString();
       if (path.endsWith('/branches')) return Promise.resolve(json({ branches }));
       if (path.endsWith('/builds')) return Promise.resolve(json({ builds }));
+      if (path.endsWith('/publish-checks'))
+        return Promise.resolve(
+          json({
+            records: [
+              {
+                id: 'pc_1',
+                gitSha: 'a'.repeat(40),
+                buildId: 'build_main',
+                surface: 'game',
+                sizes: ['390x844'],
+                checks: [{ name: 'pnpm run test', result: 'passed' }],
+                result: 'passed',
+                publishResult: 'published',
+                createdAt: '2026-11-01T00:00:00Z',
+              },
+            ],
+          }),
+        );
       if (path.endsWith('/releases')) {
         const status = options.releaseStatus ?? 200;
         return Promise.resolve(status === 200 ? json({ releases: [] }) : json({ error: 'unavailable' }, status));
