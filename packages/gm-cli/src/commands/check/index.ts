@@ -9,6 +9,7 @@ import { command as assetsCommand } from './assets.js';
 import { command as lookCommand } from '../look/check.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { checkLoading } from '../../loading-check.js';
+import { checkDescription } from '../../description-check.js';
 import { checkControls } from '../../controls-check.js';
 import { findControlsGame } from '../../controls-manifest.js';
 import { checkImageSlots } from '../../image-slots-check.js';
@@ -263,6 +264,7 @@ export const command: GmCommand = {
     let loadingErrors: string[] = [];
     let controlErrors: string[] = [];
     let imageErrors: string[] = [];
+    let descriptionErrors: string[] = [];
     let playArea: Awaited<ReturnType<typeof checkPlayArea>> | undefined;
     const preferenceEntries = readPreferences(preferencesDirectory);
     const preferenceProblems = validatePreferences(preferenceEntries).errors;
@@ -328,8 +330,17 @@ export const command: GmCommand = {
     if (controlsGame) {
       controlErrors = checkControls(controlsGame);
       if (!ctx.json) controlErrors.forEach(ctx.err);
+      if (
+        !existsSync(join(game, 'gm.manifest.json')) &&
+        (existsSync(join(controlsGame, 'src', 'manifest.ts')) || existsSync(join(controlsGame, 'src', 'game.ts')))
+      ) {
+        descriptionErrors = checkDescription(controlsGame);
+        if (!ctx.json) descriptionErrors.forEach(ctx.err);
+      }
     }
     if (existsSync(join(game, 'gm.manifest.json'))) {
+      descriptionErrors = checkDescription(game);
+      if (!ctx.json) descriptionErrors.forEach(ctx.err);
       loadingErrors = await checkLoading(game);
       imageErrors = await checkImageSlots(game);
       if (!ctx.json) loadingErrors.forEach(ctx.err);
@@ -365,6 +376,7 @@ export const command: GmCommand = {
       controlErrors.length === 0 &&
       loadingErrors.length === 0 &&
       imageErrors.length === 0 &&
+      descriptionErrors.length === 0 &&
       playArea?.ok !== false &&
       prProblems.length === 0 &&
       preferenceProblems.length === 0;
@@ -373,6 +385,7 @@ export const command: GmCommand = {
       (lookReport !== undefined ||
         playArea !== undefined ||
         controlErrors.length > 0 ||
+        descriptionErrors.length > 0 ||
         typeof flags.body === 'string' ||
         preferenceProblems.length > 0 ||
         preferenceWarnings.length > 0)
@@ -387,6 +400,7 @@ export const command: GmCommand = {
           preferenceProblems,
           preferenceWarnings,
           imageErrors,
+          descriptionErrors,
           playArea,
           prototypeReview: typeof flags.body === 'string' ? { problems: prProblems } : undefined,
         }),

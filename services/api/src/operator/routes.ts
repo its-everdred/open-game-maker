@@ -292,7 +292,10 @@ const routes = new Hono<ApiBindings>()
   .post('/games', async (c) => {
     requireOperator(c);
     const result = registerOperatorGame(c.get('deps'), await parseBody(c, OperatorRegisterBody));
-    return c.json(gameResponse(result.game), result.created ? 201 : 200);
+    return c.json(
+      { ...gameResponse(result.game), descriptionCheck: result.descriptionCheck },
+      result.created ? 201 : 200,
+    );
   })
   .post(
     '/games/:ref/prototype-reviews/media',

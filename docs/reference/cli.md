@@ -213,6 +213,12 @@ inventory continue with a reported gate line.
 markup and lettered prompts. `gm check` runs it for games with a manifest. Source scanning cannot prove that arbitrary
 canvas drawing contains no controller; inspect the game as part of visual review.
 
+`gm check` also rejects game descriptions longer than 30 characters or containing a line break. The CLI and internal
+operator registration check the local game manifest when present. Creator registration validates a supplied
+description and reports whether it was declared; a remote API without the source reports an unchecked result.
+Publishing validates the built manifest. Check the description at the
+narrowest phone width as well: character count alone cannot guarantee a two-line fit.
+
 `gm check images` validates creator-visible image slots against `@ogm/contracts`; `gm check` runs the same check for
 games with a manifest. It checks required viewport variants, display aspect ratios, layered safe areas, and phone text
 size and contrast. Legacy `loading.portrait` and `loading.landscape` keep their existing 9:16 and 16:9 source checks;

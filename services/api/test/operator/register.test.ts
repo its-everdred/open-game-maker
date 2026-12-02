@@ -1,4 +1,7 @@
 import { schema } from '@ogm/db';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { seededApp, X, Y } from '../admin-fixture.js';
@@ -15,6 +18,26 @@ const body = {
 };
 
 describe('operator game registration', () => {
+  it('rejects an overlong description in a TypeScript game manifest', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'registration-description-'));
+    try {
+      mkdirSync(join(root, 'games/fixture/src'), { recursive: true });
+      writeFileSync(join(root, 'games/fixture/gm.manifest.json'), '{}');
+      writeFileSync(
+        join(root, 'games/fixture/src/game.ts'),
+        `export const game = { manifest: { description: '${'x'.repeat(31)}' } };`,
+      );
+      const { app } = await seededApp();
+      const response = await app.request('/internal/operator/games', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-ogm-internal': INTERNAL_TOKEN },
+        body: JSON.stringify({ ...body, daemon: { ...body.daemon, checkoutPath: root } }),
+      });
+      expect(response.status).toBe(422);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   it('selects the family or repository owner', async () => {
     {
       const { app, deps } = await seededApp();

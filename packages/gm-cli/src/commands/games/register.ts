@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parse } from 'yaml';
@@ -7,6 +7,7 @@ import { parse } from 'yaml';
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
 import { hostEnv, request } from '../publish/index.js';
+import { checkDescription } from '../../description-check.js';
 
 export const command: GmCommand = {
   name: 'games register',
@@ -63,6 +64,11 @@ export const command: GmCommand = {
     }
     if (!Number.isInteger(port) || (port as number) < 1 || (port as number) > 65535)
       throw new UsageError('Aiur configuration has no valid server port', 'set server.port in the checkout');
+    const gameDirectory = join(checkout, flags.folder);
+    if (['gm.manifest.json', 'src/manifest.ts', 'src/game.ts'].some((path) => existsSync(join(gameDirectory, path)))) {
+      const errors = checkDescription(gameDirectory);
+      if (errors.length) throw new UsageError(errors.join('; '), 'shorten the game description');
+    }
     // The publish rights check trusts this value, so it comes from GitHub or the operator, never a default.
     let repoVisibility = repoFlag;
     if (repoVisibility === undefined) {
@@ -116,6 +122,8 @@ export const command: GmCommand = {
       typeof game.ownerId !== 'string'
     )
       throw new CommandError('registration returned invalid JSON');
+    if ('descriptionCheck' in game && game.descriptionCheck === 'unchecked')
+      ctx.err('warning: API could not inspect the game manifest; publish validates the description');
     if (ctx.json) printJson(ctx, game);
     else ctx.out(`registered ${args[0]} (owner: ${game.ownerId})`);
     return EXIT.ok;
