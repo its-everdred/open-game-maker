@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Back from app switch · still paused, one pause</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#f2ead6}a:hover{color:#ffffff}
+.stage{position:relative;overflow:hidden;font-family:Nunito,system-ui,sans-serif;color:#ffffff}
+.stage>.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.platform-pause-shade{position:absolute;inset:0;display:grid;place-items:center}
+.game-menu.is-glass{box-sizing:border-box;display:flex;flex-direction:column;width:380px;max-width:calc(100% - 20px);border:1px solid rgba(255,255,255,.34);border-radius:32px;background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 30px rgba(0,0,0,.25)}
+.game-menu-head{display:flex;align-items:center;justify-content:center;padding:22px 20px 14px}
+.game-menu-head h2{margin:0;font:700 30px/1.1 Fredoka,Nunito,system-ui,sans-serif;color:#ffffff;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+.game-menu-body{display:flex;flex-direction:column;gap:14px;padding:4px 20px 22px}
+.game-menu-sec{display:flex;flex-direction:column;gap:10px}
+.game-menu-big{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:58px;padding:0 16px;border:1px solid rgba(255,255,255,.34);border-radius:999px;background:rgba(255,255,255,.14);color:#ffffff;font:600 20px/1 Fredoka,Nunito,system-ui,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.35);cursor:pointer}
+.game-menu-big.is-go{min-height:68px;border:0;background:#94d742;color:#1d1b16;font-size:22px;text-shadow:none;box-shadow:0 10px 24px rgba(0,0,0,.22)}
+.game-menu-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.game-menu-quiet{display:flex;justify-content:center;gap:10px}
+.game-menu-circle{display:grid;place-items:center;width:48px;height:48px;padding:0;border:1px solid rgba(255,255,255,.34);border-radius:50%;background:rgba(255,255,255,.14);color:#ffffff;cursor:pointer}
+.game-menu .icon{display:grid;place-items:center;width:24px;height:24px}
+.game-menu .icon svg{width:100%;height:100%;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
+.game-menu-big.is-go .icon svg{filter:none}
+.game-menu button:focus-visible{outline:3px solid #ffffff;outline-offset:3px}
+</style>
+</helmet>
+<div class="stage" style="width: 390px; height: 844px">
+<img class="bg" src="/_blob/49259737884fca1e0b86cfca7f89775e" alt="">
+<div class="platform-pause-shade">
+<div class="game-menu is-glass" role="dialog" aria-modal="true" aria-label="Paused">
+<div class="game-menu-head"><h2>Paused</h2></div>
+<div class="game-menu-body">
+<div class="game-menu-sec">
+<button class="game-menu-big is-go" type="button"><span class="icon"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M88 56v144l112-72Z" fill="currentColor" stroke="currentColor" stroke-width="16" stroke-linejoin="round"></path></svg></span>Resume</button>
+<div class="game-menu-pair">
+<button class="game-menu-big" type="button"><span class="icon"><svg viewBox="0 0 256 256" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M192 72v48h-48M190 118a72 72 0 1 0 4 72"></path></g></svg></span>Restart</button>
+<button class="game-menu-big" type="button"><span class="icon"><svg viewBox="0 0 256 256" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M112 48H56v160h56M152 88l40 40-40 40M80 128h112"></path></g></svg></span>Leave</button>
+</div>
+</div>
+<div class="game-menu-quiet">
+<button class="game-menu-circle" type="button" aria-label="Sound"><span class="icon"><svg viewBox="0 0 256 256" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M40 100h36l52-44v144l-52-44H40ZM168 100a40 40 0 0 1 0 56M196 76a76 76 0 0 1 0 104"></path></g></svg></span></button>
+<button class="game-menu-circle" type="button" aria-label="Settings"><span class="icon"><svg viewBox="0 0 256 256" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><circle cx="128" cy="128" r="32"></circle><path d="M128 32v24M128 200v24M32 128h24M200 128h24M60 60l17 17M179 179l17 17M60 196l17-17M179 77l17-17"></path></g></svg></span></button>
+<button class="game-menu-circle" type="button" aria-label="Edit"><span class="icon"><svg viewBox="0 0 256 256" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="m48 176-8 40 40-8L200 88l-32-32Z"></path><path d="m144 80 32 32"></path></g></svg></span></button>
+<button class="game-menu-circle" type="button" aria-label="File a bug"><span class="icon"><svg viewBox="0 0 256 256" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M84 120a44 44 0 0 1 88 0v36a44 44 0 0 1-88 0ZM100 84a28 28 0 0 1 56 0M128 120v80M84 132H48M172 132h36M88 176l-32 20M168 176l32 20M92 96 64 76M164 96l28-20"></path></g></svg></span></button>
+<button class="game-menu-circle" type="button" aria-label="More"><span class="icon"><svg viewBox="0 0 256 256" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="28" stroke-linecap="round"><path d="M64 128h.01M128 128h.01M192 128h.01"></path></g></svg></span></button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
