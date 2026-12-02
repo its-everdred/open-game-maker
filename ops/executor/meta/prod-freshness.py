@@ -20,9 +20,18 @@ def sh(*a):
 
 
 def main():
-    sh('git', '-C', OG, '-c', 'credential.helper=!gh auth git-credential', 'fetch', '-q',
-       'origin', f'+main:{MAIN_REF}')
-    games = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(OG + '/games/*/package.json'))
+    # HTTPS + gh credentials, as before: the checkout's origin may be an SSH URL with no key on the host.
+    fetch = subprocess.run(['git', '-C', OG, '-c', 'credential.helper=!gh auth git-credential', 'fetch', '-q', '--no-write-fetch-head',
+                            'https://github.com/its-everdred/open-games', f'+main:{MAIN_REF}'],
+                           capture_output=True, text=True)
+    if fetch.returncode:
+        # A stale or missing ref would print every game "ok"; fail loudly instead.
+        sys.exit(f'P0 prod-freshness: fetch of open-games main failed: {fetch.stderr.strip()}')
+    # From the fetched main, not the worktree: og-local-ci may leave the checkout on a PR branch.
+    tree = sh('git', '-C', OG, 'ls-tree', '-r', '--name-only', MAIN_REF, '--', 'games').splitlines()
+    games = sorted(p.split('/')[1] for p in tree if re.fullmatch(r'games/[^/]+/package\.json', p))
+    if not games:
+        sys.exit('P0 prod-freshness: no games found on open-games main')
     # (mtime, slug, ok) for every publish result line in the logs
     results = []
     for f in glob.glob(EXEC + '/og-merge-*.log') + glob.glob(EXEC + '/og-publish*.log'):
