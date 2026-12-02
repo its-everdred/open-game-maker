@@ -244,6 +244,7 @@ try {
         await measureImages('menu', 'menu');
         await measure('menu');
         if (editArg === '1') {
+          await page.getByRole('button', { name: 'More', exact: true }).tap();
           await page.getByRole('button', { name: 'Edit', exact: true }).tap();
           await page.locator('.edit-workspace').waitFor({ timeout: 30_000 });
           await page.waitForFunction(
