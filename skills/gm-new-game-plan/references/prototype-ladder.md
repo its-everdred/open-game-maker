@@ -1,6 +1,6 @@
 # Prototype ladder
 
-For creator-request ticket phases and effort, also follow [gm-prototype](../../gm-prototype/SKILL.md).
+For creator-request ticket steps and effort, follow [gm-design-loop](../../gm-design-loop/SKILL.md).
 
 Every new game is prototyped in five stages, in this order, with a creator review at the end of each one. Each stage
 turns the previous stage's approved output into something closer to the real game: pictures and sounds, then a
@@ -20,7 +20,7 @@ build with it. A stage that is only judged against the stage before it can never
 | 4 | **Video to real gameplay** | The approved clips implemented as playable slices that look and sound like the clips; the video-to-game study and compare scripts make the side-by-side | Play-then-vote cards beside the approved clip (`gm decide --playable`) | role:gameplay, role:qa |
 | 5 | **Gameplay iterations** | Tuned snippets (feel, speed, difficulty, modes) as playable variants | Play-then-vote per variant, one feature at a time | role:gameplay, role:qa |
 
-One feature ticket carries the union of roles needed across its activities, plus `game:<slug>`. The five activities map to the four `gm-prototype` phases: concepts to mock, dioramas and clips to prototype, playable slices to build, and iterations to polish. Every `phase:prototype` round delivers about ten in-engine variations of the approved mock; for UI, use the mapped web-design skills and the game's art direction. Show each phone-first still or clip beside the approved mock with its own decision caption in one non-blocking Command, and continue building the recommended option while the creator decides.
+One feature ticket carries the union of roles needed across its activities, plus `game:<slug>`. The five activities map to the four `gm-design-loop` phases: concepts to mock, dioramas and clips to prototype, playable slices to build, and iterations to polish. What each `phase:prototype` round delivers is in `gm-design-prototype`.
 
 ## Rules
 

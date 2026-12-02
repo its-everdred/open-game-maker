@@ -160,7 +160,7 @@ describe('decision inventory and prototype review', () => {
     expect(core).toContain('raise each `open` one');
     expect(core).toContain('never settle one silently');
     expect(core).toContain('`references/decision-inventory.md`');
-    const prototype = read('../gm-prototype/SKILL.md');
+    const prototype = read('../gm-design-loop/SKILL.md');
     expect(prototype).toContain("raise the ticket's `open` inventory decisions");
     expect(prototype).toContain('never settle an inventory decision silently');
   });

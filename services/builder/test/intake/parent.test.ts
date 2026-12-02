@@ -123,7 +123,7 @@ function harness(kind: 'new_game' | 'feature' = 'new_game', plannerShipped = tru
   let issueNumber = 0;
   const created: { title: string; body: string; labels: string[] }[] = [];
   const issues: IssuesClient = {
-    hasPrototypeSkill: vi.fn().mockResolvedValue(true),
+    hasDesignLoopSkill: vi.fn().mockResolvedValue(true),
     ensureLabel: vi.fn(async (_repo, name) => {
       calls.push(`ensure:${name}`);
     }),
@@ -184,7 +184,7 @@ function harness(kind: 'new_game' | 'feature' = 'new_game', plannerShipped = tru
     fleet,
     issues,
     aiurForGame: async () => aiur,
-    shippedSkills: ['gm-core', 'gm-verify', 'gm-prototype', ...(plannerShipped ? ['gm-new-game-plan'] : [])],
+    shippedSkills: ['gm-core', 'gm-verify', 'gm-design-loop', ...(plannerShipped ? ['gm-new-game-plan'] : [])],
     coreRepo: 'example/core',
     failJob,
     now: () => NOW,

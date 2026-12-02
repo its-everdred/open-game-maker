@@ -169,7 +169,7 @@ export async function generatedSections(repositoryRoot: string, gm: GmRun): Prom
     cli: await cliReference(gm),
     skills: skillsReference(repositoryRoot),
     roles: firstTable(join(repositoryRoot, 'skills/gm-core/references/roles.md')),
-    ladder: firstTable(join(repositoryRoot, 'skills/gm-prototype/SKILL.md')),
+    ladder: firstTable(join(repositoryRoot, 'skills/gm-design-loop/SKILL.md')),
     'decision-fields': firstTable(join(repositoryRoot, 'skills/gm-core/references/decision-inventory.md')),
     rights: rightsReference(repositoryRoot),
     sdk: sdkReference(repositoryRoot),
