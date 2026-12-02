@@ -23,7 +23,6 @@ import { allowScopeStart } from '../scope/rate-limit.js';
 
 export const prefix = '/api/v1/game-drafts';
 
-const createBody = z.object({ choices: ScopeChoices, allowAiGeneratedAssets: z.boolean().default(true) }).strict();
 const attachGameBody = z.object({ gameId: z.string().min(1) }).strict();
 type UserPrincipal = Extract<ReturnType<typeof requirePrincipal>, { kind: 'user' }>;
 
@@ -38,6 +37,8 @@ function requireOwner(draft: ReturnType<typeof gameDrafts.get>, principal: UserP
   );
   return draft;
 }
+
+const createBody = z.object({ choices: ScopeChoices }).strict();
 
 const routes = new Hono<ApiBindings>()
   .post('/', async (c) => {
@@ -69,7 +70,6 @@ const routes = new Hono<ApiBindings>()
             familyId: principal.familyId,
             creatorId: principal.userId,
             choices: body.choices,
-            allowAiGeneratedAssets: body.allowAiGeneratedAssets,
           });
         })
         .immediate();

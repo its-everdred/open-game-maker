@@ -53,7 +53,7 @@ import { annotateGeneratedPalette } from '../../features/editor/palette-generate
 import { starterPalette } from '../../features/editor/starter-palette';
 import { containedStagePoint, mountStagePreview } from '../../features/editor/stage-preview';
 import { admitJob } from '../../features/scope-chat/admit';
-import { sendReport, setBugContext } from '../../features/bug-report';
+import { bugContext, registerReportCapture, sendReport, setBugContext } from '../../features/bug-report';
 import type { FileBug } from '../../features/game-menu/BugComposer';
 import { bugLog } from '../../features/game-menu/bug-log';
 import { fileBug as fileBugRequest } from '../../features/game-menu/file-bug';
@@ -212,6 +212,10 @@ export function GameScreen() {
   const jobBranch = branches.data?.find(({ id }) => id === branch)?.name === 'main' ? 'main' : branch;
   const containerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<GameFrameController | undefined>(undefined);
+  useEffect(
+    () => registerReportCapture(gameId, () => frameRef.current?.captureReport?.() ?? Promise.resolve(undefined)),
+    [gameId],
+  );
   const awayHold = useRef(false);
   const requestEarlyRoomPause = useRef<() => void>(() => {});
   useEarlyAwayHold(mode === 'play', roomId === undefined ? gameId : '', awayHold, () => {
@@ -647,10 +651,14 @@ export function GameScreen() {
       return;
     }
     frameRef.current = controller;
+    const reportBuildId = framePreview?.buildId ?? snapshot.buildId;
+    setBugContext({ gameId, buildHash: reportBuildId });
     setFrameController(controller);
     setWatcherCamera('follow');
     return () => {
       controller.dispose();
+      const context = bugContext();
+      if (context.gameId === gameId && context.buildHash === reportBuildId) setBugContext({});
       if (frameRef.current === controller) frameRef.current = undefined;
       setFrameController((current) => (current === controller ? undefined : current));
     };
@@ -869,19 +877,6 @@ export function GameScreen() {
       room.snapshot,
     ],
   );
-  const preference = useMutation({
-    mutationFn: (allow: boolean) =>
-      api(`/games/${encodeURIComponent(gameId)}`, {
-        method: 'PATCH',
-        json: { allowAiGeneratedAssets: allow },
-      }),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['game', gameId] }),
-        queryClient.invalidateQueries({ queryKey: ['games'] }),
-      ]),
-    onError: () => pushToast('Could not update AI asset setting'),
-  });
   const demoPreference = useMutation({
     mutationFn: (demo: boolean) => api(`/games/${encodeURIComponent(gameId)}`, { method: 'PATCH', json: { demo } }),
     onSuccess: () =>
@@ -929,21 +924,12 @@ export function GameScreen() {
                   },
                 ]
               : []),
-            {
-              id: 'ai-assets',
-              label: game.data.allowAiGeneratedAssets ? 'Disable AI-generated assets' : 'Enable AI-generated assets',
-              icon: 'other',
-              disabled: preference.isPending,
-              onSelect: () => preference.mutate(!game.data!.allowAiGeneratedAssets),
-            },
           ]
         : [],
     [
       mode,
       canEdit,
       game.data,
-      preference.isPending,
-      preference.mutate,
       demoPreference.isPending,
       demoPreference.mutate,
       releasePreference.isPending,

@@ -225,7 +225,6 @@ describe('QA voice fixtures (#879)', () => {
         players: 'single',
         pov: 'fixed',
       },
-      allowAiGeneratedAssets: true,
     });
     gameDrafts.attachTicket(deps.db, earlierDraft.id, 'qa', 878);
     deps.sqlite

@@ -44,7 +44,7 @@ test('fits a tall palette thumbnail within landscape cards', async ({ page }, te
       const cardRect = element.getBoundingClientRect();
       const image = element.querySelector('img')!;
       const imageRect = image.getBoundingClientRect();
-      const labelRect = element.querySelector('span:not(.ai-badge)')!.getBoundingClientRect();
+      const labelRect = element.querySelector('span')!.getBoundingClientRect();
       return {
         cardTop: cardRect.top,
         imageTop: imageRect.top,

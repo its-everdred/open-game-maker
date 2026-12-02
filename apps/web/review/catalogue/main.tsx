@@ -31,7 +31,7 @@ function Preview() {
           />
         </div>
         <div style={{ width: 110 }}>
-          <AssetTile title="Fire burst" pack="VFX" licence="NoAI" aiGenerated />
+          <AssetTile title="Fire burst" pack="VFX" licence="NoAI" />
         </div>
       </div>
       <div style={{ position: 'relative', height: 32, marginTop: 20 }}>

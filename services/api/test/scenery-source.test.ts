@@ -285,6 +285,7 @@ describe('no-build scenery source', () => {
     const fallbackLockPath = join(game, 'assets.lock.json');
     const fallbackLock = JSON.parse(readFileSync(fallbackLockPath, 'utf8'));
     fallbackLock.assets[0].meta = {
+      generation: { method: 'ai', tool: 'fixture' },
       generated: {
         made_by: 'ogm',
         method: 'procedural',
@@ -308,7 +309,7 @@ describe('no-build scenery source', () => {
     const fallbackBody = await fallback.json();
     expect(fallbackBody).toMatchObject({
       mode: 'request',
-      palette: { items: [{ prefab: 't3:fixture/models/tree', madeByGameMaker: true }] },
+      palette: { items: [{ prefab: 't3:fixture/models/tree', madeByGameMaker: true, aiGenerated: true }] },
     });
     expect(JSON.stringify(fallbackBody)).not.toContain(root);
     const response = await app.request(url, { headers: asUser(ids.creator) });
@@ -544,7 +545,7 @@ describe('no-build scenery source', () => {
       command: {
         decision_id: 'decision',
         question: 'Choose a scene',
-        options: [{ id: 'a', label: 'Forest', media_id: mediaId }],
+        options: [{ id: 'a', label: 'Forest', media_id: mediaId, aiGenerated: true }],
         status: 'answered',
         option_id: 'a',
       },

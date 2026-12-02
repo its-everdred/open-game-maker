@@ -114,8 +114,8 @@ describe('ReviewRows', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByLabelText('AI-generated')).toHaveTextContent('AI');
-    expect(screen.getByRole('link', { name: 'Pick the voices, open, AI-generated' })).toBeVisible();
+    expect(screen.queryByLabelText('AI-generated')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Pick the voices, open' })).toBeVisible();
   });
 
   // An aiur clip may name its kind and carry no poster: its row shows the clip's first frame, never an image tag
