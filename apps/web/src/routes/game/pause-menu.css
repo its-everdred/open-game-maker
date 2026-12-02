@@ -7,9 +7,21 @@
   margin: 0;
 }
 
-/* The play menu takes the game menu's sheet (ticket 1326); other pages keep the panel card. */
+/* The play menu takes the OGM Glass sheet over the Glass scrim, so the scene's colours show through (ticket 1700). */
 .platform-pause-shade:has(.game-menu) {
-  background: color-mix(in srgb, var(--surface-page) 62%, transparent);
+  background: var(--ogm-component-scrim-fill);
+  -webkit-backdrop-filter: var(--ogm-component-scrim-blur);
+  backdrop-filter: var(--ogm-component-scrim-blur);
+}
+
+/* Like the Blobs pause it replaces, the panel is the regular Glass pane, light enough to show the scene behind it. */
+.platform-pause-dialog.ogm-glass-sheet.ogm-strong {
+  background: var(--ogm-glass-fill);
+}
+
+/* A two-up button's label never squeezes its icon. */
+.platform-pause-dialog .ogm-glass-button .icon {
+  flex: none;
 }
 
 /* The play menu card is only as big as its rows, stacked in one column in every orientation (Kevin, 2026-11-29, ticket 1618). */
