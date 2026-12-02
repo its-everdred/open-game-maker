@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { OgmHost } from '../../app/testHook';
 import { GameMenuProvider, useGameMenu } from '../../app/GameMenu';
+import { bugContext } from '../../features/bug-report';
 
 type MockFrameState = {
   bridgeState: 'connecting' | 'ready' | 'error';
@@ -111,6 +112,41 @@ vi.mock('../admin/api', async (importOriginal) => ({
   }),
 }));
 const branchList = vi.hoisted(() => ({ value: undefined as Array<{ id: string; name: string }> | undefined }));
+const roomOverride = vi.hoisted(() => ({
+  enabled: false,
+  update: (paused: boolean): void => void paused,
+  setConnected: (connected: boolean): void => void connected,
+  session: { send: vi.fn() },
+  handleGameMessage: vi.fn(),
+}));
+vi.mock('../../features/room/useRoomRuntime', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../features/room/useRoomRuntime')>();
+  const React = await import('react');
+  return {
+    ...actual,
+    useRoomRuntime: (options: Parameters<typeof actual.useRoomRuntime>[0]) => {
+      if (!roomOverride.enabled) return actual.useRoomRuntime(options);
+      const [paused, setPaused] = React.useState(false);
+      const [connected, setConnected] = React.useState(true);
+      roomOverride.update = setPaused;
+      roomOverride.setConnected = setConnected;
+      const snapshot = React.useMemo(
+        () => ({
+          status: connected ? 'connected' : 'connecting',
+          phase: 'playing',
+          members: {},
+          ...(paused ? { matchPause: { by: 'owner', name: 'Owner' } } : {}),
+        }),
+        [paused, connected],
+      );
+      return {
+        session: roomOverride.session,
+        snapshot,
+        handleGameMessage: roomOverride.handleGameMessage,
+      };
+    },
+  };
+});
 vi.mock('../games/useBranches', () => ({ useBranches: () => ({ data: branchList.value }) }));
 vi.mock('../../features/editor/frame', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../features/editor/frame')>()),
@@ -254,7 +290,10 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  Reflect.deleteProperty(document, 'visibilityState');
+  roomOverride.enabled = false;
   vi.clearAllMocks();
+  vi.restoreAllMocks();
   delete window.__ogmHost;
 });
 
@@ -263,6 +302,12 @@ function mockPublishedBuild() {
 }
 
 describe('GameScreen', () => {
+  it('sets the menu report context for the mounted build and clears it on exit', async () => {
+    const view = renderGame();
+    await waitFor(() => expect(bugContext()).toMatchObject({ gameId: 'game', buildHash: 'build' }));
+    view.unmount();
+    expect(bugContext()).toEqual({});
+  });
   it('lets QA load the owner draft while keeping edit mode unavailable', async () => {
     const fetchSpy = vi.fn().mockResolvedValue(new Response('{}', { headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchSpy);
@@ -475,7 +520,6 @@ describe('GameScreen', () => {
       title: 'Goblin Cellar',
       ownerId: 'owner',
       canEdit: true,
-      allowAiGeneratedAssets: true,
       demo,
     }));
     const fetchSpy = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
@@ -532,82 +576,17 @@ describe('GameScreen', () => {
     }
   });
 
-  it('changes the AI asset preference from the edit menu', async () => {
-    let allowed = true;
-    editorApi.getGame.mockImplementation(async () => ({
+  it('does not offer an AI asset preference in the edit menu', async () => {
+    editorApi.getGame.mockResolvedValue({
       id: 'game',
       title: 'Goblin Cellar',
       canEdit: true,
-      allowAiGeneratedAssets: allowed,
-    }));
-    const fetchSpy = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
-      if (init?.method === 'PATCH')
-        allowed = (JSON.parse(String(init.body)) as { allowAiGeneratedAssets: boolean }).allowAiGeneratedAssets;
-      return new Response('{}', { headers: { 'content-type': 'application/json' } });
     });
-    vi.stubGlobal('fetch', fetchSpy);
-    try {
-      renderGame('/g/game?mode=edit');
-      await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
-      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-      fireEvent.click(await screen.findByRole('button', { name: 'Disable AI-generated assets' }));
-      fireEvent.click(await screen.findByRole('button', { name: 'Enable AI-generated assets' }));
-      await screen.findByRole('button', { name: 'Disable AI-generated assets' });
-      expect(
-        fetchSpy.mock.calls
-          .filter(([, init]) => init?.method === 'PATCH')
-          .map(([, init]) => JSON.parse(String(init?.body))),
-      ).toEqual([{ allowAiGeneratedAssets: false }, { allowAiGeneratedAssets: true }]);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('keeps the preference action disabled while its updated value reloads', async () => {
-    let finishReload!: (value: {
-      id: string;
-      title: string;
-      canEdit: boolean;
-      ownerId: string;
-      allowAiGeneratedAssets: boolean;
-    }) => void;
-    editorApi.getGame.mockResolvedValueOnce({
-      id: 'game',
-      title: 'Goblin Cellar',
-      canEdit: true,
-      ownerId: 'owner',
-      allowAiGeneratedAssets: true,
-    });
-    editorApi.getGame.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishReload = resolve;
-        }),
-    );
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation(async () => new Response('{}', { headers: { 'content-type': 'application/json' } })),
-    );
-    try {
-      renderGame('/g/game?mode=edit');
-      await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
-      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-      fireEvent.click(await screen.findByRole('button', { name: 'Disable AI-generated assets' }));
-      await waitFor(() => expect(editorApi.getGame).toHaveBeenCalledTimes(2));
-      expect(screen.getByRole('button', { name: 'Disable AI-generated assets' })).toBeDisabled();
-      await act(async () =>
-        finishReload({
-          id: 'game',
-          title: 'Goblin Cellar',
-          canEdit: true,
-          ownerId: 'owner',
-          allowAiGeneratedAssets: false,
-        }),
-      );
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Enable AI-generated assets' })).toBeEnabled());
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    renderGame('/g/game?mode=edit');
+    await waitFor(() => expect(editorApi.getGame).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(await screen.findByRole('button', { name: 'Demo' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /AI-generated assets/i })).not.toBeInTheDocument();
   });
 
   it('offers an icon-only play control and keeps editor navigation in the menu', async () => {
@@ -948,6 +927,7 @@ describe('GameScreen', () => {
   });
 
   it('pauses a solo game while the menu is open and resumes it when the menu closes', async () => {
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     renderGame();
     await readyPlayFrame();
 
@@ -960,6 +940,7 @@ describe('GameScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
     await waitFor(() => expect(host.controller.resume).toHaveBeenCalledOnce());
     expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
+    focus.mockRestore();
   });
 
   // #1326: the editor's menu is a paused modal too, so a solo game must not keep running behind it.
@@ -985,6 +966,68 @@ describe('GameScreen', () => {
     expect(screen.getByRole('group', { name: 'Menu' })).toBeVisible();
     expect(host.controller.pause).not.toHaveBeenCalled();
   });
+
+  it('holds a room departure that happens before the game frame mounts', async () => {
+    roomOverride.enabled = true;
+    let finishGrant!: (value: { grant: string }) => void;
+    editorApi.requestDraftGrant.mockReturnValueOnce(new Promise((resolve) => (finishGrant = resolve)));
+    renderGame('/g/game?room=room-1&test');
+    await waitFor(() => expect(editorApi.requestDraftGrant).toHaveBeenCalled());
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Reflect.deleteProperty(document, 'visibilityState');
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(roomOverride.session.send).toHaveBeenCalledWith({ t: 'match.pause.request', away: true });
+    await act(async () => finishGrant({ grant: 'test-grant' }));
+    await readyPlayFrame();
+    expect(await screen.findByRole('dialog', { name: 'Paused' })).toBeVisible();
+    expect(host.controller.pause).toHaveBeenCalled();
+  }, 15_000);
+
+  it('keeps an away player paused when a peer resumes the room', async () => {
+    roomOverride.enabled = true;
+    renderGame('/g/game?room=room-1&test');
+    await readyPlayFrame();
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      roomOverride.update(true);
+    });
+    expect(await screen.findByRole('dialog', { name: 'Paused' })).toBeVisible();
+    act(() => roomOverride.setConnected(false));
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+    act(() => roomOverride.setConnected(true));
+    act(() => {
+      Reflect.deleteProperty(document, 'visibilityState');
+      document.dispatchEvent(new Event('visibilitychange'));
+      roomOverride.update(false);
+    });
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Paused' })).not.toBeInTheDocument());
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      roomOverride.update(true);
+    });
+    expect(await screen.findByRole('dialog', { name: 'Paused' })).toBeVisible();
+    act(() => {
+      Reflect.deleteProperty(document, 'visibilityState');
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const edit = within(screen.getByRole('dialog', { name: 'Paused' })).getByRole('button', { name: 'Edit' });
+    expect(edit).toBeEnabled();
+    roomOverride.session.send.mockClear();
+    fireEvent.click(edit);
+    expect(roomOverride.session.send).toHaveBeenCalledWith({ t: 'match.resume.request' });
+    expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
+    act(() => roomOverride.update(false));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Paused' })).not.toBeInTheDocument());
+  }, 15_000);
 
   it('exposes live game state directly under the test hook', async () => {
     const baseHost: OgmHost = {

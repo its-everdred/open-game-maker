@@ -19,7 +19,7 @@ prototype needs the creator's approved mock, a build needs the approved prototyp
 | Rung (label) | Effort | Deliver | Never |
 |---|---|---|---|
 | `phase:mock` | low | The cheapest thing the creator can judge: image mocks (imagegen), rough sound takes, a clip or paper mock of the gameplay. Each one is built from the real concept, cast and screen. | Production code, hand-coded SVG logos, generic stand-ins |
-| `phase:prototype` | medium | Three in-engine variations (A/B/C) of the approved mock, in context: rendered in the real scene, sound on its event, a playable greybox slice, a clickable screen in the shell | Polishing; drifting from the approved mock |
+| `phase:prototype` | medium | About ten in-engine variations of the approved mock, in context: rendered in the real scene, sound on its event, a playable greybox slice, a clickable screen in the shell | Polishing; drifting from the approved mock |
 | `phase:build` | xhigh | The real thing in the game, at every screen size, carrying the approved rung over exactly | Re-designing; dropping any approval note |
 | `phase:polish` | high | Rounds on the live build until the creator approves | Re-asking for a build he already judged |
 
@@ -33,7 +33,9 @@ implementation of an existing capability. If streams overlap, identify one owner
 that owner and move the remaining scope there; pause the redundant work. Keep continuation tickets under the same
 system epic and feature lane. This is a review practice, not a hard block on opening a mock round.
 Before handing off a PR, save the search's `--json` output and pass it to `gm check --body <pr-body> --work-bundle
-<file> --pr <number>`; name any overlapping PR that this work extends or supersedes in `## Related work`.
+<file> --pr <number>`; name any overlapping PR that this work extends or supersedes in `## Related work`; then run
+`gm work pr-check --body <pr-body> --base origin/main --pr <number>`, the check CI runs first: it also needs the
+`Closes`/`Refs` ticket link and the overlap-review note's target named (in the core repo, use the command in AGENTS.md).
 
 For a playable prototype round, run `gm live-build` in the game folder after each change. In `gm review post`, use a build item with `"ref": "live"` and its scenario; for a review-page feed put `https://<app-host>/live/<slug>/<ticket>?scenario=<name>` in `preview_url`. Review does not wait for CI or a merge.
 
@@ -44,14 +46,15 @@ For a playable prototype round, run `gm live-build` in the game folder after eac
    ticket), one non-blocking Command each, and record answers back: `../gm-core/references/decision-inventory.md`.
 2. **Start from the last approved output.** That is the approved round's sha and media, not your own last trial
    and not a model-made mock. Score against the creator's real target (his concept crop or the approved media).
+   Before building from a reference, follow `gm-verify`'s measured feature inventory and item-by-item comparison.
    For a scene mock, use `gm-scene-clone` to identify assets, preserve structure intent and compare the real render.
 3. **Fold in every note.** An approval that carries a note ("looks good, but add X") is a change request first:
    do X as the next round on this rung. Carry earlier notes forward. Never close one while it's still unmet.
 4. **Show, don't tell.** Each option gets its own media, a one-line caption saying what it decides, and readable
    close-ups (each item at least 150 px). Motion goes up as MP4 or GIF, sound as audio. Options must differ on what
    matters. Each must be a visible step toward the concept, never a near-copy of the current screen. For a look
-   he dislikes, give five rendered options (A–E), starting from other games' screens. A round that mocks several
-   screens gives each screen its own option set; never one option that bundles screens together. At `phase:prototype`, deliver exactly three in-engine variations (A/B/C) of the approved mock in one round. Vary a meaningful visual axis such as palette, frame weight, or density; show each phone-first still or clip beside the approved mock and caption the decision it represents. For UI, use the web-design skills mapped to the visual lane (Impeccable) together with the game's art direction. Put all three media-backed options in one non-blocking Command; keep building and ship your recommendation as provisional while the creator decides.
+   he dislikes, give about ten options rendered in the real game, starting from other games' screens. A round that mocks several
+   screens gives each screen its own option set; never one option that bundles screens together. At `phase:prototype`, deliver about ten in-engine variations of the approved mock in one round. Vary a meaningful visual axis such as palette, frame weight, or density; show each phone-first still or clip beside the approved mock and caption the decision it represents. For UI, use the web-design skills mapped to the visual lane (Impeccable) together with the game's art direction. Put all media-backed options in one non-blocking Command; keep building and ship your recommendation as provisional while the creator decides.
 5. **Show the real game:** use app-shell stills of a fresh build at all four sizes
    (390x844, 844x390, 820x1180 and 1180x820). Every in-game still must show the board filling the screen. For
    motion or sound, a `gm run` scenario clip. Never post estimates, fixture tests or a still that stopped short of

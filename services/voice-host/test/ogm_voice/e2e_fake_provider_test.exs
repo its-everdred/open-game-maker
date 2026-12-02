@@ -2,6 +2,7 @@ defmodule OgmVoice.E2EFakeProviderTest do
   # The whole path with no provider key: API-format token → real WebSocket → FakeProvider session →
   # draft → confirm → the API stub receives the instruct callback → `delivery: delivered`.
   use ExUnit.Case, async: false
+  import ExUnit.CaptureLog
 
   alias OgmVoice.Test.{ApiStub, WsClient}
   alias VoiceConverse.{Events, SessionRegistry}
@@ -58,7 +59,10 @@ defmodule OgmVoice.E2EFakeProviderTest do
       render_dir: render_dir,
       dictation_transcriber: FakeDictation,
       dictation_transcriber_opts: [test: self()],
-      token_secret: fn -> @token_secret end,
+      token_secret: fn ->
+        Process.sleep(Map.get(context, :token_delay, 0))
+        @token_secret
+      end,
       internal_secret: fn -> @internal_secret end
     }
 
@@ -225,9 +229,23 @@ defmodule OgmVoice.E2EFakeProviderTest do
              WsClient.await(replay, &match?(%{"type" => "error"}, &1))
   end
 
+  @tag token_delay: 120
+  test "a slow local verifier still admits a valid dictation token", %{port: port} do
+    {:ok, _ws} = WsClient.connect(port, "/?mode=dictate&token=" <> token("u1", scope: "dictate", nonce: "slow-token"))
+    assert_receive {:dictation_started, _owner}, 2_000
+  end
+
   test "dictation refuses a conversation token before starting the transcriber", %{port: port} do
-    {:ok, ws} = WsClient.connect(port, "/?mode=dictate&token=" <> token("u1"))
-    assert {{:close, 4401, "unauthorized"}, _} = WsClient.await(ws, &match?({:close, _, _}, &1))
+    value = token("u1")
+
+    log =
+      capture_log(fn ->
+        {:ok, ws} = WsClient.connect(port, "/?mode=dictate&token=" <> value)
+        assert {{:close, 4401, "unauthorized"}, _} = WsClient.await(ws, &match?({:close, _, _}, &1))
+      end)
+
+    assert log =~ "dictation socket admission rejected"
+    refute log =~ value
     refute_receive {:dictation_started, _owner}
   end
 

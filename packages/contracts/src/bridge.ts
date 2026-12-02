@@ -68,17 +68,17 @@ export const phaseSchema = z.enum(['editing', 'migrating', 'playing', 'pausedFor
 export type Phase = z.infer<typeof phaseSchema>;
 
 const empty = z.looseObject({});
+const webpData = z
+  .string()
+  .max(32_768)
+  .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/u);
 const netData = z.string().max(NET_DATA_MAX_CHARS);
 const netSnapshot = z.looseObject({ seq: z.number().int().min(0), tick: z.number().int().min(0), data: netData });
 const netEvent = z.looseObject({ seq: z.number().int().min(0), data: netData });
 const save = z.looseObject({
   saveSchemaVersion: z.number().int().min(0),
   data: z.unknown(),
-  thumbnail: z
-    .string()
-    .max(32768)
-    .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/u)
-    .optional(),
+  thumbnail: webpData.optional(),
 });
 const playMode = z.enum(['play', 'edit']);
 const testMs = z.looseObject({ ms: z.number().min(0) });
@@ -109,6 +109,10 @@ export const hostToGameSchema = z
     envelope('navigation.back', empty),
     envelope('lifecycle.pause', empty),
     envelope('lifecycle.resume', empty),
+    envelope(
+      'capture.still',
+      z.looseObject({ offsetMs: z.union([z.literal(0), z.literal(5_000), z.literal(10_000)]) }),
+    ),
     envelope('lifecycle.dispose', empty),
     envelope('mode.set', z.looseObject({ mode: playMode })),
     /** Host-validated effective design; the host checks the sender's role before forwarding. */
@@ -164,6 +168,7 @@ export const hostToGameSchema = z
       }),
     ),
     envelope('save.restore', save),
+    envelope('report.capture', empty),
     envelope(
       'net.players',
       z.looseObject({
@@ -350,6 +355,8 @@ export const gameToHostSchema = z
     ),
     /** Hides the host Pause control while false (the game shows its own menu); a reload or exit shows it again. */
     envelope('host.pause.visible', z.looseObject({ visible: z.boolean() })),
+    /** Ask the host to open its pause menu. */
+    envelope('host.pause', z.looseObject({})),
     /** Which host touch controls the current screen shows; `gameplay` until the game says otherwise. */
     envelope('host.controls', z.looseObject({ layout: controlsLayoutSchema })),
     envelope('host.back', z.looseObject({ enabled: z.boolean(), label: z.string().min(1).max(80).optional() })),
@@ -358,6 +365,14 @@ export const gameToHostSchema = z
     /** The host fills identity and slot. */
     envelope('save.write', save),
     envelope('save.restored', z.looseObject({ save: save.optional() })),
+    envelope('report.captured', z.looseObject({ screenshot: save.shape.thumbnail })),
+    envelope(
+      'capture.frame',
+      z.looseObject({
+        image: webpData.optional(),
+        capturedAt: z.number().nonnegative().optional(),
+      }),
+    ),
     envelope(
       'event',
       z.looseObject({ kind: z.enum(['achievement', 'analytics', 'checkpoint']), payload: z.unknown() }),

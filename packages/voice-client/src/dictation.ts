@@ -115,6 +115,12 @@ export class Dictation {
       const capture = await startCapture(
         (chunk) => this.sendAudio(generation, chunk),
         (level) => this.emit('level', level),
+        undefined,
+        () => {
+          if (generation === this.generation && !this.finished) {
+            this.fail({ code: 'mic_lost', message: 'Microphone disconnected. Try again.' });
+          }
+        },
       );
       if (generation !== this.generation || this.finished || this.released) {
         capture.stop();
@@ -155,9 +161,13 @@ export class Dictation {
           this.fail({ code: 'socket_error', message: 'Dictation connection failed.' });
         }
       });
-      socket.addEventListener('close', () => {
+      socket.addEventListener('close', (event) => {
         if (socket === this.socket && !this.finished) {
-          this.fail({ code: 'socket_error', message: 'Dictation connection closed before transcription finished.' });
+          this.fail(
+            event.code === 4401
+              ? { code: 'socket_unauthorized', message: 'Dictation authorization was rejected. Try again.' }
+              : { code: 'socket_error', message: 'Dictation connection closed before transcription finished.' },
+          );
         }
       });
     } catch (error) {

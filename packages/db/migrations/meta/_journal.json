@@ -407,6 +407,27 @@
       "when": 1796022798656,
       "tag": "20261130071318_damp_wildside",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "6",
+      "when": 1796124151615,
+      "tag": "20261201112231_report_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "6",
+      "when": 1796179384889,
+      "tag": "20261201190859_remove_ai_asset_preference",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "6",
+      "when": 1796190255068,
+      "tag": "20261202054415_report_approval",
+      "breakpoints": true
     }
   ]
 }

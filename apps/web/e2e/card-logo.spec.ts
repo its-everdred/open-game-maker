@@ -21,7 +21,7 @@ test('keeps logos inside the card and clear of its controls', async ({ page }, t
   await page.route('**/api/v1/games', (route) => route.fulfill({ json: { games: fixture.games } }));
   await page.goto('/all?test', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.game-tile .game-logo').first()).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator('.game-building-chip').first()).toBeVisible();
+  await expect(page.locator('.game-building-chip')).toHaveCount(0);
   await expect(page.locator('.game-new-badge').first()).toBeVisible();
   await expect(page.locator('.game-demo-pill').first()).toBeVisible();
   for (const viewport of [
@@ -39,7 +39,8 @@ test('keeps logos inside the card and clear of its controls', async ({ page }, t
     }
     const failures = await page.locator('.game-tile').evaluateAll((tiles) => {
       const failures: string[] = [];
-      for (const tile of tiles) {
+      // On a phone held sideways the opened game fills the screen and the other cards are not drawn.
+      for (const tile of tiles.filter((item) => item.checkVisibility())) {
         const logo = tile.querySelector('.game-logo')!;
         const cover = tile.querySelector('.game-cover')!.getBoundingClientRect();
         const rect = logo.getBoundingClientRect();

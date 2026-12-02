@@ -111,7 +111,7 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
         pov: 'iso',
         genre: 'platformer',
         multiplayer: false,
-        allowAiGeneratedAssets: true,
+
         paidApisDuringGameplay: false,
         branch: 'main',
         lockfilePath: 'assets.lock.json',
@@ -160,7 +160,7 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
     expect(energy?.level).toBe('unknown');
   });
 
-  it("carries the game's AI-generated asset setting for gm searches", async () => {
+  it('allows generated assets in job bundles despite legacy settings', async () => {
     const { deps, get } = await setup();
     const at = new Date().toISOString();
     deps.db.insert(schema.families).values({ id: 'f1', name: 'F', ownerUserId: 'u1', createdAt: at }).run();
@@ -175,19 +175,13 @@ describe('GET /internal/jobs/by-ticket/:identifier/bundle', () => {
         repoVisibility: 'private',
         githubOwner: 'everdred-games',
         githubRepo: 'gm-g1',
-        allowAiGeneratedAssets: false,
+
         createdAt: at,
       })
       .run();
 
     const context = (await (await get('/internal/jobs/by-ticket/12/bundle', SECRET_A)).json()).gameContext;
-    expect(context.allowAiGeneratedAssets).toBe(false);
-    const path = '/internal/games/g1/ai-assets';
-    expect((await get(path)).status).toBe(401);
-    expect((await get(path, SECRET_B)).status).toBe(404);
-    expect(await (await get(path, SECRET_A)).json()).toEqual({ allowAiGeneratedAssets: false });
-    deps.db.update(schema.games).set({ allowAiGeneratedAssets: true }).run();
-    expect(await (await get(path, SECRET_A)).json()).toEqual({ allowAiGeneratedAssets: true });
+    expect(context).not.toHaveProperty('allowAiGeneratedAssets');
   });
 
   it("carries the job creator's own preference, so the agent builds the way they asked", async () => {

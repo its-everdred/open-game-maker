@@ -62,14 +62,10 @@ export function NewGameScreen() {
   const [search, setSearch] = useSearchParams();
   const [choices, setChoices] = useState<NewGameChoices>({});
   const [limitFeedback, setLimitFeedback] = useState(0);
-  const [allowAiGeneratedAssets, setAllowAiGeneratedAssets] = useState(true);
   const ensureGame = useCreateGame();
   const catalog = useCatalog();
   const audio = useAudioStyles();
-  const families = useMemo(
-    () => styleChoices(catalog.data ?? [], allowAiGeneratedAssets),
-    [allowAiGeneratedAssets, catalog.data],
-  );
+  const families = useMemo(() => styleChoices(catalog.data ?? []), [catalog.data]);
   const audioFamilies = audio.data ?? [];
   const step = validStep(search.get('step'));
   const stepIndex = step === 'sound' ? 2 : step === 'view' ? 4 : PROTOTYPE_STEPS.indexOf(step);
@@ -114,7 +110,7 @@ export function NewGameScreen() {
     retainDraft();
     let gameId: string;
     try {
-      gameId = await ensureGame(choices, allowAiGeneratedAssets);
+      gameId = await ensureGame(choices);
     } catch (error) {
       const refusal = admissionRefusal(error);
       if (refusal) return refusal;
@@ -212,7 +208,6 @@ export function NewGameScreen() {
           <TalkStep
             choices={choices}
             familyViews={selectedFamily?.views}
-            allowAiGeneratedAssets={allowAiGeneratedAssets}
             onFinish={finish}
             onSession={(sessionId) => {
               testState.sessionId = sessionId;
@@ -247,22 +242,8 @@ export function NewGameScreen() {
                 selected={selected?.picks ?? []}
                 other={selected?.other}
                 full={count >= (current?.max ?? 1)}
-                allowAiGenerated={allowAiGeneratedAssets}
                 suggestedTags={suggestedTags}
                 suggestedBy={suggestedBy}
-                onAllowAiGeneratedChange={(allowed) => {
-                  setAllowAiGeneratedAssets(allowed);
-                  if (allowed) return;
-                  const allowedIds = new Set(styleChoices(catalog.data ?? [], false).map(({ id }) => id));
-                  setChoices((currentChoices) => {
-                    const family = currentChoices.family;
-                    if (!family) return currentChoices;
-                    return {
-                      ...currentChoices,
-                      family: { ...family, picks: family.picks.filter((id) => allowedIds.has(id)) },
-                    };
-                  });
-                }}
                 onFull={rejectLimit}
                 onOtherChange={(other) =>
                   setChoice('family', { picks: selected?.picks ?? [], ...(other ? { other } : {}) })
@@ -364,13 +345,11 @@ function stepDefinition(
 function TalkStep({
   choices,
   familyViews,
-  allowAiGeneratedAssets,
   onFinish,
   onSession,
 }: {
   choices: NewGameChoices;
   familyViews?: string[];
-  allowAiGeneratedAssets: boolean;
   onFinish(input: {
     gameId: string;
     sessionId: string;
@@ -412,7 +391,6 @@ function TalkStep({
       <ScopeChat
         gameId="new-draft"
         choices={scopeChoicesFrom(choices, familyViews)}
-        allowAiGeneratedAssets={allowAiGeneratedAssets}
         onFinish={onFinish}
         onSession={onSession}
       />

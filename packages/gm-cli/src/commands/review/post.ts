@@ -10,6 +10,7 @@ import { gameDir, workspaceRoot } from '../../outbox.js';
 import { submitReviewRelay } from '../../review-relay.js';
 import { putBlob } from '../../blobs.js';
 import { buildComposites } from '../../review-composites.js';
+import { reviewAudioType, validateReviewAudio } from '../../review-audio.js';
 
 export const command: GmCommand = {
   name: 'review post',
@@ -32,6 +33,8 @@ export const command: GmCommand = {
     }
     const parsed = ReviewSubmission.safeParse(input);
     if (!parsed.success) throw new CommandError(parsed.error.issues.map((issue) => issue.message).join('; '));
+    if (parsed.data.media.some((media) => media.kind === 'audio' && !media.ref.startsWith('file:')))
+      throw new CommandError('review audio must use a workspace file ref so it can be uploaded and played');
     for (const media of parsed.data.media) {
       if (media.kind === 'build' && media.ref === 'live') media.ref = `live-${parsed.data.id}`;
     }
@@ -125,6 +128,7 @@ export const command: GmCommand = {
           );
         }
       }
+      if (media.kind === 'audio') validateReviewAudio(path, reviewAudioType(path)!.format);
       const bytes = readFileSync(path);
       if (!bytes.length || bytes.length > 64 * 1024 * 1024) throw new CommandError('review media exceeds size limit');
       media.ref = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;

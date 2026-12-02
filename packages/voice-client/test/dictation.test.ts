@@ -6,6 +6,7 @@ const audio = vi.hoisted(() => ({
   setMuted: vi.fn(),
   onChunk: undefined as ((chunk: string) => void) | undefined,
   onLevel: undefined as ((level: number) => void) | undefined,
+  onFailure: undefined as (() => void) | undefined,
 }));
 
 vi.mock('../src/audio/capture.js', () => ({
@@ -51,6 +52,10 @@ class FakeWebSocket {
     this.emit('message', { data: JSON.stringify(frame) });
   }
 
+  closed(code: number) {
+    this.emit('close', { code });
+  }
+
   private emit(type: string, event: Record<string, unknown>) {
     for (const listener of this.listeners.get(type) ?? []) listener(event);
   }
@@ -71,11 +76,18 @@ describe('Dictation', () => {
     FakeWebSocket.instances = [];
     audio.stop.mockClear();
     audio.setMuted.mockClear();
+    audio.onFailure = undefined;
     audio.startCapture.mockReset();
     audio.startCapture.mockImplementation(
-      async (onChunk: (chunk: string) => void, onLevel?: (level: number) => void) => {
+      async (
+        onChunk: (chunk: string) => void,
+        onLevel?: (level: number) => void,
+        _context?: AudioContext,
+        onFailure?: () => void,
+      ) => {
         audio.onChunk = onChunk;
         audio.onLevel = onLevel;
+        audio.onFailure = onFailure;
         return { stop: audio.stop, setMuted: audio.setMuted, context: {} };
       },
     );
@@ -94,6 +106,27 @@ describe('Dictation', () => {
   it('is available through microphone capture without a browser speech-recognition API', () => {
     expect('SpeechRecognition' in globalThis).toBe(false);
     expect(Dictation.isSupported()).toBe(true);
+  });
+
+  it('stops dictation if the microphone disconnects', async () => {
+    const dictation = new Dictation({ connection: async () => ({ token: 't', url: 'ws://127.0.0.1/ws' }) });
+    const errors: string[] = [];
+    dictation.on('error', ({ code }) => errors.push(code));
+    dictation.pressStart();
+    await vi.waitFor(() => expect(audio.onFailure).toBeDefined());
+    audio.onFailure!();
+    expect(errors).toEqual(['mic_lost']);
+    expect(audio.stop).toHaveBeenCalledOnce();
+  });
+
+  it('identifies a rejected socket authorization without exposing the token', async () => {
+    const dictation = new Dictation({ connection: async () => ({ token: 'secret', url: 'ws://127.0.0.1/ws' }) });
+    const errors: string[] = [];
+    dictation.on('error', ({ code }) => errors.push(code));
+    dictation.pressStart();
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    FakeWebSocket.instances[0]!.closed(4401);
+    expect(errors).toEqual(['socket_unauthorized']);
   });
 
   it('forwards captured microphone levels to composer dictation callbacks', async () => {

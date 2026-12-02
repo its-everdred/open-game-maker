@@ -52,7 +52,7 @@ Keep every render and score in `round-N/` and append scores to the local `scores
 
 If a Needs changes verdict has Re-review unchecked and its note is clear, apply it and settle the round with `gm review changed` (see `gm-design-loop`) instead of posting a new round. Otherwise, wait until the first round that changes the part it names. Its question must say which part of the note changed, and its comparison must show the judged round beside the new round. Do not send an unrelated round as the response to the note.
 
-When choosing a direction, put up to three candidates (A/B/C) with their media into one Command. Do not raise a separate Command for each candidate.
+When choosing a direction, put about ten candidates with their media into one Command. Do not raise a separate Command for each candidate.
 
 On a character's stills round, “Matches” approves the static sprite and opens the animation round. On any other “Matches”, record the identified verdict in `calibration.jsonl` as below, apply U9 gate calibration, stop raising Commands for that asset, and finish the PR. Do not continue generating review rounds after acceptance.
 
@@ -77,7 +77,7 @@ At each checkpoint above, post one non-blocking Command on the rebuild ticket. A
 }
 ```
 
-Add all applicable still and video entries to each option (real files inside the workspace: a path through the `assets-local/` symlink resolves outside it and is rejected as `artifact_path_outside_root`, so copy the media to a git-excluded workspace folder first); do not upload pack assets to cloud services. A variant choice uses up to three labeled candidates with their media and scores, alongside the verdict choices. Record only an identified, relayed verdict in `calibration.jsonl`, one JSON object per line: `asset`, `class` (a key in `gates.json`), `round`, `head` (the actual full commit SHA for that round), `scores` (the unmodified `score.py` JSON or `compare.py still` per-view JSON), `verdict` (`matches` or `needs changes`), `note`, and ISO 8601 `date`. Keep missing provenance unresolved rather than guessing it.
+Add all applicable still and video entries to each option (real files inside the workspace: a path through the `assets-local/` symlink resolves outside it and is rejected as `artifact_path_outside_root`, so copy the media to a git-excluded workspace folder first); do not upload pack assets to cloud services. A variant choice offers about ten labeled candidates with their media and scores; keep the verdict separate. Record only an identified, relayed verdict in `calibration.jsonl`, one JSON object per line: `asset`, `class` (a key in `gates.json`), `round`, `head` (the actual full commit SHA for that round), `scores` (the unmodified `score.py` JSON or `compare.py still` per-view JSON), `verdict` (`matches` or `needs changes`), `note`, and ISO 8601 `date`. Keep missing provenance unresolved rather than guessing it.
 
 Use `skills/gm-sprite-forge/scripts/review_checkpoints.py` as the reference checkpoint policy. Its fixture test scripts 30 local rounds and asserts at most four Commands, with at least 10 minutes between them.
 

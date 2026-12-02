@@ -21,6 +21,8 @@ type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSet
   bridge: Pick<GameFrame['bridge'], 'dropped'>;
   /** Optional so a test double need not answer diagnostics; `netInfo()` reports `undefined` when it cannot ask. */
   request?: GameFrame['request'];
+  captureStill?: GameFrame['captureStill'];
+  captureReport?: GameFrame['captureReport'];
   project?: GameFrame['project'];
   pick?: GameFrame['pick'];
 };
@@ -97,6 +99,8 @@ export type GameFrameController = {
    * within `timeoutMs`. Read by the diagnostics overlay; nothing in the product path calls it.
    */
   netInfo(timeoutMs?: number): Promise<unknown>;
+  captureStill(offsetMs: 0 | 5_000 | 10_000): Promise<string | undefined>;
+  captureReport?(): Promise<string | undefined>;
   dispose(): void;
 };
 
@@ -126,6 +130,7 @@ export type MountGameFrameOptions = {
   onEvent?(kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown): void;
   /** A non-fatal failure inside the game frame; the game keeps running. */
   onFault?(fault: GameFault): void;
+  onPauseRequest?(): void;
   onRoomMessage?(envelope: Envelope<string, unknown>): void;
   onLoadDone?(measurement: GameLoadDone): void;
   onLoadStalled?(measurement: GameLoadMeasurement): void;
@@ -280,7 +285,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       mode: options.mode,
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
-      capabilities: options.hostBack ? ['host.back'] : [],
+      capabilities: [...(options.hostBack ? ['host.back'] : []), ...(options.onPauseRequest ? ['host.pause'] : [])],
       ...(hostOwnsGameAudio()
         ? {
             audioOutput: {
@@ -428,6 +433,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     current = { ...current, hostPauseVisible: visible };
     publish();
   });
+  const stopPauseRequest = frame.on('host.pause', () => {
+    if (!disposed) options.onPauseRequest?.();
+  });
   const stopBack = frame.on('host.back', (back) => {
     if (disposed) return;
     current = { ...current, back };
@@ -458,6 +466,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
 
   return {
     state: snapshot,
+    captureReport: () => frame.captureReport?.() ?? Promise.resolve(undefined),
     setMode: (mode) => {
       currentMode = mode;
       if (mode !== 'play') {
@@ -547,6 +556,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             resolve(undefined);
           });
       }),
+    captureStill: (offsetMs) =>
+      disposed || frame.captureStill === undefined ? Promise.resolve(undefined) : frame.captureStill(offsetMs),
     onSaveWrite: (callback) => {
       startupWriteWindow = false;
       saveWriteSubscribers += 1;
@@ -578,6 +589,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopStartupWrites();
       stopPlacement();
       stopHostPause();
+      stopPauseRequest();
       stopBack();
       stopHd2d();
       for (const stop of stopRoomMessages) stop();

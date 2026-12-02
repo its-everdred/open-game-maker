@@ -29,6 +29,9 @@
   max-height: min(58svh, 620px);
   padding: 8px;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
   gap: 10px;

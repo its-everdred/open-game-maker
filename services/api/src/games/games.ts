@@ -39,7 +39,6 @@ export function gameResponse(game: GameRow) {
         : null,
     createdAt: game.createdAt,
     delistedAt: game.delistedAt,
-    allowAiGeneratedAssets: game.allowAiGeneratedAssets,
     demo: game.demo,
     creationStatus: isGameProvisioning(game.id) ? 'creating' : game.repoUrl === null ? 'failed' : 'ready',
   };
@@ -195,7 +194,6 @@ export function createGameRow(
     ownerId: string;
     title: string;
     repoVisibility: 'public' | 'private';
-    allowAiGeneratedAssets?: boolean;
     repository?: { owner: string; name: string };
   },
 ): GameRow {
@@ -214,7 +212,6 @@ export function createGameRow(
     githubRepo: input.repository?.name,
     visibility: 'private',
     repoVisibility: input.repoVisibility,
-    allowAiGeneratedAssets: input.allowAiGeneratedAssets ?? true,
     createdAt: new Date().toISOString(),
   };
   db.transaction((tx) => {

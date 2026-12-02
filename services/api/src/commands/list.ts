@@ -16,6 +16,7 @@ import { reviewMediaUrl } from '../blobs/review-url.js';
 import { isCreatorCommand } from './audience.js';
 import { isReviewAdmin } from '../games/review-admin.js';
 import { hasCreatorMembership } from '../artifacts/grants.js';
+import { reportApprovalCommands } from '../reports/approval.js';
 
 type UserPrincipal = Extract<Principal, { kind: 'user' }>;
 
@@ -185,7 +186,10 @@ export async function listGameCommandPage(
   onUnavailable?: () => void,
 ): Promise<GameCommandsPage> {
   const resolved = await resolveGameCommands(deps, game, onUnavailable);
-  const commands = shownOneByOne(deps, numberedReviewableCommands(deps, game.id, resolved));
+  const commands = [
+    ...shownOneByOne(deps, numberedReviewableCommands(deps, game.id, resolved)),
+    ...(principal.kind === 'user' ? reportApprovalCommands(deps, game, principal.userId) : []),
+  ];
   const missingMediaCommands =
     principal.kind === 'user' && game.ownerId === principal.userId ? missingMediaReviewCommands(game, resolved) : [];
   return { commands, missing_media_commands: missingMediaCommands };
@@ -265,19 +269,22 @@ export async function listCreatorCommands(
           },
           decisionIds,
         );
-        const commands = numberedReviewableCommands(deps, game.id, resolved).map((command) => ({
+        const titled = (command: GameCommand) => ({
           ...command,
           game_id: game.id,
           game_title: game.title.slice(0, 200),
-        }));
+        });
+        const commands = numberedReviewableCommands(deps, game.id, resolved).map(titled);
+        // Report approvals are always listed one by one, even text-only ones: they are not voice-session questions.
+        const reports = reportApprovalCommands(deps, game, principal.userId).map(titled);
         const missingMediaCommands =
           includeQuestions && game.ownerId === principal.userId ? missingMediaReviewCommands(game, resolved) : [];
         for (const command of resolved) decisionIds.add(command.decision_id);
-        return { commands, missingMediaCommands, decisionIds: [...decisionIds] };
+        return { commands, reports, missingMediaCommands, decisionIds: [...decisionIds] };
       } catch (error) {
         unavailable = true;
         deps.log({ event: 'creator_commands_game_failed', gameId: game.id, error: (error as Error).name });
-        return { commands: [], missingMediaCommands: [], decisionIds: [] };
+        return { commands: [], reports: [], missingMediaCommands: [], decisionIds: [] };
       }
     }),
   );
@@ -289,7 +296,10 @@ export async function listCreatorCommands(
         return count >= threshold ? [{ game_id: game.id, game_title: game.title.slice(0, 200), count }] : [];
       });
   const allCommands = perGame.flatMap(({ commands: items }) => items);
-  const commands = (includeQuestions ? allCommands : shownOneByOne(deps, allCommands)).sort(
+  const commands = [
+    ...(includeQuestions ? allCommands : shownOneByOne(deps, allCommands)),
+    ...perGame.flatMap(({ reports }) => reports),
+  ].sort(
     (left, right) => Number(right.blocking) - Number(left.blocking) || left.opened_at.localeCompare(right.opened_at),
   );
   const missingMediaCommands = perGame.flatMap(({ missingMediaCommands: items }) => items);

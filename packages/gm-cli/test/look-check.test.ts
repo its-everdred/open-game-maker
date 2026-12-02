@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
+import sharp from 'sharp';
 
 import { captureMetadataPath } from '../src/look/run-provenance.js';
 import { gm, tempDir } from './helpers.js';
@@ -298,6 +299,65 @@ describe('gm look check', { timeout: 60_000 }, () => {
 });
 
 describe('changed look checks', { timeout: 60_000 }, () => {
+  it('replays a declared profile from verified scope images in a fresh checkout', async () => {
+    const root = game({ commitStills: false });
+    git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    const base = git(root, 'rev-parse', 'HEAD').trim();
+    mkdirSync(join(root, 'review'), { recursive: true });
+    mkdirSync(join(root, 'look'), { recursive: true });
+    writeFileSync(join(root, '.gitignore'), '*.png\nlook/*.json\n');
+    const image = await sharp(
+      Buffer.from(
+        '<svg width="140" height="140" xmlns="http://www.w3.org/2000/svg"><rect width="140" height="140" fill="#191919"/><circle cx="70" cy="70" r="48" fill="#1e1e1e"/><path d="M 45 29 A 48 48 0 0 1 95 29 M 45 111 A 48 48 0 0 0 95 111" fill="none" stroke="#5d5d5d" stroke-width="3"/></svg>',
+      ),
+    )
+      .png()
+      .toBuffer();
+    writeFileSync(join(root, 'design/target.png'), image);
+    writeFileSync(join(root, STILL), image);
+    writeFileSync(join(root, 'review/decisions.json'), '{"screens":{"play":{"target":"design/target.png"}}}');
+    writeFileSync(
+      join(root, 'design/look-profiles.json'),
+      JSON.stringify([
+        {
+          screen: 'play',
+          reference: 'design/target.png',
+          render: STILL,
+          shape: 'circle',
+          refBox: [22, 22, 96, 96],
+          candBox: [22, 22, 96, 96],
+        },
+      ]),
+    );
+    writeFileSync(join(root, 'look/play.sheet.png'), 'sheet');
+    const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
+    writeFileSync(
+      join(root, 'look/play.sheet.png.json'),
+      JSON.stringify({ sheet: hash('sheet'), target: hash(image), still: hash(image) }),
+    );
+    commit(root);
+    capture(root, STILL);
+    await look(root, 'sheet-profile', { answer: 'VERDICT: pass' }, ['look/play.sheet.png']);
+    await look(root, 'still-profile', { answer: 'VERDICT: pass' }, [STILL]);
+    expect((await gm(['look', 'scope', 'add', 'play', '--still', STILL], { cwd: root })).code).toBe(0);
+    git(root, 'add', 'design/look-scope.json');
+    git(root, 'commit', '-qm', 'record scope');
+    const clone = tempDir('gm-look-profile-clone-');
+    git(clone, 'clone', '-q', root, '.');
+    const result = await gm(['look', 'check', '--changed', base, '--json'], { cwd: clone });
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out[0]!).stills).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: 'design/look-profiles.json', status: 'pass' })]),
+    );
+    const prior = git(clone, 'rev-parse', 'HEAD').trim();
+    const manifest = join(clone, 'design/look-profiles.json');
+    writeFileSync(manifest, `${readFileSync(manifest, 'utf8')}\n`);
+    git(clone, 'add', 'design/look-profiles.json');
+    git(clone, 'commit', '-qm', 'change profile');
+    const changed = await gm(['look', 'check', '--changed', prior, '--json'], { cwd: clone });
+    expect(changed.code).toBe(1);
+    expect(changed.out[0]).toContain('profile changes need refreshed evidence');
+  });
   it('fails closed for visual paths without a scope and permits nonvisual changes', async () => {
     const root = game();
     const base = git(root, 'rev-parse', 'HEAD').trim();
@@ -873,6 +933,7 @@ describe('gm look check with approved targets', { timeout: 60_000 }, () => {
     expect(mismatch.err[0]).toMatch(new RegExp(`^fail ${SHEET}: VERDICT: fail in looks/sheet-`));
     expect(mismatch.err[0]).toContain('The board is missing; the render shows it.');
     expect(match.code).toBe(0);
+    expect(match.err).toContain('unchecked: no control profiles declared in design/look-profiles.json');
   });
 
   it('a new sheet needs a new look: an answer for the old bytes does not cover it', async () => {
