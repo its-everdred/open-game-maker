@@ -15,8 +15,8 @@ gm command wait <command-id> --timeout 600
 ```
 
 `request` writes `.gm/outbox/command.jsonl`. `wait` reads `.gm/inbox/commands/<id>.json`; it exits 3 on timeout
-and 4 when the Command is moot. Every `gm command request` and `gm decide` Command is raised
-blocking, so aiur never retires a creator's pick unseen; revert to non-blocking by default once aiur #7872 is deployed.
+and 4 when the Command is moot. Every `gm command request` Command is raised blocking; `gm decide` raises picks
+non-blocking unless `--blocking` marks a question the ticket cannot proceed without.
 Every option must carry image, audio or video media; incomplete review cards are rejected.
 For audio, pass `--audio <option>=<workspace-file>` for each choice; the file is decoded and copied into the current
 ticket's review directory before the Command is emitted. A playable choice also needs a PNG preview via `--preview` or

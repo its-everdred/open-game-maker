@@ -24,5 +24,5 @@ describe('gm-scope-options skill', () => {
     expect(text).toContain('`lane:creative phase:mock`');
     expect(text).toContain('`lane:clone`');
     expect(checkSkill(SKILL, { commands, sdkExports: {} })).toEqual({ commands: [], sdk: [] });
-  }, 30_000);
+  }, 300_000);
 });

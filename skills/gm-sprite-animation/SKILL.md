@@ -115,4 +115,4 @@ Run the Sprite Forge tools with `gm py -- .claude/skills/vendor/sprite-forge/<sk
 Report frames, timing, sources, which checks passed and which were skipped, and why.
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets search`, `gm assets sheet`, `gm py`, `gm run`, `gm shot`, `gm sprite`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm assets search`, `gm assets sheet`, `gm py`, `gm run`, `gm shot`, `gm sprite check`, `gm sprite from-model`.

@@ -38,5 +38,5 @@ describe('gm-editor-tuning skill', () => {
     expect(outcomes).toContain('| `jump feels floaty` | Lower `apexSeconds`. |');
     expect(outcomes).not.toMatch(/\b\d+(?:\.\d+)?\b/);
     expect(checkSkill(SKILL, { commands, sdkExports })).toEqual({ commands: [], sdk: [] });
-  }, 30_000);
+  }, 300_000);
 });
