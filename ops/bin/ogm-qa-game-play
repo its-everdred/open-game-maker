@@ -23,7 +23,9 @@ usage: ogm-qa-game-play [--db <ogm.sqlite3>] [--game <slug> [--build <id>]] [--r
   --frames-only  run only the frame check (web deploys)
 Stills and play-check.json land in <repo>/assets-local/review/app/play-check/<build>/. Prints one line per game, a `frames` line, and
 `exit=<n> qa-game-play`. exit 0 every game played; 1 a game or the frame check failed (its attention line is written);
-64 bad usage; 70 the check itself crashed (no per-game line).
+64 bad usage; 70 the check itself crashed (no per-game line); 75 a host problem, never a game failure: the API's /health
+did not answer within OGM_QA_HEALTH_WAIT_SEC (default 600 s, auto-update's restart window) or scoped build access stayed
+down after its retries (#1777). No attention line; the review hook plays it again later.
 """
 
 import json
@@ -33,6 +35,7 @@ import shlex
 import sqlite3
 import subprocess
 import sys
+import time
 import urllib.request
 from urllib.parse import quote, urlsplit
 from datetime import datetime, timezone
@@ -59,6 +62,27 @@ def clean(text, limit=300):
     return re.sub(r'[\x00-\x1f\x7f]+', ' ', redacted)[:limit]
 
 
+HOST_PROBLEM = 75
+
+
+def wait_for_api(api):
+    """True once the API's /health answers 200; a check that starts mid-restart waits instead of failing every game."""
+    port = api.get('OGM_API_PORT')
+    if not port or not port.isdigit():
+        return True
+    deadline = time.monotonic() + float(os.environ.get('OGM_QA_HEALTH_WAIT_SEC', '600'))
+    while True:
+        try:
+            with urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=10) as response:
+                if response.status == 200:
+                    return True
+        except OSError:
+            pass
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(5)
+
+
 def scoped_url(api, games, game_id, build_id):
     port, token = api.get('OGM_API_PORT'), api.get('OGM_INTERNAL_TOKEN')
     if not port or not port.isdigit() or not token:
@@ -66,15 +90,19 @@ def scoped_url(api, games, game_id, build_id):
     request = urllib.request.Request(
         f'http://127.0.0.1:{port}/internal/operator/games/{quote(game_id, safe="")}/builds/{quote(build_id, safe="")}/access',
         data=b'', headers={'x-ogm-internal': token}, method='POST')
-    try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            url = json.load(response)['url']
-        actual, expected = urlsplit(url), urlsplit(games)
-        if (actual.scheme, actual.netloc) != (expected.scheme, expected.netloc):
-            raise ValueError('unexpected games origin')
-        return url
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise RuntimeError('scoped build access unavailable') from error
+    # The same backoff as `gm qa play-check` (2 s, 5 s, 15 s): a loaded or restarting API drops a call for a while.
+    for wait in (2, 5, 15, None):
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                url = json.load(response)['url']
+            actual, expected = urlsplit(url), urlsplit(games)
+            if (actual.scheme, actual.netloc) != (expected.scheme, expected.netloc):
+                raise ValueError('unexpected games origin')
+            return url
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            if wait is None:
+                raise RuntimeError('check/host problem: scoped build access unavailable') from error
+            time.sleep(wait)
 
 
 def trace_line(report):
@@ -113,7 +141,7 @@ def play(gm, repo, game_id, build_id, out):
         report = {'failures': [f'check/host problem: gm qa play-check exited {code} without a report: {stderr.strip()[-300:]}']}
     if code != 0 and not report.get('failures'):
         report['failures'] = [f'check/host problem: gm qa play-check exited {code}: {stderr.strip()[-300:]}']
-    return report
+    return report, code
 
 
 def app_origins(env_dir):
@@ -204,10 +232,15 @@ def main(argv):
                 return 64
             rows = [(rows[0][0], rows[0][1], args['--build'])]
     failed = 0
+    host = 0
     framed = next((row for row in rows if row[2]), None)
     apps = app_origins(env_dir)
     games = api.get('OGM_GAMES_ORIGIN', '').rstrip('/')
     stamp = lambda: datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    if not wait_for_api(api):
+        print(f"api: /health did not answer within {os.environ.get('OGM_QA_HEALTH_WAIT_SEC', '600')} s: check/host problem, not a game failure")
+        print(f'exit={HOST_PROBLEM} qa-game-play')
+        return HOST_PROBLEM
     if not framed:
         print('frames: not checked (no tested build yet)')
     elif not (apps and games):
@@ -221,8 +254,9 @@ def main(argv):
         try:
             frame_url = scoped_url(api, games, framed[0], framed[2])
         except RuntimeError as error:
-            print(f'frames {framed[1]} {framed[2]}: {error}')
-            return 1
+            print(f'frames {framed[1]} {framed[2]}: {error}, not a game failure')
+            print(f'exit={HOST_PROBLEM} qa-game-play')
+            return HOST_PROBLEM
         code, output = frame_check(gm, repo, frame_url, apps)
         if code != 0:
             print(f'frames {framed[1]} {framed[2]}: first check failed ({clean(output)}), checking again')
@@ -270,13 +304,17 @@ def main(argv):
             print(f'{slug}: no tested build, not played')
             continue
         out = os.path.join(repo, 'assets-local', 'review', 'app', 'play-check', build_id)
-        report = play(gm, repo, game_id, build_id, out)
+        report, code = play(gm, repo, game_id, build_id, out)
         failures = report.get('failures') or []
-        if failures:
+        if failures and code != HOST_PROBLEM:
             # A loaded host can miss one boot (a handshake timer, a slow tap); a broken game fails both plays.
             print(f"{slug} {build_id}: first play failed ({clean('; '.join(failures))}), playing again")
-            report = play(gm, repo, game_id, build_id, out)
+            report, code = play(gm, repo, game_id, build_id, out)
             failures = report.get('failures') or []
+        if code == HOST_PROBLEM:
+            host = HOST_PROBLEM
+            print(f"{slug} {build_id}: {'; '.join(clean(item) for item in failures)}; not a game failure, played again later")
+            continue
         if not failures:
             unchecked = report.get('unchecked') or []
             print(f'{slug} {build_id}: ok' + (f" (unchecked: {'; '.join(clean(item) for item in unchecked)})" if unchecked else ''))
@@ -293,6 +331,7 @@ def main(argv):
             stamp = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
             with open(attention, 'a') as handle:
                 handle.write(f'{stamp} qa-game-play failed: {line}\n')
+    failed = failed or host
     print(f'exit={failed} qa-game-play')
     return failed
 

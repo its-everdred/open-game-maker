@@ -25,7 +25,7 @@ import {
 import { fetchBuildJson, loadFactor } from '../../qa-play-fetch.js';
 import { niceCapture } from '../run/index.js';
 import { readEnvFile } from '../publish/index.js';
-import { operatorArtifactUrl } from '../../qa-artifact-access.js';
+import { ACCESS_RETRY_MS, operatorArtifactUrl } from '../../qa-artifact-access.js';
 import { tapGameStep } from '../../qa-tap-path.js';
 
 /*
@@ -87,6 +87,8 @@ export const command: GmCommand = {
           ? JSON.parse(readFileSync(path, 'utf8'))
           : { failures: [diagnostics.at(-1) ?? `check exited ${result} without a report`], unchecked: [] }),
       });
+      // Scoped access is the same for both viewports: do not wait out its retries twice.
+      if (result === EXIT.host) break;
     }
     mkdirSync(out, { recursive: true });
     const failures = results.flatMap((item) =>
@@ -107,7 +109,9 @@ export const command: GmCommand = {
         unchecked,
         viewports: results,
       });
-    return results.some((result) => result.result !== EXIT.ok) ? EXIT.failed : EXIT.ok;
+    // A game failure in one viewport outranks a host problem in the other.
+    if (results.some((result) => result.result === EXIT.failed)) return EXIT.failed;
+    return results.find((result) => result.result !== EXIT.ok)?.result ?? EXIT.ok;
   },
 };
 
@@ -165,9 +169,12 @@ async function runViewport(
         build: buildId,
         gamesOrigin: games,
       });
-    } catch {
-      ctx.err('qa play-check: scoped build access unavailable');
-      return EXIT.failed;
+    } catch (error) {
+      // After its retries this is the host's internal API, never the game: exit 75 so the hook plays it again later.
+      ctx.err(
+        `qa play-check: check/host problem: scoped build access unavailable after ${ACCESS_RETRY_MS.length + 1} tries (${error instanceof Error ? error.message : String(error)})`,
+      );
+      return EXIT.host;
     }
   }
   const fetched = await Promise.all(

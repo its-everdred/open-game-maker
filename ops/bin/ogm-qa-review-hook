@@ -101,6 +101,11 @@ elif [[ -f $attention_config ]]; then
   IFS= read -r attention < "$attention_config" || :
 fi
 
+# Exit 75 from the play check is the host (the API restarting or overloaded), never the game: wait, then play again.
+host_retry_wait() {
+  sleep "${OGM_QA_HOST_RETRY_SEC:-300}"
+}
+
 game_health() {
   local log="$qa_root/game-health.log" rc
   local check=("${OGM_QA_GAME_HEALTH:-$repo/ops/bin/ogm-qa-game-health}" --repo "$repo")
@@ -176,9 +181,17 @@ if ((${#game_publish[@]})); then
   [[ -z $attention ]] || play+=(--attention "$attention")
   "${play[@]}" > "$play_log" 2>&1
   play_rc=$?
-  ((play_rc == 0)) || worst=1
-  # Exit 1 is a game that failed and wrote its own line; anything else (bad usage, a crash) wrote none.
-  if ((play_rc != 0 && play_rc != 1)) && [[ -n $attention ]]; then
+  if ((play_rc == 75)); then
+    host_retry_wait
+    "${play[@]}" >> "$play_log" 2>&1
+    play_rc=$?
+  fi
+  ((play_rc == 0 || play_rc == 75)) || worst=1
+  # Exit 1 is a game that failed and wrote its own line; 75 a host problem, never a game failure; anything else (bad
+  # usage, a crash) wrote none.
+  if ((play_rc == 75)) && [[ -n $attention ]]; then
+    printf '%s qa-game-play incomplete after publishing %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_log" >> "$attention"
+  elif ((play_rc != 0 && play_rc != 1)) && [[ -n $attention ]]; then
     printf '%s qa-game-play failed after publishing %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_rc" "$play_log" >> "$attention"
   fi
   printf 'exit=%s qa-game-play\n' "$play_rc"
@@ -270,8 +283,15 @@ for kind in "${runs[@]}"; do
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa "$kind-e2e" --sha "$sha" --out "$repo/assets-local/review/app/$stills/$sha") >> "$log" 2>&1
     fi
     rc=$?
+    if [[ $kind == game-play ]] && ((rc == 75)); then
+      host_retry_wait
+      timeout --kill-after=30 "$limit" "${play[@]}" >> "$log" 2>&1
+      rc=$?
+    fi
   fi
-  if ((rc != 0)); then
+  if [[ $kind == game-play ]] && ((rc == 75)); then
+    [[ -n $attention ]] && printf '%s qa-game-play incomplete on %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$sha" "$log" >> "$attention"
+  elif ((rc != 0)); then
     worst=1
     # A game that failed to play wrote its own line, with its trace and stills (exit 1); anything else did not.
     [[ -n $attention ]] && ! [[ $kind == game-play && $rc == 1 && $session_rc == 0 ]] && printf '%s %s failed on %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$name" "$sha" "$rc" "$log" >> "$attention"

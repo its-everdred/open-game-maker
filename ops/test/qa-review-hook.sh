@@ -52,6 +52,10 @@ cat > "$scratch/play" << 'PLAY'
 #!/usr/bin/env bash
 printf 'game-play %s\n' "$*" >> "$OGM_TEST_CALLS"
 rc=${OGM_TEST_RC_PLAY:-0}
+# A host problem that clears: the first play exits 75, the later one passes.
+if [[ -n ${OGM_TEST_HOST_ONCE:-} ]]; then
+  [[ -e $OGM_TEST_HOST_ONCE ]] || { touch "$OGM_TEST_HOST_ONCE"; rc=75; }
+fi
 while (($#)); do
   [[ $1 == --attention ]] && ((rc == 1)) && printf 'qa-game-play failed: blobs build_1: bridge error; trace hello\n' >> "$2"
   shift
@@ -222,6 +226,19 @@ assert_eq 1 "$rc" 'a crashed play check fails the publish hook'
 assert_grep 'qa-game-play failed after publishing blobs (exit 70)' "$attention"
 rm -f "$attention"
 : > "$scratch/calls"
+# A host problem (exit 75, #1777) is never a game failure: the hook plays it again later, and a second 75 leaves one
+# incomplete line, not a failure.
+export OGM_QA_HOST_RETRY_SEC=0
+OGM_TEST_RC=0 OGM_TEST_HOST_ONCE=$scratch/host-once "$hook" --game-publish blobs build_1 --repo "$stack" --attention "$attention" > "$scratch/out"
+assert_eq 2 "$(grep -c '^game-play' "$scratch/calls")" 'a host problem is played again later'
+assert_grep 'exit=0 qa-game-play' "$scratch/out"
+[[ ! -e $attention ]] || fail 'a host problem that cleared woke the Executor'
+OGM_TEST_RC=0 OGM_TEST_RC_PLAY=75 "$hook" --game-publish blobs build_1 --repo "$stack" --attention "$attention" > "$scratch/out"
+assert_grep 'exit=75 qa-game-play' "$scratch/out"
+assert_grep 'qa-game-play incomplete after publishing blobs: check/host problem, not a game failure (exit 75)' "$attention"
+grep -q 'failed' "$attention" && fail 'a host problem was reported as a game failure'
+rm -f "$attention" "$scratch/host-once"
+: > "$scratch/calls"
 
 # The 2026-11-22 causes lived in the bridge contract (#1252), the shell's frame (#1267) and publishing (#1266): each
 # plays every game after deploy, on the deploy's session. A deploy that leaves the boot path alone does not (above).
@@ -245,6 +262,16 @@ assert_eq 1 "$rc" 'a game that no longer plays fails the deploy hook'
 assert_grep 'exit=1 qa-game-play' "$scratch/out"
 assert_eq 'qa-game-play failed: blobs build_1: bridge error; trace hello' "$(cat "$attention")" 'only the per-game line'
 rm -f "$attention"
+: > "$scratch/calls"
+OGM_TEST_RC=0 OGM_TEST_HOST_ONCE=$scratch/host-once "$hook" "$from" "$to" --repo "$stack" --attention "$attention" > "$scratch/out"
+assert_eq 2 "$(grep -c '^game-play' "$scratch/calls")" 'a deploy host problem is played again later'
+assert_grep 'exit=0 qa-game-play' "$scratch/out"
+[[ ! -e $attention ]] || fail 'a deploy host problem that cleared woke the Executor'
+OGM_TEST_RC=0 OGM_TEST_RC_PLAY=75 "$hook" "$from" "$to" --repo "$stack" --attention "$attention" > "$scratch/out"
+grep -qE 'qa-game-play incomplete on [0-9a-f]+: check/host problem, not a game failure \(exit 75\)' "$attention" ||
+  fail 'a deploy host problem left no incomplete line'
+grep -q 'failed' "$attention" && fail 'a deploy host problem was reported as a game failure'
+rm -f "$attention" "$scratch/host-once"
 : > "$scratch/calls"
 
 # A review screen changed and the E2E passes: a fresh session, the E2E for the deployed SHA, no wake.
