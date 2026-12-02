@@ -82,7 +82,7 @@ function loadedGame(onStart = vi.fn()) {
   document.body.append(iframe);
   const postMessage = vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => undefined);
   const app = fakeContext();
-  const stop = hostAudioOutput(iframe, { context: app.context, destination: app.destination, onStart });
+  const { stop } = hostAudioOutput(iframe, { context: app.context, destination: app.destination, onStart });
   iframe.dispatchEvent(new Event('load'));
   return { iframe, postMessage, app, stop, onStart };
 }
@@ -115,6 +115,20 @@ describe('host-owned game audio', () => {
     stop();
     iframe.dispatchEvent(new Event('load'));
     expect(postMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('holds an editor entry: no port (so the game clock stays stopped and music cannot advance) until release', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const postMessage = vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => undefined);
+    const app = fakeContext();
+    const output = hostAudioOutput(iframe, { context: app.context, destination: app.destination, held: true });
+    iframe.dispatchEvent(new Event('load'));
+    expect(postMessage).not.toHaveBeenCalled();
+    output.release();
+    expect(postMessage).toHaveBeenCalledWith({ ogmAudioOutput: 'host' }, '*', [channels[0]!.port2]);
+    output.release();
+    expect(postMessage).toHaveBeenCalledTimes(1);
   });
 
   it('rebuilds the game graph on the app context and plays it to the app destination', async () => {

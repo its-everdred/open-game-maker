@@ -117,7 +117,10 @@ const LOADING_MUSIC_FADE_S = 1.2;
 /* Where the app plays the game's sound, a game that makes none on its first screen still lets the loading music go. */
 const SILENT_GAME_MS = 4_000;
 
-export function GameScreen() {
+export function GameScreen({
+  holdingList = false,
+  onEntryReady,
+}: { holdingList?: boolean; onEntryReady?: (result: 'ready' | 'denied') => void } = {}) {
   const creatorCapability = useCreatorCapability();
   const account = useCapability();
   const queryClient = useQueryClient();
@@ -156,15 +159,27 @@ export function GameScreen() {
         (!me.isError && me.attested === false) ||
         game.isPending ||
         (!game.isError && !game.isFetchedAfterMount)));
+  const accessFailed = wantsEdit && (game.isError || me.isError || account.isError);
   /* A room peer follows the host into a read-only edit view, so it needs no edit access; set once the room is known. */
   const [roomPeer, setRoomPeer] = useState(false);
   const mode: 'play' | 'edit' = canCreate && wantsEdit && (canEdit || roomPeer) ? 'edit' : 'play';
   useEffect(() => {
+    if (holdingList || accessFailed) return;
     if (!wantsEdit || !game.data || accessPending || canEdit || roomPeer) return;
     const next = new URLSearchParams(searchParams);
     next.set('mode', 'play');
     setSearchParams(next, { replace: true });
-  }, [wantsEdit, game.data, accessPending, canEdit, roomPeer, searchParams, setSearchParams]);
+  }, [
+    holdingList,
+    accessFailed,
+    wantsEdit,
+    game.data,
+    accessPending,
+    canEdit,
+    roomPeer,
+    searchParams,
+    setSearchParams,
+  ]);
   const loadedGameId = game.data?.id;
   /* The games list already holds this game's art, so the loading screen never waits on the game request. */
   const listedGame = useMemo(() => {
@@ -215,6 +230,9 @@ export function GameScreen() {
   const awayHold = useRef(false);
   useEarlyAwayHold(mode === 'play' && roomId === undefined, gameId, awayHold, () => setMenuOpen(true));
   const [frameController, setFrameController] = useState<GameFrameController>();
+  const entryWasHeld = useRef(holdingList);
+  const holdingListRef = useRef(holdingList);
+  holdingListRef.current = holdingList;
   const [frameState, setFrameState] = useState(initialFrameState);
   const [frameAttempt, setFrameAttempt] = useState(0);
   const [audioStartedAttempt, setAudioStartedAttempt] = useState<number | null>(null);
@@ -616,6 +634,7 @@ export function GameScreen() {
               ...(framePreview ? { preview: true } : {}),
               ...(needsGrant && !framePreview && frameGrant ? { draftGrant: frameGrant } : {}),
               mode: mode === 'edit' ? 'play' : mode,
+              gateEntryAudio: holdingListRef.current || entryWasHeld.current,
               ...(scenario === null ? {} : { params: { scenario } }),
               ...(restoreOnStart
                 ? saveOptions(gameId, roomIdRef, menuOpenRef, away, awayHold, reportRestoreError)
@@ -644,6 +663,7 @@ export function GameScreen() {
     };
   }, [
     activeSnapshot,
+    accessPending,
     branch,
     build,
     needsGrant,
@@ -678,6 +698,21 @@ export function GameScreen() {
   const gameShown = frameState.load?.done === true && frameState.firstFrame === true;
   const gameAudioStarted = audioStartedAttempt === frameAttempt;
   useEffect(() => {
+    if (
+      holdingList ||
+      !entryWasHeld.current ||
+      !frameController ||
+      !(gameShown || (noBuild && !activeStage && frameState.bridgeState === 'ready'))
+    )
+      return;
+    entryWasHeld.current = false;
+    frameController.releaseEntryAudio?.();
+  }, [holdingList, frameController, gameShown, noBuild, activeStage, frameState.bridgeState]);
+  useEffect(() => {
+    if (holdingList) return;
+    // Edit access is checked asynchronously. Until it is known, `mode` is
+    // temporarily play; do not start play's loading music for an edit request.
+    if (wantsEdit && (accessPending || accessFailed)) return;
     if (mode !== 'play' || frameState.bridgeState === 'error' || gameAudioStarted) {
       setMusic('off', LOADING_MUSIC_FADE_S);
       return;
@@ -688,7 +723,17 @@ export function GameScreen() {
     }
     const timer = setTimeout(() => setMusic('off', LOADING_MUSIC_FADE_S), hostOwnsGameAudio() ? SILENT_GAME_MS : 0);
     return () => clearTimeout(timer);
-  }, [mode, frameState.bridgeState, gameAudioStarted, gameShown, loadingMusicUrl]);
+  }, [
+    holdingList,
+    wantsEdit,
+    accessPending,
+    accessFailed,
+    mode,
+    frameState.bridgeState,
+    gameAudioStarted,
+    gameShown,
+    loadingMusicUrl,
+  ]);
   useEffect(() => () => setMusic('off'), []);
 
   useEffect(() => {
@@ -1016,7 +1061,7 @@ export function GameScreen() {
       preferenceAction,
     ],
   );
-  useGameMenuControls(playMenuControls);
+  useGameMenuControls(holdingList ? undefined : playMenuControls);
 
   const hudShown =
     mode === 'play' &&
@@ -1044,10 +1089,44 @@ export function GameScreen() {
   /** The lighting panel edits the running game, so it hides while the map covers it. */
   const [mapOpen, setMapOpen] = useState(false);
   const playFailed =
-    ((frameState.bridgeState === 'error' && !autoRetrying) ||
+    (accessFailed ||
+      (frameState.bridgeState === 'error' && !autoRetrying) ||
       designLoadFailed ||
       (otherBuild && linkedDesign.isError)) &&
     !(mode === 'edit' && mapOpen);
+  useEffect(() => {
+    if (!holdingList) return;
+    const noFrame =
+      noBuild &&
+      !waitingForPreview &&
+      !waitingForStage &&
+      !waitingForScenery &&
+      !activePreview &&
+      !activeStage &&
+      !scenerySource.isPending &&
+      frameState.bridgeState === 'ready';
+    if (accessFailed) onEntryReady?.('ready');
+    else if (!accessPending && !canEdit && !roomPeer) onEntryReady?.('denied');
+    else if ((mode === 'edit' && (gameShown || noFrame)) || playFailed) onEntryReady?.('ready');
+  }, [
+    holdingList,
+    mode,
+    gameShown,
+    noBuild,
+    waitingForPreview,
+    waitingForStage,
+    waitingForScenery,
+    activePreview,
+    activeStage,
+    scenerySource.isPending,
+    frameState.bridgeState,
+    playFailed,
+    accessPending,
+    accessFailed,
+    canEdit,
+    roomPeer,
+    onEntryReady,
+  ]);
   const { reportFault, reportRestoreError } = usePlayTelemetry({
     gameId,
     buildId: runningBuildId,
@@ -1423,6 +1502,9 @@ export function GameScreen() {
             className="tap-primary"
             type="button"
             onClick={() => {
+              if (game.isError) void game.refetch();
+              if (me.isError) void me.refetch();
+              if (account.isError) void account.refetch();
               if (designLoadFailed) void design.refetch();
               if (activeSnapshot?.buildId === NO_BUILD_ID) void scenerySource.refetch();
               if (linkedDesign.isError) void linkedDesign.refetch();

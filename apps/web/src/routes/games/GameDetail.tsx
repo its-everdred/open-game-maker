@@ -96,6 +96,7 @@ export function GameDetail({
   job,
   onPlay,
   onEdit,
+  editLoading = false,
   onAccess,
   onPublish,
   onVersions,
@@ -114,6 +115,7 @@ export function GameDetail({
   sharedCover?: boolean;
   onPlay(): void;
   onEdit?(): void;
+  editLoading?: boolean;
   onAccess?(): void;
   onPublish?(): void;
   onVersions?(): void;
@@ -236,13 +238,20 @@ export function GameDetail({
             className="tap-primary games-play"
             aria-label={`Play ${game.title}`}
             onClick={onPlay}
-            disabled={game.canPlay === false}
+            disabled={editLoading || game.canPlay === false}
           >
             {game.canManageAccess ? 'Play' : '▶'}
           </button>
           {onEdit && game.canEdit !== false && (
-            <button type="button" className="tap-primary games-edit" aria-label={`Edit ${game.title}`} onClick={onEdit}>
-              {game.canManageAccess ? 'Edit' : <Icon name="pencil" />}
+            <button
+              type="button"
+              className="tap-primary games-edit"
+              aria-label={`Edit ${game.title}`}
+              onClick={onEdit}
+              disabled={editLoading}
+              aria-busy={editLoading}
+            >
+              {editLoading ? 'Loading…' : game.canManageAccess ? 'Edit' : <Icon name="pencil" />}
             </button>
           )}
           {game.releaseState === 'coming_soon' && game.canManageRelease && onRelease && (

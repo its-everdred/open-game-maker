@@ -15,14 +15,16 @@ import type {
 } from '@ogm/contracts/browser';
 import { hostToGameSchema, SDK_PROTOCOL } from '@ogm/contracts/browser';
 
-import { ctx as appAudio } from '../../lib/sound/context';
+import { ctx as appAudio, master, node, ramp, getVolume, isMuted, onChange } from '../../lib/sound/context';
 
 type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSettings' | 'restoreSave'> & {
+  iframe?: HTMLIFrameElement;
   bridge: Pick<GameFrame['bridge'], 'dropped'>;
   /** Optional so a test double need not answer diagnostics; `netInfo()` reports `undefined` when it cannot ask. */
   request?: GameFrame['request'];
   project?: GameFrame['project'];
   pick?: GameFrame['pick'];
+  releaseAudio?: GameFrame['releaseAudio'];
 };
 
 export type GameLoadProgress = Extract<GameLoadEvent, { t: 'load.progress' }>['payload'];
@@ -61,6 +63,7 @@ export function hidesHostPause(
 
 export type GameFrameController = {
   state(): GameFrameState;
+  releaseEntryAudio?(): void;
   setMode(mode: 'play' | 'edit'): void;
   setSettings(settings: PlayerSettings): void;
   applyDesign(rev: number, doc: DesignDoc, patches: readonly Patch[]): void;
@@ -112,6 +115,7 @@ export type MountGameFrameOptions = {
   hostBack?: boolean;
   draftGrant?: string;
   mode: 'play' | 'edit';
+  gateEntryAudio?: boolean;
   design: { rev: number; doc: DesignDoc };
   build?: 'draft' | 'test' | 'published';
   /** Query parameters the game boots with: a review deck's playable scenario (#608). */
@@ -135,10 +139,19 @@ export type MountGameFrameOptions = {
 
 export function mountGameFrame(options: MountGameFrameOptions): GameFrameController {
   const trustedOrigin = new URL(options.gamesOrigin).origin;
+  const hostAudio = hostOwnsGameAudio();
+  const entryAudio = options.gateEntryAudio && hostAudio ? node(master, 0) : undefined;
   let wrongOriginDrops = 0;
   let disposed = false;
   let current: Omit<GameFrameState, 'dropped'> = { bridgeState: 'connecting' };
   let frame!: FrameLike;
+  let stopEntryVolume: (() => void) | undefined;
+  let entryReleased = false;
+  const sendEntryLevel = (type: string) =>
+    frame.iframe?.contentWindow?.postMessage({ type, volume: isMuted() ? 0 : getVolume() }, '*');
+  const onEntryLoad = () => {
+    if (entryReleased) sendEntryLevel('ogm.entry-audio.release.v1');
+  };
   let loadObserved = false;
   let loadTerminal = false;
   let loadStallTimer: ReturnType<typeof setTimeout> | undefined;
@@ -278,14 +291,15 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       build: options.build ?? 'draft',
       ...(options.params === undefined ? {} : { params: options.params }),
       mode: options.mode,
+      gateEntryAudio: options.gateEntryAudio,
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
       capabilities: options.hostBack ? ['host.back'] : [],
-      ...(hostOwnsGameAudio()
+      ...(hostAudio
         ? {
             audioOutput: {
               context: appAudio,
-              destination: appAudio.destination,
+              destination: entryAudio ?? appAudio.destination,
               ...(options.onAudioStart ? { onStart: options.onAudioStart } : {}),
             },
           }
@@ -383,9 +397,11 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       },
     });
   } catch (error) {
+    entryAudio?.disconnect();
     window.removeEventListener('message', observeOrigin);
     throw error;
   }
+  if (options.gateEntryAudio) frame.iframe?.addEventListener('load', onEntryLoad);
 
   const stopStartupRestore = frame.on('save.restored', () => {
     if (pendingStartupRestore) pendingStartupRestore.resolve();
@@ -458,6 +474,14 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
 
   return {
     state: snapshot,
+    releaseEntryAudio: () => {
+      if (entryAudio) ramp(entryAudio, 1, 1.2);
+      frame.releaseAudio?.();
+      entryReleased = true;
+      sendEntryLevel('ogm.entry-audio.release.v1');
+      stopEntryVolume?.();
+      stopEntryVolume = onChange(() => sendEntryLevel('ogm.entry-audio.level.v1'));
+    },
     setMode: (mode) => {
       currentMode = mode;
       if (mode !== 'play') {
@@ -589,7 +613,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       for (const request of placementQueue.splice(0)) {
         request.resolve({ ok: false, reason: 'Game closed.' });
       }
+      frame.iframe?.removeEventListener('load', onEntryLoad);
       frame.dispose();
+      stopEntryVolume?.();
+      entryAudio?.disconnect();
     },
   };
 }
