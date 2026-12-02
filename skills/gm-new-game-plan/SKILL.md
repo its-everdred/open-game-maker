@@ -62,9 +62,9 @@ children are filed and queued for dispatch. Do not wait for those children to me
 
 ### Label tickets when filing
 
-Every child ticket must carry a lane and its current prototype rung when filed. Visual and other creative work
-(towns, settings, screens, HUD, menus, title/loading/end screens, logos and thumbnails) starts with
-`lane:creative phase:mock`; sprite rebuilds and variations use `lane:clone`. Keep the `phase:*` label in sync with the
+Every child ticket must carry a lane and its current prototype rung when filed. Creator-facing work, UI/UX
+included (screens, HUD, menus, forms, title/loading/end screens, towns, settings, logos and thumbnails), starts at
+`lane:creative phase:mock` and climbs `gm-prototype`'s ladder, which sets the tool for each rung; sprite rebuilds and variations use `lane:clone`. Keep the `phase:*` label in sync with the
 deliverable and do not file implementation work for a creative ticket before the mock has creator approval.
 
 The general rules for cutting tickets, typing dependencies, waves and the critical path are in the `build-order` skill;
@@ -96,13 +96,17 @@ or revising tickets so the answer changes the plan.
    interfaces, data formats and test hooks, so every later ticket edits its own files.
 4. **Cut tickets by ownership.** Each ticket owns a clear set of files and one outcome a player can see or a test can
    check. Use only the lanes this game needs (gameplay, controls, characters and animation, enemies, maps and levels,
-   UI and HUD, story and text, music, sound, voice, saves and progression, multiplayer, polish, verification). No fixed
+   UI and HUD, story and text, music, sound, voice, saves and progression, settings and accessibility, multiplayer,
+   media (thumbnail, logo, trailer), polish, verification on iPhone Safari); state in the plan why any is left out. No fixed
    count: as many as the game needs, each completable by one agent in a few hours.
 5. **Shallow dependencies.** Aim for depth 2–3: skeleton → parallel systems and content → integration and polish.
    Depend on interfaces, not on finished features. Avoid two tickets editing the same file.
 6. **Systems and streams.** Group work into systems (combat, world, UI, audio, and others the game needs). Each system
    has a GitHub epic with native sub-issues and a matching aiur feature under the game epic, with a lane for each
-   stream. Name the one system prototype child that will integrate the streams before filing them. Stream tickets own
+   stream. Give the game epic and every feature its own Heroicon and hue, distinct from existing ones (`aiur-main epic
+   list`). Before cutting a ticket, search open and closed work in every feature it touches, core's shared features
+   included (controls, saves, OGM host, review), and extend or depend on it; split a cross-feature ticket so each
+   piece sits in its own feature and lane, with shared engine work in core. Name the one system prototype child that will integrate the streams before filing them. Stream tickets own
    their distinct components; the convergence child owns cross-stream wiring and integration, not those components.
    Before dispatch and at every new round, compare planned work with in-flight and built work and
    record a build, extend, or fold verdict. If work overlaps, name one owner and carry useful files, assets and

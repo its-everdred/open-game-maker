@@ -5,7 +5,10 @@ description: Use on every creator-request ticket (a screen, art, sound, gameplay
 
 # Fidelity ladder
 
-For UI design and implementation, use `gm-design-source` alongside this ladder: carry the exported design source forward between rungs.
+**One tool per rung, each the best for its job** (Kevin, 2026-12-02). This is the one place this rule lives; other skills point here.
+- **`phase:mock`:** always the Codex image generation tool, through `gm-image-mock` and the mock broker, built from real pack assets.
+- **`phase:prototype`:** always Claude on a Claude Design canvas (`gm-design-source`, `model:claude`). Fleet workers have no Claude Design tool yet, so the Executor takes this rung in its own session.
+- **`phase:build`:** carries the exported design source forward into the game or app.
 
 A creator request climbs rungs of rising fidelity on **one ticket**. Each rung ends in the creator's review. A
 "needs changes" verdict with Re-review checked requires another round on the same rung. When unchecked, apply clear notes and record changed per notes; keep the PR limited to those notes and add `Changed per notes: <round-id>` to its body; post another round if the notes are ambiguous. Approval moves the ticket up a rung, and the system

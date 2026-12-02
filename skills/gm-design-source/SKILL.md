@@ -1,9 +1,11 @@
 ---
 name: gm-design-source
-description: Use for design and UI work that creates or implements a Claude Design, including reusable components.
+description: Use for any UI/UX ticket (forms, HUDs, menus, settings, overlays, title/loading/end screens, any app or New Game screen), whether designing it in Claude Design or building from the exported source, and when filing such tickets.
 ---
 
 # Design from source
+
+Every UI/UX change (forms, HUDs, menus, settings, overlays, title/loading/end screens, app and New Game screens) climbs the `gm-prototype` ladder on one ticket. Its prototype rung is this skill: Claude on a Claude Design canvas. `gm-prototype` sets the tool for each rung. The build rung builds from the exported source as below and passes `gm design parity`.
 
 Design the requested UI in Claude Design, extending the approved design and its shared components. Use a Claude Design tool that can create or edit the design. If creation or editing is unavailable, record that prerequisite and continue only independent work; do not substitute a screenshot for the design source. Preserve the existing product's approved layout and flow. For game creator requests, follow `gm-prototype` for the current fidelity rung and `gm-image-mock` for visual options; a mock is a reference, not implementation source.
 
