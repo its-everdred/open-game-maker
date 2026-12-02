@@ -141,14 +141,12 @@ export const ReviewSubmission = z
         path: ['media'],
       });
     if (round.category === 'gameplay') {
-      if (
-        !round.media.some(
-          (media) =>
-            media.kind === 'build' ||
-            (round.phase === 'mock' && ((media.kind === 'still' && media.role !== 'target') || media.kind === 'clip')),
-        )
-      )
-        ctx.addIssue({ code: 'custom', message: 'gameplay requires a preview build', path: ['media'] });
+      if (!round.media.some((media) => media.kind === 'build'))
+        ctx.addIssue({
+          code: 'custom',
+          message: 'gameplay requires a preview build; ship the recommendation and raise the review once playable',
+          path: ['media'],
+        });
       if (!round.question)
         ctx.addIssue({ code: 'custom', message: 'gameplay requires a design question', path: ['question'] });
     }

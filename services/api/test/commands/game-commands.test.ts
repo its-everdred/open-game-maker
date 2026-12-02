@@ -123,6 +123,8 @@ function command(
       playable?: OptionPlayable;
     }>;
     topic?: string;
+    choice_kind?: 'media' | 'gameplay' | null;
+    play_url?: string;
   } = {},
 ) {
   insertChatRow(deps.sqlite, {
@@ -142,6 +144,8 @@ function command(
       blocking: true,
       status: overrides.status ?? 'open',
       ...(overrides.topic === undefined ? {} : { topic: overrides.topic }),
+      ...(overrides.choice_kind === null ? {} : { choice_kind: overrides.choice_kind ?? 'media' }),
+      ...(overrides.play_url === undefined ? {} : { play_url: overrides.play_url }),
       ...(overrides.version === undefined ? { version: 3 } : { version: overrides.version }),
     },
   });
@@ -485,6 +489,82 @@ describe('a registered game’s own Commands', () => {
     });
   });
 
+  it('withholds a linked gameplay command without a published link', async () => {
+    const { app, deps } = await appWithAiur([
+      decision({ decision_id: 'd_job', version: 4, kind: 'gameplay', ticket: { identifier: '99' } }),
+    ]);
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    deps.db.update(schema.jobs).set({ aiurIssueNumber: 99 }).run();
+    command(deps, ids.job, ULID, { decision_id: 'd_job', choice_kind: null });
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ decision_id: string }> };
+    expect(body.commands.map(({ decision_id }) => decision_id)).not.toContain('d_job');
+  });
+
+  it('withholds an explicit gameplay job when a matching non-gameplay decision has no play link', async () => {
+    const { app, deps } = await appWithAiur([
+      decision({ decision_id: 'd_job', version: 3, ticket: { identifier: '99' } }),
+    ]);
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    deps.db.update(schema.jobs).set({ aiurIssueNumber: 99 }).run();
+    command(deps, ids.job, ULID, { decision_id: 'd_job', choice_kind: 'gameplay' });
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ decision_id: string }> };
+    expect(body.commands.map(({ decision_id }) => decision_id)).not.toContain('d_job');
+  });
+
+  it.each([null, 'media'] as const)('withholds a %s job when a gameplay link is still pending', async (choiceKind) => {
+    const context = {
+      long_context_markdown: '<!-- gm-choice-kind:gameplay -->\n<!-- gm-play-link:https://example.test/play/demo -->',
+    };
+    const { app, deps } = await appWithAiur([
+      decision({ decision_id: 'd_job', version: 3, decision_status: 'pending', ticket: { identifier: '99' }, context }),
+    ]);
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    deps.db.update(schema.jobs).set({ aiurIssueNumber: 99 }).run();
+    command(deps, ids.job, ULID, { decision_id: 'd_job', choice_kind: choiceKind });
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ decision_id: string }> };
+    expect(body.commands.map(({ decision_id }) => decision_id)).not.toContain('d_job');
+  });
+
+  it('withholds a stale linked command when the decision moves to a new build', async () => {
+    const context = {
+      long_context_markdown:
+        '<!-- gm-choice-kind:gameplay -->\n<!-- gm-play-link:https://example.test/play/demo?scenario=new -->',
+    };
+    const { app, deps } = await appWithAiur([
+      decision({ decision_id: 'd_job', version: 4, ticket: { identifier: '99' }, context }),
+    ]);
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    deps.db.update(schema.jobs).set({ aiurIssueNumber: 99 }).run();
+    command(deps, ids.job, ULID, {
+      decision_id: 'd_job',
+      choice_kind: null,
+      play_url: 'https://example.test/play/demo?scenario=old',
+    });
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ decision_id: string }> };
+    expect(body.commands.map(({ decision_id }) => decision_id)).not.toContain('d_job');
+  });
+
+  it('withholds an unverified job command when Aiur returns no matching decision', async () => {
+    const { app, deps } = await appWithAiur([]);
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    deps.db.update(schema.jobs).set({ aiurIssueNumber: 99 }).run();
+    command(deps, ids.job, ULID, { decision_id: 'd_job', choice_kind: null });
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ decision_id: string }> };
+    expect(body.commands.map(({ decision_id }) => decision_id)).not.toContain('d_job');
+  });
+
+  it('withholds unverifiable legacy job commands when Aiur is unavailable', async () => {
+    const { app, deps } = await appWithAiur([]);
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    deps.db.update(schema.jobs).set({ aiurIssueNumber: 99 }).run();
+    command(deps, ids.job, ULID, { decision_id: 'd_job', choice_kind: null });
+    deps.aiurClientForGame = async () => {
+      throw new Error('offline');
+    };
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ decision_id: string }> };
+    expect(body.commands.map(({ decision_id }) => decision_id)).not.toContain('d_job');
+  });
+
   it('leaves a job’s Command to the job and leaves answered and moot Commands out', async () => {
     const { app, deps } = await appWithAiur([
       decision({ decision_id: 'd_job', ticket: { identifier: '99' } }),
@@ -544,19 +624,31 @@ describe('a registered game’s own Commands', () => {
     expect(body.commands.map(({ decision_id }) => decision_id)).toEqual(['d_ok']);
   });
 
-  it('still lists the jobs’ Commands when the instance cannot be reached', async () => {
+  it('withholds unverifiable job Commands when the instance cannot be reached', async () => {
     const deps = seed();
     deps.aiurClientForGame = async () => {
       throw new Error('daemon unreachable');
     };
     job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
     const { app } = await makeApp(deps);
-    command(deps, ids.job, ULID);
+    command(deps, ids.job, ULID, { choice_kind: null });
 
     const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ job_id: string }> };
 
-    expect(body.commands.map(({ job_id }) => job_id)).toEqual([ids.job]);
+    expect(body.commands).toEqual([]);
     expect(deps.lines.some((line) => line.event === 'game_commands_unavailable')).toBe(true);
+  });
+
+  it('keeps classified media commands when Aiur is unavailable', async () => {
+    const deps = seed();
+    deps.aiurClientForGame = async () => {
+      throw new Error('daemon unreachable');
+    };
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    const { app } = await makeApp(deps);
+    command(deps, ids.job, ULID, { choice_kind: 'media' });
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ job_id: string }> };
+    expect(body.commands.map(({ job_id }) => job_id)).toEqual([ids.job]);
   });
 
   it('answers a Command with no job as the creator, under a grant for its ticket', async () => {
