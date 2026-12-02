@@ -62,7 +62,7 @@ Thresholds: `gm-game-feel` (accessibility and the host), `gm-ui-hud`, `gm-progre
 
 ## 6. Frame rate (web and phone)
 
-Thresholds and tools: `gm-performance` (`scripts/frametime.mjs`), `gm-game-feel` "Keep the frame rate", `gm-vfx` caps.
+Thresholds and tools: `gm-performance` (`gm perf --frames`), `gm-game-feel` "Keep the frame rate", `gm-vfx` caps.
 
 - Is there no hitch on the first hit, first effect, first sound and first outfit change (warmed during loading)?
 - Does a 60 s stress scenario hold pacing (pools with hard caps, no allocation in the loop)?

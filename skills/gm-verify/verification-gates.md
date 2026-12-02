@@ -25,7 +25,7 @@ Never report a visual result you have not looked at. Code, logs, and a passing c
 9. Any scene with a map (a town, yard, village, biome, building): run `gm verify scene <game> <scene>` (a bare name reads `maps/<scene>.json`; add `--under <map.json>@dx,dy` for a surround drawn beneath, `--zoom` and `--center x,y` for the game's camera, `--mock <png>` for the approved mock, plus `--mock-character <px> --character-height <px>` to compare character size, `--overlay <png>` to draw each finding on the map, numbered by rank; open it). It checks connected fence and wall runs, closed buildings with roof and door, overlap, facing, routes from the spawn and natural dressing. Fix from the top of its ranked list; `--json` or `--out <base>` gives the same list as data. Exit 1 means a failing high finding (the report is still printed); exit 2 is bad usage. A failing high finding blocks shipping; one you cannot fix this round goes in `--allow <finding id>` (repeatable; prefer the finding id from the report, since a check name such as `connected-runs` waives that whole check) and in the review's known limitations. `facts/unmeasured-edge` (high) means those runs went unchecked: list it as unchecked, never as a pass.
 
 A report budget whose status is `over` blocks the PR. Name the tier and measured value. List `unknown` under unchecked.
-Frame cadence and hitches: `gm-performance` (`scripts/frametime.mjs` on a stress scenario); its exit 3 is unchecked, not a pass.
+Frame cadence and hitches: `gm perf --frames --scenario stress` (gm-performance); its exit 3 is unchecked, not a pass.
 Sound evidence: `gm run` records no audio; use `gm-audio` `references/verify-and-review.md` (a `gm trailer` capture).
 
 ## Look

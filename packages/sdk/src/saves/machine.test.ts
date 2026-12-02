@@ -1,5 +1,5 @@
 import type { GameInstance, SaveData } from '@ogm/contracts';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import { createSaveMachine } from './machine.js';
 
@@ -11,7 +11,7 @@ function fixture() {
   const instance = {
     serialize: vi.fn((): SaveData<State> => ({ saveSchemaVersion: 1, data: { value } })),
     canSaveNow: vi.fn(() => safe),
-  } as unknown as GameInstance<unknown, State> & { canSaveNow(): boolean };
+  } as unknown as GameInstance<unknown, State>;
   const send = vi.fn();
   const states: string[] = [];
   const machine = createSaveMachine({ instance, send, onState: (state) => states.push(state) });
@@ -108,4 +108,8 @@ describe('save machine', () => {
     expect(machine.state()).toBe('read_only');
     machine.dispose();
   });
+});
+
+it('reads canSaveNow from the GameInstance contract', () => {
+  expectTypeOf<GameInstance<unknown, State>['canSaveNow']>().toEqualTypeOf<(() => boolean) | undefined>();
 });

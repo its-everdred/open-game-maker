@@ -6,8 +6,6 @@ The SDK runtime owns the loop: `FixedClock` steps at `STEP_MS` (1000/60) and the
 50 ms, so at most three steps run per frame. Simulation goes in `onStep`, drawing in `onFrame`.
 
 ```ts
-import { STEP_MS } from '@gm/sdk/core';
-
 type Body = { prevX: number; prevY: number; x: number; y: number; sprite: { setPosition(x: number, y: number): void } };
 
 runtime.onStep((dt, frames) => {
@@ -15,8 +13,7 @@ runtime.onStep((dt, frames) => {
   simulate(dt, frames);                                       // rules, movement, hit-stop ticks
 });
 
-runtime.onFrame(() => {
-  const alpha = (runtime.clock.elapsedMs % STEP_MS) / STEP_MS; // 0..1 through the current step
+runtime.onFrame((_dt, alpha) => {                             // alpha: 0..1 through the next step
   for (const b of bodies) b.sprite.setPosition(b.prevX + (b.x - b.prevX) * alpha, b.prevY + (b.y - b.prevY) * alpha);
   camera.follow(interpolated(player, alpha));
 });
@@ -24,7 +21,7 @@ runtime.onFrame(() => {
 function teleport(b: Body, x: number, y: number) { b.x = b.prevX = x; b.y = b.prevY = y; } // never slide across
 ```
 
-Blobs (Open-Games `games/blobs/src/main.ts`, `alpha()`) computes the same alpha. Rotation interpolates on the short
+Outside `onFrame`, `runtime.clock.alpha` is the same value. Rotation interpolates on the short
 arc (or slerp in 3D). Hit-stop pauses the step for the frozen actors only, counted in ticks (gm-game-feel), and the
 render keeps drawing at the frozen positions. Detail on step size and tunnelling: `vendor/gamedev/physics-tuning`,
 `references/timestep-and-ccd.md`.
@@ -32,35 +29,29 @@ render keeps drawing at the frozen positions. Detail on step size and tunnelling
 ## Pools with hard caps
 
 ```ts
-export class Pool<T> {
-  private readonly free: T[] = [];
-  readonly live: T[] = [];
-  constructor(private readonly make: () => T, private readonly reset: (item: T) => void,
-              readonly cap: number, private readonly recycleOldest: boolean) {
-    for (let i = 0; i < cap; i += 1) this.free.push(make());   // allocate while loading, never in play
-  }
-  acquire(): T | undefined {
-    let item = this.free.pop();
-    if (!item && this.recycleOldest) item = this.live.shift(); // cosmetic: the oldest makes room
-    if (!item) return undefined;                               // gameplay: refuse past the cap
-    this.reset(item);
-    this.live.push(item);
-    return item;
-  }
-  release(item: T): void {
-    const i = this.live.indexOf(item);
-    if (i >= 0) { this.live[i] = this.live[this.live.length - 1]!; this.live.pop(); this.free.push(item); }
-  }
-}
+import { createPool } from '@gm/sdk/core';
+
+const sparks = createPool({
+  size: 64,                                                   // made now, while loading; never grown in play
+  create: () => scene.add.image(0, 0, 'fx', 'spark'),
+  reset: (spark) => spark.setVisible(true),
+  park: (spark) => spark.setVisible(false),
+  whenFull: 'recycle',                                        // cosmetic: the oldest makes room
+});
+const shots = createPool({ size: 12, create: makeShot, reset: showShot, park: hideShot }); // gameplay: null past 12
+
+const spark = sparks.acquire();
+// at the end of its life: sparks.release(spark)
 ```
 
-- Debris, sparks, damage numbers: `recycleOldest = true`. Shots that can hit: `false`, and a `gm test` that fires past
+- Debris, sparks, damage numbers: `whenFull: 'recycle'`. Shots that can hit: the default `'refuse'`, and a `gm test` that fires past
   the cap proves the refusal is graceful.
 - Phaser: a `Group` with `maxSize` and `get()` / `killAndHide()` is the same pool; sprites in one atlas batch into one
   draw. three.js: one `InstancedMesh` per mesh with `count` set to the live total and unused instances scaled to zero
   (the pattern `Fx3d` uses).
-- Release on leaving the screen or the end of life, never by `destroy()`.
-- Expose `live.length` per pool from the instance's `probes()` so tests and the frame-time report can read it.
+- Release on leaving the screen or the end of life, never by `destroy()`. Keep each item's lifetime on the item (set in
+  `reset`): a recycled spark belongs to its new holder, so an outside timer must never release it for the old one.
+- Expose `live.size` per pool from the instance's `probes()` so tests and the frame-time report can read it.
 
 ## Warm-up on the title or loading screen
 
