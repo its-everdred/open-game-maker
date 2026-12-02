@@ -8,8 +8,7 @@ import { Ambient } from './Ambient';
 import { CogGlyph } from './GameSettings';
 import { GameTrailer } from './GameTrailer';
 import showcaseRecords from './showcase-data.json';
-import { gameGenres, gameTags, genreIcon, type GameSummary, type JobView } from './types';
-import { jobLabel } from './Tile';
+import { gameGenres, gameTags, genreIcon, type GameSummary } from './types';
 import { STATIC_STEPS } from '../new/options';
 
 type DetailTag = { key: string; label: string; color: string };
@@ -90,7 +89,6 @@ export function detailOf(game: GameSummary): { description?: string; tags: Detai
 
 export function GameDetail({
   game,
-  job,
   onPlay,
   onEdit,
   onSettings,
@@ -100,7 +98,6 @@ export function GameDetail({
   initialContentKey,
 }: {
   game: GameSummary;
-  job?: JobView;
   sharedCover?: boolean;
   onPlay(): void;
   onEdit?(): void;
@@ -160,7 +157,6 @@ export function GameDetail({
         <h1>{game.title}</h1>
         {meta && <p className="games-detail-meta">{meta}</p>}
         {description && <p className="games-tagline">{description}</p>}
-        {job && <p className="games-spotlight-job">{jobLabel(job)}</p>}
         {tags.length > 0 && (
           <ul className="games-detail-tags" aria-label="Tags">
             {tags.map((tag, index) => (

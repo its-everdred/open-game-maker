@@ -402,7 +402,7 @@ describe('GamesScreen', () => {
     expect(screen.queryByRole('region', { name: /spotlight/ })).toBeNull();
   });
 
-  it('updates build progress without selecting a game', async () => {
+  it('keeps build status off tiles and the selected game', async () => {
     session.userId = 'u_1';
     let resolveJobs!: (response: Response) => void;
     const pendingJobs = new Promise<Response>((resolve) => {
@@ -418,26 +418,35 @@ describe('GamesScreen', () => {
       return json({ error: 'unexpected' }, 500);
     });
     setGridColumns(2);
-    const { container } = renderGames('/all?test');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = renderGames('/all?test', client);
 
-    await screen.findByRole('button', { name: /^Midnight Crumbs/ });
+    await screen.findByRole('button', { name: /^Midnight Crumbs/ }, { timeout: 10000 });
     expect(screen.queryByRole('region', { name: /spotlight/ })).toBeNull();
 
-    resolveJobs(json({ jobs: [{ ...jobs[0]!, gameId: 'g_2' }] }));
+    await act(async () => {
+      resolveJobs(json({ jobs: [{ ...jobs[0]!, gameId: 'g_1' }] }));
+      await pendingJobs;
+    });
 
-    expect(await screen.findByText('Building 40%')).toBeVisible();
+    await waitFor(() => expect(client.getQueryData(['jobs', 'active', 'u_1', 'creator', 'none'])).toHaveLength(1));
+    expect(screen.queryByText('Building 40%')).not.toBeInTheDocument();
     expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
     expect(container.querySelector<HTMLElement>('[data-game-id]')?.dataset.gameId).toBe('g_1');
+    expect(container.querySelector('[data-game-id="g_1"] .game-new-badge')).toHaveTextContent('New');
+    fireEvent.click(screen.getByRole('button', { name: /^Midnight Crumbs/ }));
+    expect(await screen.findByRole('button', { name: 'Play Midnight Crumbs' })).toBeVisible();
+    expect(screen.queryByText('Building 40%')).not.toBeInTheDocument();
   });
 
-  it('renders real tiles, prioritizes the building game, and shows its friendly progress', async () => {
+  it('renders real tiles and retains new badges during a build', async () => {
     session.userId = 'u_1';
     const { container } = renderGames();
 
     await screen.findByRole('button', { name: /^Midnight Crumbs/ });
     const tiles = [...container.querySelectorAll<HTMLElement>('[data-game-id]')];
     expect(tiles.slice(0, 3).map((tile) => tile.dataset.gameId)).toEqual(['g_1', 'g_3', 'g_2']);
-    expect(screen.getByText('Building 40%')).toBeVisible();
+    expect(screen.queryByText('Building 40%')).not.toBeInTheDocument();
     expect(screen.getAllByText('New').length).toBeGreaterThanOrEqual(2);
   }, 10_000);
 
@@ -588,7 +597,7 @@ describe('GamesScreen', () => {
     setGridColumns(20);
     renderGames();
     expect(screen.getAllByRole('button', { name: /Midnight Crumbs/ }).length).toBeGreaterThan(0);
-    expect(await screen.findByText('Building 40%')).toBeVisible();
+    await waitFor(() => expect(screen.queryByText('Building 40%')).not.toBeInTheDocument());
     expect(screen.queryByRole('progressbar', { name: 'Loading' })).toBeNull();
     expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
   });
