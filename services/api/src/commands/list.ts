@@ -16,6 +16,7 @@ import { reviewMediaUrl } from '../blobs/review-url.js';
 import { isCreatorCommand } from './audience.js';
 import { isReviewAdmin } from '../games/review-admin.js';
 import { hasCreatorMembership } from '../artifacts/grants.js';
+import { reportApprovalCommands } from '../reports/approval.js';
 
 type UserPrincipal = Extract<Principal, { kind: 'user' }>;
 
@@ -185,7 +186,10 @@ export async function listGameCommandPage(
   onUnavailable?: () => void,
 ): Promise<GameCommandsPage> {
   const resolved = await resolveGameCommands(deps, game, onUnavailable);
-  const commands = shownOneByOne(deps, numberedReviewableCommands(deps, game.id, resolved));
+  const commands = [
+    ...shownOneByOne(deps, numberedReviewableCommands(deps, game.id, resolved)),
+    ...(principal.kind === 'user' ? reportApprovalCommands(deps, game, principal.userId) : []),
+  ];
   const missingMediaCommands =
     principal.kind === 'user' && game.ownerId === principal.userId ? missingMediaReviewCommands(game, resolved) : [];
   return { commands, missing_media_commands: missingMediaCommands };
@@ -265,7 +269,10 @@ export async function listCreatorCommands(
           },
           decisionIds,
         );
-        const commands = numberedReviewableCommands(deps, game.id, resolved).map((command) => ({
+        const commands = [
+          ...numberedReviewableCommands(deps, game.id, resolved),
+          ...reportApprovalCommands(deps, game, principal.userId),
+        ].map((command) => ({
           ...command,
           game_id: game.id,
           game_title: game.title.slice(0, 200),

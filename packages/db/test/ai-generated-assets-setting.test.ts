@@ -63,6 +63,7 @@ describe('AI-generated asset game setting migration', () => {
       '20261129193832_game_health_events.sql',
       '20261130071318_damp_wildside.sql',
       '20261201112231_report_delivery.sql',
+      '20261202020910_report_approval.sql',
     ]);
     expect(sqlite.prepare('SELECT id, allow_ai_generated_assets FROM games').get()).toEqual({
       id: 'g_1',

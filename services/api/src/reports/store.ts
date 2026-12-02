@@ -22,7 +22,14 @@ export type Intake = {
 // Classify and record in one immediate transaction, so concurrent reports see each other's counts.
 export function recordReport(
   deps: { db: Db; sqlite: Sqlite },
-  input: { body: CreateReport; reporterId: string; now: Date; qaOrigin?: string },
+  input: {
+    body: CreateReport;
+    reporterId: string;
+    now: Date;
+    qaOrigin?: string;
+    // Set when the reporter cannot edit the game: the report waits for its owner's approval before any agent sees it.
+    approval?: { reporterType: 'player' | 'creator' };
+  },
 ): Intake {
   const { db } = deps;
   const { body } = input;
@@ -107,6 +114,8 @@ export function recordReport(
         triageJson: null,
         diagnosticsKey: null,
         reporterId: input.reporterId,
+        approval: input.approval ? 'pending' : null,
+        reporterType: input.approval?.reporterType ?? null,
         createdAt: at,
       };
       db.insert(schema.reports).values(report).run();
@@ -191,6 +200,7 @@ export function claimTriage(
           and(
             inArray(schema.reports.route, ['game_repair', 'editor_hint']),
             sql`${schema.reports.bundleKey} IS NOT NULL`,
+            or(isNull(schema.reports.approval), eq(schema.reports.approval, 'approved')),
             or(
               isNull(schema.reports.triageState),
               and(eq(schema.reports.triageState, 'processing'), lte(schema.reports.triageClaimedAt, input.staleBefore)),
