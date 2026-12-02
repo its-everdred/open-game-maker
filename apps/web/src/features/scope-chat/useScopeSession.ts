@@ -9,12 +9,7 @@ import { scopeTransport, type ScopeTransport } from './transport';
 export type ScopeTurn = { id: string; who: 'you' | 'builder'; text: string };
 export type ScopeStatus = 'connecting' | 'open' | 'agreed' | 'unavailable' | 'error';
 
-export function useScopeSession(
-  gameId: string,
-  choices: ScopeChoices,
-  transport: ScopeTransport = scopeTransport,
-  allowAiGeneratedAssets = true,
-) {
+export function useScopeSession(gameId: string, choices: ScopeChoices, transport: ScopeTransport = scopeTransport) {
   const [sessionId, setSessionId] = useState<string>();
   const [jobId, setJobId] = useState<string>();
   const [scope, setScope] = useState<AgreedScope>();
@@ -58,7 +53,7 @@ export function useScopeSession(
     };
 
     void transport
-      .createSession(gameId, JSON.parse(choicesKey) as ScopeChoices, allowAiGeneratedAssets)
+      .createSession(gameId, JSON.parse(choicesKey) as ScopeChoices)
       .then(({ sessionId: createdSessionId, jobId: createdJobId }) => {
         if (!current) {
           void transport.abandonSession(gameId, createdSessionId).catch(() => undefined);
@@ -109,7 +104,7 @@ export function useScopeSession(
         void transport.abandonSession(gameId, sessionIdForCleanup).catch(() => undefined);
       }
     };
-  }, [allowAiGeneratedAssets, choicesKey, gameId, transport]);
+  }, [choicesKey, gameId, transport]);
 
   const addMessage = useCallback(
     (message: StreamedChatMessage) => setMessages((existing) => reduceMessages(existing, message)),

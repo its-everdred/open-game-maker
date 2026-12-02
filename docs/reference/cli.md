@@ -192,8 +192,9 @@ section to name the other PR. This is only as current and complete as the suppli
 for tickets in the same feature and, when a linked ticket has no projected feature label, checks open PRs linked to
 that ticket and warns that cross-ticket overlap was not checked. It also requires the related-work section to address
 the target of the newest trusted Aiur overlap-review note on each linked ticket; comments from untrusted authors do not
-count. Core CI and generated game CI run this check on PR changes and body edits; existing game repositories need their
-CI template updated to enable it.
+count. Core CI runs it in its own `PR body check` job beside the heavy jobs, so a bad body fails in about 2 minutes;
+it reads the current body from GitHub, so re-run that job after editing the body. Generated game CI runs it on PR
+changes and body edits; existing game repositories need their CI template updated to enable it.
 Labels may omit imported or also-affects memberships, and a review note may arrive after CI starts; the check is not
 proof that the registry and reviewer found no other overlap.
 In ticket PR mode, pass `--body <file>` and `--base <ref>` to also reject open creator decisions and
@@ -322,6 +323,23 @@ the perceptual score is skipped with a note. `gm look judge <sheet.png> --rubric
 tiers` sends the sheet and its unchanged sources through the existing look broker, which applies its normal reference
 restrictions. Its JSON reports the four tier scores and concrete differences. Later tiers are uncounted until preceding
 tiers reach 7, and the verdict passes only when all reach 8.
+
+`gm look profile <reference> <render> --shape circle|capsule --ref-box x,y,w,h --cand-box x,y,w,h` compares
+control boxes in pixels. Its JSON contains 24 rim samples, centre row and column luminance, the largest axis gaps,
+and mean windowed edge-band SSIM. It exits 1 when the reference has no measurable angular rim variation, rim correlation
+is below 0.8, or the modulation gap exceeds 0.25.
+Boxes need enough surrounding pixels for the edge samples. The metric supplements visual inspection.
+
+To include control profiles in `gm look check`, add `design/look-profiles.json` as an array of entries, for example:
+`[{"screen":"play","reference":"design/target.png","render":"shots/t2.png","shape":"circle","refBox":[20,20,100,100],"candBox":[20,20,100,100]}]`.
+Paths are relative to the game folder. The reference must be the screen's approved target and both images must match
+the current `gm look sheet` sidecar or verified recorded scope evidence. `--changed` selects profiles for affected
+screens and reports other failures as inherited. A missing profile manifest is reported as unchecked.
+When changing profiles for a screen with recorded scope, refresh and commit that scope with `gm look scope add` so
+clean checkouts can replay the current images.
+The screen and reference box identify each control. To retire one, replace its entry for one change with
+`{"screen":"play","refBox":[20,20,100,100],"retired":true,"reason":"control removed"}`; the check reports the
+reason. Removing a declaration without a retirement entry fails the changed-scope check.
 
 `gm look check --changed` gates the PR on changed stills and targets against `origin/main` (or the supplied base), plus repeatable `--screen` IDs. Other failures are reported as inherited and do not fail the gate. Git-ignored renders cannot be attributed by a diff: the scope selects this ticket's renders, and other renders are reported as inherited. Visual path and game entry-point changes require a current `design/look-scope.json`: after committing visual changes, capturing fresh stills with `gm run --verify-source`, and committing any tracked stills, use `gm look scope add <screen> --still <png>` for each screen and its looked-at stills, then commit the manifest. CI can replay its recorded images, answers and look references. The manifest is reviewable evidence, not a cryptographically authenticated broker signature. `--all` audits everything. `gm look check` gates on the vision look requests (`gm-image-mock`, `request-mock.py --kind look`), which log
 each answer or broker error to `.gm-mock/looks.jsonl` with the git blob id of every image they judged. It judges each
@@ -720,8 +738,7 @@ of its `sprite.directions` list, in the order its sheet rows or per-direction fi
 AI-generated assets are included by default. Text results carry an `AI-generated: <tool>` marker; JSON results expose
 the typed `generation: { "method": "ai", "tool": "..." }` object.
 Measured audio cards are searchable before model tagging and their text rows show `measured [low-confidence]`.
-`--exclude-ai-generated` removes every card with that typed marker. A game whose **AI-generated assets** setting is off
-applies the same filter automatically, and `gm assets use` refuses a flagged asset in that game.
+`--exclude-ai-generated` removes every card with that typed marker.
 
 `--allowed` restricts results to the current game's allowlist, before applying the result limit.
 
@@ -734,8 +751,7 @@ gm assets allow --list [--json]
 ```
 
 Run these from a game workspace. The commands read or update `docs/<slug>/assets.allow.json`, the same versioned list
-used by the app. Additions must exist in the catalogue and respect the game's AI-generated asset setting. The
-allowlist records permitted choices; `assets.lock.json` separately records assets actually used by the game.
+used by the app. Additions must exist in the catalogue. The allowlist records permitted choices; `assets.lock.json` separately records assets actually used by the game.
 
 ## Reference and vendor game assets
 

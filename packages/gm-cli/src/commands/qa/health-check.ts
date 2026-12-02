@@ -377,8 +377,10 @@ export const command: GmCommand = {
               throw new Error('the shell shows Try again');
           }
           const stick = page.locator('[data-stick="move"]').first();
-          const stickBox = await stick.boundingBox().catch(() => null);
-          if (expectsHostStick(manifest) && !stickBox) throw new Error('the required mobile move stick is missing');
+          const requiresStick = expectsHostStick(manifest);
+          const stickBox =
+            requiresStick || (await stick.isVisible()) ? await stick.boundingBox().catch(() => null) : null;
+          if (requiresStick && !stickBox) throw new Error('the required mobile move stick is missing');
           const revision = () =>
             frame.evaluate(
               () => (window as unknown as { __ogmHealth?: { inputRevision?: unknown } }).__ogmHealth?.inputRevision,

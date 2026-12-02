@@ -21,7 +21,7 @@ it('selects a catalogue asset and commits it to the game allowlist', async () =>
     pack: { id: 'pack', title: 'Pack' },
     license: 'CC0-1.0',
     rights: { uses: ['in-game', 'style-reference'], attribution: null },
-    aiGenerated: false,
+    aiGenerated: true,
     previews: {},
     usedIn: [],
   };
@@ -39,7 +39,8 @@ it('selects a catalogue asset and commits it to the game allowlist', async () =>
       });
     }
     if (url.endsWith('/assets/allowlist')) return Response.json({ assets: [] });
-    if (url.endsWith('/games/game')) return Response.json({ id: 'game', title: 'Sample' });
+    if (url.endsWith('/games/game'))
+      return Response.json({ id: 'game', title: 'Sample', allowAiGeneratedAssets: false });
     return new Response(null, { status: 404 });
   });
   vi.stubGlobal('fetch', fetcher);
@@ -57,6 +58,12 @@ it('selects a catalogue asset and commits it to the game allowlist', async () =>
   );
   fireEvent.click(await screen.findByRole('button', { name: 'Knight, Pack' }, { timeout: 30_000 }));
   expect(screen.queryByRole('button', { name: 'Collection, Pack' })).not.toBeInTheDocument();
+  expect(
+    fetcher.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.startsWith('/api/catalog/assets'))
+      .every((url) => !url.includes('aiGenerated')),
+  ).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add from the catalogue' }));
   expect(await screen.findByRole('button', { name: 'Add 0 to Sample' })).toBeDisabled();

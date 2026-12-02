@@ -83,7 +83,7 @@ export function allowlistRoutes(
       if (
         body.ids.some((id) => {
           const asset = assetById(catalog, id);
-          return !asset || asset.cardType === 'collection' || (!game.allowAiGeneratedAssets && asset.aiGenerated);
+          return !asset || asset.cardType === 'collection';
         })
       )
         return c.json({ error: 'unknown_asset' }, 400);
