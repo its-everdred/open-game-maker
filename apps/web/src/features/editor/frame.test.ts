@@ -19,6 +19,44 @@ afterEach(() => {
 });
 
 describe('game frame adapter', () => {
+  it('overrides only game music while editing and restores complete settings', () => {
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: () => frame,
+    });
+    const settings = {
+      mute: false,
+      volume: 0.7,
+      musicVolume: 0.4,
+      textScale: 1,
+      reduceMotion: false,
+      gameOptions: { difficulty: 'hard' },
+      keyboardBindings: { jump: 'KeyJ' },
+    };
+    controller.setSettings(settings);
+    controller.setEditorMusicMuted!(true, settings);
+    expect(frame.setSettings).toHaveBeenLastCalledWith({ ...settings, musicVolume: 0 });
+    const updated = { ...settings, volume: 0.5 };
+    controller.setSettings(updated);
+    expect(frame.setSettings).toHaveBeenLastCalledWith({ ...updated, musicVolume: 0 });
+    controller.setEditorMusicMuted!(false, settings);
+    expect(frame.setSettings).toHaveBeenLastCalledWith(updated);
+    controller.dispose();
+  });
+
   it('releases native entry audio using shared volume and tracks later mute changes', () => {
     const iframe = document.createElement('iframe');
     document.body.append(iframe);

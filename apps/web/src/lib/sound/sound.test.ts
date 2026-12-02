@@ -334,3 +334,74 @@ describe('loading music', () => {
     expect(ctx.sources.at(-1)!.start).toHaveBeenCalled();
   });
 });
+
+describe('editor music', () => {
+  it('keeps the menu track until the editor track is ready', async () => {
+    window.history.replaceState(null, '', '/all');
+    localStorage.setItem('ogm.editorMusic', '0');
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    let release!: (response: Response) => void;
+    fetchMock.mockImplementation(async (url) =>
+      url.includes('editor-quasar')
+        ? new Promise<Response>((resolve) => {
+            release = resolve;
+          })
+        : audioResponse(),
+    );
+    const { sound, ctx } = await loadSound();
+    sound.unlock();
+    sound.set('menu', 0);
+    await flush();
+    const menu = ctx.sources.at(-1)!;
+    const before = ctx.sources.length;
+    sound.set('off', 0);
+    sound.set('editor', 0);
+    await flush();
+    expect(menu.stop).not.toHaveBeenCalled();
+    expect(ctx.sources).toHaveLength(before);
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/art/music/underground.mp3');
+    release(audioResponse());
+    await flush();
+    expect(ctx.sources).toHaveLength(before + 1);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(menu.stop).toHaveBeenCalledOnce();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('selects a different track on each editor session and preserves it on resume', async () => {
+    window.history.replaceState(null, '', '/all');
+    localStorage.setItem('ogm.editorMusic', '0');
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { sound, ctx } = await loadSound();
+    sound.unlock();
+    sound.set('menu', 0);
+    await flush();
+    sound.set('off', 0);
+    sound.set('editor', 0);
+    await flush();
+    expect(fetchMock).toHaveBeenCalledWith('/art/music/editor-quasar.mp3');
+    expect(ctx.sources.at(-1)!.loopStart).toBe(114.95);
+    expect(ctx.sources.at(-1)!.loopEnd).toBe(216.99);
+    expect(localStorage.getItem('ogm.editorMusic')).toBe('1');
+    await ctx.suspend();
+    sound.unlock();
+    await flush();
+    expect(localStorage.getItem('ogm.editorMusic')).toBe('1');
+    sound.set('off', 0);
+    sound.set('editor', 0);
+    await flush();
+    expect(fetchMock).toHaveBeenCalledWith('/art/music/editor-weightlessness.mp3');
+    expect(ctx.gains.at(-1)!.gain.setTargetAtTime).toHaveBeenCalledWith(1.778, expect.anything(), expect.anything());
+    expect(localStorage.getItem('ogm.editorMusic')).toBe('2');
+    // Returning to a previous choice reloads it instead of retaining every decoded track.
+    localStorage.setItem('ogm.editorMusic', '0');
+    sound.set('off', 0);
+    const music = await import('./music');
+    await music.load('music', 'editor-weightlessness');
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/art/music/editor-weightlessness.mp3')).toHaveLength(2);
+    sound.set('editor', 0);
+    await flush();
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/art/music/editor-quasar.mp3')).toHaveLength(2);
+    window.history.replaceState(null, '', '/');
+  });
+});
