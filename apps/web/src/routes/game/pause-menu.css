@@ -7,17 +7,99 @@
   margin: 0;
 }
 
-/* The play menu takes the OGM Glass sheet over the Glass scrim's blur, undimmed like the Blobs pause it replaces, so the
-   scene's colours show through the glass (ticket 1700). */
-.platform-pause-shade:has(.game-menu) {
+/* Pause design exported from executor/pause-glass-1700, revision 66fbb97d. */
+.platform-pause-shade:has(.game-menu.is-fit) {
   background: none;
-  -webkit-backdrop-filter: var(--ogm-component-scrim-blur);
-  backdrop-filter: var(--ogm-component-scrim-blur);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
-/* Like the Blobs pause it replaces, the panel is the regular Glass pane, light enough to show the scene behind it. */
-.platform-pause-dialog.ogm-glass-sheet.ogm-strong {
-  background: var(--ogm-glass-fill);
+.platform-pause-dialog.game-menu.is-fit {
+  border: 1px solid rgb(255 255 255 / 34%);
+  border-radius: 32px;
+  background: rgb(255 255 255 / 14%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 35%),
+    0 10px 30px rgb(0 0 0 / 25%);
+  color: white;
+}
+
+.platform-pause-dialog.is-fit .game-menu-head {
+  min-height: 0;
+  padding: 22px 20px 14px;
+}
+
+.platform-pause-dialog.is-fit .game-menu-head h2 {
+  color: white;
+  font:
+    700 30px / 1.1 Fredoka,
+    Nunito,
+    system-ui,
+    sans-serif;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+}
+
+.platform-pause-dialog.is-fit .game-menu-body.is-play {
+  gap: 14px;
+  padding: 4px 20px 22px;
+}
+
+.platform-pause-dialog.is-fit .game-menu-sec {
+  gap: 10px;
+}
+.platform-pause-dialog.is-fit .game-menu-pair,
+.platform-pause-dialog.is-fit .game-menu-quiet {
+  gap: 10px;
+}
+
+.platform-pause-dialog.is-fit .ogm-glass-button {
+  min-height: 58px;
+  padding: 0 16px;
+  border: 1px solid rgb(255 255 255 / 34%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 14%);
+  box-shadow: none;
+  color: white;
+  font:
+    600 20px / 1 Fredoka,
+    Nunito,
+    system-ui,
+    sans-serif;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+}
+
+.platform-pause-dialog.is-fit .ogm-glass-button.ogm-tone-go {
+  min-height: 68px;
+  border: 0;
+  background: #94d742;
+  box-shadow: 0 10px 24px rgb(0 0 0 / 22%);
+  color: #1d1b16;
+  font-size: 22px;
+  text-shadow: none;
+}
+
+.platform-pause-dialog.is-fit .game-menu-quiet > .ogm-glass-orb,
+.platform-pause-dialog.is-fit .pause-sound > .ogm-glass-orb {
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgb(255 255 255 / 34%);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 14%);
+  box-shadow: none;
+  color: white;
+}
+
+.platform-pause-dialog.is-fit .icon svg {
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 30%));
+}
+.platform-pause-dialog.is-fit .ogm-tone-go .icon svg {
+  filter: none;
+}
+.platform-pause-dialog.is-fit button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
 }
 
 /* A two-up button's label never squeezes its icon. */
@@ -37,7 +119,6 @@
 
 .platform-pause-dialog.is-fit .game-menu-body.is-play {
   flex: none;
-  padding-bottom: 16px;
 }
 
 /* Sound is a circle in the quiet row; its volume opens in a popover above it. */
