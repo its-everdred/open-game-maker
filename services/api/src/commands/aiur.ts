@@ -1,5 +1,5 @@
 import { AiurHttpError, type AiurClient, type Decision } from '@ogm/aiur-client';
-import { GameCommand, playablesFromMarker, reviewMetaFromMarker } from '@ogm/contracts';
+import { GameCommand, playablesFromMarker, reviewMetaFromMarker, publishedPlayLink } from '@ogm/contracts';
 
 import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
@@ -46,6 +46,21 @@ function recommendOf(decision: Decision): string | undefined {
 
 // `media` is each option's resolved media by option id (see `aiur-media.ts`); without it the options are text only. An
 // option the context's playable marker names (`gm command request --playable`, #639) is a slice of the game to play.
+function needsPublishedPlay(decision: Decision): boolean {
+  const context = decision.context?.long_context_markdown ?? '';
+  return (
+    /\x3c!-- gm-choice-kind:(?:gameplay|rules|feel|controls) -->/i.test(context) ||
+    /^(?:gameplay|rules|feel|controls)$/i.test(decision.kind ?? '')
+  );
+}
+
+function blockedForMissingPlay(decision: Decision): boolean {
+  const context = decision.context?.long_context_markdown ?? '';
+  return (
+    needsPublishedPlay(decision) && !publishedPlayLink(context.match(/<!-- gm-play-link:([^\s<>]+) -->/)?.[1] ?? '')
+  );
+}
+
 export function toGameCommand(
   decision: Decision,
   media: ReadonlyMap<string, ResolvedOptionMedia> = new Map(),
@@ -53,7 +68,10 @@ export function toGameCommand(
   const recommend = recommendOf(decision);
   const summary = summaryOf(decision);
   const playables = playablesFromMarker(decision.context?.long_context_markdown);
-  const reviewMeta = reviewMetaFromMarker(decision.context?.long_context_markdown);
+  const context = decision.context?.long_context_markdown ?? '';
+  const reviewMeta = reviewMetaFromMarker(context);
+  const playUrl = publishedPlayLink(context.match(/<!-- gm-play-link:([^\s<>]+) -->/)?.[1] ?? '');
+  if (blockedForMissingPlay(decision)) return null;
   const command = GameCommand.safeParse({
     job_id: null,
     ticket: decision.ticket.identifier,
@@ -64,6 +82,7 @@ export function toGameCommand(
     decision_id: decision.decision_id,
     version: decision.version,
     question: decision.question,
+    ...(playUrl ? { play_url: playUrl } : {}),
     options: decision.options.map(({ id, label }) => {
       const playable = playables.get(id);
       const annotation = reviewMeta.get(id);
@@ -117,8 +136,10 @@ export async function gameCommandsFromAiur(
   jobTickets: ReadonlySet<string>,
   sign: MediaSigner,
   onUnavailable?: () => void,
-  linkedDecisions: ReadonlyMap<string, { version: number; ticket: string | null }> = new Map(),
+  linkedDecisions: ReadonlyMap<string, { version: number; ticket: string | null; hasPlay?: boolean }> = new Map(),
   onScopedDecision?: (decisionId: string) => void,
+  onBlockedDecision?: (decisionId: string) => void,
+  onVerifiedLinked?: (decisionId: string, requiresPlay: boolean, hasPlay: boolean) => void,
 ): Promise<GameCommand[]> {
   // An unlinked game has no daemon. The QA game deliberately uses its synthetic daemon without a repository.
   if (!game.githubOwner && !game.githubRepo && !isQaGame(deps.db, game.id)) return [];
@@ -144,14 +165,15 @@ export async function gameCommandsFromAiur(
   }
   // A job's Command stays in build chat; an exact ticket, id and version match may supply its Aiur media.
   // Other engineering or operations decisions stay with the Executor. Drop unusable Commands before copying media.
-  const linked = (decision: Decision) =>
-    linkedDecisions.get(decision.decision_id)?.version === decision.version &&
+  const linkedTicket = (decision: Decision) =>
     linkedDecisions.get(decision.decision_id)?.ticket === decision.ticket.identifier;
+  const linked = (decision: Decision) =>
+    linkedTicket(decision) && linkedDecisions.get(decision.decision_id)?.version === decision.version;
   const candidates = decisions.filter(
     (decision) =>
       (isOpen(decision) || (decision.decision_status === 'pending' && !decision.answer && !decision.active_answer)) &&
-      (isForCreator(decision) || linked(decision)) &&
-      toGameCommand(decision) !== null,
+      (isForCreator(decision) || linkedTicket(decision)) &&
+      (toGameCommand(decision) !== null || (linkedTicket(decision) && blockedForMissingPlay(decision))),
   );
   if (!candidates.length) return [];
   let allowed: (ticket: string) => boolean;
@@ -162,7 +184,25 @@ export async function gameCommandsFromAiur(
     return [];
   }
   const scoped = candidates.filter((decision) => allowed(decision.ticket.identifier));
-  for (const decision of scoped) onScopedDecision?.(decision.decision_id);
+  for (const decision of scoped) {
+    onScopedDecision?.(decision.decision_id);
+    if (linkedTicket(decision)) {
+      if (
+        blockedForMissingPlay(decision) ||
+        (!linked(decision) && (needsPublishedPlay(decision) || linkedDecisions.get(decision.decision_id)?.hasPlay))
+      )
+        onBlockedDecision?.(decision.decision_id);
+      else if (linked(decision))
+        onVerifiedLinked?.(
+          decision.decision_id,
+          needsPublishedPlay(decision),
+          isOpen(decision) &&
+            !!publishedPlayLink(
+              (decision.context?.long_context_markdown ?? '').match(/<!-- gm-play-link:([^\s<>]+) -->/)?.[1] ?? '',
+            ),
+        );
+    }
+  }
   const open = scoped.filter(
     (decision) =>
       (!jobTickets.has(decision.ticket.identifier) || linked(decision)) &&

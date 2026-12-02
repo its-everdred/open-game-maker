@@ -25,6 +25,7 @@ export function installUsers(deps: AppDeps, users: readonly TestUser[]): void {
     const userId = c.req.header('x-test-user');
     const user = userId ? byId.get(userId) : undefined;
     if (!user) return null;
+    c.set('agentAuthenticated', true);
     const principal: Extract<Principal, { kind: 'user' }> = {
       kind: 'user',
       userId: user.userId,

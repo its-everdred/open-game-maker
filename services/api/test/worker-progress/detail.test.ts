@@ -115,6 +115,17 @@ async function setup(read: (id: string) => Promise<TicketDetail>) {
 }
 
 describe('ticket detail route', () => {
+  it('omits dashboard links supplied as ticket or pull request URLs', async () => {
+    const { get } = await setup(async (id) => ({
+      ...detail(id),
+      url: 'https://dashboard.example.test/tickets/11',
+      pr: { number: 666, url: 'https://dashboard.example.test/pulls/666', state: 'open' },
+      media: [],
+    }));
+    const response = await get('11');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ issueUrl: null, pr: null });
+  }, 60_000);
   it('shows a closed ticket’s summary, PR, verdict quote and media the browser can load', async () => {
     const { app, deps, get, ticketDetailMedia } = await setup(async (id) => detail(id));
     const response = await get('11');

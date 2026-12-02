@@ -19,6 +19,7 @@ const ids = { family: 'f_1', owner: 'u_1', other: 'u_2', game: 'g_1', job: 'j_1'
 
 function setup(state: 'queued' | 'filed' | 'running' | 'paused_budget' = 'running') {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = ids.owner;
   deps.db
     .insert(schema.families)
     .values({ id: ids.family, name: 'Family', ownerUserId: ids.owner, createdAt: NOW.toISOString() })

@@ -28,6 +28,7 @@ const PNG = new URL('../build-chat/fixtures/tiny.png', import.meta.url);
 
 function seed() {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = ids.user;
   deps.db
     .insert(schema.families)
     .values({ id: ids.family, name: 'Family', ownerUserId: ids.user, createdAt: AT })
@@ -458,6 +459,7 @@ describe('a jobless Command’s option media', () => {
           command_id: 'local',
           decision_id: 'dec_blobs',
           version,
+          choice_kind: 'media',
           question: 'Which?',
           options: [
             { id: 'pip', label: 'Pip', media_id: '01JBX2Q7M3K8V5N4R6T9W0YZAC' },

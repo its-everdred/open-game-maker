@@ -7,6 +7,22 @@ describe('API client', () => {
     vi.unstubAllGlobals();
   });
 
+  it('returns a creator to strong sign-in when their agent proof expires', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('window', { location: { pathname: '/games', search: '?tab=build', hash: '#chat', assign } });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: 'fresh_sign_in_required' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    );
+    await expect(api('/jobs')).rejects.toMatchObject({ status: 401 });
+    expect(assign).toHaveBeenCalledWith('/signin?next=%2Fgames%3Ftab%3Dbuild%23chat&reauth=1');
+  });
+
   it('preserves structured error bodies', async () => {
     const body = { offers: [{ id: 'small' }] };
     vi.stubGlobal(

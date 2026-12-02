@@ -232,6 +232,10 @@ it('builds a publish bundle, records a version, and relays picks once', () => {
       decision_id: 'dec_ab',
       version: 1,
       question: 'Which one?',
+      context: {
+        long_context_markdown:
+          '<!-- gm-choice-kind:gameplay -->\n<!-- gm-play-link:https://example.invalid/play/demo?scenario=new -->',
+      },
       created_at: '2026-11-26T00:00:00Z',
       ticket: { identifier: '9' },
       media: [{ locator: { kind: 'path', value: image } }],
@@ -272,6 +276,7 @@ it('builds a publish bundle, records a version, and relays picks once', () => {
     writeFileSync(
       playLinks,
       JSON.stringify({
+        dec_ab: 'https://example.invalid/play/demo?scenario=old',
         'pack-rounds-extra': 'https://example.invalid/old',
         'pack-rounds-legacy': 'https://example.invalid/mapped',
       }),
@@ -302,6 +307,10 @@ it('builds a publish bundle, records a version, and relays picks once', () => {
     const bundle = JSON.parse(readFileSync(join(out, 'bundle.json'), 'utf8')) as { files: Record<string, string> };
     expect(Object.keys(bundle.files)).toHaveLength(1);
     expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain('Which one?');
+    expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain('https://example.invalid/play/demo?scenario=new');
+    expect(readFileSync(join(out, 'index.html'), 'utf8')).not.toContain(
+      'https://example.invalid/play/demo?scenario=old',
+    );
     expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain('https://example.invalid/live/demo/12');
     expect(readFileSync(join(out, 'index.html'), 'utf8')).not.toContain('https://example.invalid/old');
     expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain('https://example.invalid/mapped');
@@ -381,3 +390,80 @@ it('builds a publish bundle, records a version, and relays picks once', () => {
     rmSync(root, { recursive: true, force: true });
   }
 }, 180_000);
+
+it('keeps a playable ticket card when a duplicate command is blocked', () => {
+  const root = mkdtempSync(join(tmpdir(), 'review-blocked-'));
+  try {
+    const image = join(root, 'still.png');
+    writeFileSync(image, 'image');
+    const executable = (name: string, code: string) => {
+      const path = join(root, name);
+      writeFileSync(path, `#!${process.execPath}\n${code}\n`);
+      chmodSync(path, 0o755);
+      return path;
+    };
+    const command = {
+      decision_id: 'dec_ab',
+      question: 'Blocked decision',
+      created_at: '2026-12-02T00:00:00Z',
+      ticket: { identifier: '12' },
+      context: { long_context_markdown: '<!-- gm-audience:creator -->\n<!-- gm-choice-kind:gameplay -->' },
+      media: [{ locator: { kind: 'path', value: image } }],
+      options: [{ id: 'yes', label: 'Yes' }],
+    };
+    const aiur = executable(
+      'aiur',
+      `if(process.argv.includes('--filter')) console.log('Commands captured\\ndec_ab Needs you'); else console.log(${JSON.stringify(JSON.stringify({ data: { selected: command } }))});`,
+    );
+    const issue = {
+      number: 12,
+      title: 'Playable ticket',
+      body: `Play: https://example.test/play/demo\n${image}`,
+      author: { login: 'worker' },
+      labels: [{ name: 'role:gameplay' }],
+      updatedAt: '2026-12-02T00:00:00Z',
+    };
+    const gh = executable(
+      'gh',
+      `if(process.argv.includes('list') && process.argv.includes('issue')) console.log(${JSON.stringify(JSON.stringify([issue]))}); else if(process.argv.includes('comments')) console.log('{"comments":[]}'); else if(process.argv.includes('labels')) console.log('{"labels":[]}'); else console.log('[]');`,
+    );
+    const ffmpeg = executable(
+      'ffmpeg',
+      `import { copyFileSync } from 'node:fs'; const a=process.argv; copyFileSync(a[a.indexOf('-i')+1],a.at(-1));`,
+    );
+    const inventory = join(root, 'inventory.json');
+    writeFileSync(inventory, '[]');
+    const config = join(root, 'config.json');
+    writeFileSync(
+      config,
+      JSON.stringify({
+        sources: [
+          {
+            key: 'core',
+            checkout: root,
+            repository: 'example/repo',
+            aiur,
+            gh,
+            decideRepo: 'core',
+            trustedAuthors: ['worker'],
+          },
+        ],
+        mediaRoots: [root],
+        output: join(root, 'out'),
+        state: join(root, 'state'),
+        artifactUrl: 'https://example.test',
+        decide: gh,
+        message: gh,
+        initialPublished: inventory,
+        ffmpeg,
+      }),
+    );
+    execFileSync(process.execPath, [resolve('src/cli.ts'), 'build', config]);
+    const page = readFileSync(join(root, 'out/index.html'), 'utf8');
+    expect(page).toContain('Playable ticket');
+    expect(page).toContain('https://example.test/play/demo');
+    expect(page).not.toContain('Blocked decision');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30000);

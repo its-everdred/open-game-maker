@@ -25,6 +25,22 @@
         "minLength": 1,
         "maxLength": 120
       },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "media",
+          "gameplay",
+          "rules",
+          "feel",
+          "controls",
+          "confirmation",
+          "verdict"
+        ]
+      },
+      "play_link": {
+        "type": "string",
+        "minLength": 1
+      },
       "question": {
         "type": "string",
         "minLength": 1,
@@ -49,6 +65,10 @@
               "minLength": 1
             },
             "media_needed": {
+              "type": "string",
+              "minLength": 1
+            },
+            "playable": {
               "type": "string",
               "minLength": 1
             }

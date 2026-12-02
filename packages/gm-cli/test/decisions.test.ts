@@ -251,6 +251,46 @@ describe('gm decisions', () => {
     120_000,
   );
 
+  it('refuses to raise a gameplay inventory decision without a published play link', async () => {
+    const root = game();
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    writeFileSync(file, JSON.stringify([{ ...data[0], kind: 'gameplay' }]));
+    const result = await gm(['decisions', 'raise', 'enemy-style'], { cwd: root });
+    expect(result.code).toBe(2);
+    expect(result.err.join('\n')).toContain('ship your recommendation');
+    expect(JSON.parse(readFileSync(file, 'utf8'))[0].status).toBe('open');
+  });
+
+  it('raises a gameplay inventory decision with a published play link', async () => {
+    const root = game();
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    const image = join(root, 'gameplay.png');
+    writeFileSync(
+      image,
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    );
+    const inventory = [
+      {
+        ...data[0],
+        kind: 'gameplay',
+        play_link: 'https://example.test/play/demo?scenario=test',
+        options: [
+          { label: 'Slimes', media: image, playable: 'scenario=test&speed=slow' },
+          { label: 'Golems', media: image, playable: 'scenario=test&speed=fast' },
+        ],
+      },
+    ];
+    writeFileSync(file, JSON.stringify(inventory));
+    const result = await gm(['decisions', 'raise', 'enemy-style', '--json'], { cwd: root });
+    expect(result.code, result.err.join('\n')).toBe(0);
+    expect(JSON.parse(result.out[0]!).emit_event.payload.context.long_context_markdown).toContain(
+      'gm-play-link:https://example.test/play/demo?scenario=test',
+    );
+  });
+
   it('requires a structured recommendation before raising a legacy decision', async () => {
     const root = game();
     const file = join(root, 'docs', basename(root), 'decisions.json');

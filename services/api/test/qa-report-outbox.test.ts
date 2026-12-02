@@ -10,10 +10,21 @@ import { crash, ids } from './reports-helpers.js';
 
 function queuedReport() {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = ids.owner;
   const at = new Date('2026-11-01T16:00:00.000Z');
   deps.db
     .insert(schema.families)
     .values({ id: ids.family, name: 'Family', ownerUserId: ids.owner, createdAt: at.toISOString() })
+    .run();
+  deps.db
+    .insert(schema.familyMembers)
+    .values({
+      familyId: ids.family,
+      userId: ids.owner,
+      role: 'owner',
+      capability: 'creator',
+      joinedAt: at.toISOString(),
+    })
     .run();
   deps.db
     .insert(schema.games)
@@ -29,12 +40,24 @@ function queuedReport() {
     .run();
   const { report } = recordReport(deps, {
     body: crash(),
-    reporterId: ids.player,
+    reporterId: ids.owner,
     now: at,
     qaOrigin: deps.config.appOrigin,
   });
   return { deps, reportId: report.id };
 }
+
+it('does not deliver a legacy report without a fresh-owner authorization receipt', async () => {
+  const { deps, reportId } = queuedReport();
+  deps.db
+    .delete(schema.appMeta)
+    .where(eq(schema.appMeta.key, `qa-report-authorized:${reportId}`))
+    .run();
+  const file = vi.fn();
+  expect(await deliverQaReport(deps, { file })).toBe(true);
+  expect(file).not.toHaveBeenCalled();
+  expect(deps.db.select().from(schema.platformIssueQueue).get()?.status).toBe('dismissed');
+});
 
 it('does not publish an unverified client-supplied build value', () => {
   const { deps } = queuedReport();
@@ -43,7 +66,7 @@ it('does not publish an unverified client-supplied build value', () => {
   expect(issue.body).not.toContain(report.buildHash);
 });
 
-it('files the stored player report once and retries a failed Executor notification', async () => {
+it('files the authorized owner report once and retries a failed Executor notification', async () => {
   const { deps, reportId } = queuedReport();
   const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
   const file = vi.fn().mockResolvedValue({ ref: 'issue:42' });
@@ -65,7 +88,7 @@ it('continues notifying later reports when an earlier notification fails', async
   const { deps, reportId } = queuedReport();
   const second = recordReport(deps, {
     body: crash(),
-    reporterId: ids.player,
+    reporterId: ids.owner,
     now: new Date('2026-11-01T16:00:01.000Z'),
     qaOrigin: deps.config.appOrigin,
   }).report;
@@ -94,7 +117,7 @@ it('prioritizes never-attempted notifications over due retries', async () => {
   const { deps, reportId } = queuedReport();
   const second = recordReport(deps, {
     body: crash(),
-    reporterId: ids.player,
+    reporterId: ids.owner,
     now: new Date('2026-11-01T16:00:01.000Z'),
     qaOrigin: deps.config.appOrigin,
   }).report;
@@ -118,7 +141,7 @@ it('prioritizes unclaimed reports over expired claims', async () => {
   const { deps, reportId } = queuedReport();
   const second = recordReport(deps, {
     body: crash(),
-    reporterId: ids.player,
+    reporterId: ids.owner,
     now: new Date('2026-11-01T16:00:01.000Z'),
     qaOrigin: deps.config.appOrigin,
   }).report;

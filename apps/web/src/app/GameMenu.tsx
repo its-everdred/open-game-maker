@@ -12,6 +12,8 @@ import {
   type SetStateAction,
 } from 'react';
 
+import type { BugCapture, FileBug } from '../features/game-menu/BugComposer';
+
 export type GameMenuAction = {
   id: string;
   label: string;
@@ -28,6 +30,7 @@ export type GameMenuControls = {
   extras: ReactElement[];
   /** Game whose current screen verified creator ownership. */
   editorGameId?: string;
+  bug?: { file: FileBug; readLog(): string; captureStills(): Promise<BugCapture[]> };
   /** The game is on its own menu screen (`host.pause.visible` false). */
   hideButton?: boolean;
 };
@@ -35,11 +38,13 @@ export type GameMenuControls = {
 type GameMenuState = {
   controls?: GameMenuControls;
   open: boolean;
+  globalOpen: boolean;
   /** The pause panel's More page; while set, the studio tray renders inside it instead of over the game. */
   moreHost: HTMLElement | null;
   pausePanelVisible: boolean;
   setControls: Dispatch<SetStateAction<GameMenuControls | undefined>>;
   setOpen: Dispatch<SetStateAction<boolean>>;
+  setGlobalOpen: Dispatch<SetStateAction<boolean>>;
   setMoreHost: Dispatch<SetStateAction<HTMLElement | null>>;
   setCloseLocked(locked: boolean): void;
   setPausePanelVisible: Dispatch<SetStateAction<boolean>>;
@@ -50,6 +55,7 @@ const GameMenuContext = createContext<GameMenuState | undefined>(undefined);
 export function GameMenuProvider({ children }: { children: ReactNode }) {
   const [controls, setControls] = useState<GameMenuControls>();
   const [open, setOpenState] = useState(false);
+  const [globalOpen, setGlobalOpen] = useState(false);
   const closeLocked = useRef(false);
   const setCloseLocked = useCallback((locked: boolean) => {
     closeLocked.current = locked;
@@ -64,15 +70,17 @@ export function GameMenuProvider({ children }: { children: ReactNode }) {
     () => ({
       controls,
       open,
+      globalOpen,
       moreHost,
       pausePanelVisible,
       setControls,
       setOpen,
+      setGlobalOpen,
       setMoreHost,
       setCloseLocked,
       setPausePanelVisible,
     }),
-    [controls, open, moreHost, pausePanelVisible, setOpen, setCloseLocked],
+    [controls, open, globalOpen, moreHost, pausePanelVisible, setOpen, setCloseLocked],
   );
   return <GameMenuContext.Provider value={value}>{children}</GameMenuContext.Provider>;
 }

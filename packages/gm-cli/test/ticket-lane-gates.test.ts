@@ -66,6 +66,21 @@ describe('gm check ticket lanes', () => {
     expect(result.err.join('\n')).toContain('phase:mock may not change game source');
   });
 
+  it('blocks engine source changes on a creative prototype rung', async () => {
+    const { cwd, git } = repo();
+    mkdirSync(join(cwd, 'games/demo/src'), { recursive: true });
+    writeFileSync(join(cwd, 'games/demo/src/main.ts'), 'export {};');
+    git('add', '-A');
+    git('commit', '-qm', 'change engine source');
+    writeFileSync(join(cwd, 'pr.md'), 'Labels: lane:creative phase:prototype');
+    const result = await gm(
+      ['check', '--body', 'pr.md', '--base', 'origin/main', '--lane', 'creative', '--phase', 'prototype'],
+      { cwd },
+    );
+    expect(result.code).toBe(1);
+    expect(result.err.join('\n')).toContain('phase:prototype may not change game source');
+  });
+
   it('requires approved look decisions before prototype and build work', async () => {
     const { cwd, git } = repo();
     mkdirSync(join(cwd, 'src'), { recursive: true });
@@ -209,6 +224,29 @@ describe('gm check ticket lanes', () => {
     );
     const rejected = await gm(['check', '--body', 'pr.md', '--base', 'origin/main'], { cwd });
     expect(rejected.err.join('\n')).toContain('needs at least two assets-local/packs or assets-local/sets refs');
+  });
+
+  it('accepts the game logo alongside other references for a title mock', async () => {
+    const { cwd, git } = repo();
+    mkdirSync(join(cwd, 'review/mocks'), { recursive: true });
+    writeFileSync(join(cwd, 'review/mocks/title.png'), 'mock');
+    writeFileSync(
+      join(cwd, 'review/mocks/request.json'),
+      JSON.stringify({
+        kind: 'image',
+        out: 'review/mocks',
+        file: 'title.png',
+        refs: ['assets-local/logo/game-logo.png', 'assets-local/packs/kit/frame.png'],
+        prompt: 'Title screen using the provided game logo',
+      }),
+    );
+    git('add', '-A');
+    git('commit', '-qm', 'add logo mock with references');
+    writeFileSync(join(cwd, 'pr.md'), 'Labels: lane:creative phase:mock');
+
+    const result = await gm(['check', '--body', 'pr.md', '--base', 'origin/main'], { cwd });
+
+    expect(result.err.join('\n')).not.toContain('needs at least two assets-local/packs or assets-local/sets refs');
   });
 
   it('requires a matching request-mock record for changed image files', async () => {

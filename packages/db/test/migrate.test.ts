@@ -85,7 +85,8 @@ describe('migrate', () => {
         '20261201112231_report_delivery.sql',
         '20261201190859_remove_ai_asset_preference.sql',
         '20261202054415_report_approval.sql',
-        '20261202174307_display_names.sql',
+        '20261202054416_draft_budget.sql',
+        '20261202222749_display_names.sql',
       ],
     });
     expect(migrate({ sqlite })).toEqual({ applied: [] });
@@ -157,7 +158,8 @@ describe('migrate', () => {
       'migration:20261201112231_report_delivery.sql',
       'migration:20261201190859_remove_ai_asset_preference.sql',
       'migration:20261202054415_report_approval.sql',
-      'migration:20261202174307_display_names.sql',
+      'migration:20261202054416_draft_budget.sql',
+      'migration:20261202222749_display_names.sql',
     ]);
     sqlite.close();
   });

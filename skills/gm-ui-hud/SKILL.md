@@ -1,17 +1,19 @@
 ---
 name: gm-ui-hud
-description: Lay out the game's own HUD and screens around the host's platform HUD, safe areas, and player settings.
+description: Load for any game HUD, menu, title/won/lost screen, prompt, toast or banner, damage or pickup feedback drawn on screen, readable game text, or UI art that must fit several sizes. Lays the game's own HUD around the host's platform HUD, safe areas and on-screen controls, keeps it minimal and readable, and owns the never-stretch image rule.
 ---
 
 # Game Maker UI and HUD
 
-For design and implementation of screens or reusable UI, follow `gm-design-prototype` (Claude Design, exported source) and `gm-design-implement` (building from that source).
+For design and implementation of screens or reusable UI, follow `gm-design-prototype` (Claude Design, exported source)
+and `gm-design-implement` (building from that source). OGM's own app chrome is `gm-glass`, not this skill.
 
 ## Two HUDs
 
 The host owns the platform HUD: pause, saves, settings (sound and music volume, controls, text size, reduced motion), achievement toasts, and leaving the game. Never draw, restyle, cover, or duplicate it. The game owns only what the game knows:
 score, health, timer, objective, inventory, prompts, and its title, won, and lost screens. Pause is the host's: the SDK
-stops the clock and calls `GameInstance.pause`, then `GameInstance.resume`; the game draws no pause menu of its own. Never hide, remove, or move functional menu, pause, or back controls as a visual fix without the creator's explicit request or a decision card.
+stops the clock and calls `GameInstance.pause`, then `GameInstance.resume`; the game draws no pause menu of its own. Never hide, remove, or move functional menu, pause, or back controls as a visual fix without the creator's explicit request or a decision card (preference `preserve-functional-controls`).
+On-screen controller buttons are the host's too (preference `controller-layer`): declare them through gm-input, never draw them.
 
 ## One model per player
 
@@ -21,24 +23,42 @@ gameplay calls, so the same model drives the screen, tests, and spectators. Keep
 
 ## Layout
 
-Follow [image distortion guidance](references/image-distortion.md) for UI art and canvas sprites. Before a new UI kit, panel or screen style, run `gm context`: extend the game's approved kit, never start a second one.
+Follow [image distortion guidance](references/image-distortion.md) for UI art and canvas sprites: 9-slice or a new asset at the slot's ratio, never a stretch. Before a new UI kit, panel or screen style, run `gm context`: extend the game's approved kit, never start a second one.
 Read the `Viewport` from `HostApi.viewport.current()` on the `host` that `mount` receives, and follow
 `HostApi.viewport.onChange`; it carries size, `dpr`, orientation, and `safe` insets. Keep every HUD element inside the
 safe insets. Lay out against the manifest's `presentation.minLogical` reference size and scale uniformly from it;
-anchor elements to corners and edges, never to absolute pixels of one device. Re-layout on every viewport change,
-including rotation.
+anchor elements to corners and edges, never to absolute pixels of one device; set each element's origin to its anchor
+so a longer string or a bigger `textScale` grows inward. Re-layout on every viewport change, including rotation.
 
-Budget the HUD to at most 25% of the screen and keep the centre clear for play. The host's Pause button sits in its play
-bar outside the game. The host's Back and Menu occupy the top-left and top-right; leave those corners clear. On touch
-screens the host's overlay fills the lower-left and lower-right corners. Put score top-centre and prompts bottom-centre. Hide what does
-not matter in the current state.
+Budget the HUD to at most 25% of the screen and keep the centre clear for play. Play view has no host bar (core #688):
+the host draws a glass Menu orb (50 px, 12 px inside the top safe inset) that opens pause, and a Back arrow only while
+the game enables `HostApi.back`. The host's Back and Menu occupy the top-left and top-right; leave those corners clear:
+a 140 × 80 CSS px zone top-right always (the review tracker can push the orb 60 px left), and 80 × 80 top-left. On touch screens the host's overlay
+fills the lower-left and lower-right corners. Put score top-centre and prompts bottom-centre. Hide what does not matter
+in the current state.
 
 On phones the host's on-screen buttons must never cover important content. Keep a 140 × 200 CSS px zone clear in each
-lower corner of the screen: no HUD element, prompt, or tap target there, and frame the camera so the player,
-threats, and goals stay out of it. On laptops the overlay is hidden; keep the same layout so a keyboard or gamepad
-player sees what a phone player sees.
+lower corner of the screen (170 × 230 on the button side when a control set has four or five buttons): no HUD element,
+prompt, or tap target there, and frame the camera so the player, threats, and goals stay out of it. On laptops the
+overlay is hidden; keep the same layout so a keyboard or gamepad player sees what a phone player sees.
+
+A board game makes the board as large as possible and never covered: put the HUD beside the board on the axis with
+spare room (a side column in portrait when the board is tall), mark the board `data-gm-play-area`, and pass gm-verify's
+play-area gate (fill at least 0.90, offset at most 0.05).
+
+## Minimal HUD, feedback without stealing control
+
+Every element is persistent (always needed: health, score), contextual (shown when it matters: interact prompt, ammo
+while aiming) or transient (fades on its own: damage, pickups, banners). Default to contextual and transient; a new
+persistent element needs a reason in the ticket. Never freeze input or cut to a close-up for a pickup or upgrade: show it
+at the spot and in a small corner banner. Directional damage arcs at the screen edge instead of a full-screen flash,
+low-health treatment, banner timing and queueing, damage numbers and their caps are in
+[feedback HUD](references/feedback-hud.md). Menus, screen flow and UI motion timings are in
+[menus and motion](references/menus-and-motion.md).
 
 ## Readable by default
+
+The numeric floors (text, targets, contrast, captions, flashing, colour) are in [accessibility](references/accessibility.md).
 
 - Text is at least 16 CSS px on a phone after scaling; multiply by `PlayerSettings.textScale` from
   `HostApi.settings.onChange`.
@@ -46,7 +66,9 @@ player sees what a phone player sees.
 - If the game draws its own button, primary targets are at least 64 px and secondary targets at least 44 px.
 - Honour `reduceMotion`: no shaking, flashing, or sliding HUD; change values in place.
 - Forward settings to `audio.applySettings` and apply `gameOptions`; see the SDK README for shared keyboard controls.
-- Pair numbers with an icon or word, and keep a message on screen long enough to read aloud.
+- Pair numbers with an icon or word, never colour alone, and keep a message on screen long enough to read aloud.
+- One accent colour per UI context; show state by shape, icon or opacity (preference `context-accent-colour`).
+- No taglines, captions or helper sentences the creator did not ask for; icon buttons keep their words in `aria-label`.
 - Captions never depend on hearing. Show the first of `sentences()` before calling `play()`, then let the `onSentence`
   callback move the caption. A rendered line plays nothing and fires no callbacks while audio is muted or locked, so
   keep its caption up and advance on a tap or a timer. Spoken lines play through `SpokenText` from `@gm/sdk/audio`.
@@ -57,12 +79,19 @@ List the game's screens before building them: title, play, paused, won, and lost
 frozen game; the others are the game's, and each needs a clear way forward (start, retry, next) reachable by every
 declared input. Build menus with `createMenu` (gm-input's Menus).
 
+## Verify
+
 - Title: `gm run --viewport both --frames 0,2,5`. Its stills come from a fresh run; inputs do not reach them.
 - Play, won, and lost: write one input script that reaches each, then `gm test --inputs won.json --ticks 900`
   replays it and saves `hud.png` on the phone viewport at that tick. Choose ticks past the script's last step.
+- In the real app shell: `gm look shell --dist dist --out <dir> --tap 'Play' --mp4` captures every review viewport with
+  the host's Menu, Back and controls drawn; it reports image distortion and board fill.
+- `gm check` runs the play-area and distortion gates on a fresh build, plus `gm check images` (aspect-set slots, text
+  size and contrast) and `gm check controls` (no game-drawn controller).
 
-Look at every still: no clipped text, nothing under a notch, the centre clear, and the lower corners
-empty. The stills show the game alone, without the host's HUD, so an empty corner is the check.
+Look at every still: no clipped text, nothing under a notch, the centre clear, and the reserved corners empty.
+`gm run` and `gm test` stills show the game alone, so an empty corner is the check; the shell stills show the host's
+buttons over it. Then follow gm-verify for the phone clip.
 
 On the hosted build, the gm-qa journey `games/<name>/qa/journeys/hud-clear.json` reaches title, play, and a round end on
 a phone with the on-screen buttons showing, and asks at each step whether a button covers the HUD, the player, or a goal
@@ -70,11 +99,16 @@ a phone with the on-screen buttons showing, and asks at each step whether a butt
 is unchecked. Never claim every device.
 
 ## Reference
-Open `.claude/skills/vendor/gamedev/game-ui-ux/SKILL.md` for anchors, focus order, and event-driven HUD patterns, and
+
+Open `.claude/skills/vendor/gamedev/game-ui-ux/SKILL.md` for anchors, focus order, and the screen stack, and
 `.claude/skills/vendor/phaser/scale-and-responsive/SKILL.md` or
 `.claude/skills/vendor/phaser/text-and-bitmaptext/SKILL.md` only for engine details. The host contract wins when a
-vendor reference suggests owning pause, settings, or device safe areas.
+vendor reference suggests owning pause, settings, or device safe areas; the HUD model wins over its event-driven HUD.
 
 For the layout and type of menus, HUD and the title, won and lost screens, open
-`.claude/skills/vendor/frontend-design/frontend-design/SKILL.md`. It defers: the game's approved targets (the picked
-mock, approved renders) and the app's prototype palette tokens win over its suggestions, and it never touches the host's HUD.
+`.claude/skills/vendor/frontend-design/frontend-design/SKILL.md`, and for a DOM HUD or menu critique, impeccable's
+`critique` or `audit` (gm-core sets it up). Both defer: the game's approved targets (the picked mock, approved renders),
+the one-accent rule and the app's prototype palette tokens win over their suggestions, and neither touches the host's HUD.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm check controls`, `gm check images`, `gm context`, `gm look shell`, `gm run`, `gm test`.

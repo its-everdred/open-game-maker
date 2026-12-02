@@ -336,7 +336,7 @@ describe('screen route collection', () => {
 
     render(<RouterProvider router={router} />);
 
-    expect(await screen.findByRole('link', { name: 'Open Game Maker 2000' })).toHaveAttribute('href', '/');
+    expect(await screen.findByRole('link', { name: 'Open Game Maker' })).toHaveAttribute('href', '/');
     expect(document.querySelector('.studio-backdrop')).toBeInTheDocument();
     expect(document.querySelector('.studio-backdrop canvas')).not.toBeInTheDocument();
     const menu = screen.getByRole('button', { name: 'Menu' });
@@ -345,6 +345,8 @@ describe('screen route collection', () => {
     fireEvent.click(menu);
 
     expect(menu).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByRole('button', { name: 'Unmute' })).toBeVisible();
   });
 

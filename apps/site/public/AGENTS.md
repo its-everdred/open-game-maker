@@ -1,6 +1,6 @@
-# Open Game Maker 2000
+# Open Game Maker
 
-Open Game Maker 2000 is an invite-only game maker where people bring art and
+Open Game Maker is an invite-only game maker where people bring art and
 guide the creative decisions while agents build and revise games. The process
 goes from an idea through mocks, prototypes, playable review, build and
 publication, with creator review throughout.
