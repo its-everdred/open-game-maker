@@ -31,7 +31,7 @@ const ffmpeg: Mp3Encoder = (source, target, gainDb) =>
       '4',
       target,
     ],
-    { maxBuffer: 4 * 1024 * 1024, timeout: 120_000, killSignal: 'SIGKILL' },
+    { maxBuffer: 4 * 1024 * 1024 },
   );
 
 export type PeakProbe = (source: string) => Promise<number | null>;
@@ -40,7 +40,7 @@ const probePeak: PeakProbe = async (source) => {
   const { stderr } = await execFileAsync(
     'ffmpeg',
     ['-nostdin', '-i', source, '-af', 'volumedetect', '-f', 'null', '-'],
-    { maxBuffer: 4 * 1024 * 1024, timeout: 120_000, killSignal: 'SIGKILL' },
+    { maxBuffer: 4 * 1024 * 1024 },
   );
   const match = /max_volume:\s*(-?(?:\d+(?:\.\d+)?|inf))\s*dB/i.exec(stderr);
   if (!match) throw new Error(`ffmpeg did not report a peak level for ${source}`);
