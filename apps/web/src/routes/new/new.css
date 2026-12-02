@@ -115,11 +115,6 @@
   transform: translateY(-3px);
   background: var(--surface-raised);
 }
-.new-option:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  transform: none;
-}
 .new-option[aria-pressed='true'] {
   border-color: var(--option-color, var(--new-color));
   box-shadow: 0 16px 48px -14px var(--option-color, var(--new-color, var(--ink)));
@@ -194,19 +189,6 @@
 .new-style-detail {
   position: relative;
   min-width: 0;
-}
-.new-style-ai-switch {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  min-height: 44px;
-  margin: 0 auto 10px;
-  color: var(--muted);
-  font-weight: 700;
-}
-.new-style-ai-switch input {
-  accent-color: var(--purple-b);
 }
 .new-style-step:has(.new-style-detail) {
   min-height: 0;
@@ -801,4 +783,24 @@
   50% {
     outline-color: var(--new-color);
   }
+}
+
+/* The picked genre's badge on the styles and sets its use tags promote; top-left, clear of the AI badge. */
+.new-suggested-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--option-color);
+  color: var(--surface-deep);
+}
+.new-suggested-badge .icon,
+.new-suggested-badge svg {
+  width: 20px;
+  height: 20px;
 }

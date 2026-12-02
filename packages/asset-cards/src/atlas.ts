@@ -13,6 +13,7 @@ import {
 import { lstat, mkdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { queryAtlasPage } from './atlas-page-query.js';
 
 import sharp from 'sharp';
 
@@ -205,7 +206,7 @@ export function readAtlasRgba(extractedRoot: string, rowId: number): Buffer {
   }
 }
 
-function quotedFts(words: string[]): string {
+function quotedFts(words: string[], normalized = false): string {
   return words
     .flatMap((word) =>
       word
@@ -213,7 +214,7 @@ function quotedFts(words: string[]): string {
         .split(/[^a-z0-9]+/)
         .filter(Boolean),
     )
-    .map((word) => `"${word.replaceAll('"', '""')}"`)
+    .map((word) => (normalized && word.length >= 3 ? `("${word}" OR "${word}s")` : `"${word}"`))
     .join(' AND ');
 }
 
@@ -277,7 +278,12 @@ function atlasCard(row: AtlasRow, collection: ResolvedCard, files: AtlasStorageF
 }
 
 /** Query only the disk FTS index; the 1.4M captions and subjects never enter process memory. */
-export function searchAtlas(assetsRoot: string, index: CardIndex, query: SearchQuery): ResolvedCard[] {
+export function searchAtlas(
+  assetsRoot: string,
+  index: CardIndex,
+  query: SearchQuery,
+  excludedIds: readonly string[] = [],
+): ResolvedCard[] {
   if (query.excludeAiGenerated || (query.words?.length ?? 0) === 0) return [];
   const collection = index.collections[ATLAS_COLLECTION_ID];
   if (!collection || !passes(index, collection, query)) return [];
@@ -286,13 +292,65 @@ export function searchAtlas(assetsRoot: string, index: CardIndex, query: SearchQ
   const db = openAtlas(assetsRoot);
   if (!db) return [];
   try {
-    const rows = db
-      .prepare(
-        'SELECT s.row_id AS rowId, s.caption, s.subject FROM sprites_fts JOIN sprites s ON s.row_id = sprites_fts.rowid WHERE sprites_fts MATCH ? ORDER BY rank, s.row_id LIMIT ?',
-      )
-      .all(match, query.limit ?? 10) as AtlasRow[];
+    const excludedRows = excludedIds.map(atlasRowId).filter((row): row is number => row !== undefined);
+    const rows = (
+      excludedRows.length
+        ? db
+            .prepare(
+              'SELECT s.row_id AS rowId, s.caption, s.subject FROM sprites_fts JOIN sprites s ON s.row_id = sprites_fts.rowid WHERE sprites_fts MATCH ? AND s.row_id NOT IN (SELECT value FROM json_each(?)) ORDER BY rank, s.row_id LIMIT ?',
+            )
+            .all(match, JSON.stringify(excludedRows), query.limit ?? 10)
+        : db
+            .prepare(
+              'SELECT s.row_id AS rowId, s.caption, s.subject FROM sprites_fts JOIN sprites s ON s.row_id = sprites_fts.rowid WHERE sprites_fts MATCH ? ORDER BY rank, s.row_id LIMIT ?',
+            )
+            .all(match, query.limit ?? 10)
+    ) as AtlasRow[];
     const files = storageFiles(db);
     return rows.map((row) => atlasCard(row, collection, files)).filter((card) => passes(index, card, query));
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * A bounded atlas page. Words queries come in FTS relevance order and `after` counts the ranked rows already
+ * consumed; the unfiltered browse case is row-id ordered and `after` is the last row id.
+ */
+export function searchAtlasPage(
+  assetsRoot: string,
+  index: CardIndex,
+  query: SearchQuery,
+  after: number,
+  limit: number,
+  allUses = false,
+  includeTotal = true,
+  allowedRows?: number[],
+  excludedRows?: number[],
+): { cards: ResolvedCard[]; total: number } {
+  if (query.excludeAiGenerated) return { cards: [], total: 0 };
+  if (allowedRows?.length === 0) return { cards: [], total: 0 };
+  const collection = index.collections[ATLAS_COLLECTION_ID];
+  if (!collection) return { cards: [], total: 0 };
+  const use = allUses && !query.use ? collection.resolved.rights.uses[0] : query.use;
+  if ((allUses && !use) || !passes(index, collection, { ...query, use })) return { cards: [], total: 0 };
+  const match = quotedFts(query.words ?? [], true);
+  if (query.words?.length && !match) return { cards: [], total: 0 };
+  const db = openAtlas(assetsRoot);
+  if (!db) return { cards: [], total: 0 };
+  try {
+    const { rows, total } = queryAtlasPage(
+      db,
+      atlasDatabasePath(assetsRoot),
+      match,
+      after,
+      limit,
+      includeTotal,
+      allowedRows,
+      excludedRows,
+    );
+    const files = storageFiles(db);
+    return { cards: rows.map((row) => atlasCard(row, collection, files)), total };
   } finally {
     db.close();
   }

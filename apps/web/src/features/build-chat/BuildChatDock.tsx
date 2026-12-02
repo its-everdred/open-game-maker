@@ -81,23 +81,20 @@ export function BuildChatDock() {
             <div className="build-chat-landscape-list">
               <JobList jobs={jobs} unitLabel={unitLabel} onOpen={openJob} />
             </div>
-            {selected && chatJobId ? (
-              // Editor feature scoping shares the job conversation component; aiur replaces the build chat once its
-              // element is installed, while the job list beside it stays Open Game Maker's.
-              <AiurConversation
-                scope={jobScope(
-                  selected.gameId,
-                  chatJobId,
-                  selected.aiurIssueNumber === null ? null : String(selected.aiurIssueNumber),
-                )}
-                title={selected.plan.title}
-                onAnswer={(detail) => void answerJobCommand(detail.job_id, detail.command_id, detail.option_id)}
-              >
-                {chat}
-              </AiurConversation>
-            ) : (
-              chat
-            )}
+            <AiurConversation
+              enabled={Boolean(selected && chatJobId && !draft)}
+              scope={jobScope(
+                selected?.gameId ?? draft?.gameId ?? '',
+                chatJobId ?? '',
+                selected?.aiurIssueNumber == null ? null : String(selected.aiurIssueNumber),
+              )}
+              title={selected?.plan.title ?? draft?.title ?? ''}
+              onAnswer={(detail) =>
+                void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review)
+              }
+            >
+              {chat}
+            </AiurConversation>
           </div>
         ) : (
           <>

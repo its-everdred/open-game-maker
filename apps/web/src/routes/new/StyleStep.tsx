@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { Icon } from '../../components/Icon';
-import { AiBadge, withAiGeneratedLabel } from '../../components/AiBadge';
-import { pickerFamilies, setsForFamily, type CatalogFamily, type StyleChoice } from './catalog';
+import { isSuggested, pickerFamilies, setsForFamily, type CatalogFamily, type StyleChoice } from './catalog';
+import type { Option } from './options';
+import { SuggestedBadge } from './SuggestedBadge';
 import { FamilyStep } from './FamilyStep';
 import { OtherTile } from './OtherTile';
 
@@ -16,8 +17,8 @@ export function StyleStep({
   selected,
   other,
   full,
-  allowAiGenerated,
-  onAllowAiGeneratedChange,
+  suggestedTags = [],
+  suggestedBy,
   onFull,
   onOtherChange,
   onSelect,
@@ -26,8 +27,10 @@ export function StyleStep({
   selected: string[];
   other: string | undefined;
   full: boolean;
-  allowAiGenerated: boolean;
-  onAllowAiGeneratedChange(value: boolean): void;
+  /** Use tags the picked genres suggest; their packs and styles come first (#1540). */
+  suggestedTags?: readonly string[];
+  /** The picked genre those tags come from; its badge marks the promoted styles and sets. */
+  suggestedBy?: Option;
   onFull(): void;
   onOtherChange(value: string | undefined): void;
   onSelect(id: string): void;
@@ -35,11 +38,11 @@ export function StyleStep({
   const [view, setView] = useState<View>({ kind: 'families' });
   const root = useRef<HTMLDivElement>(null);
   const focusTarget = useRef<FocusTarget | undefined>(undefined);
-  const familyOptions = useMemo(() => pickerFamilies(families, allowAiGenerated), [allowAiGenerated, families]);
+  const familyOptions = useMemo(() => pickerFamilies(families, suggestedTags), [families, suggestedTags]);
   const familyId = view.kind === 'families' ? undefined : view.familyId;
   const visibleSets = useMemo(
-    () => (familyId ? setsForFamily(families, familyId, allowAiGenerated) : []),
-    [allowAiGenerated, families, familyId],
+    () => (familyId ? setsForFamily(families, familyId, suggestedTags) : []),
+    [families, familyId, suggestedTags],
   );
 
   useEffect(() => {
@@ -77,7 +80,7 @@ export function StyleStep({
   }, [cycle, view.kind]);
 
   const openFamily = (familyId: string) => {
-    const choices = setsForFamily(families, familyId, allowAiGenerated);
+    const choices = setsForFamily(families, familyId, suggestedTags);
     if (choices.length === 1) {
       setView({ kind: 'detail', familyId, setId: choices[0]!.id });
       return;
@@ -97,20 +100,9 @@ export function StyleStep({
 
   return (
     <div className="new-style-step" ref={root}>
-      {view.kind !== 'detail' ? (
-        <label className="new-style-ai-switch">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={allowAiGenerated}
-            onChange={(event) => onAllowAiGeneratedChange(event.currentTarget.checked)}
-          />
-          AI-generated assets
-        </label>
-      ) : null}
       {view.kind === 'families' ? (
         <div className="new-option-grid" role="group" aria-label="What should it look like?">
-          <FamilyStep families={familyOptions} onOpen={openFamily} />
+          <FamilyStep families={familyOptions} suggestedBy={suggestedBy} onOpen={openFamily} />
           <OtherTile title="Style" value={other} full={full} onFull={onFull} onChange={onOtherChange} />
         </div>
       ) : null}
@@ -133,6 +125,7 @@ export function StyleStep({
               <SetTile
                 key={choice.id}
                 choice={choice}
+                suggestedBy={suggestedBy && isSuggested(suggestedTags)(choice) ? suggestedBy : undefined}
                 onOpen={() => setView({ kind: 'detail', familyId: view.familyId, setId: choice.id })}
               />
             ))}
@@ -163,25 +156,22 @@ export function StyleStep({
   );
 }
 
-function SetTile({ choice, onOpen }: { choice: StyleChoice; onOpen(): void }) {
+function SetTile({ choice, suggestedBy, onOpen }: { choice: StyleChoice; suggestedBy?: Option; onOpen(): void }) {
   const firstStop = choice.showcase?.stops[0];
   const previewPack = choice.packs.find((pack) => pack.thumbnailUrl);
   const showcasePreview = firstStop?.region?.gifUrl ?? firstStop?.region?.posterUrl ?? firstStop?.tileFallbackUrl;
   const preview = showcasePreview ?? previewPack?.thumbnailUrl;
-  const generated =
-    showcasePreview === undefined
-      ? previewPack?.aiGenerated === true
-      : choice.packs.length > 0 && choice.packs.every((pack) => pack.aiGenerated);
   return (
     <button
       className="new-style-set tap-primary"
       type="button"
-      aria-label={withAiGeneratedLabel(choice.label, generated)}
+      aria-label={choice.label}
       data-style-set={choice.id}
       onClick={onOpen}
     >
       {preview ? <img src={preview} alt="" /> : <Icon name="other" className="new-option-icon" />}
-      {generated ? <AiBadge /> : null}
+
+      {suggestedBy ? <SuggestedBadge genre={suggestedBy} /> : null}
     </button>
   );
 }
@@ -208,12 +198,7 @@ function ShowcaseDetail({
         <div className="new-style-showcase">
           <StyleArrow direction="previous" onClick={onPreviousStyle} />
           <div className="new-style-still new-style-region-track">
-            {preview ? (
-              <img src={preview} alt={withAiGeneratedLabel(`${choice.label} preview`, previewPack?.aiGenerated)} />
-            ) : (
-              <Icon name="other" />
-            )}
-            {previewPack?.aiGenerated ? <AiBadge /> : null}
+            {preview ? <img src={preview} alt={`${choice.label} preview`} /> : <Icon name="other" />}
           </div>
           <StyleArrow direction="next" onClick={onNextStyle} />
         </div>
@@ -232,7 +217,6 @@ function ShowcaseDetail({
   const regionPosterUrl = region?.posterUrl;
   const sheetPosterUrl = sheetMedia?.posterUrl;
   const startSeconds = stop?.startSeconds ?? 0;
-  const aiGenerated = choice.packs.length > 0 && choice.packs.every((pack) => pack.aiGenerated);
 
   const seek = (index: number) => {
     const next = showcase.stops[Math.min(index, showcase.stops.length - 1)];
@@ -274,7 +258,6 @@ function ShowcaseDetail({
                     sheet.current.currentTime = tile.current.currentTime;
                 }
           }
-          aiGenerated={aiGenerated}
         />
         <StyleArrow direction="next" onClick={onNextStyle} />
         <ShowcaseTrack
@@ -287,7 +270,6 @@ function ShowcaseDetail({
           startSeconds={outlineActive ? 0 : startSeconds}
           fallbackAlt={`${outlineActive ? showcase.outlineOptions?.label : (stop?.label ?? choice.label)} sprite sheets fallback`}
           videoRef={sheet}
-          aiGenerated={aiGenerated}
         />
       </div>
       <div className="new-style-scene-row">
@@ -304,7 +286,7 @@ function ShowcaseDetail({
             <button
               className="new-style-stop"
               type="button"
-              aria-label={withAiGeneratedLabel(candidate.label, aiGenerated)}
+              aria-label={candidate.label}
               aria-pressed={index === activeStop}
               onClick={() => seek(index)}
               key={candidate.id}
@@ -317,14 +299,13 @@ function ShowcaseDetail({
                   decoding="sync"
                 />
               ) : null}
-              {aiGenerated ? <AiBadge /> : null}
             </button>
           ))}
           {showcase.outlineOptions ? (
             <button
               className="new-style-stop"
               type="button"
-              aria-label={withAiGeneratedLabel(showcase.outlineOptions.label, aiGenerated)}
+              aria-label={showcase.outlineOptions.label}
               aria-pressed={outlineActive}
               onClick={() => seek(showcase.stops.length)}
             >
@@ -336,7 +317,6 @@ function ShowcaseDetail({
                   decoding="sync"
                 />
               ) : null}
-              {aiGenerated ? <AiBadge /> : null}
             </button>
           ) : null}
         </div>
@@ -377,7 +357,6 @@ function ShowcaseTrack({
   fallbackAlt,
   videoRef,
   onTimeUpdate,
-  aiGenerated,
 }: {
   className: string;
   label: string;
@@ -388,7 +367,6 @@ function ShowcaseTrack({
   fallbackAlt: string;
   videoRef: RefObject<HTMLVideoElement | null>;
   onTimeUpdate?(): void;
-  aiGenerated: boolean;
 }) {
   const [ready, setReady] = useState(false);
   return (
@@ -396,7 +374,7 @@ function ShowcaseTrack({
       {fallbackUrl || posterUrl ? (
         <img
           src={fallbackUrl ?? posterUrl}
-          alt={withAiGeneratedLabel(fallbackAlt, aiGenerated)}
+          alt={fallbackAlt}
           onError={(event) => {
             if (posterUrl && event.currentTarget.src !== new URL(posterUrl, window.location.href).href)
               event.currentTarget.src = posterUrl;
@@ -410,7 +388,7 @@ function ShowcaseTrack({
           ref={videoRef}
           src={videoUrl}
           poster={posterUrl}
-          aria-label={withAiGeneratedLabel(label, aiGenerated)}
+          aria-label={label}
           autoPlay
           loop
           muted
@@ -424,7 +402,6 @@ function ShowcaseTrack({
           onTimeUpdate={onTimeUpdate}
         />
       ) : null}
-      {aiGenerated ? <AiBadge /> : null}
     </div>
   );
 }

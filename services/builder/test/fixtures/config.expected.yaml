@@ -60,7 +60,7 @@ agent:
     5: 20
   build_nice: 10
   skills:
-    preload_max_bytes: 49152
+    preload_max_bytes: 98304
     by_label:
       role:visual:
         - gm-core
@@ -79,6 +79,12 @@ agent:
         - gm-verify
         - gm-qa
         - gm-map-inspiration
+      role:setting:
+        - gm-core
+        - gm-map-inspiration
+        - gm-assets
+        - gm-design-loop
+        - gm-verify
       role:audio:
         - gm-core
         - gm-audio
@@ -105,20 +111,30 @@ agent:
         - gm-asset-showcase
         - gm-dream-loop
       phase:mock:
+        - gm-design-loop
+        - gm-design-review
+        - gm-design-mock
         - gm-image-mock
-        - gm-prototype
       phase:prototype:
-        - gm-prototype
+        - gm-design-loop
+        - gm-design-review
+        - gm-design-prototype
       phase:build:
-        - gm-prototype
+        - gm-design-loop
+        - gm-design-review
+        - gm-design-implement
       phase:polish:
-        - gm-prototype
+        - gm-design-loop
+        - gm-design-review
+        - gm-design-implement
       lane:creative:
-        - gm-image-mock
-        - gm-prototype
+        - gm-design-loop
+        - gm-design-review
       lane:clone:
         - gm-sprite-forge
         - gm-verify
+      build-lane:web:
+        - gm-glass
   codex:
     approval_policy: on-request
     thread_sandbox: workspace-write

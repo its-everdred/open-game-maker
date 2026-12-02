@@ -8,35 +8,50 @@ const fake = vi.hoisted(() => ({
   end: vi.fn(),
   sendText: vi.fn(),
   start: vi.fn().mockResolvedValue(undefined),
+  dictationMuted: vi.fn(),
+  dictationEnd: vi.fn(),
+  voiceMuted: vi.fn(),
+  voiceLevel: undefined as ((level: number) => void) | undefined,
+  captureContext: undefined as AudioContext | undefined,
   defaultUpload: vi.fn(),
 }));
 vi.mock('./attachments', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./attachments')>()),
   uploadChatAttachment: fake.defaultUpload,
 }));
-vi.mock('@ogm/voice-client', () => ({
-  Dictation: class {
-    static isSupported() {
-      return true;
-    }
-    on(name: string, callback: (value: unknown) => void) {
-      fake.listeners.set(name, callback);
-      return () => fake.listeners.delete(name);
-    }
-    pressStart() {}
-    pressEnd() {}
-    cancel() {}
-  },
-  VoiceClient: class {
-    on(name: string, callback: (value: unknown) => void) {
-      fake.listeners.set(`voice:${name}`, callback);
-      return () => fake.listeners.delete(`voice:${name}`);
-    }
-    startFromGesture = fake.start;
-    end = fake.end;
-    sendText = fake.sendText;
-  },
-}));
+vi.mock('@ogm/voice-client', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@ogm/voice-client')>();
+  return {
+    ...original,
+    Dictation: class {
+      static isSupported() {
+        return true;
+      }
+      on(name: string, callback: (value: unknown) => void) {
+        fake.listeners.set(name, callback);
+        return () => fake.listeners.delete(name);
+      }
+      pressStart() {}
+      pressEnd = fake.dictationEnd;
+      setMuted = fake.dictationMuted;
+      cancel() {}
+    },
+    VoiceClient: class {
+      constructor(options: { onLevel?: (level: number) => void; captureContext?: AudioContext }) {
+        fake.voiceLevel = options.onLevel;
+        fake.captureContext = options.captureContext;
+      }
+      on(name: string, callback: (value: unknown) => void) {
+        fake.listeners.set(`voice:${name}`, callback);
+        return () => fake.listeners.delete(`voice:${name}`);
+      }
+      startFromGesture = fake.start;
+      end = fake.end;
+      sendText = fake.sendText;
+      setMuted = fake.voiceMuted;
+    },
+  };
+});
 vi.mock('./voice', () => ({
   connectDictation: vi.fn(),
   voiceProbeFailure: (error: unknown) => ({ available: false, code: String(error) }),
@@ -50,16 +65,93 @@ const voiceTarget = {
   session_id: '29000000-0000-4000-8000-000000000001',
 };
 
+it('keeps a short microphone tap recording when event delivery is delayed', async () => {
+  fake.dictationEnd.mockClear();
+  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  const down = new MouseEvent('pointerdown', { bubbles: true, composed: true, button: 0 });
+  const up = new MouseEvent('pointerup');
+  Object.defineProperty(down, 'timeStamp', { value: 100 });
+  Object.defineProperty(up, 'timeStamp', { value: 103 });
+  let now = 1000;
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+  try {
+    mic.dispatchEvent(down);
+    now = 1520;
+    window.dispatchEvent(up);
+  } finally {
+    clock.mockRestore();
+  }
+  await waitFor(() => expect(composer.hasAttribute('data-recording')).toBe(true));
+  expect(fake.dictationEnd).not.toHaveBeenCalled();
+});
+
+it('disables the muted waveform transition in the stacked layout', async () => {
+  const { container } = render(
+    <AiurComposer jobId="draft" reading="stacked" voiceTarget={voiceTarget} postText={vi.fn()} />,
+  );
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  mic.click();
+  await waitFor(() => expect(composer.hasAttribute('data-recording')).toBe(true));
+  mic.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true, button: 0 }));
+  expect(composer.hasAttribute('data-mic-muted')).toBe(true);
+  expect(
+    [...composer.shadowRoot!.querySelectorAll('style')].some((style) =>
+      style.textContent?.includes(':host([data-mic-muted]) .wave i { transition:none; }'),
+    ),
+  ).toBe(true);
+});
+
 it('sends a draft through the host job adapter', async () => {
   const startJob = vi.fn().mockResolvedValue('job-1');
   const postText = vi.fn();
-  const { container } = render(<AiurComposer jobId="draft" startJob={startJob} postText={postText} />);
+  const onOptimistic = vi.fn();
+  const { container } = render(
+    <AiurComposer jobId="draft" startJob={startJob} postText={postText} onOptimistic={onOptimistic} />,
+  );
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.onSend).toBeTypeOf('function'));
   composer.value = 'Make it brighter';
   await composer.send();
   expect(startJob).toHaveBeenCalledWith('Make it brighter');
   expect(postText).not.toHaveBeenCalled();
+  expect(onOptimistic.mock.calls[0][0].job_id).toMatch(/^pending:/);
+  expect(onOptimistic.mock.calls.at(-1)![0]).toMatchObject({ job_id: 'job-1', awaitingAdmission: true });
+  expect(onOptimistic.mock.calls[0][0].id).toBe(onOptimistic.mock.calls.at(-1)![0].id);
+});
+
+it('shows the first draft message while admission is pending and removes it on failure', async () => {
+  let rejectAdmission: (error: Error) => void = () => {};
+  const startJob = vi.fn(
+    () =>
+      new Promise<string>((_resolve, reject) => {
+        rejectAdmission = reject;
+      }),
+  );
+  const onOptimistic = vi.fn();
+  const onFailed = vi.fn();
+  const { container } = render(
+    <AiurComposer
+      jobId="draft"
+      startJob={startJob}
+      postText={vi.fn()}
+      onOptimistic={onOptimistic}
+      onFailed={onFailed}
+    />,
+  );
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.onSend).toBeTypeOf('function'));
+  composer.value = 'Hello';
+  const sending = composer.send();
+  await waitFor(() => expect(startJob).toHaveBeenCalledOnce());
+  expect(onOptimistic).toHaveBeenCalledWith(expect.objectContaining({ text: 'Hello', optimistic: true }));
+  rejectAdmission(new Error('offline'));
+  expect(await sending).toBe(false);
+  expect(onFailed).toHaveBeenCalledWith(onOptimistic.mock.calls[0][0].id);
 });
 
 it('posts a text instruction separately when admission reused an existing voice job', async () => {
@@ -159,9 +251,56 @@ it('reports microphone errors that arrive before dictation stops', async () => {
   const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
-  const session = await composer.adapters.dictation!.start();
+  const onPartial = vi.fn();
+  const session = await composer.adapters.dictation!.start({ onPartial, onLevel: vi.fn() });
+  fake.listeners.get('transcript')!({ kind: 'partial', text: 'Make it' });
+  expect(onPartial).toHaveBeenCalledWith('Make it');
   fake.listeners.get('error')!({ message: 'Microphone denied' });
   await expect(session.stop()).rejects.toThrow('Microphone denied');
+});
+
+it('keeps an unconfirmed dictation from being sent or passed to voice until edited', async () => {
+  const postText = vi.fn().mockResolvedValue(undefined);
+  const { container } = render(<AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={postText} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  const session = await composer.adapters.dictation!.start({ onPartial: vi.fn(), onLevel: vi.fn() });
+  fake.listeners.get('transcript')!({ kind: 'partial', text: 'partial words' });
+  fake.listeners.get('error')!({ code: 'incomplete_transcript', message: 'Final words missing' });
+  await expect(session.stop()).rejects.toThrow('Final words missing');
+  await expect(composer.onSend!('partial words', [])).rejects.toThrow('Review the dictation');
+  await expect(composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: 'partial words' })).rejects.toThrow(
+    'Review the dictation',
+  );
+  expect(postText).not.toHaveBeenCalled();
+  composer.shadowRoot!.querySelector('textarea')!.dispatchEvent(new Event('input', { bubbles: true }));
+  await composer.onSend!('corrected words', []);
+  expect(postText).toHaveBeenCalledWith('job-1', 'corrected words', undefined);
+});
+
+it('allows a voice attempt after microphone denial without a transcript', async () => {
+  const { container } = render(<AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  const session = await composer.adapters.dictation!.start({ onPartial: vi.fn(), onLevel: vi.fn() });
+  fake.listeners.get('error')!({ code: 'mic_denied', message: 'Microphone denied' });
+  await expect(session.stop()).rejects.toThrow('Microphone denied');
+  await waitFor(async () =>
+    expect(await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' })).toBeDefined(),
+  );
+});
+
+it('does not start a voice conversation when the dictation being switched failed', async () => {
+  fake.start.mockClear();
+  const { container } = render(<AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  composer.shadowRoot!.querySelector<HTMLButtonElement>('.mic')!.click();
+  await waitFor(() => expect(fake.listeners.has('error')).toBe(true));
+  fake.listeners.get('error')!({ code: 'socket_error', message: 'Connection failed' });
+  composer.shadowRoot!.querySelector<HTMLButtonElement>('.voice')!.click();
+  await waitFor(() => expect(composer.hasAttribute('data-recording')).toBe(false));
+  expect(fake.start).not.toHaveBeenCalled();
 });
 
 it('carries opening text into voice and keeps the session when the job refreshes', async () => {
@@ -172,12 +311,242 @@ it('carries opening text into voice and keeps the session when the job refreshes
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.adapters.voice).toBeDefined());
   await waitFor(() => expect(composer.onSend).toBeTypeOf('function'));
-  composer.value = 'Make it brighter';
-  await waitFor(async () => expect(await composer.adapters.voice!.start({ onEnd: vi.fn() })).toBeDefined());
+  await waitFor(async () =>
+    expect(await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: 'Make it brighter' })).toBeDefined(),
+  );
   fake.listeners.get('voice:state')!({ capabilities: { text: true } });
   await waitFor(() => expect(fake.sendText).toHaveBeenCalledWith('Make it brighter'));
   rerender(<AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={postText} />);
   expect(fake.end).not.toHaveBeenCalled();
+});
+
+it('sends the dictated opening when switching to voice and keeps the end control visible', async () => {
+  fake.end.mockClear();
+  fake.sendText.mockClear();
+  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  composer.shadowRoot!.querySelector<HTMLButtonElement>('.mic')!.click();
+  await waitFor(() => expect(fake.listeners.get('transcript')).toBeDefined());
+  composer.shadowRoot!.querySelector<HTMLButtonElement>('.voice')!.click();
+  fake.listeners.get('transcript')!({ kind: 'final', text: 'Make it brighter' });
+  await waitFor(() => expect(composer.hasAttribute('data-voice-live')).toBe(true));
+  fake.listeners.get('voice:state')!({ capabilities: { text: true } });
+  expect(fake.sendText).toHaveBeenCalledWith('Make it brighter');
+  expect(composer.shadowRoot!.textContent).toContain(':host(:not([data-recording]):not([data-voice-live]))');
+  const voiceButton = composer.shadowRoot!.querySelector<HTMLButtonElement>('.voice')!;
+  expect(voiceButton.hidden).toBe(false);
+  voiceButton.click();
+  await waitFor(() => expect(fake.end).toHaveBeenCalled());
+});
+
+it('unlocks capture on the voice tap before waiting for the final transcript', async () => {
+  const resume = vi.fn().mockResolvedValue(undefined);
+  const close = vi.fn().mockResolvedValue(undefined);
+  const context = { resume, close };
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      constructor() {
+        return context;
+      }
+    },
+  );
+  try {
+    const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+    const composer = container.querySelector('aiur-composer') as ComposerElement;
+    await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+    composer.shadowRoot!.querySelector<HTMLButtonElement>('.mic')!.click();
+    await waitFor(() => expect(fake.listeners.has('transcript')).toBe(true));
+    composer.shadowRoot!.querySelector<HTMLButtonElement>('.voice')!.click();
+    expect(resume).toHaveBeenCalledOnce();
+    fake.listeners.get('transcript')!({ kind: 'final', text: 'Hello' });
+    await waitFor(() => expect(fake.captureContext).toBe(context));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('keeps the unlocked capture context when the job refreshes during settlement', async () => {
+  const context = { resume: vi.fn().mockResolvedValue(undefined), close: vi.fn().mockResolvedValue(undefined) };
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      constructor() {
+        return context;
+      }
+    },
+  );
+  try {
+    const { container, rerender } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+    const composer = container.querySelector('aiur-composer') as ComposerElement;
+    await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+    composer.shadowRoot!.querySelector<HTMLButtonElement>('.mic')!.click();
+    await waitFor(() => expect(fake.listeners.has('transcript')).toBe(true));
+    composer.shadowRoot!.querySelector<HTMLButtonElement>('.voice')!.click();
+    rerender(<AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={vi.fn()} />);
+    expect(context.close).not.toHaveBeenCalled();
+    fake.listeners.get('transcript')!({ kind: 'final', text: 'Hello' });
+    await waitFor(() => expect(fake.captureContext).toBe(context));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('keeps a new user caption after an intervening agent reply', async () => {
+  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
+  await waitFor(async () =>
+    expect(await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' })).toBeDefined(),
+  );
+  fake.listeners.get('voice:transcript')!({ type: 'transcript', kind: 'partial', text: 'old' });
+  fake.listeners.get('voice:transcript')!({ type: 'transcript', kind: 'final', text: '' });
+  fake.listeners.get('voice:agent_text')!({ type: 'agent_text', turn_id: 'one', text: 'Hello', final: true });
+  fake.listeners.get('voice:transcript')!({ type: 'transcript', kind: 'final', text: 'New words' });
+  await waitFor(() =>
+    expect(
+      Array.from(container.querySelectorAll('.build-chat-voice .build-chat-row')).map((line) => line.textContent),
+    ).toEqual(['Hello', 'New words']),
+  );
+});
+
+it('shows a microphone-disconnected error during conversation', async () => {
+  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
+  await waitFor(async () =>
+    expect(await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' })).toBeDefined(),
+  );
+  fake.listeners.get('voice:error')!({ code: 'mic_lost', message: 'Microphone disconnected. Try again.' });
+  await waitFor(() =>
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Microphone disconnected'),
+  );
+});
+
+it('keeps the microphone as a mute control and shows both live voice transcripts', async () => {
+  fake.dictationMuted.mockClear();
+  fake.voiceMuted.mockClear();
+  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  const twoWay = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="voice"]')!;
+  expect(twoWay.innerHTML).toContain('fill="var(--blue-b)"');
+  mic.click();
+  await waitFor(() => expect(composer.hasAttribute('data-recording')).toBe(true));
+  await waitFor(() => expect(mic.getAttribute('aria-label')).toBe('Mute microphone'));
+  const waveform = composer.shadowRoot!.querySelector<HTMLElement>('[part="waveform"]')!;
+  fake.listeners.get('level')!(0.6);
+  expect(waveform.hidden).toBe(false);
+  expect(waveform.querySelector('i')?.style.transform).not.toBe('scaleY(0.1)');
+  expect(mic.hidden).toBe(false);
+  expect(mic.style.opacity).toBe('1');
+
+  mic.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true, button: 0 }));
+  expect(fake.dictationMuted).toHaveBeenCalledWith(true);
+  expect(mic.getAttribute('aria-label')).toBe('Unmute microphone');
+  expect(mic.style.opacity).toBe('0.58');
+  fake.listeners.get('level')!(0.6);
+  expect(Array.from(waveform.querySelectorAll('i')).every((bar) => bar.style.transform === 'scaleY(0.10)')).toBe(true);
+
+  composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="voice"]')!.click();
+  fake.listeners.get('transcript')!({ kind: 'final', text: 'Start run' });
+  await waitFor(() => expect(composer.hasAttribute('data-voice-live')).toBe(true));
+  await waitFor(() => expect(mic.getAttribute('aria-label')).toBe('Mute microphone'));
+  expect(mic.hidden).toBe(false);
+  fake.voiceLevel?.(0.8);
+  expect(waveform.querySelector('i')?.style.transform).not.toBe('scaleY(0.1)');
+
+  mic.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true, button: 0 }));
+  expect(fake.voiceMuted).toHaveBeenCalledWith(true);
+  fake.voiceLevel?.(0.8);
+  expect(Array.from(waveform.querySelectorAll('i')).every((bar) => bar.style.transform === 'scaleY(0.10)')).toBe(true);
+  fake.listeners.get('voice:transcript')!({ type: 'transcript', kind: 'final', text: 'Start run' });
+  fake.listeners.get('voice:agent_text')!({
+    type: 'agent_text',
+    turn_id: 'turn-1',
+    text: '[warm] Run [bridge] started [exhales] [resigned tone] [hesitates].',
+    final: true,
+  });
+  await waitFor(() => expect(container.querySelector('[aria-label="Live voice conversation"]')).not.toBeNull());
+  expect(container).toHaveTextContent('Start run');
+  expect(container).toHaveTextContent('Run [bridge] started.');
+  expect(container).toHaveTextContent('[bridge]');
+  expect(container).not.toHaveTextContent('[warm]');
+  const transcript = container.querySelector('[aria-label="Live voice conversation"]')!;
+  const lines = Array.from(transcript.querySelectorAll('.build-chat-row'));
+  expect(lines.map((line) => line.classList.contains('creator'))).toEqual([true, false]);
+  expect(lines.map((line) => line.classList.contains('agent'))).toEqual([false, true]);
+});
+
+it.each(['Enter', 'Space'])('starts dictation on idle microphone %s and mutes on the next activation', async (code) => {
+  fake.dictationMuted.mockClear();
+  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
+  mic.focus();
+  const activate = () => {
+    mic.dispatchEvent(
+      new KeyboardEvent('keydown', { key: code === 'Space' ? ' ' : 'Enter', code, bubbles: true, composed: true }),
+    );
+    mic.dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true, composed: true }));
+  };
+
+  activate();
+  await waitFor(() => expect(composer.hasAttribute('data-recording')).toBe(true));
+  expect(fake.dictationMuted).not.toHaveBeenCalled();
+
+  activate();
+  expect(fake.dictationMuted).toHaveBeenCalledWith(true);
+});
+
+it('restores unsent opening words when voice ends before text is available', async () => {
+  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.voice).toBeDefined());
+  await composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: 'Make it brighter' });
+  composer.value = 'and add stars';
+  fake.listeners.get('voice:ended')!({});
+  expect(composer.value).toBe('Make it brighter and add stars');
+});
+
+it('does not start voice after the composer closes during dictation', async () => {
+  fake.start.mockClear();
+  const { container, unmount } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  composer.shadowRoot!.querySelector<HTMLButtonElement>('.mic')!.click();
+  await waitFor(() => expect(fake.listeners.get('transcript')).toBeDefined());
+  composer.shadowRoot!.querySelector<HTMLButtonElement>('.voice')!.click();
+  unmount();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(fake.start).not.toHaveBeenCalled();
+});
+
+it('does not send a pending dictation after the composer closes', async () => {
+  const postText = vi.fn();
+  const { container, unmount } = render(<AiurComposer jobId="job-1" voiceTarget={voiceTarget} postText={postText} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  composer.value = 'Do this';
+  composer.shadowRoot!.querySelector<HTMLButtonElement>('.mic')!.click();
+  await waitFor(() => expect(fake.listeners.get('transcript')).toBeDefined());
+  const sending = composer.send();
+  unmount();
+  await sending;
+  expect(postText).not.toHaveBeenCalled();
+});
+
+it('unsubscribes dictation listeners on cancellation', async () => {
+  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const composer = container.querySelector('aiur-composer') as ComposerElement;
+  await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
+  const session = await composer.adapters.dictation!.start({ onPartial: vi.fn(), onLevel: vi.fn() });
+  session.cancel?.();
+  expect(fake.listeners.has('transcript')).toBe(false);
+  expect(fake.listeners.has('error')).toBe(false);
 });
 
 it('does not start another voice job while text admission is still pending', async () => {
@@ -196,10 +565,14 @@ it('does not start another voice job while text admission is still pending', asy
   composer.value = 'Make a bridge';
   const sending = composer.send();
   await waitFor(() => expect(startJob).toHaveBeenCalled());
-  await expect(composer.adapters.voice!.start({ onEnd: vi.fn() })).rejects.toThrow('conversation is starting');
+  await expect(composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' })).rejects.toThrow(
+    'conversation is starting',
+  );
   finish('job-1');
   await sending;
-  await expect(composer.adapters.voice!.start({ onEnd: vi.fn() })).rejects.toThrow('conversation is starting');
+  await expect(composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' })).rejects.toThrow(
+    'conversation is starting',
+  );
 });
 
 it('rejects a second voice start and allows a new start after a remote end', async () => {
@@ -214,12 +587,15 @@ it('rejects a second voice start and allows a new start after a remote end', asy
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.adapters.voice).toBeDefined());
   await waitFor(() => expect(fake.start).toBeDefined());
-  const first = composer.adapters.voice!.start({ onEnd: vi.fn() });
-  await expect(composer.adapters.voice!.start({ onEnd: vi.fn() })).rejects.toThrow('already starting');
+  const first = composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' });
+  const input = composer.shadowRoot!.querySelector<HTMLTextAreaElement>('textarea')!;
+  expect(input.readOnly).toBe(true);
+  await expect(composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' })).rejects.toThrow('already starting');
   finish();
   await first;
+  expect(input.readOnly).toBe(false);
   fake.listeners.get('voice:ended')!({});
-  await expect(composer.adapters.voice!.start({ onEnd: vi.fn() })).resolves.toBeDefined();
+  await expect(composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' })).resolves.toBeDefined();
 });
 
 function reports(fetch: ReturnType<typeof vi.fn>) {
@@ -235,10 +611,10 @@ it('shows a blocked microphone with the cause and reports it', async () => {
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
   const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('.mic')!;
-  mic.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+  mic.click();
   await waitFor(() => expect(fake.listeners.get('error')).toBeDefined());
   fake.listeners.get('error')!({ code: 'mic_denied', message: 'Microphone permission denied.' });
-  mic.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' }));
+  composer.shadowRoot!.querySelector<HTMLButtonElement>('.stop')!.click();
   expect((await findByRole('alert')).textContent).toMatch(/^Microphone blocked\..*\(dictation: mic_denied\)$/);
   await waitFor(() =>
     expect(reports(fetch)).toEqual([
@@ -256,8 +632,13 @@ it('names a voice start that has no token and reports it', async () => {
   const { container, findByRole } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.adapters.voice).toBeDefined());
-  await waitFor(() => expect(composer.adapters.voice!.start({ onEnd: vi.fn() })).rejects.toThrow('unavailable'));
+  await waitFor(() =>
+    expect(composer.adapters.voice!.start({ onEnd: vi.fn(), initialText: '' })).rejects.toThrow('unavailable'),
+  );
+  composer.shadowRoot!.querySelector<HTMLButtonElement>('.mic')!.click();
+  await waitFor(() => expect(fake.listeners.get('error')).toBeDefined());
   composer.shadowRoot!.querySelector<HTMLButtonElement>('.voice')!.click();
+  fake.listeners.get('transcript')!({ kind: 'final', text: '' });
   expect((await findByRole('alert')).textContent).toBe('Voice unavailable. (voice: api_403)');
   await waitFor(() =>
     expect(reports(fetch)).toEqual([

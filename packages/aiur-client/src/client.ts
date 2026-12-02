@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
 
+import { AgentConversationSchema, type AgentConversation, type AgentConversationStart } from './agent-conversation.js';
 import { AiurConfigError, AiurHttpError, AiurUnavailableError } from './errors.js';
 import {
   CancelResultSchema,
+  CapacityViewSchema,
   CommandScopeSchema,
   ControlResultSchema,
   DecisionMutationSchema,
@@ -19,6 +21,7 @@ import {
   UsageAccountsSchema,
   parseContract,
   type CancelResult,
+  type CapacityView,
   type AiurState,
   type Decision,
   type EventPage,
@@ -85,10 +88,14 @@ export type CreatorAnswer = {
 
 // One Command media file as aiur serves it. `body` is the response stream; the caller must read or cancel it. The
 // request's `signal` also aborts the body read, so a stalled transfer ends when it fires.
+// A file sent with an operator message (aiur #8082): aiur writes it into the worker's workspace under `.aiur/inbox/`.
+export type MessageAttachment = { name: string; mime_type: string; data: string };
+
 export type DecisionMediaFile = { mime: string; body: ReadableStream<Uint8Array> };
 
 export interface AiurClient {
   readonly baseUrl: string;
+  startAgentConversation(request: AgentConversationStart, signal?: AbortSignal): Promise<AgentConversation>;
   state(signal?: AbortSignal): Promise<AiurState>;
   issue(id: string): Promise<IssueEntry>;
   usage(id: string): Promise<TicketUsage>;
@@ -102,6 +109,7 @@ export interface AiurClient {
     text: string,
     messageId?: string,
     signal?: AbortSignal,
+    attachments?: MessageAttachment[],
   ): Promise<{ request_id: string; warning?: 'outcome_unknown' }>;
   nudgeTodo(ids: string[]): Promise<void>;
   enqueueTodo(ids: string[], signal?: AbortSignal): Promise<void>;
@@ -109,9 +117,14 @@ export interface AiurClient {
   ticketTranscript(
     id: string,
     cursor?: string,
-  ): Promise<{ events: { body: string; turn_id: string | null }[]; nextCursor: string | null }>;
+  ): Promise<{
+    events: { body: string; turn_id: string | null; role?: string; timestamp?: string }[];
+    nextCursor: string | null;
+  }>;
   accounts(): Promise<UsageAccounts>;
-  events(after: number, limit: number, patterns: string[]): Promise<EventPage>;
+  capacity(): Promise<CapacityView>;
+  // `after` undefined reads at the head: aiur defaults the cursor to head_seq, so the page is empty and costs no replay.
+  events(after: number | undefined, limit: number, patterns: string[]): Promise<EventPage>;
   eventsToken(): Promise<{ token: string; expires_in_seconds: number }>;
   decisions(query?: DecisionQuery, signal?: AbortSignal): Promise<Decision[]>;
   decision(id: string): Promise<Decision>;
@@ -199,8 +212,19 @@ export function createAiurClient(
     await fetchResponse('POST', path, { write: true });
   }
 
-  async function sendMessage(id: string, text: string, messageId?: string, signal?: AbortSignal, retry = false) {
-    const body = messageId ? { text, message_id: messageId } : { text };
+  async function sendMessage(
+    id: string,
+    text: string,
+    messageId?: string,
+    signal?: AbortSignal,
+    attachments?: MessageAttachment[],
+    retry = false,
+  ): Promise<{ request_id: string; warning?: 'outcome_unknown' }> {
+    const body = {
+      text,
+      ...(messageId ? { message_id: messageId } : {}),
+      ...(attachments?.length ? { attachments } : {}),
+    };
     const result = await fetchResponse('POST', `/api/v1/${encodeURIComponent(id)}/messages`, {
       body,
       write: true,
@@ -209,7 +233,7 @@ export function createAiurClient(
     const parsed = MessageResultSchema.parse(result.body);
     if (parsed.outcome === 'unknown' && messageId && !retry) {
       await sleep(retryDelay);
-      return sendMessage(id, text, messageId, signal, true);
+      return sendMessage(id, text, messageId, signal, attachments, true);
     }
     return {
       request_id: parsed.request_id ?? '',
@@ -219,6 +243,15 @@ export function createAiurClient(
 
   return {
     baseUrl,
+    async startAgentConversation(request, signal) {
+      const { text, owner, client_request_id, path, skills, complexity, title } = request;
+      const { body } = await fetchResponse('POST', '/api/v1/agent-conversations', {
+        body: { text, owner, client_request_id, path, skills, complexity, title },
+        write: true,
+        signal,
+      });
+      return parseContract(AgentConversationSchema, body);
+    },
     async state(signal) {
       const { body } = await fetchResponse('GET', '/api/v1/state', { signal });
       return parseContract(StateSchema, body);
@@ -259,7 +292,7 @@ export function createAiurClient(
     },
     pause: (id) => writeWithoutResult(`/api/v1/${encodeURIComponent(id)}/pause`),
     resume: (id) => writeWithoutResult(`/api/v1/${encodeURIComponent(id)}/resume`),
-    message: (id, text, messageId, signal) => sendMessage(id, text, messageId, signal),
+    message: (id, text, messageId, signal, attachments) => sendMessage(id, text, messageId, signal, attachments),
     async rework(id, reason, key) {
       if (!ISSUE_ID.test(id) || !reason.trim() || !key.trim()) throw new TypeError('Invalid rework request');
       const bytes = randomBytes(16);
@@ -315,6 +348,8 @@ export function createAiurClient(
             {
               body: event.body,
               turn_id: 'turn_id' in event && typeof event.turn_id === 'string' ? event.turn_id : null,
+              ...('role' in event && typeof event.role === 'string' ? { role: event.role } : {}),
+              ...('timestamp' in event && typeof event.timestamp === 'string' ? { timestamp: event.timestamp } : {}),
             },
           ];
         }),
@@ -355,8 +390,16 @@ export function createAiurClient(
       const { body } = await fetchResponse('GET', '/api/v1/usage/accounts');
       return parseContract(UsageAccountsSchema, body);
     },
+    async capacity() {
+      const { body } = await fetchResponse('GET', '/api/v1/capacity');
+      return parseContract(CapacityViewSchema, body);
+    },
     async events(after, limit, patterns) {
-      const query = new URLSearchParams({ after: String(after), limit: String(limit), topics: patterns.join(',') });
+      const query = new URLSearchParams({
+        ...(after === undefined ? {} : { after: String(after) }),
+        limit: String(limit),
+        topics: patterns.join(','),
+      });
       const { body } = await fetchResponse('GET', `/api/v1/events?${query.toString()}`);
       return EventPageSchema.parse(body);
     },

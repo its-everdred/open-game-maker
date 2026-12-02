@@ -151,7 +151,9 @@ async function openEditor(page: Page, query = '', routes?: () => Promise<void>):
   await installGameApi(page);
   await page.route('**/api/v1/me/commands**', (route) => route.fulfill({ json: { commands: [], sessions: [] } }));
   await page.route('**/api/v1/me/core-commands', (route) => route.fulfill({ json: { commands: [], targets: [] } }));
-  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { platformRole: 'none' } }));
+  await page.route('**/api/v1/me', (route) =>
+    route.fulfill({ json: { user: { id: 'u1' }, platformRole: 'none', capability: 'creator' } }),
+  );
   await page.route('**/api/v1/me/executor/thread', (route) => route.fulfill({ status: 403, json: {} }));
   await page.route('**/api/v1/notifications?*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/v1/games/game/branches', (route) => route.fulfill({ json: { branches: [] } }));
@@ -169,7 +171,7 @@ async function openEditor(page: Page, query = '', routes?: () => Promise<void>):
       { timeout: 30_000 },
     )
     .toBe('ready');
-  const game = page.frames().find((candidate) => candidate.url().startsWith(`${bridgeOrigin}/g/`))!;
+  const game = page.frames().find((candidate) => candidate.url().startsWith(`${bridgeOrigin}/d/`))!;
   await game.evaluate(() => {
     Object.assign(window, { fixture: () => (window as unknown as { __fixture: Fixture }).__fixture });
   });

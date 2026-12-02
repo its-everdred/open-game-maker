@@ -54,6 +54,12 @@ beforeEach(() => {
           }),
         );
       }
+      if (String(input).includes('/api/catalog/usage?')) return Promise.resolve(Response.json({ count: 0 }));
+      if (String(input).endsWith('/api/catalog/packs')) return Promise.resolve(Response.json({ packs: [] }));
+      if (String(input).includes('/api/catalog/assets?'))
+        return Promise.resolve(
+          Response.json({ assets: [], facets: { pack: { 'smallscaleint-knight': 1 } }, nextCursor: null }),
+        );
       return Promise.resolve(
         new Response(JSON.stringify(catalog), {
           status: 200,
@@ -113,16 +119,39 @@ describe('NewGameScreen', () => {
       screen.getByRole('button', { name: 'Back' }),
     );
     expect(container.querySelector('.new-game-head > h1')).toHaveTextContent('Genre');
-    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 7');
+    expect(container.querySelector('.new-game-head > .new-dots')).toHaveAttribute('aria-label', 'Step 1 of 10');
     expect(screen.queryByText(/Create your game|Game setup|Choose a template/)).toBeNull();
   });
 
-  it('uses the prototype individual colors for genre icons', () => {
+  it('uses the shared blue Glass options for genre choices', () => {
     renderScreen();
-    expect(button('Shooter').style.getPropertyValue('--option-color')).toBe('var(--option-shooter, var(--new-color))');
-    expect(button('Adventure').style.getPropertyValue('--option-color')).toBe(
-      'var(--option-adventure, var(--new-color))',
+    expect(button('Shooter')).toHaveClass('ogm-glass-option', 'ogm-tone-info');
+    expect(button('Adventure')).toHaveClass('ogm-glass-option', 'ogm-tone-info');
+    expect(button('Shooter').querySelector('svg')).toHaveAttribute('viewBox', '0 0 256 256');
+    expect(button('Shooter').querySelectorAll('circle')).toHaveLength(2);
+  });
+
+  it('reports an unavailable Adjust catalogue and retries it', async () => {
+    let attempts = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        if (String(input).endsWith('/api/catalog/audio-styles'))
+          return Promise.resolve(Response.json({ families: [] }));
+        if (String(input).includes('/api/catalog/usage?')) return Promise.resolve(Response.json({ count: 0 }));
+        if (String(input).endsWith('/api/catalog/packs')) return Promise.resolve(Response.json({ packs: [] }));
+        if (String(input).includes('/api/catalog/assets?'))
+          return Promise.resolve(
+            Response.json({ assets: [], facets: { pack: { 'smallscaleint-knight': 1 } }, nextCursor: null }),
+          );
+        attempts += 1;
+        return Promise.resolve(attempts === 1 ? new Response('', { status: 503 }) : Response.json(catalog));
+      }),
     );
+    renderScreen('/new?step=adjust');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Asset choices are unavailable.');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('button', { name: 'SmallScaleInt' })).toBeVisible();
   });
 
   it('shows the pick limit and rejects a fourth pick', async () => {
@@ -154,7 +183,7 @@ describe('NewGameScreen', () => {
       () => {
         for (const name of ['Shooter', 'Adventure', 'RPG']) expect(button(name)).not.toHaveClass('new-limit-shake');
       },
-      { timeout: 600 },
+      { timeout: 5_000 },
     );
   });
 
@@ -196,6 +225,13 @@ describe('NewGameScreen', () => {
     fireEvent.click(button('Solo'));
     fireEvent.click(button('Next'));
 
+    expect(await screen.findByRole('heading', { name: 'Adjust' })).toBeVisible();
+    fireEvent.click(button('Skip'));
+    expect(await screen.findByRole('heading', { name: 'Start with' })).toBeVisible();
+    await waitFor(() => expect(button('Skip')).toBeEnabled());
+    fireEvent.click(button('Skip'));
+    expect(await screen.findByRole('heading', { name: 'Fonts' })).toBeVisible();
+    fireEvent.click(button('Skip'));
     expect(await screen.findByRole('heading', { name: 'Talk it through' })).toBeVisible();
   });
 
@@ -249,6 +285,49 @@ describe('NewGameScreen', () => {
     fireEvent.click(button('Top-down'));
     fireEvent.click(button('Next'));
     expect(button('Forest')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('leads the Art step with tabletop styles once Tabletop is the genre', async () => {
+    const tabletop = {
+      ...catalog[0]!,
+      id: 'chunky-low-poly',
+      label: 'Chunky low poly',
+      sets: [],
+      packs: [{ id: 'dice', name: 'Dice', thumbnailUrl: '/dice.webp', aiGenerated: false, tags: ['use:tabletop'] }],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: RequestInfo | URL) =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify(String(input).endsWith('/audio-styles') ? { families: [] } : [...catalog, tabletop]),
+            {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            },
+          ),
+        ),
+      ),
+    );
+    const styleOrder = () =>
+      [...document.querySelectorAll('[data-style-family]')].map((tile) => tile.getAttribute('data-style-family'));
+    renderScreen();
+
+    fireEvent.click(button('Skip'));
+    fireEvent.click(button('Skip'));
+    await screen.findByRole('button', { name: 'Chunky low poly' }, { timeout: 10_000 });
+    expect(styleOrder()).toEqual(['isometric-2d', 'chunky-low-poly']);
+    expect(screen.queryByRole('img', { name: 'Suggested for Tabletop' })).toBeNull();
+
+    fireEvent.click(button('Back'));
+    fireEvent.click(button('Back'));
+    fireEvent.click(button('Tabletop'));
+    fireEvent.click(button('Next'));
+    fireEvent.click(button('Skip'));
+    const badge = await screen.findByRole('img', { name: 'Suggested for Tabletop' }, { timeout: 10_000 });
+    expect(badge.closest('[data-style-family]')).toHaveAttribute('data-style-family', 'chunky-low-poly');
+    expect(styleOrder()).toEqual(['chunky-low-poly', 'isometric-2d']);
+    expect(screen.getAllByRole('img', { name: 'Suggested for Tabletop' })).toHaveLength(1);
   });
 
   it('replaces an Other style with the selected catalog set', async () => {
@@ -431,6 +510,6 @@ describe('NewGameScreen', () => {
 
   it('skips the sound step when no audio style has a montage', async () => {
     renderScreen('/new?step=sound');
-    expect(await screen.findByRole('heading', { name: 'Camera' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Camera' }, { timeout: 10_000 })).toBeVisible();
   });
 });

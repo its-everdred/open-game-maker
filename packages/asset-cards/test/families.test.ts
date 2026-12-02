@@ -36,6 +36,7 @@ const SMALLSCALEINT_PACKS = [
   'smallscaleint-2d-character-pack-2',
   'smallscaleint-2d-demons-topdown-assetpack',
   'smallscaleint-2d-desert-fantasy-tileset',
+  'smallscaleint-2d-dungeon-tileset',
   'smallscaleint-2d-hd-barbarian-pack-1',
   'smallscaleint-2d-hd-character-knight',
   'smallscaleint-2d-hd-character-pack-1',
@@ -66,11 +67,12 @@ beforeAll(async () => {
 });
 
 describe('style-families.json', () => {
-  it('holds exactly the seven C2 families, Synty ones not offered at creation', () => {
+  it('holds the registered families, Synty ones not offered at creation', () => {
     expect(loadFamilies().map((f) => f.id)).toEqual([
       'chunky-low-poly',
       'detailed-low-poly',
       'simple-low-poly',
+      'photoreal',
       'pixel-art',
       'flat-cartoon',
       'isometric-2d',
@@ -149,7 +151,7 @@ describe('style-families.json', () => {
     expect(
       setFor('limezu-modern-farm')?.packs.find((pack) => pack.id === 'limezu-modern-farm')?.compatible_with,
     ).toEqual(['limezu-modern-interiors', 'limezu-modern-exteriors', 'limezu-modern-user-interface']);
-    expect(loadFamilies().flatMap((f) => f.sets)).toHaveLength(11);
+    expect(loadFamilies().flatMap((f) => f.sets)).toHaveLength(13);
   });
 
   it('registers every imported SmallScaleInt pack in one measured isometric set', () => {
@@ -254,7 +256,7 @@ describe('StyleFamilySchema', () => {
     const families = structuredClone(loadFamilies());
     Object.assign(
       families.find((entry) => entry.id === 'isometric-2d')!.sets.find((set) => set.id === 'smallscaleint')!,
-      { picker_families: ['photoreal'] },
+      { picker_families: ['realistic-pbr'] },
     );
 
     expect(StyleFamiliesSchema.safeParse(families).success).toBe(false);

@@ -17,7 +17,7 @@ type InspectorProps = {
   onSelect?(ids: string[]): void;
 };
 
-type ControlContext = {
+export type ControlContext = {
   control: ControlDecl;
   targets: Extract<EditorCommand, { op: 'set' }>['targets'];
   value: unknown;
@@ -99,7 +99,7 @@ export function Inspector({
   );
 }
 
-function ControlWidget({
+export function ControlWidget({
   context,
   onCommand,
   onInstanceCount,
@@ -235,7 +235,7 @@ function ControlWidget({
   }
 }
 
-function controlContext(
+export function controlContext(
   control: ControlDecl,
   doc: DesignDoc,
   selected: Entity | undefined,

@@ -1,10 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { glideCover, glideTiles, type TileRects } from './flip';
+import { glideCover, glideTiles, measureCovers, measureTiles, type TileRects } from './flip';
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('glideTiles', () => {
+  it('records tiles and covers in document coordinates across page scroll', () => {
+    vi.stubGlobal('scrollY', 120);
+    const container = document.createElement('div');
+    container.innerHTML = '<div data-game-id="g_1"><span class="game-cover-host"></span></div>';
+    const cell = container.firstElementChild as HTMLElement;
+    const cover = cell.firstElementChild as HTMLElement;
+    cell.getBoundingClientRect = vi.fn(() => ({ left: 10, top: 30, width: 200, height: 150 }) as DOMRect);
+    cover.getBoundingClientRect = vi.fn(() => ({ left: 10, top: 40, width: 200, height: 100 }) as DOMRect);
+    expect(measureTiles(container).get('g_1')?.top).toBe(150);
+    expect(measureCovers(container).get('g_1')?.rect.top).toBe(160);
+  });
   it('animates position and size changes in both directions', () => {
     vi.stubGlobal(
       'matchMedia',
@@ -166,5 +177,37 @@ describe('glideTiles', () => {
     glideTiles(container, before);
 
     expect(tile.animate).not.toHaveBeenCalled();
+  });
+});
+
+// Landscape (#1639): the opened game's panel is position: fixed inside its cell. A transform on the cell would
+// re-anchor the panel to the cell for the whole glide, so the cell stays put and the cover glides on its own.
+describe('a cell whose opened panel is fixed', () => {
+  it('leaves the cell untransformed and glides the cover from its old rectangle', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: false })),
+    );
+    const container = document.createElement('div');
+    container.innerHTML =
+      '<div data-game-id="g_1" class="is-selected"><div class="game-cell-spotlight" style="position: fixed"><span class="game-cover-host"></span></div></div>';
+    document.body.append(container);
+    const cell = container.firstElementChild as HTMLElement;
+    const host = container.querySelector<HTMLElement>('.game-cover-host')!;
+    cell.animate = vi.fn();
+    host.animate = vi.fn();
+    cell.getBoundingClientRect = vi.fn(() => ({ left: 14, top: 78, bottom: 218, width: 360, height: 140 }) as DOMRect);
+    host.getBoundingClientRect = vi.fn(() => ({ left: 380, top: 72, width: 780, height: 440 }) as DOMRect);
+    const before: TileRects = new Map([['g_1', new DOMRect(14, 72, 380, 214)]]);
+    glideTiles(container, before);
+    expect(cell.animate).not.toHaveBeenCalled();
+    glideCover(container, before, { id: 'g_1', rect: new DOMRect(14, 72, 380, 214) });
+    expect(host.animate).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ transform: `translate(-366px, 0px) scale(${380 / 780}, ${214 / 440})` }),
+      ]),
+      expect.anything(),
+    );
+    container.remove();
   });
 });

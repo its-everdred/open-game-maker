@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { afterEach, vi } from 'vitest';
 import { gm, tempDir } from './helpers.js';
@@ -29,6 +29,8 @@ const JOB_ID = 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f';
 function game() {
   const root = tempDir('gm-decisions-');
   execFileSync('git', ['init', '-q'], { cwd: root });
+  mkdirSync(join(root, '.gm', 'context'), { recursive: true });
+  writeFileSync(join(root, '.gm', 'context', 'ticket'), '71');
   mkdirSync(join(root, 'docs', basename(root)), { recursive: true });
   writeFileSync(join(root, 'gm.manifest.json'), '{}');
   writeFileSync(join(root, 'docs', basename(root), 'decisions.json'), JSON.stringify(data));
@@ -37,6 +39,25 @@ function game() {
 
 describe('gm decisions', () => {
   afterEach(() => vi.unstubAllGlobals());
+  it('warns with invalid entry ids and renders the valid entries', async () => {
+    const root = game();
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    writeFileSync(
+      file,
+      JSON.stringify([
+        { ...data[0], why: 'A | B' },
+        { ...data[0], id: 'broken', options: [] },
+      ]),
+    );
+    const result = await gm(['decisions', 'render'], { cwd: root });
+    expect(result.code).toBe(0);
+    expect(result.err.join('\n')).toContain('warning: invalid decision broken');
+    const markdown = readFileSync(join(root, 'docs', basename(root), 'decisions.md'), 'utf8');
+    expect(markdown).toContain('enemy-style');
+    expect(markdown).toContain('A \\| B');
+    expect(markdown).toContain('brief.md');
+    expect(markdown).not.toContain('broken');
+  });
   it('renders by area, then rejects stale markdown', async () => {
     const root = game();
     expect(await gm(['decisions', 'render'], { cwd: root })).toMatchObject({ code: 0 });
@@ -81,21 +102,199 @@ describe('gm decisions', () => {
     expect(result.err.join('\n')).toContain('Golems');
   });
 
+  it('rejects a new media pick with fewer than eight options before posting', async () => {
+    const root = game();
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    writeFileSync(
+      file,
+      JSON.stringify([
+        {
+          ...data[0],
+          area: 'audio',
+          options: ['A', 'B', 'C'].map((label) => ({ label, media: `chat:${label}` })),
+          recommendation: 'A: best',
+        },
+      ]),
+    );
+    const result = await gm(['decisions', 'raise', 'enemy-style'], { cwd: root });
+    expect(result.code).toBe(2);
+    expect(result.err.join('\n')).toContain('at least eight media options');
+  });
+
+  it('raises workspace PNG choices without a build job', async () => {
+    const root = game();
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    writeFileSync(
+      join(root, 'look.png'),
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    );
+    writeFileSync(
+      file,
+      JSON.stringify([
+        {
+          ...data[0],
+          options: 'ABCDEFGH'.split('').map((label) => ({ label, media: 'look.png' })),
+          recommendation: 'A: best',
+        },
+      ]),
+    );
+    const result = await gm(['decisions', 'raise', 'enemy-style', '--json'], { cwd: root });
+    expect(result.code, result.err.join('\n')).toBe(0);
+    const options = JSON.parse(result.out[0]!).emit_event.payload.options;
+    expect(options).toHaveLength(8);
+    expect(
+      options.every((option: { media: { locator: string }[] }) => option.media[0]?.locator.includes('/review/71/')),
+    ).toBe(true);
+  });
+
+  it.skipIf(spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0)(
+    'raises workspace audio as typed playable media (requires ffmpeg)',
+    async () => {
+      const root = game();
+      const file = join(root, 'docs', basename(root), 'decisions.json');
+      execFileSync('ffmpeg', [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=frequency=440:duration=0.1',
+        join(root, 'cue.wav'),
+      ]);
+      writeFileSync(
+        file,
+        JSON.stringify([
+          {
+            ...data[0],
+            area: 'audio',
+            options: 'ABCDEFGH'.split('').map((label) => ({ label, media: 'cue.wav' })),
+            recommendation: 'A: best',
+          },
+        ]),
+      );
+      const result = await gm(['decisions', 'raise', 'enemy-style', '--json'], {
+        cwd: root,
+        env: { GM_JOB: JOB_ID, AIUR_HOOK_TICKET_IDENTIFIER: '71' },
+      });
+      expect(result.code, result.err.join('\n')).toBe(0);
+      const event = JSON.parse(result.out[0]!).emit_event.payload;
+      expect(event.context.long_context_markdown).toContain('gm-choice-kind:audio');
+      expect(event.options).toHaveLength(8);
+      expect(
+        event.options.every(
+          (option: { media: { kind: string; locator: string }[] }) =>
+            option.media[0]?.kind === 'audio' && option.media[0]?.locator.startsWith(join(root, 'review', '71') + '/'),
+        ),
+      ).toBe(true);
+    },
+    120_000,
+  );
+
+  it.skipIf(spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0)(
+    'refuses an undecodable audio choice before opening the Command (requires ffmpeg)',
+    async () => {
+      const root = game();
+      const file = join(root, 'docs', basename(root), 'decisions.json');
+      writeFileSync(join(root, 'bad.wav'), 'not audio');
+      writeFileSync(
+        file,
+        JSON.stringify([
+          {
+            ...data[0],
+            area: 'audio',
+            options: 'ABCDEFGH'.split('').map((label) => ({ label, media: 'bad.wav' })),
+            recommendation: 'A: best',
+          },
+        ]),
+      );
+      const result = await gm(['decisions', 'raise', 'enemy-style'], { cwd: root, env: { GM_JOB: JOB_ID } });
+      expect(result.code).not.toBe(0);
+      expect(result.err.join('\n')).toContain('review audio failed validation');
+      expect(JSON.parse(readFileSync(file, 'utf8'))[0].status).toBe('open');
+    },
+    120_000,
+  );
+
+  it.skipIf(spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0)(
+    'refuses audio whose bytes do not match its extension (requires ffmpeg)',
+    async () => {
+      const root = game();
+      const file = join(root, 'docs', basename(root), 'decisions.json');
+      execFileSync('ffmpeg', [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=frequency=440:duration=0.1',
+        join(root, 'cue.wav'),
+      ]);
+      writeFileSync(join(root, 'wrong.mp3'), readFileSync(join(root, 'cue.wav')));
+      writeFileSync(
+        file,
+        JSON.stringify([
+          {
+            ...data[0],
+            area: 'audio',
+            options: 'ABCDEFGH'.split('').map((label) => ({ label, media: 'wrong.mp3' })),
+            recommendation: 'A: best',
+          },
+        ]),
+      );
+      const result = await gm(['decisions', 'raise', 'enemy-style'], { cwd: root, env: { GM_JOB: JOB_ID } });
+      expect(result.code).not.toBe(0);
+      expect(result.err.join('\n')).toContain('review audio failed validation');
+    },
+    120_000,
+  );
+
+  it('requires a structured recommendation before raising a legacy decision', async () => {
+    const root = game();
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    writeFileSync(
+      file,
+      JSON.stringify([{ ...data[0], recommendation: 'Slimes', recommendation_reason: 'Already chosen' }]),
+    );
+    const result = await gm(['decisions', 'raise', 'enemy-style'], { cwd: root });
+    expect(result.code).toBe(2);
+    expect(result.err.join('\n')).toContain('option: reason');
+  });
+
+  it('rejects a legacy decision with too few options before posting media', async () => {
+    const root = game();
+    const file = join(root, 'docs', basename(root), 'decisions.json');
+    writeFileSync(file, JSON.stringify([{ ...data[0], mode: 'pick-one', options: [data[0]!.options[0]] }]));
+    const result = await gm(['decisions', 'raise', 'enemy-style'], { cwd: root });
+    expect(result.code).toBe(2);
+    expect(result.err.join('\n')).toContain('at least two options');
+  });
+
   it('raises inventory options through gm decide as a non-blocking Command', async () => {
     const root = game();
     const inventoryFile = join(root, 'docs', basename(root), 'decisions.json');
     const inventory = structuredClone(data);
     const chatMedia = [];
-    for (const [index, label] of ['Slimes', 'Golems'].entries()) {
+    for (const [index, label] of [
+      'Slimes',
+      'Golems',
+      'Bats',
+      'Wolves',
+      'Orcs',
+      'Spiders',
+      'Ghosts',
+      'Rats',
+    ].entries()) {
       const image = join(root, `option-${index}.png`);
       writeFileSync(image, `image ${index}`);
       const posted = await gm(['chat', 'post', '--job', JOB_ID, '--text', label, '--image', image], { cwd: root });
       chatMedia.push(posted.out[0]!);
     }
-    inventory[0]!.options = [
-      { label: 'Slimes', media: `chat:${chatMedia[0]!}` },
-      { label: 'Golems', media: `chat:${chatMedia[1]!}` },
-    ];
+    inventory[0]!.options = ['Slimes', 'Golems', 'Bats', 'Wolves', 'Orcs', 'Spiders', 'Ghosts', 'Rats'].map(
+      (label, index) => ({ label, media: `chat:${chatMedia[index]!}` }),
+    );
     writeFileSync(inventoryFile, JSON.stringify(inventory));
     const result = await gm(['decisions', 'raise', 'enemy-style', '--json'], { cwd: root, env: { GM_JOB: JOB_ID } });
     expect(result.code, result.err.join('\n')).toBe(0);
@@ -154,7 +353,16 @@ describe('gm decisions', () => {
     const root = game();
     const file = join(root, 'docs', basename(root), 'decisions.json');
     const inventory = structuredClone(data);
-    for (const [index, label] of ['Slimes', 'Golems'].entries()) {
+    for (const [index, label] of [
+      'Slimes',
+      'Golems',
+      'Bats',
+      'Wolves',
+      'Orcs',
+      'Spiders',
+      'Ghosts',
+      'Rats',
+    ].entries()) {
       const image = join(root, `raise-option-${index}.png`);
       writeFileSync(image, `image ${index}`);
       const posted = await gm(['chat', 'post', '--job', JOB_ID, '--text', label, '--image', image], { cwd: root });
@@ -298,6 +506,8 @@ describe('gm decisions', () => {
         'Enemies choice',
         '--question',
         'Which enemies?',
+        '--choice-kind',
+        'confirmation',
         '--option',
         'slimes=Slimes',
         '--option',
@@ -305,7 +515,7 @@ describe('gm decisions', () => {
         '--media',
         `slimes=${mediaIds[0]}`,
         '--media',
-        `golems=${mediaIds[1]}`,
+        `golems=${mediaIds[0]}`,
         '--recommend',
         'slimes',
         '--reason',
@@ -345,12 +555,13 @@ describe('gm decisions', () => {
     git('add', '-A');
     git('commit', '-qm', 'visible change');
     const body = join(root, 'pr.md');
+    const related = '\n## Related work\nReused: none\nOverlap: none found\nVerdict: build\n';
     writeFileSync(body, 'Closes #71\n');
     const missing = await gm(['check', '--body', 'pr.md', '--base', 'origin/main'], { cwd: root });
     expect(missing.code).toBe(1);
     expect(missing.err.join('\n')).toContain('Prototype review');
     /* The waiver with a reason must pass here too, or publish accepts a body the PR gate rejects (#1250). */
-    writeFileSync(body, 'Closes #71\n\nPrototype review: none (mock images only; no playable change)\n');
+    writeFileSync(body, 'Closes #71\n\nPrototype review: none (mock images only; no playable change)\n' + related);
     const waived = await gm(['check', '--body', 'pr.md', '--base', 'origin/main', '--json'], { cwd: root });
     expect(JSON.parse(waived.out[0]!).prototypeReview.problems).toEqual([]);
     writeFileSync(
@@ -363,13 +574,14 @@ describe('gm decisions', () => {
     expect(JSON.parse(open.out[0]!).prototypeReview.problems.join('\n')).toContain('enemy-style is still open');
     writeFileSync(
       body,
-      'Closes #71\n\n## Prototype review\nPlay: https://example.test/g/g_1?mode=edit&build=build_1&scenario=wave-3\nClip: clip.mp4\nWorks now: move.\nKnown limitations: none.\nWeigh in on: enemy-style, map-style, loot-style, inventory-ui.\n',
+      'Closes #71\n\n## Prototype review\nPlay: https://example.test/g/g_1?mode=edit&build=build_1&scenario=wave-3\nClip: clip.mp4\nWorks now: move.\nKnown limitations: none.\nWeigh in on: enemy-style, map-style, loot-style, inventory-ui.\n' +
+        related,
     );
     const reviewed = await gm(['check', '--body', 'pr.md', '--base', 'origin/main', '--json'], { cwd: root });
     expect(JSON.parse(reviewed.out[0]!).prototypeReview.problems).toEqual([]);
     /* Kevin, #1278: a games-host play link throws the home-screen app out to the browser; reviews open the editor. */
     const review = (play: string) =>
-      `Closes #71\n\n## Prototype review\nPlay: ${play}\nClip: clip.mp4\nWorks now: move.\nKnown limitations: none.\nWeigh in on: enemy-style, map-style, loot-style, inventory-ui.\n`;
+      `Closes #71\n\n## Prototype review\nPlay: ${play}\nClip: clip.mp4\nWorks now: move.\nKnown limitations: none.\nWeigh in on: enemy-style, map-style, loot-style, inventory-ui.\n${related}`;
     for (const hosted of [
       'https://host.example.ts.net:10000/g/g_1/build_1/',
       'https://games.example.test/g/g_1/build_1/',

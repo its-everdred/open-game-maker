@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const audio = vi.hoisted(() => ({
   startCapture: vi.fn(),
   captureStop: vi.fn(),
+  captureMute: vi.fn(),
   onChunk: undefined as ((chunk: string) => void) | undefined,
+  onLevel: undefined as ((level: number) => void) | undefined,
+  onFailure: undefined as (() => void) | undefined,
   players: [] as Array<{ enqueue: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }>,
 }));
 
@@ -98,12 +101,24 @@ describe('VoiceClient', () => {
     FakeWebSocket.instances = [];
     audio.players.length = 0;
     audio.onChunk = undefined;
+    audio.onLevel = undefined;
+    audio.onFailure = undefined;
     audio.captureStop.mockClear();
+    audio.captureMute.mockClear();
     audio.startCapture.mockReset();
-    audio.startCapture.mockImplementation(async (onChunk: (chunk: string) => void) => {
-      audio.onChunk = onChunk;
-      return { stop: audio.captureStop, context: {} };
-    });
+    audio.startCapture.mockImplementation(
+      async (
+        onChunk: (chunk: string) => void,
+        onLevel?: (level: number) => void,
+        _context?: AudioContext,
+        onFailure?: () => void,
+      ) => {
+        audio.onChunk = onChunk;
+        audio.onLevel = onLevel;
+        audio.onFailure = onFailure;
+        return { stop: audio.captureStop, setMuted: audio.captureMute, context: {} };
+      },
+    );
     vi.stubGlobal('WebSocket', FakeWebSocket);
     visibility = new EventTarget() as EventTarget & { visibilityState: string };
     visibility.visibilityState = 'visible';
@@ -123,6 +138,84 @@ describe('VoiceClient', () => {
 
     audio.onChunk?.('AA==');
     expect(JSON.parse(socket.sent[1]!)).toEqual({ v: 1, type: 'audio', data_b64: 'AA==' });
+  });
+
+  it('ends the conversation when the microphone disconnects', async () => {
+    const { client, socket } = await startedClient();
+    const errors: string[] = [];
+    client.on('error', (frame) => errors.push(frame.code));
+    audio.onFailure!();
+    expect(errors).toEqual(['mic_lost']);
+    expect(socket.sent.map((frame) => JSON.parse(frame))).toContainEqual({ v: 1, type: 'end' });
+    expect(audio.captureStop).toHaveBeenCalledOnce();
+  });
+
+  it('rejects startup if the microphone disconnects while the socket is connecting', async () => {
+    const client = new VoiceClient({ url: 'ws://127.0.0.1/voice', token: 't', target: {} });
+    const started = client.startFromGesture();
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    audio.onFailure!();
+    await expect(started).rejects.toMatchObject({ code: 'mic_lost' });
+  });
+
+  it('uses a prepared audio context only for its first session', async () => {
+    const context = {} as AudioContext;
+    const client = new VoiceClient({ url: 'ws://127.0.0.1/voice', token: 't', target: {}, captureContext: context });
+    const first = client.startFromGesture();
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    FakeWebSocket.instances[0]!.open();
+    await first;
+    client.end();
+    const second = client.startFromGesture();
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+    FakeWebSocket.instances[1]!.open();
+    await second;
+    expect(audio.startCapture.mock.calls[0]![2]).toBe(context);
+    expect(audio.startCapture.mock.calls[1]![2]).toBeUndefined();
+  });
+
+  it('closes an unused prepared context when the client ends before starting', () => {
+    const close = vi.fn().mockResolvedValue(undefined);
+    const client = new VoiceClient({
+      url: 'ws://127.0.0.1/voice',
+      token: 't',
+      target: {},
+      captureContext: { close } as unknown as AudioContext,
+    });
+    client.end();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('mutes and resumes microphone audio during a live conversation', async () => {
+    const { client, socket } = await startedClient();
+    client.setMuted(true);
+    audio.onChunk?.('muted');
+    client.setMuted(false);
+    audio.onChunk?.('heard');
+
+    expect(audio.captureMute.mock.calls).toEqual([[true], [false]]);
+    expect(socket.sent.map((frame) => JSON.parse(frame).type)).toEqual(['start', 'audio']);
+    expect(JSON.parse(socket.sent[1]!)).toMatchObject({ data_b64: 'heard' });
+    client.end();
+  });
+
+  it('forwards live capture levels to the composer waveform', async () => {
+    const onLevel = vi.fn();
+    const client = new VoiceClient({
+      url: 'ws://127.0.0.1:4567/voice',
+      token: 'token',
+      target: { id: 'ticket-42' },
+      onLevel,
+    });
+    const started = client.startFromGesture();
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    FakeWebSocket.instances[0]!.open();
+    await started;
+
+    audio.onLevel?.(0.6);
+
+    expect(onLevel).toHaveBeenCalledWith(0.6);
+    client.end();
   });
 
   it('shares one capture and socket across concurrent starts', async () => {

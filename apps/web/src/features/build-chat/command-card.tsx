@@ -1,6 +1,5 @@
 import type { BuildChatMessage } from '@ogm/contracts';
 
-import { AiBadge, withAiGeneratedLabel } from '../../components/AiBadge';
 import './command-card.css';
 
 export type CommandBudget = { used: number; max: 1 | 3 };
@@ -41,7 +40,7 @@ function OptionContents({
           )}
         </span>
       )}
-      {option.aiGenerated ? <AiBadge /> : null}
+
       <span className="command-option-label">{option.label}</span>
       {recommended && <span className="command-recommended">Builder&apos;s pick</span>}
     </>
@@ -77,7 +76,7 @@ export function CommandCard({ message, mediaById, budget, busy = false, onAnswer
             const selected = command.status === 'answered' && option.id === command.option_id;
             return (
               <button
-                aria-label={withAiGeneratedLabel(option.label, option.aiGenerated)}
+                aria-label={option.label}
                 aria-pressed={selected}
                 className="build-chat-option"
                 disabled={busy || command.status !== 'open'}

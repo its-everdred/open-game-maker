@@ -6,16 +6,12 @@ import { fallbackEditorPalette, loadIndex, packOf, type ResolvedCard } from '@og
 import { loadEnv } from '@ogm/config';
 import { AgreedScope, type AssetsLock } from '@ogm/contracts';
 import { schema } from '@ogm/db';
-import { authorize } from '@ogm/policy';
-
-import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { thumbnailUrl } from '../catalog/routes.js';
 import { mediaSigner } from '../build-chat/media.js';
 import { getChatRow, listCommands } from '../build-chat/store.js';
-import { findGameForFamily } from '../games/games.js';
 import { authorizedGame } from '../games/authorize.js';
 import { listEditorPreviews } from '../previews/store.js';
 import { listSceneDocs, readGameLock, readSceneryFile, readScenerySource } from './source.js';
@@ -28,14 +24,10 @@ export const prefix = '/api/v1';
 
 export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
   function checkout(c: Parameters<typeof requirePrincipal>[0]) {
-    const principal = requirePrincipal(c, ['user']);
     const deps = c.get('deps');
     const gameId = c.req.param('gameId');
     if (!gameId) throw new HttpError(400, 'invalid_request');
-    const game = findGameForFamily(deps.db, gameId, principal.familyId);
-    requireAuthorization(
-      authorize(actorFromPrincipal(principal), 'game.edit', { familyId: game.familyId, ownerId: game.ownerId }),
-    );
+    const game = authorizedGame(c, 'game.edit');
     const daemon = game.slug
       ? deps.db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, game.slug)).get()
       : undefined;
@@ -124,12 +116,7 @@ export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
         const key = `${review.jobId}\0${review.commandId}`;
         if (!reviewTimes.has(key)) reviewTimes.set(key, review.at);
       }
-      const row = selectStageMedia(
-        commands,
-        (id) => getChatRow(deps.sqlite, id),
-        game.allowAiGeneratedAssets,
-        reviewTimes,
-      );
+      const row = selectStageMedia(commands, (id) => getChatRow(deps.sqlite, id), reviewTimes);
       c.header('Cache-Control', 'private, no-store');
       if (!row || !row.mediaHash) return c.json({ stage: null });
       const sign = mediaSigner(deps.blobStore);
@@ -171,14 +158,7 @@ export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
           }),
         );
       }
-      const byId = new Map(cards.map((card) => [card.id, card]));
-      const ids = assets
-        .filter(
-          (entry) =>
-            game.allowAiGeneratedAssets ||
-            (entry.meta?.generation?.method !== 'ai' && byId.get(entry.id)?.generation?.method !== 'ai'),
-        )
-        .map((entry) => entry.id);
+      const ids = assets.map((entry) => entry.id);
       const palette = fallbackEditorPalette(ids, cards, (card) => thumbnails.get(packOf(card.id) ?? ''));
       const locked = new Map(assets.map((asset) => [asset.id, asset]));
       palette.palette.items = palette.palette.items.map((item) => {

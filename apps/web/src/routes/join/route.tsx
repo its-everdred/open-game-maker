@@ -8,7 +8,8 @@ import { api, ApiError } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
 import { storeRoomGrant } from './grant-store';
 
-type JoinResponse = { roomId: string; grant: string; pin: RoomPin; roomsUrl: string };
+type JoinResponse =
+  { kind: 'member'; familyId: string } | { roomId: string; grant: string; pin: RoomPin; roomsUrl: string };
 
 function errorCode(error: ApiError): string | undefined {
   if (typeof error.body !== 'object' || error.body === null || !('error' in error.body)) return undefined;
@@ -48,8 +49,13 @@ export function JoinScreen() {
     void api<JoinResponse>(`/join/${encodeURIComponent(inviteToken)}`)
       .then((joined) => {
         if (!active) return;
+        if ('kind' in joined) {
+          navigate('/', { replace: true });
+          return;
+        }
         storeRoomGrant(joined);
         const query = new URLSearchParams({ v: joined.pin.branchId, room: joined.roomId });
+        if (new URLSearchParams(location.search).has('test')) query.set('test', '');
         navigate(`/g/${encodeURIComponent(joined.pin.gameId)}?${query.toString()}`, { replace: true });
       })
       .catch((error: unknown) => {

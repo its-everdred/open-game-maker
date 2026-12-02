@@ -37,6 +37,10 @@ export const assetCardMetaDefs: Record<string, object> = {
       },
       "root_motion": {
         "type": "boolean"
+      },
+      "thumb": {
+        "$ref": "#/$defs/assetPath",
+        "description": "Private asset-library thumbnail for this clip."
       }
     },
     "additionalProperties": false
@@ -974,7 +978,8 @@ export type AssetCard = SubkindByKind & {
     | "pixel-art"
     | "flat-cartoon"
     | "isometric-2d"
-    | "sketch";
+    | "sketch"
+    | "photoreal";
   cameras?: ("isometric" | "top-down" | "third-person" | "first-person" | "side")[];
   settings?: PackSettings;
   scenes?: PackScene[];
@@ -3850,6 +3855,10 @@ export interface Clip {
     | "other";
   loop?: boolean;
   root_motion?: boolean;
+  /**
+   * Private asset-library thumbnail for this clip.
+   */
+  thumb?: string;
 }
 /**
  * Stand-alone animation files (e.g. Synty ANIMATION packs).
@@ -4181,6 +4190,21 @@ export interface Font {
   family: string;
   style: string;
   weight?: number;
+  /**
+   * A variable font's wght axis [min, max]; it can draw any weight in it.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  weight_range?: [number, number];
+  /**
+   * This face is italic or oblique.
+   */
+  italic?: boolean;
+  /**
+   * Style filters read from the font itself (OS/2 class and PANOSE, outlines, names) at measure time.
+   */
+  categories?: ("pixel" | "handwritten" | "serif" | "sans" | "display" | "monospace" | "blackletter" | "condensed")[];
   glyph_ranges: (
     "basic-latin" | "latin-1" | "latin-ext-a" | "latin-ext-b" | "greek" | "cyrillic" | "symbols" | "cjk"
   )[];

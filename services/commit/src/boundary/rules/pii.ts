@@ -1,6 +1,10 @@
 import type { BoundaryReason, BoundaryRule } from '../types.js';
 
-const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/iu;
+// A real address shape: the local part starts with a letter or digit and is not glued to a run of punctuation, each
+// domain label starts and ends with a letter or digit, and the TLD is not followed by more address characters.
+// Pixel-art palette rows such as "....j@j.jjjj@@@@" must not match (core #1763).
+const EMAIL =
+  /(?<![A-Z0-9._%+@-])[A-Z0-9][A-Z0-9._%+-]*@[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?)*\.[A-Z]{2,}(?![A-Z0-9@_%+-]|\.[A-Z0-9])/iu;
 const PHONE = /(?:\+\d{1,3}[\s.-])?(?:\(\d{2,4}\)|\d{2,4})[\s.-]\d{3,4}[\s.-]\d{4}\b/u;
 const ID_TOKEN = /[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)+/gu;
 const DOTTED_HEX_TOKEN = /\b(?=[a-z0-9_]*[a-z_])[a-z0-9_]+(?:[.-][a-z0-9_]+)+\b/giu;

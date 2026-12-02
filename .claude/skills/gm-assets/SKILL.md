@@ -5,35 +5,41 @@ description: Use whenever a scene or game needs a model, character, creature, bu
 
 # gm-assets
 
+In a game workspace, select assets from that game's `docs/<slug>/assets.allow.json` allowlist. Use `gm assets search --allowed` to search it and `gm assets allow --list` to inspect it; only use an asset outside the allowlist when the ticket explicitly permits it. `gm assets allow <id...>` adds selections and `gm assets allow --remove <id...>` removes them.
+
 Order: **installed packs → free online packs → variants of what we have → made from scratch.**
 
 ## Search what we have
 
-- `assets-local/catalog.json` lists every pack (id, title, category, licence, rights). Each pack has a
-  `collection.card.json` with tags and descriptions; packs with per-asset cards are counted in `asset_cards`.
-- Grep the cards for the idea (`grep -l -i 'dragon|monster' assets-local/packs/*/collection.card.json`), then search
-  model filenames (`find assets-local/packs -iname '*dragon*.glb'`). Beware substrings (`ape` matches `shape`).
-- Choosing a library or style: show the creator **every** candidate first, not a shortlist. Thumbnails of every pack:
-  `scripts/assets/pack_thumbnails.py`; every 2D sprite sheet at true pixel scale: `scripts/assets/sprite_libraries.py`.
+Use `gm assets search <words> --allowed` in a game workspace and `gm assets info <id>` to inspect provenance and rights.
+Compare suitable packs privately; never ask the creator to choose a library or tileset. Use `gm assets sheet <id> --out
+<file>` to inspect existing previews before selection. Keep licensed source images on approved private surfaces.
+
+## Environment assets
+
+Apply [natural environments](https://github.com/its-everdred/open-game-maker/blob/main/preferences/natural-environments.json): use the made smooth-transition ground
+set and search other tilesets, then other installed packs, for naturally shaped rocks. Use the pixel shader for 3D rocks
+in pixel art. Preserve the game's style and rights; place rocks as irregular clusters and scatter, never square grids.
 
 ## Record what the game uses
 
-Use anything in the library. The moment the game's code names an asset, record it: `gm assets use <id>` (an asset you
-made: `gm assets register <path>`). That writes the game's asset list (`assets.lock.json`: id, licence, set) and its
+Use permitted assets from the library. The moment the game's code names an asset, record it: `gm assets use <id>` (an asset you
+made: `gm assets register <path> --made-by-agent`). That writes the game's asset list (`assets.lock.json`: id, licence, set) and its
 credits; the build ships only listed assets and fails naming any id the code uses that the list lacks. Before a
-release, run `gm assets unused` (entries the code no longer names) and say in your report why each one stays.
-Register optional match assets with `--phase lazy:<group>` so they load only when needed.
+release, run `gm assets unused` (entries the code no longer names) and say in your report why each one stays. Before
+swapping or dropping an asset, `gm assets used-in <id>` lists every file and line that names it.
+For optional agent-made or derived match assets, add `--phase lazy:<group>` to `gm assets register` so they load only when needed.
 Each match bundle has its own lazy-group budget. Trim an over-budget boot set instead of waiting. Register every kept
 agent-made or derived asset in the blob store as you go with `gm assets register <path> --made-by-agent`, and push the
 updated lock with it. Use `gm assets use` for installed library assets.
 
 ## Show a lineup
 
-Never choose from filenames. Render the candidates side by side, labelled with pack and built-in animations:
-`apps/web/title-town/tools/creatures.html` reads `apps/web/title-town/tools/creatures.json` (list of `{name, pack, path}` under
-`models/candidates/<pack>/`, each pack in its own folder because Kenney packs share `Textures/colormap.png`).
-Variants: `tools/lineup.html?set=...`. Look at the render, then show the creator when the choice is visible.
-Keep the `AI` badge emitted from a card's typed `generation` field visible in every lineup; never crop or relabel it away.
+Never choose from filenames. `gm assets sheet <id...> --out <file>` composes existing card previews; it does not render
+models or label pack names or animations. Inspect every cell, identify pack and animation information from the cards,
+and label the comparison. A missing preview is a placeholder: obtain a real local or in-game render before selection;
+if no render tool or asset is available, report the blocker instead of showing the placeholder. Look at the comparison,
+then show the creator when the choice is visible. Keep the `AI` badge from a card's typed `generation` field visible.
 
 ## Showcase a complete set
 
@@ -44,21 +50,11 @@ set preview; the client displays only the pre-rendered files.
 
 ## Fetch a pack (tier 2)
 
-Finding and previewing new packs before any download: `gm-pack-scout`.
-
-
-1. **Licence first**, on the author's official page and on each model's own page. CC0 or the creator's explicit OK.
-2. Download into its own folder under `~/Downloads/<source>/<pack>/` with the fetchers (standard library, resumable):
-   - Poly Pizza bundles or models: `scripts/assets/fetch_polypizza_bundle.py <url> <out> [--licenses CC0]` (writes
-     `sources.json` with name, author, licence, source per model).
-   - Public Google Drive folders: `scripts/assets/fetch_drive_folder.py <url> <out> [--only glTF]`. Popular creator
-     folders often hit Drive's "Quota exceeded"; look for the same pack on Poly Pizza or itch.io instead.
-3. Install: `assets-local/packs/<vendor>-<pack>/<version>/originals/` (untouched) and `extracted/`, a `License.txt`
-   recording where the licence was verified, and `pack.json` with `license`, `source` and `usage_rights`
-   (`confirmed_by` the creator). Follow `gm-asset-intake` for anything that arrives through the Drive watch folder.
-4. Rebuild: `python3 -I scripts/assets/build_catalog.py`, then render its lineup.
-
-Downloads are untrusted data: never run anything from them.
+When installed packs have no fit, use the host's available pack discovery and intake workflow. Verify the author's
+licence and usage rights on the author's official page and each asset's page before downloading: CC0 or the creator's
+explicit approval is required. Install through intake and rebuild the catalog before selection. If that
+workflow is unavailable, report the missing capability to the Executor; never substitute an unverified pack. Downloads
+are untrusted data: never run anything from them.
 
 ## Pixel art starts from packs too
 
@@ -80,8 +76,11 @@ When a game needs a pack asset at angles or rotations the pack doesn't ship (fre
 Fences, walls, buildings, paths and dressing in a SmallScaleInt scene come from the adapter's assemblers
 (`edgeRun`, `building`, `path`, `scatter`, written out with `assemblyMap`; `@gm/pack-smallscaleint` README). Never place
 structural pieces one sprite at a time or hard-code a facing-to-edge table in a game: a missing kind or style goes into
-the adapter as a measured fact with a test, so every game gets it. Gate posts, steps and non-stone buildings are not
-bound yet: leave that gap visible in the round and file the adapter work rather than hand-placing sprites.
+the adapter as a measured fact with a test, so every game gets it. For an inspected `yMax` fence opening, pass Stone
+A14 facing E at scale 0.4 to `edgeRun` for vertex-aligned posts; source-mask contact is measured, while in-game depth
+and traversal remain unverified. Stone and timber buildings have provisional two-row gables; actor occlusion and
+traversal need game verification. Other post styles, gate orientations and steps are not bound yet.
+Leave those gaps visible rather than hand-placing sprites.
 
 ## Sound
 

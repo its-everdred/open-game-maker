@@ -1,17 +1,42 @@
 import { describe, expect, it } from 'vitest';
 
-import { AUDIO_STYLES } from '@ogm/contracts/browser';
+import { AUDIO_STYLES, GENRE_SUGGESTED_TAGS, PACK_USE_TAGS, suggestedTagsFor } from '@ogm/contracts/browser';
 
 import { STEP_ORDER, STATIC_STEPS, audioDirectionFrom, scopeChoicesFrom, viewsFor } from './options';
 
 describe('new game options', () => {
   it('retains supported step keys and pick limits', () => {
-    expect(STEP_ORDER).toEqual(['genre', 'vibe', 'family', 'sound', 'world', 'players', 'view', 'talk']);
-    expect(STATIC_STEPS.genre.options).toHaveLength(14);
+    expect(STEP_ORDER).toEqual([
+      'genre',
+      'vibe',
+      'family',
+      'sound',
+      'world',
+      'players',
+      'view',
+      'adjust',
+      'summary',
+      'fonts',
+      'talk',
+    ]);
+    expect(STATIC_STEPS.genre.options).toHaveLength(15);
     expect(STATIC_STEPS.genre.max).toBe(3);
     expect(STATIC_STEPS.vibe.options).toHaveLength(11);
     expect(STATIC_STEPS.world.options).toHaveLength(11);
     expect(STATIC_STEPS.players.options.map(({ id }) => id)).toEqual(['single', 'multi']);
+  });
+
+  it('offers Tabletop, which suggests tabletop packs, and maps only offered genres to known tags', () => {
+    const genres = STATIC_STEPS.genre.options.map(({ id }) => id);
+    const tags = PACK_USE_TAGS.map(({ id }) => id);
+
+    expect(STATIC_STEPS.genre.options).toContainEqual({ id: 'tabletop', label: 'Tabletop' });
+    expect(suggestedTagsFor(['rpg', 'tabletop'])).toEqual(['use:tabletop']);
+    expect(suggestedTagsFor(['rpg'])).toEqual([]);
+    for (const [genre, suggested] of Object.entries(GENRE_SUGGESTED_TAGS)) {
+      expect(genres).toContain(genre);
+      for (const tag of suggested ?? []) expect(tags).toContain(tag);
+    }
   });
 
   it('filters views to both the selected family and genre defaults', () => {
@@ -22,6 +47,12 @@ describe('new game options', () => {
   it('uses a supported family view when the prototype flow does not ask for one', () => {
     expect(scopeChoicesFrom({ genre: { picks: ['platformer'] } }, ['iso', 'follow']).pov).toBe('follow');
     expect(scopeChoicesFrom({ view: { picks: ['iso'] } }, ['follow']).pov).toBe('iso');
+  });
+
+  it('carries the selected fonts into the scope choices', () => {
+    const fonts = { title: { assetId: 't1:fonts/title@1', bold: true, italic: false } };
+    expect(scopeChoicesFrom({}, [], fonts).fonts).toEqual(fonts);
+    expect(scopeChoicesFrom({}).fonts).toBeUndefined();
   });
 
   it('serializes multi-picks and Other text into the landed scope contract', () => {

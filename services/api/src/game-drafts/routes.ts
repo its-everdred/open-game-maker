@@ -23,7 +23,6 @@ import { allowScopeStart } from '../scope/rate-limit.js';
 
 export const prefix = '/api/v1/game-drafts';
 
-const createBody = z.object({ choices: ScopeChoices, allowAiGeneratedAssets: z.boolean().default(true) }).strict();
 const attachGameBody = z.object({ gameId: z.string().min(1) }).strict();
 type UserPrincipal = Extract<ReturnType<typeof requirePrincipal>, { kind: 'user' }>;
 
@@ -39,9 +38,12 @@ function requireOwner(draft: ReturnType<typeof gameDrafts.get>, principal: UserP
   return draft;
 }
 
+const createBody = z.object({ choices: ScopeChoices }).strict();
+
 const routes = new Hono<ApiBindings>()
   .post('/', async (c) => {
     const principal = requirePrincipal(c, ['user']);
+    requireAuthorization(authorize(actorFromPrincipal(principal), 'game.create', { familyId: principal.familyId }));
     const body = await parseBody(c, createBody);
     const deps = c.get('deps');
     const assistant = deps.registry.draftScopeAssistant;
@@ -68,7 +70,6 @@ const routes = new Hono<ApiBindings>()
             familyId: principal.familyId,
             creatorId: principal.userId,
             choices: body.choices,
-            allowAiGeneratedAssets: body.allowAiGeneratedAssets,
           });
         })
         .immediate();
@@ -101,9 +102,12 @@ const routes = new Hono<ApiBindings>()
     const principal = requirePrincipal(c, ['user']);
     const deps = c.get('deps');
     const draft = requireOwner(gameDrafts.get(deps.db, c.req.param('id')), principal);
-    if (draft.status === 'open' && draft.ticketNumber !== null) {
+    if (draft.status === 'open' && draft.ticketRepo !== null && draft.ticketNumber !== null) {
       try {
-        const transcript = await deps.registry.draftScopeAssistant?.transcript({ ticket: String(draft.ticketNumber) });
+        const transcript = await deps.registry.draftScopeAssistant?.transcript({
+          repo: draft.ticketRepo,
+          ticket: String(draft.ticketNumber),
+        });
         for (const [index, event] of (transcript ?? []).entries()) {
           const id = `m_${createHash('sha256')
             .update(`${draft.id}\0${event.turn_id ?? index}\0${event.body}`)

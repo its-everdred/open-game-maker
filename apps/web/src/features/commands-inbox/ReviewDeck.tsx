@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import type { GameCommand } from '@ogm/contracts';
 
-import { AiBadge, withAiGeneratedLabel } from '../../components/AiBadge';
 import { Dialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
 import { answerCommand } from './commands';
 import { markSent, saveDraft, useDeckDraft, useServerDrafts } from './drafts';
 import { answerOf, clipLength, deckCards, deckFinished, letterOf, mediaKindOf, withoutLinks } from './review';
+import { ReReviewCheckbox } from '../worker-builds/ReReviewCheckbox';
 import { PlayableCard } from './playable';
 import './review-deck.css';
 import './review-glass.css';
@@ -25,10 +26,12 @@ export function ReviewDeck({
   gameId,
   command,
   onAnswered,
+  voice,
 }: {
   gameId: string;
   command: GameCommand;
   onAnswered?(): void;
+  voice?: ReactNode;
 }) {
   useServerDrafts(gameId);
   const [state, dispatch] = useDeckDraft(command);
@@ -149,6 +152,22 @@ export function ReviewDeck({
               }}
             />
           )}
+        </div>
+        <div className="review-note-field">
+          <textarea
+            aria-label="Note (optional)"
+            disabled={state.sending || leaving !== null}
+            placeholder="Add a note"
+            value={state.note}
+            maxLength={1000}
+            onChange={(event) => dispatch({ type: 'set-note', text: event.target.value })}
+          />
+          <ReReviewCheckbox
+            checked={state.reReview}
+            disabled={state.sending || leaving !== null}
+            onChange={(checked) => dispatch({ type: 'set-re-review', checked })}
+          />
+          {voice}
         </div>
         <div className="review-deck-side">
           <div className="review-deck-actions">
@@ -421,12 +440,12 @@ function DeckCard({
       {card.playable !== undefined ? (
         <PlayableCard key={card.id} gameId={gameId} card={card} options={cards} />
       ) : media === undefined ? null : kind === 'audio' ? (
-        <div aria-label={withAiGeneratedLabel(card.label, card.aiGenerated)} className="review-deck-audio" role="img">
+        <div aria-label={card.label} className="review-deck-audio" role="img">
           <Icon name={playing ? 'soundOn' : 'soundOff'} />
         </div>
       ) : kind === 'video' ? (
         <video
-          aria-label={withAiGeneratedLabel(card.label, card.aiGenerated)}
+          aria-label={card.label}
           className="review-deck-media"
           muted
           playsInline
@@ -435,14 +454,9 @@ function DeckCard({
           src={media.url}
         />
       ) : (
-        <img
-          alt={withAiGeneratedLabel(card.label, card.aiGenerated)}
-          className="review-deck-media"
-          draggable={false}
-          src={media.url}
-        />
+        <img alt={card.label} className="review-deck-media" draggable={false} src={media.url} />
       )}
-      {card.aiGenerated ? <AiBadge /> : null}
+
       {/* Few words on a card: its letter, with the option's own label as the media's accessible name. A card
           with no media is its words, so it shows them. */}
       <p className="review-deck-label" aria-hidden={media === undefined ? undefined : 'true'}>
@@ -483,17 +497,10 @@ function MediaFullscreen({ card, onClose }: { card: Card; onClose(): void }) {
     >
       <div className="review-deck-fullscreen-media">
         {mediaKindOf(media) === 'video' ? (
-          <video
-            aria-label={withAiGeneratedLabel(card.label, card.aiGenerated)}
-            controls
-            playsInline
-            poster={media.poster}
-            src={media.url}
-          />
+          <video aria-label={card.label} controls playsInline poster={media.poster} src={media.url} />
         ) : (
-          <img alt={withAiGeneratedLabel(card.label, card.aiGenerated)} src={media.url} />
+          <img alt={card.label} src={media.url} />
         )}
-        {card.aiGenerated ? <AiBadge /> : null}
       </div>
       <button aria-label="Close" className="review-deck-fullscreen-close tap-secondary" onClick={onClose} type="button">
         Close

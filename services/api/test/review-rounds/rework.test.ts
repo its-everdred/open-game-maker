@@ -36,7 +36,9 @@ it('persists intent before dispatch and finds the marker after an indeterminate 
       ticket: '42',
       state: 'dispatching',
     });
-    expect(reason).toBe(`${reworkMarker('round-1')}\n  Please fix\nthis.  \n<!-- gm-review-end -->`);
+    expect(reason).toBe(
+      `${reworkMarker('round-1')}\n  Please fix\nthis.  \nReview round: round-1\nRe-review: required. Implement the changes and post a new review round.\n<!-- gm-review-end -->`,
+    );
     if (!queued) {
       queued = true;
       throw new Error('response lost');
@@ -92,4 +94,113 @@ it('does not redispatch a confirmed request when turn lookup fails', async () =>
     ),
   ).rejects.toThrow('offline');
   expect(rework).toHaveBeenCalledOnce();
+});
+
+it('stores and delivers an unchecked re-review choice', async () => {
+  const deps = makeDeps();
+  seedDesignGame(deps);
+  postRound(deps.db, {
+    id: 'flagged',
+    gameId: GAME,
+    track: 'art',
+    phase: 'concept',
+    category: 'art',
+    round: 1,
+    ticket: '42',
+    sha: 'a'.repeat(40),
+    media: '[]',
+    postedAt: '2026-01-01',
+  });
+  expect(
+    answerRound(deps.db, GAME, 'flagged', {
+      verdict: 'needs_work',
+      notes: 'Make it blue',
+      reReview: false,
+      source: 'command',
+      at: '2026-01-02',
+    }),
+  ).toBe(true);
+  const round = getRound(deps.db, GAME, 'flagged')!;
+  expect(round.reReview).toBe(false);
+  const rework = vi.fn(async (ticket: string, reason: string) => {
+    void ticket;
+    void reason;
+  });
+  await dispatchRework(deps.db, round, { rework, findMarker: async () => null }, () => '2026-01-03');
+  expect(rework.mock.calls[0]?.[1]).toContain('Re-review: unchecked');
+  expect(rework.mock.calls[0]?.[1]).toContain('Review round: flagged');
+  expect(
+    answerRound(deps.db, GAME, 'flagged', {
+      verdict: 'needs_work',
+      notes: 'Make it blue',
+      reReview: true,
+      source: 'command',
+      at: '2026-01-02',
+    }),
+  ).toBe(false);
+});
+
+it('tells the worker to post a new round when re-review is checked', async () => {
+  const deps = makeDeps();
+  seedDesignGame(deps);
+  postRound(deps.db, {
+    id: 'checked',
+    gameId: GAME,
+    track: 'art',
+    phase: 'concept',
+    category: 'art',
+    round: 1,
+    ticket: '42',
+    sha: 'a'.repeat(40),
+    media: '[]',
+    postedAt: '2026-01-01',
+  });
+  answerRound(deps.db, GAME, 'checked', {
+    verdict: 'needs_work',
+    notes: 'blue',
+    reReview: true,
+    source: 'command',
+    at: '2026-01-02',
+  });
+  const rework = vi.fn(async (ticket: string, reason: string) => {
+    void ticket;
+    void reason;
+  });
+  await dispatchRework(
+    deps.db,
+    getRound(deps.db, GAME, 'checked')!,
+    { rework, findMarker: async () => null },
+    () => '2026-01-03',
+  );
+  expect(rework.mock.calls[0]?.[1]).toContain(
+    'Re-review: required. Implement the changes and post a new review round.',
+  );
+});
+
+it('preserves an unchecked choice when an approval note becomes needs-work', () => {
+  const deps = makeDeps();
+  seedDesignGame(deps);
+  postRound(deps.db, {
+    id: 'approval-note',
+    gameId: GAME,
+    track: 'art',
+    phase: 'build',
+    category: 'art',
+    round: 1,
+    ticket: '42',
+    sha: 'a'.repeat(40),
+    media: '[]',
+    postedAt: '2026-01-01',
+  });
+  const answer = {
+    verdict: 'approved' as const,
+    notes: 'Make it blue',
+    reReview: false,
+    source: 'command' as const,
+    at: '2026-01-02',
+  };
+  expect(answerRound(deps.db, GAME, 'approval-note', answer)).toBe(true);
+  expect(getRound(deps.db, GAME, 'approval-note')).toMatchObject({ verdict: 'needs_work', reReview: false });
+  expect(answerRound(deps.db, GAME, 'approval-note', answer)).toBe(true);
+  expect(answerRound(deps.db, GAME, 'approval-note', { ...answer, reReview: true })).toBe(false);
 });

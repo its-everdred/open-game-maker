@@ -35,7 +35,7 @@ import { getCredits } from '../settings/credits';
 import { SharedSettings } from './SharedSettings';
 import { assignableKey } from './control-keys';
 import { PauseMenu } from './PauseMenu';
-import { BugComposer, type FileBug } from '../../features/game-menu/BugComposer';
+import { BugComposer, type BugCapture, type FileBug } from '../../features/game-menu/BugComposer';
 
 export type PlatformSaveApi = {
   list(gameId: string, query?: SaveListQuery): Promise<OptionalCapability<{ slots: SaveSlot[] }>>;
@@ -54,6 +54,7 @@ type PlatformHudProps = {
   open?: boolean;
   /** The global game menu pauses solo play while it is open; room play remains live. */
   paused: boolean;
+  resumeDisabled?: boolean;
   pauseName?: string;
   resumeAt?: number;
   serverOffsetMs?: number;
@@ -81,6 +82,7 @@ type PlatformHudProps = {
   onMoreHost?(host: HTMLElement | null): void;
   /** Files a bug from the play menu; without it the menu offers none. */
   onFileBug?: FileBug;
+  captureBugStills?(): Promise<BugCapture[]>;
   /** The host's log that rides along with a bug. */
   bugLog?(): string;
   onResume(): void;
@@ -155,6 +157,7 @@ export function PlatformHud({
   gameOptions,
   open,
   paused,
+  resumeDisabled,
   pauseName,
   resumeAt,
   serverOffsetMs = 0,
@@ -176,6 +179,7 @@ export function PlatformHud({
   editDisabled,
   onMoreHost,
   onFileBug,
+  captureBugStills,
   bugLog,
   onResume,
 }: PlatformHudProps) {
@@ -395,7 +399,13 @@ export function PlatformHud({
       {visible ? (
         <div className="platform-pause-shade" data-gm-overlay-allowed>
           <div
-            className={page === 'pause' || page === 'bug' ? 'platform-pause-dialog game-menu' : 'platform-pause-dialog'}
+            className={
+              page === 'pause'
+                ? 'platform-pause-dialog game-menu is-fit'
+                : page === 'bug'
+                  ? 'platform-pause-dialog game-menu'
+                  : 'platform-pause-dialog'
+            }
             data-studio-menu-boundary
             role="dialog"
             aria-modal="true"
@@ -503,7 +513,13 @@ export function PlatformHud({
                 </details>
               </SharedSettings>
             ) : page === 'bug' && onFileBug ? (
-              <BugComposer backRef={backRef} log={log} fileBug={onFileBug} onBack={() => setPage('pause')} />
+              <BugComposer
+                backRef={backRef}
+                log={log}
+                fileBug={onFileBug}
+                captureStills={captureBugStills}
+                onBack={() => setPage('pause')}
+              />
             ) : page === 'more' ? (
               <div className="pause-more">
                 <button
@@ -526,6 +542,7 @@ export function PlatformHud({
                 volume={settings.volume}
                 resumeRef={resumeRef}
                 editDisabled={editDisabled}
+                resumeDisabled={resumeDisabled}
                 onResume={resume}
                 onRestart={onRestart}
                 onLeave={onLeave}

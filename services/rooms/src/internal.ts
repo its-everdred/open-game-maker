@@ -84,5 +84,34 @@ export function createInternalApp(options: InternalAppOptions): Hono {
     }
   });
 
+  app.get('/internal/rooms/:roomId/options', async (context) => {
+    try {
+      const result = await matchMaker.remoteRoomCall<GameRoom, 'optionsForReuse'>(
+        context.req.param('roomId'),
+        'optionsForReuse',
+        [],
+      );
+      return context.json(result);
+    } catch {
+      return context.body(null, 404);
+    }
+  });
+
+  app.post('/internal/rooms/:roomId/invalidate-user', async (context) => {
+    const body = z
+      .object({ userId: z.string().min(1) })
+      .strict()
+      .safeParse(await context.req.json().catch(() => undefined));
+    if (!body.success) return context.json({ error: 'invalid user' }, 400);
+    try {
+      await matchMaker.remoteRoomCall<GameRoom, 'invalidateUser'>(context.req.param('roomId'), 'invalidateUser', [
+        body.data.userId,
+      ]);
+      return context.body(null, 204);
+    } catch {
+      return context.body(null, 503);
+    }
+  });
+
   return app;
 }

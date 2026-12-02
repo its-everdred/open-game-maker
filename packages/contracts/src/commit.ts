@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AssetAllowlist, AssetAllowlistEntry, AssetPackRules } from './assets-allowlist.js';
 
 const Visibility = z.enum(['public', 'private']);
 const Identifier = z.string().min(1);
@@ -43,6 +44,19 @@ export type BoundaryVerdict = z.infer<typeof BoundaryVerdict>;
  * registry id and the commit service resolves its folder from the API.
  */
 export const CommitOp = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('update_asset_allowlist'),
+      gameId: Identifier,
+      additions: z.array(AssetAllowlistEntry).max(100),
+      removals: z.array(Identifier).max(100),
+      packAdditions: z.array(AssetAllowlistEntry).max(100).optional(),
+      packRemovals: z.array(Identifier).max(100).optional(),
+      exclusions: z.array(Identifier).max(100).optional(),
+      restore: z.array(Identifier).max(100).optional(),
+      includePackRules: z.boolean().optional(),
+    })
+    .strict(),
   z
     .object({
       kind: z.literal('create_game'),
@@ -110,6 +124,11 @@ export const CommitOp = z.discriminatedUnion('kind', [
       labels: z.array(z.string().min(1)),
       // Present when the report is about one game: the issue lands in the instance repo with a `game:<slug>` label.
       gameId: Identifier.optional(),
+      idempotencyKey: z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{1,100}$/)
+        .optional(),
+      reconcile: z.boolean().optional(),
     })
     .strict(),
   z
@@ -125,7 +144,14 @@ export const CommitOp = z.discriminatedUnion('kind', [
 export type CommitOp = z.infer<typeof CommitOp>;
 
 export const CommitResult = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), sha: z.string().min(1) }).strict(),
+  z
+    .object({
+      ok: z.literal(true),
+      sha: z.string().min(1),
+      allowlist: AssetAllowlist.optional(),
+      packRules: AssetPackRules.optional(),
+    })
+    .strict(),
   z.object({ ok: z.literal(false), verdict: BoundaryVerdict }).strict(),
 ]);
 

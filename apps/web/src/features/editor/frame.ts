@@ -15,12 +15,18 @@ import type {
 } from '@ogm/contracts/browser';
 import { hostToGameSchema, SDK_PROTOCOL } from '@ogm/contracts/browser';
 
+import { ctx as appAudio, master, node, ramp, getVolume, isMuted, onChange } from '../../lib/sound/context';
+
 type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSettings' | 'restoreSave'> & {
+  iframe?: HTMLIFrameElement;
   bridge: Pick<GameFrame['bridge'], 'dropped'>;
   /** Optional so a test double need not answer diagnostics; `netInfo()` reports `undefined` when it cannot ask. */
   request?: GameFrame['request'];
+  captureStill?: GameFrame['captureStill'];
+  captureReport?: GameFrame['captureReport'];
   project?: GameFrame['project'];
   pick?: GameFrame['pick'];
+  releaseAudio?: GameFrame['releaseAudio'];
 };
 
 export type GameLoadProgress = Extract<GameLoadEvent, { t: 'load.progress' }>['payload'];
@@ -44,20 +50,26 @@ export type GameFrameState = {
   load?: Pick<GameLoadProgress, 'phase' | 'loaded' | 'total'> & { done: boolean };
   /** The game's latest `host.pause.visible`; unset means visible, and a remount starts unset. */
   hostPauseVisible?: boolean;
+  back?: { enabled: boolean; label?: string };
   /** Unset until the game reports; a game without the SDK's HD-2D never does. */
   hd2d?: Hd2dReport;
 };
 
 /** The game hides the host Pause control only in play, while its bridge is up; any failure shows it again. */
-export function hidesHostPause(mode: 'play' | 'edit', state: Pick<GameFrameState, 'bridgeState' | 'hostPauseVisible'>) {
-  return mode === 'play' && state.bridgeState === 'ready' && state.hostPauseVisible === false;
+export function hidesHostPause(
+  mode: 'play' | 'edit',
+  state: Pick<GameFrameState, 'bridgeState' | 'hostPauseVisible' | 'back'>,
+) {
+  return mode === 'play' && state.bridgeState === 'ready' && state.hostPauseVisible === false && !state.back?.enabled;
 }
 
 export type GameFrameController = {
   state(): GameFrameState;
+  releaseEntryAudio?(): void;
   setMode(mode: 'play' | 'edit'): void;
   setSettings(settings: PlayerSettings): void;
   applyDesign(rev: number, doc: DesignDoc, patches: readonly Patch[]): void;
+  editorAction?(id: string): void;
   pick(x: number, y: number): void;
   pickAt(x: number, y: number): Promise<TargetRef[]>;
   project(x: number, y: number, prefab?: string): Promise<[number, number, number] | null>;
@@ -70,6 +82,8 @@ export type GameFrameController = {
   onScreen(
     callback: (position: { id: string; x: number; y: number } | { id: string; offscreen: true }) => void,
   ): () => void;
+  /** Send Back to a running game; static editor previews do not implement it. */
+  back?(): void;
   pause(): void;
   resume(): void;
   restoreSave(save: SaveData<unknown>): Promise<SaveData<unknown>>;
@@ -88,6 +102,8 @@ export type GameFrameController = {
    * within `timeoutMs`. Read by the diagnostics overlay; nothing in the product path calls it.
    */
   netInfo(timeoutMs?: number): Promise<unknown>;
+  captureStill(offsetMs: 0 | 5_000 | 10_000): Promise<string | undefined>;
+  captureReport?(): Promise<string | undefined>;
   dispose(): void;
 };
 
@@ -97,7 +113,13 @@ export type MountGameFrameOptions = {
   gameId: string;
   buildId: string;
   preview?: boolean;
+  live?: boolean;
+  liveVersion?: string;
+  /** The embedding surface renders and handles the shared Back button. */
+  hostBack?: boolean;
+  draftGrant?: string;
   mode: 'play' | 'edit';
+  gateEntryAudio?: boolean;
   design: { rev: number; doc: DesignDoc };
   build?: 'draft' | 'test' | 'published';
   /** Query parameters the game boots with: a review deck's playable scenario (#608). */
@@ -112,17 +134,29 @@ export type MountGameFrameOptions = {
   onEvent?(kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown): void;
   /** A non-fatal failure inside the game frame; the game keeps running. */
   onFault?(fault: GameFault): void;
+  onPauseRequest?(): void;
   onRoomMessage?(envelope: Envelope<string, unknown>): void;
   onLoadDone?(measurement: GameLoadDone): void;
   onLoadStalled?(measurement: GameLoadMeasurement): void;
+  /** The app plays the game's sound (iPhone, iPad) and the game has just started its first sound. */
+  onAudioStart?(): void;
 };
 
 export function mountGameFrame(options: MountGameFrameOptions): GameFrameController {
   const trustedOrigin = new URL(options.gamesOrigin).origin;
+  const hostAudio = hostOwnsGameAudio();
+  const entryAudio = options.gateEntryAudio && hostAudio ? node(master, 0) : undefined;
   let wrongOriginDrops = 0;
   let disposed = false;
   let current: Omit<GameFrameState, 'dropped'> = { bridgeState: 'connecting' };
   let frame!: FrameLike;
+  let stopEntryVolume: (() => void) | undefined;
+  let entryReleased = false;
+  const sendEntryLevel = (type: string) =>
+    frame.iframe?.contentWindow?.postMessage({ type, volume: isMuted() ? 0 : getVolume() }, '*');
+  const onEntryLoad = () => {
+    if (entryReleased) sendEntryLevel('ogm.entry-audio.release.v1');
+  };
   let loadObserved = false;
   let loadTerminal = false;
   let loadStallTimer: ReturnType<typeof setTimeout> | undefined;
@@ -237,7 +271,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
   const observeOrigin = (event: MessageEvent) => {
     if (event.origin === trustedOrigin) return;
     if (
-      options.preview &&
+      (options.preview || options.live || options.draftGrant) &&
       event.origin === 'null' &&
       event.source === options.container.querySelector('iframe')?.contentWindow
     )
@@ -255,12 +289,26 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       gameId: options.gameId,
       buildId: options.buildId,
       ...(options.preview ? { preview: true } : {}),
+      ...(options.live ? { live: true } : {}),
+      ...(options.liveVersion ? { liveVersion: options.liveVersion } : {}),
+      ...(options.draftGrant ? { draftGrant: options.draftGrant } : {}),
+
       build: options.build ?? 'draft',
       ...(options.params === undefined ? {} : { params: options.params }),
       mode: options.mode,
+      gateEntryAudio: options.gateEntryAudio,
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
-      capabilities: [],
+      capabilities: [...(options.hostBack ? ['host.back'] : []), ...(options.onPauseRequest ? ['host.pause'] : [])],
+      ...(hostAudio
+        ? {
+            audioOutput: {
+              context: appAudio,
+              destination: entryAudio ?? appAudio.destination,
+              ...(options.onAudioStart ? { onStart: options.onAudioStart } : {}),
+            },
+          }
+        : {}),
       role: () => 'owner',
       /*
        * The handshake waits for the game's entry module to download and run. Over Funnel from a busy host that took
@@ -354,9 +402,11 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       },
     });
   } catch (error) {
+    entryAudio?.disconnect();
     window.removeEventListener('message', observeOrigin);
     throw error;
   }
+  if (options.gateEntryAudio) frame.iframe?.addEventListener('load', onEntryLoad);
 
   const stopStartupRestore = frame.on('save.restored', () => {
     if (pendingStartupRestore) pendingStartupRestore.resolve();
@@ -399,6 +449,14 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     current = { ...current, hostPauseVisible: visible };
     publish();
   });
+  const stopPauseRequest = frame.on('host.pause', () => {
+    if (!disposed) options.onPauseRequest?.();
+  });
+  const stopBack = frame.on('host.back', (back) => {
+    if (disposed) return;
+    current = { ...current, back };
+    publish();
+  });
   const stopHd2d = frame.on('hd2d.scene', (report) => {
     if (disposed) return;
     current = { ...current, hd2d: report };
@@ -415,6 +473,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       'net.recovery.request',
       'net.recovery',
       'net.ready',
+      'net.room.create',
+      'net.room.join',
+      'net.room.leave',
       'net.start.request',
       'net.pause.ack',
       'net.pause.late',
@@ -424,6 +485,15 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
 
   return {
     state: snapshot,
+    releaseEntryAudio: () => {
+      if (entryAudio) ramp(entryAudio, 1, 1.2);
+      frame.releaseAudio?.();
+      entryReleased = true;
+      sendEntryLevel('ogm.entry-audio.release.v1');
+      stopEntryVolume?.();
+      stopEntryVolume = onChange(() => sendEntryLevel('ogm.entry-audio.level.v1'));
+    },
+    captureReport: () => frame.captureReport?.() ?? Promise.resolve(undefined),
     setMode: (mode) => {
       currentMode = mode;
       if (mode !== 'play') {
@@ -435,6 +505,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     setSettings: (settings) => frame.setSettings(settings),
     applyDesign: (rev, doc, patches) => {
       frame.send('design.apply', { rev, doc, patches: [...patches] });
+    },
+    editorAction: (id) => {
+      frame.send('editor.action', { id });
     },
     pick: (x, y) => {
       frame.send('editor.pick', { x, y });
@@ -456,6 +529,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         placementQueue.push({ prefab, pose, timeoutMs, resolve });
         sendNextPlacement();
       }),
+    back: () => frame.send('navigation.back', {}),
     onPicked: (callback) => frame.on('editor.picked', ({ targets }) => callback(targets)),
     onScreen: (callback) => frame.on('editor.screen', callback),
     pause: () => {
@@ -509,6 +583,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             resolve(undefined);
           });
       }),
+    captureStill: (offsetMs) =>
+      disposed || frame.captureStill === undefined ? Promise.resolve(undefined) : frame.captureStill(offsetMs),
     onSaveWrite: (callback) => {
       startupWriteWindow = false;
       saveWriteSubscribers += 1;
@@ -540,6 +616,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopStartupWrites();
       stopPlacement();
       stopHostPause();
+      stopPauseRequest();
+      stopBack();
       stopHd2d();
       for (const stop of stopRoomMessages) stop();
       if (activePlacement !== undefined) {
@@ -550,7 +628,29 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       for (const request of placementQueue.splice(0)) {
         request.resolve({ ok: false, reason: 'Game closed.' });
       }
+      frame.iframe?.removeEventListener('load', onEntryLoad);
       frame.dispose();
+      stopEntryVolume?.();
+      entryAudio?.disconnect();
     },
   };
+}
+
+/*
+ * On iPhone and iPad a game frame's own Web Audio stayed silent while the app's sounds played (#1636), so there the app
+ * plays the game's sound itself. `?hostAudio=1|0` forces it on or off and is remembered on that device. The games host's
+ * OGM_GAMES_AUDIO_OUTPUT=false turns the hand-off off everywhere without a deploy.
+ */
+export function hostOwnsGameAudio(): boolean {
+  let forced = new URLSearchParams(window.location.search).get('hostAudio');
+  try {
+    if (forced === '1' || forced === '0') localStorage.setItem('ogm.hostAudio', forced);
+    else forced = localStorage.getItem('ogm.hostAudio');
+  } catch {
+    /* private mode: the query still applies to this visit */
+  }
+  if (forced === '1' || forced === '0') return forced === '1';
+  return (
+    /iP(?:hone|ad|od)/u.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
 }

@@ -39,11 +39,12 @@ export function DecisionDeck({
   useEffect(() => {
     if (finished) onClose();
   }, [finished, onClose]);
-  const answer = async (optionId: string) => {
+  const answer = async (optionId: string, review?: import('@ogm/contracts').CommandReview) => {
     setSending(true);
     setError(undefined);
     try {
-      await answerCommand(current.game_id, current, optionId);
+      if (review) await answerCommand(current.game_id, current, optionId, review);
+      else await answerCommand(current.game_id, current, optionId);
       markAnswered();
     } catch {
       setError('That answer did not send. Try again.');
@@ -67,7 +68,12 @@ export function DecisionDeck({
         {isReviewDeck(current) ? (
           <ReviewDeck key={keyOf(current)} gameId={current.game_id} command={current} onAnswered={markAnswered} />
         ) : (
-          <CommandOptions command={current} disabled={sending || done} onAnswer={(optionId) => void answer(optionId)} />
+          <CommandOptions
+            key={`${keyOf(current)}:${current.version}`}
+            command={current}
+            disabled={sending || done}
+            onAnswer={(optionId, review) => void answer(optionId, review)}
+          />
         )}
         {error && (
           <p className="review-deck-error" role="alert">

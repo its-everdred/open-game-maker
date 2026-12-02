@@ -86,6 +86,7 @@ function fixture() {
       vocab: '2026-10-27',
       collections: {},
       errors: [],
+      inputs: [],
       cards: [
         card('t1:rural/tiles/fence-a1@1', 'Fence A1', { previews: { thumb: 'private/previews/fence.webp' } }),
         card('t1:rural/tiles/escape@1', 'Wall Z1', { previews: { thumb: 'private/previews/escape.webp' } }),
@@ -255,7 +256,7 @@ describe('map maker asset library', () => {
     expect((await app.request(libraryUrl, { headers: asUser(ids.creator) })).status).toBe(200);
   });
 
-  it('drops AI-made pieces as soon as the creator turns them off, not after the cache expires', async () => {
+  it('keeps AI-made pieces in the editor library', async () => {
     const { checkout, assets } = fixture();
     const app = appWith(checkout, assets);
     const headers = asUser(ids.creator);
@@ -265,9 +266,7 @@ describe('map maker asset library', () => {
       );
     expect(await listed()).toContain('t1:rural/tiles/tree-z1@1');
 
-    app.deps.db.update(schema.games).set({ allowAiGeneratedAssets: false }).run();
-
-    expect(await listed()).not.toContain('t1:rural/tiles/tree-z1@1');
+    expect(await listed()).toContain('t1:rural/tiles/tree-z1@1');
   });
 
   it('reports the library unavailable when the host has no asset library', async () => {

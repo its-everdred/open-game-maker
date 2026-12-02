@@ -40,6 +40,7 @@ type PanelProps = {
   workers: WorkerBuild[];
   reviews?: readonly WorkerReview[];
   commands?: readonly ReviewCommand[];
+  readOnlyReviewGames?: readonly string[];
   coreTargets?: readonly ReviewTarget[];
   past?: readonly PastTicket[];
   historyError?: boolean;
@@ -56,6 +57,7 @@ export function BuildTracker({
   finished = [],
   reviews = [],
   commands = [],
+  readOnlyReviewGames,
   coreTargets = [],
   past = [],
   historyError,
@@ -140,6 +142,7 @@ export function BuildTracker({
           workers={workers}
           reviews={reviews}
           commands={commands}
+          readOnlyReviewGames={readOnlyReviewGames}
           coreTargets={coreTargets}
           past={past}
           historyError={historyError}
@@ -162,6 +165,7 @@ export function BuildPanel({
   workers,
   reviews = [],
   commands = [],
+  readOnlyReviewGames,
   coreTargets = [],
   past = [],
   historyError,
@@ -208,7 +212,21 @@ export function BuildPanel({
       {updates.length > 0 && (
         <ul>
           {updates.map((update) => (
-            <li key={update.id}>{update.text}</li>
+            <li key={update.id}>
+              {update.text}
+              {update.asset && (
+                <div>
+                  <p>{update.asset.text}</p>
+                  <a href={update.asset.storeUrl} target="_blank" rel="noreferrer">
+                    View update
+                  </a>
+                  <img
+                    src={`/api/v1/asset-updates/${encodeURIComponent(update.asset.noticeId)}/screenshot`}
+                    alt="Store page"
+                  />
+                </div>
+              )}
+            </li>
           ))}
         </ul>
       )}
@@ -356,6 +374,7 @@ export function BuildPanel({
           workers={workers}
           reviews={reviews}
           commands={commands}
+          readOnlyReviewGames={readOnlyReviewGames}
           initialReview={selectedReview}
           initialCommand={selectedCommand}
           initialTarget={selectedTarget}

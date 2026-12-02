@@ -19,13 +19,11 @@ import { useScopeSession } from './useScopeSession';
 export function ScopeChat({
   gameId,
   choices,
-  allowAiGeneratedAssets = true,
   onSession,
   onFinish,
 }: {
   gameId: string;
   choices: ScopeChoices;
-  allowAiGeneratedAssets?: boolean;
   onSession?(sessionId: string): void;
   onFinish?(input: {
     gameId: string;
@@ -38,7 +36,7 @@ export function ScopeChat({
 }) {
   const navigate = useNavigate();
   const { data: session } = useSession();
-  const scopeSession = useScopeSession(gameId, choices, undefined, allowAiGeneratedAssets);
+  const scopeSession = useScopeSession(gameId, choices);
   const conversationSection = useRef<HTMLElement>(null);
   const [refusal, setRefusal] = useState<Extract<AdmissionResult, { kind: 'refused' }>>();
   const [attempt, setAttempt] = useState(1);
@@ -127,7 +125,7 @@ export function ScopeChat({
   }
 
   const answer = (detail: AiurCommandAnswer) => {
-    void answerJobCommand(detail.job_id, detail.command_id, detail.option_id);
+    void answerJobCommand(detail.job_id, detail.command_id, detail.option_id, detail.review);
   };
   const conversation = (
     <>

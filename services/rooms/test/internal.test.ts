@@ -61,6 +61,33 @@ describe('rooms internal API', () => {
     expect(room.state.maxPlayers).toBe(LIMITS.maxPlayersCeiling);
   });
 
+  it('returns room options only to the internal caller', async () => {
+    const created = await createRoom({
+      gameId: 'g_test',
+      branchId: 'main',
+      buildId: 'build',
+      ownerId: 'owner',
+      maxPlayers: 2,
+      protocol: 2,
+      mode: 'per-seat',
+    });
+    const { roomId } = (await created.json()) as { roomId: string };
+    const unauthorized = await harness.app.request(`/internal/rooms/${roomId}/options`);
+    expect(unauthorized.status).toBe(401);
+    const response = await harness.app.request(`/internal/rooms/${roomId}/options`, {
+      headers: { authorization: `Bearer ${INTERNAL_SECRET}` },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      protocol: 2,
+      mode: 'per-seat',
+      teams: 'none',
+      spectators: 'off',
+      pauseOnDisconnect: true,
+      rulesetHash: '',
+    });
+  });
+
   it('returns health counts and 404 for a missing revoke target', async () => {
     const health = await harness.app.request('/healthz');
     const revoke = await revokeRoom('missing', { userId: 'nobody' });
@@ -87,5 +114,28 @@ describe('rooms internal API', () => {
 
     expect(response.status).toBe(204);
     expect(await ended).toEqual({ reason: 'revoked' });
+  });
+
+  it('invalidates a connected user through the internal route and fails on a missing room', async () => {
+    const created = await createRoom({
+      gameId: 'g_test',
+      branchId: 'main',
+      buildId: 'sha256:one',
+      ownerId: 'owner',
+      maxPlayers: 4,
+    });
+    const { roomId } = (await created.json()) as { roomId: string };
+    const room = harness.testServer.getRoomById(roomId);
+    const player = await connect(harness.testServer, room, 'player', 'player');
+    const ended = player.waitForMessage('ended');
+    const request = (id: string) =>
+      harness.app.request(`/internal/rooms/${id}/invalidate-user`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${INTERNAL_SECRET}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ userId: 'player' }),
+      });
+    expect((await request(roomId)).status).toBe(204);
+    expect(await ended).toEqual({ reason: 'revoked' });
+    expect((await request('missing')).status).toBe(503);
   });
 });

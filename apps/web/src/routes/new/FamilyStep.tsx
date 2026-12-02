@@ -1,5 +1,7 @@
 import { Icon } from '../../components/Icon';
 import type { PickerFamily } from './catalog';
+import type { Option } from './options';
+import { SuggestedBadge } from './SuggestedBadge';
 
 const FAMILY_ICONS: Record<string, string> = {
   'chunky-low-poly': 'lowpoly',
@@ -9,7 +11,15 @@ const FAMILY_ICONS: Record<string, string> = {
   sketch: 'sketch',
 };
 
-export function FamilyStep({ families, onOpen }: { families: PickerFamily[]; onOpen(id: string): void }) {
+export function FamilyStep({
+  families,
+  suggestedBy,
+  onOpen,
+}: {
+  families: PickerFamily[];
+  suggestedBy?: Option;
+  onOpen(id: string): void;
+}) {
   return families.map((family) => (
     <button
       className="new-option tap-primary"
@@ -19,6 +29,7 @@ export function FamilyStep({ families, onOpen }: { families: PickerFamily[]; onO
       key={family.id}
     >
       <Icon name={FAMILY_ICONS[family.id] ?? 'other'} className="new-option-icon" />
+      {suggestedBy && family.suggested ? <SuggestedBadge genre={suggestedBy} /> : null}
       <span>{family.label}</span>
     </button>
   ));

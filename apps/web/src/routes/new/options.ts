@@ -6,9 +6,21 @@ import {
   type ScopeChoices,
 } from '@ogm/contracts/browser';
 
-export const STEP_ORDER = ['genre', 'vibe', 'family', 'sound', 'world', 'players', 'view', 'talk'] as const;
+export const STEP_ORDER = [
+  'genre',
+  'vibe',
+  'family',
+  'sound',
+  'world',
+  'players',
+  'view',
+  'adjust',
+  'summary',
+  'fonts',
+  'talk',
+] as const;
 export type StepKey = (typeof STEP_ORDER)[number];
-export type ChoiceKey = Exclude<StepKey, 'talk'>;
+export type ChoiceKey = Exclude<StepKey, 'adjust' | 'summary' | 'fonts' | 'talk'>;
 export type Option = { id: string; label: string; disabled?: boolean };
 export type StepDefinition = {
   key: ChoiceKey;
@@ -59,6 +71,7 @@ export const STATIC_STEPS = {
       option('craft', 'Craft'),
       option('tcg', 'TCG'),
       option('rhythm', 'Rhythm'),
+      option('tabletop', 'Tabletop'),
     ],
   },
   vibe: {
@@ -132,7 +145,11 @@ function labelsFor(key: 'genre' | 'vibe' | 'world', picks: string[]): string[] {
   return picks.map((pick) => labels.get(pick) ?? pick);
 }
 
-export function scopeChoicesFrom(choices: NewGameChoices, familyViews: string[] = []): ScopeChoices {
+export function scopeChoicesFrom(
+  choices: NewGameChoices,
+  familyViews: string[] = [],
+  fonts?: ScopeChoices['fonts'],
+): ScopeChoices {
   const other = (Object.entries(choices) as [ChoiceKey, StepChoice | undefined][])
     .flatMap(([key, value]) => (key !== 'sound' && value?.other ? [`${key}: ${value.other}`] : []))
     .join('\n');
@@ -145,6 +162,7 @@ export function scopeChoicesFrom(choices: NewGameChoices, familyViews: string[] 
     players: choices.players?.picks.includes('multi') ? 'multi' : 'single',
     pov: choices.view?.picks[0] ?? viewsFor(familyViews, choices.genre?.picks ?? [])[0] ?? 'fixed',
     ...(audio ? { audio } : {}),
+    ...(fonts ? { fonts } : {}),
     ...(other ? { other } : {}),
   };
 }

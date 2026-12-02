@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { collectCommands, collectReviewTickets, feedCards, type Run, type Source } from './sources.js';
+import { commandMedia, InvalidAudioError, MediaStager } from './media.js';
 
 const source: Source = { key: 'core', checkout: '.', repository: 'example/repo', aiur: 'aiur', decideRepo: 'core' };
 
@@ -28,12 +29,251 @@ it('reads open Commands and rejects an unavailable listing', () => {
   ).toThrow('Cannot read Commands');
 });
 
+it('checks creator-marked Commands while keeping Executor routes out of the review page', () => {
+  const run =
+    (route?: string): Run =>
+    (_program, args) =>
+      args.includes('--filter')
+        ? 'Commands captured\ndec_aa Needs you'
+        : JSON.stringify({
+            data: {
+              selected: {
+                decision_id: 'dec_aa',
+                question: 'Which look?',
+                created_at: '2026-12-01T03:01:06Z',
+                ticket: { identifier: 2 },
+                authority: 'supervisor_allowed',
+                route,
+                context: { long_context_markdown: '<!-- gm-audience:creator -->' },
+                options: ['a', 'b', 'c'].map((id) => ({ id, label: id, media: [id] })),
+              },
+            },
+          });
+  const media = (items: unknown[]) => items.map((item) => ({ kind: 'img' as const, src: String(item) }));
+  expect(() => collectCommands(source, run(), media)).toThrow('fewer than eight media options');
+  expect(collectCommands(source, run('tracker_retry'), media)).toEqual([]);
+  expect(collectCommands(source, run('executor'), media)).toEqual([]);
+});
+
+it('fails the build with the Command id for an incomplete audio choice', () => {
+  const run: Run = (_program, args) =>
+    args.includes('--filter')
+      ? 'Commands captured\ndec_aa Needs you'
+      : JSON.stringify({
+          data: {
+            selected: {
+              decision_id: 'dec_aa',
+              question: 'Music?',
+              created_at: '',
+              ticket: { identifier: 2 },
+              options: [
+                { id: 'a', label: 'A', media: ['a.mp3'] },
+                { id: 'b', label: 'B', media: [] },
+              ],
+            },
+          },
+        });
+  expect(() =>
+    collectCommands(source, run, (items) => items.map((item) => ({ kind: 'audio', src: String(item) }))),
+  ).toThrow('Command dec_aa: Command dec_aa has no playable audio for: b');
+});
+
+it('quarantines a broken historical audio Command with a repair reason', () => {
+  const run: Run = (_program, args) =>
+    args.includes('--filter')
+      ? 'Commands captured\ndec_aa Needs you'
+      : JSON.stringify({
+          data: {
+            selected: {
+              decision_id: 'dec_aa',
+              question: 'Music?',
+              created_at: '2026-11-30T00:00:00Z',
+              ticket: { identifier: 2 },
+              options: [
+                { id: 'a', label: 'A', media: [{ kind: 'audio' }] },
+                { id: 'b', label: 'B', media: [] },
+              ],
+            },
+          },
+        });
+  const quarantined: { repo: string; ticket: number; decision: string; reason: string }[] = [];
+  expect(
+    collectCommands(
+      source,
+      run,
+      (items) => items.map(() => ({ kind: 'audio', src: 'a.mp3' })),
+      (entry) => quarantined.push(entry),
+    ),
+  ).toEqual([]);
+  expect(quarantined).toMatchObject([
+    { repo: 'core', ticket: 2, decision: 'dec_aa', reason: expect.stringContaining('no playable audio') },
+  ]);
+});
+
+it('quarantines a missing shared audio file on a historical Command', () => {
+  const run: Run = (_program, args) =>
+    args.includes('--filter')
+      ? 'Commands captured\ndec_aa Needs you'
+      : JSON.stringify({
+          data: {
+            selected: {
+              decision_id: 'dec_aa',
+              question: 'Music?',
+              created_at: '2026-11-30T00:00:00Z',
+              ticket: { identifier: 2 },
+              media: [{ kind: 'audio', attachment_id: 'missing' }],
+              options: [
+                { id: 'a', label: 'A' },
+                { id: 'b', label: 'B' },
+              ],
+            },
+          },
+        });
+  const quarantined: { repo: string; ticket: number; decision: string; reason: string }[] = [];
+  expect(
+    collectCommands(
+      source,
+      run,
+      () => {
+        throw new Error('Command media is missing, unsupported, or outside the allowed roots');
+      },
+      (entry) => quarantined.push(entry),
+    ),
+  ).toEqual([]);
+  expect(quarantined).toMatchObject([
+    { decision: 'dec_aa', reason: 'Command media is missing, unsupported, or outside the allowed roots' },
+  ]);
+});
+
+it('recognizes a legacy shared audio path without a media kind', () => {
+  const run: Run = (_program, args) =>
+    args.includes('--filter')
+      ? 'Commands captured\ndec_aa Needs you'
+      : JSON.stringify({
+          data: {
+            selected: {
+              decision_id: 'dec_aa',
+              question: 'Music?',
+              created_at: '2026-11-30T00:00:00Z',
+              ticket: { identifier: 2 },
+              media: [{ locator: { kind: 'path', value: '/missing.mp3' } }],
+              options: [
+                { id: 'a', label: 'A' },
+                { id: 'b', label: 'B' },
+              ],
+            },
+          },
+        });
+  const quarantined: { repo: string; ticket: number; decision: string; reason: string }[] = [];
+  expect(
+    collectCommands(
+      source,
+      run,
+      () => {
+        throw new Error('Command media is missing, unsupported, or outside the allowed roots');
+      },
+      (entry) => quarantined.push(entry),
+    ),
+  ).toEqual([]);
+  expect(quarantined).toMatchObject([
+    { decision: 'dec_aa', reason: 'Command media is missing, unsupported, or outside the allowed roots' },
+  ]);
+});
+
+it('quarantines a MIME-only historical audio attachment but propagates infrastructure errors', () => {
+  const run: Run = (_program, args) =>
+    args.includes('--filter')
+      ? 'Commands captured\ndec_aa Needs you'
+      : JSON.stringify({
+          data: {
+            selected: {
+              decision_id: 'dec_aa',
+              question: 'Music?',
+              created_at: '2026-11-30T00:00:00Z',
+              ticket: { identifier: 2 },
+              media: [{ mime_type: 'audio/mpeg', locator: { kind: 'attachment', attachment_id: 'med_aa' } }],
+              options: [
+                { id: 'a', label: 'A' },
+                { id: 'b', label: 'B' },
+              ],
+            },
+          },
+        });
+  const quarantined: { repo: string; ticket: number; decision: string; reason: string }[] = [];
+  expect(
+    collectCommands(
+      source,
+      run,
+      () => {
+        throw new InvalidAudioError('audio could not be decoded');
+      },
+      (entry) => quarantined.push(entry),
+    ),
+  ).toEqual([]);
+  expect(quarantined).toMatchObject([{ decision: 'dec_aa', reason: 'audio could not be decoded' }]);
+  expect(() =>
+    collectCommands(
+      source,
+      run,
+      () => {
+        throw new Error('spawn ffmpeg ENOENT');
+      },
+      (entry) => quarantined.push(entry),
+    ),
+  ).toThrow('spawn ffmpeg ENOENT');
+  expect(quarantined).toHaveLength(1);
+});
+
+it('fails the build with the Command id for unavailable media', () => {
+  const run: Run = (_program, args) =>
+    args.includes('--filter')
+      ? 'Commands captured\ndec_aa Needs you'
+      : JSON.stringify({
+          data: {
+            selected: {
+              decision_id: 'dec_aa',
+              question: 'Review?',
+              created_at: '',
+              ticket: { identifier: 2 },
+              options: [{ id: 'a', label: 'A', media: [{ attachment_id: 'missing' }] }],
+            },
+          },
+        });
+  const stager = new MediaStager('.', []);
+  expect(() => collectCommands(source, run, (items) => commandMedia(items, new Map(), stager))).toThrow(
+    'Command dec_aa: Command media is missing',
+  );
+  expect(() =>
+    collectCommands(source, run, (items) => {
+      if (items.length) throw new Error('audio decode failed');
+      return [];
+    }),
+  ).toThrow('Command dec_aa: audio decode failed');
+});
+
 it('requires engine media for pack feeds and keeps round options', () => {
   const line = JSON.stringify({ key: 'demo', engine_image: '/render.png', options: ['A', 'B'], ticket: 12 });
   expect(feedCards('pixel-preview', line, () => undefined)).toEqual([]);
   const cards = feedCards('pixel-preview', line, (path) => ({ kind: 'img', src: path }));
   expect(cards[0]?.shared[0]?.src).toBe('/render.png');
   expect(cards[0]?.options.map((option) => option.id)).toEqual(['a', 'b']);
+});
+
+it('uses the live preview URL for a round, including its scenario', () => {
+  const line = JSON.stringify({
+    key: 'round',
+    image: '/render.png',
+    play: 'https://example.test/old',
+    preview_url: 'https://example.test/live/demo/12/?scenario=yard',
+  });
+  const cards = feedCards('rounds', line, (path) => ({ kind: 'img', src: path }));
+  expect(cards[0]?.play).toBe('https://example.test/live/demo/12/?scenario=yard');
+  const playableOnly = feedCards(
+    'rounds',
+    JSON.stringify({ key: 'live', preview_url: 'https://example.test/live/demo/12' }),
+    () => undefined,
+  );
+  expect(playableOnly[0]?.play).toBe('https://example.test/live/demo/12');
 });
 
 it('uses workpad and relevant PR media for human-review tickets', () => {

@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 
 import { queryClient } from '../../app/query';
 import { api } from '../../lib/api/client';
+import { ReReviewCheckbox } from '../../features/worker-builds/ReReviewCheckbox';
 import { SwipeVerdict } from '../../features/worker-builds/SwipeVerdict';
 import { RoundMedia } from './RoundMedia';
 import type { MediaMeta as MediaMetaValue } from '@ogm/contracts';
@@ -21,6 +22,11 @@ export type Round = {
   /** The reviewed build started in its scenario, which the card plays in place (#1281). */
   sliceUrl?: string | null;
   id: string;
+  postedAt?: string;
+  verdict?: 'approved' | 'needs_work' | 'kill' | null;
+  verdictAt?: string | null;
+  reReview?: boolean | null;
+  changedPerNotesSha?: string | null;
   ticket: string;
   question: string | null;
   media: { kind: 'still' | 'clip' | 'audio'; url: string; role?: 'target'; meta?: MediaMetaValue }[];
@@ -64,6 +70,7 @@ export function RoundCard({
   onPendingChange,
   onPlay,
   isNew = false,
+  readOnly = false,
 }: {
   gameId: string;
   round: Round;
@@ -72,13 +79,29 @@ export function RoundCard({
   onPendingChange?(pending: boolean): void;
   onPlay?(): void;
   isNew?: boolean;
+  readOnly?: boolean;
 }) {
   const [note, setNote] = useState('');
+  const [reReview, setReReview] = useState(false);
   const answer = useMutation({
-    mutationFn: ({ verdict, note: answerNote }: { verdict: 'approved' | 'needs_work'; note: string }) =>
+    mutationFn: ({
+      verdict,
+      note: answerNote,
+      reReview: requested,
+    }: {
+      verdict: 'approved' | 'needs_work';
+      note: string;
+      reReview?: boolean;
+    }) =>
       api(`/games/${encodeURIComponent(gameId)}/review-rounds/${encodeURIComponent(round.id)}/answer`, {
         method: 'POST',
-        json: { verdict, ...(answerNote.trim() ? { note: answerNote } : {}) },
+        json: {
+          verdict,
+          ...(verdict === 'needs_work' || answerNote.trim() || requested === true
+            ? { reReview: requested ?? false }
+            : {}),
+          ...(answerNote.trim() ? { note: answerNote } : {}),
+        },
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: key(gameId) });
@@ -95,6 +118,8 @@ export function RoundCard({
     refetchInterval: 5000,
     retry: false,
   });
+  const needsPreview =
+    Boolean(round.buildId) && round.track !== 'prototype-publish' && round.buildId !== `live-${round.id}`;
   const media = (
     <>
       <RoundMedia media={round.media} />
@@ -144,14 +169,14 @@ export function RoundCard({
           New round
         </p>
       ) : null}
-      {swipe ? (
+      {readOnly ? (
+        media
+      ) : swipe ? (
         <SwipeVerdict
-          disabled={
-            answer.isPending || answer.isSuccess || (Boolean(round.buildId) && round.track !== 'prototype-publish')
-          }
+          disabled={answer.isPending || answer.isSuccess || needsPreview}
           onPendingChange={onPendingChange}
-          onSend={async (verdict, answerNote) => {
-            await answer.mutateAsync({ verdict, note: answerNote });
+          onSend={async (verdict, answerNote, requested) => {
+            await answer.mutateAsync({ verdict, note: answerNote, reReview: requested });
           }}
         >
           {media}
@@ -159,31 +184,34 @@ export function RoundCard({
       ) : (
         <>
           {media}
-          <label>
-            Note (optional)
-            <textarea
-              disabled={Boolean(round.buildId) && round.track !== 'prototype-publish'}
-              value={note}
-              maxLength={3900}
-              onChange={(event) => setNote(event.target.value)}
+          <div className="review-note-field">
+            <label>
+              Note (optional)
+              <textarea
+                disabled={answer.isPending || answer.isSuccess || needsPreview}
+                value={note}
+                maxLength={3900}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            </label>
+            <ReReviewCheckbox
+              checked={reReview}
+              disabled={answer.isPending || answer.isSuccess || needsPreview}
+              onChange={setReReview}
             />
-          </label>
+          </div>
           <div className="review-deck-actions">
             <button
               type="button"
-              disabled={
-                answer.isPending || answer.isSuccess || (Boolean(round.buildId) && round.track !== 'prototype-publish')
-              }
-              onClick={() => answer.mutate({ verdict: 'approved', note })}
+              disabled={answer.isPending || answer.isSuccess || needsPreview}
+              onClick={() => answer.mutate({ verdict: 'approved', note, reReview })}
             >
               Looks right
             </button>
             <button
               type="button"
-              disabled={
-                answer.isPending || answer.isSuccess || (Boolean(round.buildId) && round.track !== 'prototype-publish')
-              }
-              onClick={() => answer.mutate({ verdict: 'needs_work', note })}
+              disabled={answer.isPending || answer.isSuccess || needsPreview}
+              onClick={() => answer.mutate({ verdict: 'needs_work', note, reReview })}
             >
               Needs work
             </button>

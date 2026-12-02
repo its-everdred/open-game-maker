@@ -21,17 +21,25 @@ import { PatchTooLargeError, validatePatches } from '@ogm/design-log/browser';
 import { api, ApiError, apiFetch, sse } from '../../lib/api/client';
 import { createStableId } from './transactions';
 
+export function requestDraftGrant(gameId: string, buildId: string): Promise<{ grant: string }> {
+  return api('/artifacts/grant', { method: 'POST', json: { gameId, buildId } });
+}
+
 export type GameMetadata = {
   id: string;
   familyId: string;
   ownerId: string;
+  canEdit?: boolean;
+  canManageRelease?: boolean;
+  releaseState?: 'released' | 'coming_soon';
   title: string;
   visibility: 'listed' | 'private';
   repoVisibility: 'public' | 'private';
-  allowAiGeneratedAssets: boolean;
+  demo?: boolean;
   logoUrl?: string;
   coverUrl?: string;
   loadingUrls?: { portrait: string; landscape: string };
+  loadingMusicUrl?: string;
   loadingImages?: {
     portrait: import('../../routes/games/types').DisplayImage;
     landscape: import('../../routes/games/types').DisplayImage;
@@ -64,7 +72,7 @@ export type TransactionBody = {
 };
 
 export type TransactionPostResult =
-  | { ok: true; rev: number }
+  | { ok: true; rev: number; inverseCommands?: EditorCommand[] }
   | { ok: false; kind: 'conflict'; headRev: number }
   | { ok: false; kind: 'lease-lost'; holder: string }
   | { ok: false; kind: 'retryable'; message: string }
@@ -96,6 +104,14 @@ export async function getDesignSnapshot(gameId: string, branch: string): Promise
     branchPath(gameId, branch, '/design'),
   );
   return { ...snapshot, buildId: snapshot.buildId ?? NO_BUILD_ID };
+}
+
+/** Shipped values plus creator-created entity baselines, at the current branch revision. */
+export function getEditorBaseline(
+  gameId: string,
+  branch: string,
+): Promise<{ rev: number; doc: DesignDoc; overrides: string[] }> {
+  return api(branchPath(gameId, branch, '/editor/baseline'));
 }
 
 /** One build's own design, for a link that names the build to play rather than the branch head. */
@@ -208,10 +224,14 @@ export async function postTransaction(
   }
 
   try {
-    return await api<{ rev: number }>(branchPath(gameId, branch, '/transactions'), {
+    return await api<{ rev: number; inverseCommands?: EditorCommand[] }>(branchPath(gameId, branch, '/transactions'), {
       method: 'POST',
       json: body,
-    }).then(({ rev }) => ({ ok: true as const, rev }));
+    }).then(({ rev, inverseCommands }) => ({
+      ok: true as const,
+      rev,
+      ...(inverseCommands ? { inverseCommands } : {}),
+    }));
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) {
       return { ok: false, kind: 'conflict', headRev: numberField(error.body, 'headRev') };
@@ -224,6 +244,21 @@ export async function postTransaction(
     }
     return { ok: false, kind: 'retryable', message: error instanceof Error ? error.message : 'network error' };
   }
+}
+
+export type InstanceResetRequest = {
+  baseRev: number;
+  leaseToken: number;
+  sessionId: string;
+  groups: { controlId: string; prefab: string; entityIds: string[] }[];
+  resets: Extract<EditorCommand, { op: 'reset' }>[];
+};
+export function resetInstanceCount(
+  gameId: string,
+  branch: string,
+  body: InstanceResetRequest,
+): Promise<{ transaction: Transaction; doc: DesignDoc; inverseCommands: EditorCommand[] }> {
+  return api(branchPath(gameId, branch, '/editor/instance-count/reset'), { method: 'POST', json: body });
 }
 
 export function openTransactionStream(gameId: string, branch: string, after: number): EventSource {

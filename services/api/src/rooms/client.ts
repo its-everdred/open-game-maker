@@ -52,6 +52,59 @@ export async function createRelayRoom(
   return { roomId: result.roomId };
 }
 
+export async function relayRoomOptions(
+  deps: AppDeps,
+  roomId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{
+  protocol: number;
+  mode: string;
+  teams: string;
+  spectators: string;
+  pauseOnDisconnect: boolean;
+  rulesetHash: string;
+}> {
+  let response: Response;
+  try {
+    response = await fetchImpl(
+      `${deps.config.roomsInternalUrl.replace(/\/$/, '')}/internal/rooms/${encodeURIComponent(roomId)}/options`,
+      {
+        headers: { authorization: `Bearer ${deps.config.roomsInternalSecret}` },
+        signal: AbortSignal.timeout(2_000),
+      },
+    );
+  } catch {
+    throw new HttpError(503, 'rooms_unavailable');
+  }
+  if (!response.ok) throw new HttpError(503, 'rooms_unavailable');
+  const value = (await response.json().catch(() => null)) as {
+    protocol?: unknown;
+    mode?: unknown;
+    teams?: unknown;
+    spectators?: unknown;
+    pauseOnDisconnect?: unknown;
+    rulesetHash?: unknown;
+  } | null;
+  if (
+    !value ||
+    typeof value.protocol !== 'number' ||
+    typeof value.mode !== 'string' ||
+    typeof value.teams !== 'string' ||
+    typeof value.spectators !== 'string' ||
+    typeof value.pauseOnDisconnect !== 'boolean' ||
+    typeof value.rulesetHash !== 'string'
+  )
+    throw new HttpError(502, 'rooms_invalid_response');
+  return {
+    protocol: value.protocol,
+    mode: value.mode,
+    teams: value.teams,
+    spectators: value.spectators,
+    pauseOnDisconnect: value.pauseOnDisconnect,
+    rulesetHash: value.rulesetHash,
+  };
+}
+
 export async function revokeRelayRoom(
   deps: AppDeps,
   roomId: string,
@@ -60,5 +113,20 @@ export async function revokeRelayRoom(
 ): Promise<void> {
   const response = await request(deps, `/internal/rooms/${encodeURIComponent(roomId)}/revoke`, body, fetchImpl);
   if (response.status === 404) throw new HttpError(404, 'room_not_found');
+  if (!response.ok) throw new HttpError(503, 'rooms_unavailable');
+}
+
+export async function invalidateRelayRoomUser(
+  deps: AppDeps,
+  roomId: string,
+  userId: string,
+  fetchImpl: typeof fetch,
+): Promise<void> {
+  const response = await request(
+    deps,
+    `/internal/rooms/${encodeURIComponent(roomId)}/invalidate-user`,
+    { userId },
+    fetchImpl,
+  );
   if (!response.ok) throw new HttpError(503, 'rooms_unavailable');
 }

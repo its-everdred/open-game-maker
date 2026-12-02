@@ -44,7 +44,7 @@ test('fits a tall palette thumbnail within landscape cards', async ({ page }, te
       const cardRect = element.getBoundingClientRect();
       const image = element.querySelector('img')!;
       const imageRect = image.getBoundingClientRect();
-      const labelRect = element.querySelector('span:not(.ai-badge)')!.getBoundingClientRect();
+      const labelRect = element.querySelector('span')!.getBoundingClientRect();
       return {
         cardTop: cardRect.top,
         imageTop: imageRect.top,
@@ -150,7 +150,7 @@ function gameState(page: Page): Promise<GameHook | undefined> {
 }
 
 async function playFrameState(page: Page): Promise<{ attached: boolean; bridgeState?: string; mode?: string }> {
-  const frame = page.frames().find((candidate) => candidate.url().startsWith(`${bridgeOrigin}/g/`));
+  const frame = page.frames().find((candidate) => candidate.url().startsWith(`${bridgeOrigin}/d/`));
   if (!frame || frame.isDetached()) return { attached: false };
 
   try {

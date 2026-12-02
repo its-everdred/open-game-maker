@@ -35,6 +35,7 @@ export function reviewStalls(
       const key = JSON.stringify([round.gameId, round.track, round.phase]);
       return (
         round.verdict === 'needs_work' &&
+        !round.changedPerNotesSha &&
         round.consumedAt !== null &&
         now - Date.parse(round.consumedAt) >= SIX_HOURS &&
         latest.get(key) === round.round
@@ -54,16 +55,26 @@ export type ReviewOwner = { gameId: string; track: string; phase: string; ticket
 
 // A finished worker turn in review must leave an unanswered round for its own phase.
 export function missingOpenRounds(rounds: readonly ReviewRound[], owners: readonly ReviewOwner[]): ReviewOwner[] {
-  return owners.filter(
-    (owner) =>
-      owner.status === 'human-review' &&
-      !rounds.some(
+  return owners.filter((owner) => {
+    if (owner.status !== 'human-review') return false;
+    const latest = rounds
+      .filter(
         (round) =>
           round.gameId === owner.gameId &&
           round.track === owner.track &&
           round.phase === owner.phase &&
-          round.ticket === owner.ticket &&
-          round.verdict === null,
-      ),
-  );
+          round.ticket === owner.ticket,
+      )
+      .sort((a, b) => b.round - a.round)[0];
+    return (
+      !latest ||
+      (latest.verdict !== null &&
+        !(
+          latest.verdict === 'needs_work' &&
+          latest.reReview === false &&
+          latest.changedPerNotesSha &&
+          latest.consumedByRun
+        ))
+    );
+  });
 }
