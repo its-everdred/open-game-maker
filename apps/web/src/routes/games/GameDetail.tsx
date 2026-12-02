@@ -251,16 +251,26 @@ export function GameDetail({
               disabled={editLoading}
               aria-busy={editLoading}
             >
-              {editLoading ? 'Loading…' : game.canManageAccess ? 'Edit' : <Icon name="pencil" />}
+              {game.canManageAccess ? 'Edit' : <Icon name="pencil" />}
             </button>
           )}
           {game.releaseState === 'coming_soon' && game.canManageRelease && onRelease && (
-            <button type="button" className="tap-secondary" onClick={onRelease} disabled={releasePending}>
+            <button
+              type="button"
+              className="tap-secondary"
+              onClick={onRelease}
+              disabled={editLoading || releasePending}
+            >
               Release
             </button>
           )}
           {game.releaseState === 'released' && game.canManageRelease && onComingSoon && (
-            <button type="button" className="tap-secondary" onClick={onComingSoon} disabled={releasePending}>
+            <button
+              type="button"
+              className="tap-secondary"
+              onClick={onComingSoon}
+              disabled={editLoading || releasePending}
+            >
               Coming Soon
             </button>
           )}
@@ -275,7 +285,13 @@ export function GameDetail({
             ].map(
               ({ label, action, path }) =>
                 action && (
-                  <button type="button" className="games-access-tile" onClick={action} key={label}>
+                  <button
+                    type="button"
+                    className="games-access-tile"
+                    onClick={action}
+                    disabled={editLoading}
+                    key={label}
+                  >
                     <svg
                       viewBox="0 0 24 24"
                       width="22"
@@ -293,7 +309,7 @@ export function GameDetail({
                   </button>
                 ),
             )}
-            <button type="button" className="games-access-tile" onClick={onAccess}>
+            <button type="button" className="games-access-tile" onClick={onAccess} disabled={editLoading}>
               <svg
                 viewBox="0 0 24 24"
                 width="22"

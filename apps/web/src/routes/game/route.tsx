@@ -24,15 +24,17 @@ function GameEntryForLocation() {
     location.state as { editOrigin?: { pathname?: unknown; search?: unknown; transition?: unknown } } | null
   )?.editOrigin;
   const snapshot = readEditTransition(origin?.transition, session?.user.id, session?.session?.id ?? null);
+  const listSearch = typeof origin?.search === 'string' ? origin.search : undefined;
   const fromList =
     location.pathname.startsWith('/g/') &&
     new URLSearchParams(location.search).get('mode') === 'edit' &&
     origin?.pathname === '/all' &&
-    typeof origin.search === 'string' &&
+    listSearch !== undefined &&
     !!snapshot;
   const [holding, setHolding] = useState(fromList);
   const activeHolding = holding && fromList;
   const lease = useRef(0);
+  const settled = useRef(false);
   const currentTransition = useRef(origin?.transition);
   currentTransition.current = origin?.transition;
   useEffect(() => {
@@ -53,17 +55,20 @@ function GameEntryForLocation() {
         <GameScreen
           holdingList={activeHolding}
           onEntryReady={(result) => {
+            /* GameScreen may report again before a back navigation lands; act once so it never goes back twice. */
+            if (settled.current) return;
+            settled.current = true;
             clearEditTransition(origin?.transition);
             if (result === 'denied') navigate(-1);
             else setHolding(false);
           }}
         />
       </div>
-      {activeHolding && fromList && (
+      {activeHolding && (
         <UNSAFE_LocationContext.Provider
           value={{
             ...locationContext,
-            location: { ...location, pathname: '/all', search: origin.search as string, state: null },
+            location: { ...location, pathname: '/all', search: listSearch ?? '', state: null },
           }}
         >
           <div>
@@ -71,6 +76,8 @@ function GameEntryForLocation() {
               editLoading
               editSnapshot={snapshot}
               onCancelEdit={() => {
+                if (settled.current) return;
+                settled.current = true;
                 clearEditTransition(origin?.transition);
                 navigate(-1);
               }}

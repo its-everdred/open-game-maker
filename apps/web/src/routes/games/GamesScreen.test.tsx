@@ -505,7 +505,7 @@ describe('GamesScreen', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Midnight Crumbs' }, AUTO_SELECT));
     await waitFor(() => expect(router.state.location.pathname).toBe('/g/g_1'));
-    expect(await screen.findByText('Loading…')).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Edit Midnight Crumbs' })).toHaveAttribute('aria-busy', 'true');
     expect(container.querySelector('.game-screen')).not.toBeNull();
     expect(screen.queryByText('Title screen')).toBeNull();
     expect(music.set.mock.calls.some(([name]) => name === 'title' || name === 'loading')).toBe(false);
@@ -561,6 +561,17 @@ describe('GamesScreen', () => {
     expect(screen.getAllByText('Building 40%').length).toBeGreaterThan(0);
     expect(container.querySelector<HTMLElement>('[data-game-id]')?.dataset.gameId).toBe('g_1');
     expect(screen.getByRole('button', { name: 'Edit Midnight Crumbs' })).toBeDisabled();
+  });
+
+  it('locks owner actions while the editor loads so none can abandon the held list', async () => {
+    const owned = { ...games[0], canManageAccess: true, canManageRelease: true, releaseState: 'coming_soon' as const };
+    renderGames('/all?spotlight=g_1', undefined, {
+      editLoading: true,
+      editSnapshot: { games: [owned, ...games.slice(1)], jobs },
+    });
+    expect(await screen.findByRole('heading', { name: 'Midnight Crumbs' })).toBeVisible();
+    for (const name of ['Release', 'Publish', 'Versions', 'Activity', 'Access'])
+      expect(screen.getByRole('button', { name })).toBeDisabled();
   });
 
   it('offers a player-only account no editing or game creation', async () => {

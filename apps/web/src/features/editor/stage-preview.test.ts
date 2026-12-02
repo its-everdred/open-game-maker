@@ -47,6 +47,21 @@ describe('stage preview', () => {
     controller.dispose();
     expect(container.children).toHaveLength(0);
   });
+  it('reports a broken stage once and never as ready, so the entry screen can offer retry', () => {
+    const container = document.createElement('div');
+    const onState = vi.fn();
+    const controller = mountStagePreview(
+      container,
+      { kind: 'image', url: 'https://example.test/broken.webp' },
+      onState,
+    );
+    const image = container.querySelector('img')!;
+    image.dispatchEvent(new Event('error'));
+    image.dispatchEvent(new Event('load'));
+    expect(onState).toHaveBeenCalledOnce();
+    expect(onState).toHaveBeenCalledWith({ bridgeState: 'error', dropped: 0 });
+    controller.dispose();
+  });
   it('reports a stalled stage instead of holding the entry screen forever', () => {
     vi.useFakeTimers();
     try {

@@ -43,8 +43,14 @@ describe('game frame adapter', () => {
       create: () => frame,
     });
     try {
+      iframe.dispatchEvent(new Event('load'));
+      expect(post).not.toHaveBeenCalled();
       setVolume(0.2);
       controller.releaseEntryAudio!();
+      expect(post).toHaveBeenCalledWith({ type: 'ogm.entry-audio.release.v1', volume: 0.2 }, '*');
+      // A reload brings back a fresh, held gate; it must be released again or the game stays silent.
+      post.mockClear();
+      iframe.dispatchEvent(new Event('load'));
       expect(post).toHaveBeenCalledWith({ type: 'ogm.entry-audio.release.v1', volume: 0.2 }, '*');
       setMuted(true);
       expect(post).toHaveBeenCalledWith({ type: 'ogm.entry-audio.level.v1', volume: 0 }, '*');

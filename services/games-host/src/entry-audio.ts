@@ -117,12 +117,13 @@ export const ENTRY_AUDIO = `(() => {
   const resume = contextProto && contextProto.resume;
   const close = contextProto && contextProto.close;
   const pendingResume = new Set();
-  /* With host-owned output the frame's contexts never play; the host holds the mirror's port instead. */
-  const mirrored = new URLSearchParams(location.search).get('audioOutput') === 'host';
-  if (!mirrored && contextProto && suspend && resume && close) {
+  /* With host-owned output the frame's contexts never play; the host holds the mirror's port instead. The mirror script
+     runs after this one and may be switched off server-side, so check that it actually installed, not the URL. */
+  const mirrored = () => window.__ogmAudioOutput === true;
+  if (contextProto && suspend && resume && close) {
     const Context = window.AudioContext;
     const hold = (context) => {
-      if (!held) return context;
+      if (!held || mirrored()) return context;
       pendingResume.add(context);
       suspend.call(context).catch(() => {});
       return context;
@@ -132,7 +133,7 @@ export const ENTRY_AUDIO = `(() => {
     });
     if (window.webkitAudioContext === Context) window.webkitAudioContext = window.AudioContext;
     contextProto.resume = function(...args) {
-      if (!held) return resume.apply(this, args);
+      if (!held || mirrored()) return resume.apply(this, args);
       pendingResume.add(this);
       return Promise.resolve();
     };

@@ -328,6 +328,7 @@ describe('GameScreen previews', () => {
     const image = view.container.querySelector('img[src="https://example.test/concept.webp"]')!;
     Object.defineProperties(image, { naturalWidth: { value: 100 }, naturalHeight: { value: 100 } });
     vi.spyOn(image, 'getBoundingClientRect').mockReturnValue({ width: 100, height: 100 } as DOMRect);
+    fireEvent.load(image);
     await waitFor(() => expect(editorApi.getFallbackPalette).toHaveBeenCalled());
     fireEvent.pointerDown(await screen.findByRole('button', { name: 'Forest trees' }, { timeout: 5_000 }), {
       pointerId: 1,

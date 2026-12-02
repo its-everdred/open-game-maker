@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { ENTRY_AUDIO } from '../../src/entry-audio';
 
 type ProbeWindow = Window & {
@@ -111,9 +111,7 @@ test('gates native Web Audio and media until a parent releases them', async ({ p
     .toBe(0);
 });
 
-test('held looping music starts at its intro when released', async ({ page }) => {
-  test.setTimeout(90_000);
-  await page.setContent('<button>Start</button>');
+async function heldMusicSample(page: Page): Promise<number> {
   await page.addScriptTag({ content: ENTRY_AUDIO });
   await page.evaluate(() => {
     document.querySelector('button')!.onclick = () => {
@@ -142,6 +140,24 @@ test('held looping music starts at its intro when released', async ({ page }) =>
     analyser.getFloatTimeDomainData(values);
     return values.reduce((sum, value) => sum + value, 0) / values.length;
   });
+  return sample;
+}
+
+test('held looping music starts at its intro when released', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setContent('<button>Start</button>');
+  const sample = await heldMusicSample(page);
+  expect(sample).toBeGreaterThan(0.05);
+  expect(sample).toBeLessThan(0.35);
+});
+
+test('holds music when the host mirror is switched off despite the audioOutput query', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.route('https://games.test/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<button>Start</button>' }),
+  );
+  await page.goto('https://games.test/index.html?audioOutput=host');
+  const sample = await heldMusicSample(page);
   expect(sample).toBeGreaterThan(0.05);
   expect(sample).toBeLessThan(0.35);
 });
