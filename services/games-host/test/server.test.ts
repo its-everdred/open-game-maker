@@ -312,6 +312,25 @@ describe('games-host server', () => {
     expect(html).not.toContain('__ogm_audio_output_v2.js');
   });
 
+  it('installs the entry audio gate before game scripts even when audio mirroring is disabled', async () => {
+    await writeFile(join(build, 'index.html'), '<!doctype html><script src="game.js"></script>');
+    const off = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      audioOutput: false,
+    });
+    const html = await (await off.request('/g/demo/b1/index.html?frameObserver=2&entryAudio=hold')).text();
+    expect(html.indexOf('__ogm_entry_audio_v1.js')).toBeGreaterThan(-1);
+    expect(html.indexOf('__ogm_entry_audio_v1.js')).toBeLessThan(html.indexOf('game.js'));
+    expect(html).not.toContain('__ogm_audio_output_v2.js');
+    const script = await (await off.request('/g/demo/b1/__ogm_entry_audio_v1.js')).text();
+    expect(() => new Function(script)).not.toThrow();
+    const ordinary = await (await off.request('/g/demo/b1/index.html?frameObserver=2')).text();
+    expect(ordinary).not.toContain('__ogm_entry_audio_v1.js');
+  });
+
   it('redirects a build root without a trailing slash so relative URLs stay inside the build', async () => {
     const response = await app().request('/g/demo/b1');
 

@@ -4,6 +4,7 @@ import type { GameFrameOptions } from '@gm/host';
 import type { DesignDoc, GameManifest } from '@ogm/contracts/browser';
 
 import { mountGameFrame } from './frame';
+import { setMuted, setVolume } from '../../lib/sound/context';
 
 const manifest = {
   id: 'cellar',
@@ -13,10 +14,88 @@ const manifest = {
 
 afterEach(() => {
   document.body.replaceChildren();
+  localStorage.removeItem('ogm.hostAudio');
   vi.useRealTimers();
 });
 
 describe('game frame adapter', () => {
+  it('releases native entry audio using shared volume and tracks later mute changes', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const post = vi.spyOn(iframe.contentWindow!, 'postMessage');
+    const frame = {
+      iframe,
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 1, doc: {} as DesignDoc },
+      gateEntryAudio: true,
+      create: () => frame,
+    });
+    try {
+      iframe.dispatchEvent(new Event('load'));
+      expect(post).not.toHaveBeenCalled();
+      setVolume(0.2);
+      controller.releaseEntryAudio!();
+      expect(post).toHaveBeenCalledWith({ type: 'ogm.entry-audio.release.v1', volume: 0.2 }, '*');
+      // A reload brings back a fresh, held gate; it must be released again or the game stays silent.
+      post.mockClear();
+      iframe.dispatchEvent(new Event('load'));
+      expect(post).toHaveBeenCalledWith({ type: 'ogm.entry-audio.release.v1', volume: 0.2 }, '*');
+      setMuted(true);
+      expect(post).toHaveBeenCalledWith({ type: 'ogm.entry-audio.level.v1', volume: 0 }, '*');
+    } finally {
+      controller.dispose();
+      setMuted(false);
+      setVolume(1);
+    }
+  });
+  it('gates startup audio until the entry transition releases it', () => {
+    localStorage.setItem('ogm.hostAudio', '1');
+    let options: GameFrameOptions | undefined;
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn(() => vi.fn()),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      releaseAudio: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'play',
+      design: { rev: 1, doc: {} as DesignDoc },
+      gateEntryAudio: true,
+      create: (value) => {
+        options = value;
+        return frame;
+      },
+    });
+    const gate = options!.audioOutput!.destination as GainNode;
+    expect(gate.gain.value).toBe(0);
+    expect(options!.gateEntryAudio).toBe(true);
+    expect(frame.releaseAudio).not.toHaveBeenCalled();
+    controller.releaseEntryAudio!();
+    // The mirrored game graph connects only now, so its music starts from the top instead of mid-song.
+    expect(frame.releaseAudio).toHaveBeenCalledOnce();
+    expect(gate.gain.setTargetAtTime).toHaveBeenCalledWith(1, expect.any(Number), 0.3);
+    controller.dispose();
+    expect(gate.disconnect).toHaveBeenCalled();
+  });
   it('does not consume startup writes when an away observer subscribes first', () => {
     const listeners = new Map<string, Set<(payload: never) => void>>();
     const frame = {

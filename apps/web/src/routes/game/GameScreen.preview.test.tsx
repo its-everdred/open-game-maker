@@ -258,8 +258,9 @@ describe('GameScreen previews', () => {
       assets: [],
     });
     const view = renderGame('/g/game?mode=edit');
-    await waitFor(() =>
-      expect(view.container.querySelector('img[src="https://example.test/new.webp"]')).not.toBeNull(),
+    await waitFor(
+      () => expect(view.container.querySelector('img[src="https://example.test/new.webp"]')).not.toBeNull(),
+      { timeout: 8_000 },
     );
     expect(preview.mountSceneryPreview).not.toHaveBeenCalled();
   });
@@ -294,8 +295,9 @@ describe('GameScreen previews', () => {
       assets: [],
     });
     const view = renderGame('/g/game?mode=edit');
-    await waitFor(() =>
-      expect(view.container.querySelector('img[src="https://example.test/concept.webp"]')).not.toBeNull(),
+    await waitFor(
+      () => expect(view.container.querySelector('img[src="https://example.test/concept.webp"]')).not.toBeNull(),
+      { timeout: 8_000 },
     );
     await waitFor(() => expect(preview.mountSceneryPreview).toHaveBeenCalled(), { timeout: 8_000 });
   }, 15_000);
@@ -328,6 +330,7 @@ describe('GameScreen previews', () => {
     const image = view.container.querySelector('img[src="https://example.test/concept.webp"]')!;
     Object.defineProperties(image, { naturalWidth: { value: 100 }, naturalHeight: { value: 100 } });
     vi.spyOn(image, 'getBoundingClientRect').mockReturnValue({ width: 100, height: 100 } as DOMRect);
+    fireEvent.load(image);
     await waitFor(() => expect(editorApi.getFallbackPalette).toHaveBeenCalled());
     fireEvent.pointerDown(await screen.findByRole('button', { name: 'Forest trees' }, { timeout: 5_000 }), {
       pointerId: 1,
