@@ -715,6 +715,7 @@ during, and after the walk, along with the API process and catalogue generation;
 the service and timer with host setup before relying on this check; logs under the QA root's `catalogue/` directory append
 each attempt under its trigger commit, with the actual audited identities recorded in the output.
 Configure the QA attention file so a failed audit can be reported and removed from the queue.
+If reporting fails, the request remains queued for the retry timer.
 
 Next, `gm qa cards-check --app <app origin> --out <dir>` opens the games list in WebKit at 390x844 with the QA session,
 showing every game's real card (the API's internal `/internal/qa/cards`, QA and delisted games left out), and requires
