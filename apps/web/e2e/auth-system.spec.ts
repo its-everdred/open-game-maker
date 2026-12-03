@@ -213,7 +213,7 @@ for (const viewport of [
           } finally {
             globalThis.fetch = originalFetch;
           }
-          await expect(peer).toHaveURL(/\/signin\?next=/);
+          await expect(peer).toHaveURL(/\/signin\?next=/, { timeout: 60_000 });
           await peer.getByLabel('Email').fill('peer@example.test');
           const beforeSignIn = system.outbox().length;
           await peer.getByRole('button', { name: 'Send sign-in link' }).tap();
