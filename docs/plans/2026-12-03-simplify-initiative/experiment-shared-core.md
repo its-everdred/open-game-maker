@@ -1,5 +1,15 @@
 # Experiment pre-registration: shared core, request-only bumps + per-game pins
 
+## Morning summary (updated 2026-12-03 23:40Z; descriptive, the confirmatory read is T0 + 7 d = 12-10 17:17Z)
+
+| Ticket | Before (baseline 11-19 → 12-03 05:00Z) | After (so far) | Status |
+|---|---|---|---|
+| **og#1364** per-game pins (+ og#1393 selective `bump-core.sh`, merged 23:24:22Z) | every bump moves all 5 pins and republishes all 5 games | 3 bumps since (#1351, #1385, #1395): each moved 5 of 5 pins, 5 of 5 games published | **pending:** a requested bump after 23:24Z whose core diff touches fewer than 5 games |
+| **core#1873** bumps only on request (live 10:09:15Z) | 26 % of merges are bumps; 9.6 bump pushes/day; bump run in flight 56 % of hours | `core-bump-metrics.py` 10:09–23:40Z (13.5 h): 2 bump pushes, both requested (#1385, #1395), 0 unrequested; bump share 2 of 20 merges (10 %); bump run in flight 7 of 14 h (51 %); bump start → last publish n=2, median 209 min (the script counts #1395 from its killed 21:03Z start; from the 21:18Z restart it is 135 min); bump publishes 10 ok / 0 fail; game PR publishes 4 / 6 (67 %); game PR open→merge median 184 min (n=18) | **measured (mechanism)**; rates n<10 until 12-10 |
+| **core#1874** rebuild/publish only affected games (host 14:15:54Z) | every bump and game batch republished every game | 2 bumps selected 5 of 5 (all pins moved, correct); scripts-only batch #1396 published 0 games | **measured** for non-game PRs (0 publishes); **pending** for a partial bump |
+| core#1941 publish asset cache (merged 18:42:59Z, host 19:27Z) | Blobs `gm build assets` 8.8 min empty cache; fill runs: Blobs install+build 7.7 min, Dusk Helm 14.4 min | caches filled 22:08–23:25Z | **pending:** next Blobs or Dusk Helm publish |
+| core#1940 publish lock wait / wall time | Blobs 43 min queue + 27.5 min work (#1385) | #1395's five publishes waited 0 | **pending:** not merged (worker in progress, no PR at 23:35Z) |
+
 Kevin's handoff 2026-12-03, sections 5 and 11. Owner: OGM Claude (NUC metrics lane). Registered 2026-12-03 ~07:50Z,
 before any post-period result was read. Format follows the `aiur-experiment` spec mode (preregistration.v1 fields); it is
 not yet in the Experiments store (see "Registration" at the end).
