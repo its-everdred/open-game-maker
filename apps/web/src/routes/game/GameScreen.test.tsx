@@ -1096,8 +1096,7 @@ describe('GameScreen', () => {
   // #1326: the editor's menu is a paused modal too, so a solo game must not keep running behind it.
   it('sends menu resume when editor play resumes from its menu', async () => {
     renderGame('/g/game?mode=edit');
-    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
-    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({ bridgeState: 'ready', dropped: 0 }));
+    await readyPlayFrame(undefined, false, ['select'], false);
     host.controller.pause.mockClear();
     host.controller.resume.mockClear();
 

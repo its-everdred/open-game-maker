@@ -262,7 +262,12 @@ export function GameScreen({
     if (!previousMenuOpen.current && menuOpen)
       menuNeedsStart.current = mode === 'play' || (mode === 'edit' && editorPlaying);
     if (previousMenuOpen.current && !menuOpen) {
-      if (frameState.bridgeState === 'ready' && menuNeedsStart.current && !suppressMenuStart.current) {
+      if (
+        (mode === 'play' || (mode === 'edit' && editorPlaying)) &&
+        frameState.bridgeState === 'ready' &&
+        menuNeedsStart.current &&
+        !suppressMenuStart.current
+      ) {
         frameRef.current?.menuResume?.();
       }
       menuNeedsStart.current = false;
