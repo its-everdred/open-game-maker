@@ -51,6 +51,30 @@ export const command: GmCommand = {
         'add "notes": ["what was checked", "what still needs attention"] to the build item',
       );
     const root = realpathSync(workspaceRoot(ctx.cwd));
+    const previewFile = join(root, '.gm', 'context', 'preview.json');
+    const scoped = existsSync(previewFile)
+      ? (JSON.parse(readFileSync(previewFile, 'utf8')) as { token?: unknown })
+      : null;
+    let scopedSlug: string | undefined;
+    if (typeof scoped?.token === 'string' && scoped.token) {
+      let slug: unknown;
+      try {
+        const parts = scoped.token.split('.');
+        if (parts.length !== 2 || !parts[0] || !parts[1]) throw new Error();
+        slug = (JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')) as { game?: unknown }).game;
+      } catch {
+        throw new CommandError('invalid scoped preview token');
+      }
+      if (typeof slug !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/u.test(slug))
+        throw new CommandError('invalid game in scoped preview token');
+      const localGame = gameDir(ctx.cwd, root);
+      const pathParts = relative(root, realpathSync(ctx.cwd)).split(sep);
+      const cwdGame =
+        pathParts[0] === 'games' && pathParts[1] ? pathParts[1] : localGame !== root ? basename(localGame) : null;
+      if (cwdGame && cwdGame !== slug)
+        throw new CommandError(`game_mismatch: token game ${slug}, current game ${cwdGame}`);
+      scopedSlug = slug;
+    }
     for (const media of parsed.data.media) {
       if (media.kind !== 'still' || !media.ref.startsWith('file:')) continue;
       const candidate = resolve(ctx.cwd, media.ref.slice(5));
@@ -171,15 +195,11 @@ export const command: GmCommand = {
       media.ref = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
       attachments.push({ index, bytes, mime });
     }
-    const slug = basename(gameDir(ctx.cwd, root));
-    const previewFile = join(root, '.gm', 'context', 'preview.json');
-    const scoped = existsSync(previewFile)
-      ? (JSON.parse(readFileSync(previewFile, 'utf8')) as { token?: unknown })
-      : null;
-    if (typeof scoped?.token === 'string' && scoped.token) {
-      ctx.out(await submitReviewRelay(root, slug, scoped.token, parsed.data, attachments));
+    if (typeof scoped?.token === 'string' && scopedSlug) {
+      ctx.out(await submitReviewRelay(root, scopedSlug, scoped.token, parsed.data, attachments));
       return EXIT.ok;
     }
+    const slug = basename(gameDir(ctx.cwd, root));
     if (parsed.data.media.some((media) => media.kind === 'audio'))
       throw new CommandError('mock audio requires a ticket-scoped preview credential');
     if (!ctx.blobApi)

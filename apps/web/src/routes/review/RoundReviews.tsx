@@ -95,6 +95,7 @@ export function RoundCard({
     }) =>
       api(`/games/${encodeURIComponent(gameId)}/review-rounds/${encodeURIComponent(round.id)}/answer`, {
         method: 'POST',
+        reauthenticate: true,
         json: {
           verdict,
           ...(verdict === 'needs_work' || answerNote.trim() || requested === true

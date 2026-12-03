@@ -1,5 +1,6 @@
 import type { EnergyPreference } from '@ogm/contracts/browser';
 
+import { FreshSignIn, needsFreshSignIn } from '../../routes/admin/AdminError';
 import { useEnergy, useSetPreference } from './api';
 import { EnergyWindows, LEVEL_LABELS } from './EnergyWindows';
 import './energy.css';
@@ -15,7 +16,7 @@ export function EnergyScreen() {
   const setPreference = useSetPreference();
 
   if (energy.isPending) return <p>Loading…</p>;
-  if (energy.isError) return <p role="alert">Unavailable</p>;
+  if (energy.isError) return needsFreshSignIn(energy.error) ? <FreshSignIn /> : <p role="alert">Unavailable</p>;
   const view = energy.data;
 
   return (

@@ -58,7 +58,7 @@ async function readProjection(root: string, existingIndex?: CardIndex): Promise<
     readFile(join(root, 'catalog.json'), 'utf8'),
   ]);
   const parsed = catalogueSchema.parse(JSON.parse(raw));
-  const result = await buildCatalogAsync(index, parsed.packs);
+  const result = await buildCatalogAsync(index, parsed.packs, !existingIndex);
   const atlasCollection = index.collections[ATLAS_COLLECTION_ID];
   result.atlas = {
     root,

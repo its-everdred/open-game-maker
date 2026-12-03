@@ -53,6 +53,22 @@ afterEach(() => {
   sessionState.pending = false;
 });
 
+it('offers sign-in when live access needs fresh proof', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(Response.json({ error: 'fresh_sign_in_required' }, { status: 401 })),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/live/demo/12']}>
+        <Routes>
+          <Route path="/live/:slug/:ticket" element={<LiveScreen />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole('link', { name: 'Sign in again' })).toBeVisible();
+});
 it.each([
   ['resolve', true],
   ['access', true],

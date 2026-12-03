@@ -1,4 +1,4 @@
-export type ApiInit = RequestInit & { json?: unknown };
+export type ApiInit = RequestInit & { json?: unknown; reauthenticate?: boolean };
 
 export class ApiError extends Error {
   constructor(
@@ -22,7 +22,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
 
 export async function apiFetch(path: string, init: ApiInit = {}): Promise<Response> {
   requireApiPath(path);
-  const { json, ...requestInit } = init;
+  const { json, reauthenticate = false, ...requestInit } = init;
   const headers = new Headers(requestInit.headers);
   let body = requestInit.body;
   if (json !== undefined) {
@@ -35,7 +35,7 @@ export async function apiFetch(path: string, init: ApiInit = {}): Promise<Respon
     credentials: 'include',
     headers,
   });
-  if (response.status === 401 && typeof window !== 'undefined') {
+  if (reauthenticate && response.status === 401 && typeof window !== 'undefined') {
     const body: unknown = await response
       .clone()
       .json()

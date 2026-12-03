@@ -16,6 +16,7 @@ export async function answerJobCommand(
 ): Promise<void> {
   await api(`/jobs/${encodeURIComponent(jobId)}/commands/${encodeURIComponent(commandId)}/answer`, {
     method: 'POST',
+    reauthenticate: true,
     json: { option_id: optionId, ...(review === undefined ? {} : { review }) },
   });
   await queryClient.invalidateQueries({ queryKey: myJobsQueryKey });

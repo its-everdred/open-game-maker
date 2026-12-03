@@ -43,6 +43,7 @@ const branchPattern = /^[A-Za-z0-9_-]{1,200}$/u;
 const reviewErrors = new Set([
   'invalid_request',
   'unauthorized',
+  'game_mismatch',
   'unsafe_file',
   'track_not_found',
   'track_read_failed',
@@ -126,6 +127,7 @@ async function processRequest(
       0o600,
     );
     let result: Record<string, string | number>;
+    let mismatchGame: string | undefined;
     try {
       if (
         typeof data.token !== 'string' ||
@@ -142,8 +144,18 @@ async function processRequest(
       const game = findGameBySlugOrId(deps.db, data.slug);
       const workspace = join(dir, '..', '..');
       let authorized = false;
+      let tokenGame: string | undefined;
       if (repoGrant) {
         const claims = verifyPreviewToken(data.token, repoGrant.secret);
+        if (
+          claims &&
+          claims.ticket === data.ticket &&
+          claims.game === repoGrant.game &&
+          claims.ticket === repoGrant.ticket &&
+          claims.grant === repoGrant.grant &&
+          workspace === repoGrant.workspace
+        )
+          tokenGame = claims.game;
         authorized =
           !!claims &&
           claims.ticket === data.ticket &&
@@ -167,6 +179,14 @@ async function processRequest(
               () => null,
             )
           : null;
+        if (
+          identity &&
+          identity.ticket === data.ticket &&
+          grant &&
+          grant.ticket === identity.ticket &&
+          grant.grant === identity.grant
+        )
+          tokenGame = identity.game;
         authorized =
           !!identity &&
           identity.ticket === data.ticket &&
@@ -178,6 +198,11 @@ async function processRequest(
           !!game.githubRepo &&
           findGameBySlugOrId(deps.db, identity.slug)?.id === game.id &&
           `${game.githubOwner}/${game.githubRepo}`.toLowerCase() === identity.repo.toLowerCase();
+      }
+      if (data.kind === 'review' && tokenGame && tokenGame !== data.slug) {
+        if (!/^[A-Za-z0-9_-]{1,200}$/u.test(data.slug)) throw new Error('invalid_request');
+        mismatchGame = tokenGame;
+        throw new Error('game_mismatch');
       }
       if (
         !authorized ||
@@ -700,6 +725,10 @@ async function processRequest(
         game: typeof data.slug === 'string' && /^[a-z0-9-]{1,100}$/u.test(data.slug) ? data.slug : 'invalid',
       });
       result = { state: 'failed', error: code };
+      if (code === 'game_mismatch' && mismatchGame) {
+        result.tokenGame = mismatchGame;
+        result.requestedGame = data.slug;
+      }
     }
     const output = Buffer.from(JSON.stringify(result));
     await response.writeFile(output);

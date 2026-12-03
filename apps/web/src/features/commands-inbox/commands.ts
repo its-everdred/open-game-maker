@@ -129,6 +129,7 @@ export async function answerCommand(
   if (command.job_id === null) {
     await api(`/games/${encodeURIComponent(gameId)}/commands/${encodeURIComponent(command.decision_id)}/answer`, {
       method: 'POST',
+      reauthenticate: true,
       json: { option_id: optionId, version: command.version, ...carried },
     });
   } else {

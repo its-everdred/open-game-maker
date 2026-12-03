@@ -15,6 +15,7 @@ import { fileBug } from '../../features/game-menu/file-bug';
 import { admitJob } from '../../features/scope-chat/admit';
 import { JobConversationModal } from '../../features/build-chat/JobConversationModal';
 import { gameJobsQueryKey, myJobsQueryKey } from '../../features/build-chat/jobs';
+import { FreshSignIn, needsFreshSignIn } from '../admin/AdminError';
 import { useEarlyAwayHold } from '../game/away-pause';
 import { playLinkDenial } from '../play/api';
 import '../../features/commands-inbox/review-deck.css';
@@ -209,9 +210,15 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
       ) : null}
       {game.data?.owner ? <JobConversationModal /> : null}
       {game.isError || access.isError || state === 'error' ? (
-        <p className="review-deck-playable-state slice-screen-state" role="status">
-          {comingSoon ? <span className="game-new-badge live-coming-soon">Coming soon</span> : 'The game did not load.'}
-        </p>
+        <div className="review-deck-playable-state slice-screen-state" role="status">
+          {needsFreshSignIn(game.error) || needsFreshSignIn(access.error) ? (
+            <FreshSignIn />
+          ) : comingSoon ? (
+            <span className="game-new-badge live-coming-soon">Coming soon</span>
+          ) : (
+            'The game did not load.'
+          )}
+        </div>
       ) : null}
     </main>
   );

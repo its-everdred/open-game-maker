@@ -56,13 +56,16 @@ export function useBudgetUnitLabel(): string {
 }
 
 export async function cancelJob(jobId: string): Promise<void> {
-  await api(`/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' });
+  await api(`/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', reauthenticate: true });
   await queryClient.invalidateQueries({ queryKey: myJobsQueryKey });
 }
 
 // Pause and resume reach the ticket's agent through the game's aiur daemon (gm build pause|resume).
 export async function setJobPaused(jobId: string, paused: boolean): Promise<void> {
-  await api(`/jobs/${encodeURIComponent(jobId)}/${paused ? 'pause' : 'resume'}`, { method: 'POST' });
+  await api(`/jobs/${encodeURIComponent(jobId)}/${paused ? 'pause' : 'resume'}`, {
+    method: 'POST',
+    reauthenticate: true,
+  });
   await queryClient.invalidateQueries({ queryKey: myJobsQueryKey });
 }
 

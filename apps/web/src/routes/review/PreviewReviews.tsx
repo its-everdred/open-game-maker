@@ -102,6 +102,7 @@ export function PreviewCard({
     }) =>
       api(`${path}/answer`, {
         method: 'POST',
+        reauthenticate: true,
         json: {
           buildId: preview.buildId,
           verdict,
