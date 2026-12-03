@@ -18,6 +18,8 @@ export PATH="$scratch/bin:$PATH" MARKER="$scratch/marker"
 printf '{"sha":"%s"}\n' "$web" > "$MARKER"
 output=$($root/ops/bin/ogm-web-lag "$scratch/repo" https://app.example "$services" "$scratch/state")
 [[ $output == *"services=$services web=$web observed_lag="* ]]
+read -r first_web first_seen < "$scratch/state"
+[[ $first_web == "$web" && $first_seen =~ ^[0-9]+$ && $first_seen -le $(date +%s) ]]
 printf '%s %s\n' "$web" "$(($(date +%s)-60))" > "$scratch/state"
 output=$($root/ops/bin/ogm-web-lag "$scratch/repo" https://app.example "$services" "$scratch/state")
 elapsed=${output##*observed_lag=}

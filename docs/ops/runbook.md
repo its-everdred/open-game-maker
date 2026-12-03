@@ -850,7 +850,20 @@ Do not install
 The non-blocking `ops/patches/ogm-auto-update-web-lag.patch` reports the services and deployed web SHAs and the
 elapsed time since lag was first observed. It reads the public build marker and never holds service updates. A marker
 or ancestry error is logged separately; it does not establish that the builds are compatible. Install the patch on the
-Executor's updater only after checking it applies to the current host script.
+Executor's updater only after checking it applies to the current host script. Stage the update so a patch mismatch never
+partially edits the live updater: save a mode-preserving backup and copy it to a staging directory, then perform all
+patch operations there. For example: `cp -p "$E/auto-update.sh" "$E/auto-update.sh.1909-backup"`,
+`mkdir -p "$E/web-patch-staging"`, and
+`cp -p "$E/auto-update.sh" "$E/web-patch-staging/auto-update.sh"`. If the earlier blocking patch was installed, reverse
+its hunks on the staged copy with
+`git -C "$STACK" show 4367cd704:ops/patches/ogm-auto-update-web-gate.patch > "$E/web-gate-reversal.patch"` and
+`patch --reverse --batch --fuzz=0 -d "$E/web-patch-staging" -p0 < "$E/web-gate-reversal.patch"`. Confirm the old gate
+markers are absent, then dry-run and apply the observer patch with
+`patch --dry-run --batch --fuzz=0 -d "$E/web-patch-staging" -p0 < "$STACK/ops/patches/ogm-auto-update-web-lag.patch"` and
+`patch --batch --fuzz=0 -d "$E/web-patch-staging" -p0 < "$STACK/ops/patches/ogm-auto-update-web-lag.patch"`. Run
+`bash -n "$E/web-patch-staging/auto-update.sh"` and replace the live updater with
+`mv "$E/web-patch-staging/auto-update.sh" "$E/auto-update.sh"` only after every step succeeds. Retain the backup until
+a normal update completes.
 
 After a web or API deployment, an operator with a signed-in admin account opens `/admin/users` and confirms the user list loads.
 If the session predates agent proof, sign in again and confirm the browser returns to Users. Do not invite users or

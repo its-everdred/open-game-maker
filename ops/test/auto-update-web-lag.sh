@@ -10,6 +10,7 @@ printf '%040d\n' 1 > "$E/.stack-deployed"
 cat > "$STACK/ops/bin/ogm-web-lag" <<'SCRIPT'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$E/args"
+printf '%s\n' "$3" >> "$E/services"
 printf 'probe\n' >> "$E/order"
 exit 1
 SCRIPT
@@ -22,6 +23,7 @@ owner() { :; }
 update_ogm(){
   if [[ -e "$E/deferred" ]]; then printf 'deploy\n' >> "$E/order"; return; fi
   printf 'restart\n' >> "$E/order"
+  printf '%040d\n' 2 > "$E/.stack-deployed"
   # Web deploy costs Netlify credits: at most once per hour, only when apps/web or the title town changed.
   printf 'deploy\n' >> "$E/order"
 }
@@ -33,12 +35,15 @@ bash -n "$scratch/auto-update.sh"
 bash "$scratch/auto-update.sh"
 [[ -f "$E/bumped" ]]
 [[ $(cat "$E/order") == $'probe\nrestart\nprobe\ndeploy\nprobe' ]]
+[[ $(cat "$E/services") == $'0000000000000000000000000000000000000001\n0000000000000000000000000000000000000002\n0000000000000000000000000000000000000002' ]]
 mapfile -t args < "$E/args"
 [[ ${args[0]} == "$STACK" && ${args[1]} == https://app.example && ${args[2]} == "$(cat "$E/.stack-deployed")" && ${args[3]} == "$E/.web-lag" ]]
-rm "$E/args" "$E/bumped" "$E/order"
+rm "$E/args" "$E/bumped" "$E/order" "$E/services"
+printf '%040d\n' 1 > "$E/.stack-deployed"
 touch "$E/deferred"
 bash "$scratch/auto-update.sh"
 [[ $(cat "$E/order") == $'probe\ndeploy\nprobe' ]]
-rm "$E/args" "$E/bumped" "$E/order" "$E/deferred"
+[[ $(cat "$E/services") == $'0000000000000000000000000000000000000001\n0000000000000000000000000000000000000001' ]]
+rm "$E/args" "$E/bumped" "$E/order" "$E/services" "$E/deferred"
 DRY=1 bash "$scratch/auto-update.sh"
 [[ ! -e "$E/args" && -e "$E/bumped" ]]

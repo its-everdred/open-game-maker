@@ -444,11 +444,6 @@ describe('games routes', () => {
       url: 'https://github.com/instance/games',
     });
     expect(provisioner.calls).toEqual([{ id: body.id, title: 'Castle Game', slug: body.slug, visibility: 'private' }]);
-    const starter = deps.db.select().from(schema.builds).get();
-    expect(starter).toMatchObject({ gameId: body.id, gitSha: '0'.repeat(40), status: 'tested', artifact: 'present' });
-    expect(deps.sqlite.prepare('SELECT latest_build_id FROM branches WHERE game_id = ?').get(body.id)).toEqual({
-      latest_build_id: starter!.id,
-    });
     expect(deps.db.select().from(schema.games).get()).toMatchObject({
       id: body.id,
       ownerId: creator.userId,
@@ -503,7 +498,20 @@ describe('games routes', () => {
       .run();
     installUsers(deps, [{ ...creator, userId: owner.id, email: owner.email }]);
     const ownerHeaders = { ...asUser(owner.id), cookie: session };
-    deps.db.update(schema.branches).set({ latestBuildId: 'build1' }).where(eq(schema.branches.gameId, id)).run();
+    deps.db
+      .insert(schema.branches)
+      .values({
+        id: `branch-${id}`,
+        gameId: id,
+        name: 'main',
+        gitRef: `branch/${id}`,
+        headRev: 0,
+        latestBuildId: 'build1',
+        status: 'active',
+        createdBy: owner.id,
+        createdAt: now,
+      })
+      .run();
     const directory = join(deps.config.gamesRoot, id, 'build1');
     mkdirSync(join(directory, 'media'), { recursive: true });
     writeFileSync(join(directory, '.complete'), '');
@@ -526,11 +534,15 @@ describe('games routes', () => {
       join(directory, 'manifest.json'),
       JSON.stringify({ logoInArt: true, loading: { landscape: 'media/landscape.png' } }),
     );
-    expect(await list()).toMatchObject({
+    const landscapeOnly = await list();
+    expect(landscapeOnly).toMatchObject({
       logoInArt: true,
-      loadingUrls: { landscape: expect.stringContaining('/media/landscape.png') },
+      loadingUrls: {
+        portrait: expect.stringContaining('/media/landscape.png'),
+        landscape: expect.stringContaining('/media/landscape.png'),
+      },
     });
-    expect((await list()).loadingUrls).not.toHaveProperty('portrait');
+    expect(landscapeOnly).not.toHaveProperty('loadingImages');
     writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ loadingMusic: '../secret.mp3' }));
     expect(await list()).not.toHaveProperty('loadingMusicUrl');
   });
@@ -553,7 +565,20 @@ describe('games routes', () => {
       .run();
     installUsers(deps, [{ ...creator, userId: owner.id, email: owner.email }]);
     const ownerHeaders = { ...asUser(owner.id), cookie: session };
-    deps.db.update(schema.branches).set({ latestBuildId: 'build1' }).where(eq(schema.branches.gameId, id)).run();
+    deps.db
+      .insert(schema.branches)
+      .values({
+        id: `branch-${id}`,
+        gameId: id,
+        name: 'main',
+        gitRef: `branch/${id}`,
+        headRev: 0,
+        latestBuildId: 'build1',
+        status: 'active',
+        createdBy: owner.id,
+        createdAt: now,
+      })
+      .run();
     const directory = join(deps.config.gamesRoot, id, 'build1');
     mkdirSync(join(directory, 'media'), { recursive: true });
     for (const file of [
@@ -746,6 +771,42 @@ describe('games routes', () => {
       expect(game).not.toHaveProperty('coverImage');
       expect(game.coverUrl).toEqual(draftPath(`a/${'2'.repeat(64)}.png`));
     }
+
+    writeFileSync(
+      join(directory, 'manifest.json'),
+      JSON.stringify({ loading: { landscape: 'media/loading-landscape.png' } }),
+    );
+    writeFileSync(
+      join(directory, '.ogm-display.json'),
+      JSON.stringify({
+        loading: { landscape: 'media/loading-landscape.png' },
+        sharedUrls: { 'media/loading-landscape.png': `/a/${'4'.repeat(64)}.png` },
+        images: { 'media/loading-landscape.png': { width: 640, height: 360, sources } },
+      }),
+    );
+    const landscapeOnly = await list();
+    expect(landscapeOnly.loadingUrls).toMatchObject({
+      portrait: draftPath(`a/${'4'.repeat(64)}.png`),
+      landscape: draftPath(`a/${'4'.repeat(64)}.png`),
+    });
+    const landscapeImages = landscapeOnly.loadingImages as { portrait: { sources: unknown }; landscape: unknown };
+    expect(landscapeImages.portrait).toEqual(landscapeImages.landscape);
+
+    writeFileSync(join(directory, 'media/loading-portrait.png'), 'portrait');
+    writeFileSync(
+      join(directory, 'manifest.json'),
+      JSON.stringify({ loading: { portrait: 'media/loading-portrait.png', landscape: 'media/loading-landscape.png' } }),
+    );
+    writeFileSync(
+      join(directory, '.ogm-display.json'),
+      JSON.stringify({
+        loading: { portrait: 'media/loading-portrait.png', landscape: 'media/loading-landscape.png' },
+        images: { 'media/loading-landscape.png': { width: 640, height: 360, sources } },
+      }),
+    );
+    const portraitUrlOnly = await list();
+    expect(portraitUrlOnly.loadingUrls).toMatchObject({ portrait: draftPath('media/loading-portrait.png') });
+    expect(portraitUrlOnly.loadingImages).toBeUndefined();
   });
 
   it('lists plays and the published version as detail stats', async () => {
@@ -754,6 +815,18 @@ describe('games routes', () => {
     deps.registry.repoProvisioner = new NullRepoProvisioner();
     const { app } = await makeApp(deps);
     const { id } = (await (await createGame(app)).json()) as { id: string };
+    const branch = {
+      id: `branch-${id}`,
+      gameId: id,
+      name: 'main',
+      gitRef: `branch/${id}`,
+      headRev: 0,
+      latestBuildId: null,
+      status: 'active' as const,
+      createdBy: creator.userId,
+      createdAt: now,
+    };
+    deps.db.insert(schema.branches).values(branch).run();
     const stats = async () =>
       (
         (await (await app.request('/api/v1/games', { headers: asUser(creator.userId) })).json()) as {
@@ -762,7 +835,6 @@ describe('games routes', () => {
       ).games[0]!.stats;
     // A game nobody has played or published shows no stat cells rather than zeros.
     expect(await stats()).toEqual({});
-    const branch = deps.db.select().from(schema.branches).where(eq(schema.branches.gameId, id)).get()!;
     deps.db
       .insert(schema.builds)
       .values({
