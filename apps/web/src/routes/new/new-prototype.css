@@ -146,17 +146,20 @@
     padding-bottom: 0;
   }
 
-  .new-game-head {
-    grid-template-columns: auto 1fr;
-  }
-
   .new-head-back {
     padding-left: 0;
   }
 
+  .new-game-head {
+    container-type: inline-size;
+  }
+
+  /* Leave Back's room on both sides so a long title wraps rather than pushing off the screen's centre. */
   .new-game-head > h1 {
     grid-column: 2;
+    max-width: calc(100cqi - 2 * (80px + 12px));
     font-size: clamp(25px, 9vw, 38px);
+    text-wrap: balance;
   }
 
   .new-game-head > .new-dots {
