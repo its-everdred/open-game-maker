@@ -90,6 +90,11 @@ export const command: GmCommand = {
             { name: 'tablet', width: 820, height: 1180 },
           ].map(async ({ name, width, height }): Promise<ResumeSample[]> => {
             const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
+            let operationFailed = false;
+            let operationError: unknown;
+            let closeFailed = false;
+            let closeError: unknown;
+            const results: ResumeSample[] = [];
             try {
               await context.addCookies([
                 { name: qa.OGM_QA_SESSION_COOKIE_NAME!, value: qa.OGM_QA_SESSION_COOKIE!, url: app },
@@ -162,7 +167,6 @@ export const command: GmCommand = {
               await selected.waitFor({ state: 'visible', timeout: 30_000 });
               const id = await selected.getAttribute('data-game-id');
               if (!id) throw new Error(`${name}: no game available`);
-              const results: ResumeSample[] = [];
               for (const backgroundMs of [30_000, 300_000]) {
                 await page.evaluate(() => {
                   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
@@ -271,10 +275,23 @@ export const command: GmCommand = {
                 results.push({ viewport: name, backgroundMs, elapsedMs, ...observation, requests: requestSamples });
                 await page.screenshot({ path: join(out, `${name}-${backgroundMs}.png`), timeout: 60_000 });
               }
-              return results;
+            } catch (error) {
+              operationFailed = true;
+              operationError = error;
             } finally {
-              await context.close();
+              try {
+                await context.close();
+              } catch (error) {
+                closeFailed = true;
+                closeError = error;
+              }
             }
+            if (closeFailed) {
+              const prefix = operationFailed ? `${describe(operationError)}; ` : '';
+              throw new Error(`${prefix}context close failed: ${describe(closeError)}`);
+            }
+            if (operationFailed) throw operationError;
+            return results;
           }),
         )
       ).flat();

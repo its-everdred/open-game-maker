@@ -138,6 +138,54 @@ it('reports a failure even if the report path cannot be written', async () => {
   }
 });
 
+it('retains the viewport failure when context cleanup also fails', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'resume-context-close-'));
+  try {
+    const env = join(home, '.config/ogm/env');
+    mkdirSync(env, { recursive: true });
+    writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
+    writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
+    launchWebkit.mockResolvedValueOnce({
+      newContext: vi.fn().mockResolvedValue({
+        addCookies: vi.fn(),
+        newPage: vi
+          .fn()
+          .mockResolvedValue({ on() {}, goto: vi.fn().mockRejectedValue(new Error('navigation failed')) }),
+        close: vi.fn().mockRejectedValue(new Error('context disconnected')),
+      }),
+      close: vi.fn(),
+    });
+    const out = vi.fn();
+    const code = await command.run(
+      {
+        cwd: home,
+        home,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: true,
+        limit: 10,
+        fields: null,
+        out,
+        err() {},
+        emit() {},
+        blobRoot: null,
+        blocklistFile: null,
+        env: {},
+      },
+      [],
+      { app: 'https://app.example.test', out: 'out' },
+    );
+    expect(code).toBe(1);
+    expect(out).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(out.mock.calls[0]![0]).failures).toEqual([
+      'resume check failed: navigation failed; context close failed: context disconnected',
+    ]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 it('opens the first tile with a touchscreen tap without waiting for animation frames', async () => {
   const home = mkdtempSync(join(tmpdir(), 'resume-tap-'));
   try {
