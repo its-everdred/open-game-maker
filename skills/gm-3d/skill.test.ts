@@ -8,8 +8,8 @@ import { describe, expect, it } from 'vitest';
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SKILL = join(ROOT, 'SKILL.md');
 
-/* Not SDK: three.js's addon, which the checker reads as a contract because it is capitalised. */
-const sdkExports = { SkeletonUtils: { retargetClip: 1 } };
+/* Not SDK: three.js names, which the checker reads as contracts because they are capitalised. */
+const sdkExports = { SkeletonUtils: { retargetClip: 1 }, THREE: { LOD: 1 } };
 
 describe('gm-3d skill', () => {
   it('stays short, names only real gm commands, and links only files that exist', async () => {
