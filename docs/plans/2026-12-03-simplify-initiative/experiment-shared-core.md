@@ -7,7 +7,7 @@
 | **og#1364** per-game pins (+ og#1393 selective `bump-core.sh`, merged 23:24:22Z) | every bump moves all 5 pins and republishes all 5 games | 3 bumps since (#1351, #1385, #1395): each moved 5 of 5 pins, 5 of 5 games published | **pending:** a requested bump after 23:24Z whose core diff touches fewer than 5 games |
 | **core#1873** bumps only on request (live 10:09:15Z) | 26 % of merges are bumps; 9.6 bump pushes/day; bump run in flight 56 % of hours | `core-bump-metrics.py` 10:09–23:40Z (13.5 h): 2 bump pushes, both requested (#1385, #1395), 0 unrequested; bump share 2 of 20 merges (10 %); bump run in flight 7 of 14 h (51 %); bump start → last publish n=2, median 209 min (the script counts #1395 from its killed 21:03Z start; from the 21:18Z restart it is 135 min); bump publishes 10 ok / 0 fail; game PR publishes 4 / 6 (67 %); game PR open→merge median 184 min (n=18) | **measured (mechanism)**; rates n<10 until 12-10 |
 | **core#1874** rebuild/publish only affected games (host 14:15:54Z) | every bump and game batch republished every game | 2 bumps selected 5 of 5 (all pins moved, correct); scripts-only batch #1396 published 0 games | **measured** for non-game PRs (0 publishes); **pending** for a partial bump |
-| core#1941 publish asset cache (merged 18:42:59Z, host 19:27Z) | Blobs `gm build assets` 8.8 min empty cache; fill runs: Blobs install+build 7.7 min, Dusk Helm 14.4 min | caches filled 22:08–23:25Z | **pending:** next Blobs or Dusk Helm publish |
+| core#1941 publish asset cache (merged 18:42:59Z, host 19:27Z) | Blobs `gm build assets` 8.8 min empty cache; fill runs: Blobs install+build 7.7 min, Dusk Helm 14.4 min | first Blobs reuse (automerge #1397, 23:36:54–23:55:42Z): lock → kept cache written 9.0 min vs 10.5 min on the 22:08Z fill run; wall 18.7 vs 17.5 min at load ~105 | **measured (Blobs, n=1): ~1.5 min saved, not the 8.8 min hoped**; Dusk Helm reuse pending |
 | core#1940 publish lock wait / wall time | Blobs 43 min queue + 27.5 min work (#1385) | #1395's five publishes waited 0 | **pending:** not merged (worker in progress, no PR at 23:35Z) |
 
 Kevin's handoff 2026-12-03, sections 5 and 11. Owner: OGM Claude (NUC metrics lane). Registered 2026-12-03 ~07:50Z,
@@ -372,6 +372,30 @@ a scripts-only change published nothing, which is #1874 working). No `executor/.
 the first partial bump has not run; it needs the next core change that touches fewer than five games.
 
 **core #1940** (publish lock wait): this run saw no lock wait, so it gives no reading on it.
+
+### Cycle 9 (descriptive, 23:34Z →)
+
+Method: one background waiter (15 s polls) that exits on the first new `og-publish-{blobs,dusk-helm}-*.log`, a new
+bump line in `auto-update.log`, or a merged PR / closed issue for core #1940; it then samples the publish until its
+`exit=` line. Install+build cannot be split out of the publish log (no stage stamps). The comparable bracket on both
+runs is **lock acquired (`main <sha>` line) → kept cache written** (birth of `~/.cache/ogm/publish-assets/<slug>`,
+which is the `.next` copy made right after `pnpm run build`). It includes checkout, asset staging, card index parse,
+install and build. The fill runs on that bracket: Blobs 22:08:22 → 22:18:52Z = **10.5 min**, Dusk Helm 22:25:48 →
+22:43:22Z = **17.6 min**.
+
+**First real #1941 reuse: Blobs, automerge publish for open-games #1397** ("Restore dark wooden board surface", one
+`.ts` file, no asset change, so every asset should hit the cache). Queued 23:36:54Z, lock 23:37:03Z (0 wait), kept
+cache written 23:46:04Z, `exit=0` 23:55:42Z. No `asset cache not reused` / `not kept` line; cache 16 MB as before.
+
+| Blobs publish | lock → kept cache | publish wall | load |
+|---|---|---|---|
+| 22:08Z fill (#1395 bump) | 10.5 min | 17.5 min | not recorded |
+| 23:37Z reuse (#1397 automerge) | **9.0 min** | 18.7 min | ~102–110 |
+
+Reading: about 1.5 min saved on the bracket that holds install+build; the 8.8 min empty-cache re-encode measured in
+#1385's profile (19:21Z, old code) did not reappear on the fill run either, so the cache's saving at this load is
+small. n = 1 and load differs; the per-stage split needs `gm publish` stage timestamps (asked on core #1940). The
+waiter missed this run's workdir births (it parsed the `-am1397` log name as a slug; fixed and re-armed).
 
 ## Appendix: frozen baseline output
 
