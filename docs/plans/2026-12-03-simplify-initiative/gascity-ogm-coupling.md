@@ -383,11 +383,64 @@ Defects and surprises found (each fixed in the trial dir, not upstream):
     1-core cap), and the first session drained with "no work" before the bead was claimed (one nudge fixed it; the
     #3554 pattern to count in Phase 1).
 
-**Before T0** (all Executor steps):
-- Merge path for `gc/*` PRs: `executor/automerge.sh` and the Aiur lander only take `aiur/*` heads, so a green trial PR
-  needs `gh pr merge` by hand or a `gc/` case in the sweep.
-- Supervisor and Dolt kill test during a live turn (the go condition from PC-Aiur's verification).
-- Start: `supervisor-start.sh`, `import-issue.sh 1736 1401 1677 1869`, `gc sling ogm/worker <bead>` for each, and
-  `--todo` the 4 controls in the same minute. That minute is T0.
+**Before T0** (cycle 2, 2026-12-03 15:35-16:00Z):
+- **Merge path: done.** `executor/automerge.sh` now takes `gc/*` heads beside `aiur/*` (same rules: green `required`,
+  not draft, mergeable, not `hold-for-look`, not a `pc:*` ticket, leak scan) and strips `gc/` to find the ticket;
+  installed by new file + `chmod --reference` + `mv`, and `ogm-automerge.service` restarted (it is a loop).
+  `executor/ship-on-green.sh` never filtered by branch, so it already merged `gc/*`, but it ignored `hold-for-look`
+  for every PR (only `hold` and `hold:*`); it now skips `hold-for-look` too (filters tested on sample JSON first).
+- **Kill test: PASS** (throwaway bead `ogm-q09`, no GitHub writes; steps: note, `sleep 300`, note, `sleep 120`, close).
+  - Dolt: SIGKILL of both `dolt sql-server`s at 15:45:06 during the `sleep 300`. Both were back within about 20 s
+    (rig Dolt by the supervisor; city Dolt by the next `bd` call, which happened to run in the worker's session scope).
+    The worker's next bead note landed on time (15:49:15). No intervention.
+  - Supervisor: SIGKILL of `gc supervisor run` at 15:49:33 during the `sleep 120`. The unit failed and took Dolt and
+    the tmux server with it, so the live Codex turn died. Restarted with `supervisor-start.sh` (15:49:58); a fresh
+    session woke at 15:51:16, took the still-`in_progress` bead (same assignee, lease not expired), read its notes,
+    resumed at step 4 and closed the bead at 15:55:19: 6 min from kill to done, one restart by hand (the transient unit
+    has no `Restart=`).
+- **T0 = 2026-12-03T16:01:45Z** (first `gc sling`). Imports 16:00:53Z (`#1736 ogm-27v`, `#1401 ogm-cov`,
+  `#1677 ogm-1us`, `#1869 ogm-2bk`); slings 16:01:45-16:03:17Z; controls `--todo` 16:03:54Z.
 
-**T0: not set.** No trial ticket has been dispatched.
+Found in cycle 2 (fixed in the trial dir or by hand unless marked):
+
+11. Any `bd` call while the supervisor is down starts its own Dolt + proxy with `--idle-timeout -1ns` (never exits)
+    in the caller's cgroup: once in the Executor's own service (uncapped; stopped by pid), and during the kill test in
+    the worker's session scope and in a `run.sh` scope. Restarted supervisors adopt those servers, so stopping the
+    unit no longer stops Dolt. Rule: no `bd` while the city is stopped; before T0 the city was stopped, the strays
+    killed by pid, and the supervisor restarted clean (both Dolts back inside the unit).
+12. A supervisor crash kills the tmux server (it lives in the unit), so every in-flight turn dies; work resumes only
+    from bead notes (fresh context). It leaves a `gc nudge poll` and any session-started Dolt running in the dead
+    session's scope.
+13. Drain-before-claim race, second time (smoke #10): the kill-test session reported "no work" at 15:42, and the bead
+    was claimed at 15:43:11. Claims take 1-6 min under load (bead close 16:09:30 → next claim 16:15:50).
+14. gc warned that `[session] setup_timeout` (2m) ≥ `startup_timeout` (1m default), so a first-time `pnpm install`
+    in `pre_start` would be killed at 1 min. Set `startup_timeout = "16m"` in city.toml.
+15. Trial ticket #1736 was already fixed on main by #1714 (merged 2026-12-02T21:22Z, "Avoid audio mirror port
+    collisions"); the worker found it in 2 min and opened no PR. The Executor closed the issue (completed) and the
+    bead. **Pair 1 is void**; the control #1260 still runs. A replacement pair needs the Executor's pick.
+16. Controls: `aiur-main park --clear` timed out, then failed "max concurrent agents reached" and left `agent:parked`
+    on all 4 (`dispatch_decline=invalid_issue`); the label was removed by hand at 16:05Z (Aiur defect, posted to
+    PC-Aiur). They then sat `fleet_capacity` (core 5/5, load 63-80) while the Gas City worker has its own slot, so
+    the controls' start lags T0; the metrics count that as queue time.
+17. Measurement: `baseline-metrics.py` skipped every ticket with no `agent:*` label and matched only `aiur/<n>`
+    branches. It now counts `factory:gascity` tickets (a factory ticket with no Aiur state counts as released,
+    `todo`), matches `gc/<n>`, and reads activity from `~/gascity-trial/ticket-events/gc.<n>.events.log`, written by
+    `~/gascity-trial/scripts/export-activity.py` from the worker's Codex rollouts inside each bead's start→close
+    window (one session at a time, so attribution is exact).
+
+**Watch (cycle 2 end, 16:20Z):** city unit capped (1 core, 2 GB, ogm-heavy.slice); one worker session at a time, its
+`tmux-spawn-*.scope` capped 1 core / 2 GB by `cap-session.sh` (checked: `tmux-spawn-c32f1731-…scope`,
+CPUQuota 100 %, MemoryMax 2 G). Worst case stays 2 cores / 4 GB. The worker cap stays at 1 session: 4 beads run in
+series, which biases trial creation→merge upward a little.
+
+| Pair | Trial | State 16:20Z | Control | State 16:20Z |
+|---|---|---|---|---|
+| 1 | #1736 | void: already fixed by #1714, closed | #1260 | `agent:todo`, fleet_capacity |
+| 2 | #1401 | bead `ogm-cov` in progress since 16:15:50Z | #1800 | `agent:todo`, fleet_capacity |
+| 3 | #1677 | bead `ogm-1us` queued | #1666 | `agent:todo`, fleet_capacity |
+| 4 | #1869 | bead `ogm-2bk` queued | #1908 | `agent:todo`, fleet_capacity |
+
+Measures: none merged yet, so no creation→merge numbers. Re-run at each merge and at the window end (T0 + 5 days,
+2026-12-08T16:01Z): `scripts/run.sh python3 scripts/export-activity.py`, then
+`scripts/meta/baseline-metrics.py --days 7 --json <out>` and read the 8 tickets' rows (`completed_with_merge`,
+`per_ticket_idle_h`, `per_ticket_wait_h`, `hung_episodes`).

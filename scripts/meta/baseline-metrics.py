@@ -19,7 +19,9 @@ import argparse, glob, json, os, re, statistics, subprocess, sys
 from datetime import datetime, timedelta, timezone
 
 REPOS = {
-    'core': ('its-everdred/open-game-maker', ['~/.config/aiur/e110d74831/open-game-maker/ticket-events']),
+    # The Gas City trial's activity (factory:gascity tickets) comes from gascity-trial/scripts/export-activity.sh.
+    'core': ('its-everdred/open-game-maker', ['~/.config/aiur/e110d74831/open-game-maker/ticket-events',
+                                             '~/gascity-trial/ticket-events']),
     'games': ('its-everdred/open-games', ['~/.config/aiur/940a3884be/open-games/ticket-events']),
 }
 HELD = re.compile(r'^(hold[:-].*|(agent|pc):(paused.*|blocked|parked))$')
@@ -31,6 +33,7 @@ STATE = re.compile(r'^(agent|pc):([a-z-]+)$')
 BUCKET = timedelta(minutes=5)
 ACTIVE_SPAN = timedelta(minutes=10)  # a logged event marks the ticket active for this long
 HUNG_H = 4
+FACTORY = 'factory:gascity'  # Gas City trial tickets (gascity-ogm-coupling.md section 4a)
 
 
 def ts(s):
@@ -167,7 +170,7 @@ def analyse(data, acts, w0, w1, hung_h=HUNG_H):
     merged_by_ticket = {}
     for pr in data['prs']:
         nums = {c['number'] for c in (pr.get('closingIssuesReferences') or {}).get('nodes', [])}
-        m = re.match(r'aiur/(\d+)(?:-|$)', pr.get('headRefName') or '')
+        m = re.match(r'(?:aiur|gc)/(\d+)(?:-|$)', pr.get('headRefName') or '')
         if m:
             nums.add(int(m.group(1)))
         for n in nums:
@@ -183,7 +186,7 @@ def analyse(data, acts, w0, w1, hung_h=HUNG_H):
     for iss in data['issues']:
         events = by_issue.get(iss['number'], [])
         names = [e['label'] for e in events if e['label']] + [l['name'] for l in iss['labels']['nodes']]
-        if not any(STATE.match(n) or HELD.match(n) for n in names):
+        if not any(STATE.match(n) or HELD.match(n) or n == FACTORY for n in names):
             continue  # never entered the agent factory (epics, notes, Kevin's own issues)
         created = ts(iss['createdAt'])
         closed = ts(iss['closedAt']) if iss.get('closedAt') else None
@@ -244,6 +247,8 @@ def analyse(data, acts, w0, w1, hung_h=HUNG_H):
                 j += 1
             active = j < len(act) and act[j] < t + BUCKET
             states = {STATE.match(l).group(2) for l in labels if STATE.match(l)} - FLAGS - TERMINAL
+            if FACTORY in labels and not states:
+                states = {'todo'}  # a Gas City ticket has no Aiur state: count it like a released Aiur ticket
             held = any(HELD.match(l) for l in labels)
             if active or changed:
                 kind = 'active'
