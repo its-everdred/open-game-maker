@@ -7,7 +7,7 @@ import { command } from '../src/commands/work/pr-check.js';
 import type { GmContext } from '../src/command.js';
 import { tempDir } from './helpers.js';
 
-it('fails a same-feature overlap until the body names the PR it extends', async () => {
+it('warns about all missing related work while retaining the ticket link gate', async () => {
   const root = tempDir('gm-pr-check-');
   const git = (...args: string[]) =>
     execFileSync('git', ['-C', root, '-c', 'user.name=test', '-c', 'user.email=test@example.test', ...args]);
@@ -37,32 +37,39 @@ it('fails a same-feature overlap until the body names the PR it extends', async 
   } as GmContext;
   const body = 'Closes #10\n\n## Related work\nReused: none\nOverlap: none\nVerdict: build\n';
   writeFileSync(join(root, 'pr.md'), body);
-  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(1);
+  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(0);
   expect(errors.join('\n')).toContain('overlapping PR #22');
   expect(errors.join('\n')).toContain("overlap review's target #33");
   errors.length = 0;
   writeFileSync(join(root, 'pr.md'), body.replace('Overlap: none', 'Overlap: extends #22 and extends #33'));
   expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(0);
+  const output: string[] = [];
+  const jsonCtx = { ...ctx, json: true, out: (line: string) => output.push(line) } as GmContext;
+  writeFileSync(join(root, 'pr.md'), 'Closes #10\n\n## Related work\nOverlap: none\n');
+  expect(await command.run(jsonCtx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(0);
+  expect(JSON.parse(output.pop()!).warnings.join('\n')).toContain('Related work needs Reused:');
+  writeFileSync(join(root, 'pr.md'), '## Related work\nOverlap: none\n');
+  expect(await command.run(jsonCtx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(1);
+  expect(JSON.parse(output.pop()!).problems.join('\n')).toContain('PR must link its ticket');
+  writeFileSync(join(root, 'pr.md'), body.replace('Overlap: none', 'Overlap: extends #22 and extends #33'));
   const complete = readFileSync(join(bin, 'gh'), 'utf8');
   writeFileSync(join(bin, 'gh'), complete.replace('"changed_files":1', '"changed_files":2'));
-  await expect(command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).rejects.toThrow(
-    'expected 2, received 1',
-  );
+  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(0);
+  expect(errors.join('\n')).toContain('expected 2, received 1');
   writeFileSync(
     join(bin, 'gh'),
     `#!/bin/sh\ncase "$2$3" in\n  *issues/10/comments*) exit 0 ;;\n  *issues/10) echo '{"number":10,"labels":[]}' ;;\n  *pulls?*) exit 0 ;;\n  *) exit 1 ;;\nesac\n`,
   );
   errors.length = 0;
-  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(1);
+  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(0);
   expect(errors.join('\n')).toContain('No trusted overlap-review note for #10');
   expect(errors.join('\n')).toContain('No feature label is projected on linked ticket #10');
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "GitHub unavailable" >&2\nexit 1\n');
-  await expect(command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).rejects.toThrow(
-    'gh failed: GitHub unavailable',
-  );
+  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(0);
+  expect(errors.join('\n')).toContain('gh failed: GitHub unavailable');
 });
 
-it('exempts a documentation-only PR without reading GitHub', async () => {
+it('requires a ticket link for documentation-only PRs without reading GitHub', async () => {
   const root = tempDir('gm-pr-docs-');
   const git = (...args: string[]) =>
     execFileSync('git', ['-C', root, '-c', 'user.name=test', '-c', 'user.email=test@example.test', ...args]);
@@ -76,7 +83,7 @@ it('exempts a documentation-only PR without reading GitHub', async () => {
   git('commit', '-qm', 'docs');
   writeFileSync(join(root, 'pr.md'), '');
   const ctx = { cwd: root, env: { PATH: process.env.PATH }, json: false, err() {}, out() {} } as GmContext;
-  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(0);
+  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(1);
 });
 
 it('checks direct ticket PR overlap when the linked ticket has no feature label', async () => {
@@ -108,7 +115,7 @@ it('checks direct ticket PR overlap when the linked ticket has no feature label'
   } as GmContext;
   writeFileSync(join(root, 'pr.md'), 'Closes #10\n\n## Related work\nReused: none\nOverlap: none\nVerdict: build\n');
 
-  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(1);
+  expect(await command.run(ctx, [], { body: 'pr.md', base: 'origin/main', pr: 99 })).toBe(0);
   expect(errors.join('\n')).toContain('overlapping PR #22');
   expect(errors.join('\n')).toContain('No feature label is projected on linked ticket #10');
   writeFileSync(
