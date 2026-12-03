@@ -133,8 +133,17 @@ type ResourceMeterProps = HTMLAttributes<HTMLDivElement> & {
   value: number | null;
   icon: ReactNode;
   detail: string;
+  progressLabel?: string;
 };
-export function GlassResourceMeter({ resource, value, icon, detail, className, ...props }: ResourceMeterProps) {
+export function GlassResourceMeter({
+  resource,
+  value,
+  icon,
+  detail,
+  progressLabel,
+  className,
+  ...props
+}: ResourceMeterProps) {
   const percent = value !== null && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
   const name = resource === 'minerals' ? 'Minerals' : 'Gas';
   return (
@@ -154,7 +163,9 @@ export function GlassResourceMeter({ resource, value, icon, detail, className, .
         <span>{name}</span>
         <strong>{percent === null ? 'Unknown' : `${percent}%`}</strong>
       </div>
-      {percent !== null && <GlassProgress label={`${name} remaining`} value={percent} tone={resource} />}
+      {percent !== null && (
+        <GlassProgress label={progressLabel ?? `${name} remaining`} value={percent} tone={resource} />
+      )}
       <span className="ogm-meter-detail">{detail}</span>
     </div>
   );

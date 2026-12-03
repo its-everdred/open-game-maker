@@ -861,6 +861,28 @@ textarea.ogm-glass-input {
 .ogm-option-icon {
   color: var(--ogm-action-color);
 }
+.ogm-glass-option.ogm-option-catalogue {
+  min-height: 92px;
+  border: 1px solid transparent;
+  border-radius: var(--ogm-component-option-catalogue-radius);
+  background: var(--ogm-component-option-catalogue-fill);
+  box-shadow: var(--ogm-component-option-catalogue-shadow);
+  font: var(--ogm-component-option-catalogue-font);
+  -webkit-backdrop-filter: var(--ogm-component-option-catalogue-blur);
+  backdrop-filter: var(--ogm-component-option-catalogue-blur);
+}
+.ogm-glass-option.ogm-option-catalogue::before {
+  inset: -1px;
+  background: var(--ogm-component-option-catalogue-edge);
+}
+.ogm-glass-option.ogm-option-catalogue[aria-pressed='true'] {
+  color: var(--ogm-component-white);
+  background: var(--ogm-component-option-catalogue-selected-fill);
+  box-shadow: var(--ogm-component-option-catalogue-selected-shadow);
+}
+.ogm-option-catalogue:not([aria-pressed='true']) .ogm-option-icon {
+  color: var(--ogm-ink-ink);
+}
 .ogm-glass-cover {
   position: relative;
   overflow: hidden;

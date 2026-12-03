@@ -4,9 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CreatorCommand } from '@ogm/contracts';
 import { CommandReviewCard } from './CommandReviewCard';
+import { ApiError } from '../../lib/api/client';
 
 const api = vi.hoisted(() => vi.fn().mockResolvedValue({ status: 'answered' }));
-vi.mock('../../lib/api/client', () => ({ api }));
+vi.mock('../../lib/api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/api/client')>()),
+  api,
+}));
 const getEditorScenes = vi.hoisted(() => vi.fn().mockResolvedValue({ scenes: [] }));
 vi.mock('../editor/api', () => ({ getEditorScenes }));
 afterEach(() => {
@@ -84,6 +88,7 @@ it('sends a pick through the creator answer route and shows it was saved', async
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: { option_id: 'b', version: 2, review: { likes: ['b'], dislikes: [] } },
     }),
   );
@@ -105,6 +110,7 @@ it('records the displayed option as disliked for a change request', async () => 
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'a',
         version: 2,
@@ -134,6 +140,7 @@ it('likes multiple options and includes per-option like notes', async () => {
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'a',
         version: 2,
@@ -218,6 +225,7 @@ it('answers a core review with the multi-vote payload', async () => {
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/core/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'a',
         version: 2,
@@ -238,6 +246,7 @@ it('sends None of these as dislikes for every option', async () => {
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'a',
         version: 2,
@@ -306,6 +315,31 @@ it('keeps the chosen option and note available when sending fails', async () => 
       }),
     }),
   );
+});
+
+it('explains when a ticket is held', async () => {
+  api.mockRejectedValueOnce(new ApiError(409, { error: 'review_ticket_held' }));
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CommandReviewCard command={command} onAnswered={() => {}} />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Keep blue' } });
+  fireEvent.click(sendButton());
+  expect(await screen.findByRole('alert')).toHaveTextContent('This ticket is on hold');
+  expect(screen.getByLabelText('Note (optional)')).toHaveValue('Keep blue');
+});
+
+it('does not ask for an answer again when review recording is pending', async () => {
+  api.mockRejectedValueOnce(new ApiError(503, { error: 'review_ledger_pending' }));
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CommandReviewCard command={command} onAnswered={() => {}} />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Keep blue' } });
+  fireEvent.click(sendButton());
+  expect(await screen.findByRole('alert')).toHaveTextContent('you do not need to send it again');
 });
 
 it('pages option media with a horizontal swipe without submitting a choice', () => {
@@ -385,6 +419,7 @@ it('lays out row-tagged options as a matrix and sends its votes as the review', 
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'knight-3d',
         version: 2,
@@ -408,6 +443,7 @@ it('never sends an original as rejected when none of the candidates fit', async 
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'knight-2d',
         version: 2,
@@ -432,7 +468,7 @@ it('shows how each image was made under it, in the card and the matrix', () => {
       />
     </QueryClientProvider>,
   );
-  expect(screen.getByText('image generation · gpt-image-1 · $0.04 · AI')).toBeVisible();
+  expect(screen.getByText('image generation · gpt-image-1 · $0.04')).toBeVisible();
   unmount();
   render(
     <QueryClientProvider client={queryClient}>
@@ -465,6 +501,7 @@ it('answers and follows a PC-daemon Command on the PC daemon', async () => {
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/core/commands/d/answer?daemon=pc', {
       method: 'POST',
+      reauthenticate: true,
       json: { option_id: 'a', version: 2, review: { likes: ['a'], dislikes: [] } },
     }),
   );
@@ -576,6 +613,7 @@ it('shows the phase strip with the current rung and approves it with the card’
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'a',
         version: 2,
@@ -609,6 +647,7 @@ it('approves with nothing else on the card, adds Polish only on a polish ticket 
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: { option_id: 'a', version: 2, review: { likes: [], dislikes: [] }, advance: 'ship' },
     }),
   );
@@ -622,7 +661,7 @@ it('says so when the answer saved but the ticket did not move', async () => {
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('button', { name: 'Approve → Ship' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('did not move');
+  expect(await screen.findByRole('alert')).toHaveTextContent('phase advance is pending');
 });
 
 it('shows no strip or approve button on a ticket without a phase rung', () => {

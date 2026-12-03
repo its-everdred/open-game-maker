@@ -15,6 +15,7 @@ import { bindPreview, canAccessDraft } from '../artifacts/grants.js';
 import type { GameRow } from '../games/games.js';
 import { issueLiveAccess } from './live.js';
 import { captureRoundTrack } from '../review-rounds/capture-track.js';
+import { requireCommandOwner } from '../commands/owner.js';
 import { latestRoundForTicket, roundForBuild } from '../review-rounds/store.js';
 import {
   beginReviewAnswer,
@@ -68,7 +69,16 @@ export default new Hono<ApiBindings>()
       );
     if (!canEdit && !(isReviewAdmin(deps, principal) && isLiveReview)) throw new HttpError(404, 'game_not_found');
     c.header('Cache-Control', 'no-store');
-    return c.json({ game: { id: game.id } });
+    return c.json({
+      game: {
+        id: game.id,
+        owner:
+          principal.userId === game.ownerId &&
+          principal.capability === 'creator' &&
+          principal.platformRole !== 'qa' &&
+          canEdit,
+      },
+    });
   })
   .get('/games/:gameId/live/:ticket', async (c) => {
     const game = authorizedReviewGame(c);
@@ -122,6 +132,7 @@ export default new Hono<ApiBindings>()
     return c.json({ rev: 0, doc });
   })
   .post('/games/:gameId/previews/:ticket/answer', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedCreatorReviewGame(c);
     const { buildId, verdict, note, reReview } = await parseBody(c, Verdict);
     const ticket = c.req.param('ticket');

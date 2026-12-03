@@ -15,14 +15,18 @@ import type {
 } from '@ogm/contracts/browser';
 import { hostToGameSchema, SDK_PROTOCOL } from '@ogm/contracts/browser';
 
-import { ctx as appAudio } from '../../lib/sound/context';
+import { ctx as appAudio, master, node, ramp, getVolume, isMuted, onChange } from '../../lib/sound/context';
 
 type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSettings' | 'restoreSave'> & {
+  iframe?: HTMLIFrameElement;
   bridge: Pick<GameFrame['bridge'], 'dropped'>;
   /** Optional so a test double need not answer diagnostics; `netInfo()` reports `undefined` when it cannot ask. */
   request?: GameFrame['request'];
+  captureStill?: GameFrame['captureStill'];
+  captureReport?: GameFrame['captureReport'];
   project?: GameFrame['project'];
   pick?: GameFrame['pick'];
+  releaseAudio?: GameFrame['releaseAudio'];
 };
 
 export type GameLoadProgress = Extract<GameLoadEvent, { t: 'load.progress' }>['payload'];
@@ -49,6 +53,7 @@ export type GameFrameState = {
   back?: { enabled: boolean; label?: string };
   /** Unset until the game reports; a game without the SDK's HD-2D never does. */
   hd2d?: Hd2dReport;
+  editorPanels?: Record<string, { visible: boolean; values?: Record<string, unknown> }>;
 };
 
 /** The game hides the host Pause control only in play, while its bridge is up; any failure shows it again. */
@@ -61,9 +66,12 @@ export function hidesHostPause(
 
 export type GameFrameController = {
   state(): GameFrameState;
+  releaseEntryAudio?(): void;
   setMode(mode: 'play' | 'edit'): void;
   setSettings(settings: PlayerSettings): void;
+  setEditorMusicMuted?(muted: boolean, defaults: PlayerSettings): void;
   applyDesign(rev: number, doc: DesignDoc, patches: readonly Patch[]): void;
+  editorAction?(id: string): void;
   pick(x: number, y: number): void;
   pickAt(x: number, y: number): Promise<TargetRef[]>;
   project(x: number, y: number, prefab?: string): Promise<[number, number, number] | null>;
@@ -78,6 +86,8 @@ export type GameFrameController = {
   ): () => void;
   /** Send Back to a running game; static editor previews do not implement it. */
   back?(): void;
+  /** Tell an external game that the player resumed from the host menu. */
+  menuResume?(): void;
   pause(): void;
   resume(): void;
   restoreSave(save: SaveData<unknown>): Promise<SaveData<unknown>>;
@@ -96,6 +106,8 @@ export type GameFrameController = {
    * within `timeoutMs`. Read by the diagnostics overlay; nothing in the product path calls it.
    */
   netInfo(timeoutMs?: number): Promise<unknown>;
+  captureStill(offsetMs: 0 | 5_000 | 10_000): Promise<string | undefined>;
+  captureReport?(): Promise<string | undefined>;
   dispose(): void;
 };
 
@@ -111,6 +123,7 @@ export type MountGameFrameOptions = {
   hostBack?: boolean;
   draftGrant?: string;
   mode: 'play' | 'edit';
+  gateEntryAudio?: boolean;
   design: { rev: number; doc: DesignDoc };
   build?: 'draft' | 'test' | 'published';
   /** Query parameters the game boots with: a review deck's playable scenario (#608). */
@@ -125,6 +138,7 @@ export type MountGameFrameOptions = {
   onEvent?(kind: 'achievement' | 'analytics' | 'checkpoint', payload: unknown): void;
   /** A non-fatal failure inside the game frame; the game keeps running. */
   onFault?(fault: GameFault): void;
+  onPauseRequest?(): void;
   onRoomMessage?(envelope: Envelope<string, unknown>): void;
   onLoadDone?(measurement: GameLoadDone): void;
   onLoadStalled?(measurement: GameLoadMeasurement): void;
@@ -134,10 +148,19 @@ export type MountGameFrameOptions = {
 
 export function mountGameFrame(options: MountGameFrameOptions): GameFrameController {
   const trustedOrigin = new URL(options.gamesOrigin).origin;
+  const hostAudio = hostOwnsGameAudio();
+  const entryAudio = options.gateEntryAudio && hostAudio ? node(master, 0) : undefined;
   let wrongOriginDrops = 0;
   let disposed = false;
   let current: Omit<GameFrameState, 'dropped'> = { bridgeState: 'connecting' };
   let frame!: FrameLike;
+  let stopEntryVolume: (() => void) | undefined;
+  let entryReleased = false;
+  const sendEntryLevel = (type: string) =>
+    frame.iframe?.contentWindow?.postMessage({ type, volume: isMuted() ? 0 : getVolume() }, '*');
+  const onEntryLoad = () => {
+    if (entryReleased) sendEntryLevel('ogm.entry-audio.release.v1');
+  };
   let loadObserved = false;
   let loadTerminal = false;
   let loadStallTimer: ReturnType<typeof setTimeout> | undefined;
@@ -176,7 +199,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     if (firstFrameTimer !== undefined) clearTimeout(firstFrameTimer);
     firstFrameTimer = undefined;
   };
-  const armFirstFrameTimer = () => {
+  const armFirstFrameTimer = (timeoutMs = 20_000) => {
     clearFirstFrameTimer();
     if (!expectsFirstFrame || current.firstFrame || disposed) return;
     firstFrameTimer = setTimeout(() => {
@@ -184,7 +207,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       clearLoadStall();
       current = { ...current, bridgeState: 'error', error: 'first-frame-stalled', errorCode: 'first-frame-stalled' };
       publish();
-    }, 20_000);
+    }, timeoutMs);
   };
   const stallLoad = () => {
     if (disposed || loadTerminal || lastLoadProgress === undefined) return;
@@ -227,7 +250,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         firstFrame: current.firstFrame,
         load: { ...load, done: true },
       };
-      armFirstFrameTimer();
+      // Shader compilation can continue after asset loading; production has taken over 24 seconds to draw.
+      armFirstFrameTimer(60_000);
       publish();
       options.onLoadDone?.(event.payload);
       return;
@@ -277,14 +301,18 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       build: options.build ?? 'draft',
       ...(options.params === undefined ? {} : { params: options.params }),
       mode: options.mode,
+      gateEntryAudio: options.gateEntryAudio,
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
-      capabilities: options.hostBack ? ['host.back'] : [],
-      ...(hostOwnsGameAudio()
+      capabilities: [
+        ...(options.hostBack ? ['host.back'] : []),
+        ...(options.onPauseRequest ? ['host.pause', 'host.menuResume'] : []),
+      ],
+      ...(hostAudio
         ? {
             audioOutput: {
               context: appAudio,
-              destination: appAudio.destination,
+              destination: entryAudio ?? appAudio.destination,
               ...(options.onAudioStart ? { onStart: options.onAudioStart } : {}),
             },
           }
@@ -310,7 +338,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             manifest,
             load: loadObserved ? current.load : { phase: 'ready', loaded: 0, total: 0, done: true },
           };
-          armFirstFrameTimer();
+          armFirstFrameTimer(loadObserved && current.load?.done ? 60_000 : 20_000);
           emitRoomMessage('ready', { protocol: SDK_PROTOCOL, manifest, marks });
           publish();
         };
@@ -382,9 +410,11 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       },
     });
   } catch (error) {
+    entryAudio?.disconnect();
     window.removeEventListener('message', observeOrigin);
     throw error;
   }
+  if (options.gateEntryAudio) frame.iframe?.addEventListener('load', onEntryLoad);
 
   const stopStartupRestore = frame.on('save.restored', () => {
     if (pendingStartupRestore) pendingStartupRestore.resolve();
@@ -427,6 +457,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     current = { ...current, hostPauseVisible: visible };
     publish();
   });
+  const stopPauseRequest = frame.on('host.pause', () => {
+    if (!disposed) options.onPauseRequest?.();
+  });
   const stopBack = frame.on('host.back', (back) => {
     if (disposed) return;
     current = { ...current, back };
@@ -436,6 +469,28 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     if (disposed) return;
     current = { ...current, hd2d: report };
     publish();
+  });
+  const stopEditorPanels = frame.on('editor.panels.set', ({ panels }) => {
+    if (current.manifest) {
+      const declared = new Map<string, NonNullable<GameManifest['editorPanels']>[number]>(
+        current.manifest.editorPanels?.map((panel) => [panel.id, panel]) ?? [],
+      );
+      current = {
+        ...current,
+        editorPanels: Object.fromEntries(
+          panels.flatMap(({ id, visible, values }) => {
+            const panel = declared.get(id);
+            if (!panel) return [];
+            const controls = new Set(panel.controls);
+            const currentValues = Object.fromEntries(
+              Object.entries(values ?? {}).filter(([controlId]) => controls.has(controlId)),
+            );
+            return [[id, { visible, values: currentValues }]];
+          }),
+        ),
+      };
+      publish();
+    }
   });
   const stopRoomMessages = (
     [
@@ -448,6 +503,9 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       'net.recovery.request',
       'net.recovery',
       'net.ready',
+      'net.room.create',
+      'net.room.join',
+      'net.room.leave',
       'net.start.request',
       'net.pause.ack',
       'net.pause.late',
@@ -455,8 +513,23 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     ] as const
   ).map((type) => frame.on(type, (payload) => emitRoomMessage(type, payload)));
 
+  let currentSettings: PlayerSettings | undefined;
+  let editorMusicMuted = false;
+  const sendSettings = () => {
+    if (currentSettings) frame.setSettings(editorMusicMuted ? { ...currentSettings, musicVolume: 0 } : currentSettings);
+  };
+
   return {
     state: snapshot,
+    releaseEntryAudio: () => {
+      if (entryAudio) ramp(entryAudio, 1, 1.2);
+      frame.releaseAudio?.();
+      entryReleased = true;
+      sendEntryLevel('ogm.entry-audio.release.v1');
+      stopEntryVolume?.();
+      stopEntryVolume = onChange(() => sendEntryLevel('ogm.entry-audio.level.v1'));
+    },
+    captureReport: () => frame.captureReport?.() ?? Promise.resolve(undefined),
     setMode: (mode) => {
       currentMode = mode;
       if (mode !== 'play') {
@@ -465,9 +538,20 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       }
       frame.setMode(mode);
     },
-    setSettings: (settings) => frame.setSettings(settings),
+    setSettings: (settings) => {
+      currentSettings = settings;
+      sendSettings();
+    },
+    setEditorMusicMuted: (muted, defaults) => {
+      currentSettings ??= defaults;
+      editorMusicMuted = muted;
+      sendSettings();
+    },
     applyDesign: (rev, doc, patches) => {
       frame.send('design.apply', { rev, doc, patches: [...patches] });
+    },
+    editorAction: (id) => {
+      frame.send('editor.action', { id });
     },
     pick: (x, y) => {
       frame.send('editor.pick', { x, y });
@@ -490,6 +574,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         sendNextPlacement();
       }),
     back: () => frame.send('navigation.back', {}),
+    menuResume: () => frame.send('navigation.menuResume', {}),
     onPicked: (callback) => frame.on('editor.picked', ({ targets }) => callback(targets)),
     onScreen: (callback) => frame.on('editor.screen', callback),
     pause: () => {
@@ -543,6 +628,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             resolve(undefined);
           });
       }),
+    captureStill: (offsetMs) =>
+      disposed || frame.captureStill === undefined ? Promise.resolve(undefined) : frame.captureStill(offsetMs),
     onSaveWrite: (callback) => {
       startupWriteWindow = false;
       saveWriteSubscribers += 1;
@@ -574,8 +661,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopStartupWrites();
       stopPlacement();
       stopHostPause();
+      stopPauseRequest();
       stopBack();
       stopHd2d();
+      stopEditorPanels();
       for (const stop of stopRoomMessages) stop();
       if (activePlacement !== undefined) {
         clearTimeout(activePlacement.timer);
@@ -585,7 +674,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       for (const request of placementQueue.splice(0)) {
         request.resolve({ ok: false, reason: 'Game closed.' });
       }
+      frame.iframe?.removeEventListener('load', onEntryLoad);
       frame.dispose();
+      stopEntryVolume?.();
+      entryAudio?.disconnect();
     },
   };
 }

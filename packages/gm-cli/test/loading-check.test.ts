@@ -25,8 +25,13 @@ describe('loading artwork validation', () => {
     await image(join(root, 'public/media/p.png'), 1440, 2560);
     await image(join(root, 'public/media/l.png'), 2560, 1440);
     expect(await checkLoading(root)).toEqual([]);
-    await image(join(root, 'public/media/l.png'), 2560, 1500);
-    expect(await checkLoading(root)).toEqual([expect.stringContaining('16:9')]);
+    await image(join(root, 'public/media/p.png'), 2560, 1440);
+    expect(await checkLoading(root)).toEqual([]);
+    manifest({ landscape: 'media/l.png' });
+    expect(await checkLoading(root)).toEqual([]);
+    manifest({ portrait: 'media/p.png', landscape: 'media/l.png' });
+    await image(join(root, 'public/media/l.png'), 640, 400);
+    expect(await checkLoading(root)).toEqual([]);
     manifest({ portrait: '../outside.png' });
     expect(await checkLoading(root)).toHaveLength(2);
     await image(join(root, 'outside.png'), 1440, 2560);

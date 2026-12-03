@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
-import { readTrack, reviewCheckout } from '../../src/review-rounds/tracks.js';
+import { listTracks, readTrack, reviewCheckout } from '../../src/review-rounds/tracks.js';
 
 it('reads the track definition at the submitted commit, not a later checkout edit', async () => {
   const root = mkdtempSync(join(tmpdir(), 'ogm-track-test-'));
@@ -72,6 +72,29 @@ it('finds the ticket checkout under a fleet daemon directory', async () => {
     execFileSync('git', ['init', '-q', workspace]);
     expect(await reviewCheckout(root, '42', 'owner/repo')).toBe(workspace);
     await expect(reviewCheckout(root, '../other', 'owner/repo')).rejects.toThrow('invalid_ticket');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("reads a standalone game's tracks from its repository root", async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ogm-track-root-'));
+  try {
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', root, '-c', 'user.name=test', '-c', 'user.email=test@example.test', ...args], {
+        encoding: 'utf8',
+      }).trim();
+    git('init', '-q');
+    mkdirSync(join(root, 'review', 'tracks'), { recursive: true });
+    writeFileSync(
+      join(root, 'review', 'tracks', 'art.json'),
+      JSON.stringify({ id: 'art', category: 'art', phases: [{ id: 'concept', ticket: '7', template: 'asset-pack' }] }),
+    );
+    git('add', 'review');
+    git('commit', '-qm', 'track');
+    const sha = git('rev-parse', 'HEAD');
+    expect((await readTrack(root, '', sha, 'art')).phases[0]?.ticket).toBe('7');
+    expect((await listTracks(root, '')).map((track) => track.id)).toEqual(['art']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

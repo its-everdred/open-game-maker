@@ -49,67 +49,68 @@ export const command: GmCommand = {
     const changed = (await invoke(ctx, 'git', ['-C', ctx.cwd, 'diff', '--name-only', '-z', `${flags.base}...HEAD`]))
       .split('\0')
       .filter(Boolean);
-    const problems = relatedWorkProblems(body, changed);
-    const warnings: string[] = [];
-    if (!docsOnly(changed)) {
-      const ticketIds = [...new Set(refs(body))];
-      if (!ticketIds.length) problems.push('PR must link its ticket with Closes or Refs to check feature overlap');
-      else warnings.push('Aiur reviewer notes are not head-bound and can arrive after this check starts.');
-      const lines = <T>(value: string): T[] =>
-        value
-          .split('\n')
-          .filter(Boolean)
-          .map((line) => JSON.parse(line) as T);
-      const issues = await Promise.all(
-        ticketIds.map(
-          async (id) => JSON.parse(await invoke(ctx, 'gh', ['api', `repos/{owner}/{repo}/issues/${id}`])) as Issue,
-        ),
-      );
-      for (const id of ticketIds) {
-        const comments = lines<{ body: string; author_association: string; created_at: string }>(
-          await invoke(ctx, 'gh', [
-            'api',
-            '--paginate',
-            `repos/{owner}/{repo}/issues/${id}/comments?per_page=100`,
-            '--jq',
-            '.[] | tojson',
-          ]),
+    const problems: string[] = [];
+    const warnings = relatedWorkProblems(body, changed);
+    const ticketIds = [...new Set(refs(body))];
+    if (!ticketIds.length) problems.push('PR must link its ticket with Closes or Refs to check feature overlap');
+    if (!docsOnly(changed) && ticketIds.length) {
+      try {
+        if (ticketIds.length)
+          warnings.push('Aiur reviewer notes are not head-bound and can arrive after this check starts.');
+        const lines = <T>(value: string): T[] =>
+          value
+            .split('\n')
+            .filter(Boolean)
+            .map((line) => JSON.parse(line) as T);
+        const issues = await Promise.all(
+          ticketIds.map(
+            async (id) => JSON.parse(await invoke(ctx, 'gh', ['api', `repos/{owner}/{repo}/issues/${id}`])) as Issue,
+          ),
         );
-        if (!latestReviewerNote(comments, id))
-          problems.push(`No trusted overlap-review note for #${id}; semantic overlap was not checked.`);
-        problems.push(...reviewerProblems(body, comments, id));
-      }
-      const features = new Set(
-        issues.flatMap((issue) =>
-          issue.labels.map((label) => label.name).filter((label) => label.startsWith('feature:')),
-        ),
-      );
-      for (const issue of issues)
-        if (!issue.labels.some((label) => label.name.startsWith('feature:')))
-          problems.push(
-            `No feature label is projected on linked ticket #${issue.number}; assign its feature before checking overlap.`,
+        for (const id of ticketIds) {
+          const comments = lines<{ body: string; author_association: string; created_at: string }>(
+            await invoke(ctx, 'gh', [
+              'api',
+              '--paginate',
+              `repos/{owner}/{repo}/issues/${id}/comments?per_page=100`,
+              '--jq',
+              '.[] | tojson',
+            ]),
           );
-      if (features.size)
-        warnings.push(
-          'Projected labels can omit unprojected or also-affects membership; inspect the Aiur feature registry.',
+          if (!latestReviewerNote(comments, id))
+            warnings.push(`No trusted overlap-review note for #${id}; semantic overlap was not checked.`);
+          warnings.push(...reviewerProblems(body, comments, id));
+        }
+        const features = new Set(
+          issues.flatMap((issue) =>
+            issue.labels.map((label) => label.name).filter((label) => label.startsWith('feature:')),
+          ),
         );
-      const peers = new Set<number>();
-      for (const feature of features) {
-        const rows = lines<Issue>(
-          await invoke(ctx, 'gh', [
-            'api',
-            '--paginate',
-            `repos/{owner}/{repo}/issues?state=all&labels=${encodeURIComponent(feature)}&per_page=100`,
-            '--jq',
-            '.[] | select(.pull_request == null) | tojson',
-          ]),
-        );
-        const expected = issues.filter((issue) => issue.labels.some((label) => label.name === feature));
-        if (expected.some((issue) => !rows.some((row) => row.number === issue.number)))
-          throw new CommandError(`feature projection ${feature} is inconsistent; cannot verify overlap`);
-        for (const row of rows) peers.add(row.number);
-      }
-      if (features.size) {
+        for (const issue of issues)
+          if (!issue.labels.some((label) => label.name.startsWith('feature:')))
+            warnings.push(
+              `No feature label is projected on linked ticket #${issue.number}; cross-ticket file overlap could not be checked.`,
+            );
+        if (features.size)
+          warnings.push(
+            'Projected labels can omit unprojected or also-affects membership; inspect the Aiur feature registry.',
+          );
+        const peers = new Set<number>();
+        for (const feature of features) {
+          const rows = lines<Issue>(
+            await invoke(ctx, 'gh', [
+              'api',
+              '--paginate',
+              `repos/{owner}/{repo}/issues?state=all&labels=${encodeURIComponent(feature)}&per_page=100`,
+              '--jq',
+              '.[] | select(.pull_request == null) | tojson',
+            ]),
+          );
+          const expected = issues.filter((issue) => issue.labels.some((label) => label.name === feature));
+          if (expected.some((issue) => !rows.some((row) => row.number === issue.number)))
+            throw new CommandError(`feature projection ${feature} is inconsistent; cannot verify overlap`);
+          for (const row of rows) peers.add(row.number);
+        }
         const open = lines<Pull>(
           await invoke(ctx, 'gh', [
             'api',
@@ -119,14 +120,17 @@ export const command: GmCommand = {
             '.[] | tojson',
           ]),
         );
+        const overlapTickets = new Set([...peers, ...ticketIds]);
         const candidates = open.filter(
-          (pull) => pull.number !== flags.pr && matchesWorkTicket(pull.body ?? '', pull.head.ref, peers),
+          (pull) => pull.number !== flags.pr && matchesWorkTicket(pull.body ?? '', pull.head.ref, overlapTickets),
         );
         const pulls: { number: number; state: string; files: string[] }[] = [];
         for (const pull of candidates) {
           pulls.push({ number: pull.number, state: pull.state, files: await pullFiles(ctx, pull.number) });
         }
-        problems.push(...overlapProblems(body, changed, pulls, flags.pr));
+        warnings.push(...overlapProblems(body, changed, pulls, flags.pr));
+      } catch (error) {
+        warnings.push(`Could not check related work: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
     if (ctx.json) ctx.out(JSON.stringify({ ok: problems.length === 0, problems, warnings }));

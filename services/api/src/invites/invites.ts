@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { schema } from '@ogm/db';
 import { authorize, type Actor } from '@ogm/policy';
-import { and, eq, gte } from 'drizzle-orm';
+import { and, eq, gte, isNull } from 'drizzle-orm';
 
 import { requireAuthorization } from '../accounts/families.js';
 import { HttpError } from '../app/errors.js';
@@ -104,7 +104,7 @@ export async function createInvitation(
     try {
       await mail.send({
         to: email,
-        subject: 'Your Open Game Maker 2000 invitation',
+        subject: 'Your Open Game Maker invitation',
         text: `Open this invitation before it expires: ${deps.config.appOrigin}/join/${token.token}`,
       });
     } catch {
@@ -145,11 +145,11 @@ export async function acceptInvitation(
     if (fresh.acceptedAt) {
       if (fresh.kind === 'member' && fresh.acceptedBy === userId) {
         const member = tx
-          .select({ familyId: schema.familyMembers.familyId })
+          .select({ familyId: schema.familyMembers.familyId, capability: schema.familyMembers.capability })
           .from(schema.familyMembers)
           .where(and(eq(schema.familyMembers.userId, userId), eq(schema.familyMembers.familyId, fresh.familyId)))
           .get();
-        if (member) return { kind: 'member', familyId: fresh.familyId, capability: fresh.capability ?? 'player' };
+        if (member) return { kind: 'member', familyId: fresh.familyId, capability: member.capability };
       }
       throw new HttpError(410, 'invite_gone');
     }
@@ -159,14 +159,39 @@ export async function acceptInvitation(
       .set({ acceptedAt, acceptedBy: userId })
       .where(eq(schema.invitations.id, fresh.id))
       .run();
+    // The invitee signed in on the open invitation; keep them allowed once it is accepted.
+    if (fresh.email) {
+      tx.insert(schema.allowedUsers)
+        .values({
+          email: fresh.email.trim().toLowerCase(),
+          role: fresh.kind === 'member' && fresh.capability === 'creator' ? 'maker' : 'player',
+          addedBy: fresh.inviterId,
+          addedAt: acceptedAt,
+        })
+        .onConflictDoNothing()
+        .run();
+    }
 
     if (fresh.kind === 'member') {
       const existing = tx
-        .select({ familyId: schema.familyMembers.familyId })
+        .select({ familyId: schema.familyMembers.familyId, capability: schema.familyMembers.capability })
         .from(schema.familyMembers)
         .where(eq(schema.familyMembers.userId, userId))
         .get();
-      if (existing) throw new HttpError(409, 'already_in_family');
+      if (existing && existing.familyId !== fresh.familyId) throw new HttpError(409, 'already_in_family');
+      tx.update(schema.invitations)
+        .set({ revokedAt: acceptedAt })
+        .where(
+          and(
+            eq(schema.invitations.familyId, fresh.familyId),
+            eq(schema.invitations.kind, 'member'),
+            eq(schema.invitations.email, fresh.email),
+            isNull(schema.invitations.acceptedAt),
+            isNull(schema.invitations.revokedAt),
+          ),
+        )
+        .run();
+      if (existing) return { kind: 'member', familyId: fresh.familyId, capability: existing.capability };
       const capability = fresh.capability ?? 'player';
       tx.insert(schema.familyMembers)
         .values({ familyId: fresh.familyId, userId, role: 'member', capability, joinedAt: acceptedAt })

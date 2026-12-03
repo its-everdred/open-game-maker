@@ -1,4 +1,12 @@
-import { packOf, setFor, type CardIndex, type ResolvedCard } from '@ogm/asset-cards';
+import {
+  isGamePack,
+  packCameras,
+  packOf,
+  packSettings,
+  setFor,
+  type CardIndex,
+  type ResolvedCard,
+} from '@ogm/asset-cards';
 import { printJson } from '../context.js';
 import type { GmContext } from '../command.js';
 
@@ -32,18 +40,11 @@ export function discoverPacks(index: CardIndex, filters: PackFilters): ResolvedC
   return Object.values(index.collections)
     .filter((card) => {
       const pack = packOf(card.id);
-      if (
-        !pack ||
-        !/^(?:assets-local\/)?packs\//.test(card.collection_info?.pack_manifest ?? '') ||
-        card.status === 'quarantined' ||
-        card.status === 'rejected' ||
-        !card.resolved.rights.uses.includes('in-game')
-      )
-        return false;
+      if (!pack || !isGamePack(card)) return false;
       const style = filters.style;
       return (
-        (!filters.camera || card.cameras?.includes(filters.camera as NonNullable<typeof card.cameras>[number])) &&
-        (!filters.setting || card.settings?.includes(filters.setting as NonNullable<typeof card.settings>[number])) &&
+        (!filters.camera || packCameras(card)?.includes(filters.camera)) &&
+        (!filters.setting || packSettings(card)?.includes(filters.setting)) &&
         (!style ||
           card.style_family === style ||
           card.describe?.set === style ||

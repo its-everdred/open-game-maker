@@ -160,6 +160,29 @@ describe('natural-placement', () => {
     expect(ids(scene(planted))).not.toContain('natural-placement/grid');
   });
 
+  it('fails a straight line of trees: Kevin asked for dense random woods, never a perfect line (#1580)', () => {
+    const lined = yard();
+    for (let x = 1; x <= 8; x++) lined.pieces.push({ layer: 'trees', x, y: 11, asset: 'pack:oak-tree' });
+    const report = checkScene('yard', scene(lined), options);
+    expect(report.findings.filter((f) => f.id === 'natural-placement/tree-line')).toHaveLength(1);
+    expect(report.findings.map((f) => f.id)).toContain('natural-placement/repeated-species');
+    expect(report.pass).toBe(false);
+    lined.pieces = lined.pieces.map((p) => (p.asset === 'pack:oak-tree' ? { ...p, tags: 'formal' } : p));
+    expect(ids(scene(lined))).not.toContain('natural-placement/tree-line');
+  });
+
+  it('accepts a dense, mixed wood even though its rows are straight', () => {
+    const wood = yard();
+    for (let x = 0; x <= 9; x++)
+      for (const y of [10, 11]) {
+        if ((x + y) % 4 === 0) continue;
+        wood.pieces.push({ layer: 'trees', x, y, asset: ['pack:oak-tree', 'pack:pine', 'pack:birch'][(x * y) % 3]! });
+      }
+    const found = ids(scene(wood));
+    expect(found).not.toContain('natural-placement/tree-line');
+    expect(found).not.toContain('natural-placement/repeated-species');
+  });
+
   it('fails a prop over the void and the map edge inside the frame: #40 ended in a void', () => {
     expect(ids(scene(without(yard(), at(2, 2, 'floor'))))).toContain('natural-placement/over-void');
     expect(ids(scene(yard()), { camera: { width: 390, height: 844, zoom: 1, center: { x: 5, y: 11 } } })).toContain(

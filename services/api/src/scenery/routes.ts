@@ -10,7 +10,6 @@ import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { thumbnailUrl } from '../catalog/routes.js';
-import { mediaSigner } from '../build-chat/media.js';
 import { getChatRow, listCommands } from '../build-chat/store.js';
 import { authorizedGame } from '../games/authorize.js';
 import { listEditorPreviews } from '../previews/store.js';
@@ -31,7 +30,7 @@ export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
     const daemon = game.slug
       ? deps.db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, game.slug)).get()
       : undefined;
-    if (!daemon || !game.githubPath) throw new HttpError(404, 'scenery_source_unavailable');
+    if (!daemon || game.githubPath == null) throw new HttpError(404, 'scenery_source_unavailable');
     return { game, path: game.githubPath, checkout: daemon.checkoutPath };
   }
   async function source(
@@ -116,21 +115,15 @@ export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
         const key = `${review.jobId}\0${review.commandId}`;
         if (!reviewTimes.has(key)) reviewTimes.set(key, review.at);
       }
-      const row = selectStageMedia(
-        commands,
-        (id) => getChatRow(deps.sqlite, id),
-        game.allowAiGeneratedAssets,
-        reviewTimes,
-      );
+      const row = selectStageMedia(commands, (id) => getChatRow(deps.sqlite, id), reviewTimes);
       c.header('Cache-Control', 'private, no-store');
       if (!row || !row.mediaHash) return c.json({ stage: null });
-      const sign = mediaSigner(deps.blobStore);
       return c.json({
         stage: {
           kind: row.kind,
           at: row.at,
-          url: await sign(row.mediaHash),
-          ...(row.posterHash ? { poster: await sign(row.posterHash) } : {}),
+          url: `/blobs/sha256/${row.mediaHash.slice(7)}`,
+          ...(row.posterHash ? { poster: `/blobs/sha256/${row.posterHash.slice(7)}` } : {}),
         },
       });
     })
@@ -141,7 +134,7 @@ export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
         ? deps.db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, game.slug)).get()
         : undefined;
       let assets: AssetsLock['assets'] = [];
-      if (daemon && game.githubPath) {
+      if (daemon && game.githubPath != null) {
         try {
           assets = (await readGameLock(daemon.checkoutPath, game.githubPath)).lock.assets;
         } catch (error) {
@@ -163,14 +156,7 @@ export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
           }),
         );
       }
-      const byId = new Map(cards.map((card) => [card.id, card]));
-      const ids = assets
-        .filter(
-          (entry) =>
-            game.allowAiGeneratedAssets ||
-            (entry.meta?.generation?.method !== 'ai' && byId.get(entry.id)?.generation?.method !== 'ai'),
-        )
-        .map((entry) => entry.id);
+      const ids = assets.map((entry) => entry.id);
       const palette = fallbackEditorPalette(ids, cards, (card) => thumbnails.get(packOf(card.id) ?? ''));
       const locked = new Map(assets.map((asset) => [asset.id, asset]));
       palette.palette.items = palette.palette.items.map((item) => {

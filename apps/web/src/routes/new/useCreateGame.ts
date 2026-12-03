@@ -11,34 +11,30 @@ export function useCreateGame() {
     id?: string;
     provisioningId?: string;
     promise?: Promise<string>;
-    desiredAllowAiGeneratedAssets?: boolean;
-    syncedAllowAiGeneratedAssets?: boolean;
     desiredTitle?: string;
     syncedTitle?: string;
     recoveringTitle?: boolean;
   }>({});
-  return useCallback((choices: NewGameChoices, allowAiGeneratedAssets: boolean) => {
+  return useCallback((choices: NewGameChoices) => {
     const state = game.current;
     const titleParts = [choiceLabels('vibe', choices.vibe).at(0), choiceLabels('genre', choices.genre).at(0)].filter(
       (part): part is string => Boolean(part),
     );
     state.desiredTitle = titleParts.join(' ') || 'New game';
-    state.desiredAllowAiGeneratedAssets = allowAiGeneratedAssets;
     if (state.promise === undefined) {
       if (state.provisioningId === undefined) {
-        state.syncedAllowAiGeneratedAssets = allowAiGeneratedAssets;
         state.syncedTitle = state.desiredTitle;
       }
       const path =
         state.provisioningId === undefined ? '/games' : `/games/${encodeURIComponent(state.provisioningId)}/provision`;
       state.promise = api<GameResponse>(path, {
         method: 'POST',
+        reauthenticate: true,
         ...(state.provisioningId === undefined
           ? {
               json: {
                 title: state.desiredTitle,
                 repoVisibility: getRepoVisibilityDefault(),
-                allowAiGeneratedAssets,
               },
             }
           : {}),
@@ -57,14 +53,6 @@ export function useCreateGame() {
           json: { title: next, preserveSlug: true },
         });
         state.syncedTitle = next;
-      }
-      while (state.syncedAllowAiGeneratedAssets !== state.desiredAllowAiGeneratedAssets) {
-        const next = state.desiredAllowAiGeneratedAssets!;
-        await api<GameResponse>(`/games/${encodeURIComponent(id)}`, {
-          method: 'PATCH',
-          json: { allowAiGeneratedAssets: next },
-        });
-        state.syncedAllowAiGeneratedAssets = next;
       }
       return id;
     });
@@ -87,7 +75,6 @@ export function useCreateGame() {
           state.recoveringTitle = true;
         }
         state.promise = undefined;
-        if (state.provisioningId === undefined) state.syncedAllowAiGeneratedAssets = undefined;
       } else {
         // The game already exists; a retry must PATCH it rather than create a duplicate.
         state.promise = Promise.resolve(state.id);

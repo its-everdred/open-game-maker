@@ -24,6 +24,13 @@ function recipe(kind: BuildJob['kind'], tiers: Tier[], items: BuildItem[]): Reco
       ...(item.meta === undefined ? {} : { meta: item.meta }),
     })),
     tools: { gltfTransform: '4.5.1', meshoptimizer: '1.3.0', sharp: '0.35.5', ffmpeg: 'libmp3lame-q4' },
+    ...(kind === 'audio'
+      ? {
+          audioNormalization: items.some((item) => cacheKind(kind, item) === 'sfx')
+            ? { algorithm: 'peak-v1', targetDbfs: -1.5, maxBoostDb: 24 }
+            : { algorithm: 'loudnorm', targetLufs: -16, truePeakDb: -1.5 },
+        }
+      : {}),
   };
 }
 
@@ -56,6 +63,7 @@ export async function planBuild(
   tiers: Tier[],
   cacheDir: string | null,
   locations: Locations,
+  options: { lod?: boolean } = {},
 ): Promise<{ jobs: BuildJob[]; failures: BuildFailure[] }> {
   const jobs: BuildJob[] = [];
   const failures: BuildFailure[] = [];
@@ -115,7 +123,9 @@ export async function planBuild(
         slug: slugFromId(item.entry.id),
         items: [item],
         tiers,
-        recipe: recipe('model', tiers, [item]),
+        /* `lod` changes the cache key so a build cached without LOD files is not reused for --lod. */
+        recipe: { ...recipe('model', tiers, [item]), ...(options.lod ? { lod: true } : {}) },
+        ...(options.lod ? { lod: true } : {}),
       });
       continue;
     }

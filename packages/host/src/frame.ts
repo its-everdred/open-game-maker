@@ -54,6 +54,7 @@ export interface GameFrameOptions {
    * Web Audio cannot start without a tap inside it). The games host's injected audio-output script mirrors the game's
    * audio graph here. */
   audioOutput?: HostAudioOutputOptions;
+  gateEntryAudio?: boolean;
   onRawKey?: (code: string, down: boolean) => void;
   onError?: (failure: HostFailure) => void;
   /** A non-fatal failure inside the game frame (uncaught error, CSP block, failed asset, lost WebGL context). */
@@ -69,12 +70,16 @@ export interface GameFrame {
   viewport: ViewportTracker;
   send<T extends HostType>(type: T, payload: HostPayload<T>): void;
   request<T extends Extract<HostType, `test.${string}`>>(type: T, payload: HostPayload<T>): Promise<unknown>;
+  captureStill(offsetMs: 0 | 5_000 | 10_000): Promise<string | undefined>;
   restoreSave?(payload: HostPayload<'save.restore'>): Promise<HostPayload<'save.restore'>>;
+  captureReport(): Promise<string | undefined>;
   project(x: number, y: number, prefab?: string): Promise<[number, number, number] | null>;
   pick(x: number, y: number): ReturnType<HostBridge['pick']>;
   on<T extends GameType>(type: T, callback: (payload: GamePayload<T>) => void): () => void;
   setMode(mode: 'play' | 'edit'): void;
   setSettings(settings: Settings): void;
+  /** Connect host-owned game audio held by `gateEntryAudio`. */
+  releaseAudio(): void;
   dispose(): void;
 }
 
@@ -113,7 +118,8 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   /* '*', not the default (the src origin): the games host sandboxes /d/, /p/ and /l/ documents by CSP, so they have an
    * opaque origin that matches no listed origin. WebKit then refused getGamepads() inside the frame ("Third-party iframes
    * are not allowed to call getGamepads()", a SecurityError thrown by the game) on every iPhone (2026-11-29). */
-  iframe.setAttribute('allow', 'autoplay *; fullscreen *; gamepad *');
+  // A game-owned fullscreen element would cover the host menu and its controls.
+  iframe.setAttribute('allow', "autoplay *; fullscreen 'none'; gamepad *");
   iframe.setAttribute('referrerpolicy', 'origin');
   Object.assign(iframe.style, { border: '0', width: '100%', height: '100%', display: 'block' });
   const prefix = options.live ? 'l' : isPreview ? 'p' : 'g';
@@ -134,8 +140,12 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   /* The frame's audio-output script mirrors the game's audio only with this flag, and the port only comes with it. */
   if (options.audioOutput) source.searchParams.set('audioOutput', 'host');
   else source.searchParams.delete('audioOutput');
+  if (options.gateEntryAudio) source.searchParams.set('entryAudio', 'hold');
+  else source.searchParams.delete('entryAudio');
   iframe.src = source.href;
-  const stopAudioOutput = options.audioOutput ? hostAudioOutput(iframe, options.audioOutput) : () => {};
+  const audioOutput = options.audioOutput
+    ? hostAudioOutput(iframe, { ...options.audioOutput, held: !!options.gateEntryAudio })
+    : undefined;
   const layer = document.createElement('div');
   wrapper.append(iframe, layer);
   options.container.append(wrapper);
@@ -166,7 +176,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     if (disposed) return;
     disposed = true;
     window.removeEventListener('message', observeFirstFrame);
-    stopAudioOutput();
+    audioOutput?.stop();
     gamepads.stop();
     overlay.dispose();
     viewport.dispose();
@@ -212,6 +222,48 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   });
   overlay.setLoading(true);
   const gamepads = new GamepadPoller({ onActivity: (at) => overlay.noteGamepadInput(at) });
+  let controlInputs: GameManifest['inputs'] | undefined;
+  let legacySelfControls = false;
+  let frameMode = options.mode;
+  let controlLayout = 'gameplay';
+  const updateGamepad = (contextChanged = false) => {
+    if (!controlInputs) return;
+    const controls = controlInputs.controls;
+    const selected = controls && Object.hasOwn(controls, controlLayout) ? controls[controlLayout] : undefined;
+    if (!selected) return gamepads.setMapping(options.inputMapping?.gamepad, controlInputs.actions, contextChanged);
+    const actions: GameManifest['inputs']['actions'] = Object.create(null) as GameManifest['inputs']['actions'];
+    const sticks =
+      selected.layout === 'tap'
+        ? []
+        : [selected.stick, ...(selected.layout === 'two-stick' ? [selected.secondStick] : [])];
+    for (const action of sticks) {
+      if (action && controlInputs.actions[action] === 'stick') actions[action] = 'stick';
+    }
+    for (const button of selected.buttons) {
+      if (controlInputs.actions[button.action] === 'button') actions[button.action] = 'button';
+    }
+    const explicit = options.inputMapping?.gamepad ?? {};
+    const bindings: Record<string, string> = Object.create(null) as Record<string, string>;
+    const used = new Set(
+      selected.buttons.flatMap(({ action }) => (Object.hasOwn(explicit, action) ? [explicit[action]!] : [])),
+    );
+    for (const { action, icon } of selected.buttons) {
+      const preferred = icon === 'confirm' ? 'a' : icon === 'back' ? 'b' : undefined;
+      if (!Object.hasOwn(explicit, action) && preferred && !used.has(preferred)) {
+        bindings[action] = preferred;
+        used.add(preferred);
+      }
+    }
+    for (const { action } of selected.buttons) {
+      if (Object.hasOwn(explicit, action) || Object.hasOwn(bindings, action)) continue;
+      const available = ['a', 'x', 'b', 'y', 'lb', 'rb'].find((button) => !used.has(button));
+      if (available) {
+        bindings[action] = available;
+        used.add(available);
+      }
+    }
+    gamepads.setMapping({ ...bindings, ...explicit }, actions, contextChanged);
+  };
   gamepads.onFrame((frame) => bridge.send('input.frame', frame));
   const viewport = new ViewportTracker({
     container: options.container,
@@ -223,14 +275,22 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   bridge.on('ready', ({ manifest, marks, firstFrameSignal, startupHold }) => {
     sdkSignalsFrame = firstFrameSignal === true;
     if (!sdkSignalsFrame && pendingObservedFrame) firstFrame();
-    gamepads.setMapping(options.inputMapping?.gamepad, manifest.inputs.actions);
-    const sticks = Object.values(manifest.inputs.actions).filter((kind) => kind === 'stick').length;
-    const touch =
-      manifest.inputs.touch === 'self' ? 'tap' : (options.inputMapping?.touch ?? (sticks > 1 ? 'two-stick' : 'stick'));
-    overlay.setInputs(manifest.inputs, touch);
+    const { touch: legacyTouch, ...inputs } = manifest.inputs;
+    if (legacyTouch === 'self' && options.build !== 'published') {
+      options.onError?.({ code: 'invalid-controls', message: 'Self-drawn controls are not allowed in new builds.' });
+      return;
+    }
+    legacySelfControls = legacyTouch === 'self';
+    const normalizedManifest: GameManifest = { ...manifest, inputs };
+    controlInputs = inputs;
+    updateGamepad();
+    const sticks = Object.values(inputs.actions).filter((kind) => kind === 'stick').length;
+    const touch = options.inputMapping?.touch ?? (sticks > 1 ? 'two-stick' : 'stick');
+    overlay.setInputs(inputs, touch);
+    overlay.setEnabled(frameMode === 'play' && !legacySelfControls);
     viewport.sendNow();
     settings.resend();
-    options.onReady?.(manifest, marks, startupHold === true);
+    options.onReady?.(normalizedManifest, marks, startupHold === true);
   });
   bridge.on('haptics.pulse', ({ pattern }) => haptics.pulse(pattern));
   bridge.on('save.write', (payload) => options.onSaveWrite?.(payload));
@@ -241,7 +301,12 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     overlay.setLoading(false);
     options.onLoad?.({ t: 'load.frame', payload });
   });
-  bridge.on('host.controls', ({ layout }) => overlay.setLayout(layout));
+  bridge.on('host.controls', ({ layout }) => {
+    const contextChanged = layout !== controlLayout;
+    controlLayout = layout;
+    overlay.setLayout(layout);
+    updateGamepad(contextChanged);
+  });
   bridge.on('load.done', (payload) => options.onLoad?.({ t: 'load.done', payload }));
   bridge.on('audio.relay', (payload) => options.onAudioRelay?.(payload));
   bridge.on('input.rawKey', ({ code, down }) => {
@@ -260,20 +325,24 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     viewport,
     send: bridge.send.bind(bridge) as GameFrame['send'],
     request: bridge.request.bind(bridge) as GameFrame['request'],
+    captureStill: bridge.captureStill.bind(bridge),
     restoreSave: bridge.restoreSave.bind(bridge),
+    captureReport: bridge.captureReport.bind(bridge),
     project: bridge.project.bind(bridge),
     pick: bridge.pick.bind(bridge),
     on: bridge.on.bind(bridge) as GameFrame['on'],
     setMode: (mode) => {
       if (!bridge.send('mode.set', { mode })) return;
+      frameMode = mode;
       gamepads.setMode(mode);
-      overlay.setEnabled(mode === 'play');
+      overlay.setEnabled(mode === 'play' && !legacySelfControls);
     },
     setSettings: (value) => {
       haptics.setSettings(value);
       overlay.setTouchSide(value.touchSide ?? 'right');
       settings.set(value);
     },
+    releaseAudio: () => audioOutput?.release(),
     dispose,
   };
 }

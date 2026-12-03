@@ -5,6 +5,23 @@ import records from './showcase-data.json';
 import { Tile } from './Tile';
 
 afterEach(cleanup);
+
+it.each([false, true])('shows one centered fallback title with demo badge %s', (demo) => {
+  const game = {
+    id: 'g',
+    familyId: 'f',
+    ownerId: 'o',
+    repo: null,
+    title: 'The House of Loki',
+    createdAt: '',
+    publishedReleaseId: 'release',
+    demo,
+  };
+  const { container } = render(<Tile game={game} selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />);
+  expect(screen.getAllByText('The House of Loki')).toHaveLength(1);
+  expect(container.querySelector('.game-cover-placeholder')).toHaveTextContent('The House of Loki');
+  expect(container.querySelector('.game-tile-meta strong')).toBeNull();
+});
 const curatedFixtures = () =>
   mergeShowcase(
     records.map((record) => ({
@@ -30,12 +47,12 @@ it('marks a restricted coming soon game for its viewer', () => {
     canPlay: false,
   };
   const { rerender } = render(<Tile game={game} selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />);
-  expect(screen.getByText('Coming Soon')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Soon: Coming Soon' })).toBeInTheDocument();
+  expect(screen.getByText('Coming soon')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Soon: Coming soon' })).toBeInTheDocument();
   rerender(
     <Tile game={{ ...game, canPlay: true }} selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />,
   );
-  expect(screen.getByText('Coming Soon')).toBeVisible();
+  expect(screen.getByText('Coming soon')).toBeVisible();
 });
 
 describe('showcase tile', () => {
@@ -160,4 +177,22 @@ it('shows a Demo pill only for flagged games, including showcase tiles', () => {
   expect(screen.getByRole('button', { name: 'Game, Demo' })).toBeInTheDocument();
   rerender(<Tile game={{ ...curatedFixtures()[0]!, demo: true }} {...props} />);
   expect(screen.getByText('Demo')).toBeVisible();
+});
+
+it('keeps an embedded title accessible without drawing another title or logo', () => {
+  const game = {
+    id: 'g',
+    familyId: 'f',
+    ownerId: 'o',
+    repo: null,
+    title: 'Loki',
+    createdAt: '',
+    coverUrl: '/cover.png',
+    logoUrl: '/logo.png',
+    logoInArt: true,
+  };
+  const { container } = render(<Tile game={game} selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />);
+  expect(screen.getByRole('button', { name: 'Loki' })).toBeInTheDocument();
+  expect(screen.queryByText('Loki')).toBeNull();
+  expect(container.querySelector('.game-logo')).toBeNull();
 });

@@ -5,6 +5,7 @@ import type { BuildTimeline, Rollup } from '@ogm/contracts';
 
 import { queryClient } from '../../app/query';
 import { api, ApiError } from '../../lib/api/client';
+import { withDeadline } from '../../lib/api/deadline';
 import { useSession } from '../../lib/api/session';
 import type {
   AdminAllowedUser,
@@ -37,7 +38,10 @@ export const adminKeys = {
 
 export async function adminRequest<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   try {
-    return await api<T>(path, init);
+    return await api<T>(path, {
+      ...init,
+      reauthenticate: Boolean(init?.method && init.method.toUpperCase() !== 'GET'),
+    });
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) {
       await queryClient.invalidateQueries({ queryKey: adminKeys.me() });
@@ -57,8 +61,9 @@ export function useAdminMe(enabled = true) {
   const sessionId = session?.session?.id;
   const query = useQuery({
     queryKey: [...adminKeys.me(), userId, sessionId],
-    queryFn: () => adminRequest<AdminMe>('/me'),
-    retry: false,
+    queryFn: ({ signal }) =>
+      withDeadline(signal, (requestSignal) => adminRequest<AdminMe>('/me', { signal: requestSignal })),
+    retry: (count, error) => !(error instanceof ApiError && [401, 403].includes(error.status)) && count < 1,
     enabled: enabled && Boolean(userId),
     refetchOnMount: 'always',
     refetchInterval: 15_000,

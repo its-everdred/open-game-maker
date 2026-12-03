@@ -4,6 +4,7 @@ import { schema } from '@ogm/db';
 import { describe, expect, it, vi } from 'vitest';
 
 import { HttpError } from '../../src/app/errors.js';
+import { deliverQueuedAdvance, queueAdvance, reconcileAdvances } from '../../src/commands/advance.js';
 import { insertChatRow } from '../../src/build-chat/store.js';
 import { postRound, getRound } from '../../src/review-rounds/store.js';
 import { syncCommandVerdicts } from '../../src/review-rounds/command-verdicts.js';
@@ -28,6 +29,7 @@ const MEDIA_ID = '01JBX2Q7M3K8V5N4R6T9W0YZAC';
 
 function seed() {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = ids.user;
   deps.db
     .insert(schema.families)
     .values({ id: ids.family, name: 'Family', ownerUserId: ids.user, createdAt: AT })
@@ -122,6 +124,8 @@ function command(
       playable?: OptionPlayable;
     }>;
     topic?: string;
+    choice_kind?: 'media' | 'gameplay' | null;
+    play_url?: string;
   } = {},
 ) {
   insertChatRow(deps.sqlite, {
@@ -141,6 +145,8 @@ function command(
       blocking: true,
       status: overrides.status ?? 'open',
       ...(overrides.topic === undefined ? {} : { topic: overrides.topic }),
+      ...(overrides.choice_kind === null ? {} : { choice_kind: overrides.choice_kind ?? 'media' }),
+      ...(overrides.play_url === undefined ? {} : { play_url: overrides.play_url }),
       ...(overrides.version === undefined ? { version: 3 } : { version: overrides.version }),
     },
   });
@@ -357,7 +363,7 @@ describe('game commands inbox', () => {
   it('refuses a game outside the caller’s family', async () => {
     const { app } = await appWithJobs();
 
-    expect((await get(app, ids.game, ids.outsider)).status).toBe(404);
+    expect((await get(app, ids.game, ids.outsider)).status).toBe(403);
   });
 
   it('refuses an anonymous caller', async () => {
@@ -484,6 +490,82 @@ describe('a registered game’s own Commands', () => {
     });
   });
 
+  it('withholds a linked gameplay command without a published link', async () => {
+    const { app, deps } = await appWithAiur([
+      decision({ decision_id: 'd_job', version: 4, kind: 'gameplay', ticket: { identifier: '99' } }),
+    ]);
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    deps.db.update(schema.jobs).set({ aiurIssueNumber: 99 }).run();
+    command(deps, ids.job, ULID, { decision_id: 'd_job', choice_kind: null });
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ decision_id: string }> };
+    expect(body.commands.map(({ decision_id }) => decision_id)).not.toContain('d_job');
+  });
+
+  it('withholds an explicit gameplay job when a matching non-gameplay decision has no play link', async () => {
+    const { app, deps } = await appWithAiur([
+      decision({ decision_id: 'd_job', version: 3, ticket: { identifier: '99' } }),
+    ]);
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    deps.db.update(schema.jobs).set({ aiurIssueNumber: 99 }).run();
+    command(deps, ids.job, ULID, { decision_id: 'd_job', choice_kind: 'gameplay' });
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ decision_id: string }> };
+    expect(body.commands.map(({ decision_id }) => decision_id)).not.toContain('d_job');
+  });
+
+  it.each([null, 'media'] as const)('withholds a %s job when a gameplay link is still pending', async (choiceKind) => {
+    const context = {
+      long_context_markdown: '<!-- gm-choice-kind:gameplay -->\n<!-- gm-play-link:https://example.test/play/demo -->',
+    };
+    const { app, deps } = await appWithAiur([
+      decision({ decision_id: 'd_job', version: 3, decision_status: 'pending', ticket: { identifier: '99' }, context }),
+    ]);
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    deps.db.update(schema.jobs).set({ aiurIssueNumber: 99 }).run();
+    command(deps, ids.job, ULID, { decision_id: 'd_job', choice_kind: choiceKind });
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ decision_id: string }> };
+    expect(body.commands.map(({ decision_id }) => decision_id)).not.toContain('d_job');
+  });
+
+  it('withholds a stale linked command when the decision moves to a new build', async () => {
+    const context = {
+      long_context_markdown:
+        '<!-- gm-choice-kind:gameplay -->\n<!-- gm-play-link:https://example.test/play/demo?scenario=new -->',
+    };
+    const { app, deps } = await appWithAiur([
+      decision({ decision_id: 'd_job', version: 4, ticket: { identifier: '99' }, context }),
+    ]);
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    deps.db.update(schema.jobs).set({ aiurIssueNumber: 99 }).run();
+    command(deps, ids.job, ULID, {
+      decision_id: 'd_job',
+      choice_kind: null,
+      play_url: 'https://example.test/play/demo?scenario=old',
+    });
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ decision_id: string }> };
+    expect(body.commands.map(({ decision_id }) => decision_id)).not.toContain('d_job');
+  });
+
+  it('withholds an unverified job command when Aiur returns no matching decision', async () => {
+    const { app, deps } = await appWithAiur([]);
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    deps.db.update(schema.jobs).set({ aiurIssueNumber: 99 }).run();
+    command(deps, ids.job, ULID, { decision_id: 'd_job', choice_kind: null });
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ decision_id: string }> };
+    expect(body.commands.map(({ decision_id }) => decision_id)).not.toContain('d_job');
+  });
+
+  it('withholds unverifiable legacy job commands when Aiur is unavailable', async () => {
+    const { app, deps } = await appWithAiur([]);
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    deps.db.update(schema.jobs).set({ aiurIssueNumber: 99 }).run();
+    command(deps, ids.job, ULID, { decision_id: 'd_job', choice_kind: null });
+    deps.aiurClientForGame = async () => {
+      throw new Error('offline');
+    };
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ decision_id: string }> };
+    expect(body.commands.map(({ decision_id }) => decision_id)).not.toContain('d_job');
+  });
+
   it('leaves a job’s Command to the job and leaves answered and moot Commands out', async () => {
     const { app, deps } = await appWithAiur([
       decision({ decision_id: 'd_job', ticket: { identifier: '99' } }),
@@ -543,19 +625,31 @@ describe('a registered game’s own Commands', () => {
     expect(body.commands.map(({ decision_id }) => decision_id)).toEqual(['d_ok']);
   });
 
-  it('still lists the jobs’ Commands when the instance cannot be reached', async () => {
+  it('withholds unverifiable job Commands when the instance cannot be reached', async () => {
     const deps = seed();
     deps.aiurClientForGame = async () => {
       throw new Error('daemon unreachable');
     };
     job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
     const { app } = await makeApp(deps);
-    command(deps, ids.job, ULID);
+    command(deps, ids.job, ULID, { choice_kind: null });
 
     const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ job_id: string }> };
 
-    expect(body.commands.map(({ job_id }) => job_id)).toEqual([ids.job]);
+    expect(body.commands).toEqual([]);
     expect(deps.lines.some((line) => line.event === 'game_commands_unavailable')).toBe(true);
+  });
+
+  it('keeps classified media commands when Aiur is unavailable', async () => {
+    const deps = seed();
+    deps.aiurClientForGame = async () => {
+      throw new Error('daemon unreachable');
+    };
+    job(deps, ids.job, ids.game, '2026-11-04T09:00:00.000Z');
+    const { app } = await makeApp(deps);
+    command(deps, ids.job, ULID, { choice_kind: 'media' });
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ job_id: string }> };
+    expect(body.commands.map(({ job_id }) => job_id)).toEqual([ids.job]);
   });
 
   it('answers a Command with no job as the creator, under a grant for its ticket', async () => {
@@ -1103,9 +1197,61 @@ it('keeps playable-only reviews out of the missing-media repair feed', async () 
   expect(reviewFeed.missing_media_commands).toEqual([]);
 });
 
+it('retries a held Core advance on the named daemon after its answer', async () => {
+  const { app, deps } = await appWithAiur([]);
+  deps.config.instanceOwnerId = ids.user;
+  const repo = { owner: 'fixture', name: 'pc-core' };
+  const row = {
+    ticket: '478',
+    title: 'Core',
+    labels: ['phase:mock'],
+    closedAt: null,
+    updatedAt: AT,
+    outcome: 'Closed',
+    url: 'https://example.test/issue/478',
+  };
+  deps.registry.trackerTickets = async () => ({ stale: false, tickets: [row] });
+  deps.registry.trackerTicket = async () => row;
+  deps.registry.reviewLabels = async () => row.labels;
+  deps.registry.fidelityWriter = { setFidelity: vi.fn() };
+  let checks = 0;
+  deps.registry.reviewHold = async () => ++checks > 1;
+  let response = '';
+  const rework = vi.fn();
+  const client = {
+    decision: async () =>
+      response
+        ? { ...decision(), active_answer: { actor: { kind: 'operator', id: ids.user }, custom_response: response } }
+        : decision(),
+    answerAsCreator: vi.fn(async (_id: string, body: { response: string }) => {
+      response = body.response;
+    }),
+    ticketTranscript: async () => ({ events: [], nextCursor: null }),
+    rework,
+  } as unknown as AiurClient;
+  deps.registry.coreAiurClients = [{ id: 'pc', client, repo }];
+  const result = await app.request('/api/v1/core/commands/d_aiur_1/answer?daemon=pc', {
+    method: 'POST',
+    headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+    body: JSON.stringify({
+      option_id: 'round',
+      version: 2,
+      advance: 'prototype',
+      review: { likes: ['round'], dislikes: [] },
+    }),
+  });
+  expect(await result.json()).toMatchObject({ status: 'answered', advanced: false });
+  expect(rework).not.toHaveBeenCalled();
+  deps.registry.reviewHold = async () => false;
+  await reconcileAdvances(deps);
+  await reconcileAdvances(deps);
+  expect(rework).toHaveBeenCalledOnce();
+});
+
 it('lists and answers core Commands only for the instance owner', async () => {
   const { app, deps } = await appWithAiur([]);
   deps.registry.coreAiurClient = {} as AiurClient;
+  delete deps.config.instanceOwnerId;
   expect((await app.request('/api/v1/me/core-commands', { headers: asUser(ids.user) })).status).toBe(403);
   deps.config.instanceOwnerId = ids.user;
   deps.config.coreRepo = { owner: 'fixture', name: 'core' };
@@ -1490,25 +1636,203 @@ describe('approving a phase ticket’s rung from a review card', () => {
     });
     deps.registry.trackerTickets = async (repo) => ({ stale: false, tickets: [ticket(repo)] });
     deps.registry.trackerTicket = async (repo) => ticket(repo);
+    deps.registry.reviewLabels = async () => phaseLabels;
     const setFidelity = vi.fn(async () => {
       calls.push('labels');
     });
     deps.registry.fidelityWriter = { setFidelity };
+    deps.registry.reviewHold = async () => false;
     const rework = vi.fn(async () => {
       calls.push('rework');
     });
     const base = deps.aiurClientForGame;
-    deps.aiurClientForGame = async (id) => ({ ...(await base(id)), rework }) as AiurClient;
+    deps.aiurClientForGame = async (id) =>
+      ({ ...(await base(id)), rework, ticketTranscript: async () => ({ events: [], nextCursor: null }) }) as AiurClient;
     const answer = (body: Record<string, unknown>) =>
       app.request(`/api/v1/games/${ids.game}/commands/d_aiur_1/answer`, {
         method: 'POST',
         headers: { ...asUser(ids.user), 'content-type': 'application/json' },
         body: JSON.stringify({ option_id: 'round', version: 2, ...body }),
       });
-    return { app, calls, answerAsCreator, setFidelity, rework, answer };
+    return { app, deps, calls, answerAsCreator, setFidelity, rework, answer };
   }
   const sentPayload = (answerAsCreator: ReturnType<typeof vi.fn>) =>
     JSON.parse((answerAsCreator.mock.calls[0]![1] as { response: string }).response) as Record<string, unknown>;
+
+  it('keeps the answer open without advancing a held ticket', async () => {
+    const { deps, answer, answerAsCreator, setFidelity, rework } = await phaseApp(['phase:mock']);
+    deps.registry.reviewHold = async () => true;
+    const response = await answer({ advance: 'prototype', review: { likes: ['round'], dislikes: [] } });
+    expect(response.status).toBe(409);
+    expect(answerAsCreator).not.toHaveBeenCalled();
+    expect(setFidelity).not.toHaveBeenCalled();
+    expect(rework).not.toHaveBeenCalled();
+  });
+
+  it('rechecks the hold after changing fidelity labels', async () => {
+    const { deps, answer, setFidelity, rework } = await phaseApp(['phase:mock']);
+    setFidelity.mockImplementationOnce(async () => {
+      deps.registry.reviewHold = async () => true;
+    });
+    const result = await answer({ advance: 'prototype', review: { likes: ['round'], dislikes: [] } });
+    expect(await result.json()).toMatchObject({ status: 'answered', advanced: false });
+    expect(rework).not.toHaveBeenCalled();
+  });
+
+  it('retries an advance when a hold arrives after the answer', async () => {
+    const { deps, answer, answerAsCreator, setFidelity, rework } = await phaseApp(['phase:mock']);
+    let checks = 0;
+    deps.registry.reviewHold = async () => ++checks > 1;
+    const response = await answer({ advance: 'prototype', review: { likes: ['round'], dislikes: [] } });
+    expect(await response.json()).toMatchObject({ status: 'answered', advanced: false });
+    expect(answerAsCreator).toHaveBeenCalledOnce();
+    expect(rework).not.toHaveBeenCalled();
+    deps.registry.reviewHold = async () => false;
+    const base = deps.aiurClientForGame;
+    const sent = answerAsCreator.mock.calls[0]![1] as { response: string };
+    deps.aiurClientForGame = async (gameId) =>
+      ({
+        ...(await base(gameId)),
+        decision: async () => ({
+          ...decision(),
+          active_answer: { actor: { kind: 'operator', id: ids.user }, custom_response: sent.response },
+        }),
+      }) as AiurClient;
+    await reconcileAdvances(deps);
+    await reconcileAdvances(deps);
+    expect(setFidelity).toHaveBeenCalledOnce();
+    expect(rework).toHaveBeenCalledOnce();
+  });
+
+  it('reconciles a lost answer response before advancing', async () => {
+    const { deps, answer, answerAsCreator, rework } = await phaseApp(['phase:mock']);
+    answerAsCreator.mockImplementationOnce(async () => {
+      throw new Error('connection lost');
+    });
+    expect((await answer({ advance: 'prototype', review: { likes: ['round'], dislikes: [] } })).status).toBe(502);
+    expect(rework).not.toHaveBeenCalled();
+    await reconcileAdvances(deps);
+    expect(rework).not.toHaveBeenCalled();
+    const base = deps.aiurClientForGame;
+    const sent = answerAsCreator.mock.calls[0]![1] as { response: string };
+    deps.aiurClientForGame = async (gameId) =>
+      ({
+        ...(await base(gameId)),
+        decision: async () => ({
+          ...decision(),
+          active_answer: { actor: { kind: 'operator', id: ids.user }, custom_response: sent.response },
+        }),
+      }) as AiurClient;
+    await reconcileAdvances(deps);
+    await reconcileAdvances(deps);
+    expect(rework).toHaveBeenCalledOnce();
+  });
+
+  it('keeps competing answer intents until the committed answer is known', async () => {
+    const { deps, rework } = await phaseApp(['phase:mock']);
+    const input = {
+      source: { kind: 'game' as const, id: ids.game },
+      repo: { owner: 'fixture', name: 'game-1' },
+      ticket: '478',
+      phase: 'mock' as const,
+      key: 'd_aiur_1:2',
+      decisionId: 'd_aiur_1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      principal: ids.user,
+    };
+    queueAdvance(deps, { ...input, response: 'first' });
+    queueAdvance(deps, { ...input, response: 'winner' });
+    const base = deps.aiurClientForGame;
+    deps.aiurClientForGame = async (gameId) =>
+      ({
+        ...(await base(gameId)),
+        decision: async () => ({
+          ...decision(),
+          active_answer: { actor: { kind: 'operator', id: ids.user }, custom_response: 'winner' },
+        }),
+      }) as AiurClient;
+    await reconcileAdvances(deps);
+    await reconcileAdvances(deps);
+    const alreadyDone = queueAdvance(deps, { ...input, response: 'winner' });
+    expect(await deliverQueuedAdvance(deps, alreadyDone, { ...input, response: 'winner' }, { rework })).toBe(true);
+    await reconcileAdvances(deps);
+    expect(rework).toHaveBeenCalledOnce();
+  });
+
+  it('does not replay an advance after the ticket has moved beyond its target', async () => {
+    const { deps, rework } = await phaseApp(['phase:mock']);
+    const input = {
+      source: { kind: 'game' as const, id: ids.game },
+      repo: { owner: 'fixture', name: 'game-1' },
+      ticket: '478',
+      phase: 'mock' as const,
+      key: 'd_aiur_1:2',
+      decisionId: 'd_aiur_1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      principal: ids.user,
+      response: 'answer',
+    };
+    queueAdvance(deps, input);
+    deps.registry.reviewLabels = async () => ['phase:polish'];
+    const base = deps.aiurClientForGame;
+    deps.aiurClientForGame = async (gameId) =>
+      ({
+        ...(await base(gameId)),
+        decision: async () => ({
+          ...decision(),
+          active_answer: { actor: { kind: 'operator', id: ids.user }, custom_response: 'answer' },
+        }),
+      }) as AiurClient;
+    await reconcileAdvances(deps);
+    expect(rework).not.toHaveBeenCalled();
+    expect(
+      deps.db
+        .select()
+        .from(schema.appMeta)
+        .all()
+        .some((row) => row.key.startsWith('command:advance:')),
+    ).toBe(false);
+  });
+
+  it.each(['running', 'idle'])('does not repeat an indeterminate rework when the ticket is %s', async (state) => {
+    const { deps, answer, answerAsCreator, rework } = await phaseApp(['phase:mock']);
+    rework.mockImplementationOnce(async () => {
+      throw new Error('connection lost');
+    });
+    const result = await answer({ advance: 'prototype', review: { likes: ['round'], dislikes: [] } });
+    expect(await result.json()).toMatchObject({ status: 'answered', advanced: false });
+    const reason = rework.mock.calls[0]![1] as string;
+    const sent = answerAsCreator.mock.calls[0]![1] as { response: string };
+    const base = deps.aiurClientForGame;
+    let consumed = false;
+    deps.aiurClientForGame = async (gameId) =>
+      ({
+        ...(await base(gameId)),
+        decision: async () => ({
+          ...decision(),
+          active_answer: { actor: { kind: 'operator', id: ids.user }, custom_response: sent.response },
+        }),
+        ticketTranscript: async () => ({ events: [{ body: reason, turn_id: null }], nextCursor: null }),
+        issue: async () => ({
+          status: consumed ? state : 'running',
+          running: consumed && state === 'idle' ? null : { session_id: 'new-run', started_at: '2999-01-01T00:00:00Z' },
+          queue: { depth: consumed ? 0 : 1 },
+        }),
+      }) as AiurClient;
+    await reconcileAdvances(deps);
+    expect(rework).toHaveBeenCalledOnce();
+    consumed = true;
+    await reconcileAdvances(deps);
+    await reconcileAdvances(deps);
+    expect(rework).toHaveBeenCalledOnce();
+    expect(
+      deps.db
+        .select()
+        .from(schema.appMeta)
+        .all()
+        .some((row) => row.key.startsWith('command:advance:')),
+    ).toBe(state === 'idle');
+  });
 
   it('shows the rung from the ticket’s phase label, and none for a build-order phase number', async () => {
     const mock = await phaseApp(['phase:mock']);
@@ -1594,7 +1918,7 @@ describe('approving a phase ticket’s rung from a review card', () => {
     expect(polish.setFidelity).not.toHaveBeenCalled();
     expect(polish.rework).toHaveBeenCalledWith(
       '478',
-      expect.stringContaining('close the ticket'),
+      expect.stringContaining('verify the work and open the final PR'),
       'advance:d_aiur_1:2',
     );
   });

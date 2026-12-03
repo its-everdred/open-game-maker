@@ -4,13 +4,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { schema } from '@ogm/db';
+import { ReviewSubmission } from '@ogm/contracts';
 import { eq } from 'drizzle-orm';
 import { expect, it, vi } from 'vitest';
 
 import { mintPreviewToken } from '../../src/builds/preview-token.js';
 import { scanPreviewRelay } from '../../src/previews/relay.js';
 import { liveWorkspaceReady } from '../../src/previews/live-workspace.js';
-import { readTrack } from '../../src/review-rounds/tracks.js';
+import * as liveWorkspace from '../../src/previews/live-workspace.js';
+import { readLiveTrack, readTrack } from '../../src/review-rounds/tracks.js';
 import { answerRound, consumeRound } from '../../src/review-rounds/store.js';
 import { captureRoundTrack } from '../../src/review-rounds/capture-track.js';
 import { createReviewSync } from '../../src/review-rounds/runner.js';
@@ -21,6 +23,7 @@ it('posts a live gameplay round from a granted workspace without an uploaded bui
   const home = mkdtempSync(join(tmpdir(), 'live-relay-'));
   try {
     const { deps } = world();
+    deps.registry.reviewHold = async () => false;
     deps.db
       .update(schema.games)
       .set({ slug: 'demo', githubOwner: 'example', githubRepo: 'games', githubPath: 'games/demo' })
@@ -78,6 +81,13 @@ it('posts a live gameplay round from a granted workspace without an uploaded bui
     expect(await liveWorkspaceReady(workspace, 'games/demo')).toBe(true);
     const track = await readTrack(workspace, 'games/demo', sha, 'game');
     expect(track.id).toBe('game');
+    let checks = 0;
+    deps.registry.reviewHold = async () => ++checks > 1;
+    await expect(
+      submitRelayedReview(deps, 'demo', repo, submission, undefined, undefined, true, track),
+    ).rejects.toThrow('review_ticket_held');
+    expect(deps.db.select().from(schema.reviewRounds).all()).toHaveLength(0);
+    deps.registry.reviewHold = async () => false;
     expect(
       await submitRelayedReview(deps, 'demo', repo, submission, undefined, async () => ({ id, round: 1 }), true, track),
     ).toEqual({ id, round: 1 });
@@ -100,6 +110,63 @@ it('posts a live gameplay round from a granted workspace without an uploaded bui
       id,
     });
     expect(deps.db.select().from(schema.reviewRounds).get()).toMatchObject({ id, ticket: '12' });
+    const legacyId = randomUUID();
+    const legacyRequest = randomUUID();
+    const firstLegacyTrack = await readLiveTrack(
+      workspace,
+      'games/demo',
+      ReviewSubmission.parse({ ...submission, track: 'legacy' }),
+    );
+    const otherLegacyTrack = await readLiveTrack(
+      workspace,
+      'games/demo',
+      ReviewSubmission.parse({ ...submission, ticket: '13', track: 'legacy' }),
+    );
+    expect(firstLegacyTrack.id).toMatch(/^legacy-[a-f0-9]{12}-ticket-12$/u);
+    expect(otherLegacyTrack.id).toMatch(/^legacy-[a-f0-9]{12}-ticket-13$/u);
+    const longA = await readLiveTrack(
+      workspace,
+      'games/demo',
+      ReviewSubmission.parse({ ...submission, track: `${'a'.repeat(63)}b` }),
+    );
+    const longB = await readLiveTrack(
+      workspace,
+      'games/demo',
+      ReviewSubmission.parse({ ...submission, track: `${'a'.repeat(63)}c` }),
+    );
+    expect(longA.id).not.toBe(longB.id);
+    writeFileSync(
+      join(requestDir, `${legacyRequest}.json`),
+      JSON.stringify({
+        state: 'pending',
+        kind: 'review',
+        ticket: '12',
+        slug: 'demo',
+        sha,
+        branch: 'main',
+        token: mintPreviewToken(secret, '12', grant, 'demo'),
+        submission: {
+          ...submission,
+          id: legacyId,
+          track: 'legacy',
+          media: [{ kind: 'build', ref: `live-${legacyId}`, scenario: 'yard' }],
+        },
+      }),
+    );
+    await scanPreviewRelay(deps, home, async () => true);
+    expect(JSON.parse(readFileSync(join(requestDir, `${legacyRequest}.response`), 'utf8'))).toMatchObject({
+      state: 'done',
+      id: legacyId,
+    });
+    expect(
+      JSON.parse(
+        deps.db
+          .select()
+          .from(schema.appMeta)
+          .where(eq(schema.appMeta.key, `review:track:${legacyId}`))
+          .get()!.value,
+      ),
+    ).toMatchObject({ id: firstLegacyTrack.id, phases: [{ ticket: '12', id: 'prototype' }] });
     expect(
       JSON.parse(
         deps.db
@@ -109,6 +176,38 @@ it('posts a live gameplay round from a granted workspace without an uploaded bui
           .get()!.value,
       ),
     ).toEqual(track);
+    answerRound(deps.db, ids.game, legacyId, {
+      verdict: 'approved',
+      source: 'command',
+      at: '2026-01-02',
+    });
+    const reviewLog = vi.fn();
+    const reviewIssues = {
+      held: vi.fn().mockResolvedValue(false),
+      integrated: vi.fn().mockResolvedValue(false),
+      setFidelity: vi.fn(),
+      close: vi.fn(),
+      cancel: vi.fn(),
+      legacyStarted: vi.fn(),
+    };
+    const granted = vi.spyOn(liveWorkspace, 'grantedLiveWorkspace').mockResolvedValue(null);
+    await createReviewSync({
+      db: deps.db,
+      clientForGame: async () => ({}) as never,
+      issues: reviewIssues,
+      log: reviewLog,
+    })();
+    granted.mockRestore();
+    expect(reviewLog).not.toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'review_round_sync_error', roundId: legacyId }),
+    );
+    expect(
+      deps.db
+        .select()
+        .from(schema.reviewDispatchIntents)
+        .where(eq(schema.reviewDispatchIntents.roundId, legacyId))
+        .get(),
+    ).toBeDefined();
     // An open round posted before this release has no snapshot. Capture it while its grant still exists.
     deps.db
       .delete(schema.appMeta)
@@ -165,7 +264,14 @@ it('posts a live gameplay round from a granted workspace without an uploaded bui
     ).toEqual(track);
     rmSync(workspace, { recursive: true, force: true });
     const integrated = vi.fn().mockResolvedValue(false);
-    const issues = { integrated, setFidelity: vi.fn(), close: vi.fn(), cancel: vi.fn(), legacyStarted: vi.fn() };
+    const issues = {
+      held: vi.fn().mockResolvedValue(false),
+      integrated,
+      setFidelity: vi.fn(),
+      close: vi.fn(),
+      cancel: vi.fn(),
+      legacyStarted: vi.fn(),
+    };
     const log = vi.fn();
     await createReviewSync({ db: deps.db, clientForGame: async () => ({}) as never, issues, log })();
     expect(integrated).toHaveBeenCalledWith('example/games', changedSha, 123);

@@ -16,6 +16,16 @@ function fixture(name: string): unknown {
 }
 
 describe('scope contracts', () => {
+  it('keeps optional title and game text font choices in the creation plan', () => {
+    const choices = fixture('choices') as Record<string, unknown>;
+    const fonts = {
+      title: { assetId: 't1:fonts/title@1', bold: true, italic: false },
+      gameText: { assetId: 't1:fonts/body@1', bold: false, italic: true },
+    };
+    expect(ScopeChoices.parse({ ...choices, fonts }).fonts).toEqual(fonts);
+    expect(ScopeChoices.safeParse({ ...choices, fonts: { title: { assetId: '' } } }).success).toBe(false);
+  });
+
   it('accepts the worked choices and agreed scope fixtures', () => {
     expect(ScopeChoices.parse(fixture('choices'))).toMatchObject({
       players: 'single',

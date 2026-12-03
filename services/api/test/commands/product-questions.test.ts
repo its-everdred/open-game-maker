@@ -19,10 +19,11 @@ const ids = {
   job: 'j_71000000-0000-4000-8000-000000000001',
 };
 const AT = '2026-11-09T10:00:00.000Z';
-const QUESTION = `${CREATOR_AUDIENCE_MARKER}\n${CREATOR_TEXT_ONLY_MARKER}`;
+const QUESTION = `${CREATOR_AUDIENCE_MARKER}\n${CREATOR_TEXT_ONLY_MARKER}\n<!-- gm-choice-kind:media -->`;
 
 function seed() {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = ids.user;
   // Product questions queue only where they can be asked: the voice host is configured.
   Object.assign(deps.config, { voiceTokenSecret: 'v'.repeat(32), voiceWsUrl: 'wss://voice.example.test' });
   deps.db

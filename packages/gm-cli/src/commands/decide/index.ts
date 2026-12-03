@@ -21,11 +21,16 @@ export const command: GmCommand = {
   usage:
     '--topic <2-5 words> --question <q> --option <id>=<label> --media <id>=<chat-message-id> ... --recommend <id> --reason <why>',
   example:
-    'decide --topic "Hero jump feel" --question "How should the hero jump?" --option a=Tight --option b=Floaty --media a=<msg> --media b=<msg> --recommend a --reason "The tower is vertical"',
+    'decide --topic "Approve look" --question "Keep this look?" --choice-kind confirmation --option yes=Keep --option no=Revise --media yes=<msg> --media no=<msg> --recommend yes --reason "Matches the approved direction"',
   flags: {
     job: { type: 'string', help: 'build job id (defaults to GM_JOB, then .gm/context/job.json)' },
     topic: { type: 'string', help: '2-5 word title for the inbox; related questions share one' },
     question: { type: 'string', help: 'the player-facing question, in plain words' },
+    'choice-kind': {
+      type: 'string',
+      help: 'media (default), gameplay, rules, feel, controls, confirmation, or verdict',
+    },
+    'play-link': { type: 'string', help: 'HTTPS published build URL for gameplay reviews' },
     option: {
       type: 'string',
       multiple: true,
@@ -34,8 +39,10 @@ export const command: GmCommand = {
     media: {
       type: 'string',
       multiple: true,
-      help: 'option id and its chat message id; one per option (or --playable)',
+      help: 'option id and its chat message id; one per option (or --preview / --audio)',
     },
+    audio: { type: 'string', multiple: true, help: 'option id and workspace audio file; repeat per option' },
+    preview: { type: 'string', multiple: true, help: 'option id and workspace PNG preview; repeat per option' },
     provenance: {
       type: 'string',
       multiple: true,
@@ -54,8 +61,8 @@ export const command: GmCommand = {
     revisit: { type: 'boolean', default: false, help: 'ask a recorded question again because the creator reopened it' },
     blocking: {
       type: 'boolean',
-      default: true,
-      help: 'keep the creator Command blocking (inventory Commands are non-blocking)',
+      default: false,
+      help: 'block only when the ticket cannot proceed without the answer; picks stay non-blocking',
     },
     ...KEY_FLAG,
   },

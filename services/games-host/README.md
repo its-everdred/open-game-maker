@@ -32,3 +32,11 @@ The service exposes `GET /healthz`, `GET|HEAD /g/<gameId>/<buildId>/<path>`, sha
 `GET|HEAD /a/<sha256>.<ext>`, and the cache worker at `GET|HEAD /game-cache.js`. It never sets cookies, never lists a
 directory, and applies the game security headers to every game, blob, and worker response. Text responses negotiate
 Brotli or gzip; media files are never compressed.
+
+Games-host access failures write timestamped `game-404-batch` journal events with a safe resource and, when valid, game and build IDs. Authorization timeouts and unavailable checks return 503 with `Retry-After`; denied grants and missing files still return 404.
+Outcomes include `timeout`, `unavailable`, `not_allowed`, `incomplete`, `invalid_grant`, `file_miss`, and `not_found`.
+Each request is retained in a batch of up to 64 to avoid one journal write per asset. Only injected shim names and
+content-addressed blob names are recorded; other paths are represented by the SHA-256 of the path after the grant.
+Grants, query strings, and error messages are never logged. `not_allowed` is an API response, not proof of an intentional
+denial: the API may itself collapse an internal failure into that result. `not_found` means no more specific cause was recorded.
+The app-origin media proxy can also reject a request before it reaches this host; those denials need separate evidence.

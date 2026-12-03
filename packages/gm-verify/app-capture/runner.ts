@@ -8,7 +8,7 @@ import { REVIEW_VIEWPORTS, VIEWPORTS } from '@ogm/contracts';
 import { captureFile } from '../../../apps/web/e2e/support/shell-capture-files';
 import { serveStatic } from '../src/server';
 import { GPU_ARGS, SOFTWARE_ARGS } from '../src/browser';
-import { encodeMp4 } from '../src/qa/media';
+import { encodeReviewClip } from '../src/qa/media';
 
 import { gameFrame, openShell } from './open-shell';
 import { captureStill, ScreenshotTimeout } from './still';
@@ -17,8 +17,11 @@ import { fixedAspectMinimumFill, matchesPlayAreaAspect, measurePlayArea } from '
 import { measureImageDistortion, type ImageDistortion } from './image-distortion';
 import { frameCovered, frameTransform } from './frame-geometry';
 import { trackShadowRoots } from './capture-instrumentation';
+import { inspectHostZones, inspectHudText } from './hud-dom';
+import { hudProblems } from '../src/hud';
 
-const [dist, out, tapsJson, editArg, videoArg, softwareArg, testFastArg, limitsJson, scenario] = process.argv.slice(2);
+const [dist, out, tapsJson, editArg, videoArg, softwareArg, testFastArg, limitsJson, scenario, inputArg] =
+  process.argv.slice(2);
 if (!dist || !out || !tapsJson) throw new Error('missing capture arguments');
 const taps = JSON.parse(tapsJson) as string[];
 const design = JSON.parse(readFileSync(resolve(dist, 'design/design.json'), 'utf8')) as DesignDoc;
@@ -41,6 +44,7 @@ const measurements: (
   | { viewport: string; screen: string; ok: true; skipped: true; reason: string }
 )[] = [];
 const distortions: ImageDistortion[] = [];
+const hud: { viewport: string; screen: string; problem: string }[] = [];
 try {
   mkdirSync(out, { recursive: true });
   const viewports = REVIEW_VIEWPORTS.map((id) => VIEWPORTS[id]);
@@ -53,7 +57,7 @@ try {
       args: softwareArg === '1' ? [...SOFTWARE_ARGS, '--disable-gpu-compositing'] : GPU_ARGS,
     });
     try {
-      const { context, page, errors } = await openShell(browser, {
+      const { context, page, errors, recordingStartedAt } = await openShell(browser, {
         ...(scenario ? { scenario } : {}),
         game: { dist },
         server,
@@ -67,6 +71,9 @@ try {
         ...(videoArg === '1' ? { videoDir: out } : {}),
       });
       try {
+        await page.waitForFunction(() => document.querySelector('.game-loading-layer:not(.is-done)') === null, null, {
+          timeout: 120_000,
+        });
         if (softwareArg !== '1') await captureStill(page, undefined, `first frame at ${size}`, 5_000);
         await page.waitForTimeout(settleMs);
         const check = () => {
@@ -213,8 +220,70 @@ try {
             }
           }
         };
+        const measureHud = async (screen: string) => {
+          try {
+            const frame = gameFrame(page);
+            const box = frame && (await (await frame.frameElement()).boundingBox());
+            if (!frame || !box) throw new Error('game frame is hidden');
+            const frameWidth = await frame.evaluate(() => innerWidth);
+            const scale = box.width / frameWidth;
+            const { texts, truncated } = await frame.evaluate(inspectHudText);
+            const scaled = texts.map((item) => ({
+              ...item,
+              fontPx: item.fontPx * scale,
+              rect: {
+                left: box.x + item.rect.left * scale,
+                top: box.y + item.rect.top * scale,
+                width: item.rect.width * scale,
+                height: item.rect.height * scale,
+              },
+            }));
+            const problems = hudProblems(scaled, await page.evaluate(inspectHostZones));
+            if (truncated) problems.push('more visible text than the HUD check reads; the rest is unchecked');
+            for (const problem of problems) hud.push({ viewport: size, screen, problem });
+          } catch (error) {
+            hud.push({
+              viewport: size,
+              screen,
+              problem: `could not read the HUD: ${error instanceof Error ? error.message : String(error)}`,
+            });
+          }
+        };
+        const runInput = async () => {
+          for (const step of (inputArg || '').split(',').filter(Boolean)) {
+            const [kind, value, y] = step.split(':');
+            if (kind === 'wait') await page.waitForTimeout(Number(value));
+            else if (kind === 'key') {
+              const frame = gameFrame(page);
+              if (!frame) throw new Error(`game frame missing at ${size}`);
+              await (await frame.frameElement()).focus();
+              const canvas = frame.locator('canvas:visible').first();
+              if (await canvas.count()) await canvas.focus();
+              await page.keyboard.press(value!);
+            } else if (kind === 'tap') {
+              const frame = gameFrame(page);
+              if (!frame) throw new Error(`game frame missing at ${size}`);
+              const box = await (await frame.frameElement()).boundingBox();
+              const viewport = await frame.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+              const x = Number(value),
+                gameY = Number(y);
+              if (!box || x >= viewport.width || gameY >= viewport.height)
+                throw new Error(`input tap outside game at ${size}`);
+              await page.touchscreen.tap(
+                box.x + (x * box.width) / viewport.width,
+                box.y + (gameY * box.height) / viewport.height,
+              );
+            } else throw new Error(`invalid input step: ${step}`);
+          }
+        };
+        let clipStartS = 0;
+        if (!taps.length) {
+          clipStartS = Math.max(0, (Date.now() - recordingStartedAt) / 1000);
+          await runInput();
+        }
         await measureImages('play', 'play');
         await measure('play');
+        await measureHud('play');
         console.error(`shell capture: play still captured at ${size}`);
         const game = page.frameLocator('.game-frame iframe');
         for (const text of taps) {
@@ -224,12 +293,19 @@ try {
           await target.tap({ timeout: 45_000 });
           await page.waitForTimeout(1_200);
           await measureImages(`after ${text}`);
+          await measureHud(`after ${text}`);
         }
+        if (!taps.length && !inputArg) clipStartS = Math.max(0, (Date.now() - recordingStartedAt) / 1000);
         if (taps.length) {
+          clipStartS = Math.max(0, (Date.now() - recordingStartedAt) / 1000);
+          await runInput();
           await page.waitForTimeout(fast ? 500 : 9_000);
           check();
           await measureImages('ingame', 'ingame');
           await measure('ingame');
+          await measureHud('ingame');
+        } else if (videoArg === '1') {
+          await page.waitForTimeout(fast ? 500 : 9_000);
         }
         const menu = page.getByRole('button', { name: 'Menu', exact: true }).first();
         await menu.tap();
@@ -238,6 +314,8 @@ try {
         await measureImages('menu', 'menu');
         await measure('menu');
         if (editArg === '1') {
+          await page.getByRole('button', { name: 'Activity', exact: true }).tap();
+          await page.getByRole('button', { name: 'More', exact: true }).tap();
           await page.getByRole('button', { name: 'Edit', exact: true }).tap();
           await page.locator('.edit-workspace').waitFor({ timeout: 30_000 });
           await page.waitForFunction(
@@ -254,9 +332,13 @@ try {
           await measureImages('edit', 'edit');
           await measure('edit');
         }
+        const clipDuration = inputArg
+          ? Math.max(20, Math.ceil((Date.now() - recordingStartedAt) / 1000 - clipStartS))
+          : 20;
         const video = page.video();
         await context.close();
-        if (videoArg === '1' && video) encodeMp4(await video.path(), resolve(out, `motion-${size}.mp4`), 0);
+        if (videoArg === '1' && video)
+          encodeReviewClip(await video.path(), resolve(out, `motion-${size}.mp4`), clipStartS, undefined, clipDuration);
       } finally {
         await context.close();
       }
@@ -287,6 +369,7 @@ try {
   }
   writeFileSync(resolve(out, 'play-area.json'), JSON.stringify(measurements));
   writeFileSync(resolve(out, 'image-distortion.json'), JSON.stringify(distortions));
+  writeFileSync(resolve(out, 'hud.json'), JSON.stringify(hud));
 } catch (error) {
   if (!(error instanceof ScreenshotTimeout)) throw error;
   console.error(error.message);

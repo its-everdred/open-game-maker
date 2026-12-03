@@ -95,10 +95,6 @@
   gap: 8px;
 }
 
-.credits-list .ai-badge {
-  position: static;
-}
-
 .credits-list a,
 .software-notices a {
   color: var(--aqua-b);

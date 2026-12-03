@@ -20,6 +20,7 @@ import { createControlsRoutes, storedDaemonFor } from './controls.js';
 import { findJob, findJobRow, listJobs } from './repo.js';
 import { raiseCap } from './spend-cap.js';
 import { isTerminal } from './state.js';
+import { allowJobCreate } from './rate-limit.js';
 
 export const prefix = '/api/v1';
 
@@ -51,6 +52,8 @@ function requireEdit(c: Context<ApiBindings>, gameId: string) {
 const routes = new Hono<ApiBindings>()
   .post('/jobs', async (c) => {
     const principal = requirePrincipal(c, ['user']);
+    if (principal.capability !== 'creator') throw new HttpError(403, 'forbidden');
+    if (!allowJobCreate(c.get('deps'), principal.userId)) throw new HttpError(429, 'rate_limited');
     const body = await parseBody(c, CreateJobRequest);
     if (body.kind === 'scope') throw new HttpError(403, 'scope_job_not_allowed');
     const deps = c.get('deps');
@@ -64,6 +67,7 @@ const routes = new Hono<ApiBindings>()
             defaults: defaults(deps),
             newGameDailyLimit: deps.config.testerNewGamesPerDay,
             qaEnergyProbe: isEnergyProbe(c, principal.userId),
+            recordTypedOpening: true,
           },
           body,
           actorFromPrincipal(principal),

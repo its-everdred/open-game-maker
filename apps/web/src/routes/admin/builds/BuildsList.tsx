@@ -1,3 +1,4 @@
+import { AdminError } from '../AdminError';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
@@ -11,7 +12,7 @@ export function BuildsList() {
   const [gameId, setGameId] = useState('');
   const [memberId, setMemberId] = useState('');
   if (data.isPending || settings.isPending) return <p className="admin-state">Loading builds…</p>;
-  if (data.isError || settings.isError) return <p className="admin-state">Not allowed</p>;
+  if (data.isError || settings.isError) return <AdminError errors={[data.error, settings.error]} />;
   const builds = data.data.builds.filter(
     ({ game, member }) => (!gameId || game.id === gameId) && (!memberId || member.userId === memberId),
   );

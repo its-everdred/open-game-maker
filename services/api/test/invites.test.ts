@@ -102,6 +102,61 @@ function tokenFrom(mail: RecordingMailSender, index = -1): string {
 }
 
 describe('invitation routes', () => {
+  it('adds the invitee to the allow list on acceptance, so they stay signed in after the invitation closes', async () => {
+    const { deps, mail } = setup();
+    const { app } = await makeApp(deps);
+    await createInvite(app, admin, { kind: 'member', email: invitee.email, capability: 'player' });
+    const response = await app.request(`/api/v1/invites/${tokenFrom(mail)}/accept`, {
+      method: 'POST',
+      headers: asUser(invitee.userId),
+    });
+    expect(response.status).toBe(200);
+    expect(deps.db.select().from(schema.allowedUsers).all()).toContainEqual(
+      expect.objectContaining({ email: invitee.email, role: 'player' }),
+    );
+  });
+
+  it('accepts an invitation for an existing member without changing their capability', async () => {
+    const { deps, mail } = setup();
+    const { app } = await makeApp(deps);
+    await createInvite(app, admin, { kind: 'member', email: creator.email, capability: 'player' });
+    const token = tokenFrom(mail);
+    for (let i = 0; i < 2; i++) {
+      const response = await app.request(`/api/v1/invites/${token}/accept`, {
+        method: 'POST',
+        headers: asUser(creator.userId),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ kind: 'member', familyId, capability: 'creator' });
+    }
+  });
+
+  it('allows the invitee to reopen a member join link but rejects another user', async () => {
+    const { deps, mail } = setup();
+    const { app } = await makeApp(deps);
+    await createInvite(app, admin, { kind: 'member', email: invitee.email, capability: 'player' });
+    const token = tokenFrom(mail);
+    for (let i = 0; i < 2; i++) {
+      const response = await app.request(`/api/v1/join/${token}`, { headers: asUser(invitee.userId) });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ kind: 'member', familyId });
+    }
+    expect((await app.request(`/api/v1/join/${token}`, { headers: asUser(wrongUser.userId) })).status).not.toBe(200);
+  });
+
+  it('does not consume a family invitation as a pinned game room', async () => {
+    const { deps, mail } = setup();
+    const { app } = await makeApp(deps);
+    await createInvite(app, admin, { kind: 'member', email: invitee.email, capability: 'player' });
+    const token = tokenFrom(mail);
+    const response = await app.request(`/api/v1/join/${token}?gameId=g-1&branchId=b-1&buildId=build-1`, {
+      headers: asUser(invitee.userId),
+    });
+    expect(response.status).toBe(400);
+    expect(deps.db.select().from(schema.invitations).get()?.acceptedAt).toBeNull();
+    expect((await app.request(`/api/v1/join/${token}`, { headers: asUser(invitee.userId) })).status).toBe(200);
+  });
+
   it('stores only a hash and allows the same member to retry acceptance', async () => {
     const { deps, mail } = setup();
     const { app } = await makeApp(deps);

@@ -4,7 +4,8 @@ import { Icon } from '../../components/Icon';
 import { GlassOrb } from '../../components/glass';
 import kit from '../../routes/glass-kit.module.css';
 
-import { useEnergy, useSetPreference } from './api';
+import { FreshSignIn, needsFreshSignIn } from '../../routes/admin/AdminError';
+import { displayEnergyLevel, interimJobLeftPercent, useEnergy, useSetPreference } from './api';
 import { EnergyWindows, LEVEL_LABELS } from './EnergyWindows';
 import { ResourceSummary } from './ResourceSummary';
 import { resourceReadings } from './resource-readings';
@@ -41,13 +42,25 @@ export function EnergyScreen() {
         {energy.isPending ? (
           <p>Loading…</p>
         ) : energy.isError ? (
-          <p role="alert">Unavailable</p>
+          needsFreshSignIn(energy.error) ? (
+            <FreshSignIn />
+          ) : (
+            <p role="alert">Unavailable</p>
+          )
         ) : view ? (
           <>
-            <h2 className="resource-status">Minerals and Gas: {LEVEL_LABELS[view.level]}</h2>
+            <h2 className="resource-status">Minerals and Gas: {LEVEL_LABELS[displayEnergyLevel(view)]}</h2>
             <div className="resource-summaries">
-              <ResourceSummary resource="minerals" sources={resourceReadings(view.sources ?? [], 'minerals')} />
-              <ResourceSummary resource="gas" sources={resourceReadings(view.sources ?? [], 'gas')} />
+              <ResourceSummary
+                resource="minerals"
+                sources={resourceReadings(view.sources ?? [], 'minerals')}
+                jobAllowance={interimJobLeftPercent(view)}
+              />
+              <ResourceSummary
+                resource="gas"
+                sources={resourceReadings(view.sources ?? [], 'gas')}
+                jobAllowance={interimJobLeftPercent(view)}
+              />
             </div>
             <EnergyWindows view={view} services />
             <fieldset aria-label="Resource preference" disabled={setPreference.isPending}>

@@ -216,7 +216,7 @@ const routes = new Hono<ApiBindings>()
     const deps = c.get('deps');
     const game = gameFor(deps, c.req.param('ref'));
     const daemon = reviewDaemonForGame(deps.db, game.id);
-    if (!daemon || !game.githubPath) throw new HttpError(503, 'review_tracks_unavailable');
+    if (!daemon || game.githubPath == null) throw new HttpError(503, 'review_tracks_unavailable');
     const ticket = c.req.param('ticket');
     if (!/^[1-9][0-9]*$/u.test(ticket)) throw new HttpError(400, 'invalid_ticket');
     const sha = c.req.query('sha');
@@ -292,7 +292,10 @@ const routes = new Hono<ApiBindings>()
   .post('/games', async (c) => {
     requireOperator(c);
     const result = registerOperatorGame(c.get('deps'), await parseBody(c, OperatorRegisterBody));
-    return c.json(gameResponse(result.game), result.created ? 201 : 200);
+    return c.json(
+      { ...gameResponse(result.game), descriptionCheck: result.descriptionCheck },
+      result.created ? 201 : 200,
+    );
   })
   .post(
     '/games/:ref/prototype-reviews/media',
@@ -358,6 +361,18 @@ const routes = new Hono<ApiBindings>()
     if (existing) {
       deps.db.update(schema.builds).set({ prototypeReviewState: 'posted' }).where(eq(schema.builds.id, build.id)).run();
       return c.json({ id: existing.id, round: existing.round, state: 'existing' });
+    }
+    try {
+      if (submission.sourceTickets?.length) {
+        if (!game.githubOwner || !game.githubRepo || !deps.registry.reviewHold)
+          throw new Error('review_hold_unavailable');
+        for (const ticket of submission.sourceTickets) {
+          if (await deps.registry.reviewHold(`${game.githubOwner}/${game.githubRepo}`, ticket))
+            return c.json({ error: { code: 'review_ticket_held' } }, 409);
+        }
+      }
+    } catch {
+      return c.json({ error: { code: 'review_hold_unavailable' } }, 503);
     }
     const round = submitRound(deps.db, game.id, submission);
     deps.db.update(schema.builds).set({ prototypeReviewState: 'posted' }).where(eq(schema.builds.id, build.id)).run();
@@ -526,6 +541,9 @@ const routes = new Hono<ApiBindings>()
       state: job.state,
       buildId: job.state === 'done' && build ? build.id : null,
       ...(job.state === 'done' && build ? { publishResult: releaseOutcome(deps, build.id) } : {}),
+      ...(job.state === 'failed' && job.failureReasons
+        ? { failureReasons: JSON.parse(job.failureReasons) as string[] }
+        : {}),
     });
   })
   // The operator's host script builds the game and posts the same archive the daemon's hook uploads, so the publisher
@@ -574,7 +592,7 @@ const routes = new Hono<ApiBindings>()
           201,
         );
       }
-      return c.json({ state: 'failed', jobId: result.jobId, reason: result.reason }, 422);
+      return c.json({ ...result, state: 'failed' }, 422);
     },
   );
 

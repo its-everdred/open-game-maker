@@ -7,7 +7,10 @@ import { CreditsScreen } from './CreditsScreen';
 import { SettingsScreen } from './SettingsScreen';
 
 vi.mock('./SettingsAccount', () => ({ SettingsAccount: () => null }));
-vi.mock('../../features/energy/api', () => ({ useEnergy: () => ({ data: undefined }) }));
+vi.mock('../../features/energy/api', () => ({
+  useEnergy: () => ({ data: undefined }),
+  interimJobLeftPercent: () => null,
+}));
 
 afterEach(() => {
   cleanup();
@@ -54,12 +57,10 @@ describe('CreditsScreen', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByRole('heading', { name: 'Open Pack, AI-generated' }, { timeout: 5_000 })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Open Pack' }, { timeout: 5_000 })).toBeVisible();
     expect(screen.getByText('Licence source: License.txt')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Vendor' })).toHaveAttribute('href', 'https://example.test/open-pack');
-    expect(screen.getByRole('heading', { name: 'Open Pack, AI-generated' })).toContainElement(
-      screen.getByLabelText('AI-generated'),
-    );
+    expect(screen.queryByLabelText('AI-generated')).not.toBeInTheDocument();
     expect(screen.getByText('SmallScaleInt Pack')).toBeVisible();
     expect(screen.queryByRole('link', { name: /download/i })).not.toBeInTheDocument();
     expect(screen.getByText('Fredoka')).toBeVisible();
@@ -69,9 +70,11 @@ describe('CreditsScreen', () => {
 
   it('links the settings screen to the credits route', () => {
     render(
-      <MemoryRouter initialEntries={['/settings']}>
-        <SettingsScreen />
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/settings']}>
+          <SettingsScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     expect(screen.getByRole('link', { name: 'Credits' })).toHaveAttribute('href', '/settings/credits');

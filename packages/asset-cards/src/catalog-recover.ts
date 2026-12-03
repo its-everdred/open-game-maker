@@ -5,6 +5,8 @@ import { effectiveRights, rightsAgree, validateCardRights } from '@ogm/contracts
 import { z } from 'zod';
 
 import { catalogKind } from './catalog-kind.js';
+import { clipMedia } from './catalog-clip-media.js';
+import { sourceMedia } from './catalog-source-media.js';
 import { catalogMediaRefs, type CatalogMediaRole } from './catalog-media.js';
 import { addCatalogCounts, registerRecoveredSearch, type CatalogAsset, type CatalogIndex } from './catalog.js';
 import { STYLE_FAMILY_IDS } from './families.js';
@@ -28,6 +30,23 @@ const preview = z
   .optional();
 const status = z.enum(['draft', 'measured', 'tagged', 'reviewed', 'quarantined', 'rejected']);
 const describe = z.object({ style_family: z.enum([...STYLE_FAMILY_IDS, 'photoreal', 'any']).optional() }).optional();
+const font = z.object({
+  family: z.string(),
+  style: z.string(),
+  weight: z.number().optional(),
+  weight_range: z.tuple([z.number(), z.number()]).optional(),
+  italic: z.boolean().optional(),
+  categories: z
+    .array(z.enum(['pixel', 'handwritten', 'serif', 'sans', 'display', 'monospace', 'blackletter', 'condensed']))
+    .optional(),
+  glyph_ranges: z.array(
+    z.enum(['basic-latin', 'latin-1', 'latin-ext-a', 'latin-ext-b', 'greek', 'cyrillic', 'symbols', 'cjk']),
+  ),
+  glyph_count: z.number().optional(),
+  monospace: z.boolean().optional(),
+  pixel_font_px: z.number().nullable().optional(),
+  formats: z.array(z.enum(['ttf', 'otf', 'woff', 'woff2', 'bmfont'])),
+});
 const cardSchema = z.object({
   id: z.string(),
   title: z.string().min(1),
@@ -42,10 +61,39 @@ const cardSchema = z.object({
   previews: preview,
   source: z.object({ files: z.array(z.object({ path, role: z.string() })) }).optional(),
   generation: z.object({ method: z.literal('ai') }).optional(),
+  rig: z.object({ rig_id: z.string().optional() }).optional().catch(undefined),
+  audio: z.object({ duration_s: z.number().nonnegative() }).optional().catch(undefined),
+  sprite: z
+    .object({
+      sheet: z
+        .object({
+          frame_w: z.number().int(),
+          frame_h: z.number().int(),
+          cols: z.number().int(),
+          rows: z.number().int(),
+          spacing_px: z.number().int().nonnegative().optional(),
+          margin_px: z.number().int().nonnegative().optional(),
+        })
+        .optional(),
+      animations: z
+        .array(z.object({ name: z.string(), frames: z.array(z.number().int()), fps: z.number().optional() }))
+        .optional(),
+    })
+    .optional()
+    .catch(undefined),
+  font: font.optional(),
   anim: z
     .object({
+      target_rig_id: z.string().optional().catch(undefined),
+      rig: z.object({ skin_mesh: z.string().optional() }).optional().catch(undefined),
       clips: z.array(
-        z.object({ name: z.string(), duration_s: z.number().nonnegative(), loop: z.boolean().optional() }),
+        z.object({
+          name: z.string(),
+          duration_s: z.number().nonnegative(),
+          loop: z.boolean().optional(),
+          thumb: path.optional().catch(undefined),
+          canonical: z.string().optional().catch(undefined),
+        }),
       ),
     })
     .optional(),
@@ -64,7 +112,9 @@ const collectionSchema = z.object({
 export type RecoveredMedia = {
   rights: Omit<Rights, 'uses'> & { uses: string[] };
   previews: Partial<Record<Exclude<CatalogMediaRole, 'source'>, string>>;
+  clipThumbs?: (string | undefined)[];
   sourcePath?: string;
+  sourceFiles?: string[];
 };
 
 async function readInside(root: string, file: string): Promise<string> {
@@ -159,6 +209,8 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
       const primary = card.source?.files.find((file) => file.role === 'primary');
       const sourcePath = primary ? join('packs', pack.id, version, 'extracted', primary.path) : undefined;
       const previews = card.previews ?? {};
+      const clipPreviews = clipMedia(card.id, pack.id, card.anim?.clips ?? [], rights.uses, sourcePath);
+      const sourceResources = sourceMedia(card.id, sourcePath, card.source?.files ?? [], rights.uses);
       const asset: CatalogAsset = {
         id: card.id,
         title: card.title,
@@ -171,7 +223,16 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         tags: [],
         previews: catalogMediaRefs(card.id, previews, !!sourcePath && rights.uses.includes('in-game')),
         usedIn: [],
-        clips: card.anim?.clips ?? [],
+        clips: clipPreviews.clips,
+        ...(card.rig?.rig_id ? { rigId: card.rig.rig_id } : {}),
+        ...(card.anim?.target_rig_id ? { targetRigId: card.anim.target_rig_id } : {}),
+        ...(card.anim?.rig?.skin_mesh?.toLowerCase() === 'mannequin' ? { mannequin: true } : {}),
+        ...(card.audio?.duration_s === undefined ? {} : { durationSeconds: card.audio.duration_s }),
+        ...(sourceResources.resources.length ? { sourceResources: sourceResources.resources } : {}),
+        ...(card.sprite?.sheet
+          ? { sprite: { sheet: card.sprite.sheet, animations: card.sprite.animations ?? [] } }
+          : {}),
+        ...(card.font ? { font: card.font } : {}),
       };
       registerRecoveredSearch(
         asset,
@@ -180,12 +241,21 @@ export async function recoverCatalogCards(root: string, cards: CardIndex, catalo
         [
           card.kind,
           card.subkind,
+          card.font?.family,
+          card.font?.style,
+          ...(card.font?.categories ?? []),
           ...(card.source?.files ?? []).map((file) => file.path),
           ...(card.anim?.clips ?? []).map((clip) => clip.name),
         ].join(' '),
       );
       catalogue.assets.push(asset);
-      catalogue.recovered.set(card.id, { rights, previews, sourcePath });
+      catalogue.recovered.set(card.id, {
+        rights,
+        previews,
+        sourcePath,
+        clipThumbs: clipPreviews.paths,
+        sourceFiles: sourceResources.paths,
+      });
       known.add(card.id);
     } catch {
       /* Invalid or missing inputs are omitted rather than widening rights. */

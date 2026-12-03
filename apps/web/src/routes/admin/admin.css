@@ -149,8 +149,7 @@
 
 .admin-primary,
 .admin-secondary,
-.admin-danger,
-.admin-toggle {
+.admin-danger {
   border: 0;
   border-radius: 14px;
   font-weight: 900;
@@ -181,22 +180,6 @@
 .admin-secondary:disabled {
   cursor: not-allowed;
   opacity: 0.45;
-}
-
-.admin-toggle {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 20px;
-  padding: 12px 18px;
-  background: var(--paper-2);
-  color: var(--ink);
-}
-
-.admin-toggle span:last-child {
-  color: var(--yellow-b);
 }
 
 .admin-table-wrap {

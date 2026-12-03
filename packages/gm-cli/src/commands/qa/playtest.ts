@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { SCENARIO_NAME } from '@ogm/contracts';
 import type { PlaytestRun } from '@ogm/gm-verify';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
@@ -14,11 +15,17 @@ import { rejectSymlinkDirectories, runChild } from '../capture/shell.js';
 export const command: GmCommand = {
   name: 'qa playtest',
   summary: 'play every mode of a built game with a seeded bot at four touch sizes; fail on broken state or screen',
-  usage: '<game dir> [--all-modes | --mode <id>] [--url <hosted build>] [--seconds 15] [--seed 1] [--out <dir>]',
+  usage:
+    '<game dir> [--all-modes | --mode <id> | --scenario <name>] [--probe feel] [--url <hosted build>] [--seconds 15] [--seed 1] [--out <dir>]',
   example: 'qa playtest games/blobs --all-modes',
   flags: {
     'all-modes': { type: 'boolean', default: false, help: 'play every mode in gm.manifest.json (default: the first)' },
     mode: { type: 'string', help: 'play only this mode id' },
+    scenario: { type: 'string', help: "start play in one of the game's declared scenarios instead of a mode's taps" },
+    probe: {
+      type: 'string',
+      help: "feel: sample the game's probes() each frame; report hit-stop frames, input latency and pacing",
+    },
     seconds: { type: 'number', default: 15, help: 'seconds of play per mode and size' },
     seed: { type: 'number', default: 1, help: 'bot seed; the same seed replays the same inputs' },
     dist: { type: 'string', help: 'built game directory (default <game>/dist)' },
@@ -30,6 +37,13 @@ export const command: GmCommand = {
     if (args.length !== 1) throw new UsageError('one game directory is required', 'gm help qa playtest');
     if (flags['all-modes'] && flags.mode !== undefined)
       throw new UsageError('--all-modes and --mode conflict', 'gm qa playtest <game> --all-modes');
+    const scenario = typeof flags.scenario === 'string' ? flags.scenario : undefined;
+    if (flags.scenario !== undefined && (!scenario || !SCENARIO_NAME.test(scenario)))
+      throw new UsageError('--scenario must be a declared scenario name', 'gm qa playtest <game> --scenario arena');
+    if (scenario && (flags['all-modes'] || flags.mode !== undefined))
+      throw new UsageError('--scenario replaces the modes', 'gm qa playtest <game> --scenario arena');
+    if (flags.probe !== undefined && flags.probe !== 'feel')
+      throw new UsageError('--probe must be feel', 'gm qa playtest <game> --probe feel');
     const seconds = flags.seconds as number;
     const seed = flags.seed as number;
     const timeout = flags.timeout as number;
@@ -47,6 +61,8 @@ export const command: GmCommand = {
     } catch (error) {
       throw new UsageError(error instanceof Error ? error.message : String(error), 'gm help qa playtest');
     }
+    /* A scenario starts past the title, so no mode's taps apply: play it as its own mode. */
+    if (scenario) plan = { ...plan, modes: [{ id: scenario.replace('/', '-'), taps: [] }] };
     let source: { dist: string } | { url: string };
     if (typeof flags.url === 'string') {
       if (flags.dist !== undefined) throw new UsageError('--url and --dist conflict', 'gm help qa playtest');
@@ -87,6 +103,8 @@ export const command: GmCommand = {
               keys: plan.keys,
               board: plan.board,
               software,
+              ...(scenario ? { scenario } : {}),
+              ...(flags.probe === 'feel' ? { probe: 'feel' } : {}),
             }),
           ],
           ctx.env ?? {},
@@ -122,6 +140,14 @@ export const command: GmCommand = {
         ctx.out(`${run.mode} at ${run.viewport}: ${run.failures.length ? 'fail' : 'pass'}`);
         for (const line of run.failures) ctx.out(`  ${line}`);
         for (const line of run.unchecked) ctx.out(`  unchecked: ${line}`);
+        if (run.feel)
+          ctx.out(
+            `  feel: hit-stop ${run.feel.hitStops.join(', ') || 'none'} ticks; input latency median ${run.feel.medianInputLatencyMs ?? '?'} ms, max ${run.feel.maxInputLatencyMs ?? '?'} ms`,
+          );
+        if (run.pacing && run.pacing.deathsPerAttempt !== null)
+          ctx.out(`  pacing: ${run.pacing.deathsPerAttempt} deaths per attempt`);
+        if (run.pacing && run.pacing.meanRewardGap !== null)
+          ctx.out(`  pacing: ${run.pacing.meanRewardGap} s between rewards (longest ${run.pacing.longestRewardGap} s)`);
       }
       ctx.out(`${failed ? 'fail' : 'pass'}: stills and clips in ${shown}`);
     }

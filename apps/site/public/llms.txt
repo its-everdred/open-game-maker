@@ -1,4 +1,4 @@
-# Open Game Maker 2000
+# Open Game Maker
 
 > An invite-only game maker where people bring art and guide creative decisions
 > while agents build and revise games through continuous review.

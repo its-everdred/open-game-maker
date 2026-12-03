@@ -82,6 +82,12 @@ describe('migrate', () => {
         '20261129110626_review_rereview.sql',
         '20261129193832_game_health_events.sql',
         '20261130071318_damp_wildside.sql',
+        '20261201112231_report_delivery.sql',
+        '20261201190859_remove_ai_asset_preference.sql',
+        '20261202054415_report_approval.sql',
+        '20261202054416_draft_budget.sql',
+        '20261202224900_job_failure_reasons.sql',
+        '20261202234455_display_names.sql',
       ],
     });
     expect(migrate({ sqlite })).toEqual({ applied: [] });
@@ -150,6 +156,12 @@ describe('migrate', () => {
       'migration:20261129110626_review_rereview.sql',
       'migration:20261129193832_game_health_events.sql',
       'migration:20261130071318_damp_wildside.sql',
+      'migration:20261201112231_report_delivery.sql',
+      'migration:20261201190859_remove_ai_asset_preference.sql',
+      'migration:20261202054415_report_approval.sql',
+      'migration:20261202054416_draft_budget.sql',
+      'migration:20261202224900_job_failure_reasons.sql',
+      'migration:20261202234455_display_names.sql',
     ]);
     sqlite.close();
   });

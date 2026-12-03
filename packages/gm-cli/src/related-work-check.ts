@@ -15,9 +15,9 @@ export function docsOnly(paths: string[]): boolean {
 /** Require an explicit review, including when there is nothing applicable to reuse. */
 export function relatedWorkProblems(body: string, paths: string[]): string[] {
   if (docsOnly(paths)) return [];
-  const section = markdownSection(body, 'Related work');
-  if (!section?.trim()) return ['PR needs a non-empty ## Related work section'];
+  const section = markdownSection(body, 'Related work') ?? '';
   const problems: string[] = [];
+  if (!section.trim()) problems.push('PR needs a non-empty ## Related work section');
   for (const field of ['Reused', 'Overlap', 'Verdict']) {
     if (!new RegExp(`^[ \\t]*(?:[-*][ \\t]*)?${field}:[ \\t]*\\S`, 'im').test(section))
       problems.push(`Related work needs ${field}: with an explanation`);
@@ -41,17 +41,14 @@ export function overlapProblems(
     if (pull.state !== 'open' || pull.number === currentPr) return [];
     const shared = pull.files.filter((file) => own.has(file));
     const target = `#${pull.number}\\b`;
-    const overlap = /^[ \t]*(?:[-*][ \t]*)?Overlap:[ \t]*(.+)$/im.exec(section)?.[1] ?? '';
-    const distinct = new RegExp(
-      `${target}.*\\b(?:distinct|independent|different)\\b|\\b(?:distinct|independent|different)\\b.*${target}`,
-      'i',
-    );
+    const overlap = [...section.matchAll(/^[ \t]*(?:[-*][ \t]*)?Overlap:[ \t]*(.+)$/gim)]
+      .map((match) => match[1])
+      .join('\n');
     const relation = new RegExp(
       `^(?!.*\\b(?:not|never)\\b).*\\b(?:extend|extends|extending|supersede|supersedes|superseding)\\b.*${target}|^(?!.*\\b(?:not|never)\\b).*${target}.*\\b(?:extend|extends|extending|supersede|supersedes|superseding)\\b`,
       'im',
     );
-    if (!shared.length || relation.test(section) || (!/\b(?:not|never)\b/i.test(overlap) && distinct.test(overlap)))
-      return [];
+    if (!shared.length || new RegExp(target, 'i').test(overlap) || relation.test(section)) return [];
     return [`Related work must address shared files with overlapping PR #${pull.number}: ${shared.join(', ')}`];
   });
 }

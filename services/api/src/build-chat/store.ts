@@ -58,7 +58,7 @@ export type StoredCommand = ChatCommand & {
   answer_origin?: 'player' | 'skip' | 'default' | 'unknown';
 };
 
-// Mints a short-lived URL for a blob hash (the blob store's signed GET).
+// Resolves a blob hash for command media that still uses URL-shaped payloads.
 export type MediaSigner = (hash: BlobHash) => Promise<string>;
 
 const columns = `
@@ -180,17 +180,13 @@ export function updateCommand(sqlite: Sqlite, id: string, patch: Partial<StoredC
   })();
 }
 
-export async function toMessage(
-  row: ChatRow,
-  sign: MediaSigner,
-  attachments: ChatAttachment[] = [],
-): Promise<BuildChatMessage> {
+export async function toMessage(row: ChatRow, attachments: ChatAttachment[] = []): Promise<BuildChatMessage> {
   const media =
     row.mediaHash === null || row.width === null || row.height === null
       ? undefined
       : {
-          url: await sign(row.mediaHash),
-          ...(row.posterHash === null ? {} : { poster: await sign(row.posterHash) }),
+          id: row.mediaHash,
+          ...(row.posterHash === null ? {} : { poster_id: row.posterHash }),
           width: row.width,
           height: row.height,
           ...(row.durationMs === null ? {} : { duration_ms: row.durationMs }),

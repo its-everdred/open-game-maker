@@ -24,6 +24,38 @@ describe('chat stream state', () => {
     expect(reduced.map(({ id }) => id)).toEqual(['m_a', 'm_b']);
   });
 
+  it('reconciles an opening message even after slow admission', () => {
+    const opening = {
+      ...message('optimistic-1', 'Hello'),
+      actor: 'creator' as const,
+      optimistic: true,
+      awaitingAdmission: true,
+    };
+    const stored = { ...message('m_1', 'Hello'), actor: 'creator' as const, at: '2026-11-01T09:00:30Z' };
+    expect(reduceMessages([opening], stored)).toEqual([stored]);
+    const skewedClock = { ...stored, at: '2026-11-01T08:59:00Z' };
+    expect(reduceMessages([opening], skewedClock)).toEqual([skewedClock]);
+    expect(reduceMessages([opening], { ...stored, job_id: 'j_other' })).toHaveLength(2);
+    const long = { ...opening, text: 'x'.repeat(4100) };
+    const truncated = { ...stored, text: 'x'.repeat(4000) };
+    expect(reduceMessages([long], truncated)).toEqual([truncated]);
+    const full = { ...stored, text: long.text };
+    expect(reduceMessages([long], full)).toEqual([full]);
+  });
+
+  it('does not restore an opening row if its stored row arrived before admission returned', () => {
+    const pending = {
+      ...message('optimistic-1', 'Hello'),
+      job_id: 'pending:1',
+      actor: 'creator' as const,
+      optimistic: true,
+      awaitingAdmission: true,
+    };
+    const stored = { ...message('m_1', 'Hello'), actor: 'creator' as const };
+    const beforeRetarget = reduceMessages([pending], stored);
+    expect(reduceMessages(beforeRetarget, { ...pending, job_id: 'j_1' })).toEqual([stored]);
+  });
+
   it('reconnects from the last received SSE sequence', () => {
     vi.useFakeTimers();
     const sources: FakeEventSource[] = [];

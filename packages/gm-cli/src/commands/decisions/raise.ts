@@ -1,8 +1,9 @@
+import { publishedPlayLink } from '@ogm/contracts';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { inventoryPath, readInventory, writeInventory } from '../../decision-inventory.js';
 import { command as decide } from '../decide/index.js';
 import { postChat } from '../chat/post.js';
-import { resolve } from 'node:path';
+import { extname, resolve } from 'node:path';
 import { alreadyAsked, readDecisions } from '../../ledger/decisions.js';
 import { gameDir } from '../../outbox.js';
 
@@ -27,6 +28,21 @@ export const command: GmCommand = {
     const entry = inventory.find((decision) => decision.id === args[0]);
     if (!entry || entry.status !== 'open')
       throw new UsageError(`decision ${args[0]} is not open`, 'use an open decision id from gm decisions next');
+    const choiceKind = typeof entry.kind === 'string' ? entry.kind : 'media';
+    const playLink = typeof entry.play_link === 'string' ? entry.play_link : '';
+    const needsPlay = ['gameplay', 'rules', 'feel', 'controls'].includes(choiceKind);
+    if (needsPlay) {
+      if (!publishedPlayLink(playLink))
+        throw new UsageError(
+          `decision ${entry.id} needs a published play link`,
+          'ship your recommendation and raise the review once a playable build exists',
+        );
+      if (choiceKind === 'gameplay' && entry.options.some((option) => !option.playable))
+        throw new UsageError(
+          `decision ${entry.id} needs a playable scenario for every option`,
+          'add playable scenario queries to the options',
+        );
+    }
     const topicWords = entry.area.split(/\s+/).filter(Boolean);
     const topic = (topicWords.length === 1 ? `${entry.area} choice` : topicWords.slice(0, 5).join(' ')).slice(0, 80);
     const recommendedOption = entry.options.find((option) => entry.recommendation.startsWith(`${option.label}:`));
@@ -60,12 +76,27 @@ export const command: GmCommand = {
         `decision ${entry.id} option "${missing.label}" needs media${missing.media_needed ? `: ${missing.media_needed}` : ''}`,
         'attach media to every option before raising the decision',
       );
-    const mediaIds: string[] = [];
-    for (const option of entry.options) {
+    if (choiceKind === 'media' && entry.options.length < 8)
+      throw new UsageError(
+        `decision ${entry.id} needs at least eight media options before it can be raised`,
+        'offer about ten distinct options with media',
+      );
+    const mediaIds = new Map<number, string>();
+    const audioPaths = new Map<number, string>();
+    const previewPaths = new Map<number, string>();
+    for (const [index, option] of entry.options.entries()) {
       const media = option.media!;
+      if (/^(\.mp3|\.wav|\.ogg|\.oga|\.m4a)$/i.test(extname(media))) {
+        audioPaths.set(index, media);
+        continue;
+      }
+      if (/^\.png$/i.test(extname(media))) {
+        previewPaths.set(index, media);
+        continue;
+      }
       const chatId = /^chat:[A-Za-z0-9_-]+$/.test(media) ? media.slice('chat:'.length) : null;
       if (chatId) {
-        mediaIds.push(chatId);
+        mediaIds.set(index, chatId);
       } else {
         const post = await postChat({
           cwd: ctx.cwd,
@@ -74,7 +105,7 @@ export const command: GmCommand = {
           image: resolve(ctx.cwd, media),
           emit: ctx.emit,
         });
-        mediaIds.push(post.id);
+        mediaIds.set(index, post.id);
       }
     }
     const decideContext = {
@@ -97,9 +128,14 @@ export const command: GmCommand = {
     };
     const result = await decide.run(decideContext, [], {
       topic,
+      'choice-kind': choiceKind,
+      'play-link': playLink,
       question: entry.question,
       option: entry.options.map((option, index) => `${ids[index]}=${option.label}`),
-      media: entry.options.map((_option, index) => `${ids[index]}=${mediaIds[index]}`),
+      playable: entry.options.flatMap((option, index) => (option.playable ? [`${ids[index]}=${option.playable}`] : [])),
+      media: [...mediaIds].map(([index, id]) => `${ids[index]}=${id}`),
+      audio: [...audioPaths].map(([index, path]) => `${ids[index]}=${path}`),
+      preview: [...previewPaths].map(([index, path]) => `${ids[index]}=${path}`),
       recommend: ids[entry.options.findIndex((option) => entry.recommendation.startsWith(`${option.label}:`))],
       reason: recommendationReason || entry.why,
       blocking: false,

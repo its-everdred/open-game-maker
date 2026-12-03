@@ -9,12 +9,12 @@ mkdir -p "$scratch/repo"
 python3 - "$scratch/db" <<'PY'
 import sqlite3, sys
 c = sqlite3.connect(sys.argv[1])
-c.execute('create table games (id text, slug text, delisted_at text, release_state text)')
+c.execute('create table games (id text, slug text, delisted_at text, release_state text, family_id text, owner_id text)')
 c.execute('create table builds (id text, game_id text, status text, created_at text)')
 c.execute('create table branches (game_id text, name text, latest_build_id text)')
-c.execute("insert into games values ('g1', 'blobs', null, 'released')")
-c.execute("insert into games values ('g2', null, null, 'released')")
-c.execute("insert into games values ('g3', 'soon', null, 'coming_soon')")
+c.execute("insert into games values ('g1', 'blobs', null, 'released', 'f1', 'owner')")
+c.execute("insert into games values ('g2', null, null, 'released', 'f1', 'owner')")
+c.execute("insert into games values ('g3', 'soon', null, 'coming_soon', 'f1', 'owner')")
 c.execute("insert into builds values ('b1', 'g1', 'tested', '2026-01-01')")
 c.execute("insert into builds values ('b2', 'g2', 'tested', '2026-01-01')")
 c.execute("insert into builds values ('draft', 'g1', 'tested', '2026-02-01')")
@@ -26,6 +26,47 @@ cat > "$scratch/gm" <<'GM'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$CALLS"
 role=$6 device=$8 out=${10}
+if [[ $role == player && $device == android && ${DNS_FAIL:-} == 1 ]]; then
+  printf '{"failures":["public games host DNS unavailable"]}\n' > "$out/health-check.json"
+  exit 1
+fi
+if [[ $role == owner && ${MISSING_OWNER:-} == 1 ]]; then
+  printf '{"failures":["missing owner session"]}\n' > "$out/health-check.json"
+  exit 1
+fi
+if [[ $role == player && ${NO_INVITE:-} == 1 ]]; then
+  printf -v hash '%064d' 0
+  hash=${hash//0/b}
+  if [[ ${EXTRA_FAILURE:-} == 1 ]]; then
+    printf '{"sessionUserHash":"%s","missingQaInvite":true,"failures":["session is not the requested player for this game","HTTP 403 https://app.example/api/v1/games/g1","HTTP 504 https://app.example/all"]}\n' "$hash" > "$out/health-check.json"
+  else
+    printf '{"sessionUserHash":"%s","missingQaInvite":true,"failures":["session is not the requested player for this game","HTTP 403 https://app.example/api/v1/games/g1"]}\n' "$hash" > "$out/health-check.json"
+  fi
+  exit "${NO_INVITE_EXIT:-1}"
+fi
+if [[ $role == family && ${FAMILY_NO_INVITE:-} == 1 ]]; then
+  user=family family=f1
+  [[ ${WRONG_FAMILY:-} != 1 ]] || family=other
+  [[ ${FAMILY_OWNER:-} != 1 ]] || user=owner
+  user_hash=$(printf '%s' "$user" | sha256sum | cut -d ' ' -f1)
+  family_hash=$(printf '%s' "$family" | sha256sum | cut -d ' ' -f1)
+  printf '{"sessionUserHash":"%s","sessionFamilyHash":"%s","missingQaInvite":true,"failures":["session is not the requested family for this game","HTTP 403 https://app.example/api/v1/games/g1"]}\n' "$user_hash" "$family_hash" > "$out/health-check.json"
+  exit 1
+fi
+if [[ $role == player && ${TIMEOUT:-} == 1 ]]; then
+  if [[ ${FAIL:-} == 1 && $device == iphone ]]; then
+    printf '{"failures":["health check exceeded its browser deadline","bridge error"]}\n' > "$out/health-check.json"
+  elif [[ ${DEADLINE:-} == 1 ]]; then
+    printf '{"failures":["health check exceeded its browser deadline","locator.tap: Target page, context or browser has been closed"]}\n' > "$out/health-check.json"
+  else
+    printf '{"failures":["no free capture slot after 90000 ms"]}\n' > "$out/health-check.json"
+  fi
+  exit 1
+fi
+if [[ $role == player && ${CLOSED:-} == 1 ]]; then
+  printf '{"failures":["locator.tap: Target page, context or browser has been closed"]}\n' > "$out/health-check.json"
+  exit 1
+fi
 if [[ $role == player && $device == iphone && ${FAIL:-} == 1 ]]; then
   printf '{"failures":["bridge error"]}\n' > "$out/health-check.json"
   exit 1
@@ -47,11 +88,69 @@ assert_grep 'blobs owner/iphone: ok (session role: qa)' "$scratch/out"
 assert_grep 'blobs family/android: ok (session role: family)' "$scratch/out"
 assert_grep 'g2 family/android: ok' "$scratch/out"
 assert_grep 'qa health-check g1 b1' "$scratch/calls"
+MISSING_OWNER=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+assert_grep 'owner/iphone: skipped (owner QA session is not provisioned)' "$scratch/out"
+NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+assert_grep 'player/iphone: skipped (no QA invite)' "$scratch/out"
+set +e
+NO_INVITE=1 NO_INVITE_EXIT=2 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 2 "$rc" 'a failed check must not be treated as a skip'
+if grep -Fq 'player/iphone: skipped' "$scratch/out"; then fail 'unexpected subprocess exit was skipped'; fi
+set +e
+NO_INVITE=1 SAME_ACCOUNT=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 2 "$rc" 'a skipped player still participates in distinct-account validation'
+FAMILY_NO_INVITE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+assert_grep 'family/iphone: skipped (no QA invite)' "$scratch/out"
+for invalid in WRONG_FAMILY FAMILY_OWNER; do
+  set +e
+  env FAMILY_NO_INVITE=1 "$invalid"=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+  rc=$?
+  set -e
+  assert_eq 2 "$rc" 'a family account must match the family and not be the owner'
+  if grep -Fq 'family/iphone: skipped' "$scratch/out"; then fail 'invalid family identity was skipped'; fi
+done
+set +e
+NO_INVITE=1 EXTRA_FAILURE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'an access denial must not hide other failures'
+set +e
+TIMEOUT=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 2 "$rc" 'capacity timeout is incomplete, not a broken game'
+assert_grep 'player/iphone: check incomplete: no free capture slot' "$scratch/out"
+set +e
+DNS_FAIL=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 2 "$rc" 'public DNS failure is incomplete, not a broken game'
+assert_grep 'player/android: check incomplete: public games host DNS unavailable' "$scratch/out"
+set +e
+TIMEOUT=1 DEADLINE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 2 "$rc" 'browser deadline and its closure are incomplete, not a broken game'
+set +e
+CLOSED=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 2 "$rc" 'locator closure without a deadline is incomplete, not a broken game'
+set +e
+TIMEOUT=1 FAIL=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'game failure remains a P0 alongside a timeout'
+assert_grep 'health check exceeded its browser deadline; bridge error' "$scratch/out"
 set +e
 SAME_ACCOUNT=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 rc=$?
 set -e
-assert_eq 1 "$rc" 'same account cannot satisfy both player and family legs'
+assert_eq 2 "$rc" 'same account makes the role matrix incomplete'
 assert_grep 'two role legs use the same account' "$scratch/out"
 : > "$scratch/calls"
 OGM_QA_HEALTH_HOLDS=blobs "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --build absent --attention "$scratch/attention" > "$scratch/out"
@@ -77,7 +176,7 @@ set +e
 rc=$?
 set -e
 assert_eq 2 "$rc" 'an inaccessible database fails the run'
-assert_grep 'P0 game health failed: check failed to run: Error' "$scratch/attention"
+assert_grep 'Game health check incomplete: Error' "$scratch/attention"
 mkdir -p "$scratch/no-config"
 set +e
 OGM_ENV_DIR="$scratch/no-config" OGM_QA_ROOT="$scratch/no-config" "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" > "$scratch/out" 2>&1

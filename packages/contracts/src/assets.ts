@@ -15,8 +15,9 @@ export type Tier = z.infer<typeof tierSchema>;
  * 5: lock entries may carry typed asset-generation provenance.
  * 6: lock and manifest entries may name a lazy asset phase.
  * 7: lock and manifest entries may carry Game Maker provenance.
+ * 8: manifest model entries may list coarser `lod` files per tier.
  */
-export const ASSETS_SCHEMA_MINOR = 7;
+export const ASSETS_SCHEMA_MINOR = 8;
 const minorSchema = z.number().int().min(0).optional();
 
 export const loadPhaseSchema = z.enum(['boot', 'ready', 'stream']);
@@ -146,6 +147,8 @@ const assetEntrySchema = z.looseObject({
   file: z.partialRecord(z.enum([...tierSchema.options, '*']), z.string().min(1)),
   mesh: z.string().optional(),
   bounds: z.tuple([z.number(), z.number(), z.number()]).optional(),
+  /** Coarser levels after the tier's `file`, finest first, for a runtime `THREE.LOD`. */
+  lod: z.partialRecord(tierSchema, z.array(z.string().min(1))).optional(),
   source: z.looseObject({ pack: z.string(), version: z.string(), path: z.string() }).optional(),
   meta: assetMetadataSchema.optional(),
   license: z.looseObject({
@@ -174,6 +177,17 @@ export const assetManifestSchema = z
             path: ['assets', id, 'file', tier],
             message: `file ${name} is not listed in files`,
           });
+        }
+      }
+      for (const [tier, names] of Object.entries(asset.lod ?? {})) {
+        for (const name of names ?? []) {
+          if (!(name in manifest.files)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['assets', id, 'lod', tier],
+              message: `file ${name} is not listed in files`,
+            });
+          }
         }
       }
     }

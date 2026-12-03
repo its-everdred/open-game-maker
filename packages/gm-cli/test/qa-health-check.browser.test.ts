@@ -19,6 +19,10 @@ let triggerSave = false;
 let saveWrites = 0;
 let qaSession = false;
 let playerSession = false;
+let gameDenial: string | undefined;
+let delayedFrame = false;
+let missingMenu = false;
+let coveredMenu = false;
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'health-browser-'));
   server = createServer((req, res) => {
@@ -54,7 +58,13 @@ beforeAll(async () => {
       res.statusCode = 404;
       return res.end('{}');
     }
-    if (path === '/api/v1/games/g1') return res.end(JSON.stringify({ ownerId: 'owner', familyId: 'f' }));
+    if (path === '/api/v1/games/g1') {
+      if (gameDenial) {
+        res.statusCode = 403;
+        return res.end(JSON.stringify({ error: gameDenial }));
+      }
+      return res.end(JSON.stringify({ ownerId: 'owner', familyId: 'f' }));
+    }
     if (path === '/g/g1/b1/manifest.json')
       return res.end(
         JSON.stringify({
@@ -85,9 +95,10 @@ beforeAll(async () => {
               : `
           window.__playTrace.push({ms: 1, dir: 'in', t: 'ready', n: 1});
           window.__playTrace.push({ms: 1, dir: 'in', t: 'load.done', n: 1});
-          window.__playTrace.push({ms: 1, dir: 'in', t: 'load.frame', n: 1});
-          document.body.insertAdjacentHTML('beforeend', '<div class="game-frame"><iframe sandbox="allow-scripts" src="/g/g1/b1/index.html"></iframe></div><button id="menu" aria-label="Menu">Menu</button>');
-          document.querySelector('#menu').onclick = () => { ${triggerSave ? "fetch('/api/v1/games/g1/saves/auto',{method:'PUT'}).catch(()=>{}); fetch('/api/v1/saves/g1/lease',{method:'POST'}).catch(()=>{});" : ''} document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-label="Paused">Paused</div>'); };`
+          ${delayedFrame ? "document.body.insertAdjacentHTML('beforeend', '<div class=game-loading-layer>Loading</div>'); setTimeout(() => { window.__playTrace.push({ms: 2500, dir: 'in', t: 'load.frame', n: 1}); document.querySelector('.game-loading-layer').remove(); }, 2500);" : "window.__playTrace.push({ms: 1, dir: 'in', t: 'load.frame', n: 1});"}
+          document.body.insertAdjacentHTML('beforeend', '<div class="game-frame"><iframe sandbox="allow-scripts" src="/g/g1/b1/index.html"></iframe></div>${missingMenu ? '' : '<button id="menu" aria-label="Menu">Menu</button>'}');
+          ${coveredMenu ? "document.body.insertAdjacentHTML('beforeend', '<div style=\"position:fixed;inset:0;z-index:100\"></div>');" : ''}
+          const menu = document.querySelector('#menu'); if (menu) menu.onclick = () => { ${triggerSave ? "fetch('/api/v1/games/g1/saves/auto',{method:'PUT'}).catch(()=>{}); fetch('/api/v1/saves/g1/lease',{method:'POST'}).catch(()=>{});" : ''} document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-label="Paused">Paused</div>'); };`
           }
         };
       };
@@ -120,18 +131,57 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-async function check(device: string, out: string, build = 'b1', expectBuild = false, role = 'owner') {
+async function check(
+  device: string,
+  out: string,
+  build = 'b1',
+  expectBuild = false,
+  role = 'owner',
+  output?: string[],
+) {
   const ctx = {
     cwd: root,
     config: { verifySoftwareGl: true, verifyQueue: false, runtimeDir: root },
     env: { OGM_ENV_DIR: join(root, 'env') },
-    out: () => {},
+    json: !!output,
+    out: (line: string) => output?.push(line),
     err: () => {},
   } as unknown as GmContext;
   return command.run(ctx, ['g1', build], { role, device, out, 'expect-build': expectBuild });
 }
 
 describe('real tile-to-pause check', () => {
+  it('waits for a delayed first-frame signal after loading completes', async () => {
+    delayedFrame = true;
+    try {
+      expect(await check('iphone', 'delayed-frame')).toBe(0);
+      const report = JSON.parse(readFileSync(join(root, 'delayed-frame', 'health-check.json'), 'utf8'));
+      expect(report.trace.some((entry: { t: string }) => entry.t === 'load.frame')).toBe(true);
+    } finally {
+      delayedFrame = false;
+    }
+  }, 120_000);
+  it.each([
+    ['game_grant_required', true],
+    ['game_hidden', false],
+  ])(
+    'reports the explicit %s denial without guessing from 403',
+    async (denial, missingQaInvite) => {
+      playerSession = true;
+      gameDenial = denial as string;
+      try {
+        const output: string[] = [];
+        expect(await check('android', `denial-${denial}`, 'b1', false, 'player', output)).toBe(1);
+        const report = JSON.parse(readFileSync(join(root, `denial-${denial}`, 'health-check.json'), 'utf8'));
+        expect(report.missingQaInvite).toBe(missingQaInvite);
+        expect(JSON.parse(output.at(-1)!).missingQaInvite).toBe(missingQaInvite);
+      } finally {
+        playerSession = false;
+        gameDenial = undefined;
+      }
+    },
+    120_000,
+  );
   it.each([
     ['player', 'iphone'],
     ['player', 'android'],
@@ -174,10 +224,31 @@ describe('real tile-to-pause check', () => {
       const code = await check(device, device);
       const report = JSON.parse(readFileSync(join(root, device, 'health-check.json'), 'utf8'));
       expect(report.failures).toEqual([]);
+      expect(readFileSync(join(root, device, 'menu.png')).length).toBeGreaterThan(0);
       expect(code).toBe(0);
     },
     120_000,
   );
+  it('fails when the host menu is missing before play', async () => {
+    missingMenu = true;
+    try {
+      expect(await check('android', 'missing-menu')).toBe(1);
+      const report = JSON.parse(readFileSync(join(root, 'missing-menu', 'health-check.json'), 'utf8'));
+      expect(report.failures).toContain('the host menu button is missing');
+    } finally {
+      missingMenu = false;
+    }
+  }, 120_000);
+  it('fails when the initial host menu is covered', async () => {
+    coveredMenu = true;
+    try {
+      expect(await check('android', 'covered-menu')).toBe(1);
+      const report = JSON.parse(readFileSync(join(root, 'covered-menu', 'health-check.json'), 'utf8'));
+      expect(report.failures).toContain('the host menu button is covered or not actionable');
+    } finally {
+      coveredMenu = false;
+    }
+  }, 120_000);
   it('fails Try again and saves a still and network evidence', async () => {
     broken = true;
     expect(await check('iphone', 'broken')).toBe(1);

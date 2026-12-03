@@ -209,6 +209,38 @@ export function SharedSettings({
             />{' '}
             Reduce motion
           </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={settings.reduceFlash ?? false}
+              onChange={(e) => update({ reduceFlash: e.currentTarget.checked })}
+            />{' '}
+            Reduce flashing
+          </label>
+          <label>
+            Screen shake{' '}
+            <input
+              aria-label="Screen shake"
+              type="range"
+              min="0"
+              max="1"
+              step="0.1"
+              value={settings.shakeStrength ?? 1}
+              onChange={(e) => update({ shakeStrength: e.currentTarget.valueAsNumber })}
+            />
+          </label>
+          <label>
+            Effect intensity{' '}
+            <input
+              aria-label="Effect intensity"
+              type="range"
+              min="0"
+              max="1"
+              step="0.1"
+              value={settings.effectIntensity ?? 1}
+              onChange={(e) => update({ effectIntensity: e.currentTarget.valueAsNumber })}
+            />
+          </label>
         </div>
       </details>
       <details>
@@ -226,7 +258,7 @@ export function SharedSettings({
       {options.length ? (
         <details>
           <summary>
-            <Icon name="build" />
+            <Icon name="settings" />
             Game options
           </summary>
           <div className="shared-settings-content">

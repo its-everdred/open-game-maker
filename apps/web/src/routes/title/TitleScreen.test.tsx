@@ -19,7 +19,7 @@ vi.mock('../../lib/sound', () => ({
   },
 }));
 vi.mock('./TitleTown', () => ({ TitleTown: () => null }));
-vi.mock('../../app/StudioMenu', () => ({ StudioMenu: () => null }));
+vi.mock('../../app/StudioMenu', () => ({ StudioMenu: () => <button>Menu</button> }));
 vi.mock('../../lib/input', async () => {
   const actual = await vi.importActual<typeof import('../../lib/input')>('../../lib/input');
   return { ...actual, useInitialFocus: vi.fn(), useFocusable: () => ({ ref: vi.fn() }) };
@@ -63,6 +63,21 @@ describe('title screen', () => {
   beforeEach(() => {
     session.data = undefined;
   });
+
+  it('does not show the studio menu', () => {
+    renderTitle();
+    expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
+  });
+
+  it('shows the recolored default logo', () => {
+    renderTitle();
+    expect(screen.getByRole('img', { name: 'Open Game Maker' })).toHaveAttribute('src', '/brand/logo.webp');
+  });
+
+  it('uses the approved glossy green Start control', () => {
+    renderTitle();
+    expect(screen.getByRole('button', { name: 'Start' })).toHaveClass('ogm-glass-button', 'ogm-tone-go', 'ogm-size-lg');
+  }, 30_000);
 
   it('stops title music when leaving and starts it again on return', () => {
     const view = renderTitle();

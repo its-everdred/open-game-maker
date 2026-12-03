@@ -95,12 +95,49 @@ function renderMenu(props: Partial<Parameters<typeof EditMenu>[0]> = {}) {
 describe('edit menu (#1326)', () => {
   it('lists ready reviews before the work, then Energy and More, in a paused modal', () => {
     renderMenu();
-    const dialog = screen.getByRole('dialog', { name: 'Paused' });
+    const dialog = screen.getByRole('dialog', { name: 'Menu' });
     const order = within(dialog)
       .getAllByRole('region')
       .map((region) => region.getAttribute('aria-label'));
-    expect(order).toEqual(['Review', 'Work', 'Minerals and Gas']);
-    expect(within(dialog).getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
+    expect(order).toEqual(['Review', 'Work']);
+    expect(within(dialog).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+    expect(within(dialog).queryByRole('button', { name: 'More' })).toBeNull();
+  });
+
+  it('closes when the scrim is tapped', () => {
+    const { onClose } = renderMenu();
+    fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Menu' }).parentElement!);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('keeps keyboard focus inside the open menu', () => {
+    const rects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue({ length: 1 } as DOMRectList);
+    try {
+      renderMenu();
+      const close = screen.getByRole('button', { name: 'Close menu' });
+      close.focus();
+      fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+      expect(document.activeElement).not.toBe(close);
+      expect(screen.getByRole('dialog', { name: 'Menu' })).toContainElement(document.activeElement as HTMLElement);
+    } finally {
+      rects.mockRestore();
+    }
+  });
+
+  it('uses the game-provided play action', () => {
+    const onPlay = vi.fn();
+    const { onClose } = renderMenu({ actions: [{ id: 'play', label: 'Play', icon: 'play', onSelect: onPlay }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onPlay).toHaveBeenCalledOnce();
+  });
+
+  it('uses the game-provided leave action for Games', () => {
+    const onLeave = vi.fn();
+    const { onClose } = renderMenu({ actions: [{ id: 'games', label: 'Games', icon: 'games', onSelect: onLeave }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Games' }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onLeave).toHaveBeenCalledOnce();
   });
 
   it('opens the in-app review for a card', () => {
@@ -118,31 +155,47 @@ describe('edit menu (#1326)', () => {
     expect(screen.getByRole('dialog', { name: 'Ticket 969' })).toBeInTheDocument();
   });
 
-  it('shows each row with its number, progress, state and last line', () => {
+  it('shows each row with its progress, state and last line', () => {
     renderMenu();
     const row = within(screen.getByRole('region', { name: 'Work' })).getByRole('button', { name: /Dusk and torch/ });
-    expect(row).toHaveTextContent('#969');
     expect(row).toHaveTextContent('80%');
     expect(row).toHaveTextContent('Waiting on you');
     expect(row).toHaveTextContent('Warmer?');
     expect(within(row).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '80');
   });
 
+  it('shows resource amounts by category and leaves missing gas unknown', () => {
+    renderMenu();
+    expect(screen.getByRole('link', { name: 'Minerals 38%, Gas –' })).toHaveAttribute('href', '/settings/energy');
+  });
+
+  it('removes the energy link while the menu is closed', () => {
+    const { rerender } = renderMenu();
+    expect(screen.getByLabelText('Minerals 38%, Gas –')).toBeInTheDocument();
+    rerender({ open: false });
+    expect(screen.queryByLabelText('Minerals 38%, Gas –')).toBeNull();
+  });
+
   it('offers Ask for a change when nothing is in progress', () => {
     const { onClose, ask } = renderMenu({ cards: [], rows: [] });
-    expect(screen.getByText('Nothing in progress')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Ask for a change' }));
     expect(onClose).toHaveBeenCalled();
     expect(ask).toHaveBeenCalled();
   });
 
   it('keeps Publish, Versions and Sign out behind More', () => {
-    renderMenu();
-    expect(screen.queryByRole('link', { name: 'Publish' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    renderMenu({ showUtilities: true });
     expect(screen.getByRole('link', { name: 'Publish' })).toHaveAttribute('href', '/g/g1/releases?action=publish');
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('link', { name: 'Publish' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Versions' })).toHaveAttribute('href', '/g/g1/versions');
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+  });
+
+  it('links creators to cross-game activity from the editor menu', () => {
+    renderMenu({ showUtilities: true, canCreate: true });
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('link', { name: 'All activity' })).toHaveAttribute('href', '/all/activity?game=g1');
   });
 
   // The editor menu replaced the tray's Decisions and Ask circles: an agent's open question and the Executor thread
@@ -158,20 +211,20 @@ describe('edit menu (#1326)', () => {
     const onDecision = vi.fn();
     renderMenu({ decisions: [decision], onDecision });
     const reviewRegion = screen.getByRole('region', { name: 'Review' });
-    expect(reviewRegion).toHaveTextContent('Review2');
+    expect(reviewRegion).toHaveTextContent('Needs you2');
     fireEvent.click(within(reviewRegion).getByRole('button', { name: /Torch colour/ }));
     expect(onDecision).toHaveBeenCalledWith(decision);
   });
 
   it('offers Ask behind More only when the creator has an Executor thread', () => {
     const onAsk = vi.fn();
-    const { onClose } = renderMenu({ onAsk });
+    const { onClose } = renderMenu({ onAsk, showUtilities: true });
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
     expect(onClose).toHaveBeenCalled();
     expect(onAsk).toHaveBeenCalled();
     cleanup();
-    renderMenu();
+    renderMenu({ showUtilities: true });
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull();
   });
@@ -188,11 +241,11 @@ describe('edit menu (#1326)', () => {
 
   it('resumes from the header and stays mounted while closed', () => {
     const { onClose } = renderMenu();
-    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
     expect(onClose).toHaveBeenCalled();
     cleanup();
     renderMenu({ open: false });
-    expect(screen.queryByRole('dialog', { name: 'Paused' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
     expect(document.getElementById('studio-editor-tools')).not.toBeNull();
   });
 });
@@ -201,6 +254,7 @@ it('renders a persistent editor setting as a switch', () => {
   const onSelect = vi.fn();
   const { onClose } = renderMenu({
     actions: [{ id: 'demo', label: 'Demo', icon: 'settings', checked: false, onSelect }],
+    showUtilities: true,
   });
   fireEvent.click(screen.getByRole('button', { name: 'More' }));
   const toggle = screen.getByRole('switch', { name: 'Demo' });

@@ -42,6 +42,55 @@ Design runtime. Unlike the archived prototypes beside it, this one is the live U
   sits between it and Start. Authored in the exports here, not on the canvas (no canvas-editing tool in the worker):
   carry them to the canvas before the next refresh, or a refresh drops them.
 
+- **Games list, one game per row (core #1639, 2026-11-29; round 2 2026-11-30, awaiting review):** `GamesList.html`, a
+  second list style beside Home's two-per-row grid for a small catalogue. One responsive page, not a fixed artboard;
+  review states come from the query (`?n=2|3|6` games, `?sel=` the opened game's index or `none` for the closed list,
+  `?guest=1` for a player without owner actions). Portrait: one full-width cover per row, close to today's list; the
+  opened game's cover and details (title, version and plays, two-line description, one scrolling tag row, then Play |
+  Edit | settings cog) share one ringed glass unit in the game's accent colour, capped so the next cover always peeks.
+  Tablet landscape: a cover rail on the left, and the opened game's panel joined to its rail tile, with the large cover
+  (where the trailer plays) above the details. Phone landscape: the opened game fills the screen, details in a thin
+  left column and the cover filling the right. Closed landscape: a cover grid, two across on a phone and three on a
+  tablet. Every opened game has an X at the top right that closes it back to the list. Play and Edit take half each of
+  the row; the cog is a fixed circle at its right and opens the game's settings sheet (`AccessEntry`: Versions,
+  Activity, Access). Game cards carry a soft drop shadow and the iOS glass rim shipped in `apps/web/src/tokens.css`
+  (`.glass-controls` dark tokens, #1578). The menu's GM mark, sound and build controls sit in their own top strip. The
+  logo slot keeps #1633's rule (uniform scale, centred, 8-14% margins, clear of the X).
+- **Game settings behind a cog (core #1639, Kevin 2026-11-29, awaiting review):** `GameSheet` swaps its Publish /
+  Versions / Activity tiles for the cog beside Play / Edit. `AccessEntry` is now the settings sheet the cog opens.
+  `Versions` holds what `Publish` held: who can play, the "Coming soon" home card (the owner's release toggle that used
+  to sit greyed under Play) and publish after QA, then each version with its own Publish, Unpublish or Roll back.
+  `Publish.html` is superseded by `Versions` and kept only until the canvas drops it.
+- These #1639 edits were made in the export, not on the canvas (no canvas edit tool in the worker). They are "ahead of
+  canvas" for OGM Glass design pass 2 (#1663): carry `GamesList`, `GameSheet`, `AccessEntry` and `Versions` to the
+  canvas there, or a refresh drops them. Game covers and logos load from `assets-local/` (`list-*` files).
+
+- **Reviews list (core #1914, 2026-12-03, awaiting review):** `ReviewsList` (phone 390x844), `ReviewsListSwipe`
+  (a card swiped left over its dismiss well), `ReviewsListUndo` (after a dismiss: the card is gone, counts drop, the
+  undo toast runs) and `ReviewsListDesktop` (1440x900, list left, the opened review right). Restyles the approved
+  `prototypes/menus-reviews-1789/ReviewsPhone` list for Kevin's 2026-12-03 findings; the review sheet itself is
+  unchanged (#1915 adds the notes field and Send, #1916 the handoff).
+  - **Header:** back orb, "Reviews" and the open count as an orange chip beside the title (never at the clipped edge);
+    the first game section starts right under the bar.
+  - **Card = one round.** The whole card is one button that opens the review sheet (the same tap target #1915/#1916
+    build on); the dismiss button sits beside it. No Review button: the per-row orange pills are gone, and orange stays
+    the context's one accent (count chip, selected ring, Undo).
+  - **Thumbnail:** the round's first still, or its first clip frame with a small play badge. With no media, the game's
+    cover blurred and dimmed under a glass orb with the round's kind (chat bubble for a question, mic for a voice
+    session); the core group uses the GM mark. Never an empty box.
+  - **Question:** the round's `question`, one question in plain words, Fredoka 16, up to three lines, then an ellipsis
+    at a word boundary. Never the ticket title; no ticket numbers on screen (they go in `aria-label`).
+  - **Meta line:** the wait pill (clock icon + age since the round was raised: `25m`, `3h`, `1d`, `2d`; minutes under
+    an hour, hours under a day, then days) and the round label (`Round 2`, `Pick 1 of 2`, `4 questions`).
+  - **Grouping:** sections per game, each with its count; a ticket with more than one open round shows its rounds
+    joined as one stack (2 px gap, inner corners 6 px, the older round with a 56 px thumbnail), newest first. One card
+    per round: a round that arrives both as a worker review and as a Command shows once.
+  - **Dismiss:** swipe left past the well, or the X button (`aria-label` "Dismiss: <question>"). The card leaves, the
+    counts drop and a toast shows the round's thumbnail, "Dismissed" and Undo, with a bar running down the undo
+    window (5 s). When the window ends, a `dismissed` verdict goes to the agent.
+  - Export only (generated by `tools/reviews-list.py`, styles in `reviews-list.css`), ahead of the canvas like
+    `GamesList`: carry these to the canvas in the next design pass, or a refresh drops them.
+
 ## Use it
 
 Serve from the repository root so pack art in `assets-local/` resolves:

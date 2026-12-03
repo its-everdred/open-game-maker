@@ -62,19 +62,60 @@ function seedFamily(deps: ReturnType<typeof makeDeps>) {
     .run();
 }
 
-async function createGame(
-  app: Awaited<ReturnType<typeof makeApp>>['app'],
-  user = creator,
-  allowAiGeneratedAssets = true,
-) {
+async function createGame(app: Awaited<ReturnType<typeof makeApp>>['app'], user = creator) {
   return app.request('/api/v1/games', {
     method: 'POST',
     headers: { ...asUser(user.userId), 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Castle Game', repoVisibility: 'private', allowAiGeneratedAssets }),
+    body: JSON.stringify({ title: 'Castle Game', repoVisibility: 'private' }),
   });
 }
 
 describe('games routes', () => {
+  it('returns an owner name and an editable creator override in the list and detail', async () => {
+    const deps = makeDeps();
+    seedFamily(deps);
+    deps.db
+      .insert(schema.user)
+      .values({
+        id: creator.userId,
+        name: 'Uncle Kevin',
+        email: creator.email,
+        emailVerified: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .run();
+    const game = createGameRow(deps.db, {
+      familyId,
+      ownerId: creator.userId,
+      title: 'Game',
+      repoVisibility: 'private',
+    });
+    const { app } = await makeApp(deps);
+    const headers = asUser(creator.userId);
+    const list = async () =>
+      (await (await app.request('/api/v1/games', { headers })).json()) as { games: Array<{ creatorName: string }> };
+    expect((await list()).games[0]?.creatorName).toBe('Uncle Kevin');
+    deps.db.update(schema.user).set({ name: 'Kevin' }).where(eq(schema.user.id, creator.userId)).run();
+    expect((await list()).games[0]?.creatorName).toBe('Kevin');
+    const patch = await app.request(`/api/v1/games/${game.id}`, {
+      method: 'PATCH',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ creatorName: 'Finn' }),
+    });
+    expect(patch.status).toBe(200);
+    expect(await patch.json()).toMatchObject({ creatorName: 'Finn' });
+    expect((await list()).games[0]?.creatorName).toBe('Finn');
+    expect(await (await app.request(`/api/v1/games/${game.id}`, { headers })).json()).toMatchObject({
+      creatorName: 'Finn',
+    });
+    const clear = await app.request(`/api/v1/games/${game.id}`, {
+      method: 'PATCH',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ creatorName: null }),
+    });
+    expect(await clear.json()).toMatchObject({ creatorName: 'Kevin' });
+  });
   it('exposes only the selected coming soon card image', async () => {
     const deps = makeDeps();
     seedFamily(deps);
@@ -102,13 +143,15 @@ describe('games routes', () => {
     mkdirSync(join(directory, 'media'), { recursive: true });
     writeFileSync(join(directory, 'media', 'thumbnail.png'), 'card image');
     writeFileSync(join(directory, 'media', 'secret.png'), 'secret');
+    writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ logoInArt: true }));
     writeFileSync(join(directory, '.complete'), '');
     deps.db.insert(schema.gameEarlyAccess).values({ gameId: game.id, userId: player.userId }).run();
     setPlayerCatalogue(deps.db, [game.id]);
     const { app } = await makeApp(deps);
     const body = (await (await app.request('/api/v1/games', { headers: asUser(player.userId) })).json()) as {
-      games: Array<{ coverUrl: string }>;
+      games: Array<{ coverUrl: string; logoInArt?: boolean }>;
     };
+    expect(body.games[0]!.logoInArt).toBe(true);
     const card = await app.request(body.games[0]!.coverUrl);
     expect(card.status).toBe(200);
     expect(card.headers.get('content-security-policy')).toContain('sandbox');
@@ -413,7 +456,6 @@ describe('games routes', () => {
       githubRepo: 'games',
       githubPath: `games/${body.slug}`,
       repoUrl: 'https://github.com/instance/games',
-      allowAiGeneratedAssets: true,
     });
     await expect(deps.registry.gameResolver?.(body.id)).resolves.toEqual({
       familyId,
@@ -477,8 +519,18 @@ describe('games routes', () => {
     expect(await list()).not.toHaveProperty('loadingMusicUrl');
     writeFileSync(join(directory, 'media', 'cellar.mp3'), 'mp3');
     expect((await list()).loadingMusicUrl).toMatch(
-      new RegExp(`^https://games\\.example\\.test/d/${id}/build1/[A-Za-z0-9_-]{44,2048}/media/cellar\\.mp3$`),
+      new RegExp(`^/api/v1/artifacts/media/d/${id}/build1/media/cellar\\.mp3$`),
     );
+    writeFileSync(join(directory, 'media', 'landscape.png'), 'png');
+    writeFileSync(
+      join(directory, 'manifest.json'),
+      JSON.stringify({ logoInArt: true, loading: { landscape: 'media/landscape.png' } }),
+    );
+    expect(await list()).toMatchObject({
+      logoInArt: true,
+      loadingUrls: { landscape: expect.stringContaining('/media/landscape.png') },
+    });
+    expect((await list()).loadingUrls).not.toHaveProperty('portrait');
     writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ loadingMusic: '../secret.mp3' }));
     expect(await list()).not.toHaveProperty('loadingMusicUrl');
   });
@@ -585,11 +637,7 @@ describe('games routes', () => {
       }),
     );
     const draftPath = (path: string) =>
-      expect.stringMatching(
-        new RegExp(
-          `^https://games\\.example\\.test/d/${id}/build1/[A-Za-z0-9_-]{44,2048}/${path.replace('.', '\\.')}$`,
-        ),
-      );
+      expect.stringMatching(new RegExp(`^/api/v1/artifacts/media/d/${id}/build1/${path.replace('.', '\\.')}$`));
     const pendingMedia = await list();
     expect(pendingMedia.logoUrl).toEqual(draftPath(`a/${'1'.repeat(64)}.png`));
     expect(pendingMedia.coverUrl).toEqual(draftPath(`a/${'2'.repeat(64)}.png`));
@@ -818,7 +866,7 @@ describe('games routes', () => {
     const { app } = await makeApp(deps);
     const response = await createGame(app, player);
     expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: 'creator_required' });
+    expect(await response.json()).toEqual({ error: 'forbidden' });
     expect(provisioner.calls).toEqual([]);
   });
 
@@ -849,25 +897,20 @@ describe('games routes', () => {
     expect(await refreshed.json()).toMatchObject({ games: [{ id: game.id, demo: false }] });
   });
 
-  it('stores and patches the per-game AI-generated asset setting', async () => {
+  it('rejects the removed AI asset preference', async () => {
     const deps = makeDeps();
     seedFamily(deps);
     deps.registry.repoProvisioner = new NullRepoProvisioner();
     const { app } = await makeApp(deps);
-    const created = await createGame(app, creator, false);
-    const body = (await created.json()) as { id: string; allowAiGeneratedAssets: boolean };
-    expect(body.allowAiGeneratedAssets).toBe(false);
-
+    const created = await createGame(app);
+    const body = (await created.json()) as { id: string };
+    expect(body).not.toHaveProperty('allowAiGeneratedAssets');
     const patched = await app.request(`/api/v1/games/${body.id}`, {
       method: 'PATCH',
       headers: { ...asUser(creator.userId), 'content-type': 'application/json' },
-      body: JSON.stringify({ allowAiGeneratedAssets: true }),
+      body: JSON.stringify({ allowAiGeneratedAssets: false }),
     });
-
-    expect(patched.status).toBe(200);
-    expect((await patched.json()) as { allowAiGeneratedAssets: boolean }).toMatchObject({
-      allowAiGeneratedAssets: true,
-    });
+    expect(patched.status).toBe(400);
   });
 
   it('creates a game for a creator who never connected GitHub', async () => {

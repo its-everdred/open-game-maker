@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { access, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { creditsDocumentSchema, DesignDocSchema, gameManifestSchema } from '@ogm/contracts';
+import { creditsDocumentSchema, DesignDocSchema, gameDescriptionSchema, gameManifestSchema } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { buildDir, markComplete, precompressBuild } from '@ogm/games-host/layout';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -115,7 +115,8 @@ async function stageArtifactLocked(
   }
 }
 
-export type PublishOutcome = { state: 'done'; buildId: string } | { state: 'failed'; reason: string } | null;
+export type PublishOutcome =
+  { state: 'done'; buildId: string } | { state: 'failed'; reason: string; errors?: string[] } | null;
 
 const publishing = new Set<string>();
 
@@ -149,6 +150,8 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
     const files = join(staged, 'build');
     const manifest = gameManifestSchema.safeParse(await readJson(join(files, 'manifest.json')));
     if (!manifest.success) throw new PublishFailure('manifest_invalid');
+    if (manifest.data.description !== undefined && !gameDescriptionSchema.safeParse(manifest.data.description).success)
+      throw new PublishFailure('manifest_invalid');
     if (!DesignDocSchema.safeParse(await readJson(join(files, 'design', 'design.json'))).success) {
       throw new PublishFailure('design_invalid');
     }
@@ -192,6 +195,7 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
         join(buildTarget, '.ogm-display.json'),
         JSON.stringify({
           logo: manifest.data.logo,
+          logoInArt: manifest.data.logoInArt,
           loading: manifest.data.loading,
           genres: manifest.data.genres,
           description: manifest.data.description,
@@ -232,6 +236,7 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
       .where(eq(schema.branches.id, published.branchId))
       .get();
     let publishResult: 'published' | 'skipped' | 'failed' = 'skipped';
+    let errors: string[] = [];
     if (!checkId && game?.visibility === 'listed' && branch?.name === 'main') {
       deps.log({
         event: 'build_auto_publish_skipped',
@@ -256,6 +261,7 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
           error instanceof ReleaseError && ['game_unpublished', 'job_not_active'].includes(error.code)
             ? 'skipped'
             : 'failed';
+        errors = gateErrors(error);
         deps.log({
           event: 'build_auto_publish_failed',
           jobId,
@@ -272,8 +278,13 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
       deps.db.update(schema.publishChecks).set({ publishResult }).where(eq(schema.publishChecks.id, checkId)).run();
 
     if (publishResult === 'failed') {
+      deps.db
+        .update(schema.jobs)
+        .set({ failureReasons: JSON.stringify(errors) })
+        .where(eq(schema.jobs.id, jobId))
+        .run();
       settle(deps, jobId, 'failed');
-      return { state: 'failed', reason: 'auto_publish_failed' };
+      return { state: 'failed', reason: 'auto_publish_failed', errors };
     }
 
     settle(deps, jobId, 'done');
@@ -308,7 +319,8 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
 type DisplayManifest = {
   images?: Record<string, { variants?: Record<string, string> }>;
   logo?: string;
-  loading?: { portrait: string; landscape: string };
+  logoInArt?: boolean;
+  loading?: { portrait?: string; landscape: string };
   genres?: string[];
   description?: string;
   tags?: string[];
@@ -388,7 +400,9 @@ async function writeDisplayImages(target: string, manifest: DisplayManifest): Pr
   const rest = await makeDisplayImages(
     target,
     manifest.logo,
-    manifest.loading ? [manifest.loading.portrait, manifest.loading.landscape] : [],
+    manifest.loading
+      ? [...(manifest.loading.portrait ? [manifest.loading.portrait] : []), manifest.loading.landscape]
+      : [],
     Object.values(manifest.images ?? {}).flatMap((slot) => Object.values(slot.variants ?? {})),
     Object.keys(cards),
   );
@@ -409,6 +423,7 @@ async function publishDisplayImages(
       temporary,
       JSON.stringify({
         logo: manifest.logo,
+        logoInArt: manifest.logoInArt,
         loading: manifest.loading,
         genres: manifest.genres,
         description: manifest.description,
@@ -524,6 +539,15 @@ function settle(deps: AppDeps, jobId: string, state: 'done' | 'failed'): void {
 }
 
 class PublishFailure extends Error {}
+
+// One line per refused item: `auto_publish_failed` alone hid restorebound's missing files for days (#1786).
+function gateErrors(error: unknown): string[] {
+  if (!(error instanceof ReleaseError))
+    return [error instanceof Error ? `${error.name}: ${error.message}` : errorName(error)];
+  const payload = error.payload;
+  const reasons = payload ? ('rights' in payload ? payload.rights : payload.verdict.reasons) : [];
+  return reasons.length ? reasons.map((r) => (r.path ? `${r.path}: ${r.detail}` : r.detail)) : [error.code];
+}
 
 async function readJson(path: string): Promise<unknown> {
   try {

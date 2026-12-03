@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import type { AssetsLock, LockEntry } from '@ogm/contracts';
@@ -106,6 +107,23 @@ describe('size rule', () => {
 });
 
 describe('secret rule', () => {
+  it('accepts scoped pnpm integrity hashes while still rejecting secrets', () => {
+    const hash = createHash('sha512').update('package contents').digest('base64');
+    const content = `  resolution: {integrity: sha512-${hash}}\n`;
+    const allowed = input({
+      files: [file('pnpm-lock.yaml', { content })],
+      scopedRootLockfile: true,
+      verifiedLockfileIntegrities: new Set([`sha512-${hash}`]),
+    });
+    expect(codes(evaluateDiff(allowed))).not.toContain('secret');
+    expect(codes(evaluateDiff({ ...allowed, scopedRootLockfile: false }))).toContain('secret');
+    expect(codes(evaluateDiff({ ...allowed, verifiedLockfileIntegrities: new Set() }))).toContain('secret');
+    expect(
+      codes(
+        evaluateDiff({ ...allowed, files: [file('pnpm-lock.yaml', { content: `${content}ghp_${'a'.repeat(36)}\n` })] }),
+      ),
+    ).toContain('secret');
+  });
   it('reports a token class and path without quoting the token', () => {
     const token = 'ghp_abcdefghijklmnopqrstuvwxyz123456';
     const verdict = evaluateDiff(input({ files: [file('README.md', { content: `token=${token}\n` })] }));
@@ -143,14 +161,46 @@ describe('secret rule', () => {
 });
 
 describe('pii rule', () => {
+  it('only exempts verified public registry email in the scoped lockfile', () => {
+    const content = 'deprecated: contact maintainer@example.org\n';
+    const emailMatches = new Set([`1:${content.indexOf('maintainer@example.org')}:maintainer@example.org`]);
+    const scoped = input({
+      files: [file('pnpm-lock.yaml', { content })],
+      scopedRootLockfile: true,
+      publicLockfileEmailMatches: emailMatches,
+    });
+    expect(codes(evaluateDiff(scoped))).not.toContain('pii');
+    expect(codes(evaluateDiff({ ...scoped, publicLockfileEmailMatches: new Set() }))).toContain('pii');
+    expect(codes(evaluateDiff({ ...scoped, files: [file('games/a/readme.md', { content })] }))).toContain('pii');
+    expect(
+      codes(evaluateDiff({ ...scoped, files: [file('pnpm-lock.yaml', { content: `${content}private@example.net` })] })),
+    ).toContain('pii');
+    expect(
+      codes(
+        evaluateDiff({ ...scoped, files: [file('pnpm-lock.yaml', { content: `${content}maintainer@example.org` })] }),
+      ),
+    ).toContain('pii');
+  });
   it('allows sprite palette rows but refuses plausible email addresses', () => {
     const verdict = evaluateDiff(
       input({
-        files: [file('sprites.js', { content: '"x@@@@@@@x@x@j...abc"\n"@x@j.example"\nContact alice@example.com' })],
+        files: [
+          file('sprites.js', {
+            content: [
+              '"x@@@@@@@x@x@j...abc"',
+              '"@x@j.example"',
+              'Contact alice@example.com',
+              // RestoreBound sprites.js line 3811, refused by the release gate (core #1763).
+              '  "...............j@j.jjjj@@@@@@@jjjj..j@j.............",',
+              'Write to first.last+tag@mail.example.co.uk.',
+            ].join('\n'),
+          }),
+        ],
       }),
     );
     expect(verdict.reasons.filter(({ code }) => code === 'pii')).toEqual([
       expect.objectContaining({ detail: 'personal information (email address) at line 3' }),
+      expect.objectContaining({ detail: 'personal information (email address) at line 5' }),
     ]);
   });
 
@@ -255,6 +305,21 @@ describe('rights rule', () => {
     expect(publicVerdict.reasons).toContainEqual(
       expect.objectContaining({ code: 'rights', path: synty.path, detail: expect.stringContaining(synty.id) }),
     );
+  });
+
+  it('matches game-relative lock paths against a games-monorepo tree (RestoreBound 2026-12-02)', () => {
+    // A monorepo tree names files under the game folder; the lock names them relative to it.
+    const vendored = { ...asset, source: 'vendored' as const };
+    const prefixed = [file(`games/restorebound/${asset.path}`), file('games/restorebound/assets.lock.json')];
+    expect(
+      evaluateTree(
+        input({ draft: false, gamePath: 'games/restorebound', files: prefixed, lockfile: lock([vendored]) }),
+      ),
+    ).toEqual({ allowed: true, reasons: [] });
+    const changed = [file(`games/restorebound/${asset.path}`, { sha256: 'f'.repeat(64) })];
+    expect(
+      evaluateDiff(input({ gamePath: 'games/restorebound', files: changed, lockfile: lock([vendored]) })).reasons,
+    ).toContainEqual(expect.objectContaining({ detail: expect.stringContaining('sha256') }));
   });
 
   it('treats vendored companions as locked repo files and reports a missing one', () => {
@@ -388,6 +453,26 @@ describe('game folder rule', () => {
     expect(evaluateDiff(input({ files, gamePath }))).toEqual({ allowed: true, reasons: [] });
   });
 
+  it('allows only the matching game allowlist outside the game folder', () => {
+    expect(evaluateDiff(input({ files: [file('docs/castle-game/assets.allow.json')], gamePath }))).toEqual({
+      allowed: true,
+      reasons: [],
+    });
+    expect(evaluateDiff(input({ files: [file('docs/castle-game/assets.pack-rules.json')], gamePath }))).toEqual({
+      allowed: true,
+      reasons: [],
+    });
+    for (const path of [
+      'docs/castle-game/other.json',
+      'docs/other/assets.allow.json',
+      'docs/other/assets.pack-rules.json',
+    ]) {
+      expect(evaluateDiff(input({ files: [file(path)], gamePath })).reasons).toEqual(
+        expect.arrayContaining([expect.objectContaining({ code: 'path', path })]),
+      );
+    }
+  });
+
   it("refuses a file in another game's folder", () => {
     const files = [file(`${gamePath}/index.html`), file('games/puzzle-game/index.html')];
     const [reason] = evaluateDiff(input({ files, gamePath })).reasons;
@@ -406,6 +491,15 @@ describe('game folder rule', () => {
     const files = [file('packages/shared/ui.ts')];
     expect(codes(evaluateDiff(input({ files, gamePath })))).toEqual(['path']);
     expect(evaluateDiff(input({ files, gamePath, promotion: true }))).toEqual({ allowed: true, reasons: [] });
+  });
+
+  it("lets a standalone game edit its own repository's root but still refuses protected paths", () => {
+    const source = [file('src/game.ts'), file('package.json'), file('levels/one.json')];
+    expect(evaluateDiff(input({ files: source, gamePath: '' }))).toEqual({ allowed: true, reasons: [] });
+    const flagged = evaluateDiff(input({ files: [file('.github/workflows/ci.yml')], gamePath: '' })).reasons;
+    expect(flagged).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'path', path: '.github/workflows/ci.yml' })]),
+    );
   });
 
   it('leaves a change with no game folder to the repository-wide rules', () => {

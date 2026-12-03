@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Principal } from '@ogm/contracts';
 import type { Db } from '@ogm/db';
 import { schema } from '@ogm/db';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 
 import type { Actor, Authorization } from '@ogm/policy';
 
@@ -96,7 +96,21 @@ export function removeMember(db: Db, familyId: string, userId: string): void {
       .delete(schema.familyMembers)
       .where(and(eq(schema.familyMembers.familyId, familyId), eq(schema.familyMembers.userId, userId)))
       .run();
-    if (result.changes) invalidateArtifactGrants(tx, 'user', userId);
+    if (result.changes) {
+      tx.update(schema.invitations)
+        .set({ revokedAt: new Date().toISOString() })
+        .where(
+          and(
+            eq(schema.invitations.familyId, familyId),
+            eq(schema.invitations.kind, 'member'),
+            isNull(schema.invitations.acceptedAt),
+            isNull(schema.invitations.revokedAt),
+            sql`lower(${schema.invitations.email}) IN (SELECT lower(email) FROM user WHERE id = ${userId})`,
+          ),
+        )
+        .run();
+      invalidateArtifactGrants(tx, 'user', userId);
+    }
   });
 }
 

@@ -6,7 +6,12 @@ export type PlayManifest = {
   modes?: { tap?: string }[];
   playArea?: false | { tap?: string; directToPlay?: boolean };
   controlBindings?: Record<string, string>;
-  inputs?: { actions?: Record<string, string>; touch?: string };
+  inputs?: {
+    actions?: Record<string, string>;
+    controls?: Record<string, { layout?: string; stick?: string }>;
+    touch?: string;
+    touchGroups?: unknown;
+  };
 };
 
 /** One bridge message type seen by the shell; repeats of the same type in a row fold into `n`. */
@@ -33,7 +38,7 @@ export type PlayObservation = {
   idleChange: number | null;
   inputChange: number | null;
   input: PlayInput | null;
-  /** The host should draw a move stick (a `move` stick the game does not draw itself): a swipe then means it is gone. */
+  /** The host should draw a move stick (a declared `move` stick): a swipe then means it is gone. */
   expectsStick: boolean;
   /** Why the check stopped before it finished (its deadline, a browser crash). */
   stopped?: string;
@@ -70,9 +75,17 @@ export function startsInPlay(manifest: PlayManifest): boolean {
   return manifest.playArea !== false && manifest.playArea?.directToPlay === true;
 }
 
-/** The game declares a `move` stick and leaves touch controls to the host, so the host must draw that stick. */
+/** The game's gameplay layout determines whether the host must draw a move stick. */
 export function expectsHostStick(manifest: PlayManifest): boolean {
-  return manifest.inputs?.actions?.move === 'stick' && manifest.inputs.touch !== 'self';
+  if (manifest.inputs?.touch === 'self') return false;
+  const controls = manifest.inputs?.controls;
+  if (controls) {
+    const set = controls.gameplay;
+    return set?.layout !== 'tap' && set?.stick === 'move';
+  }
+  return (
+    !manifest.inputs?.touchGroups && manifest.inputs?.touch !== 'self' && manifest.inputs?.actions?.move === 'stick'
+  );
 }
 
 /** The key bound to a move, rightward first: one step of the player when the host draws no stick. */
@@ -111,7 +124,6 @@ export function gameApiAnswer(input: {
         repo: null,
         createdAt: '1970-01-01T00:00:00.000Z',
         delistedAt: null,
-        allowAiGeneratedAssets: false,
         creationStatus: 'ready',
       },
     };

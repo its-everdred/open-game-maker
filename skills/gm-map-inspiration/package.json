@@ -8,10 +8,11 @@
     "pretypecheck": "pnpm --filter @ogm/gm-cli build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "pretest": "pnpm --filter @ogm/gm-cli build",
-    "test": "vitest run skill.test.ts",
+    "test": "vitest run skill.test.ts && python3 -I ../gm-level-design/scripts/test_check_layout.py",
     "lint": "eslint skill.test.ts"
   },
   "devDependencies": {
+    "@gm/pack-smallscaleint": "workspace:*",
     "@ogm/gm-cli": "workspace:*",
     "@types/node": "26.6.6",
     "typescript": "6.0.3",

@@ -14,6 +14,7 @@ export type NewRouteState = {
   draftCompletions: number;
   scopeMessages: string[];
   scopeRequests: Array<Record<string, unknown>>;
+  allowlistChanges: Array<{ method: string; ids: string[] }>;
 };
 
 export async function installNewRoutes(page: Page): Promise<NewRouteState> {
@@ -24,6 +25,7 @@ export async function installNewRoutes(page: Page): Promise<NewRouteState> {
     draftCompletions: 0,
     scopeMessages: [],
     scopeRequests: [],
+    allowlistChanges: [],
   };
   let scopeAgreed = false;
   let scopePromoted = false;
@@ -32,6 +34,47 @@ export async function installNewRoutes(page: Page): Promise<NewRouteState> {
   // The creation flow asks for the Sound step's tiles on every screen. No montage is rendered in this fixture, so the
   // API offers none and the flow skips the step; answer the request so it never falls through to the dev proxy.
   await page.route('**/api/catalog/audio-styles', (route) => json(route, { families: [] }));
+  await page.route('**/api/catalog/packs', (route) =>
+    json(route, {
+      packs: [
+        {
+          id: 'smallscaleint-knight',
+          title: 'Knight',
+          license: 'CC0',
+          rights: { uses: ['in-game', 'vision-input'], attribution: null },
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/catalog/assets?*', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const pack = query.get('pack');
+    if (!pack) return json(route, { assets: [], facets: { pack: { 'smallscaleint-knight': 1 } }, nextCursor: null });
+    return json(route, {
+      assets: [
+        {
+          id: `e2e:${pack}`,
+          title: 'Knight',
+          kind: 'sprite',
+          pack: { id: pack, title: 'Knight' },
+          license: 'CC0',
+          rights: { uses: ['in-game', 'vision-input'], attribution: null },
+          aiGenerated: false,
+          previews: {},
+          usedIn: [],
+        },
+      ],
+      nextCursor: null,
+    });
+  });
+  await page.route('**/api/catalog/usage?*', (route) => json(route, { count: 0 }));
+  await page.route('**/blobs/sha256/*', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="#458588"/></svg>',
+    }),
+  );
   await page.route('**/e2e/*', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('.mp4'))
@@ -54,6 +97,13 @@ export async function installNewRoutes(page: Page): Promise<NewRouteState> {
       return json(route, { id: gameId }, 201);
     }
     return json(route, { games: [] });
+  });
+  await page.route('**/api/v1/games/*/assets/allowlist', (route) => {
+    const method = route.request().method();
+    if (method === 'GET') return json(route, { assets: [] });
+    const { ids } = route.request().postDataJSON() as { ids: string[] };
+    state.allowlistChanges.push({ method, ids });
+    return json(route, { ok: true });
   });
   await page.route('**/api/v1/game-drafts', (route) => {
     state.scopeRequests.push(route.request().postDataJSON() as Record<string, unknown>);

@@ -64,6 +64,68 @@ it('finds in-flight feature work, its files and decisions', async () => {
   expect(JSON.parse(output[0]!).features[0].feature.key).toBe('combat');
 });
 
+it('returns matching tickets and package/service/skill paths without a feature registry match', async () => {
+  const root = tempDir('gm-work-unfeatured-');
+  execFileSync('git', ['-C', root, 'init', '-q']);
+  execFileSync('git', ['-C', root, 'remote', 'add', 'origin', root]);
+  for (const path of [
+    'packages/api/src/session-search.ts',
+    'services/worker/src/session-search.ts',
+    'skills/gm-core/session-search.md',
+  ]) {
+    mkdirSync(join(root, path, '..'), { recursive: true });
+    writeFileSync(join(root, path), '');
+    execFileSync('git', ['-C', root, 'add', path]);
+  }
+  execFileSync('git', [
+    '-C',
+    root,
+    '-c',
+    'user.name=test',
+    '-c',
+    'user.email=test@example.test',
+    'commit',
+    '-qm',
+    'fixture',
+  ]);
+  execFileSync('git', ['-C', root, 'branch', 'aiur/88-session-search']);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'aiur-main'), '#!/bin/sh\necho \'{"features":[]}\'\n');
+  writeFileSync(
+    join(bin, 'gh'),
+    `#!/bin/sh\ncase "$2$3" in\n  *issues*) echo '{"number":88,"title":"Session search service","state":"open","body":"Shared session search API","assignee":{"login":"api-owner"},"updated_at":"2026-11-29"}'; echo '{"number":89,"title":"Session search monitor","state":"open","body":"Unassigned session search monitoring","assignee":null,"assignees":[],"updated_at":"2026-11-29"}' ;;\n  *pulls/22/files*) echo '"packages/api/src/session-search.ts"' ;;\n  *pulls/22) echo '{"changed_files":1}' ;;\n  *pulls?*) echo '{"number":22,"title":"Session API","state":"open","body":"Refs #88","head":{"ref":"aiur/88-session-search"}}' ;;\n  *) exit 1 ;;\nesac\n`,
+  );
+  chmodSync(join(bin, 'aiur-main'), 0o755);
+  chmodSync(join(bin, 'gh'), 0o755);
+  const output: string[] = [];
+  const context = {
+    cwd: root,
+    env: { PATH: `${bin}:${process.env.PATH}` },
+    assetsRoot: null,
+    json: true,
+    limit: 10,
+    out: (line: string) => output.push(line),
+  } as GmContext;
+
+  expect(await command.run(context, ['session search'], {})).toBe(0);
+  const report = JSON.parse(output[0]!);
+  expect(report.features).toEqual([]);
+  expect(report.ticketMatches.map((issue: { number: number }) => issue.number)).toEqual([88, 89]);
+  expect(report.ticketMatches[0].owner).toBe('api-owner');
+  expect(report.ticketMatches[1].owner).toBeNull();
+  expect(report.pulls.map((pull: { number: number }) => pull.number)).toEqual([22]);
+  expect(report.pulls[0].files).toEqual(['packages/api/src/session-search.ts']);
+  expect(report.branches).toEqual([expect.stringContaining('refs/heads/aiur/88-session-search')]);
+  expect(report.paths).toEqual(
+    expect.arrayContaining([
+      'packages/api/src/session-search.ts',
+      'services/worker/src/session-search.ts',
+      'skills/gm-core/session-search.md',
+    ]),
+  );
+});
+
 /* #1399 point 4: a worker searching a topic must see the creator's standing preferences on it before building. */
 it('reports active creator preferences that match the topic and skips superseded ones', () => {
   const registry = readPreferences(preferencesDirectory);

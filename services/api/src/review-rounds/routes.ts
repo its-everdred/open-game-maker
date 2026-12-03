@@ -1,19 +1,18 @@
-import { and, eq, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { BlobHash } from '@ogm/blob-store';
 import { schema } from '@ogm/db';
 import type { ApiBindings } from '../app/types.js';
 import { HttpError } from '../app/errors.js';
 import { parseBody } from '../app/validate.js';
-import { authorizedCreatorReviewGame, authorizedReviewGame } from '../games/authorize.js';
+import { authorizedActivityGame, authorizedCreatorReviewGame, authorizedReviewGame } from '../games/authorize.js';
 import { editorBuildUrl, sliceUrl } from '../games/editor-url.js';
-import { reviewMediaUrl } from '../blobs/review-url.js';
 import { currentPreview, listPreviews } from '../previews/store.js';
 import { answerRound, getRound, latestPublishedPrototypeRound, latestRoundForTicket } from './store.js';
 import { bindReviewEpisode, markReviewAnswered, readReviewEpisode } from './answer-guard.js';
 import { captureRoundTrack } from './capture-track.js';
 import { logReviewFeedRefresh } from './feed-log.js';
+import { requireCommandOwner } from '../commands/owner.js';
 
 export const prefix = '/api/v1';
 const Answer = z
@@ -27,9 +26,13 @@ const Answer = z
 type Media = { kind: string; ref: string; role?: 'target'; meta?: unknown; scenario?: string };
 export default new Hono<ApiBindings>()
   .get('/games/:gameId/review-rounds', async (c) => {
-    const game = authorizedReviewGame(c);
+    const activity = c.req.query('activity') === '1';
+    const game = activity ? authorizedActivityGame(c) : authorizedReviewGame(c);
     const deps = c.get('deps');
     const includeGameplay = c.req.query('includeGameplay') === '1';
+    const offsetText = c.req.query('activityOffset') ?? '0';
+    if (activity && (!/^\d{1,8}$/u.test(offsetText) || !Number.isSafeInteger(Number(offsetText))))
+      throw new HttpError(400, 'invalid_offset');
     const historyTicket = c.req.query('historyTicket');
     if (historyTicket !== undefined && !/^[1-9]\d*$/u.test(historyTicket)) throw new HttpError(400, 'invalid_ticket');
     const rounds = deps.db
@@ -38,8 +41,12 @@ export default new Hono<ApiBindings>()
       .where(
         and(
           eq(schema.reviewRounds.gameId, game.id),
-          historyTicket ? eq(schema.reviewRounds.ticket, historyTicket) : isNull(schema.reviewRounds.verdict),
           historyTicket
+            ? eq(schema.reviewRounds.ticket, historyTicket)
+            : activity
+              ? undefined
+              : isNull(schema.reviewRounds.verdict),
+          historyTicket || activity
             ? undefined
             : sql`NOT EXISTS (
             SELECT 1 FROM review_rounds AS newer
@@ -52,19 +59,22 @@ export default new Hono<ApiBindings>()
               AND (julianday(newer.posted_at) > julianday(${schema.reviewRounds.postedAt})
                 OR (julianday(newer.posted_at) = julianday(${schema.reviewRounds.postedAt}) AND newer.rowid > review_rounds.rowid))
           )`,
+          or(
+            ne(schema.reviewRounds.category, 'gameplay'),
+            sql`EXISTS (SELECT 1 FROM json_each(${schema.reviewRounds.media}) WHERE json_extract(value, '$.kind') = 'build')`,
+          ),
           includeGameplay
             ? undefined
             : or(
                 ne(schema.reviewRounds.category, 'gameplay'),
                 eq(schema.reviewRounds.track, 'prototype-publish'),
                 sql`EXISTS (SELECT 1 FROM json_each(${schema.reviewRounds.media}) WHERE json_extract(value, '$.kind') = 'build' AND json_extract(value, '$.ref') = 'live-' || ${schema.reviewRounds.id})`,
-                and(
-                  eq(schema.reviewRounds.phase, 'mock'),
-                  sql`NOT EXISTS (SELECT 1 FROM json_each(${schema.reviewRounds.media}) WHERE json_extract(value, '$.kind') = 'build')`,
-                ),
               ),
         ),
       )
+      .orderBy(...(activity ? [desc(schema.reviewRounds.postedAt), desc(schema.reviewRounds.id)] : []))
+      .limit(activity ? 20 : -1)
+      .offset(activity ? Number(offsetText) : 0)
       .all();
     const result = await Promise.all(
       rounds.map(async (round) => {
@@ -84,11 +94,11 @@ export default new Hono<ApiBindings>()
               kind: item.kind,
               ...(item.role === 'target' ? { role: item.role } : {}),
               ...(item.meta === undefined ? {} : { meta: item.meta }),
-              url: await reviewMediaUrl(deps.blobStore, deps.config.appOrigin, item.ref as BlobHash),
+              id: item.ref,
             })),
         );
         const build = media.find((item) => item.kind === 'build');
-        const published = round.track === 'prototype-publish' && build && game.slug ? build : undefined;
+        const published = round.track === 'prototype-publish' ? build : undefined;
         const live =
           build?.ref === `live-${round.id}` && game.slug && /^[1-9]\d{0,15}$/u.test(round.ticket) ? build : undefined;
         const liveUrl = live
@@ -197,6 +207,7 @@ export default new Hono<ApiBindings>()
     });
   })
   .post('/games/:gameId/review-rounds/:id/missing-media', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedCreatorReviewGame(c);
     const deps = c.get('deps');
     const round = getRound(deps.db, game.id, c.req.param('id'));
@@ -251,6 +262,7 @@ export default new Hono<ApiBindings>()
     return c.json({ status: 'asked' });
   })
   .post('/games/:gameId/review-rounds/:id/answer', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedCreatorReviewGame(c);
     const answer = await parseBody(c, Answer);
     const deps = c.get('deps');

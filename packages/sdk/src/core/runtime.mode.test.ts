@@ -1,7 +1,7 @@
 import type { ActionFrame, GameInstance, GameManifest, MultiplayerHooksV2 } from '@ogm/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { FixedClock } from './clock.js';
+import { FixedClock, STEP_MS } from './clock.js';
 import { EventRing } from './events.js';
 import type { SdkHostApi } from './host-api.js';
 import { RuntimeImpl } from './runtime.js';
@@ -122,5 +122,17 @@ describe('the runtime seam', () => {
     expect(steps.length).toBeGreaterThan(0);
     expect(controller.net.started).toBe(true);
     expect(controller.net.tick).toBeGreaterThan(0);
+  });
+});
+
+describe('onFrame', () => {
+  it('passes the interpolation alpha with each drawn frame', () => {
+    const { runtime } = harness(hostManifest);
+    const frames: [number, number][] = [];
+    runtime.onFrame((dt, alpha) => frames.push([dt, alpha]));
+    runtime.advance(STEP_MS * 1.5);
+    expect(frames).toHaveLength(1);
+    expect(frames[0]![0]).toBe(1 / 60);
+    expect(frames[0]![1]).toBeCloseTo(0.5);
   });
 });

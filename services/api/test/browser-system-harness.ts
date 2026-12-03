@@ -125,6 +125,9 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
     };
     return {
       origin: apiOrigin,
+      makeAdmin(email: string) {
+        deps!.sqlite.prepare("UPDATE allowed_users SET role = 'admin' WHERE email = ?").run(email);
+      },
       configureRooms(url: string, internalSecret: string, grantSecret: string) {
         deps!.config.roomsInternalUrl = url;
         deps!.config.roomsInternalSecret = internalSecret;
@@ -345,6 +348,12 @@ export async function startBrowserSystem(appOrigin: string, editorBuildDirectory
           .run();
         deps!.registry.chatJobs = createChatJobDirectory(deps!.db);
         return jobId;
+      },
+      setInstanceOwner() {
+        const user = deps!.sqlite.prepare('SELECT id FROM user WHERE email = ?').get('player@example.test') as
+          { id: string } | undefined;
+        if (!user) throw new Error('sign in before setting the instance owner');
+        deps!.config.instanceOwnerId = user.id;
       },
       seedReview() {
         deps!.db

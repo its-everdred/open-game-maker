@@ -4,6 +4,7 @@ import { ScopeChoices } from '@ogm/contracts';
 import { audioDirectionText, hasAudioDirection } from '@ogm/contracts';
 import { schema, type Db } from '@ogm/db';
 import { and, desc, eq, inArray, lte } from 'drizzle-orm';
+import { fontChoiceLines } from '../scope/font-choices.js';
 
 // A New Game request's parent issue: the one issue the New Game flow files when the creator finishes the scope chat.
 // It carries only a privacy-safe summary and an opaque reference; the conversation, transcripts, pastes, attachments
@@ -83,6 +84,7 @@ function choicesSection(choices: ScopeChoices | null): string {
     `- Players: ${choices.players}`,
     `- Point of view: ${plain(choices.pov)}`,
     ...(hasAudioDirection(choices.audio) ? [`- Audio direction: ${plain(audioDirectionText(choices.audio))}`] : []),
+    ...fontChoiceLines(choices.fonts, plain),
     ...(choices.other === undefined ? [] : [`- Other: ${plain(choices.other)}`]),
   ];
   return ['## Creation choices', ...lines].join('\n');

@@ -18,7 +18,7 @@ export async function inspectReviewOwners(deps: {
   const games = deps.db.select().from(schema.games).all();
   for (const game of games) {
     const daemon = reviewDaemonForGame(deps.db, game.id);
-    if (!daemon || !game.githubPath || (daemon.status !== 'running' && daemon.status !== 'idle')) continue;
+    if (!daemon || game.githubPath == null || (daemon.status !== 'running' && daemon.status !== 'idle')) continue;
     try {
       for (const track of await listTracks(daemon.checkoutPath, game.githubPath)) {
         const first = track.phases[0];

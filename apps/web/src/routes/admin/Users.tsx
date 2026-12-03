@@ -1,3 +1,4 @@
+import { AdminError } from './AdminError';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 
@@ -50,7 +51,7 @@ export function Users() {
       adminRequest(`/admin/users/${encodeURIComponent(user.email)}/invite`, { method: 'POST', json: {} }),
   });
   if (users.isPending || me.isPending) return <p className="admin-state">Loading users…</p>;
-  if (users.isError || me.isError) return <p className="admin-state">Not allowed</p>;
+  if (users.isError || me.isError) return <AdminError errors={[users.error, me.error]} />;
   return (
     <>
       <GlassUsers

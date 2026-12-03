@@ -4,12 +4,19 @@ export type StreamedChatMessage = Omit<BuildChatMessage, 'id' | 'kind'> & {
   id: string;
   kind: string;
   optimistic?: boolean;
+  awaitingAdmission?: boolean;
 };
 
 type EventSourceFactory = (url: string) => EventSource;
 
 export function reduceMessages(messages: StreamedChatMessage[], incoming: StreamedChatMessage): StreamedChatMessage[] {
   const withoutDuplicate = messages.filter((message) => message.id !== incoming.id);
+  if (
+    incoming.optimistic &&
+    incoming.awaitingAdmission &&
+    withoutDuplicate.some((row) => matchesOptimistic(incoming, row))
+  )
+    return withoutDuplicate;
   const reconciled = incoming.optimistic
     ? withoutDuplicate
     : withoutDuplicate.filter((message) => !matchesOptimistic(message, incoming));
@@ -75,7 +82,10 @@ export function subscribeChat(
 }
 
 function matchesOptimistic(left: StreamedChatMessage, right: StreamedChatMessage): boolean {
-  if (!left.optimistic || right.actor !== 'creator' || left.actor !== right.actor || left.text !== right.text)
-    return false;
-  return Math.abs(Date.parse(left.at) - Date.parse(right.at)) <= 5_000;
+  if (!left.optimistic || right.actor !== 'creator' || left.actor !== right.actor) return false;
+  if (left.awaitingAdmission)
+    return left.job_id === right.job_id && (left.text === right.text || left.text?.slice(0, 4000) === right.text);
+  if (left.text !== right.text) return false;
+  const delta = Date.parse(right.at) - Date.parse(left.at);
+  return Math.abs(delta) <= 5_000;
 }

@@ -7,7 +7,13 @@ import { z } from 'zod';
 import { loadIndex } from './build.js';
 import { ATLAS_COLLECTION_ID, atlasDatabasePath } from './atlas.js';
 import { warmAtlasCounts } from './atlas-counts.js';
-import { buildCatalog, floorCatalogPackCounts, prepareCatalog, type CatalogIndex } from './catalog.js';
+import {
+  buildCatalogAsync,
+  floorCatalogPackCountsAsync,
+  prepareCatalogAsync,
+  sortCatalogAssets,
+  type CatalogIndex,
+} from './catalog.js';
 import { loadCatalogLinks } from './catalog-links.js';
 import { recoverCatalogCards } from './catalog-recover.js';
 import { indexUncardedPacks } from './catalog-uncarded.js';
@@ -41,8 +47,8 @@ export async function loadCatalog(root: string, existingIndex?: CardIndex): Prom
     }
   }
   const result = await readProjection(root, existingIndex);
-  if (existingIndex) result.assets.sort((a, b) => a.id.localeCompare(b.id));
-  else prepareCatalog(result);
+  if (existingIndex) await sortCatalogAssets(result);
+  else await prepareCatalogAsync(result);
   return result;
 }
 
@@ -52,7 +58,7 @@ async function readProjection(root: string, existingIndex?: CardIndex): Promise<
     readFile(join(root, 'catalog.json'), 'utf8'),
   ]);
   const parsed = catalogueSchema.parse(JSON.parse(raw));
-  const result = buildCatalog(index, parsed.packs);
+  const result = await buildCatalogAsync(index, parsed.packs, !existingIndex);
   const atlasCollection = index.collections[ATLAS_COLLECTION_ID];
   result.atlas = {
     root,
@@ -67,7 +73,7 @@ async function readProjection(root: string, existingIndex?: CardIndex): Promise<
   await recoverCatalogCards(root, index, result);
   await indexUncardedPacks(root, parsed.packs, result, index);
   await loadCatalogLinks(root, parsed.packs, result);
-  floorCatalogPackCounts(result);
+  await floorCatalogPackCountsAsync(result);
   // A damaged used-in index loses the badges, not the catalogue; the next publish rewrites it.
   const usedIn = await readUsedIn(root).catch((error: unknown) => {
     console.error(
@@ -76,6 +82,10 @@ async function readProjection(root: string, existingIndex?: CardIndex): Promise<
     return { version: 1 as const, games: {} };
   });
   result.usedIn = usedInByAsset(usedIn);
-  for (const asset of result.assets) asset.usedIn = result.usedIn.get(asset.id) ?? [];
+  for (let at = 0; at < result.assets.length; at++) {
+    if (at % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+    const asset = result.assets[at]!;
+    asset.usedIn = result.usedIn.get(asset.id) ?? [];
+  }
   return result;
 }

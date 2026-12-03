@@ -11,7 +11,7 @@ import type { AppDeps } from '../app/types.js';
 import { createInvitation } from '../invites/invites.js';
 import { hashOf } from '../invites/tokens.js';
 import { getGameAccess, hasGameAccess } from '../games/games.js';
-import { createRelayRoom, invalidateRelayRoomUser, revokeRelayRoom } from './client.js';
+import { createRelayRoom, invalidateRelayRoomUser, relayRoomOptions, revokeRelayRoom } from './client.js';
 
 const ROOM_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -83,6 +83,7 @@ export async function createRoom(
     pauseOnDisconnect?: boolean;
     rulesetHash?: string;
     mode?: string;
+    requireMatch?: boolean;
   },
   nowMs = Date.now(),
   fetchImpl: typeof fetch = fetch,
@@ -111,11 +112,15 @@ export async function createRoom(
       ),
     )
     .get();
-  if (existing) return grantResponse(deps, existing, principal.userId, 'owner', principal.displayName, nowMs);
+  if (existing) {
+    if (input.requireMatch) await validateReuse(existing);
+    return grantResponse(deps, existing, principal.userId, 'owner', principal.displayName, nowMs);
+  }
 
   const key = `${input.gameId}\0${input.branchId}`;
   const pending = pendingFor(deps);
   let creation = pending.get(key);
+  const sharedCreation = creation !== undefined;
   if (!creation) {
     creation = (async () => {
       const maxPlayers = Math.min(
@@ -161,7 +166,27 @@ export async function createRoom(
   } finally {
     if (pending.get(key) === creation) pending.delete(key);
   }
+  if (sharedCreation && input.requireMatch) await validateReuse(room);
   return grantResponse(deps, room, principal.userId, 'owner', principal.displayName, nowMs);
+
+  async function validateReuse(room: RoomRow): Promise<void> {
+    const maxPlayers = Math.min(
+      Math.max(Math.floor(input.maxPlayers ?? LIMITS.maxPlayersDefault), 1),
+      LIMITS.maxPlayersCeiling,
+    );
+    if (room.buildId !== input.buildId || room.maxPlayers !== maxPlayers)
+      throw new HttpError(409, 'room_options_mismatch');
+    const options = await relayRoomOptions(deps, room.id, fetchImpl);
+    if (
+      options.protocol !== (input.protocol ?? 1) ||
+      options.mode !== (input.mode ?? 'host') ||
+      options.teams !== (input.teams ?? 'none') ||
+      options.spectators !== (input.spectators ?? 'off') ||
+      options.pauseOnDisconnect !== (input.pauseOnDisconnect ?? true) ||
+      options.rulesetHash !== (input.rulesetHash ?? '')
+    )
+      throw new HttpError(409, 'room_options_mismatch');
+  }
 }
 
 export async function createRoomInvitation(
@@ -190,6 +215,7 @@ export async function joinRoom(
   principal: UserPrincipal,
   token: string,
   nowMs = Date.now(),
+  expectedPin?: { gameId: string; branchId: string; buildId: string },
 ): Promise<RoomGrantResponse> {
   const invitation = deps.db
     .select()
@@ -205,6 +231,14 @@ export async function joinRoom(
   const room = deps.db.select().from(schema.rooms).where(eq(schema.rooms.id, invitation.roomId)).get();
   if (!room || room.gameId !== invitation.gameId) throw new HttpError(410, 'invite_gone');
   if (room.endedAt) throw new HttpError(410, 'room_ended');
+  if (
+    expectedPin &&
+    (room.gameId !== expectedPin.gameId ||
+      room.branchId !== expectedPin.branchId ||
+      room.buildId !== expectedPin.buildId)
+  ) {
+    throw new HttpError(409, 'room_pin_mismatch');
+  }
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, room.gameId)).get();
   const family = game
     ? deps.db.select().from(schema.families).where(eq(schema.families.id, game.familyId)).get()

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 import type { Patch } from './bridge.js';
-import type { ActionFrame, ActionValue, ControlsLayout, Insets, Vec3 } from './input.js';
-import { touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
+import type { ActionFrame, ActionValue, ControlsLayout, Insets, TouchIcon, Vec3 } from './input.js';
+import { controlSetSchema, touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
 import { netManifestSchema } from './net.js';
 
 /* Manifest strings are rendered as text by consumers (A4 §4 rule 3); caps keep them bounded. */
@@ -36,7 +36,7 @@ export type Widget =
   | { kind: 'toggle' }
   | { kind: 'choice'; options: { value: string; label: string; icon?: string }[] }
   | { kind: 'color'; palette?: string[] }
-  | { kind: 'count'; min: number; max: number; semantics: 'param' | 'instances' }
+  | { kind: 'count'; min: number; max: number; semantics: 'param' | 'instances'; prefab?: string }
   | { kind: 'text'; maxLength: number }
   | { kind: 'place'; prefab: string }
   | { kind: 'path' }
@@ -65,6 +65,7 @@ export const widgetSchema: z.ZodType<Widget> = z.lazy(() =>
       min: z.number().int(),
       max: z.number().int(),
       semantics: z.enum(['param', 'instances']),
+      prefab: z.string().min(1).max(200).optional(),
     }),
     z.looseObject({ kind: z.literal('text'), maxLength: z.number().int().positive() }),
     z.looseObject({ kind: z.literal('place'), prefab: z.string().min(1) }),
@@ -110,15 +111,39 @@ export const gameMenusSchema = z.strictObject({
 export const SCENARIO_NAME = /^[a-z0-9][a-z0-9_-]{0,63}(?:\/[a-z0-9][a-z0-9_-]{0,63})?$/u;
 export const scenarioNameSchema = z.string().regex(SCENARIO_NAME);
 
+/** Maximum description length for the two-line games list. */
+export const GAME_DESCRIPTION_MAX_LENGTH = 30;
+export const gameDescriptionSchema = z
+  .string()
+  .min(1)
+  .max(GAME_DESCRIPTION_MAX_LENGTH)
+  .regex(/^[^\r\n]+$/u);
+
 /** A4 §6 `core.manifest` fields plus the B7 §3 minimum additions. */
+/** A game-declared editor action runs transiently and never enters its design document. */
+export const editorActionSchema = z.looseObject({
+  id: z.string().max(64).regex(CONTROL_ID_PATTERN),
+  label,
+  group: z.string().max(200).optional(),
+});
+export type EditorAction = z.infer<typeof editorActionSchema>;
+
+export const editorPanelSchema = z.looseObject({
+  id: z.enum(['map', 'arena', 'visuals', 'characters', 'tuning', 'audio']),
+  controls: z.array(z.string().regex(CONTROL_ID_PATTERN)).max(100),
+  actions: z.array(editorActionSchema).max(100).optional(),
+});
+
 export const gameManifestSchema = z.looseObject({
+  /** Optional game-declared developer panels; unsupported panels stay hidden. */
+  editorPanels: z.array(editorPanelSchema).max(6).optional(),
   id: z.string().min(1).max(64),
   /** Semver range of the SDK the game targets. */
   sdk: z.string().min(1).max(64),
   title,
   /** Genre names displayed as icons in the games library. */
   genres: z.array(z.string().min(1).max(32)).max(4).optional(),
-  /** One line shown under the title on the game's detail view. */
+  /** Historical manifests may contain up to 160 characters; new publications use gameDescriptionSchema. */
   description: z.string().min(1).max(160).optional(),
   /** Extra tag names (vibe, art, world, players) shown as chips on the detail view. */
   tags: z.array(z.string().min(1).max(32)).max(8).optional(),
@@ -127,11 +152,16 @@ export const gameManifestSchema = z.looseObject({
     .string()
     .regex(/^media\/[a-zA-Z0-9_-]+\.(png|webp|svg)$/u)
     .optional(),
+  /** Artwork already contains the game title; no separate logo is needed. */
+  logoInArt: z.boolean().optional(),
   menus: gameMenusSchema.optional(),
   /** Build-relative source images used while this game loads. */
   loading: z
     .looseObject({
-      portrait: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.png$/u),
+      portrait: z
+        .string()
+        .regex(/^media\/[a-zA-Z0-9_-]+\.png$/u)
+        .optional(),
       landscape: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.png$/u),
     })
     .optional(),
@@ -148,8 +178,10 @@ export const gameManifestSchema = z.looseObject({
     .optional(),
   inputs: z.looseObject({
     actions: z.record(z.string().min(1).max(32), z.enum(['button', 'axis', 'stick'])),
-    /** The game draws its own touch controls instead of using the host overlay. */
-    touch: z.literal('self').optional(),
+    /** Self-drawn controller overlays are forbidden. */
+    touch: z.never().optional(),
+    /** Named screen or context control sets, selected through host.controls. */
+    controls: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/u), controlSetSchema).optional(),
     /** The icon each host touch button shows; an undeclared button gets one picked from its action's name. */
     icons: z.record(z.string().min(1).max(32), touchIconSchema).optional(),
     /** Gameplay touch buttons grouped at the left and right edges, in display order. */
@@ -307,10 +339,14 @@ export interface GameInstance<D, S> {
   pause(): void;
   resume(): void;
   dispose(): void;
+  /** Run a declared transient editor action in edit mode. */
+  editorAction?(id: string): void;
   /** Deterministic given `next` (E04-15). */
   applyDesign(next: D, patches: Patch[]): 'live' | 'restart-scene';
   /** Also the `renderGameToText` source (A9 §3.1). */
   serialize(): SaveData<S>;
+  /** `false` mid-fight or mid-draft: the SDK's automatic save reuses the last safe save instead of `serialize()`. */
+  canSaveNow?(): boolean;
   restore(save: SaveData<S>): void;
   migrate?(prev: SaveData<unknown>): SaveData<S>;
   pick?(nx: number, ny: number): TargetRef[];
@@ -414,6 +450,12 @@ export type PlayerSettings = {
   touchSide?: 'left' | 'right';
   textScale: number;
   reduceMotion: boolean;
+  /** No full-screen flashes (photosensitivity); the SDK feel module reads it. */
+  reduceFlash?: boolean;
+  /** Camera shake strength, 0 (none) to 1 (full). */
+  shakeStrength?: number;
+  /** Status-effect and particle intensity, 0 to 1. */
+  effectIntensity?: number;
   gameOptions?: Record<string, boolean | string | number>;
   keyboardBindings?: Record<string, string>;
 };
@@ -429,10 +471,20 @@ export interface HostApi {
   test: { register(hooks: GmTestHooks): void };
   /** Hide the host Pause control on the game's own menu screens; it shows by default and again after a reload. */
   setHostPauseVisible?(visible: boolean): void;
+  /** Open the host-owned pause menu. The player resumes through that menu. */
+  requestPause?(): void;
   /** Declare the host Back button and register its action. It is hidden until enabled. */
   back?: { set(options: { enabled: boolean; label?: string }): void; on(callback: () => void): () => void };
   /** Choose the host touch controls for the current screen; `gameplay` until set, and again after a reload. */
-  controls?: { set(options: { layout: ControlsLayout }): void };
+  controls?: {
+    set(options: { layout: ControlsLayout }): void;
+    /** The icon the host shows for an action, for in-game prompts: draw it instead of a key or button letter. */
+    glyph(action: string): { icon: TouchIcon; svg: string };
+  };
+  /** Update declared editor panel visibility and current control values for this running session. */
+  editor?: {
+    setPanels(panels: readonly { id: string; visible: boolean; values?: Record<string, unknown> }[]): void;
+  };
 }
 
 export const gameSchemas = {

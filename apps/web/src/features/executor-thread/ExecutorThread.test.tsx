@@ -214,6 +214,60 @@ describe('executor thread', () => {
     expect(onOpenCommand).toHaveBeenCalledWith(command);
   });
 
+  it('hides harness turns while retaining confirmed operator and executor messages', async () => {
+    const example = '<task-notification>my example</task-notification>';
+    useThreadStore.setState({
+      owner: OWNER,
+      local: [{ id: 'local', request_id: 5, role: 'operator', text: example, attachments: [], local: 'sent' }],
+    });
+    pages = [
+      {
+        messages: [],
+        next_after: 0,
+        queued: [{ id: 'queued', request_id: 5, role: 'operator', text: example, attachments: [], delivery: 'queued' }],
+      },
+      {
+        messages: [
+          {
+            id: 'task',
+            pos: 1,
+            role: 'operator',
+            text: '<task-notification><output-file>/tmp/private</output-file></task-notification>',
+            attachments: [],
+          },
+          {
+            id: 'reminder',
+            pos: 2,
+            role: 'operator',
+            text: '<system-reminder>private</system-reminder>',
+            attachments: [],
+          },
+          { id: 'command', pos: 3, role: 'operator', text: '<command-name>private</command-name>', attachments: [] },
+          { id: 'system', pos: 4, role: 'system', text: 'private', attachments: [] },
+          { id: 'journal', pos: 5, role: 'operator', text: example, attachments: [] },
+          {
+            id: 'tagged',
+            pos: 6,
+            role: 'operator',
+            text: '<command-name>example</command-name>\n\n[Sent from Open Game Maker: screen /play]',
+            attachments: [],
+          },
+          { id: 'person', pos: 7, role: 'operator', text: 'Make it blue', attachments: [] },
+          reply(8, 'Done'),
+        ],
+        next_after: 8,
+        queued: [],
+      },
+    ];
+    await pull(OWNER);
+    await pull(OWNER);
+    render(<ExecutorThread creatorId={OWNER} title="Blobs" context={{}} commands={[]} onOpenCommand={vi.fn()} />);
+    expect(screen.queryByText(/private/u)).toBeNull();
+    for (const text of [example, '<command-name>example</command-name>', 'Make it blue'])
+      expect(screen.getByText(text).closest('article')?.classList.contains('creator')).toBe(true);
+    expect(screen.getByText('Done').closest('article')?.classList.contains('agent')).toBe(true);
+  });
+
   it('hides the context note from the creator’s own messages', () => {
     const journal: ThreadMessage[] = [
       {

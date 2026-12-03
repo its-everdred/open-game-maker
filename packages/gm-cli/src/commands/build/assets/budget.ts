@@ -24,6 +24,7 @@ export function budgetReport(
     if ((asset.phase ?? 'boot') !== phase) continue;
     const name = asset.file[tier] ?? asset.file['*'];
     if (name) names.add(name);
+    for (const level of asset.lod?.[tier] ?? []) names.add(level);
   }
   for (const entry of plan?.entries ?? []) {
     if (

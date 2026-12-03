@@ -1,4 +1,4 @@
-# Open Game Maker 2000
+# Open Game Maker
 
 Kevin's voice-first game maker. This repo holds research, the scope, prototypes and the skills Game Maker's agents will
 use. Work here the way those agents will work: dogfood the skills.

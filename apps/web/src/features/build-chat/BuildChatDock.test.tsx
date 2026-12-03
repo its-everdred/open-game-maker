@@ -104,7 +104,11 @@ describe('BuildChatDock', () => {
       await Promise.resolve();
     });
     expect(screen.getByText('Hello from dock')).toBeInTheDocument();
-    expect(api).toHaveBeenCalledWith(`/jobs/${job.id}/chat`, { method: 'POST', json: { text: 'Hello from dock' } });
+    expect(api).toHaveBeenCalledWith(`/jobs/${job.id}/chat`, {
+      method: 'POST',
+      reauthenticate: true,
+      json: { text: 'Hello from dock' },
+    });
     await act(async () => {
       resolvePost({ id: 'm_sent', job_id: job.id, at: '', actor: 'creator', kind: 'text', text: 'Hello from dock' });
       await pending;
@@ -124,6 +128,7 @@ describe('BuildChatDock', () => {
     expect(api).toHaveBeenCalledTimes(1);
     expect(api).toHaveBeenCalledWith('/jobs', {
       method: 'POST',
+      reauthenticate: true,
       json: expect.objectContaining({ gameId: 'g_1', branchId: 'v2', kind: 'feature', start: 'now' }),
     });
     // Admission creates the job; subsequent chat messages use its chat endpoint.
@@ -132,8 +137,23 @@ describe('BuildChatDock', () => {
 
     await send('And make it creak');
     await waitFor(() =>
-      expect(api).toHaveBeenLastCalledWith('/jobs/j_new/chat', { method: 'POST', json: { text: 'And make it creak' } }),
+      expect(api).toHaveBeenLastCalledWith('/jobs/j_new/chat', {
+        method: 'POST',
+        reauthenticate: true,
+        json: { text: 'And make it creak' },
+      }),
     );
+  });
+
+  it('keeps the opening message when the admitted job appears before its stream', async () => {
+    api.mockResolvedValue({ jobId: 'j_new', state: 'admitted' });
+    renderDock();
+    act(() => useDock.getState().startEdit({ gameId: 'g_1', branchId: 'main', title: 'Goblin Cellar' }));
+    await send('Hello');
+    expect(screen.getByText('Hello')).toBeInTheDocument();
+    jobState.jobs = [buildChatJob({ id: 'j_new', gameId: 'g_1', branchId: 'main' })];
+    act(() => useDock.setState({ view: 'chat' }));
+    expect(screen.getByText('Hello')).toBeInTheDocument();
   });
 
   it('posts into the running job instead of starting another one', async () => {
@@ -362,6 +382,33 @@ describe('BuildChatDock', () => {
     expect(element).toHaveProperty('scope.conversation', `/api/v1/jobs/${job.id}/chat/messages`);
     expect(element).toHaveProperty('scope.tickets', ['57']);
     expect(document.querySelector('.build-chat-landscape-list')).not.toBeNull();
+  });
+
+  it('keeps draft input mounted when its stored opening arrives and enables the element on reopening', async () => {
+    if (!customElements.get(AIUR_CONVERSATION_TAG))
+      customElements.define(AIUR_CONVERSATION_TAG, class extends HTMLElement {});
+    api.mockResolvedValue({ jobId: 'j_new', state: 'admitted' });
+    renderDock();
+    act(() => useDock.getState().startEdit({ gameId: 'g_1', branchId: 'main', title: 'Goblin Cellar' }));
+    await send('Hello');
+    jobState.jobs = [buildChatJob({ id: 'j_new', gameId: 'g_1', branchId: 'main' })];
+    act(() => useDock.setState({ view: 'chat' }));
+    expect(screen.getByText('Hello')).toBeInTheDocument();
+    expect(document.querySelector(AIUR_CONVERSATION_TAG)).toBeNull();
+    const composer = document.querySelector('aiur-composer') as ComposerElement;
+    composer.value = 'Follow-up';
+    await waitFor(() => expect(chatListeners.has('j_new')).toBe(true));
+    act(() =>
+      chatListeners.get('j_new')?.(
+        { id: 'm_new', job_id: 'j_new', at: new Date().toISOString(), actor: 'creator', kind: 'text', text: 'Hello' },
+        1,
+      ),
+    );
+    expect(document.querySelector('aiur-composer')).toBe(composer);
+    expect(composer.value).toBe('Follow-up');
+    expect(document.querySelector(AIUR_CONVERSATION_TAG)).toBeNull();
+    act(() => useDock.getState().openChat('j_new', jobState.jobs as ReturnType<typeof buildChatJob>[]));
+    expect(document.querySelector(AIUR_CONVERSATION_TAG)).not.toBeNull();
   });
 });
 

@@ -101,6 +101,11 @@ elif [[ -f $attention_config ]]; then
   IFS= read -r attention < "$attention_config" || :
 fi
 
+# Exit 75 from the play check is the host (the API restarting or overloaded), never the game: wait, then play again.
+host_retry_wait() {
+  sleep "${OGM_QA_HOST_RETRY_SEC:-300}"
+}
+
 game_health() {
   local log="$qa_root/game-health.log" rc
   local check=("${OGM_QA_GAME_HEALTH:-$repo/ops/bin/ogm-qa-game-health}" --repo "$repo")
@@ -111,8 +116,8 @@ game_health() {
   rc=$?
   if ((rc != 0)); then
     worst=1
-    # The runner writes per-game P0s; this covers crashes and timeouts as well.
-    [[ -n $attention ]] && printf '%s P0 game health run failed (exit %s): %s\n' "$(date -u +%FT%TZ)" "$rc" "$log" >> "$attention"
+    # The runner writes per-game P0s. Crashes and capacity timeouts are incomplete checks.
+    [[ -n $attention ]] && printf '%s Game health run incomplete or failed (exit %s): %s\n' "$(date -u +%FT%TZ)" "$rc" "$log" >> "$attention"
   fi
 }
 
@@ -176,9 +181,17 @@ if ((${#game_publish[@]})); then
   [[ -z $attention ]] || play+=(--attention "$attention")
   "${play[@]}" > "$play_log" 2>&1
   play_rc=$?
+  if ((play_rc == 75)); then
+    host_retry_wait
+    "${play[@]}" >> "$play_log" 2>&1
+    play_rc=$?
+  fi
   ((play_rc == 0)) || worst=1
-  # Exit 1 is a game that failed and wrote its own line; anything else (bad usage, a crash) wrote none.
-  if ((play_rc != 0 && play_rc != 1)) && [[ -n $attention ]]; then
+  # Exit 1 is a game that failed and wrote its own line; 75 a host problem that outlasted the later play (incomplete,
+  # never a game failure, but no pass either); anything else (bad usage, a crash) wrote none.
+  if ((play_rc == 75)) && [[ -n $attention ]]; then
+    printf '%s qa-game-play incomplete after publishing %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_log" >> "$attention"
+  elif ((play_rc != 0 && play_rc != 1)) && [[ -n $attention ]]; then
     printf '%s qa-game-play failed after publishing %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_rc" "$play_log" >> "$attention"
   fi
   printf 'exit=%s qa-game-play\n' "$play_rc"
@@ -212,7 +225,9 @@ game_play+='|packages/(contracts|host|iframe-bridge|sdk)/|services/games-host/|s
 grep -qE "$game_play" <<< "$changed" && runs+=(game-play)
 grep -qE '^(services/api/src/executor-thread/notify\.ts|services/api/src/main\.ts|ops/bin/ogm-qa-executor-notify(\.ts)?)$' <<< "$changed" && runs+=(executor-notify)
 # Free and fast, and the gate can regress from any path: it runs on every deploy (#1221).
-runs+=(paid-apis)
+runs+=(phone-performance paid-apis)
+catalogue_changed=false
+grep -qE '^(apps/web/src/(routes/catalogue|components/glass/catalogue)|packages/asset-cards/src/|services/api/src/catalog/|packages/gm-cli/src/(qa-catalogue-check|commands/qa/catalogue-check)|ops/bin/ogm-qa-catalogue-)' <<< "$changed" && catalogue_changed=true
 
 sha=$(git -C "$repo" rev-parse --short=12 "$want")
 gm=${OGM_QA_GM:-node $repo/packages/gm-cli/dist/index.js}
@@ -228,6 +243,7 @@ for kind in "${runs[@]}"; do
   [[ $kind == paid-apis ]] && name=qa-paid-apis
   [[ $kind == executor-notify ]] && name=qa-executor-notify
   [[ $kind == ticket-chat ]] && name=qa-ticket-chat
+  [[ $kind == phone-performance ]] && name=qa-phone-performance
   stills=qa-e2e
   [[ $kind == voice ]] && stills=voice-e2e
   [[ $kind == new-game ]] && stills=new-game-e2e
@@ -249,6 +265,8 @@ for kind in "${runs[@]}"; do
   if ((rc == 0)); then
     if [[ $kind == executor-notify ]]; then
       timeout --kill-after=30 "$limit" ${OGM_QA_EXECUTOR_NOTIFY:-$repo/ops/bin/ogm-qa-executor-notify} >> "$log" 2>&1
+    elif [[ $kind == phone-performance ]]; then
+      timeout --kill-after=30 "$limit" "${OGM_QA_PHONE_PERFORMANCE:-$repo/ops/bin/ogm-qa-phone-performance}" >> "$log" 2>&1
     elif [[ $kind == paid-apis ]]; then
       timeout --kill-after=30 "$limit" ${OGM_QA_PAID_APIS:-$repo/ops/bin/ogm-qa-paid-apis} >> "$log" 2>&1
     elif [[ $kind == game-play ]]; then
@@ -265,14 +283,32 @@ for kind in "${runs[@]}"; do
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa "$kind-e2e" --sha "$sha" --out "$repo/assets-local/review/app/$stills/$sha") >> "$log" 2>&1
     fi
     rc=$?
+    if [[ $kind == game-play ]] && ((rc == 75 && session_rc == 0)); then
+      host_retry_wait
+      timeout --kill-after=30 "$limit" "${play[@]}" >> "$log" 2>&1
+      rc=$?
+    fi
   fi
-  if ((rc != 0)); then
+  if [[ $kind == game-play ]] && ((rc == 75 && session_rc == 0)); then
+    worst=1
+    [[ -n $attention ]] && printf '%s qa-game-play incomplete on %s: check/host problem, not a game failure (exit 75): %s\n' "$(date -u +%FT%TZ)" "$sha" "$log" >> "$attention"
+  elif ((rc != 0)); then
     worst=1
     # A game that failed to play wrote its own line, with its trace and stills (exit 1); anything else did not.
     [[ -n $attention ]] && ! [[ $kind == game-play && $rc == 1 && $session_rc == 0 ]] && printf '%s %s failed on %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$name" "$sha" "$rc" "$log" >> "$attention"
   fi
-  grep -E "^exit=[0-9]+ $name\$" "$log" | tail -n 1 || printf 'exit=%s %s\n' "$rc" "$name"
+  if [[ $kind != phone-performance || $rc != 0 ]]; then
+    grep -E "^exit=[0-9]+ $name\$" "$log" | tail -n 1 || printf 'exit=%s %s\n' "$rc" "$name"
+  fi
   # Without a session every run would fail the same way: wake the Executor once.
   ((session_rc == 0)) || break
 done
+if [[ $catalogue_changed == true ]]; then
+  if OGM_QA_ATTENTION="$attention" "${OGM_QA_CATALOGUE_QUEUE:-$repo/ops/bin/ogm-qa-catalogue-queue}" --repo "$repo" --sha "$sha"; then
+    printf 'exit=0 qa-catalogue-queued\n'
+  else
+    printf 'exit=1 qa-catalogue-queued\n'
+    worst=1
+  fi
+fi
 exit "$worst"

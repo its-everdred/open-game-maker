@@ -54,6 +54,7 @@ describe('boot scenarios', () => {
   it('mounts straight into the named scenario with the same seed every time', async () => {
     const first = await bootAt('?scenario=wave-3');
     expect(first.starts).toEqual([{ name: 'wave-3', seed: scenarioSeed('wave-3') }]);
+    expect((window as unknown as { __gmScenario?: string | null }).__gmScenario).toBe('wave-3');
     expect(first.runtime.instance.serialize().data.counter).toBe(scenarioSeed('wave-3'));
     first.runtime.dispose();
 

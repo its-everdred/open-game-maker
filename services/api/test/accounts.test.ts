@@ -15,6 +15,46 @@ const owner: TestUser = {
 };
 
 describe('accounts routes', () => {
+  it('updates only the signed-in account name and rejects blank names', async () => {
+    const deps = makeDeps();
+    installUsers(deps, [owner]);
+    deps.db
+      .insert(schema.user)
+      .values({
+        id: owner.userId,
+        name: 'Before',
+        nameSetupRequired: true,
+        email: owner.email,
+        emailVerified: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .run();
+    const { app } = await makeApp(deps);
+    const update = (name: string) =>
+      app.request('/api/v1/me/name', {
+        method: 'PATCH',
+        headers: { ...asUser(owner.userId), 'content-type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+    expect((await update(owner.email.toUpperCase())).status).toBe(400);
+    expect(deps.db.select().from(schema.user).get()?.nameSetupRequired).toBe(true);
+    expect((await update('  Uncle Kevin  ')).status).toBe(200);
+    expect(deps.db.select().from(schema.user).get()?.name).toBe('Uncle Kevin');
+    expect(deps.db.select().from(schema.user).get()?.nameSetupRequired).toBe(false);
+    expect((await update('  ')).status).toBe(400);
+    expect(deps.db.select().from(schema.user).get()?.name).toBe('Uncle Kevin');
+    expect(
+      (
+        await app.request('/api/v1/me/name', {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: 'Other' }),
+        })
+      ).status,
+    ).toBe(401);
+  });
+
   it('creates the caller first family and returns it from me and members', async () => {
     const deps = makeDeps();
     installUsers(deps, [owner]);
@@ -32,6 +72,8 @@ describe('accounts routes', () => {
     const me = await app.request('/api/v1/me', { headers: asUser(owner.userId) });
     expect(await me.json()).toEqual({
       user: { id: owner.userId, email: owner.email },
+      name: owner.displayName,
+      nameSetupRequired: false,
       family: { id: family.id, name: 'Our House', role: 'owner', capability: 'creator' },
       platformRole: 'admin',
       capability: 'creator',

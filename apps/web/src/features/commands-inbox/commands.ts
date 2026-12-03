@@ -43,7 +43,11 @@ export function useCreatorCommands(creatorId: string | undefined) {
   const query = useQuery({
     queryKey: [...creatorCommandsQueryKey, creatorId],
     enabled,
-    queryFn: () => api<CreatorCommandsPage>('/me/commands'),
+    queryFn: () =>
+      api<CreatorCommandsPage>('/me/commands').catch((error: unknown): CreatorCommandsPage => {
+        if (error instanceof ApiError && error.status === 403) return { commands: [], question_sessions: [] };
+        throw error;
+      }),
     refetchInterval: POLL_MS,
     retry: false,
   });
@@ -125,6 +129,7 @@ export async function answerCommand(
   if (command.job_id === null) {
     await api(`/games/${encodeURIComponent(gameId)}/commands/${encodeURIComponent(command.decision_id)}/answer`, {
       method: 'POST',
+      reauthenticate: true,
       json: { option_id: optionId, version: command.version, ...carried },
     });
   } else {

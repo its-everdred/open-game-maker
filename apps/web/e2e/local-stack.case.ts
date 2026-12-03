@@ -155,11 +155,21 @@ for (const viewport of [
         await tap('SmallScaleInt');
         await tap('Select SmallScaleInt');
         await tap('Next');
+        await expect(page.getByRole('heading', { name: 'Camera' })).toBeVisible();
+        await tap('Isometric');
+        await tap('Next');
         await expect(page.getByRole('heading', { name: 'World' })).toBeVisible();
-        await tap('Forest');
+        await tap('Fantasy');
         await tap('Next');
         await tap('Solo');
         await tap('Next');
+        await expect(page.getByRole('heading', { name: 'Adjust' })).toBeVisible();
+        await tap('Skip');
+        await expect(page.getByRole('heading', { name: 'Start with' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeEnabled({ timeout: 90_000 });
+        await tap('Skip');
+        await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
+        await tap('Skip');
         const message = page.getByRole('textbox', { name: 'Message the builder' });
         await expect(message).toBeVisible({ timeout: 90_000 });
         await message.fill(scopeMessage);
@@ -245,3 +255,116 @@ for (const viewport of [
     expect(instance && existsSync(instance.root)).toBe(false);
   });
 }
+
+test('Activity API isolates creator, administrator and player visibility', async ({ request }) => {
+  const root = mkdtempSync(join(tmpdir(), 'ogm-activity-system-'));
+  const api = await startLocalApi(root);
+  try {
+    const { installUsers } = await import('../../../services/api/test/helpers');
+    const creator = api.userId;
+    const other = 'u_activity_other';
+    const player = 'u_activity_player';
+    const admin = 'u_activity_admin';
+    const family = 'f_system';
+    const game = 'g_activity_system';
+    const at = '2026-11-01T00:00:00.000Z';
+    installUsers(api.deps, [
+      {
+        kind: 'user',
+        userId: other,
+        familyId: family,
+        platformRole: 'none',
+        capability: 'creator',
+        email: 'other@example.test',
+      },
+      {
+        kind: 'user',
+        userId: player,
+        familyId: family,
+        platformRole: 'none',
+        capability: 'player',
+        email: 'player@example.test',
+      },
+      {
+        kind: 'user',
+        userId: admin,
+        familyId: family,
+        platformRole: 'admin',
+        capability: 'creator',
+        email: 'admin@example.test',
+      },
+    ]);
+    api.deps.sqlite
+      .prepare(
+        'INSERT INTO games (id, family_id, owner_id, title, slug, visibility, repo_visibility, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(game, family, creator, 'Activity game', 'activity-game', 'private', 'private', at);
+    const secondGame = 'g_activity_other';
+    api.deps.sqlite
+      .prepare('INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES (?, ?, ?, 1, 0, 0)')
+      .run(other, 'Other creator', 'other@example.test');
+    api.deps.sqlite
+      .prepare(
+        "INSERT INTO family_members (family_id, user_id, role, capability, joined_at) VALUES (?, ?, 'member', 'creator', ?)",
+      )
+      .run(family, other, at);
+    api.deps.sqlite
+      .prepare(
+        'INSERT INTO games (id, family_id, owner_id, title, slug, visibility, repo_visibility, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(secondGame, family, other, 'Other game', 'other-game', 'private', 'private', at);
+    api.deps.sqlite
+      .prepare("UPDATE games SET github_owner = 'fixture', github_repo = 'games' WHERE id IN (?, ?)")
+      .run(game, secondGame);
+    api.deps.registry.trackerTickets = async () => ({
+      stale: false,
+      tickets: [
+        {
+          ticket: '41',
+          title: 'First ticket',
+          labels: ['game:activity-game', 'agent:todo'],
+          closedAt: null,
+          updatedAt: at,
+          outcome: 'Closed',
+          url: 'https://example.test/41',
+        },
+        {
+          ticket: '42',
+          title: 'Second ticket',
+          labels: ['game:other-game', 'agent:todo'],
+          closedAt: null,
+          updatedAt: at,
+          outcome: 'Closed',
+          url: 'https://example.test/42',
+        },
+      ],
+    });
+
+    api.deps.sqlite
+      .prepare(
+        'INSERT INTO review_rounds (id, game_id, track, phase, category, round, ticket, sha, media, posted_at, verdict, verdict_at, verdict_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run('activity-round', game, 'art', 'mock', 'art', 1, '42', 'a'.repeat(40), '[]', at, 'approved', at, 'preview');
+    const artifactUrl = `${api.origin}/api/v1/games/${game}/review-rounds?activity=1&includeGameplay=1`;
+    const history = await request.get(artifactUrl, { headers: { 'x-test-user': creator } });
+    expect(history.status()).toBe(200);
+    expect(await history.json()).toMatchObject({ rounds: [{ id: 'activity-round', ticket: '42' }] });
+    const readWorkers = (gameId: string, userId: string) =>
+      request.get(`${api.origin}/api/v1/games/${gameId}/workers?activity=1`, { headers: { 'x-test-user': userId } });
+    const ownerFeed = await readWorkers(game, creator);
+    expect(ownerFeed.status()).toBe(200);
+    expect(await ownerFeed.json()).toMatchObject({ workers: [{ ticket: '41' }] });
+    const otherFeed = await readWorkers(secondGame, other);
+    expect(otherFeed.status()).toBe(200);
+    expect(await otherFeed.json()).toMatchObject({ workers: [{ ticket: '42' }] });
+    const adminFirst = await readWorkers(game, admin);
+    const adminSecond = await readWorkers(secondGame, admin);
+    expect(await adminFirst.json()).toMatchObject({ workers: [{ ticket: '41' }] });
+    expect(await adminSecond.json()).toMatchObject({ workers: [{ ticket: '42' }] });
+    expect((await readWorkers(game, other)).status()).toBeGreaterThanOrEqual(400);
+    expect((await readWorkers(game, player)).status()).toBeGreaterThanOrEqual(400);
+  } finally {
+    await api.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

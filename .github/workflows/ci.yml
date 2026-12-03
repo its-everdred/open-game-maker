@@ -3,6 +3,10 @@ name: ci
 on:
   pull_request:
     branches: [main]
+    # No `edited`: aiur and workers edit PR bodies many times per hour, and every edit cancelled the ~18-min run on the
+    # same head (cancel-in-progress), so CI rarely finished (2026-12-01: PRs #1643, #1443, #1714 cancelled 3-5x per sha).
+    # The PR-body check reads the body when its job runs; after a body edit, re-run the PR body check job.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   merge_group:
@@ -10,6 +14,8 @@ on:
 
 permissions:
   contents: read
+  issues: read
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.sha || github.event.pull_request.number || github.ref }}
@@ -87,6 +93,42 @@ jobs:
             echo "voice_host=true" >> "$GITHUB_OUTPUT"
           fi
 
+  pr_body:
+    # Runs beside the heavy jobs and fails in about 2 minutes, not at the end of the 20-minute workspace job (#1761).
+    name: PR body check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Pull request?
+        if: github.event_name != 'pull_request'
+        run: echo "PR body check not run, ${{ github.event_name }} has no PR body"
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - if: github.event_name == 'pull_request'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Enable pnpm
+        if: github.event_name == 'pull_request'
+        run: corepack enable || npm i -g pnpm@10.33.0
+      - if: github.event_name == 'pull_request'
+        run: pnpm install --frozen-lockfile
+      # tsc -b compiles gm-cli and its project references only; the full build (web shell, captures) is not needed.
+      - if: github.event_name == 'pull_request'
+        run: pnpm --filter @ogm/gm-cli exec tsc -b
+      - name: Related-work PR check
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # The current body, not the event payload: a re-run after a body edit then checks the edit (#1761).
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.body // ""' > "$RUNNER_TEMP/pr-body.md"
+          node packages/gm-cli/dist/index.js work pr-check --body "$RUNNER_TEMP/pr-body.md" --base "$PR_BASE" --pr "$PR_NUMBER" --json
+
   workspace:
     name: workspace
     needs: changes
@@ -94,6 +136,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -112,10 +156,19 @@ jobs:
       - run: node .github/scripts/smoke-workspace.mjs
 
   browser:
-    name: browser tests
+    name: browser tests (${{ matrix.shard }})
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The web suite and the gm-cli suite each take about 17 minutes; run them side by side.
+        include:
+          - shard: web
+            filter: '@ogm/web'
+          - shard: packages
+            filter: '!@ogm/web'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -128,6 +181,7 @@ jobs:
       - name: Browser tests (packages that declare test:browser)
         env:
           BROWSER_CHANGED: ${{ needs.changes.outputs.browser }}
+          BROWSER_FILTER: ${{ matrix.filter }}
         run: |
           if [[ "$BROWSER_CHANGED" != "true" ]]; then
             echo "browser tests skipped: no browser-relevant paths changed"
@@ -137,7 +191,7 @@ jobs:
           browser_package=$(grep -rls '"test:browser"' --include=package.json apps packages services skills templates 2>/dev/null | head -n 1)
           if [[ -n "$browser_package" ]]; then
             pnpm --dir "$(dirname "$browser_package")" exec playwright install --with-deps chromium
-            pnpm -r --workspace-concurrency=1 --if-present run test:browser
+            pnpm -r --workspace-concurrency=1 --filter "$BROWSER_FILTER" --if-present run test:browser
           else
             echo "no browser tests"
           fi
@@ -206,21 +260,22 @@ jobs:
 
   required:
     name: required
-    needs: [changes, workspace, browser, ops, voice_host]
+    needs: [changes, pr_body, workspace, browser, ops, voice_host]
     if: always()
     runs-on: ubuntu-24.04
     steps:
       - name: Require successful checks
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
+          PR_BODY_RESULT: ${{ needs.pr_body.result }}
           WORKSPACE_RESULT: ${{ needs.workspace.result }}
           BROWSER_RESULT: ${{ needs.browser.result }}
           OPS_RESULT: ${{ needs.ops.result }}
           VOICE_HOST_RESULT: ${{ needs.voice_host.result }}
         run: |
-          if [[ "$CHANGES_RESULT" == "success" && "$WORKSPACE_RESULT" == "success" && "$BROWSER_RESULT" == "success" && "$OPS_RESULT" == "success" && "$VOICE_HOST_RESULT" == "success" ]]; then
+          if [[ "$CHANGES_RESULT" == "success" && "$PR_BODY_RESULT" == "success" && "$WORKSPACE_RESULT" == "success" && "$BROWSER_RESULT" == "success" && "$OPS_RESULT" == "success" && "$VOICE_HOST_RESULT" == "success" ]]; then
             exit 0
           fi
 
-          echo "required check failed: changes=$CHANGES_RESULT workspace=$WORKSPACE_RESULT browser=$BROWSER_RESULT ops=$OPS_RESULT voice-host=$VOICE_HOST_RESULT" >&2
+          echo "required check failed: changes=$CHANGES_RESULT pr-body=$PR_BODY_RESULT workspace=$WORKSPACE_RESULT browser=$BROWSER_RESULT ops=$OPS_RESULT voice-host=$VOICE_HOST_RESULT" >&2
           exit 1

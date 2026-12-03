@@ -165,6 +165,34 @@ test.describe('games origin browser boundary', () => {
     await expect.poll(() => page.evaluate(() => Reflect.get(window, '__frameOrigin'))).toBe(gamesOrigin);
   });
 
+  test('releases the native audio gate from the cross-origin parent', async ({ page }) => {
+    await page.goto(allowedParent.origin);
+    await page.locator('#game').evaluate((iframe: HTMLIFrameElement, origin) => {
+      iframe.src = `${origin}/g/demo/b1/index.html?frameObserver=2&entryAudio=hold`;
+    }, gamesOrigin);
+    await expect.poll(() => page.frames().some((frame) => frame.url().includes('entryAudio=hold'))).toBe(true);
+    const frame = page.frames().find((candidate) => candidate.url().includes('entryAudio=hold'))!;
+    await expect(frame.locator('#ready')).toHaveText('ready');
+    const initial = await frame.evaluate(() => {
+      const context = new AudioContext();
+      const original = context.createGain.bind(context);
+      let gate: GainNode | undefined;
+      context.createGain = () => (gate = original());
+      context.createOscillator().connect(context.destination);
+      const schedule = gate!.gain.setTargetAtTime.bind(gate!.gain);
+      gate!.gain.setTargetAtTime = (value, time, constant) => {
+        Reflect.set(window, '__entryTarget', value);
+        return schedule(value, time, constant);
+      };
+      return gate?.gain.value;
+    });
+    expect(initial).toBe(0);
+    await page.locator('#game').evaluate((iframe: HTMLIFrameElement) => {
+      iframe.contentWindow!.postMessage({ type: 'ogm.entry-audio.release.v1', volume: 0.5 }, '*');
+    });
+    await expect.poll(() => frame.evaluate(() => Reflect.get(window, '__entryTarget')), { timeout: 5000 }).toBe(0.5);
+  });
+
   test('recognizes the first visible legacy canvas draw without a ready event', async ({ page }) => {
     await page.goto(allowedParent.origin);
     const gameFrame = await waitForGameFrame(page, gamesOrigin);

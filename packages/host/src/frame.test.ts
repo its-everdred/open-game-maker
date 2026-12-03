@@ -85,7 +85,7 @@ describe('createGameFrame', () => {
     });
 
     expect(frame.iframe.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-pointer-lock');
-    expect(frame.iframe.getAttribute('allow')).toBe('autoplay *; fullscreen *; gamepad *');
+    expect(frame.iframe.getAttribute('allow')).toBe("autoplay *; fullscreen 'none'; gamepad *");
     expect(frame.iframe.getAttribute('referrerpolicy')).toBe('origin');
     expect(frame.iframe.src).toBe(
       'https://games.test/g/game%20one/build%2Fone/index.html?build=draft&protocol=1&frameObserver=2',
@@ -151,6 +151,27 @@ describe('createGameFrame', () => {
     });
     expect(new URL(hosted.iframe.src).searchParams.get('audioOutput')).toBe('host');
     hosted.dispose();
+  });
+
+  it('only enables the native entry gate when the host requests it', () => {
+    const options = {
+      container: document.createElement('div'),
+      gamesOrigin: 'https://games.test',
+      appOrigin: 'https://app.test',
+      gameId: 'g1',
+      buildId: 'b1',
+      build: 'draft' as const,
+      mode: 'play' as const,
+      playerIndex: 0,
+      capabilities: [],
+      role: () => 'owner' as const,
+    };
+    const ordinary = createGameFrame({ ...options, params: { entryAudio: 'hold' } });
+    expect(new URL(ordinary.iframe.src).searchParams.has('entryAudio')).toBe(false);
+    ordinary.dispose();
+    const gated = createGameFrame({ ...options, gateEntryAudio: true });
+    expect(new URL(gated.iframe.src).searchParams.get('entryAudio')).toBe('hold');
+    gated.dispose();
   });
 
   it('refuses an app-origin games URL without appending an iframe', () => {
@@ -453,12 +474,8 @@ describe('createGameFrame', () => {
     frame.dispose();
   });
 
-  it('selects controls from the manifest while honoring self-drawn controls and explicit mappings', () => {
-    const readyWith = (
-      actions: Record<string, 'stick' | 'button'>,
-      touch?: 'self',
-      mapping?: 'tap' | 'stick' | 'two-stick',
-    ) => {
+  it('selects controls from the manifest and explicit mappings', () => {
+    const readyWith = (actions: Record<string, 'stick' | 'button'>, mapping?: 'tap' | 'stick' | 'two-stick') => {
       const on = vi.spyOn(HostBridge.prototype, 'on');
       const frame = createGameFrame({
         container: document.createElement('div'),
@@ -475,7 +492,7 @@ describe('createGameFrame', () => {
       });
       const onReady = on.mock.calls.find(([type]) => type === 'ready')?.[1] as (payload: unknown) => void;
       on.mockRestore();
-      onReady({ manifest: { inputs: { actions, touch } }, marks: [] });
+      onReady({ manifest: { inputs: { actions } }, marks: [] });
       const layer = frame.iframe.nextElementSibling as HTMLElement;
       const result = {
         sticks: layer.querySelectorAll('[data-stick]').length,
@@ -488,7 +505,6 @@ describe('createGameFrame', () => {
     expect(readyWith({ jump: 'button' })).toEqual({ sticks: 0, buttons: 1 });
     expect(readyWith({ move: 'stick', jump: 'button' })).toEqual({ sticks: 1, buttons: 1 });
     expect(readyWith({ move: 'stick', look: 'stick', fire: 'button' })).toEqual({ sticks: 2, buttons: 1 });
-    expect(readyWith({ move: 'stick', jump: 'button' }, 'self')).toEqual({ sticks: 0, buttons: 0 });
-    expect(readyWith({ move: 'stick', jump: 'button' }, undefined, 'tap')).toEqual({ sticks: 0, buttons: 0 });
+    expect(readyWith({ move: 'stick', jump: 'button' }, 'tap')).toEqual({ sticks: 0, buttons: 0 });
   });
 });

@@ -6,7 +6,10 @@ import { loadSettings } from '../../features/editor/hud/settings';
 import { SettingsScreen } from './SettingsScreen';
 
 vi.mock('./SettingsAccount', () => ({ SettingsAccount: () => null }));
-vi.mock('../../features/energy/api', () => ({ useEnergy: () => ({ data: undefined }) }));
+vi.mock('../../features/energy/api', () => ({
+  useEnergy: () => ({ data: undefined }),
+  interimJobLeftPercent: () => null,
+}));
 
 afterEach(() => {
   cleanup();

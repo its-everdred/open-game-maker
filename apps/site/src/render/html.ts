@@ -106,9 +106,9 @@ function renderPlaceholderForm(): string {
 
 export function renderSetupHtml(content: SetupContent): string {
   const body = `<main class="setup">
-<h1 class="sr">Set up Open Game Maker 2000</h1>
+<h1 class="sr">Set up Open Game Maker</h1>
 ${renderPlaceholderForm()}
 ${content.steps.map(renderStep).join('\n')}
 </main>`;
-  return renderPage({ title: 'Set up Open Game Maker 2000', script: '/page/setup.js', body });
+  return renderPage({ title: 'Set up Open Game Maker', script: '/page/setup.js', body });
 }

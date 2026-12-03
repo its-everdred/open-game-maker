@@ -28,6 +28,7 @@ it('sends checked re-review with a standalone approval without a note', async ()
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/previews/12/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: { buildId, verdict: 'looks right', reReview: true },
     }),
   );
@@ -84,6 +85,7 @@ it('retries a pending checked verdict without treating its flag as note text', a
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/previews/12/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: { buildId, verdict: 'needs work', note: 'Fix it', reReview: true },
     }),
   );

@@ -1,4 +1,5 @@
 import type { ActionFrame, ActionValue, GmTestHooks, HostApi, PlayerSettings, Viewport } from '@ogm/contracts';
+import { controlGlyph, setMenuControlLayout } from '../menu/host-frames.js';
 
 export type SendEnvelope = (type: string, payload: unknown, replyTo?: string) => void;
 
@@ -68,7 +69,15 @@ export class SdkHostApi implements HostApi {
   };
 
   readonly controls: NonNullable<HostApi['controls']> = {
-    set: ({ layout }) => this.send('host.controls', { layout }),
+    set: ({ layout }) => {
+      setMenuControlLayout(layout);
+      this.send('host.controls', { layout });
+    },
+    glyph: controlGlyph,
+  };
+
+  readonly editor: NonNullable<HostApi['editor']> = {
+    setPanels: (panels) => this.send('editor.panels.set', { panels }),
   };
 
   readonly back: NonNullable<HostApi['back']> = {
@@ -94,6 +103,10 @@ export class SdkHostApi implements HostApi {
 
   setHostPauseVisible(visible: boolean): void {
     this.send('host.pause.visible', { visible });
+  }
+
+  requestPause(): void {
+    this.send('host.pause', {});
   }
 
   registeredHooks(): GmTestHooks | undefined {

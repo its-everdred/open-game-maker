@@ -12,6 +12,7 @@ import { schema } from '@ogm/db';
 import { describe, expect, it, vi } from 'vitest';
 
 import { publishStaged } from '../../src/builds/publish.js';
+import { findJob } from '../../src/jobs/repo.js';
 import { createApp } from '../../src/app/app.js';
 import { buildRoutes } from '../../src/builds/routes.js';
 import { managedTicketAccess } from '../../src/internal/bundle.js';
@@ -227,6 +228,28 @@ describe('before_remove hook to a playable build', () => {
           rights: [{ code: 'rights', detail: 'not redistributable' }],
         }),
       );
+    } finally {
+      await api.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  // #1786: restorebound failed 47 times printing only auto_publish_failed; the refused files were in the log alone.
+  it('returns and stores each refused file when the rights gate blocks an auto-publish', async () => {
+    const { deps, app } = hookWorld();
+    deps.sqlite.prepare("UPDATE games SET visibility = 'listed' WHERE id = ?").run(ids.game);
+    const runtime = releaseRuntimeFor(deps);
+    runtime.source = new FsBaseDocSource(deps.config.gamesRoot);
+    runtime.checkRights = async () => [
+      { code: 'rights', path: 'games/blobs/card.png', detail: 'blobs/card: locked asset file is missing' },
+    ];
+    const api = await serveApi(app);
+    const { dir } = workspace();
+    try {
+      await runHook(dir, api.base);
+      completeRun(deps);
+      const errors = ['games/blobs/card.png: blobs/card: locked asset file is missing'];
+      expect(await publishStaged(deps, ids.job)).toEqual({ state: 'failed', reason: 'auto_publish_failed', errors });
+      expect(findJob(deps.db, ids.job).failureReasons).toEqual(errors);
     } finally {
       await api.close();
       rmSync(dir, { recursive: true, force: true });
@@ -476,9 +499,9 @@ describe('before_remove hook to a playable build', () => {
     const api = await serveApi(app);
     const { dir } = workspace();
     mkdirSync(join(dir, '.gm/context'), { recursive: true });
-    mkdirSync(join(dir, '.claude/skills/gm-prototype'), { recursive: true });
+    mkdirSync(join(dir, '.claude/skills/gm-design-loop'), { recursive: true });
     writeFileSync(join(dir, '.gm/context/bundle.json'), JSON.stringify({ kind: 'feature' }));
-    writeFileSync(join(dir, '.claude/skills/gm-prototype/SKILL.md'), 'fixture');
+    writeFileSync(join(dir, '.claude/skills/gm-design-loop/SKILL.md'), 'fixture');
     try {
       const hook = await runHook(dir, api.base, {}, true);
       expect(hook.stderr).not.toContain('game source is not clean');

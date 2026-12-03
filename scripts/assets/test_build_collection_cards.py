@@ -42,6 +42,12 @@ def card_of(root: Path, pid: str) -> dict:
     return json.loads((root / "packs" / pid / "collection.card.json").read_text())
 
 
+def add_collection(pack: Path):
+    card = bcc.card(pack / 'pack.json', {}, bcc.load_table(), None)
+    (pack / 'collection.card.json').write_text(json.dumps(card))
+    return card
+
+
 def validator_ok(*files: Path) -> bool:
     r = subprocess.run(["node", str(bcc.VALIDATOR), "--no-fixtures", *map(str, files)], capture_output=True, text=True)
     return r.returncode == 0 and "all checks passed" in r.stdout
@@ -129,6 +135,169 @@ class Library(unittest.TestCase):
         self.assertEqual(len(cards), 1)
         self.assertTrue(validator_ok(cards[0], pack / 'collection.card.json'))
         self.assertEqual(len(json.loads(cards[0].read_text())['source']['files']), 2)
+
+    def test_limezu_collection_only_pack_gets_searchable_source_cards(self):
+        import hashlib
+        pid = 'limezu-modern-interiors'
+        rel = 'Rooms/Kitchen.png'
+        data = png(32, 16)
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {rel: data})
+        collection = add_collection(pack)
+        collection['describe'].pop('style_family', None)
+        collection['describe'].pop('set', None)
+        (pack / 'collection.card.json').write_text(json.dumps(collection))
+        report = bcc.run(self.root, only=pid, source_backfill=True)
+        self.assertEqual(report['failures'], {})
+        item, = (pack / 'cards').rglob('*.card.json')
+        card = json.loads(item.read_text())
+        self.assertTrue(validator_ok(item, pack / 'collection.card.json'))
+        self.assertEqual(card['id'], f"t1:{pid}/file-{hashlib.sha256(rel.encode()).hexdigest()[:24]}@1.0")
+        self.assertEqual(card['source']['files'][0]['path'], rel)
+        self.assertEqual(card['source']['content_hash'], 'sha256:' + hashlib.sha256(data).hexdigest())
+        self.assertEqual(card['collection'], f't1:{pid}@1.0')
+        self.assertEqual(card['describe']['style_family'], 'pixel-art')
+        self.assertEqual(card['describe']['pov_fit'], ['topdown'])
+        # Re-running upgrades cards already written without classification.
+        card.pop('describe')
+        item.write_text(json.dumps(card))
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
+        self.assertEqual(json.loads(item.read_text())['describe']['style_family'], 'pixel-art')
+
+    def test_source_reader_prefers_collection_classification(self):
+        pid = 'limezu-modern-interiors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+        collection = add_collection(pack)
+        collection['describe'].update(style_family='chunky-low-poly', pov_fit=['side'])
+        (pack / 'collection.card.json').write_text(json.dumps(collection))
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
+        item, = (pack / 'cards').rglob('*.card.json')
+        self.assertNotIn('pov_fit', json.loads(item.read_text()).get('describe', {}))
+        self.assertNotIn('style_family', json.loads(item.read_text()).get('describe', {}))
+
+    def test_source_reader_keeps_locked_classification_per_card(self):
+        pid = 'limezu-modern-interiors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'a.png': png(1, 1), 'b.png': png(1, 1)})
+        add_collection(pack)
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
+        items = sorted((pack / 'cards').rglob('*.card.json'))
+        locked = json.loads(items[0].read_text())
+        locked['describe']['pov_fit'] = ['side']
+        locked['provenance']['describe.pov_fit'] = {'by': 'human', 'at': '2026-10-31T00:00:00-07:00', 'locked': True}
+        items[0].write_text(json.dumps(locked))
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
+        self.assertEqual(json.loads(items[0].read_text())['describe']['pov_fit'], ['side'])
+        self.assertEqual(json.loads(items[1].read_text())['describe']['pov_fit'], ['topdown'])
+
+    def test_source_reader_refuses_to_replace_curated_cards(self):
+        pid = 'limezu-modern-exteriors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+        add_collection(pack)
+        existing = pack / 'cards' / 'curated.card.json'
+        existing.parent.mkdir()
+        existing.write_text(json.dumps({'provenance': {'*': {'tool': 'human'}}}))
+        report = bcc.run(self.root, only=pid, source_backfill=True)
+        self.assertIn('refusing to replace curated item card', report['failures'][pid][0])
+        self.assertEqual(json.loads(existing.read_text())['provenance']['*']['tool'], 'human')
+
+    def test_source_reader_preserves_authoritative_collection_rights(self):
+        pid = 'limezu-modern-exteriors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+        collection = add_collection(pack)
+        manifest = json.loads((pack / 'pack.json').read_text())
+        manifest['usage_rights'] = {'uses': [], 'audience': 'private', 'redistribution': 'not-allowed'}
+        (pack / 'pack.json').write_text(json.dumps(manifest))
+        report = bcc.run(self.root, only=pid, source_backfill=True)
+        self.assertEqual(report['failures'], {})
+        self.assertEqual(json.loads((pack / 'collection.card.json').read_text()), collection)
+        item, = (pack / 'cards').rglob('*.card.json')
+        self.assertEqual(json.loads(item.read_text())['collection'], collection['id'])
+        self.assertEqual(json.loads((pack / 'pack.json').read_text()), manifest)
+
+    def test_source_reader_preserves_other_card_data(self):
+        pid = 'limezu-modern-exteriors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+        add_collection(pack)
+        other = pack / 'cards' / '.indexignore'
+        other.parent.mkdir()
+        other.write_text('keep')
+        report = bcc.run(self.root, only=pid, source_backfill=True)
+        self.assertIn('refusing to replace other card data', report['failures'][pid][0])
+        self.assertEqual(other.read_text(), 'keep')
+
+    def test_new_limezu_pack_can_create_its_collection_first(self):
+        pid = 'limezu-modern-exteriors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+        self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
+        self.assertTrue((pack / 'collection.card.json').exists())
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
+        self.assertEqual(len(list((pack / 'cards').rglob('*.card.json'))), 1)
+
+    def test_limezu_collection_refreshes_after_pack_upgrade(self):
+        pid = 'limezu-modern-exteriors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+        add_collection(pack)
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
+        manifest = json.loads((pack / 'pack.json').read_text())
+        manifest['current'] = '2.0'
+        manifest['versions']['2.0'] = {'extracted_files': 1, 'added': '2026-10-30'}
+        (pack / 'pack.json').write_text(json.dumps(manifest))
+        extracted = pack / '2.0' / 'extracted'
+        extracted.mkdir(parents=True)
+        (extracted / 'wall.png').write_bytes(png(1, 1))
+        self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
+        self.assertEqual(card_of(self.root, pid)['id'], f't1:{pid}@2.0')
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
+        item, = (pack / 'cards').rglob('*.card.json')
+        self.assertTrue(json.loads(item.read_text())['id'].endswith('@2.0'))
+
+    def test_source_reader_rejects_mismatched_collection_version(self):
+        pid = 'limezu-modern-exteriors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+        collection = add_collection(pack)
+        collection['collection_info']['version'] = '../other'
+        (pack / 'collection.card.json').write_text(json.dumps(collection))
+        self.assertIn(pid, bcc.run(self.root, only=pid, source_backfill=True)['failures'])
+        self.assertFalse((pack / 'cards').exists())
+
+    def test_source_reader_rejects_symlinked_cards_or_source_root(self):
+        for target in ('cards', '1.0/extracted'):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                pid = 'limezu-modern-exteriors'
+                pack = add_pack(root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+                add_collection(pack)
+                outside = root / 'outside'
+                outside.mkdir()
+                link = pack / target
+                if link.exists():
+                    import shutil
+                    shutil.rmtree(link)
+                link.symlink_to(outside, target_is_directory=True)
+                self.assertIn(pid, bcc.run(root, only=pid, source_backfill=True)['failures'])
+                self.assertTrue(link.is_symlink())
+                self.assertEqual(list(outside.iterdir()), [])
+
+    def test_source_reader_preserves_interrupted_backup(self):
+        pid = 'limezu-modern-exteriors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+        add_collection(pack)
+        backup = pack / '.smallscaleint-cards-backup'
+        backup.mkdir()
+        (backup / 'old.card.json').write_text('previous data')
+        self.assertIn(pid, bcc.run(self.root, only=pid, source_backfill=True)['failures'])
+        self.assertEqual((backup / 'old.card.json').read_text(), 'previous data')
+
+    def test_source_reader_rejects_symlinked_pack_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outside = root / 'outside'
+            pid = 'limezu-modern-exteriors'
+            pack = add_pack(outside, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+            add_collection(pack)
+            (root / 'packs').mkdir()
+            (root / 'packs' / pid).symlink_to(pack, target_is_directory=True)
+            self.assertIn(pid, bcc.run(root, only=pid, source_backfill=True)['failures'])
+            self.assertFalse((pack / 'cards').exists())
 
     def test_unrecognized_pack_contents_fail_without_replacing_existing_cards(self):
         pack = add_pack(self.root, 'limezu-modern-farm', 'limezu', 'limezu-standard', {

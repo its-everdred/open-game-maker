@@ -6,7 +6,19 @@ import { STEP_ORDER, STATIC_STEPS, audioDirectionFrom, scopeChoicesFrom, viewsFo
 
 describe('new game options', () => {
   it('retains supported step keys and pick limits', () => {
-    expect(STEP_ORDER).toEqual(['genre', 'vibe', 'family', 'sound', 'world', 'players', 'view', 'talk']);
+    expect(STEP_ORDER).toEqual([
+      'genre',
+      'vibe',
+      'family',
+      'sound',
+      'world',
+      'players',
+      'view',
+      'adjust',
+      'summary',
+      'fonts',
+      'talk',
+    ]);
     expect(STATIC_STEPS.genre.options).toHaveLength(15);
     expect(STATIC_STEPS.genre.max).toBe(3);
     expect(STATIC_STEPS.vibe.options).toHaveLength(11);
@@ -35,6 +47,12 @@ describe('new game options', () => {
   it('uses a supported family view when the prototype flow does not ask for one', () => {
     expect(scopeChoicesFrom({ genre: { picks: ['platformer'] } }, ['iso', 'follow']).pov).toBe('follow');
     expect(scopeChoicesFrom({ view: { picks: ['iso'] } }, ['follow']).pov).toBe('iso');
+  });
+
+  it('carries the selected fonts into the scope choices', () => {
+    const fonts = { title: { assetId: 't1:fonts/title@1', bold: true, italic: false } };
+    expect(scopeChoicesFrom({}, [], fonts).fonts).toEqual(fonts);
+    expect(scopeChoicesFrom({}).fonts).toBeUndefined();
   });
 
   it('serializes multi-picks and Other text into the landed scope contract', () => {

@@ -10,6 +10,15 @@ it('keeps an unavailable reading unknown instead of showing an empty meter', () 
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
 });
 
+it('labels the shared job allowance rather than presenting it as provider usage', () => {
+  render(<ResourceSummary resource="gas" sources={[]} jobAllowance={50} />);
+  expect(screen.getByText('Shared interim job limit')).toBeVisible();
+  expect(screen.getByRole('progressbar', { name: 'Shared interim job allowance (gas)' })).toHaveAttribute(
+    'aria-valuenow',
+    '50',
+  );
+});
+
 it('does not present a stale reading as current capacity', () => {
   render(
     <ResourceSummary
