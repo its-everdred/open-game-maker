@@ -125,7 +125,10 @@ export const TriageClaim = z
     // Old API versions included a signed URL; consumers discard it and fetch by report ID.
     bundleUrl: z.string().url().optional(),
   })
-  .transform(({ bundleUrl: _legacy, ...claim }) => claim);
+  .transform(({ bundleUrl: legacy, ...claim }) => {
+    void legacy;
+    return claim;
+  });
 export const CompleteTriage = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('triaged'), result: TriageResult }),
   z.strictObject({
