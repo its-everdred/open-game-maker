@@ -11,9 +11,13 @@ from 100k triangles or a 2K texture. Each number below links to the gate that ch
 | `check_glb.py --texture-cap` | 2048 px (default) | same |
 | `check_glb.py --require-lod1` | `<name>_lod1.glb` at 15–40% of the LOD0 triangles | same |
 | `check_glb.py --height` | measured height within 5% of the looked-up height; origin within 2 mm of bottom-centre | same |
+| `check_glb.py --texel-min` | px/m per textured primitive (`--texel` reports it) | same |
+| `check_glb.py --rig` | at most 4 influences, weights sum to 1, no unweighted vertex, one root, clip metadata | same |
+| `gm assets validate` | no Khronos glTF validator errors (`--strict`: no warnings) | `packages/gm-cli/src/commands/assets/validate.ts` |
 | `gm build assets` tier `desktop` | full mesh, textures resized to 2048, WebP q85, meshopt | `packages/gm-cli/src/commands/build/assets/model.ts` |
 | tier `mobile` (the default `--budget`) | simplified to 50% (error 0.001), textures 1024 | same |
 | tier `low` | 25% (error 0.01), textures 512 | same |
+| `--lod`: runtime LOD1 per tier | a quarter of the tier's triangles, for unrigged, unkitted models of 1,000+ triangles; `assets.lod(id, distances)` | same |
 | budget per tier and load phase | 2 MiB, 48 files, 300k triangles, 100 MB GPU texture memory, 1024 px largest texture | `.../build/assets/budget.ts` |
 
 The 300k triangles and 2 MiB cover everything that loads at boot on the mobile tier. Load the rest lazily
@@ -47,7 +51,7 @@ distance may go below it. Formula: px/m = texture px × (UV island share of 0–
 
 Stylised low-poly packs (KayKit, Kenney, Synty, Quaternius) use one small palette atlas with flat colour swatches and
 no real texel density. Keep that convention when you extend them: sample the pack's atlas and never add a
-photographic texture to a palette-atlas set. Check density in Blender with a UV checker render. Squares of equal size
+photographic texture to a palette-atlas set. Measure it with `check_glb.py --texel`, and fail a game's floor with `--texel-min`. Check it by eye in Blender with a UV checker render. Squares of equal size
 across neighbouring objects mean the density matches.
 
 ## LOD chain

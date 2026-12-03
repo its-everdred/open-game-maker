@@ -7,12 +7,13 @@ at). A pack with no tags row gets a draft card whose description is its title. S
 describe, collection info and Kevin's interpretation. Existing interpretation and decision entries, locked provenance
 fields and audio counts (build_audio_cards.py) survive; a card equal to the one on disk apart from `provenance.*.at` is
 left untouched. Every card is validated before it is written; a failing card is not written and is listed.
-Run: python3 -I scripts/assets/build_collection_cards.py [--root DIR] [--only GLOB] [--dry-run] [--report]
+Run: python3 -I scripts/assets/build_collection_cards.py [--root DIR] [--only GLOB] [--source-backfill] [--dry-run] [--report]
 """
 import argparse
 import copy
 import fnmatch
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,7 @@ sys.path.insert(0, str(HERE))
 import smallscaleint
 import smallscaleint_thumbnails
 import limezu_layout
+import limezu_source_cards
 import tinyrpg_layout
 import ansimuz_fx
 import caseportman_sfx
@@ -56,7 +58,10 @@ ITEM_BUILDERS = {
         "ansimuz-explosion-tutorial": ansimuz_fx.build_cards,
     },
     "caseportman": {"caseportman-cute-cozy-ui-sfx": caseportman_sfx.build_cards},
-    "limezu": {"limezu-modern-farm": limezu_layout.build_cards},
+    "limezu": {"limezu-modern-farm": limezu_layout.build_cards,
+               **{pid: limezu_source_cards.build_cards for pid in (
+                   "limezu-modern-interiors", "limezu-modern-exteriors", "limezu-modern-user-interface",
+                   "limezu-fantasy-battlers", "limezu-fungus-cave")}},
     "tinyrpg": {
         "tinyrpg-characters-01-soldier-orc": tinyrpg_layout.build_cards,
         "tinyrpg-characters-02-demon-blood-monster": tinyrpg_layout.build_cards,
@@ -319,7 +324,8 @@ def validate(cards: dict) -> dict:
             f = Path(tmp) / f"{i}.json"
             f.write_text(json.dumps(cards[pid]))
             files.append(str(f))
-        r = subprocess.run(["node", str(VALIDATOR), "--no-fixtures", *files], capture_output=True, text=True)
+        r = subprocess.run(["node", str(VALIDATOR), "--no-fixtures", "--paths-stdin"],
+                           input=json.dumps(files), capture_output=True, text=True)
         if r.returncode not in (0, 1):
             sys.exit(f"validator failed to run: {r.stderr.strip()}")
         for line in r.stdout.splitlines():
@@ -332,7 +338,7 @@ def dump(pid: str, c: dict) -> str:
     return json.dumps(c, indent=1 if pid.startswith(("kenney-", "synty-")) else 2) + "\n"
 
 
-def run(root: Path, only: str = "*", dry_run: bool = False, table: dict | None = None) -> dict:
+def run(root: Path, only: str = "*", dry_run: bool = False, table: dict | None = None, source_backfill: bool = False) -> dict:
     table = table or load_table()
     tags = {d["id"]: d for d in map(json.loads, TAGS.read_text().splitlines())}
     built, items, vendor_of, errors = {}, {}, {}, {}
@@ -341,12 +347,44 @@ def run(root: Path, only: str = "*", dry_run: bool = False, table: dict | None =
         if not fnmatch.fnmatch(pid, only):
             continue
         cc = pj.parent / "collection.card.json"
+        if pj.parent.is_symlink():
+            vendor_of[pid] = 'unknown'
+            errors[pid] = ['pack directory must not be a symlink']
+            continue
         vendor_of[pid] = json.loads(pj.read_text())["vendor"]
         try:
-            built[pid] = card(pj, tags, table, json.loads(cc.read_text()) if cc.exists() else None)
+            builder = ITEM_BUILDERS.get(vendor_of[pid], {}).get(pid)
+            is_source = builder is limezu_source_cards.build_cards
+            if source_backfill and not is_source:
+                del vendor_of[pid]
+                continue
+            if source_backfill and not cc.exists():
+                raise ValueError('source-card backfill requires an existing collection card')
+            built[pid] = (json.loads(cc.read_text()) if source_backfill
+                          else card(pj, tags, table, json.loads(cc.read_text()) if cc.exists() else None))
             if pid in smallscaleint.PACKS:
                 items[pid] = smallscaleint.build_cards(pj.parent, built[pid])
-            elif builder := ITEM_BUILDERS.get(vendor_of[pid], {}).get(pid):
+            elif builder and (not is_source or source_backfill):
+                if builder is limezu_source_cards.build_cards:
+                    version = json.loads(pj.read_text())['current']
+                    if (not isinstance(version, str) or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._-]*', version)
+                            or version in ('.', '..') or built[pid].get('collection_info', {}).get('version') != version
+                            or built[pid].get('id') != f't1:{pid}@{version}'):
+                        raise ValueError('collection card does not match current pack version')
+                    if (pj.parent / version).is_symlink() or (pj.parent / version / 'extracted').is_symlink():
+                        raise ValueError('source version and extracted directory must not be symlinks')
+                    if (pj.parent / 'cards').is_symlink():
+                        raise ValueError('cards directory must not be a symlink')
+                    backup = pj.parent / '.smallscaleint-cards-backup'
+                    if backup.exists() or backup.is_symlink():
+                        raise ValueError('existing card backup requires recovery before backfill')
+                    for existing in (pj.parent / 'cards').rglob('*'):
+                        if existing.is_symlink() or (existing.is_file() and not existing.name.endswith('.card.json')):
+                            raise ValueError(f'refusing to replace other card data: {existing.relative_to(pj.parent)}')
+                    for existing in (pj.parent / 'cards').rglob('*.card.json'):
+                        old = json.loads(existing.read_text())
+                        if old.get('provenance', {}).get('*', {}).get('tool') != limezu_source_cards.TOOL:
+                            raise ValueError(f'refusing to replace curated item card: {existing.relative_to(pj.parent)}')
                 cards = builder(pj.parent / built[pid]["collection_info"]["version"] / "extracted", built[pid])
                 if not cards:
                     raise ValueError(f'no recognized assets in {pid}')
@@ -405,10 +443,11 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", type=Path, default=REPO / "assets-local")
     ap.add_argument("--only", default="*", help="pack id glob")
+    ap.add_argument("--source-backfill", action="store_true", help="backfill source cards for supported collection-only packs")
     ap.add_argument("--dry-run", action="store_true", help="build and validate, write nothing")
     ap.add_argument("--report", action="store_true", help="print the per-vendor report as JSON")
     a = ap.parse_args(argv)
-    rep = run(a.root, a.only, a.dry_run)
+    rep = run(a.root, a.only, a.dry_run, source_backfill=a.source_backfill)
     if a.report:
         print(json.dumps(rep, indent=1))
     n = sum(v["written"] for v in rep["vendors"].values())

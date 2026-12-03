@@ -13,6 +13,7 @@ import { normalizeEmail } from './access.js';
 import type { AuthEnv } from './env.js';
 import type { MailSender } from './mail.js';
 import { clientIp, createRateLimiter } from './rate-limit.js';
+import { recordAgentProof } from './agent-proof.js';
 
 export const MAGIC_LINK_TTL_SEC = 15 * 60;
 export const MAGIC_LINK_RESPONSE = {
@@ -96,6 +97,9 @@ export function createAuth(deps: {
       },
     }),
     emailAndPassword: { enabled: false },
+    user: {
+      additionalFields: { nameSetupRequired: { type: 'boolean', required: false, input: false, defaultValue: true } },
+    },
     session: { expiresIn: 7 * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
     socialProviders: google,
     plugins: [
@@ -160,6 +164,11 @@ export function createAuth(deps: {
               .where(eq(schema.user.id, session.userId))
               .get();
             if (!user || !isAllowed(user.email)) throw signInNotAllowed();
+          },
+          after: async (session, ctx) => {
+            if (ctx?.path === '/magic-link/verify' || ctx?.path === '/passkey/verify-authentication') {
+              recordAgentProof(db, session.id, session.userId);
+            }
           },
         },
       },

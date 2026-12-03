@@ -55,6 +55,18 @@ it('does not turn an upstream grant denial into media access', async () => {
   expect(response.status).toBe(404);
 });
 
+it('preserves an upstream temporary authorization failure without exposing its body', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('private upstream details', { status: 503 })));
+  vi.mocked(authorizedGrant).mockResolvedValue('b'.repeat(43));
+  const response = await app.request('/api/v1/artifacts/media/d/game/build/media/cover.png');
+  expect(response.status).toBe(503);
+  expect(response.headers.get('retry-after')).toBe('1');
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(response.headers.get('access-control-allow-origin')).toBe('*');
+  expect(response.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+  expect(await response.text()).not.toContain('private upstream details');
+});
+
 it('does not fetch media after session access is revoked', async () => {
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);

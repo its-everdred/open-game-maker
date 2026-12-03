@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { realpath } from 'node:fs/promises';
@@ -42,6 +43,42 @@ export async function readTrack(checkout: string, gamePath: string, sha: string,
   const definition = ReviewTrack.parse(JSON.parse(result.stdout) as unknown);
   if (definition.id !== track) throw new Error('track_id_mismatch');
   return definition;
+}
+
+// Legacy games can have no committed track. Only a verified live workspace uses this fallback.
+export async function readLiveTrack(
+  checkout: string,
+  gamePath: string,
+  submission: import('@ogm/contracts').ReviewSubmission,
+): Promise<ReviewTrack> {
+  try {
+    return await readTrack(checkout, gamePath, submission.sha, submission.track);
+  } catch (error) {
+    if (!/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/u.test(gamePath)) throw error;
+    await ensureCommit(checkout, submission.sha);
+    const path = `${gamePath}/review/tracks/${submission.track}.json`;
+    const files = (
+      await exec('git', ['-C', checkout, 'ls-tree', '--name-only', submission.sha, '--', path], { timeout: 15000 })
+    ).stdout.trim();
+    if (files) throw error;
+    const digest = createHash('sha256').update(submission.track).digest('hex').slice(0, 12);
+    const suffix = `-${digest}-ticket-${submission.ticket}`;
+    const legacyId = `${submission.track.slice(0, 64 - suffix.length)}${suffix}`;
+    const reserved = `${gamePath}/review/tracks/${legacyId}.json`;
+    if (
+      (
+        await exec('git', ['-C', checkout, 'ls-tree', '--name-only', submission.sha, '--', reserved], {
+          timeout: 15000,
+        })
+      ).stdout.trim()
+    )
+      throw error;
+    return ReviewTrack.parse({
+      id: legacyId,
+      category: submission.category,
+      phases: [{ id: submission.phase, ticket: submission.ticket, template: submission.category }],
+    });
+  }
 }
 
 export async function listTracks(checkout: string, gamePath: string, revision = 'HEAD'): Promise<ReviewTrack[]> {

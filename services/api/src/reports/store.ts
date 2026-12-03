@@ -121,6 +121,10 @@ export function recordReport(
       };
       db.insert(schema.reports).values(report).run();
       if (input.qaOrigin) {
+        // Only the route's fresh instance-owner check supplies qaOrigin. Older queued reports lack this receipt.
+        db.insert(schema.appMeta)
+          .values({ key: `qa-report-authorized:${report.id}`, value: input.reporterId })
+          .run();
         const verifiedBuild = db
           .select({ id: schema.builds.id })
           .from(schema.builds)

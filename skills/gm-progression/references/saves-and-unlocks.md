@@ -15,8 +15,7 @@ state is safe to keep. Background practice (atomic writes, versioning, migration
 - The SDK writes automatically on pause, when the tab is hidden and every 30 s, but only when state changed. Emitting
   `host.events.emit('checkpoint', payload)` writes now: emit it at safe boundaries (wave cleared, level done, run
   ended, an unlock earned).
-- `canSaveNow()` (optional on the instance; the SDK save machine reads it, the `GameInstance` type does not list it
-  yet) returning `false` makes a write reuse the last safe save. Return `false` mid-wave or mid-draft so a reload
+- `canSaveNow()` (optional on `GameInstance`; the SDK save machine reads it) returning `false` makes a write reuse the last safe save. Return `false` mid-wave or mid-draft so a reload
   never lands inside a fight with half its state.
 - A scenario run (`?scenario=`) never restores or keeps saves. Test persistence on a normal boot, not a scenario.
 

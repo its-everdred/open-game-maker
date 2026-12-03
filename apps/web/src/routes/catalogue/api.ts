@@ -17,6 +17,8 @@ export type Asset = {
   id: string;
   title: string;
   kind: string | null;
+  cardType?: 'collection';
+  tags?: string[];
   pack: { id: string; title: string };
   license: string;
   rights: { uses: string[]; attribution: string | null };
@@ -80,4 +82,8 @@ export function catalogueMediaUrl(path?: string): string | undefined {
 export function previewUrl(asset: Asset): string | undefined {
   const path = asset.previews.thumb ?? asset.previews.specimen ?? asset.previews.diorama ?? asset.previews.sheet;
   return catalogueMediaUrl(path);
+}
+
+export function audioSource(asset: Asset): string | undefined {
+  return catalogueMediaUrl(asset.previews.source ?? asset.previews.loop ?? asset.previews.clip);
 }

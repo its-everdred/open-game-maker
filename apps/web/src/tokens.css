@@ -201,6 +201,7 @@
   --editor-paper-image: url('/proto/demo/assets/img/paper-bg.png');
   --shadow-color: rgba(0, 0, 0, 0.35);
   --shadow-color-strong: rgba(0, 0, 0, 0.6);
+  --option-media-fill: rgba(0, 0, 0, 0.2);
   --display: 'Fredoka', 'Nunito', system-ui, sans-serif;
   --body: 'Nunito', system-ui, sans-serif;
   --pop: 0 12px 32px var(--shadow-color);

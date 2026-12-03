@@ -56,7 +56,8 @@ When to run it in a round: `gm-playtest`.
   (`~/.config/ogm/env/qa-health-owner.env`) and fails on HTTP errors, console errors or no ready frame. Run
   `--role player` or `family` too for a game they can open. A private game needs its play invite first.
 - `gm qa play-check <game id> <build id> --out <dir>` plays the published build in the production app shell at phone
-  portrait and landscape.
+  portrait and landscape. Exit 75 is a host problem (the internal API stayed down through 2 s, 5 s and 15 s retries),
+  never a game failure: play it again later.
 
 Both are WebKit or Chromium on the host, not a physical phone: report iPhone Safari on a real device, and sound, as
 unchecked until the creator or a device run confirms them.
@@ -107,7 +108,7 @@ Blobs' journeys (`solo-cpu`, `online-2p`, `phone-touch`, `laptop-keys`, `hud-cle
 this skill: the examples to copy, and the set to keep in `games/blobs/qa/journeys/`. `laptop-keys` and `phone-touch`
 exercise gm-input devices and `hud-clear` proves gm-ui-hud's clear corners (the lower control corners, the top-right
 Menu-orb zone, and the top-left Back zone when the game enables Back). The gamepad is injected, not a physical device.
-A local scenario in WebKit: gm-performance's `frametime.mjs --browser webkit`.
+A local scenario in WebKit: `gm perf --frames --scenario <name> --browser webkit` (gm-performance).
 
 ## Before reporting
 

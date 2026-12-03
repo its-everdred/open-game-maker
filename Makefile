@@ -9,12 +9,14 @@ test: test-py
 test-py:
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I scripts/py/drive-sync/test_drive_sync.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I scripts/assets/test_check_glb.py
+	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I scripts/assets/test_render_spec.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I scripts/assets/test_set_critic.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I scripts/assets/test_smallscaleint_ui_audit.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I scripts/assets/test_env_variety_inventory.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I scripts/assets/test_env_variety_validate.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I scripts/py/audio/test_labels.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I scripts/py/audio/test_style_montages.py
+	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I scripts/py/audio/test_pixabay_cards.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I skills/gm-trailer/scripts/test_trailer.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I scripts/py/maps/test_layout_fields.py
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -I scripts/py/maps/test_search_clip.py

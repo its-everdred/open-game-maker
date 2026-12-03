@@ -140,6 +140,8 @@ export const verifyReportSchema = z.object({
   frames: z.array(z.object({ t: z.number().min(0), path: relativePath, viewport: viewportSchema.optional() })),
   timeline: relativePath.optional(),
   clip: relativePath.optional(),
+  /** `gm run --probe-trace`: the per-tick probes CSV. */
+  probeTrace: relativePath.optional(),
   console: z.array(consoleEntrySchema),
   budgets: z.object({
     downloadBytes: budgetTupleSchema,

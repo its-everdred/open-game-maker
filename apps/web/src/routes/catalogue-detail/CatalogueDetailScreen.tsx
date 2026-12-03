@@ -10,15 +10,18 @@ import {
   SheetPreview,
 } from '../../components/glass';
 import { assetLicence } from '../catalogue/CatalogueScreen';
-import { catalogueAsset, catalogueMediaUrl, cataloguePage, previewUrl, type Asset } from '../catalogue/api';
+import {
+  audioSource,
+  catalogueAsset,
+  catalogueMediaUrl,
+  cataloguePage,
+  previewUrl,
+  type Asset,
+} from '../catalogue/api';
 import { gameRigSource } from './game-rig';
 
 const audioKinds = new Set(['music', 'sfx', 'voice']);
 const emptyFilters = { q: '', kind: '', style: '', pack: '', license: '', rights: '' };
-
-function audioSource(asset: Asset): string | undefined {
-  return catalogueMediaUrl(asset.previews.source ?? asset.previews.loop ?? asset.previews.clip);
-}
 
 export function CatalogueDetailScreen({
   assetIdOverride,
@@ -94,7 +97,7 @@ export function CatalogueDetailScreen({
   const source = catalogueMediaUrl(item.previews.source);
   const image = catalogueMediaUrl(item.previews.sheet) ?? previewUrl(item);
   const availableAudio = (alternatives.data?.assets ?? []).filter((entry) => audioSource(entry));
-  const firstAudio = audioKind === kind && audioSource(item) ? item : availableAudio[0];
+  const firstAudio = audioKind === kind ? (audioSource(item) ? item : undefined) : availableAudio[0];
   const requestedAudio =
     audioChoice?.assetId === assetId && audioChoice.kind === audioKind ? audioChoice.selected : undefined;
   const alternative =
@@ -171,18 +174,21 @@ export function CatalogueDetailScreen({
     player = <MapPreview source={(source ?? image)!} title={item.title} pack={item.pack.title} license={license} />;
   else if (audioKinds.has(kind))
     player = (
-      <AudioPreview
-        tracks={firstAudio ? (alternative ? [track(firstAudio), track(alternative)] : [track(firstAudio)]) : []}
-        kind={audioKind as 'music' | 'sfx' | 'voice'}
-        onKindChange={(next) => setAudioChoice({ assetId, kind: next })}
-        candidates={availableAudio.map(track)}
-        onChoose={(chosen) => {
-          const selected = availableAudio.find((entry) => audioSource(entry) === chosen.url);
-          if (selected)
-            setAudioChoice({ assetId, kind: audioKind as 'music' | 'sfx' | 'voice', selected: selected.id });
-        }}
-        autoPlay={!!requestedAudio}
-      />
+      <>
+        {!firstAudio && (audioKind === kind || !alternatives.isFetching) && <p>Preview unavailable</p>}
+        <AudioPreview
+          tracks={firstAudio ? (alternative ? [track(firstAudio), track(alternative)] : [track(firstAudio)]) : []}
+          kind={audioKind as 'music' | 'sfx' | 'voice'}
+          onKindChange={(next) => setAudioChoice({ assetId, kind: next })}
+          candidates={firstAudio ? availableAudio.map(track) : []}
+          onChoose={(chosen) => {
+            const selected = availableAudio.find((entry) => audioSource(entry) === chosen.url);
+            if (selected)
+              setAudioChoice({ assetId, kind: audioKind as 'music' | 'sfx' | 'voice', selected: selected.id });
+          }}
+          autoPlay={!!requestedAudio}
+        />
+      </>
     );
   else if (
     ['sprite', 'sheet', 'tile', 'effect'].includes(kind) &&

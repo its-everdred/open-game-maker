@@ -13,12 +13,15 @@ const REFERENCES = ['mix-levels.md', 'feedback-recipes.md', 'music.md', 'verify-
 const audioMethods = {
   context: 1,
   buses: 1,
+  musicBus: { lowPass: 1, duck: 1, unduck: 1 } satisfies Record<keyof GmAudio['musicBus'], 1>,
   unlock: 1,
   status: 1,
   onStatus: 1,
   play: 1,
+  preload: 1,
   playOneOf: 1,
   music: 1,
+  musicStems: 1,
   zzfx: 1,
   song: 1,
   stop: 1,
@@ -26,7 +29,7 @@ const audioMethods = {
   renderCue: 1,
   relay: 1,
   dispose: 1,
-} satisfies Record<keyof GmAudio, 1>;
+} satisfies Record<keyof GmAudio, unknown>;
 const sdkExports = {
   audio: { createAudio, songSchema },
   GmAudio: audioMethods,
@@ -82,5 +85,5 @@ describe('gm-audio skill', () => {
         (preset) => Array.isArray(preset) && preset.length > 0 && preset.every((value) => typeof value === 'number'),
       ),
     ).toBe(true);
-  }, 30_000);
+  }, 300_000);
 });

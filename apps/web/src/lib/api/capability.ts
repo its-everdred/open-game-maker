@@ -8,7 +8,11 @@ export function useCapability() {
   const userId = session?.user.id;
   return useQuery({
     queryKey: ['account-capability', userId],
-    queryFn: ({ signal }) => api<{ capability: 'creator' | 'player'; requireGameGrants: boolean }>('/me', { signal }),
+    queryFn: ({ signal }) =>
+      api<{ capability: 'creator' | 'player'; requireGameGrants: boolean; name: string; nameSetupRequired: boolean }>(
+        '/me',
+        { signal },
+      ),
     enabled: Boolean(userId),
     staleTime: 1_000,
     refetchOnWindowFocus: false,

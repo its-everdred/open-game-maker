@@ -44,6 +44,10 @@
       "types": "./dist/fx/index.d.ts",
       "import": "./dist/fx/index.js"
     },
+    "./feel": {
+      "types": "./dist/feel/index.d.ts",
+      "import": "./dist/feel/index.js"
+    },
     "./hd2d/schemas": {
       "types": "./dist/hd2d/schemas.d.ts",
       "import": "./dist/hd2d/schemas.js"

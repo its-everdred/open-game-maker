@@ -29,11 +29,17 @@ export type RepoProvisioner = {
   }): Promise<{ owner: string; repo: string; url: string; path: string; sha: string }>;
 };
 export type DraftScopeAssistant = {
-  create(input: { draftId: string; choices: import('@ogm/contracts').ScopeChoices }): Promise<{
+  create(input: {
+    draftId: string;
+    choices: import('@ogm/contracts').ScopeChoices;
+    hardCapMicroUsd: number;
+    beforeDispatch?: () => void;
+  }): Promise<{
     repo: string;
     ticket: string;
   }>;
   close(input: { repo: string; ticket?: string; draftId: string }): Promise<void>;
+  usageAvailable?(input: { repo: string; ticket: string }): Promise<boolean>;
   transcript(input: { repo: string; ticket: string }): Promise<{ body: string; turn_id: string | null }[]>;
 };
 // The GitHub account an App installation belongs to. A login is only answered for proof of ownership.

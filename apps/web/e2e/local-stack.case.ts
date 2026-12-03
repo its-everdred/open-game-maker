@@ -155,8 +155,11 @@ for (const viewport of [
         await tap('SmallScaleInt');
         await tap('Select SmallScaleInt');
         await tap('Next');
+        await expect(page.getByRole('heading', { name: 'Camera' })).toBeVisible();
+        await tap('Isometric');
+        await tap('Next');
         await expect(page.getByRole('heading', { name: 'World' })).toBeVisible();
-        await tap('Forest');
+        await tap('Fantasy');
         await tap('Next');
         await tap('Solo');
         await tap('Next');

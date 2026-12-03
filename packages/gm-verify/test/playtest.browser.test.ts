@@ -74,7 +74,7 @@ async function cachePlanHost(game: string): Promise<{ url: string; close(): Prom
   };
 }
 
-async function playFixture(via: 'dist' | 'url' | 'cache-plan') {
+async function playFixture(via: 'dist' | 'url' | 'cache-plan', extra: { script?: string; probe?: 'feel' } = {}) {
   expect(existsSync(runner)).toBe(true);
   const root = mkdtempSync(join(tmpdir(), 'gm-playtest-test-'));
   const game = join(root, 'game');
@@ -91,7 +91,7 @@ async function playFixture(via: 'dist' | 'url' | 'cache-plan') {
     if (!script.includes(ready)) throw new Error('bridge fixture ready message changed');
     // The shell keeps its loading layer over a game until it reports a first frame and the end of loading.
     const loaded = `${ready} send('load.frame', {}); send('load.done', { ms: 0, fetchedBytes: 0, cachedBytes: 0, fetchedFiles: 0, cachedFiles: 0, persisted: null });`;
-    const code = `${script.replace(ready, loaded)}\n${modes}`;
+    const code = `${script.replace(ready, loaded)}\n${modes}\n${extra.script ?? ''}`;
     let src = 'fixture.js';
     if (via === 'cache-plan') {
       src = `/a/${createHash('sha256').update(code).digest('hex')}.js`;
@@ -121,6 +121,7 @@ async function playFixture(via: 'dist' | 'url' | 'cache-plan') {
       software: process.env.GM_VERIFY_SOFTWARE_GL === '1',
       board: true,
       fast: true,
+      ...(extra.probe ? { probe: extra.probe } : {}),
     };
     await exec(process.execPath, [runner, out, JSON.stringify(plan)], { timeout: 200_000 });
     const runs = JSON.parse(readFileSync(join(out, 'playtest.json'), 'utf8')) as PlaytestRun[];
@@ -165,4 +166,23 @@ it('plays a hosted build through --url with the same verdicts', async () => {
 it('plays a hosted cache-plan build, reporting console errors from its shared scripts', async () => {
   const { runs } = await playFixture('cache-plan');
   expectVerdicts(runs);
+}, 220_000);
+
+/* A fixture that freezes 4 ticks on each key and counts swings: --probe feel reads both back from probes(). */
+const feel = `
+let tick = 0, stop = 0, swings = 0;
+addEventListener('keydown', () => { swings += 1; stop = 4; });
+const step = () => { tick += 1; if (stop > 0) stop -= 1; requestAnimationFrame(step); };
+requestAnimationFrame(step);
+window.__gm = { ...(window.__gm ?? {}), probes: () => ({ tick, hitStop: stop, swings }) };
+`;
+
+it('--probe feel reports hit-stop windows and input latency from the game probes', async () => {
+  const { runs } = await playFixture('dist', { script: feel, probe: 'feel' });
+  const good = runs[0]!;
+  expect(good.feel?.hitStops.length).toBeGreaterThan(0);
+  expect(good.feel?.hitStops.every((ticks) => ticks >= 3 && ticks <= 5)).toBe(true);
+  expect(good.feel?.inputLatencyMs.length).toBeGreaterThan(0);
+  expect(good.feel?.medianInputLatencyMs).toBeLessThan(500);
+  expect(good.pacing?.missing).toEqual(['deaths', 'attempt', 'rewards']);
 }, 220_000);

@@ -16,7 +16,7 @@ rest, so link them, never restate them:
 | Build and tune the feel, and its numbers: hit feedback, controls, juice | `gm-game-feel`, `gm-input` |
 | Attacks, hurtboxes, player-favoring bias, encounters | `gm-combat` |
 | Waves, pick-one-of-three drafts, last-stand grace, adaptive assist, heat meters | `gm-progression` cards |
-| Frame pacing, warm-up, pools, quality tiers | `gm-performance` (`scripts/frametime.mjs`), `gm-game-feel` "Keep the frame rate" |
+| Frame pacing, warm-up, pools, quality tiers | `gm-performance` (`gm perf --frames`), `gm-game-feel` "Keep the frame rate" |
 | Which rung a feature is on and what it is judged against | `../gm-new-game-plan/references/prototype-ladder.md` |
 
 ## What each playable rung must prove
@@ -41,6 +41,7 @@ vertical slice only when the feel checklist and the frame check pass on the phon
    seed after the fix.
 3. **The scenario opens:** for each scenario the round links, `gm look shell --dist <game>/dist --scenario <name>
    --out <dir> --mp4` and look at the first frame: the stated state, player view, no title, menu or debug overlay.
+   `gm qa playtest <game dir> --scenario <name>` plays the bot from that scenario instead of a mode's taps.
 4. **Play it as a first-time player** at phone size with real input (`gm qa drive --journey` for each flow edge the
    change touches; `journey.mp4`). Write what you expected and what happened, not what the code intends:
    - within 30 s a new player can act without reading text;
@@ -50,12 +51,14 @@ vertical slice only when the feel checklist and the frame check pass on the phon
    - fairness holds on narrow and wide screens: encounters, threat cues, aiming and puzzles read at 390x844 and
      844x390, not only the menus.
 5. **Feel lens:** answer every applicable question in `references/feel-checklist.md` pass, fail or unchecked, each
-   with its evidence and measured against the threshold its owning skill gives: a frame-stepped clip (`gm run
-   --inputs <file> --record 4s --record-fps 60 --timeline <t>:<t+0.4>:0.0167`, `gm-game-feel` "Verify by frames")
-   for timing, the tunables file for values. A question that does not apply says why.
+   with its evidence and measured against the threshold its owning skill gives: `gm qa playtest <game dir>
+   --scenario <name> --probe feel` for input latency and hit-stop frames under real input, `gm run --frame bare
+   --viewport phone --scenario <name> --inputs <file> --probe-trace 4s` for exact frame windows per tick (`probe-trace.csv`), a
+   frame-stepped clip (`--record 4s --record-fps 60 --timeline <t>:<t+0.4>:0.0167`, `gm-game-feel` "Verify by
+   frames") for the picture, the tunables file for values. A question that does not apply says why.
 6. **Frame check:** `gm perf --device iphone13 --cpu 4` for load and budgets, then frame pacing on the scenario with
-   `node <skills>/gm-performance/scripts/frametime.mjs --dist <game>/dist --scenario <name> --cpu 4` (exit 3 means
-   the host was loaded: report unchecked). Headless numbers compare builds on one host; they are never iPhone numbers.
+   `gm perf --frames --scenario <name> --cpu 4` from the game directory (exit 3 means the host stayed loaded: report
+   unchecked). Headless numbers compare builds on one host; they are never iPhone numbers.
    Frame pacing with no measurement is `unchecked`, never pass.
 7. **Write the notes** (below) and build Works now and Known limitations from them: only what you played in this
    build; a limitation met in the first minute is always listed (`gm-design-review`).

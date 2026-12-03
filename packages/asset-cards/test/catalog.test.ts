@@ -4,6 +4,27 @@ import { buildCatalog, buildIndex, searchCatalog, searchCatalogPage } from '../s
 import { FIXTURE } from './helpers.js';
 
 describe('asset catalogue projection', () => {
+  it('keeps source-only image kind filters after a card is generated', async () => {
+    const cards = await buildIndex(FIXTURE);
+    const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;
+    card.kind = 'sprite';
+    card.subkind = 'prop';
+    card.previews = {};
+    card.provenance['*']!.tool = 'limezu-source-cards@0.1';
+    card.source!.files[0]!.path = 'Sheet/hero.png';
+    const catalogue = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    const asset = searchCatalog(catalogue, { kind: 'sheet' }).find((entry) => entry.id === card.id)!;
+    expect(asset.previews.thumb).toContain('/media/thumb');
+    expect(catalogue.recovered.get(card.id)?.previews.thumb).toContain('Sheet/hero.png');
+    card.previews = { thumb: 'reviewed.png', sheet: 'reviewed-sheet.png' };
+    const reviewed = buildCatalog(cards, [{ id: 'kenney-mini-dungeon' }]);
+    expect(reviewed.recovered.get(card.id)?.previews).toMatchObject({
+      thumb: 'reviewed.png',
+      sheet: 'reviewed-sheet.png',
+    });
+    expect(reviewed.assets.find((entry) => entry.id === card.id)?.previews.sheet).toContain('/media/sheet');
+  });
+
   it('projects sprite playback facts without publishing source file paths', async () => {
     const cards = await buildIndex(FIXTURE);
     const card = cards.cards.find((entry) => entry.id.includes('character-orc'))!;

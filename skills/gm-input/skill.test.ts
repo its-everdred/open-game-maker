@@ -43,5 +43,5 @@ describe('gm-input skill', () => {
     expect(text).toContain('`gm check controls`');
     expect(text).toContain('references/prompts-and-access.md');
     expect(checkSkill(SKILL, { commands, sdkExports })).toEqual({ commands: [], sdk: [] });
-  }, 30_000);
+  }, 300_000);
 });

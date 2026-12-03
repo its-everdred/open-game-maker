@@ -32,8 +32,8 @@ The SDK runtime already steps simulation at a fixed 60 Hz (`FixedClock`, `STEP_M
 
 1. Game rules, movement, timers, cooldowns and hit-stop run in `runtime.onStep` and count ticks, never in
    `onFrame` with `dt`. The same inputs give the same game on every device, which `gm test` and replays rely on.
-2. Rendering runs in `onFrame` and draws each moving thing between its previous and current step positions with
-   `alpha = (clock.elapsedMs % STEP_MS) / STEP_MS`. Keep `prev` and `curr` per entity; copy `curr` to `prev` at the
+2. Rendering runs in `onFrame((dt, alpha) => ...)` and draws each moving thing between its previous and current step
+   positions with the `alpha` it passes (0 to 1 through the next step; also `runtime.clock.alpha`). Keep `prev` and `curr` per entity; copy `curr` to `prev` at the
    start of each step. A teleport, respawn or scene cut sets both, so nothing slides across the screen.
 3. Cameras follow the interpolated position, never the raw step position (the jitter a follow camera shows at 120 Hz).
 
@@ -41,9 +41,10 @@ Code and a working example (Blobs): [references/loop-pool-warmup.md](references/
 
 ## No allocation in the frame
 
-- **Pool** every bullet, enemy shot, debris chip, hit spark sprite and damage number. Allocate the pool while the scene
-  loads, sized to its hard cap; `acquire` takes a free one, `release` returns it. Cosmetic pools recycle the oldest
-  when full; gameplay pools (shots that can hit) refuse past the cap, and the cap is a tested design limit.
+- **Pool** every bullet, enemy shot, debris chip, hit spark sprite and damage number with `createPool` from
+  `@gm/sdk/core`: it makes `size` items while the scene loads, `acquire` takes a free one, `release` returns it.
+  Cosmetic pools pass `whenFull: 'recycle'` (the oldest makes room); gameplay pools (shots that can hit) keep the
+  default `'refuse'` (`acquire` returns `null`), and the cap is a tested design limit.
 - **Instance** many copies of one mesh or sprite: three.js `InstancedMesh` (or `BatchedMesh` for mixed meshes), Phaser
   one texture atlas per layer so sprites batch. Draw calls are a `gm perf` budget.
 - **Floating text** is pooled `BitmapText` (Phaser) or pooled sprites from a glyph atlas; never a new `Text` per hit
@@ -60,13 +61,15 @@ lands on the frame where it is first needed: the first hit, the first outfit cha
 or loading screen, one piece per frame so the screen keeps animating: compile shaders with the production lights and
 every material variant, upload each texture atlas, decode every sound, decode the first frame of each video, play
 every effect and outfit once off screen. The sequence, per engine: [references/loop-pool-warmup.md](references/loop-pool-warmup.md).
-Then prove it: the first-hit moment shows no hitch in the frame-time probe.
+Then prove it: the first-hit moment shows no hitch in `gm perf --frames`.
 
 ## Three automatic quality tiers
 
 The SDK's tiers are `high`, `low` and `off` (effects only). `pickQuality({ dpr, isMobile, webgl })` from `@gm/sdk/hd2d`
 picks the start (phones and screens above 2x get `low`); `createFrameGovernor` drops one tier after about 2 s of net
-slow frames and never climbs back. Pass the same starting tier to `createHd2d` and `createVfx`. Each game writes one
+slow frames and never climbs back. A game with both HD-2D and effects runs one tier for both: create each with
+`budget: false`, `add` them to one `createQualityController({ quality })` and call `controller.sample(frameMs)` once
+per frame, so one slow-frame count steps everything down together. Each game writes one
 tier table in `src/quality.ts` naming what every tier changes, for example:
 
 | Setting | high | low | off |
@@ -77,8 +80,8 @@ tier table in `src/quality.ts` naming what every tier changes, for example:
 | shadows, lights | full | 4 lights, no soft shadows | baked or none |
 
 Pixel-art games render at their native resolution and upscale with hard pixels instead of changing render scale.
-Captures (`gm run`, gm-trailer) pin the tier and turn the governor off (`budget: false` for HD-2D; for Effekseer see
-gm-vfx, `references/effekseer.md`), or a slow capture host switches effects off mid-shot.
+Captures (`gm run`, gm-trailer) pin the tier and turn the governor off (`budget: false` for `createHd2d` and
+`createVfx`, or no `sample` calls on the controller), or a slow capture host switches effects off mid-shot.
 
 ## Measure
 
@@ -88,10 +91,11 @@ enemies, every pool at its cap and every effect playing. Then from the game dire
 1. `gm build assets --budget mobile` and `gm perf --device iphone13 --cpu 4 --tier mobile`: load time and resource
    budgets (exit 1 on any `over`).
 2. Frame cadence and hitches, in Chromium with a 4x slower CPU and in WebKit:
-   `node .claude/skills/gm-performance/scripts/frametime.mjs --dist dist --scenario stress --cpu 4 --seconds 30`
-   and `... --browser webkit --seconds 30`. It prints p50/p95/p99, the share over budget, each hitch over 50 ms and
-   the game's `window.__gm.renderInfo()` (draw calls, triangles, texture bytes). Exit 0 pass, 1 fail, 3 when the host
-   is too busy to judge (report it as unchecked; never as a pass). Compare before and after on the same host; headless
+   `gm perf --frames --scenario stress --cpu 4 --seconds 30` and `gm perf --frames --scenario stress --browser webkit
+   --seconds 30`. It prints p50/p95/p99, the share over budget, each hitch over 50 ms and the game's
+   `window.__gm.renderInfo()` (draw calls, triangles, texture bytes). It holds a capture slot and waits up to
+   `--quiet-wait` seconds (300) for host load to fall to 1 per core. Exit 0 pass, 1 fail, 3 when the host stayed too
+   busy to judge (report it as unchecked; never as a pass). Compare before and after on the same host; headless
    numbers are not iPhone numbers.
 3. Inside the game: `vfx.stats()` (`updateMs`, `drawMs`) and per-system timings from the game's `probes()`.
 4. On a published build: `gm qa health-check <game id> <build id> --role owner --device iphone --out <dir>` opens it in
@@ -109,4 +113,4 @@ system in the stress frame, then the first hitch.
   (`references/timestep-and-ccd.md`), `vendor/phaser/particles`, `vendor/phaser/groups-and-containers`.
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build assets`, `gm perf`, `gm qa health-check`, `gm run`, `gm test`; scripts: `scripts/frametime.mjs`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build assets`, `gm perf` (`--frames` for cadence and hitches), `gm qa health-check`, `gm run`, `gm test`.

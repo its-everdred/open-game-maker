@@ -25,13 +25,16 @@ export interface Runtime<D, S> {
   readonly mode: GameMode;
   readonly localPlayerIndex: number;
   readonly send: LoadSender;
-  onFrame(callback: (dt: number) => void): () => void;
+  /** Called once per drawn frame; `alpha` (0 to 1) is how far the clock is into the next fixed step. */
+  onFrame(callback: FrameListener): () => void;
   onStep(callback: StepListener): () => void;
   onNet(callback: (type: string, payload: unknown) => void): () => void;
   attachInput(options: RuntimeInputOptions): InputMerger;
   setRenderInfoProvider(provider: () => RenderInfo): void;
   dispose(): void;
 }
+
+export type FrameListener = (dt: number, alpha: number) => void;
 
 export type RuntimeInputOptions = Omit<InputMergerOptions, 'bridge' | 'localPlayerIndex'> & {
   localPlayerIndex?: number;
@@ -52,7 +55,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   net!: GmNet;
   readonly players: NetPlayer[] = [];
   private currentMode: GameMode;
-  private readonly frameListeners = new Set<(dt: number) => void>();
+  private readonly frameListeners = new Set<FrameListener>();
   private readonly stepListeners = new Set<StepListener>();
   private readonly netListeners = new Set<(type: string, payload: unknown) => void>();
   private readonly cleanupCallbacks = new Set<() => void>();
@@ -132,7 +135,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     this.currentMode = mode;
   }
 
-  onFrame(callback: (dt: number) => void): () => void {
+  onFrame(callback: FrameListener): () => void {
     this.frameListeners.add(callback);
     return () => this.frameListeners.delete(callback);
   }
@@ -217,7 +220,7 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
   render(dt = this.clock.dt): void {
     this.netController?.gate();
     if (!this.clock.paused) this.netController?.render();
-    for (const listener of this.frameListeners) listener(dt);
+    for (const listener of this.frameListeners) listener(dt, this.clock.alpha);
   }
 
   setRenderInfoProvider(provider: () => RenderInfo): void {

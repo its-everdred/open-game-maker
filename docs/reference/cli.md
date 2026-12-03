@@ -134,6 +134,8 @@ exercise the real signed-in tile-to-pause path; canvas tap steps may use normali
 output and saved report include `missingQaInvite` when an authenticated session receives an explicit missing-grant denial;
 the matrix verifies the session's role before treating that diagnosis as a skip. See the ops
 runbook for session provisioning and the hourly matrix.
+`gm qa catalogue-check [--app <origin>]` checks each catalogue tab and plays every listed audio item in WebKit
+using the QA session. The post-deploy review hook queues it after catalogue changes on the configured app origin.
 For review reconciliation, use
 `gm qa publish-review-check <slug> <build-id>`; `gm qa publish-review-check --all` lists any published builds still
 waiting for a round. The host timer runs the sweep every ten minutes and records gaps in the configured QA attention file.
@@ -159,11 +161,15 @@ gm check static [--json]
 gm check hooks [--json]
 gm check controls [--json]
 gm check images [--json]
+gm check audio --file <audio-file> [--json]
 gm images compose
 gm images record <composite> --from <image-record.json>
 gm check boot [--dist <dir>] [--viewport both|phone|tablet-landscape] [--json]
 gm test [--inputs <script.json>] [--ticks <count>] [--deadline <seconds>] [--serve <dir>] [--out <dir>] [--json]
-gm run [--verify-source] [--frame host|app|bare] [--viewport touch|all|<one>] [--inputs <script.json>] [--frames <seconds,...>] [--out <dir>]
+gm run [--verify-source] [--frame host|app|bare] [--viewport touch|all|<one>] [--inputs <script.json>] [--frames <seconds,...>] [--scenario <name>] [--seed <n>] [--probe-trace <seconds>] [--out <dir>]
+gm sim <game dir> [--scenario <name>] [--seconds 60] [--seed <n>] [--probe <name,...>] [--inputs <script.json>] [--dist <dir>] [--out <dir>]
+gm qa playtest <game dir> [--all-modes | --mode <id> | --scenario <name>] [--probe feel] [--seconds 15] [--seed 1]
+gm qa drive --journey <file> [--app <play url> [--save-round-trip]] [--url <build>]
 gm look sheet <screen> --still <png> [--target <png>]
 gm look check [--changed [<base>] | --all] [--screen <id> ...] [--phase mock|prototype|build|polish] [--json]
 gm look readability <image>
@@ -182,6 +188,10 @@ gm decisions sync
 gm work search <topic or feature> [--aiur-root <launch directory>] [--json]
 gm work pr-check --body <file> --base <ref> --pr <number> [--json]
 ```
+
+`gm check audio` measures an audio render with ffmpeg's EBU R128 analyzer. It passes integrated loudness from -20 to
+-16 LUFS and true peak at or below -1 dBFS. When the game has a built asset manifest, it also reports each packed
+audio cue's peak against the -1 dBFS ceiling.
 
 `gm check` runs TypeScript, deterministic simulation-source, test-hook, and registered asset gates. Use `static` or
 `hooks` to select only that gate group. Failures name `file:line` where available and exit 1; `--json` emits the L0
@@ -224,6 +234,12 @@ inventory continue with a reported gate line.
 `gm check controls` validates the host control sets in `gm.manifest.json` and flags recognizable game-owned controller
 markup and lettered prompts. `gm check` runs it for games with a manifest. Source scanning cannot prove that arbitrary
 canvas drawing contains no controller; inspect the game as part of visual review.
+
+`gm check` also rejects game descriptions longer than 30 characters or containing a line break. The CLI and internal
+operator registration check the local game manifest when present. Creator registration validates a supplied
+description and reports whether it was declared; a remote API without the source reports an unchecked result.
+Publishing validates the built manifest. Check the description at the
+narrowest phone width as well: character count alone cannot guarantee a two-line fit.
 
 `gm check images` validates creator-visible image slots against `@ogm/contracts`; `gm check` runs the same check for
 games with a manifest. It checks required viewport variants, display aspect ratios, layered safe areas, and phone text
@@ -286,6 +302,22 @@ stylesheets, at 390x844, 844x390, 820x1180 and 1180x820 with touch on (`--viewpo
 `OGM_APP_ORIGIN` (or `--app <play url>`) with the QA account's Playwright storage state (`--storage`, `OGM_QA_STORAGE`,
 default `~/.config/ogm/qa/storage.json`, minted on the host by `ops/bin/ogm-qa-signin`) and answers the app's requests
 for the game build from `./dist`. `--frame bare` captures the game page alone, as before.
+
+`--scenario <name>` starts the game in one of its declared scenarios (`?scenario=`, with `--seed`; host and bare
+frames). `--probe-trace 5s` steps the primary viewport one fixed tick at a time for that long, `--inputs` landing on
+their tick, and writes the game's `probes()` after every tick to `probe-trace.csv` (columns `tick`, `t`, `gameTick`,
+then each probe), named as `probeTrace` in `report.json`: hit-stop, attack-phase, i-frame and token windows are row
+counts. A build on an SDK that reports the scenario it started fails the run when that scenario is not declared.
+
+`gm sim <game dir>` is the pacing and economy simulator: it boots `<game>/dist` bare at phone size in the scenario and
+seed, steps it tick by tick for `--seconds` of game time as fast as the page allows, and writes `sim.csv` (probes per
+tick, with `--inputs` replayed on their ticks), `sim.svg` (each numeric probe, or the `--probe` list, over time) and `sim.json` with the pacing summary: deaths
+per attempt and seconds between rewards, read from the `deaths`, `attempt` and `rewards` counter probes (missing ones
+are listed as unchecked). `gm qa playtest <game> --probe feel` reads the same summary from real-input play, plus
+hit-stop windows in ticks and input latency (ms from a press to the first probe change); `--scenario <name>` plays
+from a declared scenario instead of a mode's taps. `gm qa drive --app <play url> --save-round-trip` reloads the app
+page after a passing journey and fails when the game's serialized state (`renderGameToText().state`) differs, naming
+the changed paths.
 
 `gm scene pull <game> <scene> [--pack <adapter>]` copies a scene's latest revision, Kevin's edits included, to
 `.gm/scenes/<game>/<scene>.json` (`doc` plus the `baseRev` it came from). The scene lives in the game at
@@ -471,9 +503,9 @@ Gameplay, rules, feel and controls choices require `--play-link` with an HTTPS p
 an image, audio, or video attachment for each option, then prints
 the Command id and the `decision.requested` `emit_event` call the agent must make. `gm command wait` prints
 the selected option id, exits 3 on timeout, and exits 4 when the Command becomes moot.
-`gm command request` and `gm decide` raise every creator Command with `blocking: true`, with or without
-`--blocking`, so aiur never retires a creator's pick unseen; revert to non-blocking by default once aiur #7872 is
-deployed.
+`gm command request` raises every creator Command with `blocking: true`. `gm decide` raises picks non-blocking
+(gm-design-review); pass `--blocking` only when the ticket cannot proceed without the answer. Boolean flags also
+accept `--no-<flag>`.
 
 Without a build job (no `--job`, `GM_JOB` or `.gm/context/job.json`), `gm command request` writes nothing to the outbox
 and refuses `--media`; pass `--preview` with a workspace PNG for every `--playable` slice. The printed call carries the slices and previews, so the Command shows as playable cards in the
@@ -701,7 +733,7 @@ gm packs search [--camera <camera>] [--setting <setting>] [--style <family-or-se
 gm packs scenes [--setting <setting>] [--json]
 ```
 
-Pack search matches all supplied filters against non-quarantined collection cards with effective `in-game` rights. Cameras are `isometric`, `top-down`, `third-person`, `first-person` and `side`; settings use the controlled pack settings in the asset-card schema. Scene search lists matching pre-assembled sources and their preview paths; `null` means no scene preview has been made. Unknown metadata does not match a filter. Intake preserves Unity scenes, prefabs and metadata sidecars and proposes settings from their names; these tags should be reviewed against the content. Supply `--style <family>` and `--cameras <comma-separated cameras>` to `gm packs import` when the pack's style or views are known and are not in the registry. Mixed-license imports discard scene and prefab sources until those sources can carry individual rights.
+Pack search matches all supplied filters against non-quarantined collection cards with effective `in-game` rights. Cameras are `isometric`, `top-down`, `third-person`, `first-person` and `side`; settings use the controlled pack settings in the asset-card schema. A card without pack-level `cameras` or `settings` falls back to its tagged `pov_fit` and settings, the same values the New Game form offers. Scene search lists matching pre-assembled sources and their preview paths; `null` means no scene preview has been made. Unknown metadata does not match a filter. Intake preserves Unity scenes, prefabs and metadata sidecars and proposes settings from their names; these tags should be reviewed against the content. Supply `--style <family>` and `--cameras <comma-separated cameras>` to `gm packs import` when the pack's style or views are known and are not in the registry. Mixed-license imports discard scene and prefab sources until those sources can carry individual rights.
 
 ## Assemble a Unity building
 

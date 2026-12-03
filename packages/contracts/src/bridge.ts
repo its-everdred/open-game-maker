@@ -107,6 +107,7 @@ export const hostToGameSchema = z
       }),
     ),
     envelope('navigation.back', empty),
+    envelope('navigation.menuResume', empty),
     envelope('lifecycle.pause', empty),
     envelope('lifecycle.resume', empty),
     envelope(
@@ -175,6 +176,9 @@ export const hostToGameSchema = z
         keyboardBindings: z.record(z.string().min(1).max(64), z.string().min(1).max(64)).optional(),
         textScale: z.number().positive(),
         reduceMotion: z.boolean(),
+        reduceFlash: z.boolean().optional(),
+        shakeStrength: z.number().min(0).max(1).optional(),
+        effectIntensity: z.number().min(0).max(1).optional(),
       }),
     ),
     envelope('save.restore', save),

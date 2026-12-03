@@ -33,6 +33,16 @@ function isLiveRound(round: { id: string; media: string }): boolean {
   }
 }
 
+function liveTrackSnapshot(db: Db, round: { id: string; media: string }): ReviewTrack | undefined {
+  if (!isLiveRound(round)) return undefined;
+  const row = db
+    .select()
+    .from(schema.appMeta)
+    .where(eq(schema.appMeta.key, `review:track:${round.id}`))
+    .get();
+  return row ? ReviewTrack.parse(JSON.parse(row.value)) : undefined;
+}
+
 export function createReviewSync(deps: {
   db: Db;
   clientForGame: (gameId: string) => Promise<AiurClient>;
@@ -157,17 +167,20 @@ export function createReviewSync(deps: {
             const daemon = reviewDaemonForGame(deps.db, round.gameId);
             if (!game?.slug || !game.githubPath || !game.githubOwner || !game.githubRepo)
               throw new Error('review_game_not_configured');
-            const checkout = isLiveRound(round)
-              ? await grantedLiveWorkspace(
-                  `${game.githubOwner}/${game.githubRepo}`.toLowerCase(),
-                  round.ticket,
-                  game.slug,
-                )
-              : daemon && (await reviewCheckout(daemon.checkoutPath, round.ticket, daemon.repo));
-            if (!checkout) throw new Error('review_game_not_configured');
-            const track = (await listTracks(checkout, game.githubPath, round.sha)).find(
-              (item) => item.id === round.track,
-            );
+            const snapshot = liveTrackSnapshot(deps.db, round);
+            const checkout = snapshot
+              ? null
+              : isLiveRound(round)
+                ? await grantedLiveWorkspace(
+                    `${game.githubOwner}/${game.githubRepo}`.toLowerCase(),
+                    round.ticket,
+                    game.slug,
+                  )
+                : daemon && (await reviewCheckout(daemon.checkoutPath, round.ticket, daemon.repo));
+            if (!snapshot && !checkout) throw new Error('review_game_not_configured');
+            const track =
+              snapshot ??
+              (await listTracks(checkout!, game.githubPath, round.sha)).find((item) => item.id === round.track);
             const index = track?.phases.findIndex((phase) => phase.id === round.phase) ?? -1;
             if (!track || index < 0) throw new Error('review_track_not_found');
             const phase = track.phases[index]!;
@@ -190,6 +203,7 @@ export function createReviewSync(deps: {
           const daemon = reviewDaemonForGame(deps.db, round.gameId);
           if (!game?.slug || !game.githubOwner || !game.githubRepo || !game.githubPath)
             throw new Error('review_game_not_configured');
+          const snapshot = liveTrackSnapshot(deps.db, round);
           const checkout = isLiveRound(round)
             ? await grantedLiveWorkspace(
                 `${game.githubOwner}/${game.githubRepo}`.toLowerCase(),
@@ -197,14 +211,14 @@ export function createReviewSync(deps: {
                 game.slug,
               )
             : daemon && (await reviewCheckout(daemon.checkoutPath, round.ticket, daemon.repo));
-          if (!checkout) throw new Error('review_game_not_configured');
-          const tracks = await listTracks(checkout, game.githubPath, round.sha);
-          const currentTracks = await listTracks(checkout, game.githubPath);
+          if (!checkout && !snapshot) throw new Error('review_game_not_configured');
+          const tracks = checkout ? await listTracks(checkout, game.githubPath, round.sha) : [];
+          const currentTracks = checkout ? await listTracks(checkout, game.githubPath) : [];
           for (const candidate of [...tracks, ...currentTracks]) {
             const first = candidate.phases[0];
             if (first) phaseOwner(deps.db, round.gameId, candidate, first.id);
           }
-          const track = tracks.find((candidate) => candidate.id === round.track);
+          const track = snapshot ?? tracks.find((candidate) => candidate.id === round.track);
           if (!track) throw new Error('review_track_not_found');
           if (round.verdict === 'kill') {
             await stopReview(

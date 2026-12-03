@@ -212,6 +212,11 @@ export const command: GmCommand = {
         screen: string;
         error?: string;
       }[];
+      const hud = JSON.parse(readFileSync(resolve(temp, 'hud.json'), 'utf8')) as {
+        viewport: string;
+        screen: string;
+        problem: string;
+      }[];
       const screens = ['play', ...(taps.length ? ['ingame'] : []), 'menu', ...(flags.edit ? ['edit'] : [])];
       if (
         !limits.skip &&
@@ -278,7 +283,7 @@ export const command: GmCommand = {
         if (!preserveBackup) rmSync(publish, { recursive: true, force: true });
       }
       if (ctx.json)
-        printJson(ctx, { out: relative(ctx.cwd, out) || '.', files: names, playArea: measurements, distortions });
+        printJson(ctx, { out: relative(ctx.cwd, out) || '.', files: names, playArea: measurements, distortions, hud });
       else {
         ctx.out('App-shell captures complete (mocked sign-in; not production or Safari).');
         for (const item of measurements)
@@ -293,6 +298,7 @@ export const command: GmCommand = {
           ctx.out(
             `image distortion: ${item.element} ${item.file} ${item.error ?? `natural ${item.natural.toFixed(3)} drawn ${item.drawn.toFixed(3)}`} at ${item.viewport} (${item.screen}): fail`,
           );
+        for (const item of hud) ctx.out(`hud: ${item.problem} at ${item.viewport} (${item.screen}): fail`);
       }
       return EXIT.ok;
     } catch (error) {

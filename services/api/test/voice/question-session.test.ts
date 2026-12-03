@@ -42,6 +42,7 @@ const decision = (id: string, markdown: string, createdAt: string): Decision => 
 // The question list reads the build chat, which the app sets up.
 async function fixture() {
   const deps = worked();
+  deps.config.instanceOwnerId = ids.creator;
   deps.db
     .update(schema.games)
     .set({ slug: 'cave-run', githubOwner: 'fixture', githubRepo: 'games' })
@@ -98,7 +99,13 @@ describe('a quick question session', () => {
     });
 
     const briefing = await buildBriefing(
-      { db: deps.db, sqlite: deps.sqlite, defaults, questionSession: (gameId) => questionSession(deps, gameId) },
+      {
+        db: deps.db,
+        sqlite: deps.sqlite,
+        defaults,
+        instanceOwnerId: ids.creator,
+        questionSession: (gameId) => questionSession(deps, gameId),
+      },
       target,
     );
 

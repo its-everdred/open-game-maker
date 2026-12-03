@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { Patch } from './bridge.js';
-import type { ActionFrame, ActionValue, ControlsLayout, Insets, Vec3 } from './input.js';
+import type { ActionFrame, ActionValue, ControlsLayout, Insets, TouchIcon, Vec3 } from './input.js';
 import { controlSetSchema, touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
 import { netManifestSchema } from './net.js';
 
@@ -111,6 +111,14 @@ export const gameMenusSchema = z.strictObject({
 export const SCENARIO_NAME = /^[a-z0-9][a-z0-9_-]{0,63}(?:\/[a-z0-9][a-z0-9_-]{0,63})?$/u;
 export const scenarioNameSchema = z.string().regex(SCENARIO_NAME);
 
+/** Maximum description length for the two-line games list. */
+export const GAME_DESCRIPTION_MAX_LENGTH = 30;
+export const gameDescriptionSchema = z
+  .string()
+  .min(1)
+  .max(GAME_DESCRIPTION_MAX_LENGTH)
+  .regex(/^[^\r\n]+$/u);
+
 /** A4 §6 `core.manifest` fields plus the B7 §3 minimum additions. */
 /** A game-declared editor action runs transiently and never enters its design document. */
 export const editorActionSchema = z.looseObject({
@@ -135,7 +143,7 @@ export const gameManifestSchema = z.looseObject({
   title,
   /** Genre names displayed as icons in the games library. */
   genres: z.array(z.string().min(1).max(32)).max(4).optional(),
-  /** One line shown under the title on the game's detail view. */
+  /** Historical manifests may contain up to 160 characters; new publications use gameDescriptionSchema. */
   description: z.string().min(1).max(160).optional(),
   /** Extra tag names (vibe, art, world, players) shown as chips on the detail view. */
   tags: z.array(z.string().min(1).max(32)).max(8).optional(),
@@ -332,6 +340,8 @@ export interface GameInstance<D, S> {
   applyDesign(next: D, patches: Patch[]): 'live' | 'restart-scene';
   /** Also the `renderGameToText` source (A9 §3.1). */
   serialize(): SaveData<S>;
+  /** `false` mid-fight or mid-draft: the SDK's automatic save reuses the last safe save instead of `serialize()`. */
+  canSaveNow?(): boolean;
   restore(save: SaveData<S>): void;
   migrate?(prev: SaveData<unknown>): SaveData<S>;
   pick?(nx: number, ny: number): TargetRef[];
@@ -434,6 +444,12 @@ export type PlayerSettings = {
   haptics?: boolean;
   textScale: number;
   reduceMotion: boolean;
+  /** No full-screen flashes (photosensitivity); the SDK feel module reads it. */
+  reduceFlash?: boolean;
+  /** Camera shake strength, 0 (none) to 1 (full). */
+  shakeStrength?: number;
+  /** Status-effect and particle intensity, 0 to 1. */
+  effectIntensity?: number;
   gameOptions?: Record<string, boolean | string | number>;
   keyboardBindings?: Record<string, string>;
 };
@@ -454,7 +470,11 @@ export interface HostApi {
   /** Declare the host Back button and register its action. It is hidden until enabled. */
   back?: { set(options: { enabled: boolean; label?: string }): void; on(callback: () => void): () => void };
   /** Choose the host touch controls for the current screen; `gameplay` until set, and again after a reload. */
-  controls?: { set(options: { layout: ControlsLayout }): void };
+  controls?: {
+    set(options: { layout: ControlsLayout }): void;
+    /** The icon the host shows for an action, for in-game prompts: draw it instead of a key or button letter. */
+    glyph(action: string): { icon: TouchIcon; svg: string };
+  };
 }
 
 export const gameSchemas = {

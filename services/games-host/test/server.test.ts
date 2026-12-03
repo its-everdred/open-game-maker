@@ -120,6 +120,26 @@ describe('games-host server', () => {
     expect((await unavailable.request('/g/demo/b1/')).status).toBe(404);
   });
 
+  it('reports release authorization failures as retryable but continues to deny revoked access', async () => {
+    let unavailable = true;
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      releaseGate: true,
+      authorize: async () => {
+        if (unavailable) throw new DOMException('timeout', 'TimeoutError');
+        return false;
+      },
+    });
+    expect((await host.request(`/a/${blobSha}.webp`)).status).toBe(503);
+    expect((await host.request('/g/demo/b1')).status).toBe(503);
+    unavailable = false;
+    expect((await host.request(`/a/${blobSha}.webp`)).status).toBe(404);
+    expect((await host.request('/g/demo/b1')).status).toBe(404);
+  });
+
   it('records redacted authorization denials and timeouts without exposing grants', async () => {
     const diagnostics: unknown[] = [];
     let timeout = false;
@@ -137,8 +157,11 @@ describe('games-host server', () => {
     const grant = 'b'.repeat(43);
     expect((await host.request(`/d/demo/b1/${grant}/__ogm_frame_observer_v2.js?secret=hidden`)).status).toBe(404);
     timeout = true;
-    expect((await host.request(`/d/demo/b1/${grant}/a/${blobSha}.webp`)).status).toBe(404);
-    expect((await host.request(`/d/demo/b1/${grant}/media/ogm-variants/example.webp`)).status).toBe(404);
+    const failed = await host.request(`/d/demo/b1/${grant}/a/${blobSha}.webp`);
+    expect(failed.status).toBe(503);
+    expect(failed.headers.get('retry-after')).toBe('1');
+    expect(failed.headers.get('cache-control')).toBe('no-store');
+    expect((await host.request(`/d/demo/b1/${grant}/media/ogm-variants/example.webp`)).status).toBe(503);
     expect((await host.request('/d/demo/b1/short/__ogm_audio_output_v2.js')).status).toBe(404);
     await unlink(join(build, '.complete'));
     expect((await host.request(`/d/demo/b1/${grant}/__ogm_audio_output_v2.js`)).status).toBe(404);

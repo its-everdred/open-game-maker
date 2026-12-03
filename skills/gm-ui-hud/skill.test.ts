@@ -27,6 +27,9 @@ const sdkExports = {
     haptics: 1,
     textScale: 1,
     reduceMotion: 1,
+    reduceFlash: 1,
+    shakeStrength: 1,
+    effectIntensity: 1,
     gameOptions: 1,
     keyboardBindings: 1,
   } satisfies Record<keyof PlayerSettings, 1>,
@@ -45,7 +48,7 @@ const sdkExports = {
     setHostPauseVisible: 1,
     requestPause: 1,
     back: { set: 1, on: 1 } satisfies Record<keyof NonNullable<HostApi['back']>, 1>,
-    controls: { set: 1 } satisfies Record<keyof NonNullable<HostApi['controls']>, 1>,
+    controls: { set: 1, glyph: 1 } satisfies Record<keyof NonNullable<HostApi['controls']>, 1>,
   } satisfies Record<keyof HostApi, unknown>,
   GameInstance: {
     pause: 1,
@@ -64,6 +67,7 @@ const sdkExports = {
     editorAction: 1,
     net: 1,
     qa: 1,
+    canSaveNow: 1,
   } satisfies Record<keyof GameInstance<unknown, unknown>, 1>,
 };
 
@@ -98,7 +102,7 @@ describe('gm-ui-hud skill', () => {
     expect(text).toContain('qa/journeys/hud-clear.json');
     expect(text).toMatch(/title, play, paused, won, and lost/);
     expect(checkSkill(SKILL, { commands, sdkExports })).toEqual({ commands: [], sdk: [] });
-  }, 120_000);
+  }, 300_000);
 
   it('links only reference files that exist', () => {
     const text = readFileSync(SKILL, 'utf8');

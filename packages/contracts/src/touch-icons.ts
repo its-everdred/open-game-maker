@@ -1,4 +1,5 @@
-import type { TouchIcon } from '@ogm/contracts/input';
+import type { GameManifest } from './game.js';
+import type { TouchIcon } from './input.js';
 
 /* Line icons in the app's style (apps/web/src/icons.ts): a 256 grid, 16-unit round strokes, drawn in currentColor. */
 const line = (body: string) =>
@@ -66,4 +67,23 @@ const BY_NAME: [RegExp, TouchIcon][] = [
 export function iconForWords(words: string): TouchIcon {
   const lower = words.toLowerCase();
   return BY_NAME.find(([pattern]) => pattern.test(lower))?.[1] ?? 'action';
+}
+
+/** `rotateCCW` → `Rotate CCW`, `soft_drop` → `Soft drop`: what a player hears, never the raw id. */
+export function actionLabel(action: string): string {
+  const words = action
+    .replace(/[_-]+/gu, ' ')
+    .replace(/([a-z0-9])([A-Z])/gu, '$1 $2')
+    .trim()
+    .split(/\s+/u)
+    .map((word) => (word === word.toUpperCase() ? word : word.toLowerCase()));
+  const text = words.join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The game's declared icon for a button, else one picked from the action's words; never a letter or the raw id. */
+export function actionIcon(action: string, declared?: GameManifest['inputs']['icons']): TouchIcon {
+  return (
+    (declared && Object.hasOwn(declared, action) ? declared[action] : undefined) ?? iconForWords(actionLabel(action))
+  );
 }

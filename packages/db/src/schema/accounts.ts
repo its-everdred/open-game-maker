@@ -46,6 +46,7 @@ export const games = sqliteTable(
       .references(() => families.id, { onDelete: 'cascade' }),
     ownerId: text('owner_id').notNull(),
     title: text('title').notNull(),
+    creatorName: text('creator_name'),
     // The shareable URL segment. Unique per instance, nullable only for rows written before slugs existed.
     slug: text('slug'),
     visibility: text('visibility', { enum: ['listed', 'private'] }).notNull(),

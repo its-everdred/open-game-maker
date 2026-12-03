@@ -63,6 +63,27 @@ describe('boot', () => {
     bridge.onMessage = undefined;
   });
 
+  it('delivers a menu resume only after lifecycle resume, not after an ordinary pause', async () => {
+    const onMenuResume = vi.fn();
+    window.addEventListener('gm-menu-resume', onMenuResume);
+    const { runtime } = await start();
+    bridge.onMessage!(message('lifecycle.pause', {}));
+    bridge.onMessage!(message('lifecycle.resume', {}));
+    expect(onMenuResume).not.toHaveBeenCalled();
+    bridge.onMessage!(message('lifecycle.pause', {}));
+    bridge.onMessage!(message('navigation.menuResume', {}));
+    expect(onMenuResume).not.toHaveBeenCalled();
+    bridge.onMessage!(message('lifecycle.resume', {}));
+    expect(onMenuResume).toHaveBeenCalledOnce();
+    // The UI can send the menu-close notification after the lifecycle resume.
+    bridge.onMessage!(message('navigation.menuResume', {}));
+    expect(onMenuResume).toHaveBeenCalledTimes(2);
+    bridge.onMessage!(message('lifecycle.resume', {}));
+    expect(onMenuResume).toHaveBeenCalledTimes(2);
+    window.removeEventListener('gm-menu-resume', onMenuResume);
+    runtime.dispose();
+  });
+
   it('answers a screenshot request even when no canvas is available', async () => {
     const { runtime } = await start({ helloBuild: 'published' });
     const request = message('report.capture', {});
@@ -592,6 +613,40 @@ describe('boot', () => {
     expect(runtime.clock.paused).toBe(false);
     expect(pause).toHaveBeenCalledOnce();
     expect(resume).toHaveBeenCalledOnce();
+    runtime.dispose();
+  });
+
+  it.each(['lifecycle-first', 'network-first'] as const)(
+    'delivers the menu return after both holds clear (%s)',
+    async (order) => {
+      const listener = vi.fn();
+      window.addEventListener('gm-menu-resume', listener);
+      const { runtime } = await start();
+      bridge.onMessage!(message('lifecycle.pause', {}));
+      bridge.onMessage!(message('net.pause', {}));
+      bridge.onMessage!(message('navigation.menuResume', {}));
+      bridge.onMessage!(message(order === 'lifecycle-first' ? 'lifecycle.resume' : 'net.resume', {}));
+      expect(listener).not.toHaveBeenCalled();
+      bridge.onMessage!(message(order === 'lifecycle-first' ? 'net.resume' : 'lifecycle.resume', {}));
+      expect(listener).toHaveBeenCalledOnce();
+      window.removeEventListener('gm-menu-resume', listener);
+      runtime.dispose();
+    },
+  );
+
+  it('defers menu return while a future network pause is preparing', async () => {
+    const listener = vi.fn();
+    window.addEventListener('gm-menu-resume', listener);
+    const { runtime } = await start();
+    bridge.onMessage!(message('net.pause.prepare', { epoch: 'epoch', tick: 2 }));
+    bridge.onMessage!(message('lifecycle.pause', {}));
+    bridge.onMessage!(message('navigation.menuResume', {}));
+    bridge.onMessage!(message('lifecycle.resume', {}));
+    expect(listener).not.toHaveBeenCalled();
+    runtime.hooks.advanceTime(40);
+    bridge.onMessage!(message('net.resume', {}));
+    expect(listener).toHaveBeenCalledOnce();
+    window.removeEventListener('gm-menu-resume', listener);
     runtime.dispose();
   });
 

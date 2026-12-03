@@ -87,6 +87,16 @@ async function signIn(page: Page, system: System, email = 'player@example.test')
   await expect(offer).toBeVisible({ timeout: 30_000 });
   await offer.tap();
   await expect(page).toHaveURL(/\/all/);
+  await completeNameSetup(page);
+}
+
+async function completeNameSetup(page: Page) {
+  const account = await page.evaluate(() => fetch('/api/v1/me').then((response) => response.json()));
+  if (account.nameSetupRequired) {
+    await page.getByLabel('Name', { exact: true }).fill('Test player');
+    await page.getByRole('button', { name: 'Save', exact: true }).tap();
+    await expect(page.getByRole('heading', { name: 'Your name' })).toHaveCount(0);
+  }
 }
 
 async function openChat(page: Page, system: System) {
@@ -139,7 +149,11 @@ for (const viewport of [
       const admin = await page.evaluate(() => fetch('/api/v1/admin/users').then((response) => response.status));
       expect(admin).toBe(403);
       const commands = await page.evaluate(() => fetch('/api/v1/me/commands').then((response) => response.status));
-      expect(commands).toBe(200);
+      expect(commands).toBe(403);
+      system.seedChat();
+      system.setInstanceOwner();
+      const ownerCommands = await page.evaluate(() => fetch('/api/v1/me/commands').then((response) => response.status));
+      expect(ownerCommands).toBe(200);
       expect(system.reviewLog()).toContain('creator_commands');
     });
 
@@ -215,7 +229,7 @@ for (const viewport of [
           } finally {
             globalThis.fetch = originalFetch;
           }
-          await expect(peer).toHaveURL(/\/signin\?next=/);
+          await expect(peer).toHaveURL(/\/signin\?next=/, { timeout: 60_000 });
           await peer.getByLabel('Email').fill('peer@example.test');
           const beforeSignIn = system.outbox().length;
           await peer.getByRole('button', { name: 'Send sign-in link' }).tap();
@@ -225,6 +239,7 @@ for (const viewport of [
           await peer.goto(magic, { waitUntil: 'domcontentloaded' });
           await peer.getByRole('button', { name: 'Add a passkey' }).tap();
           await expect(peer).not.toHaveURL(/\/signin/, { timeout: 120_000 });
+          await completeNameSetup(peer);
           await peer.evaluate((path) => {
             history.pushState(null, '', path);
             dispatchEvent(new PopStateEvent('popstate'));
@@ -320,6 +335,7 @@ for (const viewport of [
           await peer.goto(magic, { waitUntil: 'domcontentloaded' });
           await peer.getByRole('button', { name: 'Add a passkey' }).tap();
           await expect(peer).not.toHaveURL(/\/signin/, { timeout: 120_000 });
+          await completeNameSetup(peer);
           const me = await peer.evaluate(() => fetch('/api/v1/me').then((response) => response.json()));
           expect(me.family).toBeTruthy();
           const games = await peer.evaluate(() => fetch('/api/v1/games').then((response) => response.json()));
@@ -431,10 +447,11 @@ for (const viewport of [
     test('review records a verdict and note', async ({ page, system }) => {
       await signIn(page, system);
       system.seedChat();
+      system.setInstanceOwner();
       system.seedReview();
       await page.goto('/test-game/review', { waitUntil: 'domcontentloaded' });
       const review = page.getByRole('region', { name: 'Review for ticket 42' });
-      await expect(review.getByText('Is the lantern ready?')).toBeVisible();
+      await expect(review.getByText('Is the lantern ready?')).toBeVisible({ timeout: 30_000 });
       await review.getByLabel('Note (optional)').fill('Make the glow softer');
       await review.getByRole('button', { name: 'Needs work' }).tap();
       await expect

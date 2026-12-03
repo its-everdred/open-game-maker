@@ -54,3 +54,52 @@ export function createFrameGovernor(budget: FrameBudget = DEFAULT_FRAME_BUDGET) 
     },
   };
 }
+
+/** Anything with a quality tier: an `Hd2d`, a `Vfx`, or the game's own effects. */
+export interface QualityTarget {
+  setQuality(quality: Hd2dQuality): void;
+}
+
+export interface QualityController {
+  readonly quality: Hd2dQuality;
+  /** Puts a target on the controller's tier now and on every change; returns the call that removes it. */
+  add(target: QualityTarget): () => void;
+  /** One frame's duration; slow frames step every target down together. */
+  sample(frameMs: number): void;
+  /** Pins a tier (a settings menu, a capture) and restarts the slow-frame count. */
+  setQuality(quality: Hd2dQuality): void;
+}
+
+/**
+ * One quality tier for the whole game. Create HD-2D and VFX with `budget: false`, `add` them here and call `sample`
+ * once per frame, so one slow-frame count drives every effect system instead of each stepping down on its own.
+ */
+export function createQualityController(
+  options: { quality?: Hd2dQuality; budget?: FrameBudget } = {},
+): QualityController {
+  const governor = createFrameGovernor(options.budget ?? DEFAULT_FRAME_BUDGET);
+  const targets = new Set<QualityTarget>();
+  let quality: Hd2dQuality = options.quality ?? 'high';
+  const apply = (next: Hd2dQuality) => {
+    if (next === quality) return;
+    quality = next;
+    for (const target of targets) target.setQuality(next);
+  };
+  return {
+    get quality() {
+      return quality;
+    },
+    add(target) {
+      targets.add(target);
+      target.setQuality(quality);
+      return () => targets.delete(target);
+    },
+    sample(frameMs) {
+      apply(governor.sample(frameMs, quality));
+    },
+    setQuality(next) {
+      governor.reset();
+      apply(next);
+    },
+  };
+}

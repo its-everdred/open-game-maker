@@ -73,10 +73,10 @@ export function createApp(options: GamesHostOptions): Hono {
   const checkAuthorization = async (
     context: Context,
     request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0],
-  ): Promise<boolean> => {
+  ): Promise<'allowed' | 'denied' | 'unavailable'> => {
     let outcome: AuthorizationDiagnostic['outcome'] = 'not_allowed';
     try {
-      if (await authorize?.(request)) return true;
+      if (await authorize?.(request)) return 'allowed';
     } catch (error) {
       outcome = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'unavailable';
     }
@@ -86,8 +86,12 @@ export function createApp(options: GamesHostOptions): Hono {
       resource: authorizationResource(new URL(context.req.url).pathname),
       outcome,
     });
-    return false;
+    return outcome === 'not_allowed' ? 'denied' : 'unavailable';
   };
+  const authFailure = (context: Context, result: 'denied' | 'unavailable'): Response =>
+    result === 'denied'
+      ? context.text('Not Found', 404)
+      : context.text('Service Unavailable', 503, { 'Retry-After': '1' });
 
   app.use('*', async (context, next) => {
     await next();
@@ -213,12 +217,9 @@ export function createApp(options: GamesHostOptions): Hono {
       });
       return context.text('Not Found', 404);
     }
-    if (
-      !new URL(context.req.url).pathname.startsWith('/p/') &&
-      (options.releaseGate || isDraft) &&
-      !(await checkAuthorization(context, { gameId, buildId, ...(grant ? { grant } : {}) }))
-    ) {
-      return context.text('Not Found', 404);
+    if (!new URL(context.req.url).pathname.startsWith('/p/') && (options.releaseGate || isDraft)) {
+      const result = await checkAuthorization(context, { gameId, buildId, ...(grant ? { grant } : {}) });
+      if (result !== 'allowed') return authFailure(context, result);
     }
     const isPreview = new URL(context.req.url).pathname.startsWith('/p/');
     fileChecks.add(context.req.raw);
@@ -343,8 +344,10 @@ export function createApp(options: GamesHostOptions): Hono {
       throw error;
     }
 
-    if (options.releaseGate && !(await checkAuthorization(context, { blob: file })))
-      return context.text('Not Found', 404);
+    if (options.releaseGate) {
+      const result = await checkAuthorization(context, { blob: file });
+      if (result !== 'allowed') return authFailure(context, result);
+    }
     fileChecks.add(context.req.raw);
     return serveFile(context, path, { ETag: `"${file.slice(0, 64)}"` });
   };
@@ -360,8 +363,10 @@ export function createApp(options: GamesHostOptions): Hono {
       }
       throw error;
     }
-    if (options.releaseGate && !(await checkAuthorization(context, { gameId, buildId })))
-      return context.text('Not Found', 404);
+    if (options.releaseGate) {
+      const result = await checkAuthorization(context, { gameId, buildId });
+      if (result !== 'allowed') return authFailure(context, result);
+    }
     return context.redirect(`/g/${gameId}/${buildId}/`, 308);
   });
   app.on(['GET', 'HEAD'], '/g/:gameId/:buildId/*', serveGame);
