@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { api } from '../../lib/api/client';
 import { BuildOrder } from './BuildOrder';
 
 vi.mock('./TicketConversation', () => ({
   TicketConversation: ({ ticket }: { ticket: { title: string } }) => <div>Chat: {ticket.title}</div>,
 }));
 vi.mock('../../lib/api/client', () => ({
-  api: (path: string) =>
+  api: vi.fn((path: string) =>
     Promise.resolve(
       path.endsWith('/build-order')
         ? { features: ['roads'] }
@@ -29,6 +30,7 @@ vi.mock('../../lib/api/client', () => ({
             tickets: [{ id: '10', number: 10, title: 'Road ticket', url: 'https://example.com/10' }],
           },
     ),
+  ),
 }));
 
 it('loads a game feature and lets the creator return to activity', async () => {
@@ -68,11 +70,10 @@ it('drops a selected feature when it is no longer in the refreshed list', async 
     </QueryClientProvider>,
   );
   fireEvent.change(screen.getByRole('combobox', { name: 'Build order' }), { target: { value: 'trees' } });
+  await waitFor(() => expect(api).toHaveBeenLastCalledWith('/games/game/build-order/trees'), { timeout: 30_000 });
+  client.removeQueries({ queryKey: ['build-order', 'owner', 'game', 'roads'] });
   await act(async () => {
     client.setQueryData(['build-order-features', 'owner', 'game'], { features: ['roads', 'rivers'] });
   });
-  await waitFor(
-    () => expect((screen.getByRole('combobox', { name: 'Build order' }) as HTMLSelectElement).value).toBe('roads'),
-    { timeout: 30_000 },
-  );
+  await waitFor(() => expect(api).toHaveBeenLastCalledWith('/games/game/build-order/roads'), { timeout: 30_000 });
 }, 45_000);
