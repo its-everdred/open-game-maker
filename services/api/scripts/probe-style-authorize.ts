@@ -19,7 +19,8 @@ const authorize = () =>
     body: JSON.stringify({ gameId, buildId }),
   });
 const warmup = await authorize();
-await warmup.arrayBuffer();
+const warmupBody = (await warmup.json()) as { allowed?: boolean };
+if (!warmupBody.allowed) throw new Error('Probe game was not authorized');
 if (!warmup.ok) throw new Error(`authorize returned ${warmup.status}`);
 const samples: number[] = [];
 const initialLoad = loadavg()[0]!;
@@ -42,8 +43,8 @@ while (!done) {
   if (done) break;
   const at = performance.now();
   const response = await authorize();
-  await response.arrayBuffer();
-  if (!response.ok) throw new Error(`authorize returned ${response.status}`);
+  const body = (await response.json()) as { allowed?: boolean };
+  if (!response.ok || !body.allowed) throw new Error(`authorize failed: ${response.status}`);
   samples.push(performance.now() - at);
   next += 1000;
 }
