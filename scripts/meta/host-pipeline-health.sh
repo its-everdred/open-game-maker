@@ -66,7 +66,8 @@ b=$(gh pr list -R its-everdred/open-games --state open --head executor/core-bump
 # 16. Disk use (12-02: NVMe at 79%; cold data moves to the SATA SSD at /mnt/data, ogm-purge.timer prunes daily).
 df -P / /mnt/data 2>/dev/null | awk 'NR>1 && $5+0>85 {print "DISK-HIGH "$6" at "$5" (run ~/.local/bin/ogm-purge.sh dry, then move cold data to /mnt/data)"}'
 mountpoint -q /mnt/data || echo "SSD-UNMOUNTED /mnt/data is not mounted: assets-local/packs and the archive point there"
-{ mountpoint -q /mnt/data && ! touch /mnt/data/.rw-probe 2>/dev/null; } && echo "SSD-READONLY /mnt/data is mounted read-only (disk fault: journalctl -k | grep ata); stop writers, Kevin checks the cable/SMART"
+# Read-only check without writing (12-03: the failing SSD must get no writes); the ssd-paused marker means Kevin knows (drive being returned).
+[ -f ~/.local/state/ogm/ssd-paused ] || { mountpoint -q /mnt/data && findmnt -no OPTIONS /mnt/data | grep -qE '(^|,)ro(,|$)' && echo "SSD-READONLY /mnt/data is mounted read-only (disk fault: journalctl -k | grep ata); stop writers, Kevin checks the cable/SMART"; }
 [ -f ~/.local/state/ogm/ssd-paused ] || systemctl --user is-active -q ogm-purge.timer || echo "PURGE-TIMER-OFF ogm-purge.timer not active (systemctl --user enable --now ogm-purge.timer)"
 # Prod game health checks (hourly + post-deploy) must be installed and running (never installed 11-30 → 12-02; #1764/#1773 slipped by).
 systemctl --user is-active -q ogm-qa-game-health.timer || echo "QA-HEALTH-OFF ogm-qa-game-health.timer not active: prod play checks are not running"
