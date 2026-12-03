@@ -325,6 +325,44 @@ time cannot come from the publish log's timestamps: neither `gm publish` nor the
 `~/.local/state/ogm/publish/blobs.*/blobs/.gm-assets-cache-*` (before `pnpm install`), and the birth of
 `~/.cache/ogm/publish-assets/blobs.next` (after `pnpm run build`). These bracket install + build, not assets alone.
 
+### Cycle 8 (descriptive, 21:38–23:33Z, one waiter sampling every 30 s)
+
+Method: a single background loop recorded when each `og-publish-*.log` appeared (queued on `.og-publish.lock`), when
+its `main <sha>` line appeared (lock acquired), and when it ended `exit=<n> og-publish`, plus the birth times of each
+publish workdir, its `.gm-assets-cache-*` (after checkout, before `pnpm install`), the kept cache
+`~/.cache/ogm/publish-assets/<slug>` (after `pnpm run build`) and the stage dir (upload). Resolution 30 s; birth
+times are exact.
+
+**Bump for og#1236 (core #1938), end to end.** og-merge 1395 (restarted 21:18:25Z) merged at 22:08:22Z (50 min: CI
+of all five games one at a time) and ended `exit=0 og-merge 1395` at 23:33:14Z. It published all five games, one after
+another, all `exit=0`:
+
+| game | queued | lock wait | publish wall | install+build (cache dir → kept cache) | note |
+|---|---|---|---|---|---|
+| blobs | 22:08:22Z | 0 | 17.5 min | 7.7 min | cache fill |
+| dusk-helm | 22:25:48Z | 0 | 22.9 min | 14.4 min | cache fill |
+| goblin-cellar | 22:48:36Z | 0 | 28.9 min | 4.7 min | fill; post-publish review build ~18 min of it |
+| house-of-loki | 23:17:05Z | 0 | 4.5 min | 1.0 min | fill (4 KB cache) |
+| restorebound | 23:21:18Z | 0 | 11.9 min | 1.4 min | reuse of 21:45Z cache (4 KB, so no real saving) |
+
+- Totals: request → PR 79 min; og-merge start → merge 50 min; merge → last publish 85 min; og-merge start → last
+  publish 135 min (baseline [B2] median 75, p90 135); request (19:44:21Z) → last publish 229 min. The publish lock
+  was released by RestoreBound's automerge publish (#1394) at 21:47:59Z, 20 min before the merge, so none of the
+  five waited. The merge lock was released at 22:08:22Z, so game PRs could merge during the 85 min of publishing
+  (og#1396 did, at 23:24Z).
+- Partial bump: none. All five pins moved and all five games published; this bump predates og#1393.
+- **#1941 cache:** every kept cache now exists (blobs 16 MB, dusk-helm 46 MB, goblin-cellar 13 MB, house-of-loki and
+  restorebound 4 KB). These five publishes filled it; none logged `asset cache not reused` or `not kept`. Blobs'
+  first publish on the new code took 17.5 min against 33.7 min for the old-code one at 19:21–19:54Z, but both filled
+  from empty and load differed, so that is not a cache saving. The first real reuse is the next Blobs or Dusk Helm
+  publish; compare its install+build against 7.7 min (Blobs) and 14.4 min (Dusk Helm).
+
+**og#1393 / PR #1396 merged 23:24:22Z** (batch `og-merge-batch-20261203T232443Z`, `selection: publish games=[]`, so
+a scripts-only change published nothing, which is #1874 working). No `executor/.core-bump-request` exists at 23:33Z, so
+the first partial bump has not run; it needs the next core change that touches fewer than five games.
+
+**core #1940** (publish lock wait): this run saw no lock wait, so it gives no reading on it.
+
 ## Appendix: frozen baseline output
 
 ```
