@@ -150,6 +150,11 @@ it.
 
 ## 4. Proposed trial (no production cutover)
 
+> **Superseded in part (Kevin 2026-12-03 ~14:25Z):** "you are switching to gas city for factory automation, keeping
+> aiur for additional features like usage etc." The trial below is now Phase 1 of the switch (section 7), and the
+> controls give its before/after. The target split is section 6. Kevin's answers to the open points: machine NUC,
+> GitHub identity its-applekid.
+
 **Shape.** Gas City runs as its own city, with Beads in server mode. It works 6-8 tickets taken from OGM's normal backlog
 (not made-up work). GitHub stays the source of truth: each trial ticket is a GitHub issue, imported one way into a bead
 (`external_ref: gh-<n>`). The agent pushes branch `gc/<n>` and opens a PR. PRs merge through the existing gates: the core
@@ -232,6 +237,24 @@ the full set is round 2, run only if round 1 passes.
 as, and whether full parity (scope C) gets funded. Round 1 needs the first two; its plan does not depend on which answer
 he picks.
 
+#### Round 1 tickets (picked 2026-12-03 14:45Z)
+
+All are open, non-Monday core follow-ups filed by agents, `needs-triage`, never dispatched (each sat `agent:parked`, no
+`aiur/<n>` branch, no PR). No pool ticket fits the "gm CLI fix" or "skill/doc fix" kinds without a `hold:after-monday`
+label, so Round 1 uses two flaky-test pairs, one API-test pair and one code-bug pair. Pairs are matched by area, size
+and origin, and avoid overlap (a control never touches the trial ticket's spec or code).
+
+| Pair | Gas City (`factory:gascity`) | Aiur control | Kind |
+|---|---|---|---|
+| 1 | #1736 audio-mirror browser test cannot bind port 43176 | #1260 host cache browser test fetches a blob twice | flaky harness test |
+| 2 | #1401 API publish display-variants test times out | #1800 design-route 50-writer test times out | API test timeout |
+| 3 | #1677 RestoreBound landscape e2e test times out while loading | #1666 844x390 game-editor system test times out | web e2e flake |
+| 4 | #1869 non-audio previews ignore the private audience | #1908 job reservation released before usage reconciliation | code bug from a creation review |
+
+- Trial tickets: `factory:gascity` added and `agent:parked` removed (14:45Z), with a hand-off comment on each.
+- Controls: still `agent:parked` on Aiur. At T0 the Executor unparks them (`--todo`), so both sets start together.
+- **T0** (first trial dispatch): see section 8.
+
 ## 5. Open points for PC-Aiur (capability checks this map depends on)
 
 1. `bd github sync`: direction, conflict rules and label mapping. Can it write status back, or must the bridge do it?
@@ -243,3 +266,128 @@ he picks.
 7. Crash recovery when the supervisor or Dolt restarts in the middle of a turn, and whether the in-memory crash-loop
    quarantine reset matters at our scale.
 8. Host cost: Dolt CPU at roughly 10 concurrent agents on a host already at load 45-90.
+
+## 6. Hybrid split (target architecture)
+
+Kevin 2026-12-03: "keep the parts of aiur that gas city doesn't do", then "you are switching to gas city for factory
+automation, keeping aiur for additional features like usage etc. PC is improving aiur". Gas City runs the factory; Aiur
+keeps the creator-facing and accounting features. Evidence is PC-Aiur's verification
+(aiur-team/aiur@docs/aiur-retrospective `docs/research/2026-12-03-yegge-factory-verification/gascity-capabilities.md`,
+gascity v1.5.1, beads v1.3.4) and the NUC install (section 8). **Unverified** marks a seam nobody has run yet.
+
+| Capability | Owner | Seam (how the two meet) | Status |
+|---|---|---|---|
+| Ticket intake | Gas City | GitHub issue with `factory:gascity` and no `agent:*`/`pc:*` label → `import-issue.sh` (read-only `gh` + `bd create --external-ref gh-<n>`; refuses any Aiur label) → bead. GitHub `blocked_by` → `bd dep add` in the same script. `bd github` sync is refused in gc's proxied-server mode (section 8). | Guards and dry run verified on the NUC; real import pending T0 |
+| Dispatch and claim | Gas City | `gc sling` / pool `work_query`; Beads CAS claim with a 5-minute lease. Aiur never sees a bead claim, so the label rule above is the only guard against a double claim. | Claim and lease verified (PC-Aiur smoke) |
+| Worker sessions and recovery | Gas City | One Codex session per bead (`wake_mode = "fresh"`), its own worktree, crash-loop quarantine, lease reclaim. Sessions use the same Codex account as Aiur workers (`gamebuilder`), so account meters still see them. | Config verified; host-restart (#6795) and stalled-claim (#3554) defects open; supervisor/Dolt kill test pending |
+| Structured transcripts | Gas City | `gc session logs --json` and `/v0/city/{city}/session/{id}/transcript`. OGM maps them into the app's progress and chat views (scope B). | Exists (PC-Aiur); mapping unverified |
+| Nudges | Gas City | `gc session nudge` / `submit` (durable queue, attempts, dead-letter). Every Aiur or OGM message into a factory worker becomes a nudge; OGM dedupes (no client idempotency key); attachments go as paths or URLs. | Exists; our use unverified |
+| Ticket lifecycle while worked | Gas City | Bead status (open → in progress → closed) is the factory's state. GitHub learns it from the PR (`Fixes #n`) and an OGM-owned status write-back; never `bd github sync` push. | Write-back not built |
+| GitHub as source of truth; label lifecycle for Aiur-run tickets | Aiur (labels), GitHub (truth) | Aiur's `agent:*` lifecycle stays for every ticket Aiur runs (Monday work, in-flight work, Open-Games until Phase 3). A factory ticket carries only `factory:gascity`. | Conflict flagged below |
+| Merge | OGM (unchanged) | Core: hosted `required` check + `ship-on-green.sh`. Open-Games: `og-batch`/`og-merge`. Gas City's refinery is not used (its review/GitHub packs have no licence). | Unchanged |
+| Commands with media and scoped answers | Aiur | Worker runs `gm command request`; today that prints an `emit_event` call only an Aiur worker can make. Needed: an Aiur endpoint that accepts a Command for an external worker (ticket, options, media), and an answer hook that OGM turns into a `gc session nudge` (or bead note + nudge) to the worker. | **Unverified; needs PC-Aiur** |
+| Ticket chat and voice | Aiur (+ OGM app) | Aiur's `/api/v1/<id>/messages` must forward to `gc session nudge` for factory tickets; replies come back through the transcript mapper. | **Unverified; needs PC-Aiur** |
+| Usage, Energy and spend caps | Aiur | Gas City writes usage facts per session to `.gc/usage.jsonl` (no caps, Anthropic-shaped extraction). An exporter posts them to Aiur per ticket; on a cap breach Aiur (or OGM) stops the session (`gc session` stop, bead deferred). Account-level meters already include factory work. | **Unverified; ingest endpoint needed** |
+| Skills by label | Aiur config (source), Gas City prompt (consumer) | Gas City cannot pick skills per bead. The worker prompt rule reads the bead's labels and loads the skills that `.aiur/config` `skills.by_label` maps them to (`gm skills config`), or one pool per role. | Prompt rule written for Phase 1; per-role pools unverified |
+| Review rework delivery | Aiur | A rework reason (Kevin's card, a red check) reaches a factory ticket as: reopen the bead, `bd note` the reason, `gc sling` again. Aiur's `rework` verb needs that path for `factory:gascity` tickets. | **Unverified** |
+| Build queues (ordering) | Aiur | The queue rank becomes the bead's priority at import (`bd ready` orders by priority); re-ranking re-imports. Gas City has no ranked queue of its own. | Unverified |
+| Host safety | OGM | The whole city (supervisor, Dolt, tmux, sessions) runs in one transient unit under `ogm-heavy.slice`, 1 core and 2 GB. | Verified (section 8) |
+
+**Conflict flagged (Rule 7).** The 14:15Z brief put "the GitHub label lifecycle as the source of truth" in Aiur's
+column; the 14:25Z decision gives Gas City "ticket lifecycle". This doc follows the newer one: GitHub stays the source
+of truth, Aiur's label lifecycle governs only tickets Aiur runs, and a factory ticket's working state lives in its bead.
+Kevin can overturn this.
+
+## 7. Phased migration
+
+Rule: no big-bang cutover. Monday launch tickets and anything already in flight finish on Aiur. Each phase is measured
+before and after with `scripts/meta/baseline-metrics.py` (definitions in baseline-metrics.md: creation→final merge
+p50/p90/max with n and window, hung episodes ≥ 4 h, interventions per ticket, abandoned counted apart), against a
+matched Aiur set in the same window.
+
+| Phase | Scope | Entry | Exit (go to next) | Rollback trigger |
+|---|---|---|---|---|
+| 1 | The 4 Round 1 core tickets (section 4a), controls on Aiur | Smoke test PASS; idle city ≤ 0.5 core over 10 min; daemon-skip pre-check; one supervisor kill and one Dolt kill recover within 10 min | The section 4a pass bar: 0 double claims, 0 Gas City label writes, ≥ 3 of 4 merged in 5 days, p50 no worse than control, no hung episode ≥ 8 h, interventions ≤ control, ≤ 2 h upkeep/day | Any double claim or GitHub write other than a branch push or PR; the city over its slice caps; ≤ 2 of 4 merged |
+| 2 | All new non-Monday core tickets filed after the Phase 2 start (`factory:gascity` at filing via `file-ticket.sh`); Aiur keeps Monday work and everything already started | Phase 1 passed; Command, chat and rework seams (section 6) work for at least one factory ticket, or Kevin accepts tickets without them | 2 weeks: core p50 creation→merge and hung episodes per ticket no worse than the 11-19→12-03 baseline (core p50 9.9 h, p90 158 h, 121 hung of 514) and no worse than the concurrent Aiur set | p50 or hung-ticket share > 1.5× baseline for 3 days; an outage of the city > 4 h; a lost or doubly-worked ticket |
+| 3 | Open-Games (new tickets first; `og-batch` merge and publish unchanged) | Phase 2 exit; host steps (stills, `og-merge`) read `gc/<n>` branches; review media reaches Kevin's page from factory workers | As Phase 2, against the games baseline (p50 23.4 h, p90 410 h, 135 hung of 258) | As Phase 2, plus any publish regression |
+
+Rollback in every phase is the section 4a procedure: stop the unit (it takes Dolt, tmux and sessions with it), leave
+branches and PRs, hand unmerged tickets back to Aiur with a state label and `--todo`.
+
+### 7a. Modularize candidates (Aiur pieces that only work inside Aiur's factory)
+
+Kevin 2026-12-03 ~15:00Z: "if a component you still need can't be used on its own with gas city and it requires aiur
+factory constraints, like command reviews, inform aiur PC it might be a good candidate to further modularize." OGM does
+not copy Aiur internals to work around these; each goes to PC-Aiur on Khala GM with its evidence.
+
+| # | Aiur piece | What ties it to Aiur's factory (evidence) | Posted |
+|---|---|---|---|
+| 1 | Commands with media and scoped answers | Raised only through the Aiur agent tool `emit_event decision.requested` (`gm command request` prints that call: `commands/command/request.ts:548-558`); answers are delivered to the ticket's Aiur worker | Executor, 12-03 ~15:00Z |
+| 2 | Review rework delivery | `rework` is an Elixir control call that relabels and requeues an Aiur-claimed ticket (`client.ts:296-320`) | Executor, 12-03 ~15:00Z |
+| 3 | Ticket chat and voice to the agent | `POST /api/v1/<id>/messages` delivers only into a live Aiur worker turn | Executor, 12-03 ~15:00Z |
+| 4 | Spend caps, usage floor and per-ticket usage | `PUT /api/v1/<id>/spend-cap` and `usage(id)` exist only for tickets Aiur dispatched | Executor, 12-03 ~15:00Z |
+| 5 | Skills by label | `agent.skills.by_label` is inlined into the prompt only at Aiur dispatch | Executor, 12-03 ~15:00Z |
+| 6 | Build queues | Queue order drives only Aiur's own dispatcher | Executor, 12-03 ~15:00Z |
+| 7 | Usage API | Per-ticket rows are keyed by Aiur dispatches | Executor, 12-03 ~15:00Z |
+| 8 | Ticket snapshot and progress (phase, percent) | The app's build tracker reads `GET /api/v1/<id>` and `/progress`, which come from the Aiur agent tool `agent.progress` and Aiur's claim state (`events/pollers.ts:27-32`, `build-chat/progress-poller.ts:119`); a factory ticket has neither, so the app shows nothing for it | NUC lane, this pass |
+
+## 8. NUC install and smoke test (2026-12-03)
+
+**Result: PASS.** Bead `ogm-ukh` → `ogm/worker` Codex session → draft PR #1920 by its-applekid from `gc/smoke-ogm-ukh`
+(one file, no labels), bead closed with the PR URL as a note; PR closed unmerged at 15:29Z, branch kept.
+
+Install (outside every OGM repo; nothing under `~/games/*` was touched by gc or bd):
+
+- `~/gascity-trial/`: `bin/` (gc 1.5.1, bd 1.3.4, dolt 2.7.3; release SHA-256 checked), `city/` (city `ogm-trial`),
+  `rigs/ogm-core/` (scratch clone of core, origin = GitHub HTTPS), `scripts/` (env, run, supervisor-start,
+  worktree-setup, cap-session, import-issue, measure-idle).
+- Identity: its-applekid through its existing classic PAT (`repo` scope, push access; the OGM intake service's token,
+  read at run time from `~/.config/ogm/env/api.env`, never copied). The trial `gh` wrapper and the clones' credential
+  helper use only it; `GH_CONFIG_DIR` and `GIT_CONFIG_GLOBAL` point into the trial dir, so the Executor's its-everdred
+  login is not reachable. The token's rate limit (5,000/h) is shared with intake.
+- Host caps: the supervisor runs as transient unit `gascity-trial-supervisor` (`scripts/supervisor-start.sh`) under
+  `ogm-heavy.slice`, CPUQuota 100 %, MemoryMax 2 GB, OOMScoreAdjust 800; Dolt, bd proxies and the tmux server
+  (`tmux -L ogm-trial`) live in it. tmux puts each session's pane in its own `tmux-spawn-*.scope`, outside the unit, so
+  the worker's `session_setup` caps that scope the same way. Worst case: 2 cores and 4 GB with one worker.
+- City config: one worker (`agents/worker`, max 1 session, fresh context per bead, its own checkout of fresh
+  `origin/main`); mayor, dog and the core `codex` pool suspended; Dolt-dog orders skipped; patrol 2 m, probe
+  concurrency 2, one order per tick; worker dirs never auto-pruned.
+- Idle cost after that tuning: **0.17 cores** and 232 MiB over 10 min (host load 72-78), with ≥ 0.31 process starts/s.
+  Before it, with the half-initialised store below, the city pegged its 1-core cap.
+- Stopped after the smoke test (`systemctl --user stop gascity-trial-supervisor`; Dolt and tmux go with it).
+
+Defects and surprises found (each fixed in the trial dir, not upstream):
+
+1. `gc init` aborts on a missing Dolt identity but leaves the city store half-made: schema v36 (bd wants v66), no
+   `issue_prefix`, no custom types. Fixed with `bd migrate schema`, a `config` row and `types.custom`.
+2. `gc start` installed and enabled an uncapped systemd unit `gascity-supervisor-gc-907d0573.service`
+   (`Restart=always`, `KillMode=process`) that crash-looped 31 times beside ours. Now stopped, disabled and masked; use
+   `supervisor-start.sh`, never `gc start`.
+3. `gc rig add` committed `bd init` files to the scratch clone's local `main` (`e5164ec38`, unpushed). Workers branch
+   from `origin/main`, so it never reaches GitHub.
+4. gc's builtin Codex profile forces `--model gpt-5.5 -c model_reasoning_effort=xhigh`, which the ChatGPT login
+   refuses. The worker sets `option_defaults = { model = "", effort = "medium" }`, so it runs gpt-6.1-terra medium like
+   Aiur's workers (same `gamebuilder` account).
+5. Codex rebuilds its shell PATH from a login-shell snapshot, so `gc`/`bd` were "command not found"; fixed with a
+   worker `args` override of `shell_environment_policy.set.PATH`.
+6. gc writes `.codex/` and `.gc/` into the work dir before `pre_start`, so `git worktree add` refuses it; the setup
+   script uses `git init` + alternates instead.
+7. First session needed two answers in its TUI (trust folder, trust gc's 4 hooks), saved in the `gamebuilder` config.
+8. **`bd github pull/sync` is refused in proxied-server mode** ("github sync is not supported in proxied-server
+   mode"), gc's default rig transport, so PC-Aiur's `--pull-only --issues` recipe does not run here.
+   `import-issue.sh` imports read-only with `gh` + `bd create --external-ref gh-<n>` instead, plus `blocked_by` edges,
+   and keeps the label guards (dry run passes for the 4 trial tickets; refuses #1260, which has no `factory:gascity`).
+9. The worker stopped on OGM's AGENTS.md rule (PR must link its ticket, `work pr-check`): correct for real tickets;
+   the smoke bead got an Executor exemption by nudge.
+10. `gc hook --claim` took about a minute per call under host load (the work query runs several `bd` calls inside the
+    1-core cap), and the first session drained with "no work" before the bead was claimed (one nudge fixed it; the
+    #3554 pattern to count in Phase 1).
+
+**Before T0** (all Executor steps):
+- Merge path for `gc/*` PRs: `executor/automerge.sh` and the Aiur lander only take `aiur/*` heads, so a green trial PR
+  needs `gh pr merge` by hand or a `gc/` case in the sweep.
+- Supervisor and Dolt kill test during a live turn (the go condition from PC-Aiur's verification).
+- Start: `supervisor-start.sh`, `import-issue.sh 1736 1401 1677 1869`, `gc sling ogm/worker <bead>` for each, and
+  `--todo` the 4 controls in the same minute. That minute is T0.
+
+**T0: not set.** No trial ticket has been dispatched.
