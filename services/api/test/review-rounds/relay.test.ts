@@ -119,7 +119,13 @@ it('accepts only the granted ticket for a worker review submission', async () =>
       sha,
       media: [{ kind: 'still', ref: `sha256:${createHash('sha256').update(image).digest('hex')}` }],
     };
-    const send = async (ticket: string, submitted: unknown = submission, media = image, extra?: Buffer) => {
+    const send = async (
+      ticket: string,
+      submitted: unknown = submission,
+      media = image,
+      extra?: Buffer,
+      slug = 'castle-game',
+    ) => {
       const id = randomUUID();
       writeFileSync(join(dir, `${id}.0.media`), media);
       if (extra) writeFileSync(join(dir, `${id}.1.media`), extra);
@@ -130,7 +136,7 @@ it('accepts only the granted ticket for a worker review submission', async () =>
           kind: 'review',
           token,
           ticket,
-          slug: 'castle-game',
+          slug,
           sha,
           branch: 'main',
           submission: submitted,
@@ -140,6 +146,28 @@ it('accepts only the granted ticket for a worker review submission', async () =>
       await scanPreviewRelay(deps, home, async () => true);
       return JSON.parse(readFileSync(join(dir, `${id}.response`), 'utf8')) as { state: string; id?: string };
     };
+    expect(await send('12', submission, image, undefined, 'other')).toMatchObject({
+      state: 'failed',
+      error: 'game_mismatch',
+      tokenGame: 'castle-game',
+      requestedGame: 'other',
+    });
+    expect(await send('12', submission, image, undefined, 'Other_Game')).toMatchObject({
+      state: 'failed',
+      error: 'game_mismatch',
+      tokenGame: 'castle-game',
+      requestedGame: 'Other_Game',
+    });
+    expect(await send('12', submission, image, undefined, 'bad\nslug')).toMatchObject({
+      state: 'failed',
+      error: 'invalid_request',
+    });
+    expect(deps.lines).toContainEqual({
+      event: 'preview_relay_failed',
+      reason: 'invalid_request',
+      ticket: '12',
+      game: 'invalid',
+    });
     expect(await send('13')).toMatchObject({ state: 'failed' });
     deps.registry.reviewHold = async () => true;
     expect(await send('12')).toMatchObject({ state: 'failed', error: 'review_ticket_held' });

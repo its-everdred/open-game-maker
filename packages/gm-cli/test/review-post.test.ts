@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
@@ -228,7 +228,10 @@ it('posts a live build reference without uploading a preview', async () => {
   mkdirSync(relay, { recursive: true });
   mkdirSync(review, { recursive: true });
   writeFileSync(join(game, 'gm.manifest.json'), '{}');
-  writeFileSync(join(context, 'preview.json'), JSON.stringify({ token: 'scoped-token' }));
+  writeFileSync(
+    join(context, 'preview.json'),
+    JSON.stringify({ token: `${Buffer.from(JSON.stringify({ game: 'demo' })).toString('base64url')}.signature` }),
+  );
   const sourceImage = Buffer.from('source image');
   const composite = Buffer.from('composite image');
   const sourceRecord = JSON.stringify({ kind: 'image', out: 'review', file: 'source.png', refs: [], prompt: 'art' });
@@ -386,7 +389,12 @@ for (const { category, phase, kind, filename, mime } of [
       mkdirSync(context, { recursive: true });
       mkdirSync(relay, { recursive: true });
       writeFileSync(join(game, 'gm.manifest.json'), '{}');
-      writeFileSync(join(context, 'preview.json'), JSON.stringify({ token: 'scoped-token' }));
+      writeFileSync(
+        join(context, 'preview.json'),
+        JSON.stringify({
+          token: `${Buffer.from(JSON.stringify({ game: 'castle-game' })).toString('base64url')}.signature`,
+        }),
+      );
       const submission = {
         id: 'd9428888-122b-4b0e-b1c8-9f7900000001',
         track: category,
@@ -411,27 +419,50 @@ for (const { category, phase, kind, filename, mime } of [
       const file = join(root, 'round.json');
       writeFileSync(file, JSON.stringify(submission));
       let handled = false;
+      let failRelay = false;
+      let captured:
+        | { token: string; slug: string; submission: typeof submission; attachments: { index: number; mime: string }[] }
+        | undefined;
+      let capturedMedia: Buffer | undefined;
       const watcher = watch(relay, (_event, name) => {
-        if (handled || !name?.endsWith('.json')) return;
+        if (handled || !name?.endsWith('.json') || !existsSync(join(relay, name))) return;
         handled = true;
-        const request = JSON.parse(readFileSync(join(relay, name), 'utf8')) as {
-          token: string;
-          submission: typeof submission;
-          attachments: { index: number; mime: string }[];
-        };
-        expect(request.token).toBe('scoped-token');
-        expect(request.submission.media[0]!.ref).toBe(`sha256:${createHash('sha256').update(image).digest('hex')}`);
-        expect(request.attachments).toEqual([{ index: 0, mime }]);
-        expect(readFileSync(join(relay, name.replace(/\.json$/u, '.0.media')))).toEqual(image);
+        captured = JSON.parse(readFileSync(join(relay, name), 'utf8')) as typeof captured;
+        capturedMedia = readFileSync(join(relay, name.replace(/\.json$/u, '.0.media')));
         writeFileSync(
           join(relay, name.replace(/\.json$/u, '.response')),
-          JSON.stringify({ state: 'done', id: submission.id, round: 1 }),
+          JSON.stringify(
+            failRelay
+              ? { state: 'failed', error: 'game_mismatch', tokenGame: 'castle-game', requestedGame: 'other' }
+              : { state: 'done', id: submission.id, round: 1 },
+          ),
         );
       });
       try {
-        const result = await gm(['review', 'post', file], { cwd: game });
+        const result = await gm(['review', 'post', file], { cwd: root });
         expect(result.code).toBe(0);
+        expect(captured?.token).toBe(
+          `${Buffer.from(JSON.stringify({ game: 'castle-game' })).toString('base64url')}.signature`,
+        );
+        expect(captured?.slug).toBe('castle-game');
+        expect(captured?.submission.media[0]!.ref).toBe(`sha256:${createHash('sha256').update(image).digest('hex')}`);
+        expect(captured?.attachments).toEqual([{ index: 0, mime }]);
+        expect(capturedMedia).toEqual(image);
+        const other = join(root, 'games', 'other');
+        mkdirSync(other, { recursive: true });
+        const mismatch = await gm(['review', 'post', file], { cwd: other });
+        expect(mismatch.err.join(' ')).toContain('game_mismatch: token game castle-game, current game other');
+        const relativeFile = join(root, 'relative-round.json');
+        writeFileSync(relativeFile, JSON.stringify({ ...submission, media: [{ kind, ref: 'file:missing.png' }] }));
+        const missing = await gm(['review', 'post', relativeFile], { cwd: other });
+        expect(missing.err.join(' ')).toContain('game_mismatch: token game castle-game, current game other');
         expect(JSON.parse(result.out[0]!)).toEqual({ id: submission.id, round: 1 });
+        // Standalone imports can retain a manifest id different from their registered game slug.
+        writeFileSync(join(root, 'gm.manifest.json'), JSON.stringify({ id: 'other' }));
+        handled = false;
+        failRelay = true;
+        const refused = await gm(['review', 'post', file], { cwd: root });
+        expect(refused.err.join(' ')).toContain('game_mismatch: token game castle-game, requested game other');
       } finally {
         watcher.close();
       }
