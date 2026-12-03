@@ -256,12 +256,14 @@ export function GameScreen({
   const menuNeedsStart = useRef(false);
   const suppressMenuStart = useRef(false);
   const roomIdRef = useRef(roomId);
+  const [editorPlaying, setEditorPlaying] = useState(true);
   menuOpenRef.current = menuOpen;
   useEffect(() => {
-    if (!previousMenuOpen.current && menuOpen) menuNeedsStart.current = mode === 'play' && !awayHold.current;
+    if (!previousMenuOpen.current && menuOpen)
+      menuNeedsStart.current = mode === 'play' || (mode === 'edit' && editorPlaying);
     if (previousMenuOpen.current && !menuOpen) {
       if (
-        mode === 'play' &&
+        (mode === 'play' || (mode === 'edit' && editorPlaying)) &&
         frameState.bridgeState === 'ready' &&
         menuNeedsStart.current &&
         !suppressMenuStart.current
@@ -272,10 +274,9 @@ export function GameScreen({
       suppressMenuStart.current = false;
     }
     previousMenuOpen.current = menuOpen;
-  }, [frameState.bridgeState, menuOpen, mode]);
+  }, [editorPlaying, frameState.bridgeState, menuOpen, mode]);
   roomIdRef.current = roomId;
   const [canvasOptions, setCanvasOptions] = useState<{ prefab?: string; snap: SnapPrefs }>();
-  const [editorPlaying, setEditorPlaying] = useState(true);
   const [panelMapOpen, setPanelMapOpen] = useState(false);
   const { jobs, ...conversation } = useEditConversation(gameId, jobBranch, canEdit);
   useEffect(() => setEditorPlaying(true), [gameId, mode]);

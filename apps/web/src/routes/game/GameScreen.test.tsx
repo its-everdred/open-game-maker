@@ -82,6 +82,7 @@ const host = vi.hoisted(() => {
     pick: vi.fn(),
     pause: vi.fn(),
     resume: vi.fn(),
+    menuResume: vi.fn(),
     select: vi.fn(),
     sendRoomMessage: vi.fn(),
     setMode: vi.fn(),
@@ -230,7 +231,7 @@ function renderGame(
   );
 }
 
-async function readyPlayFrame(playMenuButton?: unknown, saves = false) {
+async function readyPlayFrame(playMenuButton?: unknown, saves = false, tools: string[] = [], waitForSettings = true) {
   await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
   act(() => {
     host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
@@ -247,14 +248,14 @@ async function readyPlayFrame(playMenuButton?: unknown, saves = false) {
         dimension: '2d',
         capabilities: [],
         palette: { categories: [], items: [] },
-        tools: [],
+        tools,
         gizmos: {},
         saves,
         overrides: { aliases: {}, retired: [] },
       },
     });
   });
-  await waitFor(() => expect(host.controller.setSettings).toHaveBeenCalled());
+  if (waitForSettings) await waitFor(() => expect(host.controller.setSettings).toHaveBeenCalled());
 }
 
 beforeEach(() => {
@@ -314,6 +315,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.removeItem('ogm.away.game');
   Reflect.deleteProperty(document, 'visibilityState');
   roomOverride.enabled = false;
   vi.clearAllMocks();
@@ -1004,7 +1006,7 @@ describe('GameScreen', () => {
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(3));
   });
 
-  it('pauses a solo game while the menu is open and resumes it when the menu closes', async () => {
+  it('sends menu resume when the normal pause menu resumes a solo game', async () => {
     const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     renderGame();
     await readyPlayFrame();
@@ -1017,8 +1019,24 @@ describe('GameScreen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
     await waitFor(() => expect(host.controller.resume).toHaveBeenCalledOnce());
+    expect(host.controller.menuResume).toHaveBeenCalledOnce();
     expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
     focus.mockRestore();
+  });
+
+  it('sends menu resume after restoring a game held by an away snapshot', async () => {
+    sessionStorage.setItem(
+      'ogm.away.game',
+      JSON.stringify({ buildId: 'build', save: { saveSchemaVersion: 1, data: { restored: true } } }),
+    );
+    renderGame();
+    await readyPlayFrame();
+    expect(await screen.findByRole('dialog', { name: 'Paused' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+
+    await waitFor(() => expect(host.controller.menuResume).toHaveBeenCalledOnce());
+    sessionStorage.removeItem('ogm.away.game');
   });
 
   it('pauses play behind the global menu and resumes on close', async () => {
@@ -1047,6 +1065,25 @@ describe('GameScreen', () => {
     Reflect.deleteProperty(document, 'visibilityState');
   });
 
+  it('sends menu resume when an away-held game resumes after returning', async () => {
+    renderGame();
+    await readyPlayFrame();
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(await screen.findByRole('dialog', { name: 'Paused' })).toBeVisible();
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+
+    await waitFor(() => expect(host.controller.menuResume).toHaveBeenCalledOnce());
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
   it('requests a shared pause when the global menu opens in a room', async () => {
     roomOverride.enabled = true;
     renderGame('/g/game?room=room-1&test');
@@ -1057,17 +1094,24 @@ describe('GameScreen', () => {
   });
 
   // #1326: the editor's menu is a paused modal too, so a solo game must not keep running behind it.
-  it('pauses a solo game behind the editor menu and resumes it when the menu closes', async () => {
+  it('sends menu resume for editor play but not after switching to a tool in the menu', async () => {
     renderGame('/g/game?mode=edit');
-    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    await readyPlayFrame(undefined, false, ['select'], false);
     host.controller.pause.mockClear();
     host.controller.resume.mockClear();
 
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     await waitFor(() => expect(host.controller.pause).toHaveBeenCalledOnce());
-
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     await waitFor(() => expect(host.controller.resume).toHaveBeenCalledOnce());
+    expect(host.controller.menuResume).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(await screen.findByLabelText('Game editor'));
+    fireEvent.click(await screen.findByRole('button', { name: 'select' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+
+    expect(host.controller.menuResume).toHaveBeenCalledOnce();
   });
 
   it('opens the menu without pausing a room game', async () => {
