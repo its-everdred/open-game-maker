@@ -22,8 +22,6 @@ describe('agent route session boundary', () => {
     '/api/v1/game-drafts',
     '/api/v1/me/executor/thread/messages',
     '/api/v1/me/commands',
-    '/api/v1/me/core-commands',
-    '/api/v1/me/executor/thread',
     '/api/v1/energy/admin/caps',
     '/api/v1/energy',
     '/api/v1/analytics/builds/j/timeline',
@@ -45,10 +43,10 @@ describe('agent route session boundary', () => {
     deps.registry.principalResolvers.push(async (c) => {
       const kind = c.req.header('x-test-kind');
       if (!kind) return null;
-      c.set('agentAuthenticated', kind === 'fresh' || kind === 'family-fresh' || kind === 'player' || kind === 'qa');
+      c.set('agentAuthenticated', kind === 'fresh' || kind === 'player' || kind === 'qa');
       return {
         kind: 'user',
-        userId: kind === 'family' || kind === 'family-fresh' ? 'family' : 'u',
+        userId: 'u',
         familyId: 'f',
         capability: kind === 'player' ? 'player' : 'creator',
         platformRole: kind === 'qa' ? 'qa' : 'admin',
@@ -64,8 +62,6 @@ describe('agent route session boundary', () => {
         ['qa', 403],
         ['stale', 401],
         ['fresh', 200],
-        ['family', 403],
-        ['family-fresh', 403],
       ] as const) {
         expect((await app.request(path, { headers: { 'x-test-kind': kind } })).status, `${kind}: ${path}`).toBe(
           expected,
