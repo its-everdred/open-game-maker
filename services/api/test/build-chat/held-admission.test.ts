@@ -97,6 +97,8 @@ describe('held worker admission', () => {
     await expect(startHeldWorker(store, client, input)).rejects.toThrow('spend_cap_unconfirmed');
     client.setSpendCap.mockResolvedValueOnce({ cap_amount: '1.00', state: 'budget_exhausted' } as never);
     await expect(startHeldWorker(store, client, input)).rejects.toThrow('spend_cap_unconfirmed');
+    client.setSpendCap.mockResolvedValueOnce({ cap_amount: '1.00', state: 'unavailable' } as never);
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('spend_cap_unconfirmed');
     expect(client.messageHeldConversation).not.toHaveBeenCalled();
     expect(client.releaseHeldConversation).not.toHaveBeenCalled();
   });

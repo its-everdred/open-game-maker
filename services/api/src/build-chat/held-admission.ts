@@ -56,7 +56,7 @@ export async function startHeldWorker(
   if (state.phase === 'held') {
     const cap = await client.setSpendCap(state.held.ticket, input.capUsd);
     if (
-      cap.state === 'budget_exhausted' ||
+      cap.state !== 'active' ||
       Math.round(Number(cap.cap_amount) * 1_000_000) !== Math.round(Number(input.capUsd) * 1_000_000)
     )
       throw new Error('spend_cap_unconfirmed');

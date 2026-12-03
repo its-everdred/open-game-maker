@@ -38,6 +38,13 @@ describe('held private agent conversations', () => {
     );
   });
 
+  it('reads an interrupted release while Aiur is still completing it', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ ...held, status: 'releasing' }));
+    await expect(createAiurClient(daemon, fetchImpl).heldConversation(id)).resolves.toMatchObject({
+      status: 'releasing',
+    });
+  });
+
   it('releases only the specified conversation and propagates cap failures', async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
