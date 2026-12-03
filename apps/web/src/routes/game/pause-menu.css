@@ -124,6 +124,7 @@
 /* Keep every action reachable when the safe viewport is shorter than the card. */
 .platform-pause-dialog.is-fit .game-menu-body.is-play {
   flex: 0 1 auto;
+  align-content: start;
 }
 
 /* Sound is a circle in the quiet row; its volume opens in a popover above it. */
