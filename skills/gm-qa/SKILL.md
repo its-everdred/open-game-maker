@@ -56,7 +56,8 @@ When to run it in a round: `gm-playtest`.
   (`~/.config/ogm/env/qa-health-owner.env`) and fails on HTTP errors, console errors or no ready frame. Run
   `--role player` or `family` too for a game they can open. A private game needs its play invite first.
 - `gm qa play-check <game id> <build id> --out <dir>` plays the published build in the production app shell at phone
-  portrait and landscape.
+  portrait and landscape. Exit 75 is a host problem (the internal API stayed down through 2 s, 5 s and 15 s retries),
+  never a game failure: play it again later.
 
 Both are WebKit or Chromium on the host, not a physical phone: report iPhone Safari on a real device, and sound, as
 unchecked until the creator or a device run confirms them.
