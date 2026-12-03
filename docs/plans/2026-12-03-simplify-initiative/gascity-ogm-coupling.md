@@ -533,3 +533,33 @@ still held by the same session (#20). Controls #1800, #1666, #1908 still `agent:
 
 Next check: #1942 ready and merged (creation→merge, first-dispatch→merge for pair 4); then whether gc hands `ogm-1us`
 on when the session finishes #1869 (#20); release it by hand only if it is still stuck then.
+20. **Gas City race: one max-1 session held two claims.** Session `worker-ot-wisp-0am` (woke 17:31:36Z, new prompt)
+    ran `gc hook --claim --json`; it was still running (claims take minutes under load, #10/#13) when gc's drain
+    nudge aborted the Codex turn at 17:34:21Z ("Run gc hook --claim --drain-ack --json now"). The aborted call still
+    completed and claimed `ogm-1us` (#1677, 17:34:52Z); the nudged call claimed `ogm-2bk` (#1869, 17:35:01Z). The
+    agent worked only `ogm-2bk`; `ogm-1us` sat `in_progress` with no one on it until the session drains and gc's
+    dead-assignee reopen frees it (it did, 18:40:29Z: 66 min held). **Second occurrence:** session `k5o7` (19:31Z) held `ogm-1us` and also claimed the reworked `ogm-2bk` at 19:35:53Z, worked only `ogm-1us`, and `ogm-2bk` sat claimed until gc reopened it at 20:51:19Z (75 min). No double *work*, but a claim leak per slow claim + nudge. Upstream candidate for
+    gastownhall/gascity alongside the stalled-claim issue PC-Aiur cited (#3554); not filed separately until checked
+    against it.
+21. **Blocked outcome path works:** `ogm-2bk` closed 18:19:35Z with `gc.work_outcome=blocked` and mail
+    "Blocked: ogm-2bk gh-1869" in `gc mail inbox human`. The worker opened **draft PR #1942** (`gc/1869`, 18:14:17Z,
+    `Fixes #1869`) and stopped because local lint/typecheck/build did not finish under host load (blob-store test
+    timeout, unrelated). GitHub's `required` is the merge authority (deviation table, section 6), so the Executor
+    marks a blocked-for-local-load draft ready only once `required` is green, then ship-on-green merges it.
+22. **First trial PR red, reworked the Gas City way.** #1942's `required` failed at 18:37Z: `workspace` →
+    `@ogm/gm-cli` `test/packs-tag.test.ts`, 2 tests ("refuses rights-ineligible collections…", "hands workers only
+    the rights-eligible collections…"), in code the PR changed (`packages/gm-cli/src/packs/tag.ts`); main's last 3 CI
+    runs are green. Rework per section 6 (Gas City-native, no Aiur `rework`): `bd update ogm-2bk --status open
+    --append-notes "<failure + fix + mark ready>"`, then `gc sling ogm/worker ogm-2bk` (18:4xZ, auto-convoy
+    `ogm-hk8`). Intervention count for #1869: 1.
+23. **#1677 → draft PR #1949** (`gc/1677`); bead `ogm-1us` closed 20:38:45Z `gc.work_outcome=blocked`: the four
+    focused browser sizes pass, but local lint ran ~58 min and typecheck/test/build each hit their 120 s tool timeout
+    under host load 75-89 inside the city's 1-core cap. Both trial PRs so far are drafts for the same reason: the
+    session cap (1 core, Kevin's host-protection rule) makes full local gates impractical, where Aiur workers run
+    uncapped in their slice. A trial bias to weigh at the window end, not a Gas City defect. The worker took
+    `ogm-1us` before the reworked `ogm-2bk` (both ready, same priority). Drafts go ready only once GitHub `required`
+    is green (#21).
+24. **Codex lost the PATH override in two sessions** (18:25Z and 18:40Z, both in the worker's worktree): `gc: command
+    not found`, each stopped with "no work claimed". Sessions before (17:31Z) and after (19:31Z) had `gc`. Cause not
+    found; the override is Codex's `shell_environment_policy.set.PATH` (#5), so this is Codex's shell snapshot under
+    load, not Gas City. Cost: two empty sessions, ~15 min of the single slot.
