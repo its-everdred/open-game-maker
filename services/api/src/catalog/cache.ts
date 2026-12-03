@@ -1,61 +1,20 @@
 import { createHash } from 'node:crypto';
-import { lstat, readdir, realpath, stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
-import { USED_IN_PATH, cardFiles, loadCatalog, readUsedIn, usedInByAsset, type CatalogIndex } from '@ogm/asset-cards';
+import {
+  INDEX_PATH,
+  USED_IN_PATH,
+  cardFiles,
+  loadCatalog,
+  readUsedIn,
+  usedInByAsset,
+  type CatalogIndex,
+} from '@ogm/asset-cards';
 
 import { sharedCardIndex } from './card-index-cache.js';
+import { cardState } from './card-state.js';
 import { treeFingerprinter } from './tree-fingerprint.js';
-
-async function cardState(root: string): Promise<string> {
-  const files = await cardFiles(root);
-  const hash = createHash('sha256');
-  // Directory metadata catches files created and removed during a load, even
-  // when the set of card paths is identical at both ends of the load.
-  async function directory(path: string, recurse: boolean): Promise<void> {
-    const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
-      throw error;
-    });
-    hash.update(`${relative(root, path)}\0${info?.ino ?? 'missing'}\0${info?.ctimeMs ?? 0}\n`);
-    if (!recurse || !info?.isDirectory() || info.isSymbolicLink()) return;
-    const entries = await readdir(path, { withFileTypes: true });
-    for (const entry of entries.filter((entry) => entry.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
-      await directory(join(path, entry.name), true);
-    }
-  }
-  await directory(root, false);
-  for (const top of ['packs', 'inspiration', 'sets']) {
-    const path = join(root, top);
-    await directory(path, false);
-    const ids = await readdir(path).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return [];
-      throw error;
-    });
-    for (const id of ids.sort()) {
-      await directory(join(path, id), false);
-      await directory(join(path, id, 'cards'), true);
-    }
-  }
-  for (let offset = 0; offset < files.length; offset += 32) {
-    const slice = files.slice(offset, offset + 32);
-    const values = await Promise.all(
-      slice.map((file) =>
-        stat(file).catch((error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT') return undefined;
-          throw error;
-        }),
-      ),
-    );
-    for (let at = 0; at < slice.length; at++) {
-      const value = values[at];
-      hash.update(
-        `${relative(root, slice[at]!)}\0${value?.ino ?? 'missing'}\0${value?.ctimeMs ?? 0}\0${value?.size ?? 0}\n`,
-      );
-    }
-  }
-  return hash.digest('hex');
-}
 
 async function fingerprint(
   root: string,
@@ -64,17 +23,15 @@ async function fingerprint(
 ): Promise<{ value: string; usage: string; newestChange: number }> {
   const files = [
     join(root, 'catalog.json'),
+    join(root, INDEX_PATH),
     ...(await cardFiles(root)),
     ...current.packs.map((pack) => join(root, 'packs', pack.id, 'pack.json')),
   ];
   const hash = createHash('sha256');
   let newestChange = 0;
-  const usage = await stat(join(root, USED_IN_PATH)).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return undefined;
-    throw error;
-  });
-  newestChange = Math.max(newestChange, usage?.ctimeMs ?? Date.now());
-  const usageKey = `${usage?.ino ?? 'missing'}:${usage?.mtimeMs ?? 0}:${usage?.ctimeMs ?? 0}:${usage?.size ?? 0}`;
+  const usage = await usageState(root);
+  newestChange = Math.max(newestChange, usage.newestChange);
+  const usageKey = usage.key;
   for (let offset = 0; offset < files.length; offset += 32) {
     const slice = files.slice(offset, offset + 32);
     const info = await Promise.all(
@@ -109,6 +66,22 @@ async function fingerprint(
   return { value: hash.digest('hex'), usage: usageKey, newestChange };
 }
 
+async function usageState(root: string): Promise<{ key: string; directory: string; newestChange: number }> {
+  const [usage, parent] = await Promise.all(
+    [join(root, USED_IN_PATH), join(root, 'index')].map((path) =>
+      stat(path).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      }),
+    ),
+  );
+  return {
+    key: `${usage?.ino ?? 'missing'}:${usage?.mtimeMs ?? 0}:${usage?.ctimeMs ?? 0}:${usage?.size ?? 0}`,
+    directory: `${parent?.ino ?? 'missing'}:${parent?.ctimeMs ?? 0}`,
+    newestChange: usage?.ctimeMs ?? 0,
+  };
+}
+
 async function refreshUsage(root: string, current: CatalogIndex): Promise<void> {
   const index = await readUsedIn(root).catch((error: unknown) => {
     console.error(
@@ -117,9 +90,9 @@ async function refreshUsage(root: string, current: CatalogIndex): Promise<void> 
     return { version: 1 as const, games: {} };
   });
   const usage = usedInByAsset(index);
-  for (let at = 0; at < current.assets.length; at++) {
-    if (at % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
-    const asset = current.assets[at]!;
+  // Commit the new badges and map in one turn so readers cannot observe a
+  // mixture of two usage generations.
+  for (const asset of current.assets) {
     asset.usedIn = usage.get(asset.id) ?? [];
   }
   current.usedIn = usage;
@@ -144,6 +117,7 @@ export function catalogCache(
         let before: string | undefined;
         let usageBefore: string | undefined;
         const cardsBefore = current ? undefined : await cardState(root);
+        const initialUsage = current ? undefined : await usageState(root);
         if (current) {
           const state = await fingerprint(root, current, trees);
           before = state.value;
@@ -160,10 +134,14 @@ export function catalogCache(
         const result = await loadCatalog(root, undefined, sharedCardIndex);
         const after = await fingerprint(root, result, trees);
         const cardsStable = cardsBefore === undefined || cardsBefore === (await cardState(root));
+        const usageAfter = initialUsage ? await usageState(root) : undefined;
+        const usageStable =
+          !initialUsage || (initialUsage.key === usageAfter?.key && initialUsage.directory === usageAfter.directory);
         // An initial load has no prior fingerprint. Only adopt its result when no
         // observed input changed during (or immediately before) the load.
         previousFingerprint =
-          before === after.value || (before === undefined && cardsStable && after.newestChange < started - 1000)
+          before === after.value ||
+          (before === undefined && cardsStable && usageStable && after.newestChange < started - 1000)
             ? after.value
             : undefined;
         previousUsage = before === undefined || usageBefore === after.usage ? after.usage : undefined;

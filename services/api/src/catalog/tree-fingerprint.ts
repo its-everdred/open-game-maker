@@ -58,6 +58,7 @@ export function treeFingerprinter(): (
       if (resolved === root) await walk(root);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      cached.clear();
       // Force a retry when a tree changes while being scanned.
       return { value: `${directory}\0missing`, newestChange: Date.now() };
     }

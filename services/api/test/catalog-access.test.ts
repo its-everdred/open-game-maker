@@ -27,6 +27,9 @@ const collection = (thumb: string, audience: string, visibility = 'library') => 
 it('parses the card index once per index file and follows a rebuilt index', async () => {
   const root = await mkdtemp(join(tmpdir(), 'ogm-catalog-access-'));
   await mkdir(join(root, 'index'));
+  await mkdir(join(root, 'packs', 'sample', 'cards'), { recursive: true });
+  const sourceCard = join(root, 'packs', 'sample', 'cards', 'sample.card.json');
+  await writeFile(sourceCard, '{}');
   const indexFile = join(root, 'index', 'cards.index.json');
   await writeFile(indexFile, '{"v":1}');
   cards.loadIndex.mockResolvedValue({
@@ -46,4 +49,9 @@ it('parses the card index once per index file and follows a rebuilt index', asyn
   await writeFile(indexFile, '{"v":2,"rebuilt":true}');
   expect(await isPublicCatalogThumbnail(A, root)).toBe(false);
   expect(cards.loadIndex).toHaveBeenCalledTimes(2);
+
+  cards.loadIndex.mockResolvedValue({ collections: { open: collection(A, 'public') } });
+  await writeFile(sourceCard, '{"changed":true}');
+  expect(await isPublicCatalogThumbnail(A, root)).toBe(true);
+  expect(cards.loadIndex).toHaveBeenCalledTimes(3);
 });

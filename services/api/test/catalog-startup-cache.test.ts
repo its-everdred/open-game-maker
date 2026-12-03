@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -9,13 +9,14 @@ vi.mock('@ogm/asset-cards', async (original) => ({
   loadCatalog: loadProjection,
 }));
 import { catalogCache } from '../src/catalog/cache.js';
+import { catalogueUsageCount } from '../src/catalog/usage.js';
 
 it('does not build the same stable catalog again after startup', async () => {
   const root = mkdtempSync(join(tmpdir(), 'catalog-startup-'));
   try {
     mkdirSync(join(root, 'index'));
+    writeFileSync(join(root, 'index', 'cards.index.json'), '{}');
     writeFileSync(join(root, 'catalog.json'), '{"packs":[]}');
-    writeFileSync(join(root, 'index', 'used-in.json'), '{}');
     // Ensure these files predate the conservative startup stability window.
     await new Promise((resolve) => setTimeout(resolve, 1200));
     loadProjection.mockResolvedValue({ packs: [], uncardedRoots: [], assets: [] });
@@ -75,6 +76,21 @@ it('does not build the same stable catalog again after startup', async () => {
     clock = 6000;
     await transient();
     await vi.waitFor(() => expect(loadProjection).toHaveBeenCalledTimes(2));
+
+    loadProjection.mockClear();
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    loadProjection.mockImplementationOnce(async () => {
+      const replacement = join(root, 'index', 'replacement.json');
+      writeFileSync(replacement, '{}');
+      renameSync(replacement, join(root, 'index', 'cards.index.json'));
+      return { packs: [], uncardedRoots: [], assets: [] };
+    });
+    clock = 0;
+    const replaced = catalogCache(root, () => clock);
+    await replaced();
+    clock = 6000;
+    await replaced();
+    await vi.waitFor(() => expect(loadProjection).toHaveBeenCalledTimes(2));
   } finally {
     loadProjection.mockReset();
     rmSync(root, { recursive: true, force: true });
@@ -85,15 +101,22 @@ it('refreshes usage after a publish without building a second catalog', async ()
   const root = mkdtempSync(join(tmpdir(), 'catalog-usage-refresh-'));
   try {
     mkdirSync(join(root, 'index'));
+    writeFileSync(join(root, 'index', 'cards.index.json'), '{}');
     writeFileSync(join(root, 'catalog.json'), '{"packs":[]}');
     const path = join(root, 'index', 'used-in.json');
     writeFileSync(path, '{"version":1,"games":{}}');
     await new Promise((resolve) => setTimeout(resolve, 1200));
-    const result = { packs: [], uncardedRoots: [], assets: [{ id: 'asset', usedIn: [] }], usedIn: new Map() };
+    const result = {
+      packs: [],
+      uncardedRoots: [],
+      assets: [{ id: 'asset', usedIn: [], pack: { id: 'pack' }, rights: { uses: ['in-game'] } }],
+      usedIn: new Map(),
+    };
     loadProjection.mockResolvedValue(result);
     let clock = 0;
     const load = catalogCache(root, () => clock);
     const initial = await load();
+    expect(catalogueUsageCount(initial!, new Set(['pack']), false)).toBe(0);
     writeFileSync(
       path,
       JSON.stringify({
@@ -107,6 +130,7 @@ it('refreshes usage after a publish without building a second catalog', async ()
       expect((await load())?.assets[0]?.usedIn).toEqual([{ game: 'game', file: 'game.ts', line: 3 }]),
     );
     expect(await load()).toBe(initial);
+    expect(catalogueUsageCount(initial!, new Set(['pack']), false)).toBe(1);
     expect(loadProjection).toHaveBeenCalledTimes(1);
   } finally {
     loadProjection.mockReset();

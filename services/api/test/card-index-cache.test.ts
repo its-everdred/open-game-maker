@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,10 +12,12 @@ it('shares concurrent and unchanged loads, and reloads a changed card', async ()
     cpSync(fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url)), root, {
       recursive: true,
     });
+    mkdirSync(join(root, 'index'));
     const [first, concurrent] = await Promise.all([sharedCardIndex(root), sharedCardIndex(root)]);
     expect(concurrent).toBe(first);
-    // The first call may build the missing disk index; the next call establishes the cached version.
+    // The first call builds the missing disk index and must not parse it again.
     const stable = await sharedCardIndex(root);
+    expect(stable).toBe(first);
     expect(await sharedCardIndex(root)).toBe(stable);
     const path = join(root, 'packs/kenney-mini-dungeon/cards/character-orc.card.json');
     const card = JSON.parse(readFileSync(path, 'utf8'));
