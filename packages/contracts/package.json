@@ -18,6 +18,7 @@
     "./game": "./dist/game.js",
     "./game-source": "./dist/game-source.js",
     "./input": "./dist/input.js",
+    "./touch-icons": "./dist/touch-icons.js",
     "./transport": {
       "types": "./dist/transport.d.ts",
       "default": "./dist/transport.js"

@@ -41,10 +41,39 @@ it('flags recognizable game-owned on-screen controller markup', () => {
       ' ',
     ),
   ).toMatch(/controller/u);
-  expect(checkControls(game(inputs, "showPrompt('TAP A!');")).join(' ')).toMatch(/controller/u);
   const root = game(inputs);
   writeFileSync(join(root, 'index.html'), '<div id="touch"><button data-key="ArrowUp"></button></div>');
   expect(checkControls(root).join(' ')).toMatch(/index.html/u);
+});
+
+it('flags key-letter prompts in game text and leaves ordinary words alone', () => {
+  for (const text of [
+    "showPrompt('TAP A!');",
+    "ctx.fillText('Press E to open', x, y);",
+    '`Hold X`',
+    "'press [e]'",
+    "'Press Space to start'",
+    "'press e to talk'",
+  ])
+    expect(checkControls(game(inputs, text)).join(' ')).toMatch(/letter prompt/u);
+  for (const text of [
+    "'Hold a moment'",
+    "'Hold A moment'",
+    "'Tap A Card'",
+    "'Tap a tile to flip it'",
+    "'Press on'",
+    "'Open chest'",
+    'const tap = 1;',
+  ])
+    expect(checkControls(game(inputs, text))).toEqual([]);
+});
+
+it('points at the prompt line and skips test files in source folders', () => {
+  const root = game(inputs, "const a = 1;\nctx.fillText('Press E to open', 4, 4);");
+  expect(checkControls(root)).toEqual([expect.stringMatching(/^src\/game\.ts:2: letter prompt "Press E"/u)]);
+  writeFileSync(join(root, 'src', 'game.ts'), '');
+  writeFileSync(join(root, 'src', 'prompt.test.ts'), "expect(text).not.toBe('Press E to open');");
+  expect(checkControls(root)).toEqual([]);
 });
 
 it('makes the controls check available as a failing CLI gate', async () => {
