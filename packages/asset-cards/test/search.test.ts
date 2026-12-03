@@ -33,6 +33,8 @@ describe('search', () => {
     source.subkind = 'prop';
     source.provenance['*']!.tool = 'limezu-source-cards@0.1';
     source.source!.files[0]!.path = 'Sheet/hero.png';
+    source.resolved.rights.uses.push('derive-layout');
+    if (!source.resolved.rights.uses.includes('placeholder')) source.resolved.rights.uses.push('placeholder');
     const scoped = { ...index, cards: [source] };
     expect(search(scoped, { kind: 'sprite', subkind: 'sheet', collection: source.collection })).toContain(source);
     expect(formatRow(source)).toContain('sprite/sheet');
@@ -42,8 +44,17 @@ describe('search', () => {
       ['Maps/room.png', 'inspiration', 'map'],
     ] as const) {
       source.source!.files[0]!.path = path;
-      expect(search(scoped, { kind, subkind, collection: source.collection })).toContain(source);
+      const use = kind === 'inspiration' ? 'derive-layout' : 'in-game';
+      expect(search(scoped, { kind, subkind, use, collection: source.collection })).toContain(source);
       expect(search(scoped, { kind: 'sprite', collection: source.collection })).not.toContain(source);
+      if (kind === 'inspiration') {
+        expect(search(scoped, { collection: source.collection })).not.toContain(source);
+        for (const prohibited of ['in-game', 'placeholder'] as const) {
+          expect(search(scoped, { kind, subkind, use: prohibited, collection: source.collection })).not.toContain(
+            source,
+          );
+        }
+      }
     }
   });
 

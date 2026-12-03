@@ -144,10 +144,11 @@ export function passes(index: CardIndex, card: ResolvedCard, q: SearchQuery): bo
   if (q.excludeAiGenerated && card.generation?.method === 'ai') return false;
   if (q.generated && !card.generated) return false;
   if (!card.resolved.rights.uses.includes(use)) return false;
-  if ((use === 'in-game' || use === 'placeholder') && kindsOf(card).includes('inspiration')) return false;
+  const source = sourceKind(card);
+  if ((use === 'in-game' || use === 'placeholder') && (kindsOf(card).includes('inspiration') || source === 'map'))
+    return false;
 
   const kinds = kindsOf(card);
-  const source = sourceKind(card);
   const alias = source && source in SOURCE_ALIASES ? SOURCE_ALIASES[source as keyof typeof SOURCE_ALIASES] : undefined;
   const candidates = q.kind
     ? kinds.filter((kind) => (kind === q.kind && !alias) || (q.kind === alias && kind === 'sprite'))
