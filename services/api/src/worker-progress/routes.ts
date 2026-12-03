@@ -17,7 +17,7 @@ import {
 import { listEditorPreviews, listPreviewHistory, listPreviews } from '../previews/store.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { HttpError } from '../app/errors.js';
-import { authorizedCreatorReviewGame, authorizedReviewGame } from '../games/authorize.js';
+import { authorizedActivityGame, authorizedCreatorReviewGame, authorizedReviewGame } from '../games/authorize.js';
 import { requirePrincipal } from '../app/principal.js';
 import { listWorkers } from './list.js';
 import { logIncomplete, sourceError } from './incomplete-log.js';
@@ -62,7 +62,8 @@ function orderConversation<T extends { at?: string }>(messages: T[]): Omit<T, 'a
 
 export const prefix = '/api/v1';
 const routes = new Hono<ApiBindings>().get('/games/:gameId/workers', async (c) => {
-  const game = authorizedReviewGame(c);
+  const activity = c.req.query('activity') === '1';
+  const game = activity ? authorizedActivityGame(c) : authorizedReviewGame(c);
   const deps = c.get('deps');
   const history = game.slug ? recentCompletions(deps.db, game.slug) : { cursor: 0, completed: [] };
   // The QA game (#859) has no repository and no workers.
@@ -159,7 +160,14 @@ const routes = new Hono<ApiBindings>().get('/games/:gameId/workers', async (c) =
     const states = item.labels
       .filter((label) => label.startsWith('agent:') || [...scope.slugs].some((slug) => label.startsWith(`${slug}:`)))
       .map((label) => label.replace(/^[^:]+:/, ''))
-      .filter((state) => ['human-review', 'ci-wait', 'merging'].includes(state));
+      .filter((state) =>
+        [
+          'human-review',
+          'ci-wait',
+          'merging',
+          ...(activity ? ['todo', 'in-progress', 'rework', 'error', 'parked'] : []),
+        ].includes(state),
+      );
     if (states.length !== 1) continue;
     const prior = byTicket.get(item.ticket);
     if (prior?.running && prior.percent !== 100) {
@@ -455,7 +463,7 @@ routes.post('/games/:gameId/tickets/:ticket/conversation', async (c) => {
   return c.json({ status: 'sent' });
 });
 routes.get('/games/:gameId/tickets/:ticket/detail', async (c) => {
-  const game = authorizedReviewGame(c);
+  const game = c.req.query('activity') === '1' ? authorizedActivityGame(c) : authorizedReviewGame(c);
   const deps = c.get('deps');
   const ticket = c.req.param('ticket');
   if (!/^[\w-]{1,64}$/u.test(ticket)) throw new HttpError(404, 'ticket_not_found');

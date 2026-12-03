@@ -123,6 +123,7 @@ export function TicketConversation({
         }}
       >
         {tab === 'chat' &&
+          !conversation.isError &&
           conversation.data?.messages.map((message, index) => (
             <p key={index} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
               {message.text}
@@ -147,18 +148,22 @@ export function TicketConversation({
             </p>
           ))}
         {tab === 'chat' && conversation.isLoading && <p>Loading conversation…</p>}
-        {tab === 'chat' && conversation.isError && <p role="alert">Could not load this conversation.</p>}
-        {tab === 'chat' && conversation.data?.workerUnavailable && <p role="alert">Worker updates are unavailable.</p>}
-        {tab === 'chat' && conversation.data?.messages.length === 0 && <p>No messages yet.</p>}
-        <ConversationReviews
-          gameId={ticket.gameId}
-          ticket={ticket.ticket}
-          creatorId={creatorId}
-          inline
-          showEmpty={tab === 'reviews'}
-        />
+        {conversation.isError && <p role="alert">Could not load this conversation.</p>}
+        {tab === 'chat' && !conversation.isError && conversation.data?.workerUnavailable && (
+          <p role="alert">Worker updates are unavailable.</p>
+        )}
+        {tab === 'chat' && !conversation.isError && conversation.data?.messages.length === 0 && <p>No messages yet.</p>}
+        {!conversation.isError && (
+          <ConversationReviews
+            gameId={ticket.gameId}
+            ticket={ticket.ticket}
+            creatorId={creatorId}
+            inline
+            showEmpty={tab === 'reviews'}
+          />
+        )}
       </div>
-      {tab === 'chat' && (
+      {tab === 'chat' && !conversation.isError && (
         <>
           <AiurComposer jobId={ticket.ticket} postText={post} uploadAttachment={upload} />
           {sendError && <p role="alert">Message delivery could not be confirmed. Try again.</p>}

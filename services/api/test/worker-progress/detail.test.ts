@@ -46,6 +46,7 @@ const detail = (identifier: string): TicketDetail => ({
       kind: 'video',
       mime: 'video/mp4',
       caption: '23 s cut',
+      created_at: AT,
       url: `/api/v1/tickets/${identifier}/media/m_clip?sig=1`,
     },
     { id: 'm_log', kind: 'text', url: `/api/v1/tickets/${identifier}/media/m_log?sig=1` },
@@ -146,6 +147,7 @@ describe('ticket detail route', () => {
     expect(body.timeline.find((entry) => entry.kind === 'creator_verdict')?.quote).toBe('trailers should loop');
     // Only showable kinds are listed, and each uses the app origin rather than the daemon's address.
     expect(body.media.map((item) => [item.kind, item.caption])).toEqual([['video', '23 s cut']]);
+    expect(body.media[0]).toMatchObject({ capturedAt: AT });
     const path = `/blobs/sha256/${body.media[0]!.blobId.slice(7)}`;
     expect((await app.request(path)).status).toBe(401);
     const served = await app.request(path, {

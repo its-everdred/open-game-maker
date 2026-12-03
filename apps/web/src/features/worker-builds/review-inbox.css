@@ -47,11 +47,11 @@
   color: var(--ink);
   font: 700 14px var(--display);
 }
-.worker-review-stage {
+.review-deck-stage.worker-review-stage {
   display: block;
   container-type: normal;
 }
-.worker-review-swipe {
+.review-deck-card.worker-review-swipe {
   display: block;
   height: auto;
   max-height: min(52svh, 520px);

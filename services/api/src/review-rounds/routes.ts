@@ -1,11 +1,11 @@
-import { and, eq, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { schema } from '@ogm/db';
 import type { ApiBindings } from '../app/types.js';
 import { HttpError } from '../app/errors.js';
 import { parseBody } from '../app/validate.js';
-import { authorizedCreatorReviewGame, authorizedReviewGame } from '../games/authorize.js';
+import { authorizedActivityGame, authorizedCreatorReviewGame, authorizedReviewGame } from '../games/authorize.js';
 import { editorBuildUrl, sliceUrl } from '../games/editor-url.js';
 import { currentPreview, listPreviews } from '../previews/store.js';
 import { answerRound, getRound, latestPublishedPrototypeRound, latestRoundForTicket } from './store.js';
@@ -26,9 +26,13 @@ const Answer = z
 type Media = { kind: string; ref: string; role?: 'target'; meta?: unknown; scenario?: string };
 export default new Hono<ApiBindings>()
   .get('/games/:gameId/review-rounds', async (c) => {
-    const game = authorizedReviewGame(c);
+    const activity = c.req.query('activity') === '1';
+    const game = activity ? authorizedActivityGame(c) : authorizedReviewGame(c);
     const deps = c.get('deps');
     const includeGameplay = c.req.query('includeGameplay') === '1';
+    const offsetText = c.req.query('activityOffset') ?? '0';
+    if (activity && (!/^\d{1,8}$/u.test(offsetText) || !Number.isSafeInteger(Number(offsetText))))
+      throw new HttpError(400, 'invalid_offset');
     const historyTicket = c.req.query('historyTicket');
     if (historyTicket !== undefined && !/^[1-9]\d*$/u.test(historyTicket)) throw new HttpError(400, 'invalid_ticket');
     const rounds = deps.db
@@ -37,8 +41,12 @@ export default new Hono<ApiBindings>()
       .where(
         and(
           eq(schema.reviewRounds.gameId, game.id),
-          historyTicket ? eq(schema.reviewRounds.ticket, historyTicket) : isNull(schema.reviewRounds.verdict),
           historyTicket
+            ? eq(schema.reviewRounds.ticket, historyTicket)
+            : activity
+              ? undefined
+              : isNull(schema.reviewRounds.verdict),
+          historyTicket || activity
             ? undefined
             : sql`NOT EXISTS (
             SELECT 1 FROM review_rounds AS newer
@@ -64,6 +72,9 @@ export default new Hono<ApiBindings>()
               ),
         ),
       )
+      .orderBy(...(activity ? [desc(schema.reviewRounds.postedAt), desc(schema.reviewRounds.id)] : []))
+      .limit(activity ? 20 : -1)
+      .offset(activity ? Number(offsetText) : 0)
       .all();
     const result = await Promise.all(
       rounds.map(async (round) => {

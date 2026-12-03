@@ -470,6 +470,8 @@ export function StudioMenu() {
       }}
     />
   );
+  if (canCreate && !isGameView)
+    circles.push(<MenuLink key="activity" label="Activity" icon="hammer" to="/all/activity" close={close} />);
   if (!hasStudioHeader && !inPause) circles.push(volumeCircle);
   circles.push(<BugButton key="bug" open={sheet === 'bug'} onToggle={() => toggleSheet('bug')} />);
   if (gamePath && canCreate) {

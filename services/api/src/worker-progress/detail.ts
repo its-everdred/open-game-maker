@@ -22,7 +22,7 @@ export type TicketDetailView = {
   summary: string | null;
   issueUrl: string | null;
   pr: { number: number; url: string; state: string; ci: string | null } | null;
-  media: { id: string; kind: MediaKind; blobId: BlobHash; caption: string | null }[];
+  media: { id: string; kind: MediaKind; blobId: BlobHash; caption: string | null; capturedAt: string | null }[];
   // Files still copying: the panel polls until none are left, even for a closed ticket.
   mediaPending: number;
   timeline: { at: string; kind: string; label: string | null; quote: string | null }[];
@@ -143,7 +143,15 @@ export async function ticketDetailView(
       const hash = copies[index]!;
       if (hash === 'pending' || hash === 'failed') return [];
       await sign(hash);
-      return [{ id: item.id, kind: KIND[item.kind]!, blobId: hash, caption: text(item.caption) }];
+      return [
+        {
+          id: item.id,
+          kind: KIND[item.kind]!,
+          blobId: hash,
+          caption: text(item.caption),
+          capturedAt: text(item.created_at),
+        },
+      ];
     }),
   );
   const prUrl = read.pr ? githubLink(read.pr.url, 'pull') : null;

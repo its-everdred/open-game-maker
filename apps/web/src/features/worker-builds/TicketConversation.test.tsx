@@ -228,3 +228,27 @@ it('keeps an unfinished review when switching tabs', async () => {
   fireEvent.click(screen.getByRole('tab', { name: 'Reviews' }));
   expect(screen.getByLabelText('Review note')).toHaveValue('Keep this');
 });
+
+it('hides cached messages and reviews after access is revoked', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('', { status: 403 })),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['ticket-conversation', 'owner', 'game', '12'], {
+    messages: [{ text: 'Private worker message' }],
+    workerUnavailable: false,
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <TicketConversation
+        creatorId="owner"
+        ticket={{ gameId: 'game', ticket: '12', title: 'Build' }}
+        onClose={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  await screen.findByText('Could not load this conversation.', {}, { timeout: 30000 });
+  expect(screen.queryByText('Private worker message')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Reviews')).not.toBeInTheDocument();
+});

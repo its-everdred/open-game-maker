@@ -17,9 +17,11 @@ import { notifyState, pushUpdate, scopedUpdates, setUpdateOwner } from '../lib/n
 
 function TestStudioMenu() {
   return (
-    <GameMenuProvider>
-      <StudioMenu />
-    </GameMenuProvider>
+    <QueryClientProvider client={queryClient}>
+      <GameMenuProvider>
+        <StudioMenu />
+      </GameMenuProvider>
+    </QueryClientProvider>
   );
 }
 
@@ -351,10 +353,12 @@ describe('StudioMenu', () => {
     }
     render(
       <MemoryRouter initialEntries={['/g/game-1?mode=edit']}>
-        <GameMenuProvider>
-          <StudioMenu />
-          <VerifiedEditor />
-        </GameMenuProvider>
+        <QueryClientProvider client={queryClient}>
+          <GameMenuProvider>
+            <StudioMenu />
+            <VerifiedEditor />
+          </GameMenuProvider>
+        </QueryClientProvider>
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
@@ -734,10 +738,12 @@ describe('StudioMenu', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     render(
       <MemoryRouter initialEntries={[{ pathname: '/g/game-1', state: { openActivity: true } }]}>
-        <GameMenuProvider>
-          <StudioMenu />
-          <TestPlayControls onEdit={vi.fn()} />
-        </GameMenuProvider>
+        <QueryClientProvider client={queryClient}>
+          <GameMenuProvider>
+            <StudioMenu />
+            <TestPlayControls onEdit={vi.fn()} />
+          </GameMenuProvider>
+        </QueryClientProvider>
       </MemoryRouter>,
     );
     expect(await screen.findByRole('region', { name: 'Activity' })).toBeVisible();
