@@ -23,6 +23,7 @@ import {
   type PrepareResult,
 } from './cache.js';
 import { withOptionalLock } from './locks.js';
+import { fetchAsset } from './fetch-retry.js';
 import { AssetNotFound, AssetUnavailable } from './errors.js';
 import { createGltf, type GltfHandle } from '../three/gltf.js';
 
@@ -230,7 +231,7 @@ export class AssetLoader {
       .map(([id]) => id);
     if (ids.length === 0) throw new Error(`Unknown asset group: ${name}`);
     const files = new Set(this.#filesOf(ids));
-    const response = await this.#fetch(this.#planUrl);
+    const response = await fetchAsset(this.#fetch, this.#planUrl);
     if (response.ok && !response.headers.get('content-type')?.toLowerCase().includes('text/html')) {
       const plan = cachePlanSchema.parse(await response.json());
       for (const entry of plan.entries) {
@@ -363,7 +364,7 @@ export class AssetLoader {
 
   async #loadManifest(): Promise<AssetManifest> {
     try {
-      const response = await this.#fetch(this.#manifestUrl);
+      const response = await fetchAsset(this.#fetch, this.#manifestUrl);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const parsed = assetManifestSchema.parse(await response.json());
       this.#manifest = parsed;
@@ -386,7 +387,7 @@ export class AssetLoader {
     const cached = isPrivatePreviewUrl(url) ? Promise.resolve(undefined) : matchCachedAsset(url, this.#cacheStorage);
     const request = cached
       .then(async (cached) => {
-        const response = cached ?? (await this.#fetch(url));
+        const response = cached ?? (await fetchAsset(this.#fetch, url));
         if (!response.ok) throw new Error(`Failed to fetch asset file ${url}: HTTP ${response.status}`);
         return response.arrayBuffer();
       })

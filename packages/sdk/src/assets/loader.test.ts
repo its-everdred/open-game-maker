@@ -131,6 +131,19 @@ function fetchFor(value: unknown = manifest) {
 }
 
 describe('AssetLoader', () => {
+  it('recovers a manifest after a temporary host failure', async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json(manifest));
+    const loader = new AssetLoader({
+      manifestUrl: 'https://game.test/assets/manifest.json',
+      tier: 'desktop',
+      fetch: fetcher,
+    });
+    await expect(loader.load()).resolves.toEqual(manifest);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
   it('calls the default browser fetch with its global receiver', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(function (this: unknown) {
       expect(this).toBe(globalThis);
@@ -486,7 +499,7 @@ describe('AssetLoader', () => {
 
     expect(desktop.resolve('monsters/yeti').lod).toEqual(['monster-yeti.desktop.lod1.glb']);
     await desktop.preload(['monsters/yeti']);
-    expect(fetch).toHaveBeenCalledWith('https://game.test/assets/monster-yeti.desktop.lod1.glb');
+    expect(fetch).toHaveBeenCalledWith('https://game.test/assets/monster-yeti.desktop.lod1.glb', undefined);
     const lod = await desktop.lod('monsters/yeti', [12]);
     expect(lod.levels.map((level) => level.distance)).toEqual([0, 12]);
     expect((await desktop.lod('monsters/yeti', [])).levels).toHaveLength(1);

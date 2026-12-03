@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { CommandsInbox } from '../../features/commands-inbox/CommandsInbox';
 import { openConversation } from '../../features/build-chat/conversation';
 import { Icon } from '../../components/Icon';
+import { Pill } from '../../components/Pill';
 import { Cover } from './Cover';
 import { DisplayImage } from './DisplayImage';
 import { Ambient } from './Ambient';
@@ -112,9 +113,7 @@ export function GameDetail({
 }) {
   const close = useRef<HTMLButtonElement>(null);
   const { description, tags, stats } = detailOf(game);
-  const meta = [stats.version && `v${stats.version}`, stats.plays && `${stats.plays} plays`]
-    .filter(Boolean)
-    .join(' · ');
+  const meta = stats.version && `v${stats.version}`;
   const edit = Boolean(onEdit && game.canEdit !== false);
   const settings = Boolean((game.canManageAccess || game.canManageRelease) && onSettings);
   useLayoutEffect(() => close.current?.focus({ preventScroll: true }), [game.id]);
@@ -157,7 +156,15 @@ export function GameDetail({
         <Icon name="close" />
       </button>
       <div className="games-spotlight-copy">
-        <h1>{game.title}</h1>
+        <div className="games-title-row">
+          <h1>{game.title}</h1>
+          {stats.plays && (
+            <Pill className="games-plays-pill">
+              <Icon name="play" />
+              {stats.plays} plays
+            </Pill>
+          )}
+        </div>
         {meta && <p className="games-detail-meta">{meta}</p>}
         {description && <p className="games-tagline">{description}</p>}
         {tags.length > 0 && (

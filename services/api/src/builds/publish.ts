@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { access, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { creditsDocumentSchema, DesignDocSchema, gameManifestSchema } from '@ogm/contracts';
+import { creditsDocumentSchema, DesignDocSchema, gameDescriptionSchema, gameManifestSchema } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { buildDir, markComplete, precompressBuild } from '@ogm/games-host/layout';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -150,6 +150,8 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
     const files = join(staged, 'build');
     const manifest = gameManifestSchema.safeParse(await readJson(join(files, 'manifest.json')));
     if (!manifest.success) throw new PublishFailure('manifest_invalid');
+    if (manifest.data.description !== undefined && !gameDescriptionSchema.safeParse(manifest.data.description).success)
+      throw new PublishFailure('manifest_invalid');
     if (!DesignDocSchema.safeParse(await readJson(join(files, 'design', 'design.json'))).success) {
       throw new PublishFailure('design_invalid');
     }

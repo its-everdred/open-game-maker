@@ -895,26 +895,29 @@ describe('GameScreen', () => {
     );
   });
 
-  it('reloads a frame that never said hello once before showing Try again', async () => {
-    // On a busy host the entry module can outlast the ready timeout once; Kevin saw Try again before the title.
-    renderGame();
-    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(1));
-    const timeout = {
-      bridgeState: 'error' as const,
-      dropped: 0,
-      error: 'game did not become ready in time',
-      errorCode: 'ready-timeout',
-    };
-    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.(timeout));
-    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(2));
-    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  it.each(['ready-timeout', 'first-frame-stalled'])(
+    'reloads a frame after %s once before showing Try again',
+    async (code) => {
+      // On a busy host the entry module can outlast the ready timeout once; Kevin saw Try again before the title.
+      renderGame();
+      await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(1));
+      const timeout = {
+        bridgeState: 'error' as const,
+        dropped: 0,
+        error: 'game did not become ready in time',
+        errorCode: code,
+      };
+      act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.(timeout));
+      await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(2));
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
 
-    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.(timeout));
-    expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible();
-    expect(host.mountGameFrame).toHaveBeenCalledTimes(2);
-  });
+      act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.(timeout));
+      expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible();
+      expect(host.mountGameFrame).toHaveBeenCalledTimes(2);
+    },
+  );
 
-  it('shows Try again for a stalled load and remounts the frame', async () => {
+  it('retries a stalled load once, then shows Try again', async () => {
     renderGame();
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(1));
     const options = host.mountGameFrame.mock.calls.at(-1)?.[0];
@@ -939,8 +942,18 @@ describe('GameScreen', () => {
       ),
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(2));
+    act(() =>
+      host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
+        bridgeState: 'error',
+        dropped: 0,
+        error: 'load-stalled',
+        errorCode: 'load-stalled',
+        load: { phase: 'ready', loaded: 20, total: 100, done: false },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalledTimes(3));
   });
 
   it('pauses a solo game while the menu is open and resumes it when the menu closes', async () => {

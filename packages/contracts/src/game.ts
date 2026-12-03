@@ -111,6 +111,14 @@ export const gameMenusSchema = z.strictObject({
 export const SCENARIO_NAME = /^[a-z0-9][a-z0-9_-]{0,63}(?:\/[a-z0-9][a-z0-9_-]{0,63})?$/u;
 export const scenarioNameSchema = z.string().regex(SCENARIO_NAME);
 
+/** Maximum description length for the two-line games list. */
+export const GAME_DESCRIPTION_MAX_LENGTH = 30;
+export const gameDescriptionSchema = z
+  .string()
+  .min(1)
+  .max(GAME_DESCRIPTION_MAX_LENGTH)
+  .regex(/^[^\r\n]+$/u);
+
 /** A4 §6 `core.manifest` fields plus the B7 §3 minimum additions. */
 /** A game-declared editor action runs transiently and never enters its design document. */
 export const editorActionSchema = z.looseObject({
@@ -135,7 +143,7 @@ export const gameManifestSchema = z.looseObject({
   title,
   /** Genre names displayed as icons in the games library. */
   genres: z.array(z.string().min(1).max(32)).max(4).optional(),
-  /** One line shown under the title on the game's detail view. */
+  /** Historical manifests may contain up to 160 characters; new publications use gameDescriptionSchema. */
   description: z.string().min(1).max(160).optional(),
   /** Extra tag names (vibe, art, world, players) shown as chips on the detail view. */
   tags: z.array(z.string().min(1).max(32)).max(8).optional(),
