@@ -123,6 +123,11 @@ const createBody = z
   .object({
     title: z.string().trim().min(1).max(120),
     repoVisibility: z.enum(['public', 'private']),
+    visualOption: z
+      .string()
+      .max(100)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+      .optional(),
   })
   .strict();
 const patchBody = z
@@ -187,7 +192,12 @@ const routes = new Hono<ApiBindings>()
             familyId: principal.familyId,
             ownerId: principal.userId,
             title: body.title,
-            repoVisibility: body.repoVisibility,
+            repoVisibility:
+              body.visualOption &&
+              (body.visualOption.startsWith('pack-') ||
+                ['realistic-3d-fantasy', 'stylized-nature'].includes(body.visualOption))
+                ? 'private'
+                : body.repoVisibility,
             repository,
           }),
         } as const;

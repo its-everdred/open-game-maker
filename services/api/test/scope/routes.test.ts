@@ -96,6 +96,21 @@ function create(app: Awaited<ReturnType<typeof makeApp>>['app'], userId = ids.cr
   });
 }
 
+it('rejects rendered options on a previously public repository before dispatch', async () => {
+  const deps = setup();
+  deps.db.update(schema.games).set({ repoVisibility: 'public' }).where(eq(schema.games.id, ids.game)).run();
+  const { app } = await makeApp(deps);
+  const response = await app.request(`/api/v1/games/${ids.game}/scope/sessions`, {
+    method: 'POST',
+    headers: { ...asUser(ids.creator), 'content-type': 'application/json' },
+    body: JSON.stringify({
+      choices: { ...choices, family: 'photoreal', visualOption: { id: 'pack-test', packs: ['test'] } },
+    }),
+  });
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({ error: 'private_repository_required' });
+});
+
 async function jpegWithExif(): Promise<Buffer> {
   return sharp({
     create: { width: 3, height: 2, channels: 3, background: { r: 10, g: 80, b: 160 } },

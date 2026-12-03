@@ -250,6 +250,14 @@ const routes = new Hono<ApiBindings>()
     if (!game || game.familyId !== draft.familyId || game.ownerId !== draft.creatorId) {
       throw new HttpError(404, 'game_not_found');
     }
+    const storedChoices = ScopeChoices.safeParse(JSON.parse(draft.choices) as unknown);
+    if (!storedChoices.success) throw new HttpError(409, 'draft_choices_invalid');
+    if (
+      (storedChoices.data.family === 'photoreal' || storedChoices.data.visualOption) &&
+      game.repoVisibility !== 'private'
+    ) {
+      throw new HttpError(409, 'private_repository_required');
+    }
     if (draft.status !== 'agreed' || !gameDrafts.attachGame(deps.db, draft.id, gameId)) {
       if (draft.gameId !== gameId) throw new HttpError(409, 'draft_not_ready');
     }

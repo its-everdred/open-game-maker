@@ -159,6 +159,7 @@ export function scopeChoicesFrom(
   choices: NewGameChoices,
   familyViews: string[] = [],
   fonts?: ScopeChoices['fonts'],
+  renderedChoice?: { id: string; packs: string[] },
 ): ScopeChoices {
   const other = (Object.entries(choices) as [ChoiceKey, StepChoice | undefined][])
     .flatMap(([key, value]) => (key !== 'sound' && value?.other ? [`${key}: ${value.other}`] : []))
@@ -167,7 +168,8 @@ export function scopeChoicesFrom(
   return {
     genre: labelsFor('genre', choices.genre?.picks ?? []).join(', ') || 'Open-ended',
     vibe: labelsFor('vibe', choices.vibe?.picks ?? []).join(', ') || 'Open-ended',
-    family: choices.family?.picks[0] ?? 'any',
+    family: renderedChoice ? 'photoreal' : (choices.family?.picks[0] ?? 'any'),
+    ...(renderedChoice ? { visualOption: renderedChoice } : {}),
     world: labelsFor('world', choices.world?.picks ?? []).join(', ') || 'Open-ended',
     players: choices.players?.picks.includes('multi') ? 'multi' : 'single',
     pov: choices.view?.picks[0] ?? viewsFor(familyViews, choices.genre?.picks ?? [])[0] ?? 'fixed',

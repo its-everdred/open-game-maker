@@ -460,6 +460,33 @@ describe('temporary game drafts', () => {
     expect(deps.db.select().from(schema.games).all()).toEqual([]);
   });
 
+  it('refuses attaching a public game to a rendered-pack draft', async () => {
+    const { deps, app } = await setup();
+    const started = await app.request('/api/v1/game-drafts', {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        choices: { ...choices, family: 'photoreal', visualOption: { id: 'pack-test', packs: ['test'] } },
+      }),
+    });
+    const { draftId } = (await started.json()) as { draftId: string };
+    await app.request(`/api/v1/game-drafts/${draftId}`, { headers: asUser(user.userId) });
+    const game = createGameRow(deps.db, {
+      familyId: user.familyId,
+      ownerId: user.userId,
+      title: 'Public game',
+      repoVisibility: 'public',
+    });
+    const response = await app.request(`/api/v1/game-drafts/${draftId}/attach-game`, {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ gameId: game.id }),
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: 'private_repository_required' });
+    expect(gameDrafts.get(deps.db, draftId)?.gameId).toBeNull();
+  });
+
   it('promotes a finished draft idempotently and refuses to abandon it', async () => {
     const { deps, app, close } = await setup();
     const started = await app.request('/api/v1/game-drafts', {

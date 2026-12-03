@@ -34,6 +34,52 @@ describe('useCreateGame', () => {
     });
   });
 
+  it('sends the rendered option to the server before provisioning', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ id: 'g_1' }), { status: 201, headers: { 'content-type': 'application/json' } }),
+      );
+    vi.stubGlobal('fetch', fetch);
+    const { result } = renderHook(() => useCreateGame());
+    await act(async () => {
+      await result.current({ family: { picks: ['pack-leartes-gothic-cathedral'] } });
+    });
+    expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).toMatchObject({
+      repoVisibility: 'public',
+      visualOption: 'pack-leartes-gothic-cathedral',
+    });
+  });
+
+  it('creates a fresh private-option game when a public game was already provisioned', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 'g_public' }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 'g_private' }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    vi.stubGlobal('fetch', fetch);
+    const { result } = renderHook(() => useCreateGame());
+    await act(async () => {
+      expect(await result.current({})).toBe('g_public');
+    });
+    await act(async () => {
+      expect(await result.current({ family: { picks: ['pack-leartes-gothic-cathedral'] } })).toBe('g_private');
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls[1]![1]!.body as string)).toMatchObject({
+      visualOption: 'pack-leartes-gothic-cathedral',
+    });
+  });
+
   it('creates only once when the talk step renders again', async () => {
     const fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ id: 'g_1' }), {

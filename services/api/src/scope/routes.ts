@@ -92,6 +92,14 @@ const routes = new Hono<ApiBindings>()
     const { choices } = await parseBody(c, createBody);
     const deps = c.get('deps');
     const gameId = c.req.param('gameId');
+    if (choices.family === 'photoreal' || choices.visualOption) {
+      const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
+      if (!game) throw new HttpError(404, 'game_not_found');
+      requireAuthorization(
+        authorize(actorFromPrincipal(principal), 'job.create', { familyId: game.familyId, ownerId: game.ownerId }),
+      );
+      if (game.repoVisibility !== 'private') throw new HttpError(409, 'private_repository_required');
+    }
 
     const result = await serialized(gameId, async () => {
       const active = scopeSessions.findActive(deps.db, gameId);

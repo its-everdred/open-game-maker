@@ -5,7 +5,29 @@ import { join, relative } from 'node:path';
 import { USED_IN_PATH, cardFiles, cooperativeSort, loadCatalog, type CatalogIndex } from '@ogm/asset-cards';
 
 async function fingerprint(root: string, current: CatalogIndex): Promise<string> {
+  const renderRoot = join(root, 'review', 'pack-renders');
+  const folders = await readdir(renderRoot, { withFileTypes: true }).catch(() => []);
+  const renderFiles = (
+    await Promise.all(
+      folders
+        .filter((entry) => entry.isDirectory() && /^[a-z0-9-]+$/.test(entry.name))
+        .map(async (entry) => {
+          const dir = join(renderRoot, entry.name);
+          const names = await readdir(dir).catch(() => []);
+          return [
+            dir,
+            ...names
+              .filter((name) => name === 'visual-option.json' || /^[a-z0-9._-]+\.mp4$/.test(name))
+              .map((name) => join(dir, name)),
+          ];
+        }),
+    )
+  )
+    .flat()
+    .sort();
   const files = [
+    ...['realistic-3d-fantasy', 'stylized-nature'].map((set) => join(root, 'sets', set, 'set.card.json')),
+    ...renderFiles,
     join(root, 'catalog.json'),
     join(root, USED_IN_PATH),
     ...(await cardFiles(root)),

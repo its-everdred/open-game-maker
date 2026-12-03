@@ -108,3 +108,50 @@ it('keeps serving the last good index when a refresh reads a half-written catalo
     rmSync(root, { recursive: true, force: true });
   }
 }, 30_000);
+
+it('refreshes when a rendered phone option appears', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-phone-cache-'));
+  try {
+    cpSync(fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url)), root, {
+      recursive: true,
+    });
+    writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
+    const setDir = join(root, 'sets/realistic-3d-fantasy');
+    const renderDir = join(root, 'review/pack-renders/dungeon');
+    mkdirSync(setDir, { recursive: true });
+    mkdirSync(renderDir, { recursive: true });
+    writeFileSync(
+      join(setDir, 'set.card.json'),
+      JSON.stringify({
+        packs: [
+          {
+            id: 'kenney-mini-dungeon',
+            visual_option: 'review/pack-renders/dungeon/visual-option.json',
+            preview: { phone: 'review/pack-renders/dungeon/phone.mp4' },
+          },
+        ],
+      }),
+    );
+    let now = 0;
+    const load = catalogCache(root, () => now);
+    const initial = await load();
+    const id = initial!.assets.find(
+      (asset) => asset.cardType === 'collection' && asset.pack.id === 'kenney-mini-dungeon',
+    )!.id;
+    expect(initial!.assets.find((asset) => asset.id === id)?.previews.phone).toBeUndefined();
+    writeFileSync(
+      join(renderDir, 'visual-option.json'),
+      JSON.stringify({ pack: 'kenney-mini-dungeon', hero_video_phone: 'phone.mp4' }),
+    );
+    writeFileSync(join(renderDir, 'phone.mp4'), 'video');
+    now = 6000;
+    await load();
+    await vi.waitFor(
+      async () =>
+        expect((await load())?.assets.find((asset) => asset.id === id)?.previews.phone).toContain('/media/phone'),
+      { timeout: 20_000, interval: 100 },
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30_000);

@@ -16,6 +16,7 @@ import {
 } from './catalog.js';
 import { loadCatalogLinks } from './catalog-links.js';
 import { recoverCatalogCards } from './catalog-recover.js';
+import { registerRenderedPhones } from './catalog-rendered-phone.js';
 import { indexUncardedPacks } from './catalog-uncarded.js';
 import type { CardIndex } from './types.js';
 import { readUsedIn, usedInByAsset } from './used-in.js';
@@ -71,6 +72,7 @@ async function readProjection(root: string, existingIndex?: CardIndex): Promise<
     },
   };
   await recoverCatalogCards(root, index, result);
+  await registerRenderedPhones(root, result);
   await indexUncardedPacks(root, parsed.packs, result, index);
   await loadCatalogLinks(root, parsed.packs, result);
   await floorCatalogPackCountsAsync(result);

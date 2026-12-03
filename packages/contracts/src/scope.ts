@@ -26,6 +26,10 @@ export const ScopeChoices = z
     world: shortText,
     players: z.enum(['single', 'multi']),
     pov: shortText,
+    visualOption: z
+      .object({ id: shortText, packs: z.array(shortText).min(1).max(20) })
+      .strict()
+      .optional(),
     audio: AudioDirection.optional(),
     fonts: z
       .object({

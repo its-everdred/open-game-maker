@@ -324,6 +324,13 @@ export function NewGameScreen() {
             choices={choices}
             fonts={fonts}
             familyViews={availableViews}
+            renderedChoice={
+              selectedFamily?.familyId === 'photoreal' &&
+              (selectedFamily.id.startsWith('pack-') ||
+                ['realistic-3d-fantasy', 'stylized-nature'].includes(selectedFamily.id))
+                ? { id: selectedFamily.id, packs: selectedFamily.packs.map((pack) => pack.id) }
+                : undefined
+            }
             onFinish={finish}
             onSession={(sessionId) => {
               testState.sessionId = sessionId;
@@ -562,12 +569,14 @@ function TalkStep({
   choices,
   fonts,
   familyViews,
+  renderedChoice,
   onFinish,
   onSession,
 }: {
   choices: NewGameChoices;
   fonts: NonNullable<ScopeChoices['fonts']>;
   familyViews?: string[];
+  renderedChoice?: { id: string; packs: string[] };
   onFinish(input: {
     gameId: string;
     sessionId: string;
@@ -608,7 +617,7 @@ function TalkStep({
       </div>
       <ScopeChat
         gameId="new-draft"
-        choices={scopeChoicesFrom(choices, familyViews, Object.keys(fonts).length ? fonts : undefined)}
+        choices={scopeChoicesFrom(choices, familyViews, Object.keys(fonts).length ? fonts : undefined, renderedChoice)}
         onFinish={onFinish}
         onSession={onSession}
       />

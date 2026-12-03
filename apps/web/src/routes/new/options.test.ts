@@ -49,6 +49,18 @@ describe('new game options', () => {
     expect(scopeChoicesFrom({ view: { picks: ['iso'] } }, ['follow']).pov).toBe('iso');
   });
 
+  it('records the actual rendered pack selection alongside a supported family', () => {
+    expect(
+      scopeChoicesFrom({ family: { picks: ['pack-leartes-example'] } }, [], undefined, {
+        id: 'pack-leartes-example',
+        packs: ['leartes-example'],
+      }),
+    ).toMatchObject({
+      family: 'photoreal',
+      visualOption: { id: 'pack-leartes-example', packs: ['leartes-example'] },
+    });
+  });
+
   it('carries the selected fonts into the scope choices', () => {
     const fonts = { title: { assetId: 't1:fonts/title@1', bold: true, italic: false } };
     expect(scopeChoicesFrom({}, [], fonts).fonts).toEqual(fonts);

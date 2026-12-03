@@ -30,6 +30,7 @@ import {
 import type { ApiBindings } from '../app/types.js';
 import { requirePrincipal } from '../app/principal.js';
 import { audioStyleRoutes } from './audio-styles.js';
+import { renderedSets } from './rendered-sets.js';
 import { catalogAssetRoutes } from './assets.js';
 import { catalogCache } from './cache.js';
 import { productionCatalog } from './production.js';
@@ -286,7 +287,7 @@ async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStor
       if (pack) byPack.set(pack, card);
     }
   }
-  const apiPack = async (id: string) => {
+  const apiPack = async (id: string, localPreview = false) => {
     const card = byPack.get(id);
     const eligible = card && isGamePack(card);
     const cameras = eligible ? packCameras(card) : undefined;
@@ -294,13 +295,47 @@ async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStor
     return {
       id,
       name: card?.title ?? id,
-      thumbnailUrl: await thumbnailUrl(blobStore, card),
+      thumbnailUrl:
+        (await thumbnailUrl(blobStore, card)) ??
+        (localPreview && eligible && card.previews?.thumb
+          ? `${prefix}/assets/${encodeURIComponent(card.id)}/media/thumb`
+          : null),
       aiGenerated: card?.generation?.method === 'ai',
       tags: tagsOfPack(id),
       ...(cameras ? { cameras } : {}),
       ...(settings ? { settings } : {}),
     };
   };
+  const localSets = await renderedSets(assetsRoot);
+  const localChoices = (
+    await Promise.all(
+      localSets.map(async (set) => {
+        // Never turn a missing, rejected, or unlicensed pack into a picker choice.
+        const eligible = set.packs.filter((pack) => byPack.has(pack.id) && isGamePack(byPack.get(pack.id)!));
+        const make = async (id: string, label: string, ids: string[]) => ({
+          id,
+          label,
+          pickerFamilies: [],
+          vendors: [...new Set(ids.map((pack) => pack.split('-')[0]!))],
+          traits: set.traits,
+          requiresPrivateRepository: setRequiresPrivateRepository(ids, (pack) => byPack.get(pack)?.resolved.license),
+          packs: await Promise.all(ids.map(async (pack) => ({ ...(await apiPack(pack, true)), compatibleWith: [] }))),
+        });
+        return [
+          ...(eligible.length === set.packs.length
+            ? [
+                await make(
+                  set.id,
+                  set.label,
+                  eligible.map((pack) => pack.id),
+                ),
+              ]
+            : []),
+          ...(await Promise.all(eligible.map((pack) => make(`pack-${pack.id}`, pack.title, [pack.id])))),
+        ];
+      }),
+    )
+  ).flat();
   return Promise.all(
     loadFamilies().map(async (f) => ({
       id: f.id,
@@ -308,32 +343,35 @@ async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStor
       dimension: f.dimension,
       fidelity: f.fidelity,
       views: f.views,
-      creationChoice: f.creation_choice,
+      creationChoice: f.creation_choice || (f.id === 'photoreal' && localChoices.length > 0),
       coverage: f.coverage,
-      packs: await Promise.all(packsOfFamily(f).map(apiPack)),
-      sets: await Promise.all(
-        f.sets.map(async (set) => {
-          const showcase = (await discoverShowcase(assetsRoot, set.id))?.showcase;
-          return {
-            id: set.id,
-            label: set.label,
-            pickerFamilies: set.picker_families ?? [],
-            vendors: set.vendors,
-            traits: set.traits,
-            requiresPrivateRepository: setRequiresPrivateRepository(
-              set.packs.map((pack) => pack.id),
-              (pack) => byPack.get(pack)?.resolved.license,
-            ),
-            packs: await Promise.all(
-              set.packs.map(async (pack) => ({
-                ...(await apiPack(pack.id)),
-                compatibleWith: pack.compatible_with ?? [],
-              })),
-            ),
-            ...(showcase ? { showcase } : {}),
-          };
-        }),
-      ),
+      packs: await Promise.all(packsOfFamily(f).map((id) => apiPack(id))),
+      sets: [
+        ...(await Promise.all(
+          (f.id === 'photoreal' && !f.creation_choice && localChoices.length ? [] : f.sets).map(async (set) => {
+            const showcase = (await discoverShowcase(assetsRoot, set.id))?.showcase;
+            return {
+              id: set.id,
+              label: set.label,
+              pickerFamilies: set.picker_families ?? [],
+              vendors: set.vendors,
+              traits: set.traits,
+              requiresPrivateRepository: setRequiresPrivateRepository(
+                set.packs.map((pack) => pack.id),
+                (pack) => byPack.get(pack)?.resolved.license,
+              ),
+              packs: await Promise.all(
+                set.packs.map(async (pack) => ({
+                  ...(await apiPack(pack.id)),
+                  compatibleWith: pack.compatible_with ?? [],
+                })),
+              ),
+              ...(showcase ? { showcase } : {}),
+            };
+          }),
+        )),
+        ...(f.id === 'photoreal' ? localChoices : []),
+      ],
     })),
   );
 }

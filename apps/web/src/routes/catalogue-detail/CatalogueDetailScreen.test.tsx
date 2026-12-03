@@ -302,3 +302,26 @@ it.each(['sprite', 'sheet', 'tile', 'effect'])(
     expect(screen.getByText('Stills: /api/catalog/assets/sprite/media/specimen')).toBeInTheDocument();
   },
 );
+
+it('plays collection video with its portrait version and a still poster', async () => {
+  const asset = {
+    ...item('render', 'model'),
+    cardType: 'collection',
+    previews: {
+      clip: '/api/catalog/assets/render/media/clip',
+      phone: '/api/catalog/assets/render/media/phone',
+      thumb: '/api/catalog/assets/render/media/thumb',
+    },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify(asset))),
+  );
+  mount('render');
+  const video = await screen.findByLabelText('render preview');
+  expect(video).toHaveAttribute('poster', asset.previews.thumb);
+  const sources = video.querySelectorAll('source');
+  expect(sources[0]).toHaveAttribute('src', asset.previews.phone);
+  expect(sources[0]).toHaveAttribute('media', '(orientation: portrait)');
+  expect(sources[1]).toHaveAttribute('src', asset.previews.clip);
+});

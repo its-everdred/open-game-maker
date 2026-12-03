@@ -14,9 +14,19 @@ export function useCreateGame() {
     desiredTitle?: string;
     syncedTitle?: string;
     recoveringTitle?: boolean;
+    privateOption?: boolean;
   }>({});
   return useCallback((choices: NewGameChoices) => {
-    const state = game.current;
+    let state = game.current;
+    const selected = choices.family?.picks[0];
+    const privateOption = Boolean(
+      selected && (selected.startsWith('pack-') || ['realistic-3d-fantasy', 'stylized-nature'].includes(selected)),
+    );
+    if (privateOption && state.privateOption === false && (state.id || state.provisioningId || state.promise)) {
+      // A previously provisioned public game cannot be reused for a restricted pack.
+      state = game.current = {};
+    }
+    if (state.privateOption === undefined) state.privateOption = privateOption;
     const titleParts = [choiceLabels('vibe', choices.vibe).at(0), choiceLabels('genre', choices.genre).at(0)].filter(
       (part): part is string => Boolean(part),
     );
@@ -34,6 +44,11 @@ export function useCreateGame() {
               json: {
                 title: state.desiredTitle,
                 repoVisibility: getRepoVisibilityDefault(),
+                ...(choices.family?.picks[0] &&
+                (choices.family.picks[0].startsWith('pack-') ||
+                  ['realistic-3d-fantasy', 'stylized-nature'].includes(choices.family.picks[0]))
+                  ? { visualOption: choices.family.picks[0] }
+                  : {}),
               },
             }
           : {}),

@@ -71,6 +71,24 @@ async function createGame(app: Awaited<ReturnType<typeof makeApp>>['app'], user 
 }
 
 describe('games routes', () => {
+  it('forces private repository visibility for a rendered pack selection', async () => {
+    const deps = makeDeps();
+    seedFamily(deps);
+    deps.registry.repoProvisioner = new NullRepoProvisioner();
+    const { app } = await makeApp(deps);
+    const response = await app.request('/api/v1/games', {
+      method: 'POST',
+      headers: { ...asUser(creator.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Rendered game',
+        repoVisibility: 'public',
+        visualOption: 'pack-leartes-gothic-cathedral',
+      }),
+    });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ repoVisibility: 'private' });
+  });
+
   it('returns an owner name and an editable creator override in the list and detail', async () => {
     const deps = makeDeps();
     seedFamily(deps);

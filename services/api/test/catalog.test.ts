@@ -224,6 +224,33 @@ describe('setRequiresPrivateRepository', () => {
 });
 
 describe('GET /api/catalog/style-families', () => {
+  it('offers a local rendered set and its packs, but excludes sets with an ineligible pack', async () => {
+    const root = await library({}, ['test-ineligible'], [], { 'test-ineligible': { noInGame: true } });
+    const folder = join(root, 'sets', 'realistic-3d-fantasy');
+    mkdirSync(folder, { recursive: true });
+    const card = {
+      id: 'realistic-3d-fantasy',
+      label: 'Realistic 3D fantasy',
+      traits: { texture_style: 'Textured 3D', judgment: 'A curated group' },
+      packs: [{ id: 'kenney-mini-dungeon', title: 'Dungeon' }],
+    };
+    writeFileSync(join(folder, 'set.card.json'), JSON.stringify(card));
+    const first = (await (await get(appWith(root).app)).json()) as StyleFamilyApi[];
+    const family = first.find((item) => item.id === 'photoreal')!;
+    expect(family.creationChoice).toBe(true);
+    expect(family.sets.find((set) => set.id === 'realistic-3d-fantasy')?.packs.map((pack) => pack.id)).toEqual([
+      'kenney-mini-dungeon',
+    ]);
+    expect(family.sets.find((set) => set.id === 'pack-kenney-mini-dungeon')?.label).toBe('Dungeon');
+    card.packs.push({ id: 'test-ineligible', title: 'Ineligible' });
+    writeFileSync(join(folder, 'set.card.json'), JSON.stringify(card));
+    const second = (await (await get(appWith(root).app)).json()) as StyleFamilyApi[];
+    const hidden = second.find((item) => item.id === 'photoreal')!;
+    expect(hidden.sets.some((set) => set.id === 'realistic-3d-fantasy')).toBe(false);
+    expect(hidden.creationChoice).toBe(true);
+    expect(hidden.sets.map((set) => set.id)).toEqual(['pack-kenney-mini-dungeon']);
+  });
+
   it('exposes camera and setting metadata only for eligible packs', async () => {
     const root = await library({}, [...packsOfSet('kenney-tiny'), 'kenney-castle-kit', 'kenney-mini-forest'], [], {
       'kenney-mini-dungeon': { cameras: ['isometric', 'first-person'], settings: ['dungeon'] },
