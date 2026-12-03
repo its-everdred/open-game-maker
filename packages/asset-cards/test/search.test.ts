@@ -1,7 +1,7 @@
 import { effectiveRights } from '@ogm/contracts';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { buildIndex, formatRow, info, search, statusAllowed, type CardIndex } from '../src/index.js';
+import { buildIndex, formatRow, info, passes, search, statusAllowed, type CardIndex } from '../src/index.js';
 import { FIXTURE } from './helpers.js';
 
 const ORC = 't1:kenney-mini-dungeon/character-orc@2.0';
@@ -381,6 +381,16 @@ describe('search', () => {
     expect(rigIds({ words: [], sameRigAs: mannequin.id })).toEqual([shared.id, mannequin.id]);
     expect(rigIds({ words: [], sameRigAs: shared.id })).toEqual([shared.id, mannequin.id]);
     expect(rigIds({ words: [], rigId: 'rig:a83c5e75e523' })).toEqual([mannequin.id]);
+  });
+
+  it('does not scan the index for a rigless source card in a rig-filtered search', () => {
+    const base = index.cards.find((card) => card.id === ORC)!;
+    const rigless = { ...base, rig: undefined };
+    const cards = [rigless, base];
+    const lookup = vi.spyOn(cards, 'find');
+    expect(passes({ ...index, cards }, rigless, { sameRigAs: ORC })).toBe(false);
+    expect(lookup).not.toHaveBeenCalled();
+    lookup.mockRestore();
   });
 
   it('filters directional sprites by the facing count their card records', () => {

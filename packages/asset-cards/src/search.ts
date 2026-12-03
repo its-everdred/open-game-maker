@@ -190,9 +190,11 @@ export function passes(index: CardIndex, card: ResolvedCard, q: SearchQuery): bo
   if (q.collection && card.id !== q.collection && card.collection !== q.collection) return false;
   if (q.rigId && !rigIdsOf(card).includes(q.rigId)) return false;
   if (q.sameRigAs) {
+    const candidateRigs = rigIdsOf(card);
+    if (candidateRigs.length === 0) return false;
     const reference = index.cards.find((other) => other.id === q.sameRigAs);
     const wanted = reference ? rigIdsOf(reference) : [];
-    if (!rigIdsOf(card).some((id) => wanted.includes(id))) return false;
+    if (!candidateRigs.some((id) => wanted.includes(id))) return false;
   }
   return true;
 }
