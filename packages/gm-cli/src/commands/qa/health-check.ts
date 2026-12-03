@@ -20,6 +20,7 @@ import {
   HEALTH_ROLES,
   expectedHealthHttpError,
   healthFrameReady,
+  healthMenuError,
   healthAssetFailure,
   healthResource,
   healthRoleMatches,
@@ -400,8 +401,8 @@ export const command: GmCommand = {
           if (!(await menu.isVisible())) throw new Error('the host menu button is missing');
           try {
             await menu.tap({ trial: true, timeout: 5_000 });
-          } catch {
-            throw new Error('the host menu button is covered or not actionable');
+          } catch (error) {
+            throw healthMenuError(error, failures.includes('health check exceeded its browser deadline'));
           }
           await page.screenshot({ path: join(out, 'menu.png'), scale: 'css', timeout: 5_000 });
           const manifest = (await frame.evaluate(async () => {
