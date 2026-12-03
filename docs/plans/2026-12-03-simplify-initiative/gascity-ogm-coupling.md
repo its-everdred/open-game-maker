@@ -275,6 +275,32 @@ keeps the creator-facing and accounting features. Evidence is PC-Aiur's verifica
 (aiur-team/aiur@docs/aiur-retrospective `docs/research/2026-12-03-yegge-factory-verification/gascity-capabilities.md`,
 gascity v1.5.1, beads v1.3.4) and the NUC install (section 8). **Unverified** marks a seam nobody has run yet.
 
+**Defer to Gas City (Kevin 2026-12-03, relayed by PC-Aiur 17:23Z: "always defer to whatever gas city does").** Where a
+mechanism overlaps, OGM copies Gas City/Beads as they are and builds nothing of its own:
+
+- **States:** Beads' built-in statuses, by their names: `open`, `in_progress`, `blocked`, `deferred`, `closed` (plus
+  gc's `hooked`/`pinned` where gc sets them). No OGM or Aiur-style state names for factory tickets; any GitHub
+  write-back shows the bead's status name verbatim.
+- **Readiness:** `bd ready` (open, no active `blocks` edge, not deferred) is the only "can start" test.
+- **Dependency types:** Beads' own (`blocks`, `parent-child`, `related`, `discovered-from`, `tracks`, `caused-by`,
+  `validates`, `supersedes`, `until`); GitHub `blocked_by` maps to `blocks`, sub-issues to `parent-child`.
+- **Claim and lease:** `bd update --claim` / `gc hook --claim`, the lease kept by `bd heartbeat`, `bd reclaim` and gc's
+  dead-assignee reopen as the reapers. OGM adds no lock, lease or claim label of its own.
+- **Naming:** city, rig, bead, sling, hook, nudge, session, as gc uses them.
+- **Worker lifecycle:** the worker prompt follows gc's own work formulas (`mol-do-work`): claim, `gc bd heartbeat`
+  before long commands, close with `gc.work_outcome` (`shipped`/`no-op`/`blocked`/`abandoned`), escalate by
+  `gc mail send human`. Hand-written variants caused section 8 #18 and #19.
+- **Defects are theirs to fix:** a Gas City or Beads defect is recorded here and reported upstream, not designed
+  around. Before calling one a defect, check gc's own formulas for the intended use (#18 looked like one and was not).
+
+Deviations, each with its reason:
+
+| Deviation | Why |
+|---|---|
+| GitHub stays the authority for tickets; beads are imported read-only (`import-issue.sh`) and GitHub learns outcomes from the PR (`Fixes #n`) plus an OGM write-back | Kevin's standing rule that GitHub is the source of truth; Aiur-run tickets, Kevin's review and the app all read GitHub |
+| No `bd github sync` / push in either direction | Push: a verified defect makes it unsafe (PC-Aiur, 12-03); pull: refused in gc's proxied-server mode (section 8 #8) |
+| Merge stays OGM's (`required` + ship-on-green / og-batch), not gc's refinery | The refinery's review/GitHub packs have no licence (row below) |
+
 | Capability | Owner | Seam (how the two meet) | Status |
 |---|---|---|---|
 | Ticket intake | Gas City | GitHub issue with `factory:gascity` and no `agent:*`/`pc:*` label → `import-issue.sh` (read-only `gh` + `bd create --external-ref gh-<n>`; refuses any Aiur label) → bead. GitHub `blocked_by` → `bd dep add` in the same script. `bd github` sync is refused in gc's proxied-server mode (section 8). | Guards and dry run verified on the NUC; real import pending T0 |
@@ -282,7 +308,7 @@ gascity v1.5.1, beads v1.3.4) and the NUC install (section 8). **Unverified** ma
 | Worker sessions and recovery | Gas City | One Codex session per bead (`wake_mode = "fresh"`), its own worktree, crash-loop quarantine, lease reclaim. Sessions use the same Codex account as Aiur workers (`gamebuilder`), so account meters still see them. | Config verified; host-restart (#6795) and stalled-claim (#3554) defects open; supervisor/Dolt kill test pending |
 | Structured transcripts | Gas City | `gc session logs --json` and `/v0/city/{city}/session/{id}/transcript`. OGM maps them into the app's progress and chat views (scope B). | Exists (PC-Aiur); mapping unverified |
 | Nudges | Gas City | `gc session nudge` / `submit` (durable queue, attempts, dead-letter). Every Aiur or OGM message into a factory worker becomes a nudge; OGM dedupes (no client idempotency key); attachments go as paths or URLs. | Exists; our use unverified |
-| Ticket lifecycle while worked | Gas City | Bead status (open → in progress → closed) is the factory's state. GitHub learns it from the PR (`Fixes #n`) and an OGM-owned status write-back; never `bd github sync` push. | Write-back not built |
+| Ticket lifecycle while worked | Gas City | Bead status (Beads' names: `open` → `in_progress` → `blocked`/`deferred` → `closed`) is the factory's state. GitHub learns it from the PR (`Fixes #n`) and an OGM-owned status write-back; never `bd github sync` push. | Write-back not built |
 | GitHub as source of truth; label lifecycle for Aiur-run tickets | Aiur (labels), GitHub (truth) | Aiur's `agent:*` lifecycle stays for every ticket Aiur runs (Monday work, in-flight work, Open-Games until Phase 3). A factory ticket carries only `factory:gascity`. | Conflict flagged below |
 | Merge | OGM (unchanged) | Core: hosted `required` check + `ship-on-green.sh`. Open-Games: `og-batch`/`og-merge`. Gas City's refinery is not used (its review/GitHub packs have no licence). | Unchanged |
 | Commands with media and scoped answers | Aiur | Worker runs `gm command request`; today that prints an `emit_event` call only an Aiur worker can make. Needed: an Aiur endpoint that accepts a Command for an external worker (ticket, options, media), and an answer hook that OGM turns into a `gc session nudge` (or bead note + nudge) to the worker. | **Unverified; needs PC-Aiur** |
@@ -444,3 +470,33 @@ Measures: none merged yet, so no creation→merge numbers. Re-run at each merge 
 2026-12-08T16:01Z): `scripts/run.sh python3 scripts/export-activity.py`, then
 `scripts/meta/baseline-metrics.py --days 7 --json <out>` and read the 8 tickets' rows (`completed_with_merge`,
 `per_ticket_idle_h`, `per_ticket_wait_h`, `hung_episodes`).
+
+**Cycle 3 (from 16:20Z): Executor decisions on cycle 2's questions.**
+- (a) The trial runs with **three pairs** (2-4 above); no replacement for void pair 1. #1260 is a normal ticket again:
+  it never carried a trial tag (labels at 16:20Z: `agent:todo,needs-triage,priority:4`; no trial mention in body or
+  comments), so nothing was removed. It is excluded from the trial tables from here on.
+- (b) Controls wait for a core slot while the trial worker has its own; accepted, and nothing is reordered ahead of
+  Monday work. Every ticket is measured both ways: **creation→merge** and **first-dispatch→merge** (trial: the bead's
+  first claim by the worker; control: the first `agent:in-progress` label event on GitHub), so queue time shows
+  separately (sling or `--todo` → dispatch).
+
+Found in cycle 3:
+
+18. **Lease expiry during a long turn: ours, not a Gas City defect.** Bead `ogm-cov` was claimed 16:15:50Z with a
+    5-min lease (`lease_expires_at` 16:20:50Z) and the live turn ran to 16:27:45Z with no renewal; no session ever
+    renewed one. Gas City's own work formula (`mol-do-work`, core pack) tells the worker to run
+    `gc bd heartbeat <id>` after claiming and before any long command; our hand-written worker prompt left that out.
+    Nothing reclaimed the bead because gc's reaper path here is session liveness (`dead_assignee_reopened`, #19), not
+    `bd reclaim`. Not filed upstream: Gas City's design covers it. Fix: the prompt now copies `mol-do-work`'s claim +
+    heartbeat step.
+19. **Our prompt again, fixed by copying Gas City:** the prompt said "note BLOCKED and stop", which left the bead
+    `in_progress`. On each idle drain gc logged `session.drain_acked_with_assigned_work` and
+    `bead.dead_assignee_reopened`, and a fresh session re-ran the same investigation: 5 sessions on #1401 between
+    16:15 and 17:22Z (drains 16:35, 16:49, 17:03, 17:17Z), each ending "blocked: not reproducible on main", about
+    2.5 M input tokens (mostly cached) after the first, with #1677/#1869 starved behind it. gc behaved as designed.
+    Fix (17:35-17:45Z): the worker prompt now ends every bead the way `mol-do-work` does: `gc.work_outcome` =
+    `shipped` (with `gc.work_commit`/`gc.work_branch`), `no-op` or `blocked`/`abandoned`, `--status=closed`, and for
+    blocked a `gc mail send human`. `ogm-cov` was closed that way by hand (`gc.work_outcome=blocked`); `bd ready`
+    then offered `ogm-1us` (#1677). #1401 stays open on GitHub for the Executor (bead notes: the focused test and all
+    35 publish tests pass on main; latest main CI green). The Executor reads blocked outcomes from the city's `human`
+    mail (`gc mail inbox human`), Gas City's escalation path, instead of an OGM-specific signal.
