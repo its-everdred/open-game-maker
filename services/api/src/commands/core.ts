@@ -140,7 +140,7 @@ export default new Hono<ApiBindings>()
                     deps,
                     client,
                     decision,
-                    (hash) => reviewMediaUrl(deps.blobStore, deps.config.appOrigin, hash),
+                    (hash) => reviewMediaUrl(deps, 'core', hash),
                     repo ? { ...repo, ticket: decision.ticket.identifier } : undefined,
                   ),
                 );

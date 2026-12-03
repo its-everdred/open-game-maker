@@ -235,7 +235,7 @@ async function main(): Promise<number> {
                   /^(?:(?:page|locator|frame)\.[\w]+: )?(?:Target page, context or browser has been closed|Timeout \d+ms exceeded\.?)/u.test(
                     String(item),
                   )) ||
-                /^(?:no free capture slot after \d+ ms|health check exceeded its browser deadline|public games host DNS unavailable|(?:page\.evaluate: )?TimeoutError.*|browser (?:launch|context|page) timed out|browser (?:context )?did not close|(?:page\.[\w]+: )?Target page, context or browser has been closed|check did not produce a valid report|app or games origin is missing|missing (?:or expired )?(?:owner|player|family) session|(?:owner|player|family) session file must have mode 0600|session is not the requested (?:owner|player|family) for this game|session identity was not recorded|role uses different accounts across devices|two role legs use the same account)$/u.test(
+                /^(?:no free capture slot after \d+ ms|health check exceeded its browser deadline|public games host DNS unavailable|(?:page\.evaluate: )?TimeoutError.*|browser (?:launch|context|page) timed out|browser (?:context )?did not close|(?:(?:page|locator|frame)\.[\w]+: )?Target page, context or browser has been closed|check did not produce a valid report|app or games origin is missing|missing (?:or expired )?(?:owner|player|family) session|(?:owner|player|family) session file must have mode 0600|session is not the requested (?:owner|player|family) for this game|session identity was not recorded|role uses different accounts across devices|two role legs use the same account)$/u.test(
                   String(item),
                 ),
             );

@@ -67,11 +67,18 @@ vi.mock('@tanstack/react-query', () => ({
     if (queries.some((query) => query.queryKey[0] === 'activity-ticket-detail')) state.detailCount = queries.length;
     return queries.map((query) =>
       query.queryKey[0] === 'activity-ticket-detail' && state.detailsError
-        ? { isError: true, data: { media: [{ id: 'stale', kind: 'image', url: '/private.png' }] } }
+        ? { isError: true, data: { media: [{ id: 'stale', kind: 'image', blobId: `sha256:${'b'.repeat(64)}` }] } }
         : query.queryKey[0] === 'activity-ticket-detail' && state.workerMedia
           ? {
               data: {
-                media: [{ id: 'capture', kind: 'image', url: '/capture.png', capturedAt: '2026-11-01T12:00:00Z' }],
+                media: [
+                  {
+                    id: 'capture',
+                    kind: 'image',
+                    blobId: `sha256:${'a'.repeat(64)}`,
+                    capturedAt: '2026-11-01T12:00:00Z',
+                  },
+                ],
               },
             }
           : {},
@@ -140,7 +147,7 @@ describe('Activity', () => {
         <ActivityScreen />
       </MemoryRouter>,
     );
-    expect(screen.getAllByRole('img')[0]).toHaveAttribute('src', '/capture.png');
+    expect(screen.getAllByRole('img')[0]).toHaveAttribute('src', `/blobs/sha256/${'a'.repeat(64)}`);
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
     expect(screen.queryByText('No activity yet.')).not.toBeInTheDocument();
     expect(screen.getByText(/0 done/)).toBeInTheDocument();

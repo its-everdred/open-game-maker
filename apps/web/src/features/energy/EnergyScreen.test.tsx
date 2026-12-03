@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -75,6 +75,25 @@ function serve(role: 'admin' | 'none', view: EnergyView = baseView) {
 }
 
 describe('EnergyScreen', () => {
+  it('offers sign-in instead of navigating when fresh proof is required', async () => {
+    const assign = vi.spyOn(window, 'dispatchEvent');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(Response.json({ error: 'fresh_sign_in_required' }, { status: 401 })),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <EnergyScreen />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('link', { name: 'Sign in again' })).toHaveAttribute(
+      'href',
+      '/signin?next=%2F&reauth=1',
+    );
+    expect(assign).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'ogm:fresh-sign-in-required' }));
+    assign.mockRestore();
+  });
   it('shows a player status and percentages, never dollars, and keeps unknown as unknown', async () => {
     serve('none');
     expect(await screen.findByRole('heading', { name: 'Minerals and Gas: Healthy' })).toBeVisible();

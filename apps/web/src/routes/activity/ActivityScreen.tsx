@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQueries, useQuery, type Query } from '@tanstack/react-query';
 import { api } from '../../lib/api/client';
+import { blobUrl } from '../../lib/blob-url';
 import type { Job } from '@ogm/contracts';
 import type { TicketDetailView } from '../../features/worker-builds/TicketDetail';
 import type { Round } from '../review/RoundReviews';
@@ -325,10 +326,10 @@ export function ActivityScreen() {
                   .map((item) => (
                     <figure key={`${visibleTickets[index]!.gameId}:${visibleTickets[index]!.ticket}:${item.id}`}>
                       {item.kind === 'image' ? (
-                        <img src={item.url} alt={item.caption ?? 'Ticket artifact'} loading="lazy" />
+                        <img src={blobUrl(item.blobId)} alt={item.caption ?? 'Ticket artifact'} loading="lazy" />
                       ) : (
                         <video
-                          src={item.url}
+                          src={blobUrl(item.blobId)}
                           controls
                           playsInline
                           preload="metadata"

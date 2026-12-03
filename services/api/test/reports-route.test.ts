@@ -313,14 +313,18 @@ describe('report bundles and reads', () => {
         headers: { ...asUser(user), 'content-type': type },
         body: bytes,
       });
-    const read = (user: string) => harness.app.request(`/api/v1/reports/${reportId}/bundle`, { headers: asUser(user) });
+    const read = (user: string) =>
+      harness.app.request(`/api/v1/reports/${reportId}/bundle`, {
+        headers: { ...asUser(user), cookie: 'session=test' },
+      });
     return { ...harness, reportId, upload, read };
   }
 
   it('limits individual report details to admins without exposing the reporter', async () => {
     const { app, post } = await reportsApp();
     const created = (await (await post({ gameId: ids.game, buildHash: 'b_1', text: 'door stuck' })).json()) as Created;
-    const read = (user: string) => app.request(`/api/v1/reports/${created.reportId}`, { headers: asUser(user) });
+    const read = (user: string) =>
+      app.request(`/api/v1/reports/${created.reportId}`, { headers: { ...asUser(user), cookie: 'session=test' } });
     expect((await read(ids.player)).status).toBe(403);
     expect((await read(ids.owner)).status).toBe(403);
     const response = await read(ids.admin);
@@ -335,8 +339,8 @@ describe('report bundles and reads', () => {
     });
   });
 
-  it('stores a bundle privately and signs reads for admins only', async () => {
-    const { deps, reportId, upload, read } = await withReport();
+  it('stores a bundle privately and authorizes its stable ID for admins only', async () => {
+    const { app, deps, reportId, upload, read } = await withReport();
     const response = await upload(new TextEncoder().encode('{"log":[]}'), ids.player, 'application/json');
     expect(response.status).toBe(201);
     const { bundleKey } = (await response.json()) as { bundleKey: string };
@@ -349,7 +353,15 @@ describe('report bundles and reads', () => {
     expect((await read(ids.player)).status).toBe(403);
     const admin = await read(ids.admin);
     expect(admin.status).toBe(302);
-    expect(admin.headers.get('location')).toMatch(/\/blobs\/sha256\/[0-9a-f]{64}\?exp=\d+&sig=/);
+    expect(admin.headers.get('location')).toMatch(/^\/blobs\/sha256\/[0-9a-f]{64}$/);
+    const path = admin.headers.get('location')!;
+    expect((await app.request(path)).status).toBe(401);
+    expect((await app.request(path, { headers: { ...asUser(ids.owner), cookie: 'session=test' } })).status).not.toBe(
+      200,
+    );
+    const bytes = await app.request(path, { headers: { ...asUser(ids.admin), cookie: 'session=test' } });
+    expect(bytes.status).toBe(200);
+    expect(await bytes.text()).toBe('{"log":[]}');
   });
 
   it('rejects a bundle over the limit with 413 and stores nothing', async () => {
@@ -403,7 +415,8 @@ describe('report bundles and reads', () => {
 
   it("lists a game's reports to its owner and admins only", async () => {
     const { app } = await withReport();
-    const list = (user: string) => app.request(`/api/v1/reports?gameId=${ids.game}`, { headers: asUser(user) });
+    const list = (user: string) =>
+      app.request(`/api/v1/reports?gameId=${ids.game}`, { headers: { ...asUser(user), cookie: 'session=test' } });
     expect((await list(ids.player)).status).toBe(403);
     expect((await list(ids.admin)).status).toBe(200);
     const owner = await list(ids.owner);
@@ -419,7 +432,8 @@ describe('report bundles and reads', () => {
   it('shows the platform queue to admins only', async () => {
     const { app, post } = await reportsApp();
     await post(crash(ids.game, '@ogm/host/bridge.js'));
-    const queue = (user: string) => app.request('/api/v1/reports/platform-queue', { headers: asUser(user) });
+    const queue = (user: string) =>
+      app.request('/api/v1/reports/platform-queue', { headers: { ...asUser(user), cookie: 'session=test' } });
     expect((await queue(ids.owner)).status).toBe(403);
     const admin = await queue(ids.admin);
     expect(admin.status).toBe(200);

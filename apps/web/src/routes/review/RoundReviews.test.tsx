@@ -136,6 +136,7 @@ it('shows the capture and sends the creator notes without trimming', async () =>
   await waitFor(() =>
     expect(send).toHaveBeenCalledWith('/games/game/review-rounds/round/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: { verdict: 'needs_work', note: '  Keep\nthis.  ', reReview: false },
     }),
   );

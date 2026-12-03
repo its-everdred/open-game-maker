@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { Dialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
 import { api } from '../../lib/api/client';
+import { blobUrl } from '../../lib/blob-url';
 import { TicketScenes } from './TicketScenes';
 import '../build-chat/conversation-modal.css';
 
@@ -20,7 +21,7 @@ export type TicketDetailView = {
   media: {
     id: string;
     kind: 'image' | 'video' | 'audio';
-    url: string;
+    blobId: string;
     caption: string | null;
     capturedAt?: string | null;
   }[];
@@ -128,10 +129,12 @@ export function TicketDetail({
                 {data.media.map((item) => (
                   <li key={item.id} className={`ticket-detail-${item.kind}`}>
                     <figure>
-                      {item.kind === 'image' && <img src={item.url} alt={item.caption ?? ''} loading="lazy" />}
+                      {item.kind === 'image' && (
+                        <img src={blobUrl(item.blobId)} alt={item.caption ?? ''} loading="lazy" />
+                      )}
                       {item.kind === 'video' && (
                         <video
-                          src={item.url}
+                          src={blobUrl(item.blobId)}
                           controls
                           playsInline
                           muted
@@ -140,7 +143,12 @@ export function TicketDetail({
                         />
                       )}
                       {item.kind === 'audio' && (
-                        <audio src={item.url} controls preload="metadata" aria-label={item.caption ?? undefined} />
+                        <audio
+                          src={blobUrl(item.blobId)}
+                          controls
+                          preload="metadata"
+                          aria-label={item.caption ?? undefined}
+                        />
                       )}
                       {item.caption && <figcaption>{item.caption}</figcaption>}
                     </figure>

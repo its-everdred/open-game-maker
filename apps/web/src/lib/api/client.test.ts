@@ -22,7 +22,7 @@ describe('API client', () => {
         }),
       ),
     );
-    await expect(api('/me/commands')).rejects.toMatchObject({ status: 401 });
+    await expect(api('/me/commands', { reauthenticate: true })).rejects.toMatchObject({ status: 401 });
     expect(assign).toHaveBeenCalledWith('/signin?next=%2Fgames%3Ftab%3Dbuild%23chat&reauth=1');
   });
 
@@ -66,8 +66,29 @@ describe('API client', () => {
         }),
       ),
     );
-    await expect(api('/admin/users')).rejects.toMatchObject({ status: 401, body: { error: 'fresh_sign_in_required' } });
+    await expect(api('/admin/users', { reauthenticate: true })).rejects.toMatchObject({
+      status: 401,
+      body: { error: 'fresh_sign_in_required' },
+    });
     expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'ogm:fresh-sign-in-required' }));
+  });
+
+  it('does not navigate or dispatch sign-in events for background requests', async () => {
+    const assign = vi.fn();
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal('window', { location: { pathname: '/all', search: '', hash: '', assign }, dispatchEvent });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: 'fresh_sign_in_required' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    );
+    await expect(api('/jobs?state=active')).rejects.toMatchObject({ status: 401 });
+    expect(assign).not.toHaveBeenCalled();
+    expect(dispatchEvent).not.toHaveBeenCalled();
   });
 
   it('returns undefined for an empty success', async () => {

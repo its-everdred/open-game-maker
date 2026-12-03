@@ -255,6 +255,7 @@ export function Chat({
 async function postChatText(jobId: string, text: string, attachments?: string[]): Promise<StreamedChatMessage> {
   return api<StreamedChatMessage>(`/jobs/${encodeURIComponent(jobId)}/chat`, {
     method: 'POST',
+    reauthenticate: true,
     json: { ...(text ? { text } : {}), ...(attachments ? { attachments } : {}) },
   });
 }

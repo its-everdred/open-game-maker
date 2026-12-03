@@ -15,6 +15,10 @@ export const ReportError = z.object({
 });
 const reportFields = z.object({
   gameId: Id,
+  liveTicket: z
+    .string()
+    .regex(/^[1-9]\d{0,15}$/u)
+    .optional(),
   releaseId: Id.optional(),
   buildHash: z.string().regex(/^[A-Za-z0-9:_-]{1,200}$/),
   text: z.string().max(2000).optional(),
@@ -112,17 +116,23 @@ export const TriageResult = z
       context.addIssue({ code: 'custom', message: 'editor hints cannot carry repair work' });
     }
   });
-export const TriageClaim = z.strictObject({
-  reportId: Id,
-  gameId: Id,
-  releaseId: Id.optional(),
-  buildHash: z.string().regex(/^[A-Za-z0-9:_-]{1,200}$/),
-  route: z.enum(['game_repair', 'editor_hint']),
-  jobId: Id.optional(),
-  text: z.string().max(2000).optional(),
-  error: ReportError.optional(),
-  bundleUrl: z.string().url(),
-});
+export const TriageClaim = z
+  .strictObject({
+    reportId: Id,
+    gameId: Id,
+    releaseId: Id.optional(),
+    buildHash: z.string().regex(/^[A-Za-z0-9:_-]{1,200}$/),
+    route: z.enum(['game_repair', 'editor_hint']),
+    jobId: Id.optional(),
+    text: z.string().max(2000).optional(),
+    error: ReportError.optional(),
+    // Old API versions included a signed URL; consumers discard it and fetch by report ID.
+    bundleUrl: z.string().url().optional(),
+  })
+  .transform(({ bundleUrl: legacy, ...claim }) => {
+    void legacy;
+    return claim;
+  });
 export const CompleteTriage = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('triaged'), result: TriageResult }),
   z.strictObject({

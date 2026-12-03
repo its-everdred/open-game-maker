@@ -29,7 +29,7 @@ export type Round = {
   changedPerNotesSha?: string | null;
   ticket: string;
   question: string | null;
-  media: { kind: 'still' | 'clip' | 'audio'; url: string; role?: 'target'; meta?: MediaMetaValue }[];
+  media: { kind: 'still' | 'clip' | 'audio'; id?: string; url?: string; role?: 'target'; meta?: MediaMetaValue }[];
 };
 const key = (gameId: string) => ['game-review-rounds', gameId] as const;
 
@@ -95,6 +95,7 @@ export function RoundCard({
     }) =>
       api(`/games/${encodeURIComponent(gameId)}/review-rounds/${encodeURIComponent(round.id)}/answer`, {
         method: 'POST',
+        reauthenticate: true,
         json: {
           verdict,
           ...(verdict === 'needs_work' || answerNote.trim() || requested === true

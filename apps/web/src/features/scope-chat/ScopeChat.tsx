@@ -106,12 +106,24 @@ export function ScopeChat({
     setWaitingForAdmin(true);
   };
 
-  if (scopeSession.status === 'unavailable' || scopeSession.status === 'error') {
+  if (
+    scopeSession.status === 'unavailable' ||
+    scopeSession.status === 'error' ||
+    scopeSession.status === 'reauthenticate'
+  ) {
     return (
       <div className="talk-host">
         <section className="vs two" aria-label="Scope conversation">
           <p className="scope-error" role="alert">
-            {scopeSession.error}
+            {scopeSession.status === 'reauthenticate' ? (
+              <a
+                href={`/signin?${new URLSearchParams({ next: `${window.location.pathname}${window.location.search}${window.location.hash}`, reauth: '1' })}`}
+              >
+                Sign in again
+              </a>
+            ) : (
+              scopeSession.error
+            )}
           </p>
           <footer className="scope-controls">
             <span className="grow" />

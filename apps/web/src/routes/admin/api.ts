@@ -38,7 +38,10 @@ export const adminKeys = {
 
 export async function adminRequest<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   try {
-    return await api<T>(path, init);
+    return await api<T>(path, {
+      ...init,
+      reauthenticate: Boolean(init?.method && init.method.toUpperCase() !== 'GET'),
+    });
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) {
       await queryClient.invalidateQueries({ queryKey: adminKeys.me() });

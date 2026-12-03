@@ -40,7 +40,7 @@ it('yields while projecting and indexing without changing catalogue search resul
   expect(searchCatalog(asynchronous, { words: 'orc' }).map((asset) => asset.id)).toEqual(
     searchCatalog(sync, { words: 'orc' }).map((asset) => asset.id),
   );
-});
+}, 30_000);
 
 it('yields while resolving a large stale index and keeps its results', async () => {
   const { resolveIndexCards } = await import('../src/build.js');

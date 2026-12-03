@@ -14,6 +14,7 @@ export function renderRedirects(apiOrigin, publicAppOrigin, aliasOrigins = []) {
   return [
     ...[RETIRED_APP_ORIGIN, ...aliasOrigins].map((origin) => `${origin}/*  ${publicAppOrigin}/:splat  301!`),
     `/api/*  ${apiOrigin}/api/:splat  200`,
+    `/blobs/sha256/*  ${apiOrigin}/blobs/sha256/:splat  200`,
     `/auth/*  ${apiOrigin}/auth/:splat  200`,
     '/proto  /proto/  301',
     '/proto/*  /proto/:splat  200',

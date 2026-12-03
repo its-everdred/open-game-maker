@@ -391,7 +391,7 @@ const aiStyleCatalog = [
           {
             id: 'pixel-town',
             name: 'Pixel Town',
-            thumbnailUrl: '/e2e/pixel.svg',
+            thumbnailId: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
             aiGenerated: false,
           },
         ],
@@ -406,7 +406,7 @@ const aiStyleCatalog = [
           {
             id: 'angais-pixel-art-atlas',
             name: 'Pixel Art Atlas',
-            thumbnailUrl: '/e2e/pixel.svg',
+            thumbnailId: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
             aiGenerated: true,
           },
         ],
@@ -421,7 +421,7 @@ const aiStyleCatalog = [
           {
             id: 'smallscaleint-knight',
             name: 'Knight',
-            thumbnailUrl: '/e2e/knight.svg',
+            thumbnailId: 'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
             aiGenerated: false,
           },
         ],

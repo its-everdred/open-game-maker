@@ -8,6 +8,10 @@
           "type": "string",
           "pattern": "^[a-z]{1,3}_[0-9a-f-]{36}$"
         },
+        "liveTicket": {
+          "type": "string",
+          "pattern": "^[1-9]\\d{0,15}$"
+        },
         "releaseId": {
           "type": "string",
           "pattern": "^[a-z]{1,3}_[0-9a-f-]{36}$"
@@ -99,6 +103,10 @@
         "gameId": {
           "type": "string",
           "pattern": "^[a-z]{1,3}_[0-9a-f-]{36}$"
+        },
+        "liveTicket": {
+          "type": "string",
+          "pattern": "^[1-9]\\d{0,15}$"
         },
         "releaseId": {
           "type": "string",

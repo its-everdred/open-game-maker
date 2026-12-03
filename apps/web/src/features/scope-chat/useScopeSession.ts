@@ -7,7 +7,7 @@ import { reduceMessages, type StreamedChatMessage } from '../build-chat/stream';
 import { scopeTransport, type ScopeTransport } from './transport';
 
 export type ScopeTurn = { id: string; who: 'you' | 'builder'; text: string };
-export type ScopeStatus = 'connecting' | 'open' | 'agreed' | 'unavailable' | 'error';
+export type ScopeStatus = 'connecting' | 'open' | 'agreed' | 'unavailable' | 'error' | 'reauthenticate';
 
 export function useScopeSession(gameId: string, choices: ScopeChoices, transport: ScopeTransport = scopeTransport) {
   const [sessionId, setSessionId] = useState<string>();
@@ -73,6 +73,17 @@ export function useScopeSession(gameId: string, choices: ScopeChoices, transport
 
     function handleError(cause: unknown) {
       if (!current) return;
+      if (
+        cause instanceof ApiError &&
+        cause.status === 401 &&
+        cause.body &&
+        typeof cause.body === 'object' &&
+        'error' in cause.body &&
+        cause.body.error === 'fresh_sign_in_required'
+      ) {
+        setStatus('reauthenticate');
+        return;
+      }
       if (
         cause instanceof ApiError &&
         cause.status === 402 &&

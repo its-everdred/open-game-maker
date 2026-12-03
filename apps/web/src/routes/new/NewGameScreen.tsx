@@ -188,9 +188,10 @@ export function NewGameScreen() {
     }
     await api(`/game-drafts/${encodeURIComponent(sessionId)}/attach-game`, {
       method: 'POST',
+      reauthenticate: true,
       json: { gameId },
     });
-    await api(`/game-drafts/${encodeURIComponent(sessionId)}/complete`, { method: 'POST' });
+    await api(`/game-drafts/${encodeURIComponent(sessionId)}/complete`, { method: 'POST', reauthenticate: true });
     const result = await admitNewGame(
       { gameId, sessionId, scope, attempt, start },
       { request: api, navigate: () => undefined },
