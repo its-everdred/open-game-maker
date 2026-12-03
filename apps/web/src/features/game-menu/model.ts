@@ -4,6 +4,7 @@ import { isTerminal } from '../build-chat/jobs';
 import type { WorkerBuild } from '../worker-builds/BuildTracker';
 import { commandSource, type ReviewCommand, type ReviewTarget } from '../worker-builds/review-command';
 import type { WorkerReview } from '../worker-builds/useWorkerReviews';
+import { blobUrl } from '../../lib/blob-url';
 
 // What the edit menu lists (#1326): ready reviews first, then the game's work with its progress, then Energy.
 
@@ -38,7 +39,8 @@ function reviewTicket(review: WorkerReview): string {
 
 function still(review: WorkerReview): string | undefined {
   if (review.kind === 'standalone-preview') return undefined;
-  return review.round.media.find((media) => media.kind === 'still')?.url;
+  const media = review.round.media.find((item) => item.kind === 'still');
+  return media?.id ? blobUrl(media.id) : media?.url;
 }
 
 function commandImage(command: ReviewCommand): string | undefined {

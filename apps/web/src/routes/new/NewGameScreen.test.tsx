@@ -30,7 +30,7 @@ const catalog = [
           {
             id: 'smallscaleint-knight',
             name: 'Knight',
-            thumbnailUrl: '/knight.webp',
+            thumbnailId: `sha256:${'a'.repeat(64)}`,
             aiGenerated: false,
             compatibleWith: [],
             cameras: ['isometric'],
@@ -45,7 +45,7 @@ const catalog = [
 type CatalogPackFixture = {
   id: string;
   name: string;
-  thumbnailUrl: string | null;
+  thumbnailId: string | null;
   aiGenerated: boolean;
   cameras?: string[];
   settings?: string[];
@@ -241,12 +241,15 @@ describe('NewGameScreen', () => {
     const family = await screen.findByRole('button', { name: 'Isometric' }, { timeout: 5000 });
     expect(screen.queryByText('SmallScaleInt')).not.toBeInTheDocument();
     fireEvent.click(family);
-    expect(screen.getByRole('img', { name: 'SmallScaleInt preview' })).toHaveAttribute('src', '/knight.webp');
+    expect(screen.getByRole('img', { name: 'SmallScaleInt preview' })).toHaveAttribute(
+      'src',
+      `/blobs/sha256/${'a'.repeat(64)}`,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Select SmallScaleInt' }));
     fireEvent.click(button('Next'));
     expect(screen.getByRole('heading', { name: 'Camera' })).toBeVisible();
     expect(button('Isometric')).toBeEnabled();
-    expect(button('Isometric').querySelector('img')).toHaveAttribute('src', '/knight.webp');
+    expect(button('Isometric').querySelector('img')).toHaveAttribute('src', `/blobs/sha256/${'a'.repeat(64)}`);
     expect(button('Top-down')).toBeDisabled();
     expect(button('Third person')).toBeDisabled();
     expect(button('First person')).toBeDisabled();
@@ -254,7 +257,7 @@ describe('NewGameScreen', () => {
     fireEvent.click(button('Isometric'));
     fireEvent.click(button('Next'));
     expect(button('Fantasy')).toBeEnabled();
-    expect(button('Fantasy').querySelector('img')).toHaveAttribute('src', '/knight.webp');
+    expect(button('Fantasy').querySelector('img')).toHaveAttribute('src', `/blobs/sha256/${'a'.repeat(64)}`);
     expect(button('Sci-fi')).toBeDisabled();
     expect(button('Western')).toBeDisabled();
     fireEvent.click(button('Fantasy'));
@@ -277,7 +280,7 @@ describe('NewGameScreen', () => {
       {
         id: 'keep',
         name: 'Keep',
-        thumbnailUrl: null,
+        thumbnailId: null,
         aiGenerated: false,
         cameras: ['isometric', 'side'],
         settings: ['castle'],
@@ -307,7 +310,7 @@ describe('NewGameScreen', () => {
   });
 
   it("falls back to the look's views when its packs declare no cameras", async () => {
-    withLowPoly([{ id: 'keep', name: 'Keep', thumbnailUrl: null, aiGenerated: false }]);
+    withLowPoly([{ id: 'keep', name: 'Keep', thumbnailId: null, aiGenerated: false }]);
     await openLook('Low poly', 'Low poly');
     expect(button('Third person')).toBeEnabled();
     expect(button('First person')).toBeEnabled();
@@ -318,15 +321,15 @@ describe('NewGameScreen', () => {
   });
 
   it('never locks every camera when packs carry an empty camera list', async () => {
-    withLowPoly([{ id: 'keep', name: 'Keep', thumbnailUrl: null, aiGenerated: false, cameras: [] }]);
+    withLowPoly([{ id: 'keep', name: 'Keep', thumbnailId: null, aiGenerated: false, cameras: [] }]);
     await openLook('Low poly', 'Low poly');
     expect(button('Third person')).toBeEnabled();
   });
 
   it("counts a pack that names no camera toward every camera's worlds", async () => {
     withLowPoly([
-      { id: 'keep', name: 'Keep', thumbnailUrl: null, aiGenerated: false, cameras: ['side'], settings: ['castle'] },
-      { id: 'station', name: 'Station', thumbnailUrl: null, aiGenerated: false, settings: ['sci-fi'] },
+      { id: 'keep', name: 'Keep', thumbnailId: null, aiGenerated: false, cameras: ['side'], settings: ['castle'] },
+      { id: 'station', name: 'Station', thumbnailId: null, aiGenerated: false, settings: ['sci-fi'] },
     ]);
     await openLook('Low poly', 'Low poly');
     fireEvent.click(button('Side view'));
@@ -341,7 +344,7 @@ describe('NewGameScreen', () => {
   });
 
   it('clears the camera and world when the look changes', async () => {
-    withLowPoly([{ id: 'keep', name: 'Keep', thumbnailUrl: null, aiGenerated: false }], ['iso', 'follow']);
+    withLowPoly([{ id: 'keep', name: 'Keep', thumbnailId: null, aiGenerated: false }], ['iso', 'follow']);
     await openCameraStep();
     fireEvent.click(button('Isometric'));
     fireEvent.click(button('Next'));
@@ -381,7 +384,15 @@ describe('NewGameScreen', () => {
       id: 'chunky-low-poly',
       label: 'Chunky low poly',
       sets: [],
-      packs: [{ id: 'dice', name: 'Dice', thumbnailUrl: '/dice.webp', aiGenerated: false, tags: ['use:tabletop'] }],
+      packs: [
+        {
+          id: 'dice',
+          name: 'Dice',
+          thumbnailId: `sha256:${'b'.repeat(64)}`,
+          aiGenerated: false,
+          tags: ['use:tabletop'],
+        },
+      ],
     };
     vi.stubGlobal(
       'fetch',

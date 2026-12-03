@@ -19,6 +19,18 @@ export const ChatMedia = z.object({
   duration_ms: z.number().int().nonnegative().optional(),
 });
 
+/** Chat media is content-addressed; clients construct the authenticated blob path. */
+export const BlobChatMedia = z.object({
+  id: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+  poster_id: z
+    .string()
+    .regex(/^sha256:[0-9a-f]{64}$/)
+    .optional(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  duration_ms: z.number().int().nonnegative().optional(),
+});
+
 // What a presented option was built from: the packs and assets it used, its generator, and when it was built. The
 // game's feedback ledger (#567) reads it to fail an option that repeats a rejection. `aspect` is the design area the
 // option answers; a ledger rule whose scope matches it (or whose scope is "options") applies to the option.
@@ -185,7 +197,7 @@ export const BuildChatMessage = z.object({
   actor: ChatActor,
   kind: ChatKind,
   text: z.string().optional(),
-  media: ChatMedia.optional(),
+  media: BlobChatMedia.optional(),
   command: ChatCommand.optional(),
   attachments: z.array(ChatAttachment).max(MAX_CHAT_ATTACHMENTS).optional(),
   aiur: z

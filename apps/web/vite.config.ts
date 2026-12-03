@@ -57,6 +57,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': apiTarget,
+      '/blobs/sha256/': apiTarget,
       '/auth': apiTarget,
     },
   },

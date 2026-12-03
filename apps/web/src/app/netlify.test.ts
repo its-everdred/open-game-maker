@@ -19,6 +19,7 @@ describe('Netlify static configuration', () => {
       'https://ogm2000.netlify.app/*  https://makeopen.games/:splat  301!',
       'https://bare.example/*  https://makeopen.games/:splat  301!',
       '/api/*  https://api.example:8443/api/:splat  200',
+      '/blobs/sha256/*  https://api.example:8443/blobs/sha256/:splat  200',
       '/auth/*  https://api.example:8443/auth/:splat  200',
       '/proto  /proto/  301',
       '/proto/*  /proto/:splat  200',

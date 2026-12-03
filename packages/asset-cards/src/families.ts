@@ -96,7 +96,7 @@ export type StyleFamilyApi = {
 export type CatalogPackApi = {
   id: string;
   name: string;
-  thumbnailUrl: string | null;
+  thumbnailId: string | null;
   aiGenerated: boolean;
   cameras?: string[];
   settings?: string[];

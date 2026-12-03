@@ -36,7 +36,13 @@ describe('internal report triage', () => {
     expect((await claim(service('builder'), '2026-11-01T18:00:00.000Z', '2026-11-01T17:50:00.000Z')).status).toBe(403);
     const first = await claim(service(), '2026-11-01T18:00:00.000Z', '2026-11-01T17:50:00.000Z');
     expect(first.status).toBe(200);
-    expect(await first.json()).toMatchObject({ reportId, route: 'game_repair', bundleUrl: expect.any(String) });
+    expect(await first.json()).toMatchObject({ reportId, route: 'game_repair' });
+    const bundle = `/api/v1/reports/triage/${reportId}/bundle`;
+    expect((await app.request(bundle)).status).toBe(401);
+    expect((await app.request(bundle, { headers: service('builder') })).status).toBe(403);
+    const fetched = await app.request(bundle, { headers: service() });
+    expect(fetched.status).toBe(200);
+    expect(await fetched.json()).toMatchObject({ seed: 7 });
     expect(await (await claim(service(), '2026-11-01T18:01:00.000Z', '2026-11-01T17:50:00.000Z')).json()).toEqual({
       report: null,
     });

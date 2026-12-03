@@ -10,7 +10,6 @@ import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
 import { thumbnailUrl } from '../catalog/routes.js';
-import { mediaSigner } from '../build-chat/media.js';
 import { getChatRow, listCommands } from '../build-chat/store.js';
 import { authorizedGame } from '../games/authorize.js';
 import { listEditorPreviews } from '../previews/store.js';
@@ -119,13 +118,12 @@ export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
       const row = selectStageMedia(commands, (id) => getChatRow(deps.sqlite, id), reviewTimes);
       c.header('Cache-Control', 'private, no-store');
       if (!row || !row.mediaHash) return c.json({ stage: null });
-      const sign = mediaSigner(deps.blobStore);
       return c.json({
         stage: {
           kind: row.kind,
           at: row.at,
-          url: await sign(row.mediaHash),
-          ...(row.posterHash ? { poster: await sign(row.posterHash) } : {}),
+          url: `/blobs/sha256/${row.mediaHash.slice(7)}`,
+          ...(row.posterHash ? { poster: `/blobs/sha256/${row.posterHash.slice(7)}` } : {}),
         },
       });
     })
