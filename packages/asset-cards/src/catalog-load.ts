@@ -37,7 +37,11 @@ const catalogueSchema = z.object({
 });
 
 /** Load both authoritative inputs; card-index freshness is handled by loadIndex. */
-export async function loadCatalog(root: string, existingIndex?: CardIndex): Promise<CatalogIndex> {
+export async function loadCatalog(
+  root: string,
+  existingIndex?: CardIndex,
+  indexLoader: typeof loadIndex = loadIndex,
+): Promise<CatalogIndex> {
   if (!existingIndex) {
     try {
       const path = atlasDatabasePath(realpathSync(root));
@@ -46,15 +50,19 @@ export async function loadCatalog(root: string, existingIndex?: CardIndex): Prom
       // Libraries without the optional atlas need no vocabulary counts.
     }
   }
-  const result = await readProjection(root, existingIndex);
+  const result = await readProjection(root, existingIndex, indexLoader);
   if (existingIndex) await sortCatalogAssets(result);
   else await prepareCatalogAsync(result);
   return result;
 }
 
-async function readProjection(root: string, existingIndex?: CardIndex): Promise<CatalogIndex> {
+async function readProjection(
+  root: string,
+  existingIndex: CardIndex | undefined,
+  indexLoader: typeof loadIndex,
+): Promise<CatalogIndex> {
   const [index, raw] = await Promise.all([
-    existingIndex ?? loadIndex(root),
+    existingIndex ?? indexLoader(root),
     readFile(join(root, 'catalog.json'), 'utf8'),
   ]);
   const parsed = catalogueSchema.parse(JSON.parse(raw));

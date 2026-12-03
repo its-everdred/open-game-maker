@@ -1,8 +1,9 @@
+import { sharedCardIndex } from '../catalog/card-index-cache.js';
 import { extname } from 'node:path';
 import { and, desc, eq, or } from 'drizzle-orm';
 import { Hono } from 'hono';
 
-import { fallbackEditorPalette, loadIndex, packOf, type ResolvedCard } from '@ogm/asset-cards';
+import { fallbackEditorPalette, packOf, type ResolvedCard } from '@ogm/asset-cards';
 import { loadEnv } from '@ogm/config';
 import { AgreedScope, type AssetsLock } from '@ogm/contracts';
 import { schema } from '@ogm/db';
@@ -144,7 +145,7 @@ export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
       let cards: ResolvedCard[] = [];
       const thumbnails = new Map<string, string>();
       if (assetsRoot && assets.length > 0) {
-        const index = await loadIndex(assetsRoot);
+        const index = await sharedCardIndex(assetsRoot);
         cards = index.cards;
         const packs = new Set(assets.map((asset) => packOf(asset.id)).filter((pack) => pack !== undefined));
         await Promise.all(
