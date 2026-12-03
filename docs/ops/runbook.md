@@ -833,3 +833,18 @@ drops worktree entries whose directories are gone. A permanent journal cap (`Sys
 ### Set the initial creator names
 
 After deploying the display-name migration, an operator can set the requested initial names. Stop the API first, take a database backup, and identify the target owner account ID and game IDs for RestoreBound and House of Loki from the production database. With `OGM_DATA_DIR` set to the API data directory, run `node services/api/dist/operator/set-creators.js <owner-user-id> <restorebound-game-id> <house-of-loki-game-id>` and retain its JSON output in the operator log. The command checks both game titles and applies all three updates in one transaction. Restart the API afterward. Other games owned by that account use its current display name unless they have an explicit override.
+
+### Coordinate web and API releases
+
+When an API release adds an error that the web app must handle, deploy the web handler first. Before the
+Executor's host auto-updater stops or restarts the API for that release, it must call
+`ops/bin/ogm-web-release-gate <stack-checkout> <app-origin> <required-web-commit>` and leave the running API
+alone if the command fails. The gate fetches the public `ogm-build.json` without cache and checks that the deployed
+web commit contains the required handler commit. A missing, malformed or unknown marker fails closed. Update the
+required commit whenever a later API release introduces a new client-handled error; a Git ancestry check assumes
+later web releases retain that handler.
+
+For the fresh-sign-in error, the required web commit is `ef770a6f2b312f83d97e8b6becfb4966e1d55e03`. After a web or
+API deployment, an operator with a signed-in admin account opens `/admin/users` and confirms the user list loads.
+If the session predates agent proof, sign in again and confirm the browser returns to Users. Do not invite users or
+change roles during the check.

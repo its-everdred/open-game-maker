@@ -1,3 +1,4 @@
+import { AdminError } from './AdminError';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 
@@ -45,7 +46,7 @@ export function Invites() {
   };
 
   if (invites.isPending) return <p className="admin-state">Loading invitations…</p>;
-  if (invites.isError) return <p className="admin-state">Not allowed</p>;
+  if (invites.isError) return <AdminError errors={[invites.error]} />;
   return (
     <section>
       <p className="admin-kicker">Family</p>
