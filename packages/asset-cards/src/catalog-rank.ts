@@ -5,6 +5,7 @@ import type { CardIndex, ResolvedCard } from './types.js';
 
 let worker: Worker | undefined;
 let queue: Promise<unknown> = Promise.resolve();
+const cachedRanks = new Map<string, PreparedSearchRank>();
 
 /** Prepare ranks in bounded messages, retaining unchanged ranks across refreshes. */
 export function prepareCatalogRanks(index: CardIndex): Promise<WeakMap<ResolvedCard, PreparedSearchRank>> {
@@ -63,15 +64,28 @@ async function run(index: CardIndex): Promise<WeakMap<ResolvedCard, PreparedSear
   try {
     await exchange({ type: 'start', rigs: [...rigs] });
     const result = new WeakMap<ResolvedCard, PreparedSearchRank>();
+    const seen = new Set<string>();
     for (let at = 0; at < index.cards.length; at += 128) {
       const cards = index.cards.slice(at, at + 128);
-      const ranks = (await exchange({ type: 'batch', cards })) as PreparedSearchRank[];
-      cards.forEach((card, i) => result.set(card, ranks[i]!));
+      const ranks = (await exchange({ type: 'batch', cards })) as (PreparedSearchRank | null)[];
+      cards.forEach((card, i) => {
+        const rank = ranks[i] ?? cachedRanks.get(card.id);
+        if (!rank) throw new Error('Catalogue rank worker returned an uncached rank');
+        cachedRanks.set(card.id, rank);
+        seen.add(card.id);
+        result.set(card, rank);
+      });
     }
     await exchange({ type: 'end' });
+    let processed = 0;
+    for (const id of cachedRanks.keys()) {
+      if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+      if (!seen.has(id)) cachedRanks.delete(id);
+    }
     return result;
   } catch (error) {
     worker = undefined;
+    cachedRanks.clear();
     await active.terminate();
     throw error;
   } finally {

@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { parentPort } from 'node:worker_threads';
-import { prepareSearchRank, type PreparedSearchRank } from './search.js';
+import { prepareSearchRank } from './search.js';
 import type { ResolvedCard } from './types.js';
 
-const cache = new Map<string, { hash: string; rank: PreparedSearchRank }>();
+const cache = new Map<string, string>();
 let rigs = new Set<string>();
 let rigKey = '';
 const seen = new Set<string>();
@@ -20,13 +20,10 @@ parentPort!.on(
     } else if (message.type === 'batch') {
       const ranks = message.cards.map((card) => {
         const hash = createHash('sha256').update(JSON.stringify(card)).digest('base64');
-        let entry = cache.get(card.id);
-        if (!entry || entry.hash !== hash) {
-          entry = { hash, rank: prepareSearchRank(card, rigs) };
-          cache.set(card.id, entry);
-        }
+        const unchanged = cache.get(card.id) === hash;
+        cache.set(card.id, hash);
         seen.add(card.id);
-        return entry.rank;
+        return unchanged ? null : prepareSearchRank(card, rigs);
       });
       parentPort!.postMessage(ranks);
     } else {

@@ -10,6 +10,8 @@ it('preserves rank results across refreshes and invalidates changed cards', asyn
   index.cards = [card];
   const first = await prepareCatalogRanks(index);
   expect(first.get(card)).toEqual(prepareSearchRank(card, new Set()));
+  const unchanged = await prepareCatalogRanks(index);
+  expect(unchanged.get(card)).toBe(first.get(card));
   const changed = { ...card, title: 'Changed Dragon' };
   index.cards = [changed];
   const second = await prepareCatalogRanks(index);
