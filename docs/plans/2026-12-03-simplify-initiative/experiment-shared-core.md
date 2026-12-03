@@ -275,6 +275,12 @@ the cache) and the second (reuses it).
 core daemon was intermittently unresponsive (alerts `system.orchestrator.unresponsive`, up to 90 s, 78 messages waiting;
 `aiur-main status` timed out at 18:47Z, load ~75).
 
+**Update 19:44Z.** The next loop pass started 19:16:23Z and logged `services on 6dec969b7` at 19:30:01Z (14 min); the
+host gm's `publish/index.js` was rebuilt at 19:27:16Z. The first Blobs publish after the merge (`--sha 03735b7c`) started
+19:21:05Z, before that rebuild, so it runs the old code (no `~/.cache/ogm/publish-assets/` at 19:44Z) and does not count
+for the cache. The cache read stays pending: the next Blobs publish fills it and the one after reuses it. #1940 still
+`agent:todo`, no PR.
+
 ## Appendix: frozen baseline output
 
 ```
