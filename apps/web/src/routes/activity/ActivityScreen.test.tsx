@@ -12,10 +12,14 @@ const state = vi.hoisted(() => ({
   cancelled: false,
   completed: false,
   adminJobs: false,
+  closedJob: false,
+  adminQuery: null as null | (() => Promise<unknown>),
   workCount: 1,
   detailCount: 0,
   detailsError: false,
 }));
+const fetchApi = vi.hoisted(() => vi.fn(async () => ({ jobs: [] })));
+vi.mock('../../lib/api/client', () => ({ api: fetchApi }));
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'owner' } } }) }));
 vi.mock('../admin/api', () => ({
   useAdminMe: () => ({
@@ -29,8 +33,13 @@ vi.mock('../../features/worker-builds/useAdminReviewGames', () => ({
   }),
 }));
 vi.mock('../../features/build-chat/jobs', () => ({
-  useMyJobs: () => ({ games: [{ id: 'own', title: 'Own', ownerId: 'owner', live: true }], jobs: [] }),
-  isTerminal: () => false,
+  useMyJobs: () => ({
+    games: [{ id: 'own', title: 'Own', ownerId: 'owner', live: true }],
+    jobs: state.closedJob
+      ? [{ id: 'own-closed', gameId: 'own', state: 'done', plan: { title: 'Finished conversation' } }]
+      : [],
+  }),
+  isTerminal: (status: string) => ['done', 'failed', 'cancelled'].includes(status),
 }));
 vi.mock('../../features/build-chat/conversation', () => ({ openConversation: vi.fn() }));
 vi.mock('../../features/worker-builds/useWorkers', () => ({
@@ -84,8 +93,9 @@ vi.mock('@tanstack/react-query', () => ({
           : {},
     );
   },
-  useQuery: () =>
-    state.adminJobs
+  useQuery: (query: { queryKey: unknown[]; queryFn: () => Promise<unknown> }) => {
+    if (query.queryKey[0] === 'activity-jobs') state.adminQuery = query.queryFn;
+    return state.adminJobs
       ? {
           data: {
             jobs: [
@@ -96,13 +106,44 @@ vi.mock('@tanstack/react-query', () => ({
                 state: 'running',
                 plan: { title: 'Other conversation' },
               },
+              ...(state.closedJob
+                ? [{ id: 'other-closed', gameId: 'other', state: 'done', plan: { title: 'Finished conversation' } }]
+                : []),
             ],
           },
         }
-      : {},
+      : {};
+  },
 }));
 
 describe('Activity', () => {
+  it('loads administrator job history using each visible game', async () => {
+    state.admin = true;
+    state.reviewGames = true;
+    fetchApi.mockClear();
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    await state.adminQuery?.();
+    expect(fetchApi).toHaveBeenCalledWith('/jobs?gameId=other');
+  });
+  it.each([false, true])('opens completed on-demand conversations for admin=%s', (admin) => {
+    state.capability = 'creator';
+    state.admin = admin;
+    state.adminJobs = admin;
+    state.closedJob = true;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Finished conversation/ }));
+    expect(openConversation).toHaveBeenCalledWith(admin ? 'other-closed' : 'own-closed');
+    state.closedJob = false;
+    state.adminJobs = false;
+  });
   it('opens the selected ticket conversation with its game identity', () => {
     state.capability = 'creator';
     state.admin = false;

@@ -68,19 +68,26 @@ export function ActivityScreen() {
     })),
   });
   const adminJobs = useQuery({
-    queryKey: ['activity-jobs', creatorId],
+    queryKey: ['activity-jobs', creatorId, scopedGames.map((game) => game.id)],
     enabled: Boolean(creatorId && allGames.data),
-    queryFn: () => api<{ jobs: Job[] }>('/jobs?state=active'),
+    queryFn: async () => ({
+      jobs: (
+        await Promise.all(
+          scopedGames.map((game) => api<{ jobs: Job[] }>(`/jobs?gameId=${encodeURIComponent(game.id)}`)),
+        )
+      ).flatMap((page) => page.jobs),
+    }),
     refetchInterval: 15_000,
     retry: false,
   });
   const [conversation, setConversation] = useState<{ owner: string; target: ConversationTarget }>();
-  const activeJobs = creatorId
-    ? (allGames.data ? (adminJobs.isError ? [] : (adminJobs.data?.jobs ?? [])) : jobs.jobs).filter(
-        (job) => !isTerminal(job.state) && scopedGames.some((game) => game.id === job.gameId),
+  const scopedJobs = creatorId
+    ? (allGames.data ? (adminJobs.isError ? [] : (adminJobs.data?.jobs ?? [])) : jobs.jobs).filter((job) =>
+        scopedGames.some((game) => game.id === job.gameId),
       )
     : [];
-  const jobRows = activeJobs;
+  const jobRows = scopedJobs.filter((job) => !isTerminal(job.state));
+  const closedJobs = scopedJobs.filter((job) => isTerminal(job.state));
   const queuedJob = (job: Job) =>
     ['queued', 'admitted', 'filed'].includes(job.state) ||
     job.stage === 'parked' ||
@@ -154,7 +161,7 @@ export function ActivityScreen() {
           {!(jobs.isLoading || workers.loading || past.loading || (admin && allGames.isLoading)) &&
             workers.activity.length === 0 &&
             past.tickets.length === 0 &&
-            jobRows.length === 0 && <p>No activity yet.</p>}
+            scopedJobs.length === 0 && <p>No activity yet.</p>}
           <GlassPane className="activity-summary">
             <div>
               <strong>Activity</strong>
@@ -277,11 +284,26 @@ export function ActivityScreen() {
                 </section>
               ),
           )}
-          {past.tickets.length > 0 && (
+          {(past.tickets.length > 0 || closedJobs.length > 0) && (
             <section>
               <h2>
-                Closed <span>{past.tickets.length}</span>
+                Closed <span>{past.tickets.length + closedJobs.length}</span>
               </h2>
+              {closedJobs.map((job) => (
+                <button
+                  className="activity-row-button"
+                  type="button"
+                  key={job.id}
+                  onClick={() => openConversation(job.id)}
+                >
+                  <GlassRow>
+                    <span>{job.plan.title}</span>
+                    <GlassStatus tone={job.state === 'done' ? 'done' : 'wait'}>
+                      {job.state === 'done' ? 'Done' : job.state === 'cancelled' ? 'Cancelled' : 'Failed'}
+                    </GlassStatus>
+                  </GlassRow>
+                </button>
+              ))}
               {past.tickets.map((ticket) => (
                 <div className="activity-closed-row" key={`${ticket.gameId}:${ticket.ticket}`}>
                   <button
