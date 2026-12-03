@@ -40,7 +40,21 @@ export const command: GmCommand = {
       'tablet-300000.png',
     ])
       rmSync(join(out, name), { force: true });
-    const browser = await (await import('@ogm/gm-verify')).launchWebkit();
+    const fail = (error: unknown) => {
+      const message = error instanceof Error ? error.message.split('\n')[0] : String(error);
+      const failures = [`resume check failed: ${message}`];
+      writeFileSync(join(out, 'resume-check.json'), `${JSON.stringify({ samples: [], failures }, null, 2)}\n`);
+      if (ctx.json) printJson(ctx, { verdict: 'fail', out, samples: [], failures });
+      else ctx.err(`fail: ${failures[0]}`);
+      return EXIT.failed;
+    };
+    let browser: Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launchWebkit']>>;
+    try {
+      browser = await (await import('@ogm/gm-verify')).launchWebkit();
+    } catch (error) {
+      return fail(error);
+    }
+    let result: number;
     try {
       const samples = (
         await Promise.all(
@@ -85,7 +99,34 @@ export const command: GmCommand = {
               await cell.waitFor({ state: 'visible', timeout: 60_000 });
               if (!(await selected.count())) {
                 try {
-                  await cell.locator('.game-tile').click({ timeout: 10_000 });
+                  const tile = cell.locator('.game-tile');
+                  const point = await boundedResume(
+                    tile.evaluate(async (element) => {
+                      const button = element as HTMLButtonElement;
+                      const deadline = performance.now() + 10_000;
+                      do {
+                        const rect = button.getBoundingClientRect();
+                        const x = rect.left + rect.width / 2;
+                        const y = rect.top + rect.height / 2;
+                        const hit = document.elementFromPoint(x, y);
+                        const style = getComputedStyle(button);
+                        if (
+                          button.isConnected &&
+                          !button.disabled &&
+                          rect.width > 0 &&
+                          rect.height > 0 &&
+                          style.visibility === 'visible' &&
+                          hit &&
+                          button.contains(hit)
+                        )
+                          return { x, y };
+                        await new Promise((done) => setTimeout(done, 100));
+                      } while (performance.now() < deadline);
+                      throw new Error('first game tile is not tappable');
+                    }),
+                    15_000,
+                  );
+                  await page.touchscreen.tap(point.x, point.y);
                 } catch (error) {
                   // A one-row library can select itself while the click is pending.
                   if (!(await selected.count())) throw error;
@@ -227,9 +268,16 @@ export const command: GmCommand = {
         for (const failure of failures) ctx.err(failure);
         ctx.out(`${failures.length ? 'fail' : 'pass'}: simulated WebKit resume; report in ${out}`);
       }
-      return failures.length ? EXIT.failed : EXIT.ok;
+      result = failures.length ? EXIT.failed : EXIT.ok;
+    } catch (error) {
+      result = fail(error);
     } finally {
-      await browser.close();
+      try {
+        await browser.close();
+      } catch (error) {
+        result = fail(error);
+      }
     }
+    return result;
   },
 };
