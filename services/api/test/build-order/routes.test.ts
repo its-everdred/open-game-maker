@@ -76,6 +76,7 @@ describe('build order route', () => {
           : [],
     });
     const read = vi.fn(async (_principal: string, scope: { key: string }) => ({
+      repository: 'owner/repo',
       tickets: [{ number: scope.key === 'roads' ? 10 : 11, feature: scope.key }],
     }));
     deps.aiurClientForGame = async () =>
@@ -86,11 +87,14 @@ describe('build order route', () => {
     expect((await app.request(`${url}/roads`, { headers: asUser(user) })).status).toBe(200);
     expect((await app.request(`${url}/roads`, { headers: asUser(admin) })).status).toBe(200);
     read.mockResolvedValueOnce({
+      repository: 'owner/repo',
       tickets: [
         { number: 10, feature: 'roads' },
         { number: 11, feature: 'roads' },
       ],
     });
+    expect((await app.request(`${url}/roads`, { headers: asUser(user) })).status).toBe(404);
+    read.mockResolvedValueOnce({ repository: 'other/repo', tickets: [{ number: 10, feature: 'roads' }] });
     expect((await app.request(`${url}/roads`, { headers: asUser(user) })).status).toBe(404);
     expect((await app.request(url)).status).toBe(401);
     expect((await app.request(url, { headers: asUser(player) })).status).toBe(403);

@@ -6,7 +6,7 @@ import { openConversation } from '../build-chat/conversation';
 import { TicketConversation } from './TicketConversation';
 import { TicketDetail } from './TicketDetail';
 import { BuildOrder } from './BuildOrder';
-import { GlassActivityBanner, GlassOrb } from '../../components/glass';
+import { GlassOrb } from '../../components/glass';
 import type { PastTicket } from './usePastTickets';
 import type { ConversationTarget } from './TicketConversation';
 import type { WorkerReview } from './useWorkerReviews';
@@ -64,7 +64,6 @@ export function BuildPanel({
   const [conversation, setConversation] = useState<ConversationTarget>();
   const [detail, setDetail] = useState<DetailTarget>();
   const [showBuildOrder, setShowBuildOrder] = useState(false);
-  const runningAgents = workers.filter((worker) => worker.running).length;
   if (showBuildOrder && gameId)
     return (
       <BuildOrder
@@ -103,11 +102,6 @@ export function BuildPanel({
           </button>
         )}
       </div>
-      {gameId && runningAgents > 0 && (
-        <GlassActivityBanner onClick={() => setShowBuildOrder(true)} endIcon="›">
-          {runningAgents} {runningAgents === 1 ? 'agent' : 'agents'} working
-        </GlassActivityBanner>
-      )}
       {finished.length > 0 && (
         <ul>
           {finished.map((item) => (

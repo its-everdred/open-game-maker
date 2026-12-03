@@ -68,6 +68,17 @@
   display: none;
 }
 
+button.studio-activity-banner {
+  position: fixed;
+  top: calc(var(--safe-t) + var(--ogm-space-7) + var(--ogm-space-7) + var(--ogm-space-2));
+  left: var(--ogm-space-4);
+  right: var(--ogm-space-4);
+  z-index: 4;
+}
+body:has(> .studio-activity-banner) .games-screen {
+  --bar: calc(var(--safe-t) + 4 * var(--ogm-space-7) + var(--ogm-space-1));
+}
+
 .studio-menu-control {
   position: fixed;
   z-index: 50;

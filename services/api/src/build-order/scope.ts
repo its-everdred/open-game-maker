@@ -22,6 +22,7 @@ export function requireGameBuildOrder(
   document: unknown,
   feature: string,
   ownsTicket: (ticket: string) => boolean,
+  repository: string,
 ): void {
   if (!document || typeof document !== 'object' || !('tickets' in document) || !Array.isArray(document.tickets))
     throw new HttpError(503, 'build_order_unavailable');
@@ -35,4 +36,7 @@ export function requireGameBuildOrder(
     })
   )
     throw new HttpError(404, 'build_order_not_found');
+  if (!('repository' in document) || typeof document.repository !== 'string')
+    throw new HttpError(503, 'build_order_unavailable');
+  if (document.repository.toLowerCase() !== repository.toLowerCase()) throw new HttpError(404, 'build_order_not_found');
 }

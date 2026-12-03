@@ -18,6 +18,7 @@ routes.get('/games/:gameId/build-order', async (c) => {
   const deps = c.get('deps');
   if (game.ownerId !== principal.userId && !isReviewAdmin(deps, principal)) throw new HttpError(403, 'forbidden');
   const tickets = await gameBuildOrderTickets(deps, game);
+  const repository = `${game.githubOwner}/${game.githubRepo}`;
   const allowed = new Set(tickets.map((ticket) => ticket.ticket));
   if (allowed.size === 0) {
     c.header('Cache-Control', 'no-store');
@@ -26,21 +27,19 @@ routes.get('/games/:gameId/build-order', async (c) => {
   const client = (await deps.aiurClientForGame(game.id)) as Awaited<ReturnType<typeof deps.aiurClientForGame>> &
     Partial<AiurBuildOrderClient>;
   if (!client.buildOrderFeatures || !client.scopedBuildOrder) throw new HttpError(503, 'build_order_unavailable');
-  const candidates = await client.buildOrderFeatures(c.req.raw.signal).catch(() => {
+  const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(15_000)]);
+  const candidates = await client.buildOrderFeatures(signal).catch(() => {
     throw new HttpError(503, 'build_order_unavailable');
   });
+  if (candidates.length > 256) throw new HttpError(503, 'build_order_unavailable');
   const features: string[] = [];
   for (let index = 0; index < candidates.length; index += 4) {
-    if (c.req.raw.signal.aborted) throw new HttpError(503, 'build_order_unavailable');
+    if (signal.aborted) throw new HttpError(503, 'build_order_unavailable');
     const matches = await Promise.all(
       candidates.slice(index, index + 4).map(async (feature) => {
         try {
-          const document = await client.scopedBuildOrder!(
-            principal.userId,
-            { kind: 'feature', key: feature },
-            c.req.raw.signal,
-          );
-          requireGameBuildOrder(document, feature, (ticket) => allowed.has(ticket));
+          const document = await client.scopedBuildOrder!(principal.userId, { kind: 'feature', key: feature }, signal);
+          requireGameBuildOrder(document, feature, (ticket) => allowed.has(ticket), repository);
           return feature;
         } catch (error) {
           if ((error instanceof AiurHttpError || error instanceof HttpError) && error.status === 404) return null;
@@ -65,17 +64,22 @@ routes.get('/games/:gameId/build-order/:feature', async (c) => {
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/u.test(feature)) throw new HttpError(404, 'build_order_not_found');
   const deps = c.get('deps');
   const tickets = await gameBuildOrderTickets(deps, game);
+  const repository = `${game.githubOwner}/${game.githubRepo}`;
   const allowed = new Set(tickets.map((ticket) => ticket.ticket));
   const client = await deps.aiurClientForGame(game.id);
   const scoped = client as typeof client & Partial<AiurBuildOrderClient>;
   if (!scoped.scopedBuildOrder) throw new HttpError(503, 'build_order_unavailable');
   const document = await scoped
-    .scopedBuildOrder(principal.userId, { kind: 'feature', key: feature }, c.req.raw.signal)
+    .scopedBuildOrder(
+      principal.userId,
+      { kind: 'feature', key: feature },
+      AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(15_000)]),
+    )
     .catch((error: unknown) => {
       if (error instanceof AiurHttpError && error.status === 404) throw new HttpError(404, 'build_order_not_found');
       throw new HttpError(503, 'build_order_unavailable');
     });
-  requireGameBuildOrder(document, feature, (ticket) => allowed.has(ticket));
+  requireGameBuildOrder(document, feature, (ticket) => allowed.has(ticket), repository);
   c.header('Cache-Control', 'no-store');
   return c.json(document);
 });
