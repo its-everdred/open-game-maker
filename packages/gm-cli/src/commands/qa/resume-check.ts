@@ -31,32 +31,59 @@ export const command: GmCommand = {
       return EXIT.failed;
     }
     const out = resolve(ctx.cwd, flags.out);
-    mkdirSync(out, { recursive: true });
-    for (const name of [
-      'resume-check.json',
-      'phone-30000.png',
-      'phone-300000.png',
-      'tablet-30000.png',
-      'tablet-300000.png',
-    ])
-      rmSync(join(out, name), { force: true });
-    const fail = (error: unknown) => {
-      const message = error instanceof Error ? error.message.split('\n')[0] : String(error);
-      const failures = [`resume check failed: ${message}`];
-      writeFileSync(join(out, 'resume-check.json'), `${JSON.stringify({ samples: [], failures }, null, 2)}\n`);
-      if (ctx.json) printJson(ctx, { verdict: 'fail', out, samples: [], failures });
-      else ctx.err(`fail: ${failures[0]}`);
-      return EXIT.failed;
+    const describe = (error: unknown) => (error instanceof Error ? error.message.split('\n')[0] : String(error));
+    const report = (samples: ResumeSample[], failures: string[], writeReport = true) => {
+      let reportWritten = false;
+      if (writeReport) {
+        try {
+          writeFileSync(
+            join(out, 'resume-check.json'),
+            `${JSON.stringify({ samples, failures, note: 'Simulated visibility events; physical iOS backgrounding is unchecked.' }, null, 2)}\n`,
+          );
+          reportWritten = true;
+        } catch (error) {
+          failures.push(`could not write resume report: ${describe(error)}`);
+        }
+      }
+      if (ctx.json)
+        printJson(ctx, {
+          verdict: failures.length ? 'fail' : 'pass',
+          out,
+          samples,
+          failures,
+          unchecked: ['physical iOS suspension'],
+        });
+      else {
+        for (const failure of failures) ctx.err(`fail: ${failure}`);
+        ctx.out(
+          `${failures.length ? 'fail' : 'pass'}: simulated WebKit resume; ${reportWritten ? `report in ${out}` : 'report unavailable'}`,
+        );
+      }
+      return failures.length ? EXIT.failed : EXIT.ok;
     };
+    try {
+      mkdirSync(out, { recursive: true });
+      for (const name of [
+        'resume-check.json',
+        'phone-30000.png',
+        'phone-300000.png',
+        'tablet-30000.png',
+        'tablet-300000.png',
+      ])
+        rmSync(join(out, name), { force: true });
+    } catch (error) {
+      return report([], [`resume check failed: ${describe(error)}`], false);
+    }
     let browser: Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launchWebkit']>>;
     try {
       browser = await (await import('@ogm/gm-verify')).launchWebkit();
     } catch (error) {
-      return fail(error);
+      return report([], [`resume check failed: ${describe(error)}`]);
     }
-    let result: number;
+    let samples: ResumeSample[] = [];
+    const failures: string[] = [];
     try {
-      const samples = (
+      samples = (
         await Promise.all(
           [
             { name: 'phone', width: 390, height: 844 },
@@ -251,33 +278,16 @@ export const command: GmCommand = {
           }),
         )
       ).flat();
-      const failures = resumeFailures(samples);
-      writeFileSync(
-        join(out, 'resume-check.json'),
-        `${JSON.stringify({ samples, failures, note: 'Simulated visibility events; physical iOS backgrounding is unchecked.' }, null, 2)}\n`,
-      );
-      if (ctx.json) {
-        printJson(ctx, {
-          verdict: failures.length ? 'fail' : 'pass',
-          out,
-          samples,
-          failures,
-          unchecked: ['physical iOS suspension'],
-        });
-      } else {
-        for (const failure of failures) ctx.err(failure);
-        ctx.out(`${failures.length ? 'fail' : 'pass'}: simulated WebKit resume; report in ${out}`);
-      }
-      result = failures.length ? EXIT.failed : EXIT.ok;
+      failures.push(...resumeFailures(samples));
     } catch (error) {
-      result = fail(error);
+      failures.push(`resume check failed: ${describe(error)}`);
     } finally {
       try {
         await browser.close();
       } catch (error) {
-        result = fail(error);
+        failures.push(`browser close failed: ${describe(error)}`);
       }
     }
-    return result;
+    return report(samples, failures);
   },
 };

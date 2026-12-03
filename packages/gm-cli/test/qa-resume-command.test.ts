@@ -51,6 +51,93 @@ it('reports a browser failure as a failed check and writes its report', async ()
   }
 });
 
+it('emits one JSON failure preserving both the browser and shutdown errors', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'resume-close-'));
+  try {
+    const env = join(home, '.config/ogm/env');
+    mkdirSync(env, { recursive: true });
+    writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
+    writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
+    launchWebkit.mockResolvedValueOnce({
+      newContext: vi.fn().mockRejectedValue(new Error('browser unavailable')),
+      close: vi.fn().mockRejectedValue(new Error('close failed')),
+    });
+    const out = vi.fn();
+    const code = await command.run(
+      {
+        cwd: home,
+        home,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: true,
+        limit: 10,
+        fields: null,
+        out,
+        err() {},
+        emit() {},
+        blobRoot: null,
+        blocklistFile: null,
+        env: {},
+      },
+      [],
+      { app: 'https://app.example.test', out: 'out' },
+    );
+    expect(code).toBe(1);
+    expect(out).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(out.mock.calls[0]![0]).failures).toEqual([
+      'resume check failed: browser unavailable',
+      'browser close failed: close failed',
+    ]);
+    expect(JSON.parse(readFileSync(join(home, 'out/resume-check.json'), 'utf8')).failures).toHaveLength(2);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+it('reports a failure even if the report path cannot be written', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'resume-unwritable-'));
+  try {
+    const env = join(home, '.config/ogm/env');
+    mkdirSync(env, { recursive: true });
+    writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
+    writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
+    launchWebkit.mockResolvedValueOnce({
+      newContext: vi.fn().mockImplementation(async () => {
+        mkdirSync(join(home, 'out/resume-check.json'), { recursive: true });
+        throw new Error('browser unavailable');
+      }),
+      close: vi.fn(),
+    });
+    const err = vi.fn();
+    const code = await command.run(
+      {
+        cwd: home,
+        home,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: false,
+        limit: 10,
+        fields: null,
+        out() {},
+        err,
+        emit() {},
+        blobRoot: null,
+        blocklistFile: null,
+        env: {},
+      },
+      [],
+      { app: 'https://app.example.test', out: 'out' },
+    );
+    expect(code).toBe(1);
+    expect(err).toHaveBeenCalledWith('fail: resume check failed: browser unavailable');
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('fail: could not write resume report:'));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 it('opens the first tile with a touchscreen tap without waiting for animation frames', async () => {
   const home = mkdtempSync(join(tmpdir(), 'resume-tap-'));
   try {
