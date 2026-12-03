@@ -1,5 +1,7 @@
 import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 import { homedir } from 'node:os';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { schema } from '@ogm/db';
@@ -33,6 +35,30 @@ const daemonRow = (deps: Awaited<ReturnType<typeof seededApp>>['deps'], slug: st
   deps.db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, slug)).get();
 
 describe('registering a game whose repository already exists', () => {
+  it('rejects an overlong declared description before registration', async () => {
+    const { deps, call } = await seededApp();
+    const response = await call(X.creator, 'POST', '/games/import', { ...blobs, description: 'x'.repeat(31) });
+    expect(response.status).toBe(400);
+    expect(gameRow(deps, 'blobs')).toBeUndefined();
+  });
+  it('does not inspect a creator-supplied checkout path', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'registration-description-'));
+    try {
+      mkdirSync(join(root, 'games/blobs'), { recursive: true });
+      writeFileSync(join(root, 'games/blobs/gm.manifest.json'), JSON.stringify({ description: 'x'.repeat(31) }));
+      const { deps, call } = await seededApp();
+      const response = await call(X.creator, 'POST', '/games/import', {
+        ...blobs,
+        daemon: { ...blobs.daemon, checkoutPath: root },
+      });
+      expect(response.status).toBe(201);
+      expect(await response.json()).toMatchObject({ descriptionCheck: 'unchecked' });
+      expect(gameRow(deps, 'blobs')).toBeDefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('writes the game row with the repository and folder, and creates nothing else', async () => {
     const { deps, call } = await seededApp();
     const provisioner = new NullRepoProvisioner();
@@ -43,6 +69,7 @@ describe('registering a game whose repository already exists', () => {
     expect(response.status).toBe(201);
     expect(await response.json()).toMatchObject({
       title: 'Blobs',
+      descriptionCheck: 'unchecked',
       slug: 'blobs',
       ownerId: X.admin.userId,
       visibility: 'private',

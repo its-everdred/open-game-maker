@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { controlDeclSchema, gameManifestSchema, widgetSchema } from '../src/game.js';
+import {
+  controlDeclSchema,
+  GAME_DESCRIPTION_MAX_LENGTH,
+  gameDescriptionSchema,
+  gameManifestSchema,
+  widgetSchema,
+} from '../src/game.js';
 import { loadJson } from './helpers.js';
 import { emittedValidator } from './json-schema.js';
 
@@ -17,6 +23,13 @@ const control = {
 };
 
 describe('game contract', () => {
+  it('rejects descriptions longer than the games list limit', () => {
+    expect(gameDescriptionSchema.safeParse('a'.repeat(GAME_DESCRIPTION_MAX_LENGTH)).success).toBe(true);
+    expect(gameDescriptionSchema.safeParse('a'.repeat(GAME_DESCRIPTION_MAX_LENGTH + 1)).success).toBe(false);
+    expect(
+      gameManifestSchema.safeParse({ ...manifest(), description: 'a'.repeat(GAME_DESCRIPTION_MAX_LENGTH + 1) }).success,
+    ).toBe(true);
+  });
   it('rejects the self-drawn touch control opt-out', () => {
     const inputs = { actions: { move: 'stick' }, touch: 'self' };
     expect(gameManifestSchema.safeParse({ ...manifest(), inputs }).success).toBe(false);

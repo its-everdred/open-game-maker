@@ -46,6 +46,13 @@ function game(files: Record<string, unknown>, fail = false, includePublishFiles 
 
 /* The publisher refuses a build dir without a valid manifest and design, so gm build must catch it first. */
 describe('gm build', () => {
+  it('rejects a description that publication would reject', async () => {
+    const result = await gm(['build'], {
+      cwd: game({ 'manifest.json': { ...manifest, description: 'x'.repeat(31) }, 'design/design.json': design }),
+    });
+    expect(result.code).toBe(1);
+    expect(result.err.join('\n')).toContain('/description');
+  });
   it('passes when the build leaves a valid manifest and design in dist/', async () => {
     const result = await gm(['build'], { cwd: game({ 'manifest.json': manifest, 'design/design.json': design }) });
     expect(result.err).toEqual([]);
