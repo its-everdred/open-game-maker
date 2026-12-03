@@ -107,6 +107,21 @@ describe('size rule', () => {
 });
 
 describe('secret rule', () => {
+  it('accepts lockfile source-card IDs without hiding adjacent secrets', () => {
+    const card = 't1:limezu-modern-interiors/file-8c9b6504b5f5fa04a131a79f@2026-10-30';
+    const token = 'aB3dE5gH7jK9mN2pQ4rS6tV8xY0zQwLu';
+    const lock = (content: string) => input({ files: [file('games/example/assets.lock.json', { content })] });
+    expect(codes(evaluateDiff(lock(`{"derived_from":["${card}"]}`)))).not.toContain('secret');
+    expect(codes(evaluateDiff(input({ files: [file('other.json', { content: `"${card}"` })] })))).toContain('secret');
+    expect(codes(evaluateDiff(lock(`{"derived_from":["${card}"],"secret":"${token}"}`)))).toContain('secret');
+    expect(
+      codes(
+        evaluateDiff(
+          lock('{"source":"t1:abcdefghijklmnopqrstuvwxyz0123456789/file-8c9b6504b5f5fa04a131a79f@2026-10-30"}'),
+        ),
+      ),
+    ).toContain('secret');
+  });
   it('accepts scoped pnpm integrity hashes while still rejecting secrets', () => {
     const hash = createHash('sha512').update('package contents').digest('base64');
     const content = `  resolution: {integrity: sha512-${hash}}\n`;

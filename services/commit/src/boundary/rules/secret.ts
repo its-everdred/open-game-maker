@@ -39,6 +39,7 @@ function knownHash(line: string, token: string, trusted: ReadonlySet<string> | u
 
 /** Game Maker's own record ids (`build_` + a ULID) are random by design; a README naming a build is not a secret. */
 const OGM_ID = /^(?:build|rel|snap|j|job|g|u)_[0-9A-HJKMNP-TV-Z]{26}$/u;
+const SOURCE_CARD_ID = /"t1:([a-z0-9]+(?:-[a-z0-9]+)*)\/file-[0-9a-f]{24}@\d{4}-\d{2}-\d{2}"/gu;
 
 function textFile(path: string): boolean {
   return (
@@ -59,7 +60,8 @@ export const secretRule: BoundaryRule = (input) => {
       }
       if (line.includes('data:')) return;
       ENTROPY_TOKEN.lastIndex = 0;
-      const tokenLike = [...line.matchAll(ENTROPY_TOKEN)].some(
+      const entropyLine = posix.basename(file.path) === 'assets.lock.json' ? line.replace(SOURCE_CARD_ID, '$1') : line;
+      const tokenLike = [...entropyLine.matchAll(ENTROPY_TOKEN)].some(
         ({ 0: token }) =>
           !knownHash(
             line,
