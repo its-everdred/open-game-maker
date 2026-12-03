@@ -68,6 +68,12 @@ describe('game contract', () => {
     const loading = { portrait: 'media/loading-portrait.png', landscape: 'media/loading-landscape.png' };
     expect(gameManifestSchema.safeParse({ ...manifest(), loading }).success).toBe(true);
     expect(gameJson({ ...manifest(), loading })).toBe(true);
+    expect(
+      gameManifestSchema.safeParse({ ...manifest(), logoInArt: true, loading: { landscape: loading.landscape } })
+        .success,
+    ).toBe(true);
+    expect(gameJson({ ...manifest(), logoInArt: true, loading: { landscape: loading.landscape } })).toBe(true);
+    expect(gameManifestSchema.safeParse({ ...manifest(), logoInArt: 'yes' }).success).toBe(false);
     for (const invalid of [{ portrait: loading.portrait }, { ...loading, landscape: '../escape.png' }]) {
       expect(gameManifestSchema.safeParse({ ...manifest(), loading: invalid }).success).toBe(false);
       expect(gameJson({ ...manifest(), loading: invalid })).toBe(false);

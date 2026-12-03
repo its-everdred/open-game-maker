@@ -178,3 +178,21 @@ it('shows a Demo pill only for flagged games, including showcase tiles', () => {
   rerender(<Tile game={{ ...curatedFixtures()[0]!, demo: true }} {...props} />);
   expect(screen.getByText('Demo')).toBeVisible();
 });
+
+it('keeps an embedded title accessible without drawing another title or logo', () => {
+  const game = {
+    id: 'g',
+    familyId: 'f',
+    ownerId: 'o',
+    repo: null,
+    title: 'Loki',
+    createdAt: '',
+    coverUrl: '/cover.png',
+    logoUrl: '/logo.png',
+    logoInArt: true,
+  };
+  const { container } = render(<Tile game={game} selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />);
+  expect(screen.getByRole('button', { name: 'Loki' })).toBeInTheDocument();
+  expect(screen.queryByText('Loki')).toBeNull();
+  expect(container.querySelector('.game-logo')).toBeNull();
+});

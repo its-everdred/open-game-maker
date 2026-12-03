@@ -143,13 +143,15 @@ describe('games routes', () => {
     mkdirSync(join(directory, 'media'), { recursive: true });
     writeFileSync(join(directory, 'media', 'thumbnail.png'), 'card image');
     writeFileSync(join(directory, 'media', 'secret.png'), 'secret');
+    writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ logoInArt: true }));
     writeFileSync(join(directory, '.complete'), '');
     deps.db.insert(schema.gameEarlyAccess).values({ gameId: game.id, userId: player.userId }).run();
     setPlayerCatalogue(deps.db, [game.id]);
     const { app } = await makeApp(deps);
     const body = (await (await app.request('/api/v1/games', { headers: asUser(player.userId) })).json()) as {
-      games: Array<{ coverUrl: string }>;
+      games: Array<{ coverUrl: string; logoInArt?: boolean }>;
     };
+    expect(body.games[0]!.logoInArt).toBe(true);
     const card = await app.request(body.games[0]!.coverUrl);
     expect(card.status).toBe(200);
     expect(card.headers.get('content-security-policy')).toContain('sandbox');
@@ -519,6 +521,16 @@ describe('games routes', () => {
     expect((await list()).loadingMusicUrl).toMatch(
       new RegExp(`^/api/v1/artifacts/media/d/${id}/build1/media/cellar\\.mp3$`),
     );
+    writeFileSync(join(directory, 'media', 'landscape.png'), 'png');
+    writeFileSync(
+      join(directory, 'manifest.json'),
+      JSON.stringify({ logoInArt: true, loading: { landscape: 'media/landscape.png' } }),
+    );
+    expect(await list()).toMatchObject({
+      logoInArt: true,
+      loadingUrls: { landscape: expect.stringContaining('/media/landscape.png') },
+    });
+    expect((await list()).loadingUrls).not.toHaveProperty('portrait');
     writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ loadingMusic: '../secret.mp3' }));
     expect(await list()).not.toHaveProperty('loadingMusicUrl');
   });

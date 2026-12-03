@@ -3522,6 +3522,9 @@
                         }
                       ]
                     },
+                    "logoInArt": {
+                      "type": "boolean"
+                    },
                     "menus": {
                       "type": "object",
                       "properties": {
@@ -3575,7 +3578,6 @@
                         }
                       },
                       "required": [
-                        "portrait",
                         "landscape"
                       ],
                       "additionalProperties": {}

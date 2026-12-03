@@ -63,7 +63,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
           ) : (
             game.showcase.badge && <span className="game-new-badge">{game.showcase.badge}</span>
           )}
-          {game.logoUrl && (
+          {!game.logoInArt && game.logoUrl && (
             <DisplayImage
               className="game-logo"
               src={game.logoUrl}
@@ -74,7 +74,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
             />
           )}
           <span className="game-tile-meta">
-            {!game.logoUrl && (
+            {!game.logoInArt && !game.logoUrl && (
               <strong style={{ fontFamily: `'${game.showcase.font}', var(--display)`, color: game.showcase.color }}>
                 {game.title}
               </strong>
@@ -129,7 +129,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
         ) : (
           !game.publishedReleaseId && <span className="game-new-badge">New</span>
         )}
-        {game.logoUrl && (
+        {!game.logoInArt && game.logoUrl && (
           <DisplayImage
             className="game-logo"
             src={game.logoUrl}
@@ -140,7 +140,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
           />
         )}
         <span className="game-tile-meta">
-          {!game.logoUrl && game.coverUrl && <strong>{game.title}</strong>}
+          {!game.logoInArt && !game.logoUrl && game.coverUrl && <strong>{game.title}</strong>}
           {tags.length > 0 && (
             <span className="game-tag-icons" aria-label={tags.join(', ')}>
               {tags.map((tag) => (

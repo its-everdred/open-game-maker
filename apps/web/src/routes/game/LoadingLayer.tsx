@@ -10,8 +10,9 @@ type LoadingGame = {
   title: string;
   coverUrl?: string | null;
   logoUrl?: string | null;
-  loadingUrls?: { portrait: string; landscape: string };
-  loadingImages?: { portrait: DisplayImage; landscape: DisplayImage };
+  logoInArt?: boolean;
+  loadingUrls?: { portrait?: string; landscape: string };
+  loadingImages?: { portrait?: DisplayImage; landscape: DisplayImage };
   coverImage?: DisplayImage | null;
   logoImage?: DisplayImage | null;
 };
@@ -79,22 +80,14 @@ export function LoadingLayer({
       <div className="game-loading-cover">
         <Cover game={game} />
       </div>
-      {game.loadingUrls && game.loadingImages ? (
-        <ResponsiveLoadingArt urls={game.loadingUrls} images={game.loadingImages} onStatus={setArtStatus} />
-      ) : game.loadingUrls ? (
-        <picture className="game-loading-art">
-          <source media="(orientation: landscape)" srcSet={game.loadingUrls.landscape} />
-          <img
-            src={game.loadingUrls.portrait}
-            alt=""
-            fetchPriority="high"
-            onLoad={() => setArtStatus('ready')}
-            onError={() => setArtStatus('error')}
-          />
-        </picture>
-      ) : null}
+      {game.loadingUrls && (
+        <>
+          <ResponsiveLoadingArt urls={game.loadingUrls} images={game.loadingImages} fill />
+          <ResponsiveLoadingArt urls={game.loadingUrls} images={game.loadingImages} onStatus={setArtStatus} />
+        </>
+      )}
       <div className="game-loading-glass">
-        {game.logoUrl ? (
+        {!game.logoInArt && game.logoUrl ? (
           <div className="game-loading-logo-area">
             <ResponsiveImage
               className="game-loading-logo"
@@ -128,37 +121,43 @@ function ResponsiveLoadingArt({
   urls,
   images,
   onStatus,
+  fill = false,
 }: {
   urls: NonNullable<LoadingGame['loadingUrls']>;
-  images: NonNullable<LoadingGame['loadingImages']>;
-  onStatus: (status: 'ready' | 'error') => void;
+  images?: LoadingGame['loadingImages'];
+  onStatus?: (status: 'ready' | 'error') => void;
+  fill?: boolean;
 }) {
+  const portrait = urls.portrait ? images?.portrait : images?.landscape;
   const set = (image: DisplayImage, format: 'avif' | 'webp' | 'png') =>
     image.sources[format].map(({ path, width }) => `${path} ${width}w`).join(', ');
   return (
-    <picture className="game-loading-art">
-      {(['avif', 'webp', 'png'] as const).map((format) => (
-        <source
-          key={`l-${format}`}
-          media="(orientation: landscape)"
-          type={`image/${format}`}
-          srcSet={set(images.landscape, format)}
-          sizes="100vw"
-        />
-      ))}
-      {(['avif', 'webp'] as const).map((format) => (
-        <source key={`p-${format}`} type={`image/${format}`} srcSet={set(images.portrait, format)} sizes="100vw" />
-      ))}
+    <picture className={fill ? 'game-loading-art-fill' : 'game-loading-art'} aria-hidden="true">
+      {images ? (
+        (['avif', 'webp', 'png'] as const).map((format) => (
+          <source
+            key={`l-${format}`}
+            media="(orientation: landscape)"
+            type={`image/${format}`}
+            srcSet={set(images.landscape, format)}
+            sizes="100vw"
+          />
+        ))
+      ) : (
+        <source media="(orientation: landscape)" srcSet={urls.landscape} />
+      )}
+      {portrait &&
+        (['avif', 'webp'] as const).map((format) => (
+          <source key={`p-${format}`} type={`image/${format}`} srcSet={set(portrait, format)} sizes="100vw" />
+        ))}
       <img
-        src={urls.portrait}
-        srcSet={set(images.portrait, 'png')}
-        sizes="100vw"
-        width={images.portrait.width}
-        height={images.portrait.height}
+        src={urls.portrait ?? urls.landscape}
+        srcSet={portrait ? set(portrait, 'png') : undefined}
+        sizes={portrait ? '100vw' : undefined}
         alt=""
-        fetchPriority="high"
-        onLoad={() => onStatus('ready')}
-        onError={() => onStatus('error')}
+        fetchPriority={fill ? undefined : 'high'}
+        onLoad={() => onStatus?.('ready')}
+        onError={() => onStatus?.('error')}
       />
     </picture>
   );

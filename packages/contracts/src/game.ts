@@ -152,11 +152,16 @@ export const gameManifestSchema = z.looseObject({
     .string()
     .regex(/^media\/[a-zA-Z0-9_-]+\.(png|webp|svg)$/u)
     .optional(),
+  /** Artwork already contains the game title; no separate logo is needed. */
+  logoInArt: z.boolean().optional(),
   menus: gameMenusSchema.optional(),
   /** Build-relative source images used while this game loads. */
   loading: z
     .looseObject({
-      portrait: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.png$/u),
+      portrait: z
+        .string()
+        .regex(/^media\/[a-zA-Z0-9_-]+\.png$/u)
+        .optional(),
       landscape: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.png$/u),
     })
     .optional(),

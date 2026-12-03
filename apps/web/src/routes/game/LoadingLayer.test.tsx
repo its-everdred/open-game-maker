@@ -13,6 +13,16 @@ afterEach(() => {
 });
 
 describe('LoadingLayer', () => {
+  it('shows embedded-logo landscape artwork in a foreground and blurred fill without a logo', () => {
+    const view = render(
+      <LoadingLayer
+        game={{ ...game, logoInArt: true, logoUrl: '/logo.png', loadingUrls: { landscape: '/landscape.png' } }}
+      />,
+    );
+    expect(view.container.querySelector('.game-loading-logo-area')).toBeNull();
+    expect(view.container.querySelector('.game-loading-art img')).toHaveAttribute('src', '/landscape.png');
+    expect(view.container.querySelector('.game-loading-art-fill img')).toHaveAttribute('src', '/landscape.png');
+  });
   it('holds a neutral screen until metadata and cold artwork are ready', () => {
     const view = render(<LoadingLayer game={game} metadataReady={false} />);
     expect(view.container.querySelector('.game-loading-layer')).toHaveClass('is-neutral');
