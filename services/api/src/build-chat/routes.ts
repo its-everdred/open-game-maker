@@ -23,7 +23,15 @@ import {
 import { loadOutboxHandlers } from './outbox-handlers.js';
 import { createOutboxRelay } from './outbox-relay.js';
 import { createProgressPoller } from './progress-poller.js';
-import { insertChatRow, listSince, newMessageId, shownInChat, toMessage, type ChatRow } from './store.js';
+import {
+  insertChatRow,
+  latestSequence,
+  listSince,
+  newMessageId,
+  shownInChat,
+  toMessage,
+  type ChatRow,
+} from './store.js';
 import { createChatHub, formatChatFrame, type ChatHub } from './stream.js';
 import { getNarrationRenderer } from '../narration/render.js';
 import { authorizeChatJobAccess } from './authorization.js';
@@ -163,8 +171,10 @@ function chatStream(c: Context<ApiBindings>, job: ChatJob, since: number) {
     const finished = new Promise<void>((resolve) => {
       finish = resolve;
     });
+    stream.onAbort(finish);
     let cursor = since;
-    let chain = Promise.resolve();
+    const watermark = latestSequence(deps.sqlite, job.jobId);
+    let chain = stream.write(`event: replay-boundary\ndata: ${watermark}\n\n`).then(() => {});
     // Serial: each pass drains every row past the cursor, so wake-ups never reorder or repeat rows.
     const pump = () => {
       chain = chain
@@ -197,7 +207,6 @@ function chatStream(c: Context<ApiBindings>, job: ChatJob, since: number) {
     };
 
     const unsubscribe = runtime.hub.subscribe(job.jobId, pump);
-    stream.onAbort(finish);
     const keepalive = setInterval(() => {
       chain = chain
         .then(async () => {

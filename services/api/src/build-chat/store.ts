@@ -139,6 +139,13 @@ export function listSince(sqlite: Sqlite, jobId: string, since: number, limit = 
     .all(jobId, since, limit) as ChatRow[];
 }
 
+export function latestSequence(sqlite: Sqlite, jobId: string): number {
+  const row = sqlite.prepare('SELECT MAX(seq) AS seq FROM build_chat_messages WHERE job_id = ?').get(jobId) as {
+    seq: number | null;
+  };
+  return row.seq ?? 0;
+}
+
 export function markMirror(sqlite: Sqlite, id: string, state: MirrorState): void {
   sqlite.prepare('UPDATE build_chat_messages SET mirror_state = ? WHERE id = ?').run(state, id);
 }

@@ -42,6 +42,7 @@ import {
   toChatAttachment,
 } from '../build-chat/attachments.js';
 import { readBoundedBody } from '../app/read-body.js';
+import { ticketReplies } from './ticket-replies.js';
 
 const AIUR_BODY_BUDGET = 7_500_000;
 const MessageBody = z.object({
@@ -357,9 +358,7 @@ routes.get('/games/:gameId/tickets/:ticket/conversation', async (c) => {
       );
       return text ? [{ text, ...(typeof event.at === 'string' ? { at: event.at } : {}) }] : [];
     });
-    const replies = (transcript.status === 'fulfilled' ? [...transcript.value.events].reverse() : [])
-      .filter((event) => event.role === 'assistant' && event.body.trim())
-      .map((event) => ({ text: event.body, ...(event.timestamp ? { at: event.timestamp } : {}) }));
+    const replies = ticketReplies(transcript.status === 'fulfilled' ? transcript.value.events : []);
     return c.json({
       messages: orderConversation([...comments, ...sent, ...updates, ...replies]),
       workerUnavailable: progress.status === 'rejected' || transcript.status === 'rejected',

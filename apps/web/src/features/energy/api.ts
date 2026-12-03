@@ -86,10 +86,35 @@ export function energyRefusalText(
     : `This build exceeds the overall build budget ${WINDOW_PHRASES[window]}.${reset}`;
 }
 
-// The ring shows what is left in the tightest known window or provider reading; null when none is known.
+export function interimJobLeftPercent(view: EnergyView | undefined): number | null {
+  if (view?.weeklyJobs) {
+    const allowances = [view.weeklyJobs.newGames, view.weeklyJobs.edits].flatMap(({ limit, remaining }) =>
+      limit === null || remaining === null
+        ? []
+        : [limit === 0 ? 0 : Math.min(100, Math.round((100 * remaining) / limit))],
+    );
+    if (allowances.length) return Math.min(...allowances);
+  }
+  return null;
+}
+
+export function displayEnergyLevel(view: EnergyView | undefined): EnergyView['level'] {
+  const left = interimJobLeftPercent(view);
+  const provider = view?.level ?? 'unknown';
+  if (left === null) return provider;
+  const jobs = left <= 0 ? 'critical' : left < 25 ? 'limited' : 'healthy';
+  const severity = { unknown: -1, healthy: 0, limited: 1, critical: 2 } as const;
+  return severity[provider] > severity[jobs] ? provider : jobs;
+}
+
+// The launch ring uses the tightest finite interim job allowance when one is configured.
 export function energyLeftPercent(view: EnergyView | undefined): number | null {
+  const jobsLeft = interimJobLeftPercent(view);
+  if (jobsLeft !== null) return jobsLeft;
   const used = (view?.sources ?? [])
     .filter(({ id }) => /^(claude|codex):/.test(id) || id === 'fal')
-    .flatMap(({ usedPercent }) => (usedPercent === null ? [] : [usedPercent]));
+    .flatMap(({ usedPercent, stale, basis }) =>
+      usedPercent === null || stale || basis === 'unknown' ? [] : [usedPercent],
+    );
   return used.length === 0 ? null : Math.round(100 - Math.max(...used));
 }
