@@ -51,7 +51,7 @@ import { useAdminMe } from '../routes/admin/api';
 import { requireAdmin } from '../routes/admin/guard';
 import { useGameMenu, type GameMenuAction } from './GameMenu';
 import { VolumeCircle } from './VolumeCircle';
-import { BuildPanel, missingReviewTargets } from '../features/worker-builds/BuildTracker';
+import { BuildPanel, combinedPercent, missingReviewTargets } from '../features/worker-builds/BuildTracker';
 import { useWorkers } from '../features/worker-builds/useWorkers';
 import { commandSource, readOnlyGameIds, withoutGameCommands } from '../features/worker-builds/review-command';
 import { useWorkerReviews } from '../features/worker-builds/useWorkerReviews';
@@ -290,6 +290,13 @@ export function StudioMenu() {
   const editBadge = editCards.length + editDecisions.length + editSessions.length;
   // Play mode carries no tickets or agent context, so the button shows no count over a game.
   const badge = canCreate ? (isEdit ? editBadge : isGameView ? 0 : menuBadge) : 0;
+  const menuProgress =
+    canCreate && (!isGameView || isEdit)
+      ? (combinedPercent(workers) ??
+        (visibleBuilds.length
+          ? Math.round(visibleBuilds.reduce((total, job) => total + buildPercent(job), 0) / visibleBuilds.length)
+          : undefined))
+      : undefined;
   const threadCommands = useMemo(
     // In a game, that game's Commands and the core's; on the library, all of them.
     () =>
@@ -815,7 +822,7 @@ export function StudioMenu() {
         data-building={canCreate && buildingJobs.length > 0}
         data-blocking={blocked}
         aria-label="Menu"
-        aria-describedby={badge > 0 ? 'studio-menu-requests' : undefined}
+        aria-describedby={badge > 0 || menuProgress !== undefined ? 'studio-menu-requests' : undefined}
         aria-expanded={open}
         aria-controls="studio-menu-panel"
         onClick={() => {
@@ -832,13 +839,14 @@ export function StudioMenu() {
           </span>
         ) : null}
       </button>
-      {isEdit && editBadge > 0 ? (
+      {badge > 0 || menuProgress !== undefined ? (
         <span id="studio-menu-requests" className="sr">
-          {editBadge} ready for review
-        </span>
-      ) : badge > 0 ? (
-        <span id="studio-menu-requests" className="sr">
-          {badge} {badge === 1 ? 'review' : 'reviews'} open
+          {[
+            badge > 0 ? `${badge} ${badge === 1 ? 'review' : 'reviews'} open` : '',
+            menuProgress !== undefined ? `${menuProgress}% build progress` : '',
+          ]
+            .filter(Boolean)
+            .join(', ')}
         </span>
       ) : null}
       <span className="sr" role="status" aria-live="polite">

@@ -27,6 +27,12 @@ export type WorkerBuild = {
   last?: string;
 };
 
+export function combinedPercent(workers: readonly WorkerBuild[]): number | null {
+  return workers.length && workers.every((worker) => worker.percent !== null)
+    ? Math.round(workers.reduce((sum, worker) => sum + worker.percent!, 0) / workers.length)
+    : null;
+}
+
 type PanelProps = {
   workers: WorkerBuild[];
   past?: readonly PastTicket[];

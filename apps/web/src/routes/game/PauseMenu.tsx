@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 
 import { Icon } from '../../components/Icon';
+import { GlassButton, GlassOrb } from '../../components/glass';
 import '../../features/game-menu/game-menu.css';
 import './pause-menu.css';
 
@@ -74,29 +75,30 @@ export function PauseMenu({
       ) : null}
       <div className="game-menu-body is-play">
         <div className="game-menu-sec" style={{ gridArea: 'a' }}>
-          <button
+          <GlassButton
             ref={resumeRef}
-            className="game-menu-big is-go"
-            type="button"
+            tone="go"
+            size="lg"
+            block
             onClick={onResume}
             disabled={countdown !== undefined || resumeDisabled}
           >
             <Icon name="play" className="is-solid" />
             Resume
-          </button>
+          </GlassButton>
           {onRestart || onLeave ? (
             <div className="game-menu-pair">
               {onRestart && !playerOnly ? (
-                <button className="game-menu-big" type="button" onClick={onRestart}>
+                <GlassButton size="lg" block onClick={onRestart}>
                   <Icon name="replay" />
                   Restart
-                </button>
+                </GlassButton>
               ) : null}
               {onLeave ? (
-                <button className="game-menu-big" type="button" onClick={onLeave}>
+                <GlassButton size="lg" block onClick={onLeave}>
                   <Icon name="signOut" />
                   {playerOnly ? 'Exit' : 'Leave'}
-                </button>
+                </GlassButton>
               ) : null}
             </div>
           ) : null}
@@ -105,25 +107,14 @@ export function PauseMenu({
           <div className="game-menu-quiet">
             {!playerOnly ? (
               <div className="pause-sound" ref={soundRef}>
-                <button
-                  className="game-menu-circle"
-                  type="button"
-                  aria-label="Sound"
-                  aria-expanded={soundOpen}
-                  onClick={() => setSoundOpen((open) => !open)}
-                >
+                <GlassOrb aria-label="Sound" aria-expanded={soundOpen} onClick={() => setSoundOpen((open) => !open)}>
                   <Icon name={muted ? 'volumeOff' : 'volume'} />
-                </button>
+                </GlassOrb>
                 {soundOpen ? (
                   <div className="game-menu-sound pause-sound-pop">
-                    <button
-                      className="game-menu-circle"
-                      type="button"
-                      aria-label={muted ? 'Unmute' : 'Mute'}
-                      onClick={() => onMute(!muted)}
-                    >
+                    <GlassOrb aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => onMute(!muted)}>
                       <Icon name={muted ? 'volumeOff' : 'volume'} />
-                    </button>
+                    </GlassOrb>
                     <input
                       type="range"
                       min="0"
@@ -141,35 +132,24 @@ export function PauseMenu({
               </div>
             ) : null}
             {!playerOnly ? (
-              <button className="game-menu-circle" type="button" aria-label="Settings" onClick={onSettings}>
+              <GlassOrb aria-label="Settings" onClick={onSettings}>
                 <Icon name="settings" />
-              </button>
+              </GlassOrb>
             ) : null}
             {onEdit && !playerOnly ? (
-              <button
-                className="game-menu-circle"
-                type="button"
-                aria-label="Edit"
-                disabled={editDisabled}
-                onClick={onEdit}
-              >
+              <GlassOrb aria-label="Edit" disabled={editDisabled} onClick={onEdit}>
                 <Icon name="edit" />
-              </button>
+              </GlassOrb>
             ) : null}
             {onBug ? (
-              <button
-                className="game-menu-circle"
-                type="button"
-                aria-label={playerOnly ? 'Report a bug' : 'File a bug'}
-                onClick={onBug}
-              >
+              <GlassOrb aria-label={playerOnly ? 'Report a bug' : 'File a bug'} onClick={onBug}>
                 <Icon name="bug" />
-              </button>
+              </GlassOrb>
             ) : null}
             {onMore && !playerOnly ? (
-              <button className="game-menu-circle" type="button" aria-label="More" onClick={onMore}>
+              <GlassOrb aria-label="More" onClick={onMore}>
                 <Icon name="more" />
-              </button>
+              </GlassOrb>
             ) : null}
           </div>
         </div>

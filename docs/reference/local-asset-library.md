@@ -236,6 +236,11 @@ kit bundling Kenney Future) are listed once.
 Known limits: a pixel font drawn with fully rounded pixels, and a decorative face with no metadata, can land in `sans`
 or `serif`; the vision tagging step can propose more.
 
+Chequered Ink's All Fonts Pack is restricted to private, local-only use in this library. Eligible licensees have at most 20 employees and
+USD 2 million in turnover, and may use it on up to 20 licensed units. Bundled use must discourage extraction (for
+example with a permission notice); do not offer its glyphs for end users' commercial designs. The licence prohibits
+sublicensing and AI training on the fonts or graphics containing them. Consult the bundled agreement for all terms.
+
 ## Drive inbox (`scripts/drive-sync/`)
 
 `drive_sync.py` watches one shared Google Drive folder with a read-only service account. It waits until each drop (a top-level file or subfolder) has settled, downloads it into a fresh `inbox/quarantine/` folder, verifies MD5s, and tests archives for zip-slip, links, corruption and size limits without unpacking them. Then it writes `manifest.json` with strict default rights (`vision-input` only, private, no redistribution) and queues the drop. Setup and details are in `scripts/py/drive-sync/README.md`.

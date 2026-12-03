@@ -41,9 +41,14 @@ export async function apiFetch(path: string, init: ApiInit = {}): Promise<Respon
       .json()
       .catch(() => null);
     if (body && typeof body === 'object' && 'error' in body && body.error === 'fresh_sign_in_required') {
+      window.dispatchEvent(new Event('ogm:fresh-sign-in-required'));
       const next = `${window.location.pathname}${window.location.search}${window.location.hash}`;
       const params = new URLSearchParams({ next, reauth: '1' });
-      window.location.assign(`/signin?${params}`);
+      try {
+        window.location.assign(`/signin?${params}`);
+      } catch {
+        // Embedded shells can reject navigation; preserve the API error for the page fallback.
+      }
     }
   }
   const userId = response.headers.get('x-ogm-user-id');
