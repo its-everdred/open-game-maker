@@ -223,6 +223,34 @@ an automerge publish of the same main, which failed when the API ran out of heap
 House of Loki (no asset prebuild) worked 4.8 min after 25 min in the queue. #1874 reduces how many games publish. The
 queue and the repeated work set how long each one takes.
 
+### Per-ticket before/after, cycle 3 (descriptive, windows end 2026-12-03 18:08Z)
+
+Same script, windows from each install to 18:08Z. Still under half a day each; every bump count is **n<10**.
+
+| Ticket | Window | Bump share of merges | Bumps without a request | Bump run in flight | Publishes |
+|---|---|---|---|---|---|
+| og #1364 per-game pins | 06:38–18:08 (12 h) | 2 of 19 (11 %; baseline 26 %) | n/a | 8 of 12 h (70 %; includes #1351, the last automatic bump) | bump 3 ok / 2 fail, game 6 ok / 3 fail (67 %) |
+| core #1873 request-only | 10:09–18:08 (8 h) | 1 of 16 (6 %) | 0 (core main moved 18 commits; 1 push, the requested #1385) | 2 of 8 h (29 %) | game 3 ok / 2 fail (60 %) |
+| core #1874 affected only | 14:16–18:08 (4 h) | 1 of 13 (8 %) | 0 | 2 of 4 h (61 %, all #1385) | #1385 selected 5 of 5 games (every pin moved); 0 saved |
+
+Verdicts unchanged: #1873 works as designed (no unrequested bump in 8 h); #1364 and #1874 have not yet seen a bump that
+moves fewer than five pins, so they have nothing to compare. Game PR open→merge median 137 min (n = 12; baseline 199).
+
+**#1385 publish run so far** (merged 16:31:54Z): Blobs live 17:47:48Z (76 min after merge, 43 of it queue), Dusk Helm
+17:47–18:15Z (27.5 min of work, no queue), Goblin Cellar started 18:15Z, then House of Loki (already republished by the
+automerge publish at 18:20:54Z, so it should coalesce) and RestoreBound. The automerge House of Loki publish waited 30.5 min
+wall, mostly behind Dusk Helm. Standalone `og-publish` wall time in the #1873 window: Blobs median 53 min (n = 3), House of
+Loki 44 min (n = 4), Goblin Cellar 31 min (n = 2).
+
+**Changes this cycle.**
+- core #1941 (per-game publish asset cache, #1939) merged 18:42:59Z (`6dec969b7`). Not yet on the host: the stack moved
+  to `0516fa74a` at 18:40Z (the deploy took 27 min); #1941 lands with the next deploy. Its saving (up to 8.8 min of
+  Blobs' 27.5 min) can only be read from the second Blobs publish after that deploy (the first fills the cache).
+- core #1940 (publish queue and wall time, P1) queued: `agent:todo` at 18:09Z, once the core daemon answered.
+- 18:05Z: `ogm-automerge.service` drop-in `KillMode=process`. Its publishes (`setsid nohup og-publish.sh`) stayed in the
+  unit's cgroup, so the 15:36:14Z restart killed 5 queued publishes. `ogm-auto-update` and `ogm-host-steps` already had
+  it. Moving each publish into its own `ogm-heavy.slice` unit stays in #1940.
+
 ## Appendix: frozen baseline output
 
 ```
