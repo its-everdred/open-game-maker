@@ -137,9 +137,15 @@ export function releaseReservation(input: { db: Db; jobId: string; at: Date; zon
   const released = ledger
     .filter((entry) => entry.kind === 'release')
     .reduce((sum, entry) => sum + entry.amountMicroUsd, 0);
-  const unused = Math.max(0, reserved - Math.min(row.usageMicroUsd, reserved) - released);
-  if (unused === 0) return 0;
   const reservationDay = ledger.find((entry) => entry.kind === 'reservation')?.dayKey ?? dayKey(input.at, input.zone);
+  const usageEntries = ledger.filter((entry) => entry.kind === 'usage');
+  const usageOnReservationDay = usageEntries.length
+    ? usageEntries
+        .filter((entry) => entry.dayKey === reservationDay)
+        .reduce((sum, entry) => sum + entry.amountMicroUsd, 0)
+    : row.usageMicroUsd;
+  const unused = Math.max(0, reserved - Math.min(usageOnReservationDay, reserved) - released);
+  if (unused === 0) return 0;
   insert(input.db, {
     familyId: row.familyId,
     userId: row.creatorId,
