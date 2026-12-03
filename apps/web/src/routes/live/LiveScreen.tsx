@@ -7,7 +7,9 @@ import { mountGameFrame, type GameFrameController, type GameFrameState } from '.
 import { api } from '../../lib/api/client';
 import { PlatformHud } from '../game/PlatformHud';
 import { useEarlyAwayHold } from '../game/away-pause';
+import { playLinkDenial } from '../play/api';
 import '../../features/commands-inbox/review-deck.css';
+import '../games/games.css';
 import '../slice/slice.css';
 
 type LiveAccess = { gameId: string; accessId: string; version: string; design: { rev: number; doc: DesignDoc } };
@@ -70,6 +72,7 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
   const menuResumePending = useRef(false);
   // A cached capability points at an earlier generation. Wait for the fresh lookup on each visit.
   const live = access.isFetching || access.isError ? undefined : access.data;
+  const comingSoon = [game.error, access.error].some((error) => playLinkDenial(error) === 'coming_soon');
   useEarlyAwayHold(Boolean(slug && ticket), '', awayHold, () => {
     storeLiveAway(awayKey, true);
     frame?.pause();
@@ -132,7 +135,7 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
       ) : null}
       {game.isError || access.isError || state === 'error' ? (
         <p className="review-deck-playable-state slice-screen-state" role="status">
-          The game did not load.
+          {comingSoon ? <span className="game-new-badge live-coming-soon">Coming soon</span> : 'The game did not load.'}
         </p>
       ) : null}
     </main>
