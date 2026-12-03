@@ -29,7 +29,10 @@ describe('private conversation start', () => {
   it('reserves the cap and privately delivers scoped context and exact words before release', async () => {
     const { deps, client } = setup();
     const result = await beginHeldConversation(deps, users.owner, input);
-    expect(client.startHeldConversation).toHaveBeenCalledWith(`ogm:conversation:${result.conversationId}`);
+    expect(client.startHeldConversation).toHaveBeenCalledWith(
+      `ogm:conversation:${result.conversationId}`,
+      expect.any(AbortSignal),
+    );
     expect(client.setSpendCap).toHaveBeenCalledOnce();
     expect(client.messageHeldConversation).toHaveBeenCalledTimes(2);
     const [context, source] = client.messageHeldConversation.mock.calls;
@@ -48,7 +51,9 @@ describe('private conversation start', () => {
     await expect(beginHeldConversation(deps, users.owner, input)).rejects.toThrow('message_delivery_unknown');
     clock.mockReturnValue(1_800_000_002_000);
     await beginHeldConversation(deps, users.owner, input);
-    expect(client.messageHeldConversation.mock.calls[1]).toEqual(client.messageHeldConversation.mock.calls[0]);
+    expect(client.messageHeldConversation.mock.calls[1]?.slice(0, 3)).toEqual(
+      client.messageHeldConversation.mock.calls[0]?.slice(0, 3),
+    );
     clock.mockRestore();
   });
 

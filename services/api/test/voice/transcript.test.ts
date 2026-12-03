@@ -138,6 +138,7 @@ describe('POST /internal/voice/transcript', () => {
       'held-1',
       'Make the bridge wider',
       conversation.messageId,
+      expect.any(AbortSignal),
     );
     expect(listSince(deps.sqlite, conversation.id, 0).map(({ text }) => text)).toEqual([
       'Make the bridge wider',
@@ -179,7 +180,12 @@ describe('POST /internal/voice/transcript', () => {
       .prepare('SELECT id FROM agent_conversations WHERE creator_id = ?')
       .get(ids.creator) as { id: string };
     expect(listSince(deps.sqlite, conversation.id, 0)[0]!.text).toBe(text);
-    expect(aiur.messageHeldConversation).toHaveBeenLastCalledWith('held-1', text, expect.stringMatching(/^m_/));
+    expect(aiur.messageHeldConversation).toHaveBeenLastCalledWith(
+      'held-1',
+      text,
+      expect.stringMatching(/^m_/),
+      expect.any(AbortSignal),
+    );
   });
 
   it('does not claim a lost held-start response was delivered or create a second worker', async () => {

@@ -94,8 +94,17 @@ describe('held worker admission', () => {
       'release',
       'persist-released',
     ]);
-    expect(client.messageHeldConversation).toHaveBeenNthCalledWith(1, 'held-1', 'private scoped context', 'context-m1');
-    expect(client.messageHeldConversation).toHaveBeenCalledWith('held-1', 'hello', 'm1');
+    expect(client.startHeldConversation).toHaveBeenCalledWith('ogm:abc', expect.any(AbortSignal));
+    expect(client.setSpendCap).toHaveBeenCalledWith('42', '1.00', expect.any(AbortSignal));
+    expect(client.releaseHeldConversation).toHaveBeenCalledWith('held-1', expect.any(AbortSignal));
+    expect(client.messageHeldConversation).toHaveBeenNthCalledWith(
+      1,
+      'held-1',
+      'private scoped context',
+      'context-m1',
+      expect.any(AbortSignal),
+    );
+    expect(client.messageHeldConversation).toHaveBeenCalledWith('held-1', 'hello', 'm1', expect.any(AbortSignal));
     expect(state().phase).toBe('released');
   });
 
@@ -198,7 +207,12 @@ describe('held worker admission', () => {
     await startHeldWorker(store, client, input);
     expect(client.startHeldConversation).toHaveBeenCalledTimes(1);
     expect(client.messageHeldConversation).toHaveBeenCalledTimes(3);
-    expect(client.messageHeldConversation).toHaveBeenLastCalledWith('held-1', 'private scoped context', 'context-m1');
+    expect(client.messageHeldConversation).toHaveBeenLastCalledWith(
+      'held-1',
+      'private scoped context',
+      'context-m1',
+      expect.any(AbortSignal),
+    );
     expect(client.releaseHeldConversation).toHaveBeenCalledTimes(2);
   });
 });

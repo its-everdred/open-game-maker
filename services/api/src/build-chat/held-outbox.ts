@@ -24,6 +24,7 @@ export async function sendHeldMessage(deps: AppDeps, client: AiurClient, row: Me
     ).href;
     const notice = [
       `Private conversation context is available at ${base} using the Authorization header Bearer ${token}.`,
+      'When hasMore is true, fetch the next page by adding ?after=<nextAfter> to the context URL.',
       ...attachments.map(
         (attachment) => `${attachment.name}: ${base}/attachments/${encodeURIComponent(attachment.id)}`,
       ),
@@ -32,7 +33,7 @@ export async function sendHeldMessage(deps: AppDeps, client: AiurClient, row: Me
     const result = await client.messageHeldConversation(
       row.aiurId,
       notice,
-      `context:${row.id}:${slot}`,
+      `context-v2:${row.id}:${slot}`,
       AbortSignal.timeout(10_000),
     );
     if (result.warning === 'outcome_unknown') return false;

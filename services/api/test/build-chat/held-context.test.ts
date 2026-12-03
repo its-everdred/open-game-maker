@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
 import { createHeldRecord } from '../../src/build-chat/held-store.js';
+import { insertChatRow } from '../../src/build-chat/store.js';
+import { claimAttachments, storeAttachment } from '../../src/build-chat/attachments.js';
 import routes, { heldContextToken } from '../../src/agent-conversations/routes.js';
 import type { ApiBindings } from '../../src/app/types.js';
 import { chatJob, makeChatDeps, users } from './setup.js';
@@ -28,6 +30,57 @@ function setup() {
 }
 
 describe('private held conversation context', () => {
+  it('pages through later messages and their attachments without exposing cursor markers', async () => {
+    const { app, deps, record } = setup();
+    deps.sqlite.transaction(() => {
+      for (let i = 0; i < 1000; i += 1)
+        insertChatRow(deps.sqlite, { jobId: record.id, actor: 'creator', kind: 'text', text: `message ${i}` });
+    })();
+    insertChatRow(deps.sqlite, {
+      jobId: record.id,
+      actor: 'system',
+      kind: 'progress',
+      text: 'cursor marker',
+      aiur: { ticket: '42', topic: 'held-thread-cursor' },
+    });
+    const last = insertChatRow(deps.sqlite, {
+      jobId: record.id,
+      actor: 'creator',
+      kind: 'text',
+      text: 'last message',
+    }).row!;
+    const attachment = await storeAttachment(deps.sqlite, deps.blobStore, {
+      jobId: record.id,
+      creatorId: users.owner.userId,
+      type: 'text/plain',
+      name: 'note.txt',
+      bytes: new TextEncoder().encode('private'),
+    });
+    claimAttachments(deps.sqlite, {
+      ids: [attachment.id],
+      jobId: record.id,
+      creatorId: users.owner.userId,
+      messageId: last.id,
+    });
+    const token = heldContextToken(deps, record.id, record.gameId);
+    const path = `/internal/agent-conversations/${record.id}`;
+    const headers = { authorization: `Bearer ${token}` };
+    const first = await (await app.request(path, { headers })).json();
+    expect(first.hasMore).toBe(true);
+    expect(first.messages).toHaveLength(1000);
+    const second = await (await app.request(`${path}?after=${first.nextAfter}`, { headers })).json();
+    expect(second.hasMore).toBe(false);
+    expect(second.messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: 'last message',
+          attachments: [expect.objectContaining({ id: attachment.id })],
+        }),
+      ]),
+    );
+    expect(second.messages).not.toEqual(expect.arrayContaining([expect.objectContaining({ text: 'cursor marker' })]));
+    expect((await app.request(`${path}?after=-1`, { headers })).status).toBe(400);
+  }, 120_000);
   it('revokes a scoped bearer as soon as the creator loses edit access', async () => {
     const { app, deps, record } = setup();
     const token = heldContextToken(deps, record.id, record.gameId);

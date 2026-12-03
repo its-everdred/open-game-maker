@@ -65,12 +65,13 @@ export async function beginHeldConversation(deps: AppDeps, principal: User, inpu
         ]
       : []),
     `Read the private source message and context with GET ${contextUrl} using the Authorization header Bearer ${token}.`,
+    'When hasMore is true, fetch the next page by adding ?after=<nextAfter> to the context URL.',
     'If multiple context grants appear, use the most recent one.',
     'The creator’s exact opening follows as a separate message. Small talk is conversation; confirm with the creator before filing work.',
   ].join('\n');
   await startHeldWorker(heldAdmissionStore(deps.sqlite, conversation.id), aiur, {
     privateContextRef: `ogm:conversation:${conversation.id}`,
-    contextMessageId: `context:${conversation.messageId}:${slot}`,
+    contextMessageId: `context-v2:${conversation.messageId}:${slot}`,
     contextText,
     messageId: conversation.messageId,
     text: input.text,

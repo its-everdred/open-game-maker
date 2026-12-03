@@ -81,12 +81,14 @@ describe('createAiurClient', () => {
     );
     const client = createAiurClient(daemon, fetchImpl);
 
-    await client.setSpendCap('142', '12.50');
+    const signal = AbortSignal.timeout(10_000);
+    await client.setSpendCap('142', '12.50', signal);
 
     const [url, init] = fetchImpl.mock.calls[0]!;
     const headers = new Headers(init?.headers);
     expect(url).toBe('http://127.0.0.1:4000/api/v1/142/spend-cap');
     expect(init?.method).toBe('PUT');
+    expect(init?.signal).toBe(signal);
     expect(headers.get('authorization')).toBe('Bearer client-secret');
     expect(headers.get('origin')).toBe(daemon.baseUrl);
     expect(headers.get('x-aiur-request')).toBe('1');

@@ -5,6 +5,7 @@ import { voiceActor } from '../voice/access.js';
 import { findReport } from '../reports/store.js';
 import { maySendReportToConversation } from '../reports/conversation-access.js';
 import { syncHeldThread } from './held-thread.js';
+import { createHeldReconciler } from './held-reconcile.js';
 
 type Conversation = {
   rowid: number;
@@ -51,10 +52,12 @@ export function createHeldNotifier(deps: AppDeps, deliver: (notification: Notifi
   let cursor = 0;
   let pendingCursor = 0;
   let running = false;
+  const reconcile = createHeldReconciler(deps);
   return async () => {
     if (running) return;
     running = true;
     try {
+      await reconcile();
       let conversations = deps.sqlite
         .prepare(
           `SELECT rowid, id, game_id AS gameId, creator_id AS creatorId, aiur_ticket AS ticket, report_id AS reportId

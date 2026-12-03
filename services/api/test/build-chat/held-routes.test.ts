@@ -72,7 +72,12 @@ describe('game conversation admission', () => {
     });
     expect(response.status).toBe(202);
     expect(aiur.startHeldConversation).not.toHaveBeenCalled();
-    expect(aiur.messageHeldConversation).toHaveBeenLastCalledWith('held-1', 'original opening', record.messageId);
+    expect(aiur.messageHeldConversation).toHaveBeenLastCalledWith(
+      'held-1',
+      'original opening',
+      record.messageId,
+      expect.any(AbortSignal),
+    );
     expect(aiur.releaseHeldConversation).toHaveBeenCalledOnce();
   }, 120_000);
   it('requires an editor and reuses the same held start for a retry', async () => {
@@ -175,7 +180,7 @@ describe('game conversation admission', () => {
       5,
       'held-1',
       expect.stringContaining(`/attachments/${attachment.id}`),
-      expect.stringMatching(/^context:m_00000000-0000-4000-8000-000000000002:\d+$/),
+      expect.stringMatching(/^context-v2:m_00000000-0000-4000-8000-000000000002:\d+$/),
       expect.any(AbortSignal),
     );
     expect(aiur.messageHeldConversation).toHaveBeenNthCalledWith(

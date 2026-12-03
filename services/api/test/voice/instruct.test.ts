@@ -135,6 +135,7 @@ describe('POST /internal/voice/instruct', () => {
       'held-1',
       'Hello there',
       expect.stringMatching(/^m_/),
+      expect.any(AbortSignal),
     );
   }, 120_000);
   it('applies the job creation rate limit to voice edit sessions', async () => {

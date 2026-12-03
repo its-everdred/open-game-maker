@@ -94,6 +94,11 @@ const routes = new Hono<ApiBindings>()
     const deps = c.get('deps');
     const source = getChatRow(deps.sqlite, found.conversation.messageId);
     if (!source || source.jobId !== found.conversation.id) return c.json({ error: 'not_found' }, 404);
+    const afterText = c.req.query('after') ?? '0';
+    if (!/^(?:0|[1-9]\d*)$/.test(afterText) || !Number.isSafeInteger(Number(afterText)))
+      return c.json({ error: 'invalid_cursor' }, 400);
+    const rows = listSince(deps.sqlite, found.conversation.id, Number(afterText), 1001);
+    const page = rows.slice(0, 1000);
     c.header('Cache-Control', 'private, no-store');
     return c.json({
       conversationId: found.conversation.id,
@@ -101,7 +106,9 @@ const routes = new Hono<ApiBindings>()
       branchId: found.conversation.branchId,
       kind: found.conversation.kind,
       source: { id: source.id, at: source.at, text: source.text },
-      messages: listSince(deps.sqlite, found.conversation.id, 0, 1000)
+      nextAfter: page.at(-1)?.seq ?? Number(afterText),
+      hasMore: rows.length > page.length,
+      messages: page
         .filter((row) => row.aiurTopic !== 'held-thread-cursor')
         .map((row) => ({
           id: row.id,

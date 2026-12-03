@@ -19,17 +19,19 @@ export interface HeldAdmissionStore {
 }
 
 type HeldClient = {
-  startHeldConversation(ref: string): Promise<HeldIdentity>;
+  startHeldConversation(ref: string, signal?: AbortSignal): Promise<HeldIdentity>;
   setSpendCap(
     ticket: string,
     amount: string,
+    signal?: AbortSignal,
   ): Promise<{ cap_amount: string; state: 'active' | 'unavailable' | 'budget_exhausted' }>;
   messageHeldConversation(
     id: string,
     text: string,
     messageId: string,
+    signal?: AbortSignal,
   ): Promise<{ request_id: string; warning?: 'outcome_unknown' }>;
-  releaseHeldConversation(id: string): Promise<unknown>;
+  releaseHeldConversation(id: string, signal?: AbortSignal): Promise<unknown>;
 };
 
 type HeldInput = {
@@ -55,7 +57,7 @@ export async function startHeldWorker(
     if (!(await store.claim())) throw new Error('start_outcome_unknown');
     let held: HeldIdentity;
     try {
-      held = await client.startHeldConversation(input.privateContextRef);
+      held = await client.startHeldConversation(input.privateContextRef, AbortSignal.timeout(10_000));
     } catch (error) {
       if (
         error instanceof AiurConfigError ||
@@ -71,7 +73,7 @@ export async function startHeldWorker(
   }
   if (state.phase === 'creating') throw new Error('start_outcome_unknown');
   if (state.phase === 'held') {
-    const cap = await client.setSpendCap(state.held.ticket, input.capUsd);
+    const cap = await client.setSpendCap(state.held.ticket, input.capUsd, AbortSignal.timeout(10_000));
     if (
       cap.state !== 'active' ||
       Math.round(Number(cap.cap_amount) * 1_000_000) !== Math.round(Number(input.capUsd) * 1_000_000)
@@ -82,10 +84,16 @@ export async function startHeldWorker(
       state.held.conversation_id,
       input.contextText,
       input.contextMessageId,
+      AbortSignal.timeout(10_000),
     );
     if (context.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
     input.authorize();
-    const result = await client.messageHeldConversation(state.held.conversation_id, input.text, input.messageId);
+    const result = await client.messageHeldConversation(
+      state.held.conversation_id,
+      input.text,
+      input.messageId,
+      AbortSignal.timeout(10_000),
+    );
     if (result.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
     await store.recordSent();
     state = { phase: 'sent', held: state.held };
@@ -97,11 +105,12 @@ export async function startHeldWorker(
         state.held.conversation_id,
         input.contextText,
         input.contextMessageId,
+        AbortSignal.timeout(10_000),
       );
       if (context.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
     }
     input.authorize();
-    await client.releaseHeldConversation(state.held.conversation_id);
+    await client.releaseHeldConversation(state.held.conversation_id, AbortSignal.timeout(10_000));
     await store.recordReleased();
   }
   return state.held;
