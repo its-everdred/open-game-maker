@@ -6,6 +6,7 @@ import type { Job } from '@ogm/contracts';
 import { BuildPanel } from './BuildTracker';
 import { pushUpdate, setUpdateOwner } from '../../lib/notify/slice';
 
+vi.mock('./BuildOrder', () => ({ BuildOrder: () => <div>Build order screen</div> }));
 vi.mock('./MissingMedia', () => ({ MissingMedia: ({ path }: { path: string }) => <span>{path}</span> }));
 vi.mock('./TicketDetail', () => ({
   TicketDetail: ({
@@ -40,6 +41,17 @@ afterEach(() => {
 });
 
 describe('build tracker', () => {
+  it('shows the build order banner for running agents', () => {
+    render(
+      <BuildPanel
+        id="builds"
+        gameId="game"
+        workers={[{ ticket: '1', title: 'Road', percent: null, etaSeconds: null, running: true }]}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /1 agent working/ }));
+    expect(screen.getByText('Build order screen')).toBeVisible();
+  });
   it('lists live progress without guessing an ETA and shows waiting states instead of a full bar', () => {
     render(
       <BuildPanel

@@ -24,6 +24,7 @@ export type WorkerBuild = {
   startedAt?: string;
   elapsedSeconds?: number;
   state?: string;
+  running?: boolean;
   phase?: string;
   /** One plain line on where the ticket stands (aiur's live activity or summary). */
   last?: string;
@@ -63,6 +64,7 @@ export function BuildPanel({
   const [conversation, setConversation] = useState<ConversationTarget>();
   const [detail, setDetail] = useState<DetailTarget>();
   const [showBuildOrder, setShowBuildOrder] = useState(false);
+  const runningAgents = workers.filter((worker) => worker.running).length;
   if (showBuildOrder && gameId)
     return (
       <BuildOrder
@@ -101,9 +103,9 @@ export function BuildPanel({
           </button>
         )}
       </div>
-      {gameId && workers.some((worker) => worker.state === 'in-progress') && (
+      {gameId && runningAgents > 0 && (
         <GlassActivityBanner onClick={() => setShowBuildOrder(true)} endIcon="›">
-          {workers.filter((worker) => worker.state === 'in-progress').length} agents working
+          {runningAgents} {runningAgents === 1 ? 'agent' : 'agents'} working
         </GlassActivityBanner>
       )}
       {finished.length > 0 && (
