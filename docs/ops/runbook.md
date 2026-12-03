@@ -845,6 +845,9 @@ the handler is live. Other API releases keep moving. Prefer a new versioned rout
 the old route's security baseline through the compatibility window. Once active, do not bypass a restriction for
 older or missing client versions: `x-ogm-web-build` is a caller-supplied compatibility hint, never proof of identity or
 permission. Older bundles and event streams may omit it; a cached older client may still need to sign in after activation.
+Remove the legacy media URL fields added for web SHA `719be06d6` only after the public `ogm-build.json` marker reports a
+web SHA beyond that build. This applies to chat `url`/`poster`, catalog `thumbnailUrl`, narration `audio_url`/
+`alignment_url`, review-round `url`, and worker detail/sent-message `url` fields.
 Do not install
 `ops/patches/ogm-auto-update-web-gate.patch`: the web deployment cap and quiet hours would hold API releases.
 The non-blocking `ops/patches/ogm-auto-update-web-lag.patch` reports the services and deployed web SHAs and the

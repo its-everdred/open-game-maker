@@ -444,6 +444,11 @@ describe('games routes', () => {
       url: 'https://github.com/instance/games',
     });
     expect(provisioner.calls).toEqual([{ id: body.id, title: 'Castle Game', slug: body.slug, visibility: 'private' }]);
+    const starter = deps.db.select().from(schema.builds).get();
+    expect(starter).toMatchObject({ gameId: body.id, gitSha: '0'.repeat(40), status: 'tested', artifact: 'present' });
+    expect(deps.sqlite.prepare('SELECT latest_build_id FROM branches WHERE game_id = ?').get(body.id)).toEqual({
+      latest_build_id: starter!.id,
+    });
     expect(deps.db.select().from(schema.games).get()).toMatchObject({
       id: body.id,
       ownerId: creator.userId,
@@ -498,20 +503,7 @@ describe('games routes', () => {
       .run();
     installUsers(deps, [{ ...creator, userId: owner.id, email: owner.email }]);
     const ownerHeaders = { ...asUser(owner.id), cookie: session };
-    deps.db
-      .insert(schema.branches)
-      .values({
-        id: `branch-${id}`,
-        gameId: id,
-        name: 'main',
-        gitRef: `branch/${id}`,
-        headRev: 0,
-        latestBuildId: 'build1',
-        status: 'active',
-        createdBy: owner.id,
-        createdAt: now,
-      })
-      .run();
+    deps.db.update(schema.branches).set({ latestBuildId: 'build1' }).where(eq(schema.branches.gameId, id)).run();
     const directory = join(deps.config.gamesRoot, id, 'build1');
     mkdirSync(join(directory, 'media'), { recursive: true });
     writeFileSync(join(directory, '.complete'), '');
@@ -565,20 +557,7 @@ describe('games routes', () => {
       .run();
     installUsers(deps, [{ ...creator, userId: owner.id, email: owner.email }]);
     const ownerHeaders = { ...asUser(owner.id), cookie: session };
-    deps.db
-      .insert(schema.branches)
-      .values({
-        id: `branch-${id}`,
-        gameId: id,
-        name: 'main',
-        gitRef: `branch/${id}`,
-        headRev: 0,
-        latestBuildId: 'build1',
-        status: 'active',
-        createdBy: owner.id,
-        createdAt: now,
-      })
-      .run();
+    deps.db.update(schema.branches).set({ latestBuildId: 'build1' }).where(eq(schema.branches.gameId, id)).run();
     const directory = join(deps.config.gamesRoot, id, 'build1');
     mkdirSync(join(directory, 'media'), { recursive: true });
     for (const file of [
@@ -815,18 +794,6 @@ describe('games routes', () => {
     deps.registry.repoProvisioner = new NullRepoProvisioner();
     const { app } = await makeApp(deps);
     const { id } = (await (await createGame(app)).json()) as { id: string };
-    const branch = {
-      id: `branch-${id}`,
-      gameId: id,
-      name: 'main',
-      gitRef: `branch/${id}`,
-      headRev: 0,
-      latestBuildId: null,
-      status: 'active' as const,
-      createdBy: creator.userId,
-      createdAt: now,
-    };
-    deps.db.insert(schema.branches).values(branch).run();
     const stats = async () =>
       (
         (await (await app.request('/api/v1/games', { headers: asUser(creator.userId) })).json()) as {
@@ -835,6 +802,7 @@ describe('games routes', () => {
       ).games[0]!.stats;
     // A game nobody has played or published shows no stat cells rather than zeros.
     expect(await stats()).toEqual({});
+    const branch = deps.db.select().from(schema.branches).where(eq(schema.branches.gameId, id)).get()!;
     deps.db
       .insert(schema.builds)
       .values({
