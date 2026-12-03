@@ -251,6 +251,30 @@ Loki 44 min (n = 4), Goblin Cellar 31 min (n = 2).
   unit's cgroup, so the 15:36:14Z restart killed 5 queued publishes. `ogm-auto-update` and `ogm-host-steps` already had
   it. Moving each publish into its own `ogm-heavy.slice` unit stays in #1940.
 
+### Per-ticket before/after, cycle 4 (descriptive, windows end 2026-12-03 18:46Z)
+
+| Ticket | Window | Bump share of merges | Bumps without a request | Bump run in flight | Publishes |
+|---|---|---|---|---|---|
+| og #1364 per-game pins | 06:38–18:46 (12 h) | 2 of 19 (11 %; baseline 26 %) | n/a | 9 of 12 h (70 %) | bump 4 ok / 2 fail, game 6 ok / 3 fail (67 %) |
+| core #1873 request-only | 10:09–18:46 (8.6 h) | 1 of 16 (6 %) | 0 (core main moved 19 commits; 1 push, the requested #1385) | 3 of 9 h (33 %) | bump 2 ok / 0, game 3 ok / 2 fail (60 %) |
+| core #1874 affected only | 14:16–18:46 (4.5 h) | 1 of 13 (8 %) | 0 | 3 of 4.5 h (62 %, all #1385) | #1385 selected 5 of 5 games; 0 saved |
+
+No merge since cycle 3 changed a pin; the verdicts stand (#1873 works, #1364 and #1874 still have no partial bump to
+read). #1385's publishes were still running at 18:46Z: Blobs and Dusk Helm done, Goblin Cellar running since 18:15Z,
+House of Loki and RestoreBound after it, so `[B2] start->last publish` (168 min) is a lower bound. Standalone
+`og-publish` wall time since #1873: Blobs median 53 min (n = 3), House of Loki 38 min (n = 5), Goblin Cellar 31 min
+(n = 2). Game PR open→merge median 137 min (n = 12, #1874 window; baseline 199).
+
+**Publish asset cache (#1941): pending.** At 18:46Z the stack was still on `0516fa74a` and
+`~/.cache/ogm/publish-assets/` did not exist. `auto-update.sh` sleeps 1800 s between passes; the last pass ended about
+18:40Z after its 27 min deploy, so `6dec969b7` reaches the host gm at about 19:35–19:45Z. No Blobs publish was queued.
+The `gm build assets` time (8.8 min baseline, empty cache) is read from the first Blobs publish after that deploy (fills
+the cache) and the second (reuses it).
+
+**core #1940** (P1, publish wall time): `agent:todo` + `priority:1` since 18:09Z, not dispatched at 18:46Z, no PR. The
+core daemon was intermittently unresponsive (alerts `system.orchestrator.unresponsive`, up to 90 s, 78 messages waiting;
+`aiur-main status` timed out at 18:47Z, load ~75).
+
 ## Appendix: frozen baseline output
 
 ```
