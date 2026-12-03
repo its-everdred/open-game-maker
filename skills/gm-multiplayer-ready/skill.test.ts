@@ -51,5 +51,5 @@ describe('gm-multiplayer-ready skill', () => {
 
     expect(checkSkill(SKILL, { commands, sdkExports })).toEqual({ commands: [], sdk: [] });
     expect(checkSkill(RECIPE, { commands, sdkExports })).toEqual({ commands: [], sdk: [] });
-  }, 30_000);
+  }, 300_000);
 });

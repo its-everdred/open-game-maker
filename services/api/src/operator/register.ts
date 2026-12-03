@@ -11,6 +11,7 @@ import { invalidateArtifactGrants } from '../artifacts/session-grants.js';
 import type { AppDeps } from '../app/types.js';
 import { findGame } from '../games/games.js';
 import { registeredSlug, registerExistingGame } from '../games/register.js';
+import { validateRegistrationDescription } from '../games/registration-description.js';
 import { findGameBySlugOrId } from '../games/slug.js';
 
 export const OperatorRegisterBody = RegisterGameBody.extend({ slug: z.string().min(1).max(48) }).strict();
@@ -20,6 +21,7 @@ type Input = z.infer<typeof OperatorRegisterBody>;
 export function registerOperatorGame(deps: AppDeps, body: Input) {
   const { db } = deps;
   if (registeredSlug(body.repo.path) !== body.slug) throw new HttpError(422, 'game_slug_mismatch');
+  const descriptionCheck = validateRegistrationDescription(body.daemon.checkoutPath, body.repo.path);
   const existing = findGameBySlugOrId(db, body.slug);
   if (
     existing &&
@@ -109,7 +111,7 @@ export function registerOperatorGame(deps: AppDeps, body: Input) {
       )
         invalidateArtifactGrants(tx, 'game', existing.id);
     });
-    return { game: findGame(db, existing.id), created: false };
+    return { game: findGame(db, existing.id), created: false, descriptionCheck };
   }
   return {
     game: registerExistingGame(db, {
@@ -123,5 +125,6 @@ export function registerOperatorGame(deps: AppDeps, body: Input) {
       shareRepoDaemon: true,
     }),
     created: true,
+    descriptionCheck,
   };
 }

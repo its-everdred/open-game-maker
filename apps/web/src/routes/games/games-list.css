@@ -78,15 +78,7 @@
   --logo-bottom: 9%;
 }
 
-.games-screen .game-cover:has(.game-new-badge) {
-  --logo-top: max(9%, 44px);
-}
-
-.games-screen .game-cover:has(.game-demo-pill, .game-building-chip) {
-  --logo-bottom: max(9%, 46px);
-}
-
-.games-screen .game-logo {
+.games-screen .game-cover .game-logo {
   top: var(--logo-top);
   left: 10%;
   width: 80%;
@@ -124,7 +116,15 @@
   white-space: normal;
 }
 
+.games-screen .game-tile:has(.game-new-badge) .game-tile-meta strong,
+.games-screen .game-tile:has(.game-building-chip) .game-tile-meta strong {
+  max-width: 100%;
+  margin: 0;
+}
+
 .games-screen .game-new-badge {
+  position: absolute;
+  z-index: 5;
   top: 10px;
   bottom: auto;
   left: 10px;
@@ -140,6 +140,11 @@
   font: 800 12px/1 var(--body);
   letter-spacing: 0;
   text-transform: none;
+}
+
+.games-screen .game-demo-pill,
+.games-screen .game-building-chip {
+  z-index: 5;
 }
 
 /* The opened game */
@@ -179,12 +184,6 @@
 
 .games-screen .games-spotlight-media::after {
   display: none;
-}
-
-/* On the opened game the logo leaves the top-right corner to the X. */
-.games-screen .games-spotlight .game-logo {
-  left: 14%;
-  width: 72%;
 }
 
 .games-screen .games-close,
@@ -232,6 +231,34 @@
   padding: 12px 14px 14px;
 }
 
+.games-screen .games-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.games-screen .games-title-row h1 {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.games-screen .games-plays-pill {
+  flex: none;
+  gap: 4px;
+}
+
+.games-screen .games-plays-pill .icon {
+  display: grid;
+  width: 14px;
+  height: 14px;
+}
+
+.games-screen .games-plays-pill .icon svg {
+  width: 100%;
+  height: 100%;
+}
+
 .games-screen .games-spotlight h1 {
   margin: 0;
   overflow: hidden;
@@ -254,6 +281,7 @@
   overflow: hidden;
   color: var(--ink-2);
   font: 600 14px/1.4 var(--body);
+  overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -469,7 +497,6 @@
 
   .games-screen .games-tagline {
     font-size: 16px;
-    -webkit-line-clamp: 1;
   }
 
   .games-screen .games-detail-tags li {

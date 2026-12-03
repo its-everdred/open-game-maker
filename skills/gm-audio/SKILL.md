@@ -117,8 +117,8 @@ Full steps in [verify-and-review.md](references/verify-and-review.md).
    and the muted-versus-on determinism check.
 3. Run `gm run` and `gm qa playtest` for broken state; neither records sound.
 4. Make the review clip with game audio: `gm trailer <game> --script <15–30 s script> --out <dir>` writes
-   `trailer-landscape.mp4`; measure it (ffmpeg `ebur128`): the mix sits at -18 LUFS ±2 integrated with true peak at or
-   below -1 dBTP. Pick options go to the creator with `gm decide --audio <id>=<file>`, about ten per pick (preference
+   `trailer-landscape.mp4` (`--portrait`: `trailer-portrait.mp4`, 9:16, for phone review); measure it (ffmpeg
+   `ebur128`): the mix sits at -18 LUFS ±2 integrated with true peak at or below -1 dBTP. Pick options go to the creator with `gm decide --audio <id>=<file>`, about ten per pick (preference
    `review-option-count`). Card titles name the game, slot and what the pick replaces (`gm-design-review`). Until
    packs expand to single songs and sounds in the catalogue (core #1783), every music round also links the catalogue
    search for browsing more: `<app-host>/catalogue?kind=music&q=<mood>`, and `kind=sfx` for effects.

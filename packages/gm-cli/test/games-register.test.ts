@@ -73,6 +73,19 @@ it('registers a checkout and lets publish dry-run find the game', async () => {
   expect(gh.calls()).toContain('repos/example/fixture-repo');
 });
 
+it('refuses a checkout with an overlong game description', async () => {
+  const home = tempDir();
+  const checkout = fixtureCheckout(home);
+  mkdirSync(join(checkout, 'games/fixture'), { recursive: true });
+  writeFileSync(join(checkout, 'games/fixture/gm.manifest.json'), JSON.stringify({ description: 'x'.repeat(31) }));
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  const result = await gm([...registerArgs, '--repo-visibility', 'private'], { home });
+  expect(result.code).toBe(2);
+  expect(result.err.join('\n')).toContain('description must be');
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 // The API trusts the registered visibility in the publish rights check, so an unknown one must stop the
 // registration rather than fall back to public (#1568).
 it('refuses to register when GitHub cannot say whether the repository is private', async () => {

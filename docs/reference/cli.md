@@ -232,6 +232,12 @@ inventory continue with a reported gate line.
 markup and lettered prompts. `gm check` runs it for games with a manifest. Source scanning cannot prove that arbitrary
 canvas drawing contains no controller; inspect the game as part of visual review.
 
+`gm check` also rejects game descriptions longer than 30 characters or containing a line break. The CLI and internal
+operator registration check the local game manifest when present. Creator registration validates a supplied
+description and reports whether it was declared; a remote API without the source reports an unchecked result.
+Publishing validates the built manifest. Check the description at the
+narrowest phone width as well: character count alone cannot guarantee a two-line fit.
+
 `gm check images` validates creator-visible image slots against `@ogm/contracts`; `gm check` runs the same check for
 games with a manifest. It checks required viewport variants, display aspect ratios, layered safe areas, and phone text
 size and contrast. Legacy `loading.portrait` and `loading.landscape` keep their existing 9:16 and 16:9 source checks;
@@ -478,9 +484,9 @@ Gameplay, rules, feel and controls choices require `--play-link` with an HTTPS p
 an image, audio, or video attachment for each option, then prints
 the Command id and the `decision.requested` `emit_event` call the agent must make. `gm command wait` prints
 the selected option id, exits 3 on timeout, and exits 4 when the Command becomes moot.
-`gm command request` and `gm decide` raise every creator Command with `blocking: true`, with or without
-`--blocking`, so aiur never retires a creator's pick unseen; revert to non-blocking by default once aiur #7872 is
-deployed.
+`gm command request` raises every creator Command with `blocking: true`. `gm decide` raises picks non-blocking
+(gm-design-review); pass `--blocking` only when the ticket cannot proceed without the answer. Boolean flags also
+accept `--no-<flag>`.
 
 Without a build job (no `--job`, `GM_JOB` or `.gm/context/job.json`), `gm command request` writes nothing to the outbox
 and refuses `--media`; pass `--preview` with a workspace PNG for every `--playable` slice. The printed call carries the slices and previews, so the Command shows as playable cards in the

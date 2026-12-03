@@ -333,6 +333,7 @@ const routes = new Hono<ApiBindings>()
     return c.json(
       {
         ...gameResponse(game),
+        descriptionCheck: body.description === undefined ? 'unchecked' : 'declared',
         daemon: {
           slug: game.slug,
           port: body.daemon.port,
