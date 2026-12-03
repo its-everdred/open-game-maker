@@ -511,7 +511,7 @@ describe('StudioMenu', () => {
     state.workers = [{ ticket: '12', title: 'Forest backdrop', percent: 50, etaSeconds: 10 }];
     renderMenu('/games');
     const menu = screen.getByRole('button', { name: 'Menu' });
-    expect(ringOf(menu)).toBe('50 100');
+    expect(menu).toHaveAccessibleDescription(/50% build progress/);
     expect(menu.querySelector('.studio-menu-badge')).toHaveTextContent('1');
     fireEvent.click(menu);
     fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
@@ -864,8 +864,8 @@ describe('StudioMenu', () => {
     expect(trigger).toHaveAttribute('data-building', 'true');
     expect(screen.getByRole('status')).toHaveTextContent('Building Moon Vault');
 
+    expect(trigger).toHaveAccessibleDescription(/42% build progress/);
     fireEvent.click(trigger);
-    expect(ringOf(trigger)).toBe('42 100');
     openMore();
     const builds = screen.getByRole('button', { name: 'Jobs: 42%' });
     fireEvent.click(builds);

@@ -19,7 +19,7 @@ import {
 } from '@ogm/contracts/browser';
 
 import { Icon } from '../components/Icon';
-import { GlassOrb, GlassSheet } from '../components/glass';
+import { GlassSheet } from '../components/glass';
 import { MenuRing } from '../components/MenuCircle';
 import { BugSheet, useBugDraft } from '../features/bug-report';
 import { JobConversationModal } from '../features/build-chat/JobConversationModal';
@@ -633,7 +633,7 @@ export function StudioMenu() {
 
   return (
     <div ref={root} className="studio-menu-control">
-      <GlassOrb
+      <button
         ref={trigger}
         type="button"
         className="studio-menu-button"
@@ -652,14 +652,14 @@ export function StudioMenu() {
           setSheet(undefined);
         }}
       >
-        <MenuRing percent={menuProgress} />
+        <span className="studio-menu-ring" aria-hidden="true" />
         <Icon name="menu" />
         {badge > 0 && !open ? (
           <span className="studio-menu-badge" aria-hidden="true">
             {badge}
           </span>
         ) : null}
-      </GlassOrb>
+      </button>
       {badge > 0 || menuProgress !== undefined ? (
         <span id="studio-menu-requests" className="sr">
           {[
