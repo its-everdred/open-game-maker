@@ -605,3 +605,19 @@ session is idle with no ready beads. Controls #1800, #1666, #1908: `agent:todo`,
 T0 (core fleet full with Monday work, per decision (b)). Pass-bar check against section 4a so far: 0 double *work*
 (2 double *claims*, #20), 0 Gas City label writes, ≥ 3 of 4 → 2 of 3 merged at 6 h of a 5-day window. The p50
 comparison waits on the controls.
+
+
+**From 22:00Z (trial lane, next cycle).**
+- **#1401 closed as not reproducible** (Executor decision, 22:08:57Z, `not planned`), with the bead's evidence in the
+  closing comment: the focused display-variants test passed on main `4d4230311`, `5d7f260c9` and `ef74416ac`, the full
+  `publish.test.ts` 35/35 on `4d4230311`, every completed main CI run green since (latest `a3bf841a7`, run 47207615139),
+  and the original failure (run 45822384799, docs-only PR #1400) names no stalled step, so the ticket's quarantine
+  condition is unmet. Pair 2 has no trial merge: it counts as a closed no-PR outcome (like void pair 1, the trial
+  found the ticket did not need code), not as a failure to merge. Its control #1800 keeps running.
+- **Controls queued** (22:10-22:11Z): `aiur-main queue add 1800 1666 1908 --queue kevin-order` appended them at
+  positions 43-45, after every Monday kevin-order item (previous last: #1946), nothing paused or parked. #1908 came back
+  `inputs_unavailable` on the first call and `added` on the retry a minute later: the daemon's tracker observation was
+  momentarily missing (`queue show` printed `observation_unavailable` for the next minutes; host load 100-107).
+- **No new trial tickets.** Round 1 is down to three pairs by decision (a); the trial side is finished (2 merged, 1 closed
+  not reproducible) and Phase 2's entry needs the Round 1 comparison, which needs the controls. The city is idle (no
+  open beads, no session).
