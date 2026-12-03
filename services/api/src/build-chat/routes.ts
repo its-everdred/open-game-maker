@@ -129,7 +129,7 @@ function allow(window: Map<string, number[]>, key: string, limit: number, now = 
 // Creator rows carry their attachments; other rows never do, so they skip the lookup.
 function messageOf(deps: AppDeps, row: ChatRow) {
   const attachments = row.actor === 'creator' ? messageAttachments(deps.sqlite, row.id).map(toChatAttachment) : [];
-  return toMessage(row, attachments);
+  return toMessage(row, deps.config.appOrigin, attachments);
 }
 
 function chatStream(c: Context<ApiBindings>, job: ChatJob, since: number) {
@@ -303,5 +303,5 @@ export default new Hono<ApiBindings>()
       .catch((error: unknown) => {
         deps.log({ event: 'chat-mirror-error', jobId: job.jobId, error: (error as Error).name });
       });
-    return c.json(await toMessage(row, attachments.map(toChatAttachment)), 201);
+    return c.json(await toMessage(row, deps.config.appOrigin, attachments.map(toChatAttachment)), 201);
   });

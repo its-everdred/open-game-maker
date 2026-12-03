@@ -62,7 +62,7 @@ it('serves review media only to a user with current review rights', async () => 
     headers: { ...asUser(ids.user), cookie: 'session=test' },
   });
   expect(await rounds.json()).toMatchObject({
-    rounds: [{ media: [{ id: ref.hash }] }],
+    rounds: [{ media: [{ id: ref.hash, url: `https://app.example.test${path}` }] }],
   });
   const copied = await deps.blobStore.put(new TextEncoder().encode('copied worker media'), 'image/png');
   const copiedUrl = new URL(await reviewMediaUrl(deps, `game:${ids.game}`, copied.hash));
@@ -398,7 +398,13 @@ it('accepts only the granted ticket for a worker review submission', async () =>
         rounds: expect.arrayContaining([
           expect.objectContaining({
             category: 'sound',
-            media: [expect.objectContaining({ kind: 'audio', id: expect.any(String) })],
+            media: [
+              expect.objectContaining({
+                kind: 'audio',
+                id: expect.any(String),
+                url: expect.stringMatching(/^https:\/\/app\.example\.test\/blobs\/sha256\//u),
+              }),
+            ],
           }),
         ]),
       });

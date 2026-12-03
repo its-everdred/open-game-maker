@@ -303,10 +303,12 @@ async function styleFamilies(
     const eligible = card && isGamePack(card);
     const cameras = eligible ? packCameras(card) : undefined;
     const settings = eligible ? packSettings(card) : undefined;
+    const thumb = await thumbnailId(blobStore, card);
     return {
       id,
       name: card?.title ?? id,
-      thumbnailId: await thumbnailId(blobStore, card),
+      thumbnailId: thumb,
+      thumbnailUrl: thumb ? `/blobs/sha256/${thumb.slice(7)}` : null,
       aiGenerated: card?.generation?.method === 'ai',
       tags: tagsOfPack(id),
       ...(cameras ? { cameras } : {}),

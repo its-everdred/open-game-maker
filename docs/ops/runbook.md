@@ -838,24 +838,20 @@ After deploying the display-name migration, an operator can set the requested in
 
 ### Coordinate web and API releases
 
-When an API release adds an error that the web app must handle, deploy the web handler first. Before the
-Executor's host auto-updater stops or restarts the API for that release, it must call
-`ops/bin/ogm-web-release-gate <stack-checkout> <app-origin> <required-web-commit>` and leave the running API
-alone if the command fails. After this change lands, apply `ops/patches/ogm-auto-update-web-gate.patch` to the
-Executor's `auto-update.sh`. The patch targets SHA-256
-`018638142c7b7fba9f51a37cfe112aa60ac643e788fc0cf3a8251a11c9561a3d`; compare the file hash and run
-`patch --dry-run -p0` from the Executor directory first. If the hash differs, update and review the patch instead.
-On a failed gate, the patch writes `.web-release-hold`, alerts the Executor and waits for the operator's web deployment;
-it never starts a new deployment. After web deployment, the next updater pass retries the gate. If the live web includes the
-target commit, the updater skips its normal post-restart web deploy. The gate fetches
-the public `ogm-build.json` without cache and checks that the deployed
-web commit contains the required handler commit. A missing, malformed or unknown marker fails closed. Update the
-required commit whenever a later API release introduces a new client-handled error; a Git ancestry check assumes
-later web releases retain that handler.
+The API must remain compatible with the deployed web bundle during the web deployment interval. Keep existing
+routes and response fields through at least the next web deployment. For a new authentication restriction, ship its
+web handler and dormant server logic first, then activate only that restriction once trusted deployment state confirms
+the handler is live. Other API releases keep moving. Prefer a new versioned route for a stricter operation and retain
+the old route's security baseline through the compatibility window. Once active, do not bypass a restriction for
+older or missing client versions: `x-ogm-web-build` is a caller-supplied compatibility hint, never proof of identity or
+permission. Older bundles and event streams may omit it; a cached older client may still need to sign in after activation.
+Do not install
+`ops/patches/ogm-auto-update-web-gate.patch`: the web deployment cap and quiet hours would hold API releases.
+The non-blocking `ops/patches/ogm-auto-update-web-lag.patch` reports the services and deployed web SHAs and the
+elapsed time since lag was first observed. It reads the public build marker and never holds service updates. A marker
+or ancestry error is logged separately; it does not establish that the builds are compatible. Install the patch on the
+Executor's updater only after checking it applies to the current host script.
 
-For a service, shared-package or dependency-lock change, the patch requires the web bundle to contain the target commit.
-This conservative rule can require a manual web deployment even when a change introduces no new client-handled error. Other changes
-require the existing fresh-sign-in handler commit `ef770a6f2b312f83d97e8b6becfb4966e1d55e03`. After a web or
-API deployment, an operator with a signed-in admin account opens `/admin/users` and confirms the user list loads.
+After a web or API deployment, an operator with a signed-in admin account opens `/admin/users` and confirms the user list loads.
 If the session predates agent proof, sign in again and confirm the browser returns to Users. Do not invite users or
 change roles during the check.

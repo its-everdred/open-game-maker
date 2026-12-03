@@ -134,7 +134,7 @@ describe('ticket detail route', () => {
     const response = await get('11');
     expect(response.status, await response.clone().text()).toBe(200);
     const body = (await response.json()) as Record<string, unknown> & {
-      media: { blobId: `sha256:${string}`; kind: string; caption: string }[];
+      media: { blobId: `sha256:${string}`; url: string; kind: string; caption: string }[];
       timeline: { kind: string; quote: string | null }[];
     };
     expect(body).toMatchObject({
@@ -149,6 +149,7 @@ describe('ticket detail route', () => {
     expect(body.media.map((item) => [item.kind, item.caption])).toEqual([['video', '23 s cut']]);
     expect(body.media[0]).toMatchObject({ capturedAt: AT });
     const path = `/blobs/sha256/${body.media[0]!.blobId.slice(7)}`;
+    expect(body.media[0]!.url).toBe(`https://app.example.test${path}`);
     expect((await app.request(path)).status).toBe(401);
     const served = await app.request(path, {
       headers: { ...asUser(ids.user), cookie: 'session=test' },

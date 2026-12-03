@@ -322,8 +322,8 @@ async function sentMessages(deps: AppDeps, key: string, gameId: string) {
     listSince(deps.sqlite, key, 0, 10000).map(async (row) => {
       const images = await Promise.all(
         messageAttachments(deps.sqlite, row.id).map(async (file) => {
-          await sign(file.blobHash);
-          return { name: file.name, id: file.blobHash };
+          const url = await sign(file.blobHash);
+          return { name: file.name, id: file.blobHash, url };
         }),
       );
       return {

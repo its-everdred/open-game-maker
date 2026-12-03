@@ -42,7 +42,15 @@ export default new Hono<ApiBindings>()
       gameId,
       result.flatMap((item) => ('key' in item ? [item.audio_id, item.alignment_id] : [])),
     );
-    return c.json(result);
+    return c.json(
+      result.map((item) => {
+        if (!('key' in item)) return item;
+        const url = (id: string) =>
+          new URL(`/api/v1/games/${encodeURIComponent(gameId)}/narration/blobs/${id.slice(7)}`, deps.config.appOrigin)
+            .href;
+        return { ...item, audio_url: url(item.audio_id), alignment_url: url(item.alignment_id) };
+      }),
+    );
   })
   .get('/:gameId/narration/blobs/:hex', async (c) => {
     const principal = requirePrincipal(c, ['user', 'service']);

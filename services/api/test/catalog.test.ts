@@ -328,6 +328,7 @@ describe('GET /api/catalog/style-families', () => {
       id: 'kenney-mini-dungeon',
       name: 'Mini Dungeon (Kenney)',
       thumbnailId: null,
+      thumbnailUrl: null,
       aiGenerated: false,
       tags: [],
       cameras: ['isometric', 'top-down', 'third-person'],
@@ -380,7 +381,10 @@ describe('GET /api/catalog/style-families', () => {
       blobRoutes((hash) => isPublicCatalogThumbnail(hash, root)),
     );
     const families = (await (await get(app)).json()) as StyleFamilyApi[];
-    expect(packOf(families, 'kenney-mini-dungeon')?.thumbnailId).toBe(ref.hash);
+    expect(packOf(families, 'kenney-mini-dungeon')).toMatchObject({
+      thumbnailId: ref.hash,
+      thumbnailUrl: `/blobs/sha256/${ref.hash.slice(7)}`,
+    });
     expect(packOf(families, 'synty-polygon-goblin-war-camp')?.thumbnailId).toBeNull();
     expect(await isPublicCatalogThumbnail(ref.hash, root)).toBe(true);
     expect(await isPublicCatalogThumbnail(`sha256:${'0'.repeat(64)}`, root)).toBe(false);

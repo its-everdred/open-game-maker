@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/auto-update-web-lag.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+export E="$scratch/executor" STACK="$scratch/stack" EN="$scratch/env" LOG="$scratch/log" DRY=0
+mkdir -p "$E" "$STACK/ops/bin" "$EN"
+printf '%s\n' 'OGM_PUBLIC_APP_ORIGIN=https://app.example' > "$EN/web.env"
+printf '%040d\n' 1 > "$E/.stack-deployed"
+cat > "$STACK/ops/bin/ogm-web-lag" <<'SCRIPT'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$E/args"
+printf 'probe\n' >> "$E/order"
+exit 1
+SCRIPT
+chmod +x "$STACK/ops/bin/ogm-web-lag"
+cat > "$scratch/auto-update.sh" <<'SCRIPT'
+#!/usr/bin/env bash
+set -uo pipefail
+update_aiur() { :; }
+owner() { :; }
+update_ogm(){
+  if [[ -e "$E/deferred" ]]; then printf 'deploy\n' >> "$E/order"; return; fi
+  printf 'restart\n' >> "$E/order"
+  # Web deploy costs Netlify credits: at most once per hour, only when apps/web or the title town changed.
+  printf 'deploy\n' >> "$E/order"
+}
+bump_open_games() { touch "$E/bumped"; }
+  update_aiur; owner; update_ogm; owner; bump_open_games
+SCRIPT
+patch --batch --fuzz=0 "$scratch/auto-update.sh" < "$root/ops/patches/ogm-auto-update-web-lag.patch"
+bash -n "$scratch/auto-update.sh"
+bash "$scratch/auto-update.sh"
+[[ -f "$E/bumped" ]]
+[[ $(cat "$E/order") == $'probe\nrestart\nprobe\ndeploy\nprobe' ]]
+mapfile -t args < "$E/args"
+[[ ${args[0]} == "$STACK" && ${args[1]} == https://app.example && ${args[2]} == "$(cat "$E/.stack-deployed")" && ${args[3]} == "$E/.web-lag" ]]
+rm "$E/args" "$E/bumped" "$E/order"
+touch "$E/deferred"
+bash "$scratch/auto-update.sh"
+[[ $(cat "$E/order") == $'probe\ndeploy\nprobe' ]]
+rm "$E/args" "$E/bumped" "$E/order" "$E/deferred"
+DRY=1 bash "$scratch/auto-update.sh"
+[[ ! -e "$E/args" && -e "$E/bumped" ]]
