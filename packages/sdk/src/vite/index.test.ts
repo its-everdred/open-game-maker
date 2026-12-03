@@ -135,6 +135,58 @@ describe('regenerateCredits', () => {
     });
     expect(readFileSync(creditsFile, 'utf8')).toContain('Example Pack — Example Artist');
   });
+
+  it('publishes vendored code and refuses to overwrite hand-edited credits', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gm-code-credits-'));
+    const lock = join(dir, 'assets.lock.json');
+    const credits = join(dir, 'CREDITS.md');
+    writeFileSync(lock, JSON.stringify({ version: 1, family: 'pixel-art', pov: 'side', assets: [] }));
+    writeFileSync(
+      join(dir, 'code-credits.json'),
+      JSON.stringify([
+        {
+          name: 'aura-clash-ui',
+          author: 'Justin Finkelman',
+          url: 'https://example.test/aura',
+          license: 'MIT',
+          licenseFile: 'src/vendor/LICENSE',
+        },
+      ]),
+    );
+
+    const document = regenerateCredits(lock, credits);
+    expect(creditsDocumentSchema.parse(document).packs[0]).toMatchObject({
+      title: 'aura-clash-ui',
+      attribution: 'Justin Finkelman',
+      license: 'MIT',
+      licenseSource: 'src/vendor/LICENSE',
+      source: { url: 'https://example.test/aura' },
+    });
+    expect(readFileSync(credits, 'utf8')).toContain('aura-clash-ui — Justin Finkelman');
+    writeFileSync(credits, `${readFileSync(credits, 'utf8')}Hand edit\n`);
+    expect(() => regenerateCredits(lock, credits)).toThrow(/CREDITS\.md differs from generated credits/);
+    expect(readFileSync(credits, 'utf8')).toContain('Hand edit');
+  });
+
+  it('reads declarations from the game root when the lock is elsewhere', () => {
+    const root = mkdtempSync(join(tmpdir(), 'gm-code-root-'));
+    const elsewhere = mkdtempSync(join(tmpdir(), 'gm-code-lock-'));
+    const lock = join(elsewhere, 'assets.lock.json');
+    writeFileSync(lock, JSON.stringify({ version: 1, family: 'pixel-art', pov: 'side', assets: [] }));
+    writeFileSync(
+      join(root, 'code-credits.json'),
+      JSON.stringify([
+        {
+          name: 'Vendor',
+          author: 'Author',
+          url: 'https://example.test/vendor',
+          license: 'MIT',
+          licenseFile: 'LICENSE',
+        },
+      ]),
+    );
+    expect(regenerateCredits(lock, join(root, 'CREDITS.md'), root).packs[0]?.title).toBe('Vendor');
+  });
 });
 
 describe('sceneryArtifact', () => {
@@ -171,6 +223,18 @@ describe('scenery build integration', () => {
     const design = join(root, 'design');
     mkdirSync(design);
     writeFileSync(join(design, 'level.json'), JSON.stringify({ schemaVersion: 1, globals: {}, entities: {} }));
+    writeFileSync(
+      join(root, 'code-credits.json'),
+      JSON.stringify([
+        {
+          name: 'Vendor',
+          author: 'Author',
+          url: 'https://example.test/vendor',
+          license: 'MIT',
+          licenseFile: 'vendor/LICENSE',
+        },
+      ]),
+    );
     const id = 't1:example/tree@1';
     writeFileSync(
       join(root, 'assets.lock.json'),
@@ -222,6 +286,17 @@ describe('scenery build integration', () => {
         return file.fileName;
       },
     });
+    expect(creditsDocumentSchema.parse(JSON.parse(files['credits.json']!)).packs).toEqual(
+      expect.arrayContaining([expect.objectContaining({ title: 'Vendor', licenseSource: 'vendor/LICENSE' })]),
+    );
+    const creditsFile = join(root, 'CREDITS.md');
+    const generatedCredits = readFileSync(creditsFile, 'utf8');
+    writeFileSync(creditsFile, `${generatedCredits}Hand edit\n`);
+    expect(() => gmBuildArtifacts({ manifest, designDir: design }).generateBundle.call({ emitFile: () => '' })).toThrow(
+      /CREDITS\.md differs from generated credits/,
+    );
+    expect(readFileSync(creditsFile, 'utf8')).toContain('Hand edit');
+    writeFileSync(creditsFile, generatedCredits);
     expect(Object.keys(JSON.parse(files['design/design.json']!).entities)).toHaveLength(0);
     manifest.capabilities.push('scenery');
     gmBuildArtifacts({ manifest, designDir: design }).generateBundle.call({
