@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from 'react-router';
 import { mountGameFrame, type GameFrameController, type GameFrameState } from '../../features/editor/frame';
 import { api } from '../../lib/api/client';
 import { PlatformHud } from '../game/PlatformHud';
+import { FreshSignIn, needsFreshSignIn } from '../admin/AdminError';
 import { useEarlyAwayHold } from '../game/away-pause';
 import '../../features/commands-inbox/review-deck.css';
 import '../slice/slice.css';
@@ -131,9 +132,9 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
         />
       ) : null}
       {game.isError || access.isError || state === 'error' ? (
-        <p className="review-deck-playable-state slice-screen-state" role="status">
-          The game did not load.
-        </p>
+        <div className="review-deck-playable-state slice-screen-state" role="status">
+          {needsFreshSignIn(game.error) || needsFreshSignIn(access.error) ? <FreshSignIn /> : 'The game did not load.'}
+        </div>
       ) : null}
     </main>
   );

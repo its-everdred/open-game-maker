@@ -36,7 +36,7 @@ export function useEnergyAdmin() {
 export function useSetPreference() {
   return useMutation({
     mutationFn: (preference: EnergyPreference) =>
-      api<EnergyView>('/energy/preference', { method: 'PUT', json: { preference } }),
+      api<EnergyView>('/energy/preference', { method: 'PUT', reauthenticate: true, json: { preference } }),
     onSuccess: (view) => {
       queryClient.setQueryData(energyKeys.view(), view);
       return queryClient.invalidateQueries({ queryKey: energyKeys.admin() });
@@ -46,7 +46,8 @@ export function useSetPreference() {
 
 export function useSaveLimits() {
   return useMutation({
-    mutationFn: (limits: EnergyLimits) => api<EnergyAdminView>('/energy/admin/limits', { method: 'PUT', json: limits }),
+    mutationFn: (limits: EnergyLimits) =>
+      api<EnergyAdminView>('/energy/admin/limits', { method: 'PUT', reauthenticate: true, json: limits }),
     onSuccess: (view) => {
       queryClient.setQueryData(energyKeys.admin(), view);
       return queryClient.invalidateQueries({ queryKey: energyKeys.view(), exact: true });
@@ -56,7 +57,8 @@ export function useSaveLimits() {
 
 export function useSaveCaps() {
   return useMutation({
-    mutationFn: (caps: EnergyCapsUpdate) => api<EnergyAdminView>('/energy/admin/caps', { method: 'PUT', json: caps }),
+    mutationFn: (caps: EnergyCapsUpdate) =>
+      api<EnergyAdminView>('/energy/admin/caps', { method: 'PUT', reauthenticate: true, json: caps }),
     onSuccess: (view) => queryClient.setQueryData(energyKeys.admin(), view),
   });
 }

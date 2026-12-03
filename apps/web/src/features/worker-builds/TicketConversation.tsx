@@ -66,6 +66,7 @@ export function TicketConversation({
     if (type.startsWith('image/'))
       return api<ChatAttachment>(`${path}/uploads`, {
         method: 'POST',
+        reauthenticate: true,
         headers: { 'content-type': type, 'x-file-name': encodeURIComponent(file.name) },
         body: file,
       });
