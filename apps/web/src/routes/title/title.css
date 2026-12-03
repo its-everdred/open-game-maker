@@ -66,7 +66,13 @@
   display: block;
   width: min(300px, 100%);
   height: auto;
+  margin-inline: auto;
   filter: drop-shadow(0 8px 24px var(--shadow-color));
+}
+
+/* The default artwork's visible pixels sit above the centre of its transparent canvas. */
+.title-logo img[data-instance-logo='default'] {
+  translate: 0 10.15%;
 }
 
 .title-logo img[data-instance-logo='custom'] {

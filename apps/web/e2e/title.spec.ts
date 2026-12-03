@@ -85,6 +85,49 @@ test('title Start is a primary-size target without a menu', async ({ page }) => 
   await expect(page.locator('.title-town iframe')).toHaveCount(0);
 });
 
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1180, height: 820 },
+]) {
+  test(`default title artwork is centred at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    test.skip(Boolean(configuredLogo), 'the default artwork bounds do not apply to a custom logo');
+    await page.setViewportSize(viewport);
+    await stubTown(page);
+    await page.goto('/');
+    const offset = await page.locator('.title-logo img').evaluate((image: HTMLImageElement) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let left = canvas.width,
+        top = canvas.height,
+        right = 0,
+        bottom = 0;
+      for (let y = 0; y < canvas.height; y++)
+        for (let x = 0; x < canvas.width; x++) {
+          if (pixels[(y * canvas.width + x) * 4 + 3] !== 0) {
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+          }
+        }
+      const box = image.getBoundingClientRect();
+      const title = image.parentElement!.getBoundingClientRect();
+      return {
+        x: box.left + ((left + right + 1) / 2 / canvas.width) * box.width - (title.left + title.width / 2),
+        y: box.top + ((top + bottom + 1) / 2 / canvas.height) * box.height - (title.top + title.height / 2),
+      };
+    });
+    expect(Math.abs(offset.x)).toBeLessThanOrEqual(3);
+    expect(Math.abs(offset.y)).toBeLessThanOrEqual(3);
+    await expect(page.getByRole('button', { name: 'Menu' })).toHaveCount(0);
+  });
+}
+
 test('title only shows its thin aqua focus outline for keyboard input', async ({ page }) => {
   await stubTown(page);
   await page.goto('/');
