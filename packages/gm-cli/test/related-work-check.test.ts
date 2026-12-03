@@ -29,6 +29,14 @@ describe('related work PR gate', () => {
     expect(
       overlapProblems('## Related work\nOverlap: #12 changes a different route', ['src/attack.ts'], pulls),
     ).toEqual([]);
+    expect(
+      overlapProblems(
+        '## Related work\nOverlap: #12 changes a different route, not PlayerSettings',
+        ['src/attack.ts'],
+        pulls,
+      ),
+    ).toEqual([]);
+    expect(overlapProblems('## Related work\nOverlap: #12 is not different', ['src/attack.ts'], pulls)).toHaveLength(1);
     expect(overlapProblems('## Related work\nOverlap: #12 is not distinct', ['src/attack.ts'], pulls)).toHaveLength(1);
     expect(overlapProblems('', ['src/other.ts'], pulls)).toEqual([]);
     expect(overlapProblems('', ['src/attack.ts'], pulls, 12)).toEqual([]);
