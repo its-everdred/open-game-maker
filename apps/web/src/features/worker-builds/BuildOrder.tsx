@@ -35,7 +35,7 @@ export function BuildOrder({
   if (!creatorId) return null;
   let markup: string | undefined;
   let graph: string | undefined;
-  if (order.data) {
+  if (order.data && !order.isError) {
     try {
       // Replace upstream URLs with local, intercepted links to the app's chat.
       const document = structuredClone(order.data) as {
@@ -103,9 +103,15 @@ export function BuildOrder({
         {markup && <div dangerouslySetInnerHTML={{ __html: markup }} />}
         {graph && <div className="build-order-graph" dangerouslySetInnerHTML={{ __html: graph }} />}
       </div>
-      {conversation && (
-        <TicketConversation creatorId={creatorId} ticket={conversation} onClose={() => setConversation(undefined)} />
-      )}
+      {conversation &&
+        feature &&
+        !features.isError &&
+        !order.isError &&
+        (order.data as { tickets?: Array<{ number: number }> } | undefined)?.tickets?.some(
+          (ticket) => String(ticket.number) === conversation.ticket,
+        ) && (
+          <TicketConversation creatorId={creatorId} ticket={conversation} onClose={() => setConversation(undefined)} />
+        )}
     </section>
   );
 }

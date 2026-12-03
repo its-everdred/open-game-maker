@@ -33,8 +33,9 @@ vi.mock('../../lib/api/client', () => ({
 
 it('loads a game feature and lets the creator return to activity', async () => {
   const back = vi.fn();
+  const client = new QueryClient();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <BuildOrder gameId="game" creatorId="owner" onBack={back} />
     </QueryClientProvider>,
   );
@@ -42,6 +43,18 @@ it('loads a game feature and lets the creator return to activity', async () => {
   expect(link.getAttribute('href')).toBe('#ticket-10');
   fireEvent.click(link);
   expect(screen.getByText('Chat: Road ticket')).toBeTruthy();
+  await act(async () => {
+    client
+      .getQueryCache()
+      .find({ queryKey: ['build-order', 'owner', 'game', 'roads'] })!
+      .setState({
+        status: 'error',
+        error: new Error('Access revoked'),
+      });
+  });
+  await waitFor(() => expect(screen.queryByRole('link', { name: /Road ticket/ })).toBeNull(), { timeout: 30_000 });
+  expect(screen.queryByText('Chat: Road ticket')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toContain('Build order unavailable');
   fireEvent.click(screen.getByRole('button', { name: 'Back to activity' }));
   expect(back).toHaveBeenCalledOnce();
 }, 45_000);
