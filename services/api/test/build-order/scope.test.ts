@@ -3,7 +3,7 @@ import { requireGameBuildOrder } from '../../src/build-order/scope.js';
 
 describe('build order game scope', () => {
   const owns = (id: string) => id === '10';
-  it('accepts a feature whose every ticket belongs to the game', () => {
+  it('accepts only a complete feature from the game repository', () => {
     expect(() =>
       requireGameBuildOrder(
         { repository: 'owner/repo', tickets: [{ number: 10, feature: 'forest' }] },
@@ -12,8 +12,6 @@ describe('build order game scope', () => {
         'owner/repo',
       ),
     ).not.toThrow();
-  });
-  it('rejects mixed, empty, malformed, and mismatched scopes', () => {
     for (const document of [
       {
         tickets: [
