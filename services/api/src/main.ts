@@ -1,3 +1,4 @@
+import { warmStyleFamilies } from './catalog/routes.js';
 import { createPlannerTerminals } from './jobs/planner-terminals.js';
 import { startPreviewRelay } from './previews/relay.js';
 import { previewTicketVerifier } from './previews/ticket.js';
@@ -150,6 +151,7 @@ const deps: AppDeps = {
   startedAtMs: Date.now(),
   log,
 };
+warmStyleFamilies(deps.blobStore);
 deps.registry.chatJobs = createChatJobDirectory(db);
 deps.registry.energyReadings = providerReadings({
   aiur: env.AIUR_API_URL && env.AIUR_API_TOKEN ? { baseUrl: env.AIUR_API_URL, token: env.AIUR_API_TOKEN } : null,

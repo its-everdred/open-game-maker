@@ -5,10 +5,11 @@ import { fileURLToPath } from 'node:url';
 
 import { buildIndex, loadFamilies, writeIndex } from '@ogm/asset-cards';
 import { styleShowcaseSchema } from '@ogm/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../src/app/app.js';
 import { catalogRoutes, prefix, setRequiresPrivateRepository, type StyleFamilyApi } from '../src/catalog/routes.js';
+import { staleCache } from '../src/catalog/stale-cache.js';
 import { asUser, installUsers, makeApp, makeDeps } from './helpers.js';
 
 const FIXTURE = fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url));
@@ -224,6 +225,37 @@ describe('setRequiresPrivateRepository', () => {
 });
 
 describe('GET /api/catalog/style-families', () => {
+  it('returns the previous response while its expired cache rebuilds', async () => {
+    let finish!: (entry: { body: string; etag: string }) => void;
+    const old = { body: '["old"]', etag: '"old"' };
+    const build = vi
+      .fn()
+      .mockResolvedValueOnce(old)
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ body: string; etag: string }>((resolve) => {
+            finish = resolve;
+          }),
+      );
+    const cache = staleCache(build, 300_000);
+    await cache.warm();
+    const now = vi.spyOn(Date, 'now');
+    try {
+      now.mockReturnValue(Date.now() + 300_001);
+      const app = createApp(makeDeps());
+      app.route(prefix, catalogRoutes({ styleCache: () => cache }));
+      const response = await get(app);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(old.body);
+      expect(response.headers.get('etag')).toBe(old.etag);
+      expect(response.headers.get('cache-control')).toBe('public, max-age=0');
+      expect(build).toHaveBeenCalledTimes(2);
+      finish({ body: '["new"]', etag: '"new"' });
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('exposes camera and setting metadata only for eligible packs', async () => {
     const root = await library({}, [...packsOfSet('kenney-tiny'), 'kenney-castle-kit', 'kenney-mini-forest'], [], {
       'kenney-mini-dungeon': { cameras: ['isometric', 'first-person'], settings: ['dungeon'] },

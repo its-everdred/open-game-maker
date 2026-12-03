@@ -1,3 +1,4 @@
+import { staleCache } from './stale-cache.js';
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath, stat } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative } from 'node:path';
@@ -338,21 +339,24 @@ async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStor
   );
 }
 
+export function styleFamilyCache(assetsRoot: string | undefined, blobStore: BlobStore) {
+  return staleCache(async () => {
+    const body = JSON.stringify(await styleFamilies(assetsRoot, blobStore));
+    return { body, etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"` };
+  }, CACHE_MS);
+}
+
 /** `GET /style-families`: public (no principal), cached in memory for five minutes, with an ETag. */
 export function catalogRoutes(opts: {
   assetsRoot?: string;
   assets?: ReturnType<typeof catalogCache>;
+  styleCache?: () => ReturnType<typeof styleFamilyCache> | undefined;
 }): Hono<ApiBindings> {
   const assets = opts.assets ?? catalogCache(opts.assetsRoot);
-  type Entry = { body: string; etag: string };
   type ShowcaseEntry = { at: number; entry: Promise<DiscoveredShowcase | undefined> };
-  let cached: { at: number; entry: Promise<Entry> } | undefined;
   const knownSetIds = new Set(loadFamilies().flatMap((family) => family.sets.map((set) => set.id)));
   const showcaseCache = new Map<string, ShowcaseEntry>();
-  const build = async (blobStore: BlobStore): Promise<Entry> => {
-    const body = JSON.stringify(await styleFamilies(opts.assetsRoot, blobStore));
-    return { body, etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"` };
-  };
+  let styleCache: ReturnType<typeof styleFamilyCache> | undefined;
   const cachedShowcase = (setId: string): Promise<DiscoveredShowcase | undefined> => {
     if (!knownSetIds.has(setId)) return Promise.resolve(undefined);
     const current = showcaseCache.get(setId);
@@ -372,17 +376,11 @@ export function catalogRoutes(opts: {
   return (
     new Hono<ApiBindings>()
       .get('/style-families', async (c) => {
-        // One shared build per cache period, so a burst never rebuilds the index concurrently; a failed build is retried.
-        if (!cached || Date.now() - cached.at > CACHE_MS) {
-          const next = { at: Date.now(), entry: build(c.get('deps').blobStore) };
-          cached = next;
-          next.entry.catch(() => {
-            if (cached === next) cached = undefined;
-          });
-        }
-        const entry = await cached.entry;
+        styleCache ??= opts.styleCache?.() ?? styleFamilyCache(opts.assetsRoot, c.get('deps').blobStore);
+        const stale = styleCache.isStale();
+        const entry = await styleCache.get();
         c.header('ETag', entry.etag);
-        c.header('Cache-Control', 'public, max-age=300');
+        c.header('Cache-Control', stale ? 'public, max-age=0' : 'public, max-age=300');
         if (c.req.header('if-none-match') === entry.etag) return c.body(null, 304);
         c.header('Content-Type', 'application/json');
         return c.body(entry.body);
@@ -403,4 +401,16 @@ export function catalogRoutes(opts: {
 
 const env = loadEnv('api', { OGM_ASSETS_ROOT: { kind: 'path', required: false } });
 
-export default catalogRoutes({ assetsRoot: env.OGM_ASSETS_ROOT, assets: productionCatalog });
+let productionStyleCache: ReturnType<typeof styleFamilyCache> | undefined;
+export function warmStyleFamilies(blobStore: BlobStore): void {
+  productionStyleCache ??= styleFamilyCache(env.OGM_ASSETS_ROOT, blobStore);
+  void productionStyleCache.warm().catch(() => {});
+}
+
+// The route resolves the cache lazily so startup warming and requests share it.
+const productionRoutes = catalogRoutes({
+  assetsRoot: env.OGM_ASSETS_ROOT,
+  assets: productionCatalog,
+  styleCache: () => productionStyleCache,
+});
+export default productionRoutes;
