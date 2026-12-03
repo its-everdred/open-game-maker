@@ -152,6 +152,20 @@ def test_per_track_rights_gate_inference_and_narrow_preview_prefix(tmp_path):
     assert jobs[0]["preview_prefix"] == "private/previews"
 
 
+def test_private_audience_requires_private_previews_even_when_redistribution_is_in_build(tmp_path):
+    pack = tmp_path / "pack"
+    ext = pack / "v1" / "extracted"
+    ext.mkdir(parents=True)
+    (pack / "pack.json").write_text(json.dumps({"current": "v1"}))
+    (pack / "collection.card.json").write_text(json.dumps({"rights": {"uses": ["vision-input"], "processing": "local-only", "audience": "private", "redistribution": "in-build"}}))
+    (ext / "song.wav").write_bytes(b"audio")
+    [job] = a.audio_files(tmp_path)
+    assert job["preview_prefix"] == "private/previews"
+    public = {"uses": ["vision-input"], "audience": "public", "redistribution": "free"}
+    private = {"uses": ["vision-input"], "audience": "private", "redistribution": "in-build"}
+    assert a.audio_rights.source_policy(public, [{"rights": private}]) == (True, "private/previews")
+
+
 def test_restricted_alternate_format_blocks_preferred_format(tmp_path):
     pack = tmp_path / "pack"
     ext = pack / "v1" / "extracted"
