@@ -49,6 +49,7 @@ Only aiur main runs on the NUC: fixes reach us by ticket → branch → PR → m
 - **Use `priority:1` for urgent work, never `priority:0`,** until aiur #8279 is deployed. Older builds rank P0 behind every P1, so a P0 never gets a slot (2026-11-28, core #1548).
 - **Before answering a Command, read it with `aiur-main commands <id>`** (plain output: question, context and consequence). Grepping its `--json` picked another Command's text and sent an answer to the wrong question (dec_233aaa98, 2026-12-01).
 - **Research a ticket cites goes where workers can read it** (`assets-local/research/` or the repo), never only the Executor scratchpad (#1715 asked for kaykit-gap.md for an hour, 2026-12-01).
+- **Requeue a ticket with no PR as `agent:todo`, never `agent:rework`** (rework makes the worker hunt for a PR and stop; #1451, 12-03). Deliver decisions with `decide.sh`, which also messages the running worker (a comment alone is never re-read mid-run).
 - **Redoing a done ticket** (its PR merged): file a follow-up with `file-ticket.sh` naming the original. aiur re-marks a reopened ticket `agent:done` and re-closes it within minutes, even after `--todo` (#1235, 2026-12-01).
 - **Pin a ticket to Claude** (e.g. when Codex refuses its content) with the `model:claude` label plus `--todo`; `redispatch --backend` needs a live worker.
 - **If queue writes fail** (an allowlist or authorization error): report it to the PC aiur session with the exact error, record the blocker in the handoff, and only then fall back to `--todo` plus pause/park.
