@@ -143,7 +143,7 @@ class Library(unittest.TestCase):
         data = png(32, 16)
         pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {rel: data})
         add_collection(pack)
-        report = bcc.run(self.root, only=pid)
+        report = bcc.run(self.root, only=pid, source_backfill=True)
         self.assertEqual(report['failures'], {})
         item, = (pack / 'cards').rglob('*.card.json')
         card = json.loads(item.read_text())
@@ -152,7 +152,7 @@ class Library(unittest.TestCase):
         self.assertEqual(card['source']['files'][0]['path'], rel)
         self.assertEqual(card['source']['content_hash'], 'sha256:' + hashlib.sha256(data).hexdigest())
         self.assertEqual(card['collection'], f't1:{pid}@1.0')
-        self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
 
     def test_source_reader_refuses_to_replace_curated_cards(self):
         pid = 'limezu-modern-exteriors'
@@ -161,7 +161,7 @@ class Library(unittest.TestCase):
         existing = pack / 'cards' / 'curated.card.json'
         existing.parent.mkdir()
         existing.write_text(json.dumps({'provenance': {'*': {'tool': 'human'}}}))
-        report = bcc.run(self.root, only=pid)
+        report = bcc.run(self.root, only=pid, source_backfill=True)
         self.assertIn('refusing to replace curated item card', report['failures'][pid][0])
         self.assertEqual(json.loads(existing.read_text())['provenance']['*']['tool'], 'human')
 
@@ -172,7 +172,7 @@ class Library(unittest.TestCase):
         manifest = json.loads((pack / 'pack.json').read_text())
         manifest['usage_rights'] = {'uses': [], 'audience': 'private', 'redistribution': 'not-allowed'}
         (pack / 'pack.json').write_text(json.dumps(manifest))
-        report = bcc.run(self.root, only=pid)
+        report = bcc.run(self.root, only=pid, source_backfill=True)
         self.assertEqual(report['failures'], {})
         self.assertEqual(json.loads((pack / 'collection.card.json').read_text()), collection)
         item, = (pack / 'cards').rglob('*.card.json')
@@ -186,7 +186,7 @@ class Library(unittest.TestCase):
         other = pack / 'cards' / '.indexignore'
         other.parent.mkdir()
         other.write_text('keep')
-        report = bcc.run(self.root, only=pid)
+        report = bcc.run(self.root, only=pid, source_backfill=True)
         self.assertIn('refusing to replace other card data', report['failures'][pid][0])
         self.assertEqual(other.read_text(), 'keep')
 
@@ -195,8 +195,26 @@ class Library(unittest.TestCase):
         pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
         self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
         self.assertTrue((pack / 'collection.card.json').exists())
-        self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
         self.assertEqual(len(list((pack / 'cards').rglob('*.card.json'))), 1)
+
+    def test_limezu_collection_refreshes_after_pack_upgrade(self):
+        pid = 'limezu-modern-exteriors'
+        pack = add_pack(self.root, pid, 'limezu', 'limezu-standard', {'wall.png': png(1, 1)})
+        add_collection(pack)
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
+        manifest = json.loads((pack / 'pack.json').read_text())
+        manifest['current'] = '2.0'
+        manifest['versions']['2.0'] = {'extracted_files': 1, 'added': '2026-10-30'}
+        (pack / 'pack.json').write_text(json.dumps(manifest))
+        extracted = pack / '2.0' / 'extracted'
+        extracted.mkdir(parents=True)
+        (extracted / 'wall.png').write_bytes(png(1, 1))
+        self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
+        self.assertEqual(card_of(self.root, pid)['id'], f't1:{pid}@2.0')
+        self.assertEqual(bcc.run(self.root, only=pid, source_backfill=True)['failures'], {})
+        item, = (pack / 'cards').rglob('*.card.json')
+        self.assertTrue(json.loads(item.read_text())['id'].endswith('@2.0'))
 
     def test_source_reader_rejects_mismatched_collection_version(self):
         pid = 'limezu-modern-exteriors'
@@ -204,7 +222,7 @@ class Library(unittest.TestCase):
         collection = add_collection(pack)
         collection['collection_info']['version'] = '../other'
         (pack / 'collection.card.json').write_text(json.dumps(collection))
-        self.assertIn(pid, bcc.run(self.root, only=pid)['failures'])
+        self.assertIn(pid, bcc.run(self.root, only=pid, source_backfill=True)['failures'])
         self.assertFalse((pack / 'cards').exists())
 
     def test_source_reader_rejects_symlinked_cards_or_source_root(self):
@@ -221,7 +239,7 @@ class Library(unittest.TestCase):
                     import shutil
                     shutil.rmtree(link)
                 link.symlink_to(outside, target_is_directory=True)
-                self.assertIn(pid, bcc.run(root, only=pid)['failures'])
+                self.assertIn(pid, bcc.run(root, only=pid, source_backfill=True)['failures'])
                 self.assertTrue(link.is_symlink())
                 self.assertEqual(list(outside.iterdir()), [])
 
@@ -232,7 +250,7 @@ class Library(unittest.TestCase):
         backup = pack / '.smallscaleint-cards-backup'
         backup.mkdir()
         (backup / 'old.card.json').write_text('previous data')
-        self.assertIn(pid, bcc.run(self.root, only=pid)['failures'])
+        self.assertIn(pid, bcc.run(self.root, only=pid, source_backfill=True)['failures'])
         self.assertEqual((backup / 'old.card.json').read_text(), 'previous data')
 
     def test_source_reader_rejects_symlinked_pack_root(self):
@@ -244,7 +262,7 @@ class Library(unittest.TestCase):
             add_collection(pack)
             (root / 'packs').mkdir()
             (root / 'packs' / pid).symlink_to(pack, target_is_directory=True)
-            self.assertIn(pid, bcc.run(root, only=pid)['failures'])
+            self.assertIn(pid, bcc.run(root, only=pid, source_backfill=True)['failures'])
             self.assertFalse((pack / 'cards').exists())
 
     def test_unrecognized_pack_contents_fail_without_replacing_existing_cards(self):

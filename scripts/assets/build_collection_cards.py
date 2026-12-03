@@ -7,7 +7,7 @@ at). A pack with no tags row gets a draft card whose description is its title. S
 describe, collection info and Kevin's interpretation. Existing interpretation and decision entries, locked provenance
 fields and audio counts (build_audio_cards.py) survive; a card equal to the one on disk apart from `provenance.*.at` is
 left untouched. Every card is validated before it is written; a failing card is not written and is listed.
-Run: python3 -I scripts/assets/build_collection_cards.py [--root DIR] [--only GLOB] [--dry-run] [--report]
+Run: python3 -I scripts/assets/build_collection_cards.py [--root DIR] [--only GLOB] [--source-backfill] [--dry-run] [--report]
 """
 import argparse
 import copy
@@ -338,7 +338,7 @@ def dump(pid: str, c: dict) -> str:
     return json.dumps(c, indent=1 if pid.startswith(("kenney-", "synty-")) else 2) + "\n"
 
 
-def run(root: Path, only: str = "*", dry_run: bool = False, table: dict | None = None) -> dict:
+def run(root: Path, only: str = "*", dry_run: bool = False, table: dict | None = None, source_backfill: bool = False) -> dict:
     table = table or load_table()
     tags = {d["id"]: d for d in map(json.loads, TAGS.read_text().splitlines())}
     built, items, vendor_of, errors = {}, {}, {}, {}
@@ -354,12 +354,17 @@ def run(root: Path, only: str = "*", dry_run: bool = False, table: dict | None =
         vendor_of[pid] = json.loads(pj.read_text())["vendor"]
         try:
             builder = ITEM_BUILDERS.get(vendor_of[pid], {}).get(pid)
-            source_backfill = builder is limezu_source_cards.build_cards and cc.exists()
+            is_source = builder is limezu_source_cards.build_cards
+            if source_backfill and not is_source:
+                del vendor_of[pid]
+                continue
+            if source_backfill and not cc.exists():
+                raise ValueError('source-card backfill requires an existing collection card')
             built[pid] = (json.loads(cc.read_text()) if source_backfill
                           else card(pj, tags, table, json.loads(cc.read_text()) if cc.exists() else None))
             if pid in smallscaleint.PACKS:
                 items[pid] = smallscaleint.build_cards(pj.parent, built[pid])
-            elif builder and (builder is not limezu_source_cards.build_cards or source_backfill):
+            elif builder and (not is_source or source_backfill):
                 if builder is limezu_source_cards.build_cards:
                     version = json.loads(pj.read_text())['current']
                     if (not isinstance(version, str) or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._-]*', version)
@@ -438,10 +443,11 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", type=Path, default=REPO / "assets-local")
     ap.add_argument("--only", default="*", help="pack id glob")
+    ap.add_argument("--source-backfill", action="store_true", help="backfill source cards for supported collection-only packs")
     ap.add_argument("--dry-run", action="store_true", help="build and validate, write nothing")
     ap.add_argument("--report", action="store_true", help="print the per-vendor report as JSON")
     a = ap.parse_args(argv)
-    rep = run(a.root, a.only, a.dry_run)
+    rep = run(a.root, a.only, a.dry_run, source_backfill=a.source_backfill)
     if a.report:
         print(json.dumps(rep, indent=1))
     n = sum(v["written"] for v in rep["vendors"].values())
