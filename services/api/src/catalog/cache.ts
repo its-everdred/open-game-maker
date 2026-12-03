@@ -9,6 +9,7 @@ import {
   loadCatalog,
   readUsedIn,
   usedInByAsset,
+  type CardIndex,
   type CatalogIndex,
 } from '@ogm/asset-cards';
 
@@ -44,7 +45,7 @@ async function fingerprint(
     );
     for (let at = 0; at < slice.length; at++) {
       const value = info[at];
-      newestChange = Math.max(newestChange, value?.ctimeMs ?? Date.now());
+      if (slice[at] !== join(root, INDEX_PATH)) newestChange = Math.max(newestChange, value?.ctimeMs ?? Date.now());
       hash.update(
         `${relative(root, slice[at]!)}\0${value?.ino ?? 'missing'}\0${value?.mtimeMs ?? 0}\0${value?.ctimeMs ?? 0}\0${value?.size ?? 0}\n`,
       );
@@ -116,7 +117,7 @@ export function catalogCache(
         const started = Date.now();
         let before: string | undefined;
         let usageBefore: string | undefined;
-        const cardsBefore = current ? undefined : await cardState(root);
+        const cardsBefore = current ? undefined : await cardState(root, false);
         const initialUsage = current ? undefined : await usageState(root);
         if (current) {
           const state = await fingerprint(root, current, trees);
@@ -131,17 +132,25 @@ export function catalogCache(
             return current;
           }
         }
-        const result = await loadCatalog(root, undefined, sharedCardIndex);
+        let loadedIndex: CardIndex | undefined;
+        const result = await loadCatalog(root, undefined, async (library) => {
+          loadedIndex = await sharedCardIndex(library);
+          return loadedIndex;
+        });
         const after = await fingerprint(root, result, trees);
-        const cardsStable = cardsBefore === undefined || cardsBefore === (await cardState(root));
+        const cardsStable = cardsBefore === undefined || cardsBefore === (await cardState(root, false));
+        const indexStable =
+          before !== undefined || (loadedIndex !== undefined && loadedIndex === (await sharedCardIndex(root)));
         const usageAfter = initialUsage ? await usageState(root) : undefined;
         const usageStable =
-          !initialUsage || (initialUsage.key === usageAfter?.key && initialUsage.directory === usageAfter.directory);
+          !initialUsage ||
+          (initialUsage.key === usageAfter?.key &&
+            (!initialUsage.key.startsWith('missing:') || initialUsage.directory === usageAfter.directory));
         // An initial load has no prior fingerprint. Only adopt its result when no
         // observed input changed during (or immediately before) the load.
         previousFingerprint =
           before === after.value ||
-          (before === undefined && cardsStable && usageStable && after.newestChange < started - 1000)
+          (before === undefined && cardsStable && usageStable && indexStable && after.newestChange < started - 1000)
             ? after.value
             : undefined;
         previousUsage = before === undefined || usageBefore === after.usage ? after.usage : undefined;

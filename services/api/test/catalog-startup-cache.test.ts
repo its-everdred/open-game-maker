@@ -1,9 +1,20 @@
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 
 const loadProjection = vi.hoisted(() => vi.fn());
+const indexes = vi.hoisted(() => new Map<string, object>());
+const indexBuild = vi.hoisted(() => vi.fn());
+vi.mock('../src/catalog/card-index-cache.js', () => ({
+  sharedCardIndex: async (root: string) => {
+    await indexBuild(root);
+    const info = statSync(join(root, 'index', 'cards.index.json'));
+    const key = `${root}:${info.ino}:${info.ctimeMs}`;
+    if (!indexes.has(key)) indexes.set(key, {});
+    return indexes.get(key);
+  },
+}));
 vi.mock('@ogm/asset-cards', async (original) => ({
   ...(await original<typeof import('@ogm/asset-cards')>()),
   loadCatalog: loadProjection,
@@ -19,7 +30,11 @@ it('does not build the same stable catalog again after startup', async () => {
     writeFileSync(join(root, 'catalog.json'), '{"packs":[]}');
     // Ensure these files predate the conservative startup stability window.
     await new Promise((resolve) => setTimeout(resolve, 1200));
-    loadProjection.mockResolvedValue({ packs: [], uncardedRoots: [], assets: [] });
+    const result = { packs: [], uncardedRoots: [], assets: [] };
+    loadProjection.mockImplementation(async (_root, _existing, loader) => {
+      await loader(root);
+      return result;
+    });
     let clock = 0;
     let reads = 0;
     const load = catalogCache(root, () => {
@@ -35,7 +50,8 @@ it('does not build the same stable catalog again after startup', async () => {
     // A write while the first build is in flight must still force a recheck.
     loadProjection.mockClear();
     await new Promise((resolve) => setTimeout(resolve, 1200));
-    loadProjection.mockImplementationOnce(async () => {
+    loadProjection.mockImplementationOnce(async (_root, _existing, loader) => {
+      await loader(root);
       writeFileSync(join(root, 'catalog.json'), '{"packs":[],"changed":true}');
       return { packs: [], uncardedRoots: [], assets: [] };
     });
@@ -52,7 +68,8 @@ it('does not build the same stable catalog again after startup', async () => {
     const card = join(cards, 'removed.card.json');
     writeFileSync(card, '{}');
     await new Promise((resolve) => setTimeout(resolve, 1200));
-    loadProjection.mockImplementationOnce(async () => {
+    loadProjection.mockImplementationOnce(async (_root, _existing, loader) => {
+      await loader(root);
       rmSync(card);
       return { packs: [], uncardedRoots: [], assets: [] };
     });
@@ -65,7 +82,8 @@ it('does not build the same stable catalog again after startup', async () => {
 
     loadProjection.mockClear();
     await new Promise((resolve) => setTimeout(resolve, 1200));
-    loadProjection.mockImplementationOnce(async () => {
+    loadProjection.mockImplementationOnce(async (_root, _existing, loader) => {
+      await loader(root);
       writeFileSync(card, '{}');
       rmSync(card);
       return { packs: [], uncardedRoots: [], assets: [] };
@@ -79,7 +97,8 @@ it('does not build the same stable catalog again after startup', async () => {
 
     loadProjection.mockClear();
     await new Promise((resolve) => setTimeout(resolve, 1200));
-    loadProjection.mockImplementationOnce(async () => {
+    loadProjection.mockImplementationOnce(async (_root, _existing, loader) => {
+      await loader(root);
       const replacement = join(root, 'index', 'replacement.json');
       writeFileSync(replacement, '{}');
       renameSync(replacement, join(root, 'index', 'cards.index.json'));
@@ -93,6 +112,44 @@ it('does not build the same stable catalog again after startup', async () => {
     await vi.waitFor(() => expect(loadProjection).toHaveBeenCalledTimes(2));
   } finally {
     loadProjection.mockReset();
+    indexes.clear();
+    indexBuild.mockReset();
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30_000);
+
+it('reuses the first catalog when its index is rebuilt during loading', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-index-rebuild-'));
+  try {
+    mkdirSync(join(root, 'index'));
+    writeFileSync(join(root, 'index', 'cards.index.json'), '{}');
+    writeFileSync(join(root, 'index', 'used-in.json'), '{"version":1,"games":{}}');
+    writeFileSync(join(root, 'catalog.json'), '{"packs":[]}');
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    indexBuild.mockImplementationOnce(() => {
+      const temporary = join(root, 'index', 'replacement.json');
+      writeFileSync(temporary, '{}');
+      renameSync(temporary, join(root, 'index', 'cards.index.json'));
+    });
+    loadProjection.mockImplementation(async (_root, _existing, loader) => {
+      await loader(root);
+      return { packs: [], uncardedRoots: [], assets: [] };
+    });
+    let clock = 0;
+    let reads = 0;
+    const load = catalogCache(root, () => {
+      reads++;
+      return clock;
+    });
+    await load();
+    clock = 6000;
+    await load();
+    await vi.waitFor(() => expect(reads).toBeGreaterThanOrEqual(3));
+    expect(loadProjection).toHaveBeenCalledTimes(1);
+  } finally {
+    loadProjection.mockReset();
+    indexes.clear();
+    indexBuild.mockReset();
     rmSync(root, { recursive: true, force: true });
   }
 }, 30_000);
@@ -112,7 +169,10 @@ it('refreshes usage after a publish without building a second catalog', async ()
       assets: [{ id: 'asset', usedIn: [], pack: { id: 'pack' }, rights: { uses: ['in-game'] } }],
       usedIn: new Map(),
     };
-    loadProjection.mockResolvedValue(result);
+    loadProjection.mockImplementation(async (_root, _existing, loader) => {
+      await loader(root);
+      return result;
+    });
     let clock = 0;
     const load = catalogCache(root, () => clock);
     const initial = await load();
@@ -134,6 +194,8 @@ it('refreshes usage after a publish without building a second catalog', async ()
     expect(loadProjection).toHaveBeenCalledTimes(1);
   } finally {
     loadProjection.mockReset();
+    indexes.clear();
+    indexBuild.mockReset();
     rmSync(root, { recursive: true, force: true });
   }
 }, 30_000);
