@@ -14,13 +14,11 @@ export async function checkLoading(game: string): Promise<string[]> {
   if (typeof manifest !== 'object' || manifest === null || !('loading' in manifest)) return [];
   const loading = manifest.loading;
   if (typeof loading !== 'object' || loading === null || Array.isArray(loading))
-    return ['gm.manifest.json: loading must contain portrait and landscape paths'];
+    return ['gm.manifest.json: loading must contain a landscape path'];
   const errors: string[] = [];
-  for (const [orientation, minWidth, minHeight] of [
-    ['portrait', 1440, 2560],
-    ['landscape', 2560, 1440],
-  ] as const) {
+  for (const orientation of ['portrait', 'landscape'] as const) {
     const path = (loading as Record<string, unknown>)[orientation];
+    if (orientation === 'portrait' && path === undefined) continue;
     if (typeof path !== 'string' || isAbsolute(path) || !/^media\/[a-zA-Z0-9_-]+\.png$/u.test(path)) {
       errors.push(`gm.manifest.json: loading.${orientation} must be a PNG path directly under media/`);
       continue;
@@ -38,11 +36,8 @@ export async function checkLoading(game: string): Promise<string[]> {
         errors.push(`${path}: loading image must be inside public`);
         continue;
       }
-      const { width = 0, height = 0, format } = await sharp(realFile).metadata();
-      if (format !== 'png' || width < minWidth || height < minHeight || width * minHeight !== height * minWidth)
-        errors.push(
-          `${path}: loading ${orientation} must be at least ${minWidth}x${minHeight} and ${minWidth / 160}:${minHeight / 160}`,
-        );
+      const { format } = await sharp(realFile).metadata();
+      if (format !== 'png') errors.push(`${path}: loading ${orientation} must be a PNG image`);
     } catch {
       errors.push(`${path}: loading image is missing or unreadable`);
     }

@@ -2,7 +2,10 @@ import type { GameSummary } from './types';
 import { DisplayImage } from './DisplayImage';
 import { ShowcaseCover } from './ShowcaseCover';
 
-type CoverGame = Pick<GameSummary, 'title' | 'coverUrl' | 'coverImage' | 'logoUrl' | 'showcase' | 'slotImages'>;
+type CoverGame = Pick<
+  GameSummary,
+  'title' | 'logoInArt' | 'coverUrl' | 'coverImage' | 'logoUrl' | 'showcase' | 'slotImages'
+>;
 
 export function Cover({ game, hero = false, eager = false }: { game: CoverGame; hero?: boolean; eager?: boolean }) {
   if (game.coverUrl) {
@@ -24,11 +27,12 @@ export function Cover({ game, hero = false, eager = false }: { game: CoverGame; 
     );
   }
 
-  if (game.showcase) return <ShowcaseCover id={game.showcase.id} title={game.logoUrl ? '' : game.title} hero={hero} />;
+  if (game.showcase)
+    return <ShowcaseCover id={game.showcase.id} title={game.logoUrl || game.logoInArt ? '' : game.title} hero={hero} />;
 
   return (
     <div className="game-cover-placeholder" aria-hidden="true">
-      {!game.logoUrl && <span>{game.title}</span>}
+      {!game.logoInArt && !game.logoUrl && <span>{game.title}</span>}
     </div>
   );
 }
