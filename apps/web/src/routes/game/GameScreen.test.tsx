@@ -1111,10 +1111,9 @@ describe('GameScreen', () => {
   it('does not resume gameplay when closing the menu after choosing an editor tool', async () => {
     renderGame('/g/game?mode=edit');
     await readyPlayFrame(undefined, false, ['select'], false);
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(await screen.findByLabelText('Game editor'));
     fireEvent.click(await screen.findByRole('button', { name: 'select' }));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
 
     expect(host.controller.menuResume).not.toHaveBeenCalled();
