@@ -90,8 +90,15 @@ describe('PlatformHud pause panel', () => {
   it('styles Leave as a secondary action, never like Resume', () => {
     renderPaused();
 
-    expect(screen.getByRole('button', { name: 'Resume' })).toHaveClass('is-go');
-    expect(screen.getByRole('button', { name: 'Leave' })).not.toHaveClass('is-go');
+    expect(screen.getByRole('button', { name: 'Resume' })).toHaveClass('ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Leave' })).not.toHaveClass('ogm-tone-go');
+  });
+
+  // Kevin, 2026-11-30 (#1700): the OGM pause takes a glass look, so it is the approved OGM Glass sheet, not a solid card.
+  it('draws the pause panel as the OGM Glass sheet', () => {
+    renderPaused();
+
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toHaveClass('ogm-glass-sheet');
   });
 
   it('opens the volume from the sound circle and closes it on a tap elsewhere', () => {

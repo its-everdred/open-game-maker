@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ElementType } from 'react';
 
 import type {
   CreditsDocument,
@@ -29,6 +29,7 @@ import {
 import { loadSettings, saveSettings } from '../../features/editor/hud/settings';
 import { pushToast } from '../../lib/notify/slice';
 import { Icon } from '../../components/Icon';
+import { GlassSheet } from '../../components/glass';
 import { useOptionalGameMenu } from '../../app/GameMenu';
 import { CreditsList } from '../settings/CreditsList';
 import { getCredits } from '../settings/credits';
@@ -400,12 +401,14 @@ export function PlatformHud({
   };
 
   const visiblePage = playerOnly && (page === 'settings' || page === 'more') ? 'pause' : page;
+  /* The play menu and bug page take the OGM Glass sheet (ticket 1700); settings and More keep the panel card. */
+  const Dialog: ElementType = visiblePage === 'pause' || visiblePage === 'bug' ? GlassSheet : 'div';
 
   return (
     <div className="platform-hud">
       {visible ? (
         <div className="platform-pause-shade" data-gm-overlay-allowed>
-          <div
+          <Dialog
             className={
               visiblePage === 'pause'
                 ? 'platform-pause-dialog game-menu is-fit'
@@ -569,7 +572,7 @@ export function PlatformHud({
                 onMore={hasMore ? () => setPage('more') : undefined}
               />
             )}
-          </div>
+          </Dialog>
         </div>
       ) : null}
     </div>
