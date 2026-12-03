@@ -26,6 +26,27 @@ beforeAll(async () => {
 });
 
 describe('search', () => {
+  it('retains source-only sheet filters on specialist searches', () => {
+    const original = index.cards.find((card) => card.id === ORC)!;
+    const source = structuredClone(original);
+    source.kind = 'sprite';
+    source.subkind = 'prop';
+    source.provenance['*']!.tool = 'limezu-source-cards@0.1';
+    source.source!.files[0]!.path = 'Sheet/hero.png';
+    const scoped = { ...index, cards: [source] };
+    expect(search(scoped, { kind: 'sprite', subkind: 'sheet', collection: source.collection })).toContain(source);
+    expect(formatRow(source)).toContain('sprite/sheet');
+    for (const [path, kind, subkind] of [
+      ['UI/icon.png', 'ui', undefined],
+      ['Effects/fire.png', 'vfx', undefined],
+      ['Maps/room.png', 'inspiration', 'map'],
+    ] as const) {
+      source.source!.files[0]!.path = path;
+      expect(search(scoped, { kind, subkind, collection: source.collection })).toContain(source);
+      expect(search(scoped, { kind: 'sprite', collection: source.collection })).not.toContain(source);
+    }
+  });
+
   it('matches a parent subkind and its nested variants', () => {
     expect(ids({ kind: 'audio', subkind: 'music' })).toContain(LOOP);
     expect(ids({ kind: 'audio', subkind: 'music' })).not.toContain(DRAFT_LOOP);

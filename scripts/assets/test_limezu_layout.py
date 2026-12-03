@@ -203,6 +203,19 @@ class CardGeneration(unittest.TestCase):
 
 
 class GifMetadata(unittest.TestCase):
+    def test_source_card_marks_character_folder_as_character(self):
+        import limezu_source_cards
+        from test_smallscaleint import png
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / 'Characters_32x32' / 'Hero.png'
+            path.parent.mkdir()
+            path.write_bytes(png(1, 1))
+            collection = {'id': 't1:limezu-modern-interiors@1', 'schema': 'ogm.asset-card/1.0',
+                          'vocab': '2026-10-27'}
+            card, = limezu_source_cards.build_cards(root, collection)
+            self.assertEqual(card['subkind'], 'character')
+
     def test_source_card_includes_gif_content_hash(self):
         import limezu_source_cards
         with tempfile.TemporaryDirectory() as tmp:

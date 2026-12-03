@@ -1,5 +1,6 @@
 """Index uncurated LimeZu image sources without guessing sheet geometry."""
 import hashlib
+import re
 from pathlib import Path
 
 from limezu_gif import metadata
@@ -18,6 +19,8 @@ def build_cards(root: Path, collection: dict) -> list[dict]:
         if any(parent.is_symlink() for parent in path.parents if parent != root and root in parent.parents):
             continue
         rel = path.relative_to(root).as_posix()
+        words = re.sub(r'[^a-z0-9]+', ' ', rel.lower()).split()
+        subkind = 'character' if any(word in ('character', 'characters') for word in words) else 'prop'
         file = source(root, path, True)
         if path.suffix.lower() == '.png':
             width, height, alpha = png_info(path)
@@ -29,7 +32,7 @@ def build_cards(root: Path, collection: dict) -> list[dict]:
             'schema': collection['schema'], 'vocab': collection['vocab'],
             'id': f'{pack}/file-{key}@{version}', 'card_type': 'asset', 'status': 'measured',
             'title': path.stem.replace('_', ' ').replace('-', ' '),
-            'kind': 'sprite', 'subkind': 'prop', 'collection': collection['id'],
+            'kind': 'sprite', 'subkind': subkind, 'collection': collection['id'],
             'source': {'files': [file], 'content_hash': file['sha256']},
             'image': {'width_px': width, 'height_px': height, 'has_alpha': alpha, 'pixel_art': True},
             'sprite': {'drawn_view': 'none'},

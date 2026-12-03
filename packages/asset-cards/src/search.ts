@@ -1,6 +1,7 @@
 import type { AssetCard } from '@ogm/contracts';
 
 import { inFamily, packOf, setFor } from './families.js';
+import { sourceFileKind } from './catalog-kind.js';
 import type { CardIndex, ResolvedCard, SearchQuery } from './types.js';
 
 type Status = AssetCard['status'];
@@ -16,6 +17,7 @@ const STATUS_RANK: Record<Status, number> = {
 const TAGGED: Status[] = ['tagged', 'reviewed'];
 const AUDIO_SEARCHABLE: Status[] = ['measured', 'tagged', 'reviewed'];
 const MEASURED: Status[] = ['measured', 'tagged', 'reviewed'];
+const SOURCE_ALIASES = { 'ui-kit': 'ui', effect: 'vfx', map: 'inspiration' } as const;
 const BIDI_CONTROLS = new Set([
   0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069,
 ]);
@@ -122,6 +124,18 @@ function collectionOf(index: CardIndex, card: ResolvedCard): ResolvedCard | unde
   return card.card_type === 'asset' && card.collection ? index.collections[card.collection] : undefined;
 }
 
+/** Source-only cards retain the catalogue's filename-derived filters. */
+function sourceKind(card: ResolvedCard) {
+  if (card.provenance?.['*']?.tool !== 'limezu-source-cards@0.1') return undefined;
+  const primary = card.source?.files.find((file) => file.role === 'primary');
+  return primary && sourceFileKind(primary.path, { id: packOf(card.id) ?? '' });
+}
+
+function searchSubkind(card: ResolvedCard): string | undefined {
+  const kind = sourceKind(card);
+  return kind === 'tile' || kind === 'sheet' || kind === 'map' ? kind : card.subkind;
+}
+
 /** Every filter except text: rights, status, kind and the explicit flags. */
 export function passes(index: CardIndex, card: ResolvedCard, q: SearchQuery): boolean {
   const use = q.use ?? 'in-game';
@@ -133,14 +147,20 @@ export function passes(index: CardIndex, card: ResolvedCard, q: SearchQuery): bo
   if ((use === 'in-game' || use === 'placeholder') && kindsOf(card).includes('inspiration')) return false;
 
   const kinds = kindsOf(card);
-  const candidates = q.kind ? kinds.filter((kind) => kind === q.kind) : kinds.length > 0 ? kinds : [undefined];
+  const source = sourceKind(card);
+  const alias = source && source in SOURCE_ALIASES ? SOURCE_ALIASES[source as keyof typeof SOURCE_ALIASES] : undefined;
+  const candidates = q.kind
+    ? kinds.filter((kind) => (kind === q.kind && !alias) || (q.kind === alias && kind === 'sprite'))
+    : kinds.length > 0
+      ? kinds
+      : [undefined];
   if (candidates.length === 0) return false;
   if (!candidates.some((kind) => statusAllowed(kind, card.status, q.includeDraft))) return false;
   if (
     q.subkind &&
     card.card_type === 'asset' &&
-    card.subkind !== q.subkind &&
-    !card.subkind?.startsWith(`${q.subkind}/`)
+    searchSubkind(card) !== q.subkind &&
+    !searchSubkind(card)?.startsWith(`${q.subkind}/`)
   )
     return false;
 
@@ -265,7 +285,7 @@ export function info(index: CardIndex, ids: string[]): (ResolvedCard | { id: str
 export function formatRow(card: ResolvedCard): string {
   const kind =
     card.card_type === 'asset'
-      ? `${card.kind ?? '-'}/${card.subkind ?? '-'}`
+      ? `${card.kind ?? '-'}/${searchSubkind(card) ?? '-'}`
       : `collection/${kindsOf(card).join('+') || '-'}`;
   const safe = (value: string): string =>
     [...value]
