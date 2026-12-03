@@ -119,10 +119,14 @@ are in the Executor folder (`executor/<file>`); each was written as a new file a
 | 09:39:14 | the loop pass already in memory (pre-patch code) was stopped from bumping: its bump subshell, waiting on `.og-checkout.lock`, was killed | prevents one unrequested bump to `478703456` |
 | 09:39:24 | open-games #1351 merged (bump to `baf8d09f4`; carries the Goblin Cellar ffmpeg fix, core #1835) | counted before T0 |
 | **10:09:15** | **T1 running**: `re-exec edited copy` in `auto-update.log`; that pass and later ones log no bump without a request | |
-| pending | core #1874 host patch (PR #1888: `og-local-ci.sh`, `og-batch.sh`, `og-merge.sh`, `og-affected-games.ts`) | confounder 1; the post period splits at its install |
-| held | core #1850 web-release gate (`ogm-auto-update-web-gate.patch`) | not installed, see below |
+| 14:03:30 | `ogm-host-steps` stopped so no new batch could start during the install | no game batches 14:03–14:16 |
+| **14:15:54** | **core #1874 host patch installed** (PR #1888: `og-local-ci.sh`, `og-batch.sh`, `og-merge.sh` patched with `--fuzz=0`; the og-batch lock release re-applied by hand on top; `og-affected-games.ts` beside them). Batch 1276 was in its publish phase only (lock already released). `ogm-host-steps` started again 14:16 | confounder 1: the post period splits here. `publish-skip.txt` is no longer read by the merge pipeline (left in place, not deleted) |
+| 14:16:19 | #1873 post-deploy check, step 1: `core-bump-request.sh 1873` (target main) | a requested bump |
+| 14:42–15:27 | the loop took the request after its web deploy (`.core-bump-active` = core `6c3ec47c8`), vendored set `6c3ec47c809b`, and pushed bump PR #1385 with every game's manifest (the 06:34Z fix): `core bump PR updated`, `og-merge started for bump PR` at 15:27:13 | first requested bump |
+| 15:34 | og-merge 1385 under #1874: `selection: 1` = blobs, dusk-helm, goblin-cellar, house-of-loki, restorebound (every game's pin moved) | |
+| declined | core #1850 web-release gate (`ogm-auto-update-web-gate.patch`) | not installed (decision 2026-12-03 ~13:40Z); root cause moved to core #1909 |
 
-**core #1850 held.** The runbook's install rule is to compare the live `auto-update.sh` with the patch's target hash
+**core #1850 declined** (decision 2026-12-03: the API must stay compatible with the live web build instead; core #1909). The runbook's install rule is to compare the live `auto-update.sh` with the patch's target hash
 (`01863814…`, the 04:05Z file) and to rework the patch if it differs. The live file differs (07:03Z PATH edit, RPC
 timeout, the per-game-set fix and #1873). The hunks have no context lines, so the first one applies one line early,
 before the fetch, unless its line numbers are moved by hand (done in a scratch copy: it then lands after the fetch and
@@ -133,6 +137,41 @@ and a decision on who deploys the web first.
 
 T0 for the post period is set when the post-deploy check (a requested bump and its retry) is seen in `auto-update.log`;
 it is recorded here when that happens.
+
+### After sample 1 (descriptive, not the confirmatory read)
+
+#1878 running for 6 h (10:09:15Z → 16:10Z, before T0 is set). No bump ran without a request; the only bump push is the
+14:16Z verification request. Rates over 0.25 d are noisy and are not compared with the baseline.
+
+```
+WINDOW 2026-12-03 10:09Z -> 2026-12-03 16:10Z (6 h, 0.25 d)
+[A] merged open-games PRs: 11; core-bump PRs: 0 (0%); 0.0 bumps/day
+    bumps merged per day: {}
+    bump PR open->merge: n=0
+    core main first-parent commits in window: 10
+    consecutive bump pairs: 0; no change in any vendored package: 0; no change in game-runtime packages: 0
+[B4] bump wait, first deferral -> og-merge start: n=0
+[A2] auto-update in window: bump pushes 1 (4.0/day); og-merge starts 1; red-bump reruns 0; deferrals 0; skipped (no vendored change) 0; requests consumed 0, retained 0
+[B] lock hold game-batch: n=3 median=63 p90=244 max=244 min; total 5.6 h
+[B2] bump final run start->merge (lock wait + CI of every game): n=0
+[B2] bump final run start->last publish: n=0; summed 0 h
+[B2] wall-clock hours with a bump run in flight: 0 h of 6 h (0%); with a game batch in flight: 5 h
+[B3] game PR open->merge: n=11 median=258 p90=2265 max=2556 min
+[B3] game PRs with a bump run in flight while open (lock-wait upper bound): 0/11; overlap n=0
+[D] publish game blobs          ok=1 fail=0 (100% ok)
+[D] publish game goblin-cellar  ok=0 fail=1 (0% ok)
+[D] publish game house-of-loki  ok=2 fail=0 (100% ok)
+[D] publish game restorebound   ok=0 fail=1 (0% ok)
+[D] publish game total ok=3 fail=2 (60% ok); attempts 19.9/day
+[D] publishes skipped by publish-skip.txt: {'dusk-helm': 1}
+[C] standalone og-publish blobs: n=2 median=48 p90=53 max=53 min
+[C] standalone og-publish goblin-cellar: n=1 median=14 p90=14 max=14 min
+[C] standalone og-publish restorebound: n=1 median=28 p90=28 max=28 min
+[C] vite build step dusk-helm: n=2 median=2.0 p90=2.5 min
+[C] vite build step goblin-cellar: n=2 median=0.8 p90=1.0 min
+[C] vite build step house-of-loki: n=1 median=0.4 p90=0.4 min
+[C] vite build step restorebound: n=2 median=0.3 p90=0.4 min
+```
 
 ## Appendix: frozen baseline output
 
