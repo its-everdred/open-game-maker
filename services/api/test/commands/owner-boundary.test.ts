@@ -3,6 +3,25 @@ import { describe, expect, it } from 'vitest';
 import { asUser, installUsers, makeApp, makeDeps } from '../helpers.js';
 
 describe('Command access', () => {
+  it('checks ownership before requiring a fresh agent proof', async () => {
+    const deps = makeDeps();
+    deps.config.instanceOwnerId = 'owner';
+    deps.registry.principalResolvers.push(async (c) => ({
+      kind: 'user',
+      userId: c.req.header('x-test-user') ?? '',
+      familyId: 'f',
+      platformRole: 'admin',
+      capability: 'creator',
+    }));
+    const { app } = await makeApp(deps);
+    const nonOwner = await app.request('/api/v1/me/commands', { headers: asUser('family') });
+    expect(nonOwner.status).toBe(403);
+    expect(await nonOwner.json()).toEqual({ error: 'forbidden' });
+    const owner = await app.request('/api/v1/me/commands', { headers: asUser('owner') });
+    expect(owner.status).toBe(401);
+    expect(await owner.json()).toEqual({ error: 'fresh_sign_in_required' });
+  }, 120_000);
+
   it('rejects anonymous users, players, and non-owner creators on every Command entry point', async () => {
     const deps = makeDeps();
     deps.config.instanceOwnerId = 'owner';

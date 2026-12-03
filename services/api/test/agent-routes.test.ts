@@ -39,6 +39,7 @@ describe('agent route session boundary', () => {
 
   it('rejects anonymous, player, QA and stale sessions but preserves ordinary play routes', async () => {
     const deps = makeDeps();
+    deps.config.instanceOwnerId = 'u';
     deps.registry.principalResolvers.push(async (c) => {
       const kind = c.req.header('x-test-kind');
       if (!kind) return null;
@@ -48,7 +49,7 @@ describe('agent route session boundary', () => {
         userId: 'u',
         familyId: 'f',
         capability: kind === 'player' ? 'player' : 'creator',
-        platformRole: kind === 'qa' ? 'qa' : 'none',
+        platformRole: kind === 'qa' ? 'qa' : 'admin',
       };
     });
     const app = createApp(deps);
