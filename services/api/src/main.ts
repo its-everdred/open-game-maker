@@ -48,6 +48,7 @@ import { createReviewSync } from './review-rounds/runner.js';
 import { reconcileAdvances } from './commands/advance.js';
 import { recordReconcileHeartbeat } from './review-rounds/heartbeat.js';
 import { createReadyReviewNotifier, startReadyReviewNotifier } from './review-rounds/ready-notifications.js';
+import { createHeldNotifier } from './build-chat/held-notifications.js';
 import { createFirstPlayableNotifier } from './builds/first-playable-notifications.js';
 import { reviewClientForGame } from './review-rounds/daemon.js';
 import { getNotifyRuntime } from './notify/routes.js';
@@ -373,6 +374,13 @@ const firstPlayableNotifications = startReadyReviewNotifier(
   Math.max(30_000, env.OGM_COMMAND_POLL_MS),
   log,
 );
+const conversationNotifications = startReadyReviewNotifier(
+  createHeldNotifier(deps, (notification) =>
+    getNotifyRuntime(deps).deliverStored(notification, { retryFailures: true }),
+  ),
+  Math.max(30_000, env.OGM_COMMAND_POLL_MS),
+  log,
+);
 const executorNotify = createExecutorNotifier(deps, {
   deliver: (notification) => getNotifyRuntime(deps).deliverStored(notification),
 });
@@ -416,6 +424,7 @@ process.once('SIGTERM', () => {
   decisionWaits.stop();
   reviewNotifications.stop();
   firstPlayableNotifications.stop();
+  conversationNotifications.stop();
   stopBriefingPush();
   usageReconciler.stop();
   void Promise.all([
@@ -424,6 +433,7 @@ process.once('SIGTERM', () => {
     reviewNotifications.idle(),
     qaReportDelivery.idle(),
     firstPlayableNotifications.idle(),
+    conversationNotifications.idle(),
     appCheckQueueDone,
     resourceMailPending,
   ]).finally(() => publicServer.close(() => server.close(() => sqlite.close())));

@@ -60,7 +60,9 @@ export async function beginHeldConversation(deps: AppDeps, principal: User, inpu
     'This is a private game conversation. Keep its contents out of public issues, commits, and pull requests.',
     `Work within the game folder ${game.githubPath}.`,
     ...(input.kind === 'repair'
-      ? ['Load the gm-repair skill and inspect the private report context before proposing a fix.']
+      ? [
+          'Load the gm-repair skill and inspect the private report context before proposing a fix. If it has a bundle, GET the context URL with /bundle appended using the same bearer; the JSON may contain the full log and captured stills.',
+        ]
       : []),
     `Read the private source message and context with GET ${contextUrl} using the Authorization header Bearer ${token}.`,
     'If multiple context grants appear, use the most recent one.',

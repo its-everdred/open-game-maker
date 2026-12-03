@@ -34,6 +34,7 @@ describe('private conversation start', () => {
     expect(client.messageHeldConversation).toHaveBeenCalledTimes(2);
     const [context, source] = client.messageHeldConversation.mock.calls;
     expect(context?.[1]).toContain(`/internal/agent-conversations/${result.conversationId}`);
+    expect(context?.[1]).toContain(`${deps.config.publicOrigin}/internal/agent-conversations/`);
     expect(context?.[1]).toContain('games/example');
     expect(source?.[1]).toBe('exact words');
     expect(source?.[2]).toBe(result.messageId);

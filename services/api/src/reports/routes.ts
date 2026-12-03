@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { Readable } from 'node:stream';
+import { createHash } from 'node:crypto';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 
@@ -345,7 +346,6 @@ const routes = new Hono<ApiBindings>()
     const deps = c.get('deps');
     const report = findReport(deps.db, c.req.param('id'));
     if (report.reporterId !== principal.userId) throw new HttpError(403, 'not_reporter');
-    if (report.bundleKey !== null) throw new HttpError(409, 'bundle_exists');
     const contentType = (c.req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
     if (!BUNDLE_TYPES.has(contentType)) throw new HttpError(415, 'unsupported_bundle_type');
     const max = deps.config.reportBundleMaxBytes;
@@ -353,10 +353,18 @@ const routes = new Hono<ApiBindings>()
     if (declared > max) throw new HttpError(413, 'bundle_too_large');
     const bytes = await readBoundedBody(c.req.raw, max, 'bundle_too_large');
     if (bytes.byteLength === 0) throw new HttpError(400, 'empty_bundle');
+    const expectedHash = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+    if (report.bundleKey !== null) {
+      if (report.bundleKey !== expectedHash) throw new HttpError(409, 'bundle_exists');
+      return c.json({ reportId: report.id, bundleKey: report.bundleKey }, 200);
+    }
 
     try {
       const { hash } = await deps.blobStore.put(bytes, contentType);
-      if (!setBundleKey(deps.db, report.id, hash)) throw new HttpError(409, 'bundle_exists');
+      if (!setBundleKey(deps.db, report.id, hash)) {
+        if (findReport(deps.db, report.id).bundleKey !== hash) throw new HttpError(409, 'bundle_exists');
+        return c.json({ reportId: report.id, bundleKey: hash }, 200);
+      }
       return c.json({ reportId: report.id, bundleKey: hash }, 201);
     } catch (error) {
       if (error instanceof HttpError) throw error;

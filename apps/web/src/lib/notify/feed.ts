@@ -12,9 +12,10 @@ const EVENTS = [
   'intake.report',
   'review.reminder',
   'review.ready',
+  'conversation.reply',
   'asset.update',
 ] as const;
-type NotificationKind = Exclude<(typeof EVENTS)[number], 'asset.update'>;
+type NotificationKind = Exclude<(typeof EVENTS)[number], 'asset.update' | 'conversation.reply'>;
 type NotificationListener = (kind: NotificationKind, event: MessageEvent<string>) => void;
 const MAX_FAILED_OPENS = 5;
 
@@ -27,7 +28,10 @@ const seenReminders = new Set<string>();
 const seenAssets = new Set<string>();
 let assetOwner: string | undefined;
 
-function showReview(message: MessageEvent<string>, kind: 'review.reminder' | 'review.ready'): void {
+function showReview(
+  message: MessageEvent<string>,
+  kind: 'review.reminder' | 'review.ready' | 'conversation.reply',
+): void {
   let id: unknown;
   try {
     id = (JSON.parse(message.data) as { id?: unknown }).id;
@@ -42,7 +46,7 @@ function showReview(message: MessageEvent<string>, kind: 'review.reminder' | 're
     );
   }
   pushUpdate(updateText(message), updateGame(message));
-  for (const listener of listeners.keys()) listener(kind, message);
+  if (kind !== 'conversation.reply') for (const listener of listeners.keys()) listener(kind, message);
 }
 
 export function subscribeNotification(listener: NotificationListener): () => void {
@@ -82,7 +86,7 @@ function open(): void {
   const es = (source = sse('/notifications/stream'));
   es.onopen = () => {
     failedOpens = 0;
-    for (const kind of ['review.reminder', 'review.ready', 'asset.update'] as const) {
+    for (const kind of ['review.reminder', 'review.ready', 'conversation.reply', 'asset.update'] as const) {
       loadUnread(kind, es);
     }
   };
@@ -94,7 +98,7 @@ function open(): void {
         showAsset(message);
         return;
       }
-      if (name === 'review.reminder' || name === 'review.ready') {
+      if (name === 'review.reminder' || name === 'review.ready' || name === 'conversation.reply') {
         showReview(message, name);
         return;
       }
@@ -119,7 +123,10 @@ function refreshAssetUpdates(): void {
   if (source) loadUnread('asset.update', source);
 }
 
-function loadUnread(kind: 'review.reminder' | 'review.ready' | 'asset.update', es: EventSource): void {
+function loadUnread(
+  kind: 'review.reminder' | 'review.ready' | 'conversation.reply' | 'asset.update',
+  es: EventSource,
+): void {
   void api<Array<{ id: string; kind: string; title: string; body: string }>>(
     `/notifications?unread=1&kind=${kind}&limit=100`,
   )

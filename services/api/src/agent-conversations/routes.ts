@@ -38,6 +38,7 @@ type ReportRow = {
   approval: string | null;
   reporterId: string;
   reporterType: string | null;
+  jobId: string | null;
   buildHash: string;
   releaseId: string | null;
   text: string | null;
@@ -74,7 +75,7 @@ function authorizedContext(
   const report = conversation.reportId
     ? (deps.sqlite
         .prepare(
-          `SELECT id, game_id AS gameId, approval, reporter_id AS reporterId, reporter_type AS reporterType, build_hash AS buildHash, release_id AS releaseId, text, error_json AS errorJson, bundle_key AS bundleKey, screenshot FROM reports WHERE id = ?`,
+          `SELECT id, game_id AS gameId, approval, reporter_id AS reporterId, reporter_type AS reporterType, job_id AS jobId, build_hash AS buildHash, release_id AS releaseId, text, error_json AS errorJson, bundle_key AS bundleKey, screenshot FROM reports WHERE id = ?`,
         )
         .get(conversation.reportId) as ReportRow | undefined)
     : null;

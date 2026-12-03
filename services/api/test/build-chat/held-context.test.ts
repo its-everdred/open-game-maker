@@ -86,6 +86,8 @@ describe('private held conversation context', () => {
     const headers = { authorization: `Bearer ${token}` };
     expect((await app.request(path, { headers })).status).toBe(404);
     deps.sqlite.prepare("UPDATE reports SET approval = 'approved' WHERE id = 'r1'").run();
+    expect((await app.request(path, { headers })).status).toBe(404);
+    deps.sqlite.prepare("UPDATE reports SET job_id = 'j_approved' WHERE id = 'r1'").run();
     expect((await app.request(path, { headers })).status).toBe(200);
   });
 

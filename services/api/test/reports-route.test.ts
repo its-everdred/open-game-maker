@@ -364,6 +364,19 @@ describe('report bundles and reads', () => {
     expect(await bytes.text()).toBe('{"log":[]}');
   });
 
+  it('accepts a retry of the same report bundle without replacing different evidence', async () => {
+    const { upload } = await withReport();
+    const bytes = new TextEncoder().encode('{"log":["first"]}');
+    const first = await upload(bytes, ids.player, 'application/json');
+    expect(first.status).toBe(201);
+    const retried = await upload(bytes, ids.player, 'application/json');
+    expect(retried.status).toBe(200);
+    expect(await retried.json()).toEqual(await first.json());
+    expect(
+      (await upload(new TextEncoder().encode('{"log":["different"]}'), ids.player, 'application/json')).status,
+    ).toBe(409);
+  });
+
   it('rejects a bundle over the limit with 413 and stores nothing', async () => {
     const { deps, upload, reportId } = await withReport();
     const put = vi.spyOn(deps.blobStore, 'put');

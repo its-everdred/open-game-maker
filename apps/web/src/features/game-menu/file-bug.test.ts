@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { upload, post } = vi.hoisted(() => ({ upload: vi.fn(), post: vi.fn() }));
-vi.mock('../build-chat/attachments', () => ({ uploadPrivateChatAttachment: upload }));
+const { post } = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock('../../lib/api/client', () => ({ api: post }));
-
 import { fileBug, REPORT_TEXT_MAX } from './file-bug';
 
 const target = { gameId: 'g1', branchId: 'main' };
@@ -13,9 +11,8 @@ const report = () => vi.fn().mockResolvedValue({ reportId: 'r1' });
 
 describe('filing a bug from the play menu', () => {
   beforeEach(() => {
-    upload.mockReset();
     post.mockReset();
-    post.mockImplementation(async (path: string) => (path.includes('?since=') ? { messages: [] } : {}));
+    post.mockResolvedValue({ bundleKey: 'sha256:stored' });
   });
 
   it('stores an editor report before starting its private repair conversation', async () => {
@@ -33,42 +30,34 @@ describe('filing a bug from the play menu', () => {
     });
   });
 
-  it('privately attaches captured stills to the repair conversation', async () => {
-    upload.mockImplementation(async (_game: string, _conversation: string, file: File) => ({ id: file.name }));
-    const captures = [
-      { label: 'Now', image: 'data:image/webp;base64,YWJj' },
-      { label: '−5 s', image: 'data:image/webp;base64,ZGVm' },
-    ];
-    await fileBug({ start: start(), report: report() }, { ...target, owner: true }, { ...bug, captures });
-    expect(upload.mock.calls.map((call) => [call[0], call[1], call[2].name])).toEqual([
-      ['g1', 'c1', 'game-now.webp'],
-      ['g1', 'c1', 'game-5-s.webp'],
-    ]);
+  it('persists captured evidence before releasing the agent', async () => {
+    const begin = start();
+    const captures = [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }];
+    await fileBug({ start: begin, report: report() }, { ...target, owner: true }, { ...bug, captures });
     expect(post).toHaveBeenCalledWith(
-      '/games/g1/conversations/c1/messages',
+      '/reports/r1/bundle',
       expect.objectContaining({
-        json: {
-          id: `m_${bug.attempt}`,
-          text: 'Recent game screenshots',
-          attachments: ['game-now.webp', 'game-5-s.webp'],
-        },
+        method: 'POST',
+        json: { version: 1, log: bug.log, captures },
       }),
     );
+    expect(post.mock.invocationCallOrder[0]).toBeLessThan(begin.mock.invocationCallOrder[0]!);
   });
 
-  it('reports an upload failure and retains successfully uploaded stills', async () => {
-    upload.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ id: 'game-5-s.webp' });
-    const captures = [
-      { label: 'Now', image: 'data:image/webp;base64,YWJj' },
-      { label: '−5 s', image: 'data:image/webp;base64,ZGVm' },
-    ];
-    await fileBug({ start: start(), report: report() }, { ...target, owner: true }, { ...bug, captures });
-    expect(post).toHaveBeenCalledWith(
-      '/games/g1/conversations/c1/messages',
-      expect.objectContaining({
-        json: expect.objectContaining({ attachments: ['game-5-s.webp'] }),
-      }),
-    );
+  it('does not release the agent when evidence storage fails', async () => {
+    post.mockResolvedValue({ reportId: 'r1' });
+    const begin = start();
+    await expect(
+      fileBug(
+        { start: begin, report: report() },
+        { ...target, owner: true },
+        {
+          ...bug,
+          captures: [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }],
+        },
+      ),
+    ).rejects.toThrow('bug_capture_upload_failed');
+    expect(begin).not.toHaveBeenCalled();
   });
 
   it('reuses the same report and conversation keys on retry', async () => {
@@ -78,13 +67,6 @@ describe('filing a bug from the play menu', () => {
     await fileBug({ start: begin, report: save }, { ...target, owner: true }, bug);
     expect(begin.mock.calls[0]![0].idempotencyKey).toBe(begin.mock.calls[1]![0].idempotencyKey);
     expect(save.mock.calls[0]![0].requestKey).toBe(save.mock.calls[1]![0].requestKey);
-  });
-
-  it('does not re-upload stills when a retry finds the saved screenshot message', async () => {
-    post.mockResolvedValue({ messages: [{ id: `m_${bug.attempt}` }] });
-    const captures = [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }];
-    await fileBug({ start: start(), report: report() }, { ...target, owner: true }, { ...bug, captures });
-    expect(upload).not.toHaveBeenCalled();
   });
 
   it('keeps an offline editor report in intake without starting an agent', async () => {
@@ -103,30 +85,16 @@ describe('filing a bug from the play menu', () => {
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ skipRepair: true }));
   });
 
-  it('keeps the description whole when the log has to be cut', async () => {
+  it('keeps the description whole in the report and preserves a long log in the bundle', async () => {
     const save = report();
-    await fileBug({ start: start(), report: save }, { ...target, owner: false }, { ...bug, log: 'x'.repeat(5000) });
+    const log = 'diagnostic data '.repeat(500);
+    await fileBug({ start: start(), report: save }, { ...target, owner: true }, { ...bug, log });
     const text = save.mock.calls[0]![0].text as string;
     expect(text).toHaveLength(REPORT_TEXT_MAX);
     expect(text.startsWith(`${bug.text}\n\n`)).toBe(true);
-  });
-
-  it('keeps the full long diagnostic log privately available to the repair agent', async () => {
-    const log = 'diagnostic data '.repeat(500);
-    upload.mockImplementation(async (_game: string, _conversation: string, file: File) => ({ id: file.name }));
-    await fileBug({ start: start(), report: report() }, { ...target, owner: true }, { ...bug, log });
-    expect(upload).toHaveBeenCalledWith(
-      'g1',
-      'c1',
-      expect.objectContaining({ name: 'game-diagnostics.txt' }),
-      'text/plain',
-      expect.any(AbortSignal),
-    );
     expect(post).toHaveBeenCalledWith(
-      '/games/g1/conversations/c1/messages',
-      expect.objectContaining({
-        json: expect.objectContaining({ attachments: ['game-diagnostics.txt'] }),
-      }),
+      '/reports/r1/bundle',
+      expect.objectContaining({ json: { version: 1, log, captures: [] } }),
     );
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AiurClient } from '@ogm/aiur-client';
 import { createHeldRecord, heldAdmissionStore } from '../../src/build-chat/held-store.js';
 import { getChatRow, insertChatRow } from '../../src/build-chat/store.js';
-import { retryHeldMessages } from '../../src/build-chat/held-outbox.js';
+import { retryHeldMessages, sendHeldMessage } from '../../src/build-chat/held-outbox.js';
 import { chatJob, makeChatDeps, users } from './setup.js';
 
 const access = vi.hoisted(() => ({ allowed: true, blocked: '' }));
@@ -12,6 +12,70 @@ vi.mock('../../src/voice/access.js', () => ({
 }));
 
 describe('held conversation outbox', () => {
+  it('does not send when access is revoked while acquiring the agent client', async () => {
+    const deps = makeChatDeps();
+    const record = createHeldRecord(deps.sqlite, {
+      gameId: chatJob().gameId,
+      creatorId: users.owner.userId,
+      branchId: 'main',
+      kind: 'edit',
+      idempotencyKey: 'revoked',
+      text: 'hello',
+    });
+    const store = heldAdmissionStore(deps.sqlite, record.id);
+    await store.claim();
+    await store.recordHeld({ conversation_id: 'held-1', ticket: '42' });
+    await store.recordSent();
+    await store.recordReleased();
+    insertChatRow(deps.sqlite, {
+      id: 'm_revoked',
+      jobId: record.id,
+      actor: 'creator',
+      kind: 'text',
+      text: 'private',
+      mirrorState: 'pending',
+    });
+    const send = vi.fn().mockResolvedValue({ request_id: '1' });
+    deps.aiurClientForGame = async () => {
+      access.allowed = false;
+      return { messageHeldConversation: send } as unknown as AiurClient;
+    };
+    try {
+      await retryHeldMessages(deps);
+      expect(send).not.toHaveBeenCalled();
+      expect(getChatRow(deps.sqlite, 'm_revoked')?.mirrorState).toBe('pending');
+    } finally {
+      access.allowed = true;
+    }
+  });
+  it('refreshes private context before a text-only follow-up', async () => {
+    const deps = makeChatDeps();
+    const send = vi.fn().mockResolvedValue({ request_id: '1' });
+    const record = createHeldRecord(deps.sqlite, {
+      gameId: chatJob().gameId,
+      creatorId: users.owner.userId,
+      branchId: 'main',
+      kind: 'edit',
+      idempotencyKey: 'refresh',
+      text: 'hello',
+    });
+    const store = heldAdmissionStore(deps.sqlite, record.id);
+    await store.claim();
+    await store.recordHeld({ conversation_id: 'held-1', ticket: '42' });
+    await store.recordSent();
+    await store.recordReleased();
+    await sendHeldMessage(deps, { messageHeldConversation: send } as unknown as AiurClient, {
+      id: 'm_refresh',
+      conversationId: record.id,
+      gameId: record.gameId,
+      creatorId: users.owner.userId,
+      aiurId: 'held-1',
+      text: 'Next',
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[0]![1]).toContain(`/internal/agent-conversations/${record.id}`);
+    expect(send.mock.calls[1]![1]).toBe('Next');
+  });
   it('retains an unknown delivery and retries the same id after a restart', async () => {
     const deps = makeChatDeps();
     const record = createHeldRecord(deps.sqlite, {
@@ -61,8 +125,8 @@ describe('held conversation outbox', () => {
     expect(getChatRow(deps.sqlite, 'm_later')?.mirrorState).toBe('pending');
     await retryHeldMessages(deps);
     expect(getChatRow(deps.sqlite, 'm_later')?.mirrorState).toBe('sent');
-    expect(send).toHaveBeenCalledTimes(3);
-    expect(send).toHaveBeenNthCalledWith(2, 'held-1', 'Keep going', 'm_followup', expect.any(AbortSignal));
+    expect(send).toHaveBeenCalledTimes(5);
+    expect(send).toHaveBeenNthCalledWith(3, 'held-1', 'Keep going', 'm_followup', expect.any(AbortSignal));
     expect(send).toHaveBeenLastCalledWith('held-1', 'Then this', 'm_later', expect.any(AbortSignal));
   });
 

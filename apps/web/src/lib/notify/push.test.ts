@@ -116,6 +116,44 @@ describe('useNotificationFeed', () => {
     expect(source.close).toHaveBeenCalled();
   });
 
+  it('shows an unread conversation reply when the app reconnects', async () => {
+    respond({
+      '/api/v1/notifications?unread=1&kind=conversation.reply&limit=100': () =>
+        json([
+          {
+            id: 'n_reply',
+            kind: 'conversation.reply',
+            title: 'Your agent replied',
+            body: 'Open your game to continue the conversation.',
+            data: { gameId: 'g1' },
+          },
+        ]),
+      '/api/v1/notifications/n_reply/read': () => new Response(null, { status: 204 }),
+    });
+    const { unmount } = renderHook(() => notify.useNotificationFeed('owner'));
+    FakeEventSource.instances.at(-1)!.onopen?.();
+    await waitFor(() =>
+      expect(notify.notifyState().updates).toContainEqual(
+        expect.objectContaining({
+          text: 'Your agent replied — Open your game to continue the conversation.',
+          gameId: 'g1',
+        }),
+      ),
+    );
+    unmount();
+  });
+
+  it('keeps replies for different games as separate updates', () => {
+    notify.pushUpdate('Your agent replied', 'g1');
+    notify.pushUpdate('Your agent replied', 'g2');
+    expect(notify.notifyState().updates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ text: 'Your agent replied', gameId: 'g1' }),
+        expect.objectContaining({ text: 'Your agent replied', gameId: 'g2' }),
+      ]),
+    );
+  });
+
   it('replays an unread asset update with its evidence into the owner updates', async () => {
     respond({
       '/api/v1/notifications?unread=1&kind=asset.update&limit=100': () =>

@@ -9,6 +9,7 @@ import { parseBody, parseQuery } from '../app/validate.js';
 import { beginHeldConversation } from '../build-chat/held-start.js';
 import { syncHeldThread } from '../build-chat/held-thread.js';
 import { sendHeldMessage, startHeldOutbox } from '../build-chat/held-outbox.js';
+import { canUseHeldConversation } from '../build-chat/held-access.js';
 import { getChatRow, insertChatRow, listSince, markMirror } from '../build-chat/store.js';
 import {
   attachmentLimit,
@@ -79,15 +80,19 @@ const routes = new Hono<ApiBindings>()
       .prepare('SELECT aiur_ticket AS ticket FROM agent_conversations WHERE id = ? AND game_id = ? AND creator_id = ?')
       .get(id, game.id, principal.userId) as { ticket: string | null } | undefined;
     if (!conversation) throw new HttpError(404, 'conversation_not_found');
+    if (!canUseHeldConversation(deps, id, game.id, principal.userId)) throw new HttpError(403, 'forbidden');
     const { since, sync: shouldSync } = parseQuery(c, messagesQuery);
     let sync = 'current';
     if (conversation.ticket && shouldSync === 'true') {
       try {
-        await syncHeldThread(deps.sqlite, await deps.aiurClientForGame(game.id), id, conversation.ticket);
+        await syncHeldThread(deps.sqlite, await deps.aiurClientForGame(game.id), id, conversation.ticket, () =>
+          canUseHeldConversation(deps, id, game.id, principal.userId),
+        );
       } catch {
         sync = 'unavailable';
       }
     }
+    if (!canUseHeldConversation(deps, id, game.id, principal.userId)) throw new HttpError(403, 'forbidden');
     const rows = listSince(deps.sqlite, id, since);
     const messages = rows
       .filter((row) => row.aiurTopic !== 'held-thread-cursor')
@@ -113,6 +118,7 @@ const routes = new Hono<ApiBindings>()
       .prepare('SELECT 1 FROM agent_conversations WHERE id = ? AND game_id = ? AND creator_id = ? AND phase = ?')
       .get(id, game.id, principal.userId, 'released');
     if (!exists) throw new HttpError(404, 'conversation_not_found');
+    if (!canUseHeldConversation(deps, id, game.id, principal.userId)) throw new HttpError(403, 'forbidden');
     if (!uploadLimits.get(deps)?.(principal.userId)) throw new HttpError(429, 'rate_limited');
     const type = attachmentType(c.req.header('content-type'));
     const limit = attachmentLimit(type);
@@ -120,6 +126,7 @@ const routes = new Hono<ApiBindings>()
     if (length !== undefined && (!/^[0-9]+$/.test(length) || Number(length) > limit))
       throw new HttpError(413, 'attachment_too_large');
     const bytes = await readBoundedBody(c.req.raw, limit, 'attachment_too_large');
+    if (!canUseHeldConversation(deps, id, game.id, principal.userId)) throw new HttpError(403, 'forbidden');
     if (!bytes.length) throw new HttpError(400, 'empty_attachment');
     const attachment = await storeAttachment(deps.sqlite, deps.blobStore, {
       jobId: id,
@@ -184,9 +191,11 @@ const routes = new Hono<ApiBindings>()
       )
       .get(id, game.id, principal.userId) as { phase: string; aiurId: string | null } | undefined;
     if (!conversation) throw new HttpError(404, 'conversation_not_found');
+    if (!canUseHeldConversation(deps, id, game.id, principal.userId)) throw new HttpError(403, 'forbidden');
     if (conversation.phase !== 'released' || !conversation.aiurId) throw new HttpError(409, 'conversation_not_ready');
     if (!messageLimits.get(deps)?.(principal.userId)) throw new HttpError(429, 'rate_limited');
     const body = await parseBody(c, messageBody);
+    if (!canUseHeldConversation(deps, id, game.id, principal.userId)) throw new HttpError(403, 'forbidden');
     const row = deps.sqlite
       .transaction(() => {
         const existing = getChatRow(deps.sqlite, body.id);

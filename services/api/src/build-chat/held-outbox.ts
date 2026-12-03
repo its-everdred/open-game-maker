@@ -4,13 +4,18 @@ import { markMirror } from './store.js';
 import { messageAttachments } from './attachments.js';
 import { voiceActor } from '../voice/access.js';
 import { heldWindowContextToken } from '../agent-conversations/routes.js';
+import { canUseHeldConversation } from './held-access.js';
 
 type Message = { id: string; conversationId: string; gameId: string; creatorId: string; aiurId: string; text: string };
 type Pending = Message & { seq: number };
 
 export async function sendHeldMessage(deps: AppDeps, client: AiurClient, row: Message): Promise<boolean> {
+  const check = () => {
+    if (!canUseHeldConversation(deps, row.conversationId, row.gameId, row.creatorId))
+      throw new Error('conversation_access_revoked');
+  };
   const attachments = messageAttachments(deps.sqlite, row.id);
-  if (attachments.length) {
+  {
     const slot = Math.floor(Date.now() / 3_600_000);
     const token = heldWindowContextToken(deps, row.conversationId, row.gameId, slot);
     const base = new URL(
@@ -18,20 +23,22 @@ export async function sendHeldMessage(deps: AppDeps, client: AiurClient, row: Me
       deps.config.publicOrigin,
     ).href;
     const notice = [
-      `Private attachments are available using the Authorization header Bearer ${token}:`,
+      `Private conversation context is available at ${base} using the Authorization header Bearer ${token}.`,
       ...attachments.map(
         (attachment) => `${attachment.name}: ${base}/attachments/${encodeURIComponent(attachment.id)}`,
       ),
     ].join('\n');
+    check();
     const result = await client.messageHeldConversation(
       row.aiurId,
       notice,
-      `attachments:${row.id}:${slot}`,
+      `context:${row.id}:${slot}`,
       AbortSignal.timeout(10_000),
     );
     if (result.warning === 'outcome_unknown') return false;
   }
   if (row.text) {
+    check();
     const result = await client.messageHeldConversation(row.aiurId, row.text, row.id, AbortSignal.timeout(10_000));
     if (result.warning === 'outcome_unknown') return false;
   }
