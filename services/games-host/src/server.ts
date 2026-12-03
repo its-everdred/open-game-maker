@@ -39,6 +39,8 @@ export interface GamesHostOptions {
     preview?: string;
   }) => Promise<boolean>;
   onAuthorizationFailure?: (diagnostic: AuthorizationDiagnostic) => void;
+  /** How long an allowed check is reused for the same request (default 10 s). Denials and failures are never reused. */
+  authorizationReuseMs?: number;
   resolvePreview?: (gameId: string, accessId: string) => Promise<string | null>;
   /** Off only to switch the iPhone audio hand-off off without a deploy (audio-output.ts; OGM_GAMES_AUDIO_OUTPUT=false). */
   audioOutput?: boolean;
@@ -57,15 +59,29 @@ export function createApp(options: GamesHostOptions): Hono {
     options.onAuthorizationFailure?.(diagnostic);
   };
   /* A game boot fetches hundreds of files through one draft grant at once; each used to make its own API call, and on a
-   * loaded host most timed out and 404ed (Blobs: 264 of 329 blobs, 2026-11-29). Identical checks in flight share one call;
-   * a check that settles is never reused, so every later request is checked again. */
+   * loaded host most timed out and 404ed (Blobs: 264 of 329 blobs, 2026-11-29). Identical checks in flight share one call.
+   * Sharing only in-flight calls still cost one API round trip per wave of files: at load ~70 each took ~4.5 s and some hit
+   * the 8 s timeout, so Blobs took over a minute to load and a 503 file could stall its boot (2026-12-03). An allowed
+   * result is therefore reused for a few seconds; a denial or failure is never reused, so revocation lags by at most that. */
+  const reuseMs = options.authorizationReuseMs ?? 10_000;
   const inFlight = new Map<string, Promise<boolean>>();
+  const allowedUntil = new Map<string, number>();
   const authorize = options.authorize
     ? (request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0]): Promise<boolean> => {
         const key = JSON.stringify(request);
+        const until = allowedUntil.get(key);
+        if (until !== undefined) {
+          if (until > Date.now()) return Promise.resolve(true);
+          allowedUntil.delete(key);
+        }
         const existing = inFlight.get(key);
         if (existing) return existing;
-        const check = options.authorize!(request).finally(() => inFlight.delete(key));
+        const check = options.authorize!(request)
+          .then((allowed) => {
+            if (allowed && reuseMs > 0) allowedUntil.set(key, Date.now() + reuseMs);
+            return allowed;
+          })
+          .finally(() => inFlight.delete(key));
         inFlight.set(key, check);
         return check;
       }
