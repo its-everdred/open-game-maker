@@ -140,7 +140,7 @@ export function Tile({ game, selected, tabIndex, onClick, onFocus, sharedCover, 
           />
         )}
         <span className="game-tile-meta">
-          {!game.logoUrl && <strong>{game.title}</strong>}
+          {!game.logoUrl && game.coverUrl && <strong>{game.title}</strong>}
           {tags.length > 0 && (
             <span className="game-tag-icons" aria-label={tags.join(', ')}>
               {tags.map((tag) => (
