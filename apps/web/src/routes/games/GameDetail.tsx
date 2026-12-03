@@ -165,6 +165,7 @@ export function GameDetail({
             </Pill>
           )}
         </div>
+        {game.creatorName && <p className="games-detail-meta">{game.creatorName}</p>}
         {meta && <p className="games-detail-meta">{meta}</p>}
         {description && <p className="games-tagline">{description}</p>}
         {tags.length > 0 && (

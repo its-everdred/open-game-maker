@@ -81,5 +81,5 @@ export const route: ScreenRoute = {
   path: '/join/:inviteToken',
   element: <JoinScreen />,
   chrome: 'bare',
-  auth: 'none',
+  auth: 'required',
 };

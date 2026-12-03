@@ -64,9 +64,11 @@ describe('CreditsScreen', () => {
 
   it('links the settings screen to the credits route', () => {
     render(
-      <MemoryRouter>
-        <SettingsScreen />
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <SettingsScreen />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     expect(screen.getByRole('link', { name: 'Credits' })).toHaveAttribute('href', '/settings/credits');

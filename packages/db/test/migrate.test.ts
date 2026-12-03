@@ -87,6 +87,7 @@ describe('migrate', () => {
         '20261202054415_report_approval.sql',
         '20261202054416_draft_budget.sql',
         '20261202224900_job_failure_reasons.sql',
+        '20261202234455_display_names.sql',
       ],
     });
     expect(migrate({ sqlite })).toEqual({ applied: [] });
@@ -160,6 +161,7 @@ describe('migrate', () => {
       'migration:20261202054415_report_approval.sql',
       'migration:20261202054416_draft_budget.sql',
       'migration:20261202224900_job_failure_reasons.sql',
+      'migration:20261202234455_display_names.sql',
     ]);
     sqlite.close();
   });

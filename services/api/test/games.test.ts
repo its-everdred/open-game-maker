@@ -71,6 +71,51 @@ async function createGame(app: Awaited<ReturnType<typeof makeApp>>['app'], user 
 }
 
 describe('games routes', () => {
+  it('returns an owner name and an editable creator override in the list and detail', async () => {
+    const deps = makeDeps();
+    seedFamily(deps);
+    deps.db
+      .insert(schema.user)
+      .values({
+        id: creator.userId,
+        name: 'Uncle Kevin',
+        email: creator.email,
+        emailVerified: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .run();
+    const game = createGameRow(deps.db, {
+      familyId,
+      ownerId: creator.userId,
+      title: 'Game',
+      repoVisibility: 'private',
+    });
+    const { app } = await makeApp(deps);
+    const headers = asUser(creator.userId);
+    const list = async () =>
+      (await (await app.request('/api/v1/games', { headers })).json()) as { games: Array<{ creatorName: string }> };
+    expect((await list()).games[0]?.creatorName).toBe('Uncle Kevin');
+    deps.db.update(schema.user).set({ name: 'Kevin' }).where(eq(schema.user.id, creator.userId)).run();
+    expect((await list()).games[0]?.creatorName).toBe('Kevin');
+    const patch = await app.request(`/api/v1/games/${game.id}`, {
+      method: 'PATCH',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ creatorName: 'Finn' }),
+    });
+    expect(patch.status).toBe(200);
+    expect(await patch.json()).toMatchObject({ creatorName: 'Finn' });
+    expect((await list()).games[0]?.creatorName).toBe('Finn');
+    expect(await (await app.request(`/api/v1/games/${game.id}`, { headers })).json()).toMatchObject({
+      creatorName: 'Finn',
+    });
+    const clear = await app.request(`/api/v1/games/${game.id}`, {
+      method: 'PATCH',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ creatorName: null }),
+    });
+    expect(await clear.json()).toMatchObject({ creatorName: 'Kevin' });
+  });
   it('exposes only the selected coming soon card image', async () => {
     const deps = makeDeps();
     seedFamily(deps);

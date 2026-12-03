@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { eq } from 'drizzle-orm';
 
 import { authorize } from '@ogm/policy';
+import { schema } from '@ogm/db';
 
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
@@ -12,16 +14,46 @@ import { actorFromPrincipal, createFamily, familyForUser, listMembers, requireAu
 export const prefix = '/api/v1';
 
 const createFamilyBody = z.object({ name: z.string().trim().min(1).max(80) }).strict();
+const displayNameBody = z.object({ name: z.string().trim().min(1).max(40) }).strict();
 
 const routes = new Hono<ApiBindings>()
+  .patch('/me/name', async (c) => {
+    const principal = requirePrincipal(c, ['user']);
+    const { name } = await parseBody(c, displayNameBody);
+    const account = c
+      .get('deps')
+      .db.select({ email: schema.user.email })
+      .from(schema.user)
+      .where(eq(schema.user.id, principal.userId))
+      .get();
+    if (!account) throw new HttpError(404, 'user_not_found');
+    if (name.toLowerCase() === account.email.trim().toLowerCase()) throw new HttpError(400, 'name_matches_email');
+    const result = c
+      .get('deps')
+      .db.update(schema.user)
+      .set({ name, nameSetupRequired: false, updatedAt: new Date() })
+      .where(eq(schema.user.id, principal.userId))
+      .run();
+    if (!result.changes) throw new HttpError(404, 'user_not_found');
+    return c.json({ name });
+  })
   .get('/me', async (c) => {
+    c.header('Cache-Control', 'no-store');
     const principal = requirePrincipal(c, ['user']);
     const directory = c.get('deps').registry.userDirectory;
     if (!directory) throw new HttpError(503, 'user_directory_unavailable');
     const email = await directory.emailForUser(principal.userId);
     if (!email) throw new HttpError(503, 'user_directory_unavailable');
+    const account = c
+      .get('deps')
+      .db.select({ name: schema.user.name, nameSetupRequired: schema.user.nameSetupRequired })
+      .from(schema.user)
+      .where(eq(schema.user.id, principal.userId))
+      .get();
     return c.json({
       user: { id: principal.userId, email },
+      name: account?.name ?? principal.displayName,
+      nameSetupRequired: account?.nameSetupRequired ?? false,
       family: familyForUser(c.get('deps').db, principal.userId) ?? null,
       platformRole: principal.platformRole,
       capability: principal.capability,

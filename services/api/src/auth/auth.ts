@@ -97,6 +97,9 @@ export function createAuth(deps: {
       },
     }),
     emailAndPassword: { enabled: false },
+    user: {
+      additionalFields: { nameSetupRequired: { type: 'boolean', required: false, input: false, defaultValue: true } },
+    },
     session: { expiresIn: 7 * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
     socialProviders: google,
     plugins: [
