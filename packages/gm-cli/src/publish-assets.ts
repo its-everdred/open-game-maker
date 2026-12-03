@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { cp, lstat, mkdir, open, stat, writeFile } from 'node:fs/promises';
-import { dirname, extname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { cardById, loadIndex, type ResolvedCard } from '@ogm/asset-cards';
+import { cardById, type ResolvedCard } from '@ogm/asset-cards';
 import { AssetsLockSchema, lockEntrySchema, type AssetsLock, type LockEntry } from '@ogm/contracts';
 import { FsBlobStore } from '@ogm/blob-store';
 import { z } from 'zod';
@@ -14,6 +14,7 @@ import { sha256File } from './lock.js';
 import { refusalsForCheck, rightsForCard } from './rules.js';
 import { collectionParts } from './resolve.js';
 import { MIME } from './commands/packs/index.js';
+import { loadPublishIndex } from './publish-index-cache.js';
 
 export async function readPublishLock(game: string): Promise<AssetsLock | null> {
   const lockPath = join(game, 'assets.lock.json');
@@ -113,11 +114,19 @@ export async function stagePublishAssets(
   blobRoot: string | null,
   visibility: 'public' | 'private' = 'public',
   authorizedBlobs: ReadonlyMap<string, PublishBlobGrant> = new Map(),
+  cacheRoot: string | null = null,
 ): Promise<void> {
   const lock = await readPublishInventory(game);
   await mkdir(join(destination, 'packs'), { recursive: true });
   if (!lock || lock.assets.length === 0) return;
-  const index = assetsRoot ? await loadIndex(assetsRoot) : null;
+  const index = assetsRoot
+    ? await loadPublishIndex(
+        assetsRoot,
+        lock.assets.map((entry) => entry.id),
+        cacheRoot,
+        basename(game),
+      )
+    : null;
   const cards = new Map<string, ResolvedCard>();
   const blobMimes = new Map<string, string>();
   for (const entry of lock.assets) {

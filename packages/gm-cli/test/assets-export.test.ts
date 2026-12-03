@@ -1,6 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import AdmZip from 'adm-zip';
@@ -823,6 +833,43 @@ it('can plan pinned files without scanning pack metadata for publish', async () 
   expect(normal.files.some((file) => file.ids.length === 0)).toBe(true);
   expect(publish.files).toEqual(normal.files.filter((file) => file.ids.length > 0));
   expect(publish.missing).toEqual(normal.missing);
+});
+
+it('caches locked cards only while retaining global duplicate collection freshness', async () => {
+  const { cardFiles, loadIndex } = await import('@ogm/asset-cards');
+  const { loadPublishIndex } = await import('../src/publish-index-cache.js');
+  const { rightsForCard } = await import('../src/rules.js');
+  const world = await instance();
+  for (const file of await cardFiles(world.assetsRoot)) utimesSync(file, new Date(0), new Date(0));
+  const full = await loadIndex(world.assetsRoot);
+  const cache = tempDir('publish-index-cache-');
+  await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+  const selected = await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+  expect(selected.cards.map((card) => card.id)).toEqual(
+    full.cards.filter((card) => card.id === ORC).map((card) => card.id),
+  );
+  expect(selected.cards.length).toBeLessThan(full.cards.length);
+  await loadPublishIndex(world.assetsRoot, [SHEET], cache, 'game-a');
+  expect(readdirSync(cache).filter((name) => name.endsWith('.json'))).toHaveLength(1);
+  await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+  const collection = JSON.parse(
+    readFileSync(join(world.assetsRoot, 'packs/kenney-mini-dungeon/collection.card.json'), 'utf8'),
+  );
+  collection.title = 'Duplicate collection';
+  collection.rights.audience = 'private';
+  collection.rights.basis[0].audience = 'private';
+  // Changing an existing unrelated card does not update its directory mtime.
+  const duplicate = (await cardFiles(world.assetsRoot)).find((file) =>
+    file.includes('/synty-polygon-goblin-war-camp/cards/'),
+  )!;
+  expect(duplicate).toBeTruthy();
+  writeFileSync(duplicate, JSON.stringify(collection));
+  const future = new Date(Date.now() + 10_000);
+  utimesSync(duplicate, future, future);
+  const refreshed = await loadPublishIndex(world.assetsRoot, [ORC], cache, 'game-a');
+  expect(refreshed.collections[collection.id]?.title).toBe('Duplicate collection');
+  const card = refreshed.cards.find((item) => item.id === ORC)!;
+  expect(rightsForCard(card, refreshed.collections).audience).toBe('private');
 });
 
 it('stages the host loading art from loading-assets.json, which the game build copies from the blob store', async () => {
