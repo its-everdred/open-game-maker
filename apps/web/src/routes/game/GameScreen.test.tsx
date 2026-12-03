@@ -448,7 +448,9 @@ describe('GameScreen', () => {
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
     act(() => roomOverride.cancel());
     await waitFor(() => expect(screen.getByTestId('location-search')).toHaveTextContent('?mode=play&slice=1'));
+    await readyPlayFrame(undefined, true);
     expect(host.mountGameFrame.mock.calls.at(-1)?.[0]).not.toHaveProperty('startupRestore');
+    expect(editorApi.getOptionalSaves).not.toHaveBeenCalled();
   });
 
   it('plays a granted coming-soon game from its main build', async () => {
