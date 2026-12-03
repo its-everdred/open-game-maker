@@ -28,12 +28,13 @@ export function useWorkers(games: readonly Game[], currentGameId?: string, creat
       retry: false,
     })),
   });
-  const workers = queries.flatMap((query, index) =>
+  const activity = queries.flatMap((query, index) =>
     (query.isError ? [] : (query.data?.workers ?? [])).map((worker) => ({
-      ...worker,
-      ticket: `${selected[index]!.id}:${worker.ticket}`,
+      gameId: selected[index]!.id,
+      worker,
     })),
   );
+  const workers = activity.map(({ gameId, worker }) => ({ ...worker, ticket: `${gameId}:${worker.ticket}` }));
   const feeds: WorkerFeed[] = queries.flatMap((query, index) =>
     !query.isError && query.data
       ? [
@@ -47,6 +48,7 @@ export function useWorkers(games: readonly Game[], currentGameId?: string, creat
   );
   return {
     workers,
+    activity,
     feeds,
     loading: queries.some((query) => query.isLoading),
     error: queries.some((query) => query.isError || query.data?.daemonUnavailable || query.data?.trackerStale),
