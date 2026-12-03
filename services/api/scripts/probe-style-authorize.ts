@@ -17,6 +17,7 @@ const authorize = () =>
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ gameId, buildId }),
+    signal: AbortSignal.timeout(8000),
   });
 const warmup = await authorize();
 const warmupBody = (await warmup.json()) as { allowed?: boolean };
@@ -25,30 +26,35 @@ if (!warmup.ok) throw new Error(`authorize returned ${warmup.status}`);
 const samples: number[] = [];
 const initialLoad = loadavg()[0]!;
 const started = performance.now();
-let done = false;
-const rebuild = fetch(new URL('/api/catalog/style-families', origin))
-  .then(async (response) => {
-    if (!response.ok) throw new Error(`style-families returned ${response.status}`);
-    if (response.headers.get('cache-control')?.includes('max-age=0'))
-      throw new Error('Stale response: restart the API and run against a cold cache');
-    await response.arrayBuffer();
-  })
-  .finally(() => {
-    done = true;
-  });
-let next = performance.now();
-while (!done) {
-  const wait = next - performance.now();
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-  if (done) break;
+const pending: Promise<void>[] = [];
+const errors: unknown[] = [];
+const sample = () => {
   const at = performance.now();
-  const response = await authorize();
-  const body = (await response.json()) as { allowed?: boolean };
-  if (!response.ok || !body.allowed) throw new Error(`authorize failed: ${response.status}`);
-  samples.push(performance.now() - at);
-  next += 1000;
+  pending.push(
+    authorize()
+      .then(async (response) => {
+        const body = (await response.json()) as { allowed?: boolean };
+        if (!response.ok || !body.allowed) throw new Error(`authorize failed: ${response.status}`);
+        samples.push(performance.now() - at);
+      })
+      .catch((error: unknown) => {
+        errors.push(error);
+      }),
+  );
+};
+sample();
+const timer = setInterval(sample, 1000);
+try {
+  const response = await fetch(new URL('/api/catalog/style-families', origin));
+  if (!response.ok) throw new Error(`style-families returned ${response.status}`);
+  if (response.headers.get('cache-control')?.includes('max-age=0'))
+    throw new Error('Stale response: restart the API and run against a cold cache');
+  await response.arrayBuffer();
+} finally {
+  clearInterval(timer);
+  await Promise.all(pending);
 }
-await rebuild;
+if (errors.length) throw new Error(`Authorization probe failed: ${String(errors[0])}`);
 if (samples.length < 2) throw new Error('Too few samples: confirm the style cache was cold and retry');
 samples.sort((a, b) => a - b);
 const p99 = samples[Math.ceil(samples.length * 0.99) - 1]!;
