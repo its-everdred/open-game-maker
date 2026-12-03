@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { Patch } from './bridge.js';
-import type { ActionFrame, ActionValue, ControlsLayout, Insets, Vec3 } from './input.js';
+import type { ActionFrame, ActionValue, ControlsLayout, Insets, TouchIcon, Vec3 } from './input.js';
 import { controlSetSchema, touchIconSchema, vec3Schema, viewIdSchema } from './input.js';
 import { netManifestSchema } from './net.js';
 
@@ -470,7 +470,11 @@ export interface HostApi {
   /** Declare the host Back button and register its action. It is hidden until enabled. */
   back?: { set(options: { enabled: boolean; label?: string }): void; on(callback: () => void): () => void };
   /** Choose the host touch controls for the current screen; `gameplay` until set, and again after a reload. */
-  controls?: { set(options: { layout: ControlsLayout }): void };
+  controls?: {
+    set(options: { layout: ControlsLayout }): void;
+    /** The icon the host shows for an action, for in-game prompts: draw it instead of a key or button letter. */
+    glyph(action: string): { icon: TouchIcon; svg: string };
+  };
 }
 
 export const gameSchemas = {

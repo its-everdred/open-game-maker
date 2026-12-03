@@ -1,7 +1,9 @@
 import type { GameManifest } from '@ogm/contracts/game';
-import type { ActionFrame, ActionValue, ControlsLayout, RigInputMapping, TouchIcon } from '@ogm/contracts/input';
+import type { ActionFrame, ActionValue, ControlsLayout, RigInputMapping } from '@ogm/contracts/input';
 
-import { iconForWords, TOUCH_ICON_SVG } from './touch-icons.js';
+import { actionIcon, actionLabel, iconForWords, TOUCH_ICON_SVG } from '@ogm/contracts/touch-icons';
+
+export { actionIcon, actionLabel };
 
 type TouchMode = RigInputMapping['touch'];
 
@@ -17,25 +19,6 @@ const LANDSCAPE_CSS = `
   [data-ogm-dpad] { left: 8px !important; bottom: 8px !important; }
   [data-ogm-compact-button] { right: var(--ogm-landscape-right) !important; bottom: var(--ogm-landscape-bottom) !important; }
 }`;
-
-/** `rotateCCW` → `Rotate CCW`, `soft_drop` → `Soft drop`: what a player hears, never the raw id. */
-export function actionLabel(action: string): string {
-  const words = action
-    .replace(/[_-]+/gu, ' ')
-    .replace(/([a-z0-9])([A-Z])/gu, '$1 $2')
-    .trim()
-    .split(/\s+/u)
-    .map((word) => (word === word.toUpperCase() ? word : word.toLowerCase()));
-  const text = words.join(' ');
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/** The game's declared icon for a button, else one picked from the action's words; never a letter or the raw id. */
-export function actionIcon(action: string, declared?: GameManifest['inputs']['icons']): TouchIcon {
-  return (
-    (declared && Object.hasOwn(declared, action) ? declared[action] : undefined) ?? iconForWords(actionLabel(action))
-  );
-}
 
 export interface TouchOverlayOptions {
   layer: HTMLElement;
