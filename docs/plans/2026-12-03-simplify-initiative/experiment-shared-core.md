@@ -103,6 +103,37 @@ power plan at registration, not estimated here.
   `aiur experiments create` and `freeze` (or `import-baseline` with the appendix), then copy planned n from X4 into
   this document. Any later change is an amendment with its reason, kept beside this original.
 
+## Install log (host changes, in order; UTC, 2026-12-03)
+
+Every host change to the bump, merge and publish path during the experiment, so the confounders are datable. Live files
+are in the Executor folder (`executor/<file>`); each was written as a new file and `mv`-ed over the old one, with a
+`.bak-20261203T-*` copy kept beside it.
+
+| Time | Change | Effect on the metrics |
+|---|---|---|
+| 06:34:32 | `auto-update.sh`: bump commit stages `games/*/package.json`, and the lockfile check reads the target set `vendor/core/<sha12>/` (per-game layout of #1366) | none on counts; without it the first bump after #1366 would have pushed without the game manifests |
+| 06:38 | T2: open-games #1366 merged (per-game pins) | treatment |
+| 07:33:39 | `og-batch.sh`: releases `.og-merge.lock` after its merges, before its publishes (as `og-merge.sh` has since 12-02). First batch on it: 09:42 | confounder 5 widened: lowers lock hold and bump wait without T1. Bump wait (`[B4]`) before: median 60, p90 132 min (n = 33, baseline window) |
+| 08:07–08:19 | one-shot bump (`bump-once.sh`) and the loop's red-bump re-run started og-merge for #1351 at core `baf8d09f4` | last pre-T0 bump |
+| 09:35:55 | T1 file installed: core #1878 patch applied to the live `auto-update.sh` (`patch --fuzz=0`, hunks at offset +1 after the 07:03Z ogm-aiur-build PATH edit; `bash -n` clean) plus `executor/core-bump-request.sh` | none until the loop re-execs |
+| 09:39:14 | the loop pass already in memory (pre-patch code) was stopped from bumping: its bump subshell, waiting on `.og-checkout.lock`, was killed | prevents one unrequested bump to `478703456` |
+| 09:39:24 | open-games #1351 merged (bump to `baf8d09f4`; carries the Goblin Cellar ffmpeg fix, core #1835) | counted before T0 |
+| **10:09:15** | **T1 running**: `re-exec edited copy` in `auto-update.log`; that pass and later ones log no bump without a request | |
+| pending | core #1874 host patch (PR #1888: `og-local-ci.sh`, `og-batch.sh`, `og-merge.sh`, `og-affected-games.ts`) | confounder 1; the post period splits at its install |
+| held | core #1850 web-release gate (`ogm-auto-update-web-gate.patch`) | not installed, see below |
+
+**core #1850 held.** The runbook's install rule is to compare the live `auto-update.sh` with the patch's target hash
+(`01863814…`, the 04:05Z file) and to rework the patch if it differs. The live file differs (07:03Z PATH edit, RPC
+timeout, the per-game-set fix and #1873). The hunks have no context lines, so the first one applies one line early,
+before the fetch, unless its line numbers are moved by hand (done in a scratch copy: it then lands after the fetch and
+`bash -n` passes). The gate also never starts a web deploy: any service or package change holds the API until someone
+deploys the web by hand, and web deploys are capped at one an hour and none 23:00–05:00 Pacific. Installing it now
+(quiet hours) would freeze API releases until a manual web deploy. It needs a reviewed patch against the current file
+and a decision on who deploys the web first.
+
+T0 for the post period is set when the post-deploy check (a requested bump and its retry) is seen in `auto-update.log`;
+it is recorded here when that happens.
+
 ## Appendix: frozen baseline output
 
 ```
