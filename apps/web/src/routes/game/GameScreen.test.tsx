@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createMemoryRouter, MemoryRouter, Route, Routes, useNavigate } from 'react-router';
+import { createMemoryRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { OgmHost } from '../../app/testHook';
@@ -122,6 +122,7 @@ const branchList = vi.hoisted(() => ({ value: undefined as Array<{ id: string; n
 const roomOverride = vi.hoisted(() => ({
   enabled: false,
   update: (paused: boolean): void => void paused,
+  cancel: (): void => undefined,
   setConnected: (connected: boolean): void => void connected,
   session: { send: vi.fn() },
   handleGameMessage: vi.fn(),
@@ -133,6 +134,7 @@ vi.mock('../../features/room/useRoomRuntime', async (importOriginal) => {
     ...actual,
     useRoomRuntime: (options: Parameters<typeof actual.useRoomRuntime>[0]) => {
       if (!roomOverride.enabled) return actual.useRoomRuntime(options);
+      roomOverride.cancel = () => options.cancelRoom?.();
       const [paused, setPaused] = React.useState(false);
       const [connected, setConnected] = React.useState(true);
       roomOverride.update = setPaused;
@@ -200,6 +202,10 @@ function GameMenuProbe() {
   );
 }
 
+function LocationProbe() {
+  return <output data-testid="location-search">{useLocation().search}</output>;
+}
+
 function renderGame(
   entry = '/g/game',
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -210,6 +216,7 @@ function renderGame(
       <MemoryRouter initialEntries={[entry]}>
         <GameMenuProvider>
           <GameMenuProbe />
+          <LocationProbe />
           <Routes>
             <Route path="/g/:gameId" element={<GameScreen {...props} />}>
               <Route path="versions" element={<div>Versions</div>} />
@@ -222,7 +229,7 @@ function renderGame(
   );
 }
 
-async function readyPlayFrame(playMenuButton?: unknown) {
+async function readyPlayFrame(playMenuButton?: unknown, saves = false) {
   await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
   act(() => {
     host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
@@ -241,7 +248,7 @@ async function readyPlayFrame(playMenuButton?: unknown) {
         palette: { categories: [], items: [] },
         tools: [],
         gizmos: {},
-        saves: false,
+        saves,
         overrides: { aliases: {}, retired: [] },
       },
     });
@@ -404,6 +411,46 @@ describe('GameScreen', () => {
     expect(editorApi.getBuildDesign).not.toHaveBeenCalledWith('game', 'draft');
     expect(editorApi.getDesignSnapshot).not.toHaveBeenCalled();
     expect(editorApi.requestDraftGrant).not.toHaveBeenCalled();
+  });
+
+  it('does not substitute a published build for an inaccessible slice build', async () => {
+    session.capability = 'player';
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'other', visibility: 'listed' });
+    editorApi.getOptionalPublished.mockResolvedValue({
+      available: true,
+      modified: true,
+      value: { buildId: 'published' },
+    });
+    editorApi.getBuildDesign.mockResolvedValue({
+      rev: 0,
+      buildId: 'published',
+      doc: { schemaVersion: 1, globals: {}, entities: {} },
+    });
+    renderGame('/g/game?mode=play&build=draft&slice=1');
+    await waitFor(() => expect(editorApi.getBuildDesign).toHaveBeenCalledWith('game', 'published'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible());
+    expect(host.mountGameFrame).not.toHaveBeenCalled();
+  });
+
+  it('does not restore a player save when a slice has no scenario', async () => {
+    renderGame('/g/game?mode=play&slice=1');
+    await readyPlayFrame(undefined, true);
+    expect(host.mountGameFrame.mock.calls.at(-1)?.[0]).not.toHaveProperty('startupRestore');
+    act(() => host.mountGameFrame.mock.calls.at(-1)?.[0]?.onSaveWrite?.({ saveSchemaVersion: 1, data: {} }));
+    expect(host.controller.onSaveWrite).not.toHaveBeenCalled();
+    expect(editorApi.getOptionalSaves).not.toHaveBeenCalled();
+    expect(editorApi.putSave).not.toHaveBeenCalled();
+  });
+
+  it('keeps slice save isolation after room navigation', async () => {
+    roomOverride.enabled = true;
+    renderGame('/g/game?mode=play&slice=1&room=room-1');
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    act(() => roomOverride.cancel());
+    await waitFor(() => expect(screen.getByTestId('location-search')).toHaveTextContent('?mode=play&slice=1'));
+    await readyPlayFrame(undefined, true);
+    expect(host.mountGameFrame.mock.calls.at(-1)?.[0]).not.toHaveProperty('startupRestore');
+    expect(editorApi.getOptionalSaves).not.toHaveBeenCalled();
   });
 
   it('plays a granted coming-soon game from its main build', async () => {
@@ -619,10 +666,10 @@ describe('GameScreen', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Menu' })).getByRole('button', { name: 'Play' }));
     await waitFor(() => expect(container.querySelector('.game-screen.is-playing')).toBeVisible());
   });
-  it('forwards only the scenario to the game while retaining edit mode', async () => {
-    const { container } = renderGame('/g/game?scenario=combat-chain&mode=edit&room=room-1');
+  it('forwards scenario and seed to the game while retaining edit mode', async () => {
+    const { container } = renderGame('/g/game?scenario=combat-chain&seed=7&mode=edit&room=room-1');
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
-    expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.params).toEqual({ scenario: 'combat-chain' });
+    expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.params).toEqual({ scenario: 'combat-chain', seed: '7' });
     expect(container.querySelector('.game-screen.is-playing')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
     cleanup();
