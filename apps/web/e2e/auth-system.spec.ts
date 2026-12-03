@@ -464,7 +464,7 @@ for (const viewport of [
       system.seedChat();
       system.exhaustWeeklyJobs();
       await page.goto('/settings', { waitUntil: 'domcontentloaded' });
-      await page.getByRole('link', { name: 'Minerals and Gas' }).tap();
+      await page.getByRole('region', { name: 'Resources' }).getByRole('link').tap();
       await expect(page.getByRole('heading', { name: /Minerals and Gas:/ })).toBeVisible();
       await expect(page.getByText('Interim edit limit', { exact: true })).toBeVisible();
       await expect(page.getByText(/0 of 0 left.*resets/)).toHaveCount(2);
