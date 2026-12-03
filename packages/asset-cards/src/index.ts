@@ -113,3 +113,5 @@ export { CATALOG_RIGHTS, matchesCatalogRights, type CatalogRightsFilter } from '
 export { isGamePack, packCameras, packSettings } from './pack-scene.js';
 
 export { cooperativeSort } from './cooperative-sort.js';
+
+export { validRenderedPhone } from './catalog-rendered-phone.js';

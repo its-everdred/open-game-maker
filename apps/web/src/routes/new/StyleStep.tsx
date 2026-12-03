@@ -198,7 +198,25 @@ function ShowcaseDetail({
         <div className="new-style-showcase">
           <StyleArrow direction="previous" onClick={onPreviousStyle} />
           <div className="new-style-still new-style-region-track">
-            {preview ? <img src={preview} alt={`${choice.label} preview`} /> : <Icon name="other" />}
+            {choice.renderedVideoUrl ? (
+              <video
+                poster={preview ?? undefined}
+                autoPlay
+                muted
+                loop
+                playsInline
+                aria-label={`${choice.label} preview`}
+              >
+                {choice.renderedPhoneUrl && (
+                  <source src={choice.renderedPhoneUrl} media="(orientation: portrait)" type="video/mp4" />
+                )}
+                <source src={choice.renderedVideoUrl} type="video/mp4" />
+              </video>
+            ) : preview ? (
+              <img src={preview} alt={`${choice.label} preview`} />
+            ) : (
+              <Icon name="other" />
+            )}
           </div>
           <StyleArrow direction="next" onClick={onNextStyle} />
         </div>

@@ -506,3 +506,50 @@ it('serves a clip thumbnail from a valid indexed card without exposing its libra
   expect(response.status).toBe(200);
   expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([7, 8, 9]);
 });
+
+it('serves an authenticated rendered portrait clip with byte ranges', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-rendered-phone-'));
+  roots.push(root);
+  cpSync(fixture, root, { recursive: true });
+  writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs: [{ id: 'kenney-mini-dungeon' }] }));
+  const set = join(root, 'sets/realistic-3d-fantasy');
+  const render = join(root, 'review/pack-renders/dungeon');
+  mkdirSync(set, { recursive: true });
+  mkdirSync(render, { recursive: true });
+  writeFileSync(
+    join(set, 'set.card.json'),
+    JSON.stringify({
+      packs: [
+        {
+          id: 'kenney-mini-dungeon',
+          visual_option: 'review/pack-renders/dungeon/visual-option.json',
+          preview: { phone: 'review/pack-renders/dungeon/phone.mp4' },
+        },
+      ],
+    }),
+  );
+  writeFileSync(
+    join(render, 'visual-option.json'),
+    JSON.stringify({ pack: 'kenney-mini-dungeon', hero_video_phone: 'phone.mp4' }),
+  );
+  writeFileSync(join(render, 'phone.mp4'), Buffer.from([1, 2, 3, 4]));
+  const deps = makeDeps();
+  installUsers(deps, [
+    {
+      kind: 'user',
+      userId: 'u_media',
+      email: 'media@example.test',
+      displayName: 'Media',
+      familyId: null,
+      platformRole: 'none',
+      capability: 'creator',
+    },
+  ]);
+  const app = createApp(deps);
+  app.route(prefix, catalogRoutes({ assetsRoot: root }));
+  const url = `/api/catalog/assets/${encodeURIComponent('t1:kenney-mini-dungeon@2.0')}/media/phone`;
+  expect((await app.request(url)).status).toBe(401);
+  const response = await app.request(url, { headers: { ...asUser('u_media'), range: 'bytes=1-2' } });
+  expect(response.status).toBe(206);
+  expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([2, 3]);
+});

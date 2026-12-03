@@ -35,6 +35,7 @@ async function library(
       settings?: string[];
       status?: string;
       noInGame?: boolean;
+      renderedClip?: string;
       tagged?: { pov_fit?: string[]; settings?: string[] };
     }
   > = {},
@@ -68,9 +69,10 @@ async function library(
   for (const [pack, fields] of Object.entries(metadata)) {
     const card = Object.values(index.collections).find((candidate) => candidate.id.startsWith(`t1:${pack}@`));
     if (!card) throw new Error(`no fixture collection ${pack}`);
-    const { noInGame, tagged, ...cardFields } = fields;
+    const { noInGame, tagged, renderedClip, ...cardFields } = fields;
     Object.assign(card, cardFields);
     if (tagged) Object.assign(card.resolved, tagged);
+    if (renderedClip) card.previews = { ...card.previews, clip: renderedClip };
     if (noInGame) card.resolved.rights.uses = card.resolved.rights.uses.filter((use) => use !== 'in-game');
   }
   await writeIndex(root, index);
@@ -225,14 +227,31 @@ describe('setRequiresPrivateRepository', () => {
 
 describe('GET /api/catalog/style-families', () => {
   it('offers a local rendered set and its packs, but excludes sets with an ineligible pack', async () => {
-    const root = await library({}, ['test-ineligible'], [], { 'test-ineligible': { noInGame: true } });
+    const root = await library({}, ['test-ineligible'], [], {
+      'test-ineligible': { noInGame: true },
+      'kenney-mini-dungeon': { renderedClip: 'review/pack-renders/dungeon/clip.mp4' },
+    });
     const folder = join(root, 'sets', 'realistic-3d-fantasy');
     mkdirSync(folder, { recursive: true });
+    const render = join(root, 'review/pack-renders/dungeon');
+    mkdirSync(render, { recursive: true });
+    writeFileSync(
+      join(render, 'visual-option.json'),
+      JSON.stringify({ pack: 'kenney-mini-dungeon', hero_video_phone: 'phone.mp4' }),
+    );
+    writeFileSync(join(render, 'phone.mp4'), 'video');
     const card = {
       id: 'realistic-3d-fantasy',
       label: 'Realistic 3D fantasy',
       traits: { texture_style: 'Textured 3D', judgment: 'A curated group' },
-      packs: [{ id: 'kenney-mini-dungeon', title: 'Dungeon' }],
+      packs: [
+        {
+          id: 'kenney-mini-dungeon',
+          title: 'Dungeon',
+          visual_option: 'review/pack-renders/dungeon/visual-option.json',
+          preview: { phone: 'review/pack-renders/dungeon/phone.mp4' },
+        },
+      ],
     };
     writeFileSync(join(folder, 'set.card.json'), JSON.stringify(card));
     const first = (await (await get(appWith(root).app)).json()) as StyleFamilyApi[];
@@ -242,7 +261,13 @@ describe('GET /api/catalog/style-families', () => {
       'kenney-mini-dungeon',
     ]);
     expect(family.sets.find((set) => set.id === 'pack-kenney-mini-dungeon')?.label).toBe('Dungeon');
-    card.packs.push({ id: 'test-ineligible', title: 'Ineligible' });
+    expect(family.sets.find((set) => set.id === 'pack-kenney-mini-dungeon')?.renderedVideoUrl).toBe(
+      '/api/catalog/assets/t1%3Akenney-mini-dungeon%402.0/media/clip',
+    );
+    expect(family.sets.find((set) => set.id === 'pack-kenney-mini-dungeon')?.renderedPhoneUrl).toBe(
+      '/api/catalog/assets/t1%3Akenney-mini-dungeon%402.0/media/phone',
+    );
+    card.packs.push({ id: 'test-ineligible', title: 'Ineligible', visual_option: '', preview: { phone: '' } });
     writeFileSync(join(folder, 'set.card.json'), JSON.stringify(card));
     const second = (await (await get(appWith(root).app)).json()) as StyleFamilyApi[];
     const hidden = second.find((item) => item.id === 'photoreal')!;

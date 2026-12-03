@@ -90,6 +90,8 @@ export type StyleFamilyApi = {
     requiresPrivateRepository: boolean;
     packs: (CatalogPackApi & { tags: PackUseTag[]; compatibleWith: string[] })[];
     showcase?: StyleShowcase;
+    renderedVideoUrl?: string;
+    renderedPhoneUrl?: string;
   }[];
 };
 

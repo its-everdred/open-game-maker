@@ -153,6 +153,32 @@ describe('StyleStep', () => {
     expect(screen.queryByRole('img', { name: /pack preview/i })).not.toBeInTheDocument();
   });
 
+  it('plays the rendered pack clip in its existing detail preview', () => {
+    const rendered = family('photoreal', 'Photoreal', [
+      {
+        ...set('rendered', 'Rendered'),
+        renderedVideoUrl: '/api/catalog/assets/test/media/clip',
+        renderedPhoneUrl: '/api/catalog/assets/test/media/phone',
+      },
+    ]);
+    render(
+      <StyleStep
+        families={[rendered]}
+        selected={[]}
+        other={undefined}
+        full={false}
+        onFull={vi.fn()}
+        onOtherChange={vi.fn()}
+        onSelect={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Photoreal' }));
+    const sources = screen.getByLabelText('Rendered preview').querySelectorAll('source');
+    expect(sources[0]).toHaveAttribute('src', '/api/catalog/assets/test/media/phone');
+    expect(sources[0]).toHaveAttribute('media', '(orientation: portrait)');
+    expect(sources[1]).toHaveAttribute('src', '/api/catalog/assets/test/media/clip');
+  });
+
   it('opens an aliased set from Pixel art and selects from detail without an extra back control', () => {
     const onSelect = renderStep();
     fireEvent.click(screen.getByRole('button', { name: 'Pixel art' }));

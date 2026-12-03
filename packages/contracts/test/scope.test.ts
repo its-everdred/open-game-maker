@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import Ajv2020 from 'ajv/dist/2020.js';
 
 import {
   AgreedScope,
@@ -16,6 +17,14 @@ function fixture(name: string): unknown {
 }
 
 describe('scope contracts', () => {
+  it('publishes matching JSON schemas for a rendered visual choice', () => {
+    const visualOption = { id: 'pack-example', packs: ['example'] };
+    const choices = { ...(fixture('choices') as Record<string, unknown>), visualOption };
+    const schema = JSON.parse(readFileSync(new URL('../schemas/scope.choices.v1.json', import.meta.url), 'utf8'));
+    expect(new Ajv2020({ strict: false }).validate(schema, choices)).toBe(true);
+    expect(ScopeChoices.parse(choices).visualOption).toEqual(visualOption);
+  });
+
   it('keeps optional title and game text font choices in the creation plan', () => {
     const choices = fixture('choices') as Record<string, unknown>;
     const fonts = {

@@ -13,6 +13,7 @@ import {
   packOf,
   packSettings,
   packsOfFamily,
+  validRenderedPhone,
   tagsOfPack,
   type ResolvedCard,
   type StyleFamilyApi,
@@ -312,6 +313,19 @@ async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStor
       localSets.map(async (set) => {
         // Never turn a missing, rejected, or unlicensed pack into a picker choice.
         const eligible = set.packs.filter((pack) => byPack.has(pack.id) && isGamePack(byPack.get(pack.id)!));
+        const phonePacks = new Set(
+          (
+            await Promise.all(
+              eligible.map(async (pack) =>
+                assetsRoot &&
+                pack.visual_option &&
+                (await validRenderedPhone(assetsRoot, pack.id, pack.visual_option, pack.preview?.phone))
+                  ? pack.id
+                  : null,
+              ),
+            )
+          ).filter((id): id is string => id !== null),
+        );
         const make = async (id: string, label: string, ids: string[]) => ({
           id,
           label,
@@ -320,6 +334,12 @@ async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStor
           traits: set.traits,
           requiresPrivateRepository: setRequiresPrivateRepository(ids, (pack) => byPack.get(pack)?.resolved.license),
           packs: await Promise.all(ids.map(async (pack) => ({ ...(await apiPack(pack, true)), compatibleWith: [] }))),
+          ...(byPack.get(ids[0]!)?.previews?.clip
+            ? { renderedVideoUrl: `${prefix}/assets/${encodeURIComponent(byPack.get(ids[0]!)!.id)}/media/clip` }
+            : {}),
+          ...(phonePacks.has(ids[0]!)
+            ? { renderedPhoneUrl: `${prefix}/assets/${encodeURIComponent(byPack.get(ids[0]!)!.id)}/media/phone` }
+            : {}),
         });
         return [
           ...(eligible.length === set.packs.length

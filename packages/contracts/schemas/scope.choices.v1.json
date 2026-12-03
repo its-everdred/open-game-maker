@@ -34,6 +34,31 @@
       "minLength": 1,
       "maxLength": 200
     },
+    "visualOption": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "packs": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "required": [
+        "id",
+        "packs"
+      ],
+      "additionalProperties": false
+    },
     "audio": {
       "type": "object",
       "properties": {

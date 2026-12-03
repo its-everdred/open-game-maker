@@ -8,6 +8,7 @@ import { insertChatRow } from '../../src/build-chat/store.js';
 import { sweepExpiredDrafts } from '../../src/game-drafts/cleanup.js';
 import { createGameRow } from '../../src/games/games.js';
 import { gameDrafts } from '../../src/new-game/drafts.js';
+import { newGameContext } from '../../src/new-game/context.js';
 import { DraftDispatchUnknown, DraftScopeNotDispatched } from '../../src/new-game/draft-assistant.js';
 import { markPendingDispatch, pendingDispatches } from '../../src/game-drafts/pending-dispatch.js';
 
@@ -486,6 +487,57 @@ describe('temporary game drafts', () => {
     expect(await response.json()).toMatchObject({ error: 'private_repository_required' });
     expect(gameDrafts.get(deps.db, draftId)?.gameId).toBeNull();
   });
+
+  it('preserves a rendered choice through private attachment into planner context', async () => {
+    const { deps, app } = await setup();
+    const visualOption = { id: 'pack-example', packs: ['example'] };
+    const started = await app.request('/api/v1/game-drafts', {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ choices: { ...choices, family: 'photoreal', visualOption } }),
+    });
+    const { draftId } = (await started.json()) as { draftId: string };
+    await app.request(`/api/v1/game-drafts/${draftId}`, { headers: asUser(user.userId) });
+    const game = createGameRow(deps.db, {
+      familyId: user.familyId,
+      ownerId: user.userId,
+      title: 'Private game',
+      repoVisibility: 'private',
+    });
+    const response = await app.request(`/api/v1/game-drafts/${draftId}/attach-game`, {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ gameId: game.id }),
+    });
+    expect(response.status).toBe(200);
+    const createdAt = new Date(Date.now() + 1000).toISOString();
+    deps.db
+      .insert(schema.jobs)
+      .values({
+        id: 'j_rendered',
+        gameId: game.id,
+        branchId: 'main',
+        familyId: user.familyId,
+        creatorId: user.userId,
+        kind: 'new_game',
+        complexity: 3,
+        state: 'filed',
+        start: 'now',
+        slot: 'new_game',
+        plan: JSON.stringify({ title: 'Private game' }),
+        reservation: '{}',
+        hardCapMicroUsd: 1,
+        aiurRepo: 'owner/instance',
+        aiurIssueNumber: 12,
+        createdAt,
+        updatedAt: createdAt,
+      })
+      .run();
+    expect(newGameContext(deps.db, deps.sqlite, 'j_rendered')?.choices).toMatchObject({
+      family: 'photoreal',
+      visualOption,
+    });
+  }, 60_000);
 
   it('promotes a finished draft idempotently and refuses to abandon it', async () => {
     const { deps, app, close } = await setup();

@@ -12,7 +12,14 @@ const setSchema = z.object({
   label: z.string().min(1).max(200),
   traits: z.object({ texture_style: z.string().min(1), judgment: z.string().min(1) }),
   packs: z
-    .array(z.object({ id, title: z.string().min(1).max(200) }))
+    .array(
+      z.object({
+        id,
+        title: z.string().min(1).max(200),
+        visual_option: z.string().optional(),
+        preview: z.object({ phone: z.string().nullable().optional() }).optional(),
+      }),
+    )
     .min(1)
     .max(20),
 });

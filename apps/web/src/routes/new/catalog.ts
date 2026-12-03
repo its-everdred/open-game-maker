@@ -21,6 +21,8 @@ export type CatalogSet = {
   traits: Record<string, string | undefined>;
   packs: CatalogPack[];
   showcase?: CatalogShowcase;
+  renderedVideoUrl?: string;
+  renderedPhoneUrl?: string;
 };
 
 export type CatalogShowcase = StyleShowcase;
@@ -41,6 +43,8 @@ export type StyleChoice = {
   views: string[];
   packs: CatalogPack[];
   showcase?: CatalogShowcase;
+  renderedVideoUrl?: string;
+  renderedPhoneUrl?: string;
 };
 
 export type PickerFamily = Pick<CatalogFamily, 'id' | 'label'> & { suggested: boolean };
@@ -161,6 +165,8 @@ function choiceFor(family: CatalogFamily, set: CatalogSet): StyleChoice {
     views: family.views,
     packs: set.packs,
     ...(set.showcase ? { showcase: set.showcase } : {}),
+    ...(set.renderedVideoUrl ? { renderedVideoUrl: set.renderedVideoUrl } : {}),
+    ...(set.renderedPhoneUrl ? { renderedPhoneUrl: set.renderedPhoneUrl } : {}),
   };
 }
 
