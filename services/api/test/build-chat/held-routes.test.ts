@@ -120,7 +120,7 @@ describe('game conversation admission', () => {
       });
     expect((await followup()).status).toBe(202);
     expect((await followup()).status).toBe(202);
-    expect(aiur.messageHeldConversation).toHaveBeenCalledTimes(3);
+    expect(aiur.messageHeldConversation).toHaveBeenCalledTimes(4);
     expect(aiur.messageHeldConversation).toHaveBeenLastCalledWith(
       'held-1',
       'And another thing',
@@ -144,16 +144,16 @@ describe('game conversation admission', () => {
       }),
     });
     expect(attached.status).toBe(202);
-    expect(aiur.messageHeldConversation.mock.calls[3]?.[1]).toMatch(/Bearer ngc1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
+    expect(aiur.messageHeldConversation.mock.calls[4]?.[1]).toMatch(/Bearer ngc1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
     expect(aiur.messageHeldConversation).toHaveBeenNthCalledWith(
-      4,
+      5,
       'held-1',
       expect.stringContaining(`/attachments/${attachment.id}`),
-      expect.stringMatching(/^attachments:m_00000000-0000-4000-8000-000000000002:\d+$/),
+      expect.stringMatching(/^context:m_00000000-0000-4000-8000-000000000002:\d+$/),
       expect.any(AbortSignal),
     );
     expect(aiur.messageHeldConversation).toHaveBeenNthCalledWith(
-      5,
+      6,
       'held-1',
       'See note',
       'm_00000000-0000-4000-8000-000000000002',
