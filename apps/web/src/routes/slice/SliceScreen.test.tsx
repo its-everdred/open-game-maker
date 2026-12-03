@@ -36,13 +36,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function open(path: string) {
+function open(path: string, onPlay?: () => void) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[path]}>
         <Link to="/g/g_blobs/play?build=other">Another build</Link>
         <Routes>
-          <Route path="/g/:gameId/play" element={<SliceScreen />} />
+          <Route path="/g/:gameId/play" element={<SliceScreen onPlay={onPlay} />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -81,6 +81,15 @@ describe('SliceScreen', () => {
     15000,
   );
 
+  it('hands the play gesture to the host without mounting a duplicate frame', async () => {
+    const onPlay = vi.fn();
+    open('/g/g_blobs/play?scenario=endless', onPlay);
+    const play = await screen.findByRole('button', { name: 'Play' });
+    await waitFor(() => expect(play).toBeEnabled());
+    fireEvent.click(play);
+    expect(onPlay).toHaveBeenCalledOnce();
+    expect(mounts).toEqual([]);
+  });
   it('plays the linked build in its scenario after one tap', async () => {
     open('/g/g_blobs/play?build=build_reviewed&scenario=endless%2Fwave-3&seed=7');
     const play = await screen.findByRole('button', { name: 'Play' });

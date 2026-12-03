@@ -12,7 +12,7 @@ import './slice.css';
 
 // A playable slice: the game waits behind one tap, so a card full of slices loads nothing until one is played and the
 // tap that starts it is the one that lets its sound play. The game then boots straight into the scenario.
-export function SliceScreen() {
+export function SliceScreen({ onPlay }: { onPlay?: () => void } = {}) {
   const { gameId = '' } = useParams();
   const { search } = useLocation();
   return <SliceGame key={`${gameId}\n${search}`} gameId={gameId} />;
@@ -84,7 +84,7 @@ function SliceGame({ gameId }: { gameId: string }) {
             aria-label="Play"
             className="review-deck-replay tap-secondary"
             disabled={snapshot === undefined}
-            onClick={() => setStarted(true)}
+            onClick={() => (onPlay ? onPlay() : setStarted(true))}
             type="button"
           >
             <Icon name="play" />
