@@ -17,12 +17,13 @@ export type WorkerFeed = {
 };
 
 // Each game daemon owns a distinct ticket namespace. Keep that identity when combining library results.
-export function useWorkers(games: readonly Game[], currentGameId?: string, creatorId?: string) {
+export function useWorkers(games: readonly Game[], currentGameId?: string, creatorId?: string, activityMode = false) {
   const selected = currentGameId ? games.filter((game) => game.id === currentGameId) : games;
   const queries = useQueries({
     queries: selected.map((game) => ({
-      queryKey: ['game-workers', creatorId, game.id],
-      queryFn: () => api<WorkersPage>(`/games/${encodeURIComponent(game.id)}/workers`),
+      queryKey: ['game-workers', creatorId, game.id, activityMode],
+      queryFn: () =>
+        api<WorkersPage>(`/games/${encodeURIComponent(game.id)}/workers${activityMode ? '?activity=1' : ''}`),
       enabled: Boolean(creatorId),
       refetchInterval: 5_000,
       retry: false,

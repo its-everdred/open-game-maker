@@ -1,0 +1,228 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import { ActivityScreen } from './ActivityScreen';
+import { openConversation } from '../../features/build-chat/conversation';
+
+const state = vi.hoisted(() => ({
+  capability: 'creator',
+  admin: false,
+  reviewGames: true,
+  workerMedia: false,
+  cancelled: false,
+  completed: false,
+  adminJobs: false,
+  workCount: 1,
+  detailCount: 0,
+  detailsError: false,
+}));
+vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: 'owner' } } }) }));
+vi.mock('../admin/api', () => ({
+  useAdminMe: () => ({
+    attested: true,
+    data: { capability: state.capability, platformRole: state.admin ? 'admin' : 'none' },
+  }),
+}));
+vi.mock('../../features/worker-builds/useAdminReviewGames', () => ({
+  useAdminReviewGames: () => ({
+    data: state.admin && state.reviewGames ? { games: [{ id: 'other', title: 'Other', ownerId: 'other' }] } : null,
+  }),
+}));
+vi.mock('../../features/build-chat/jobs', () => ({
+  useMyJobs: () => ({ games: [{ id: 'own', title: 'Own', ownerId: 'owner', live: true }], jobs: [] }),
+  isTerminal: () => false,
+}));
+vi.mock('../../features/build-chat/conversation', () => ({ openConversation: vi.fn() }));
+vi.mock('../../features/worker-builds/useWorkers', () => ({
+  useWorkers: (games: { id: string }[], _game: unknown, creator: string | undefined) => ({
+    activity: creator
+      ? games.flatMap((game) =>
+          Array.from({ length: state.workCount }, (_, index) => ({
+            gameId: game.id,
+            worker: { ticket: String(12 + index), title: `${game.id} ticket`, percent: 50 },
+          })),
+        )
+      : [],
+    error: false,
+  }),
+}));
+vi.mock('../../features/worker-builds/usePastTickets', () => ({
+  usePastTickets: () => ({
+    tickets: state.cancelled
+      ? [{ gameId: 'own', ticket: '20', title: 'Cancelled task', outcome: 'Cancelled' }]
+      : state.completed
+        ? [{ gameId: 'own', ticket: '21', title: 'Finished task', outcome: 'Completed' }]
+        : [],
+  }),
+}));
+vi.mock('../../features/worker-builds/TicketConversation', () => ({
+  TicketConversation: ({ ticket }: { ticket: { gameId: string; ticket: string } }) => (
+    <div role="dialog">
+      {ticket.gameId}:{ticket.ticket}
+    </div>
+  ),
+}));
+vi.mock('@tanstack/react-query', () => ({
+  useQueries: ({ queries }: { queries: Array<{ queryKey: string[] }> }) => {
+    if (queries.some((query) => query.queryKey[0] === 'activity-ticket-detail')) state.detailCount = queries.length;
+    return queries.map((query) =>
+      query.queryKey[0] === 'activity-ticket-detail' && state.detailsError
+        ? { isError: true, data: { media: [{ id: 'stale', kind: 'image', url: '/private.png' }] } }
+        : query.queryKey[0] === 'activity-ticket-detail' && state.workerMedia
+          ? {
+              data: {
+                media: [{ id: 'capture', kind: 'image', url: '/capture.png', capturedAt: '2026-11-01T12:00:00Z' }],
+              },
+            }
+          : {},
+    );
+  },
+  useQuery: () =>
+    state.adminJobs
+      ? {
+          data: {
+            jobs: [
+              {
+                id: 'other-job',
+                gameId: 'other',
+                aiurIssueNumber: 12,
+                state: 'running',
+                plan: { title: 'Other conversation' },
+              },
+            ],
+          },
+        }
+      : {},
+}));
+
+describe('Activity', () => {
+  it('opens the selected ticket conversation with its game identity', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /own ticket/i }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('own:12');
+  }, 30_000);
+  it('shows the administrator the cross-game feed', () => {
+    state.capability = 'creator';
+    state.admin = true;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('other ticket')).toBeInTheDocument();
+  });
+  it('keeps a maintainer’s own games when the admin feed is unavailable', () => {
+    state.capability = 'creator';
+    state.admin = true;
+    state.reviewGames = false;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('own ticket')).toBeInTheDocument();
+    state.reviewGames = true;
+  });
+  it('shows worker media and does not count cancelled tickets as done', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    state.workerMedia = true;
+    state.cancelled = true;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByRole('img')[0]).toHaveAttribute('src', '/capture.png');
+    expect(screen.getByText('Cancelled')).toBeInTheDocument();
+    expect(screen.getByText(/0 done/)).toBeInTheDocument();
+    state.workerMedia = false;
+    state.cancelled = false;
+  });
+  it('opens another creator’s on-demand conversation for an administrator', () => {
+    state.capability = 'creator';
+    state.admin = true;
+    state.adminJobs = true;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Other conversation/ }));
+    expect(openConversation).toHaveBeenCalledWith('other-job');
+    state.adminJobs = false;
+  });
+  it('loads ticket artifacts in bounded batches', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    state.workCount = 5;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(state.detailCount).toBe(3);
+    fireEvent.click(screen.getByRole('button', { name: 'More artifacts' }));
+    expect(state.detailCount).toBe(5);
+    state.workCount = 1;
+  });
+  it('reports unavailable ticket artifacts', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    state.detailsError = true;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Some activity is unavailable');
+    expect(screen.queryByRole('img', { name: 'Ticket artifact' })).not.toBeInTheDocument();
+    state.detailsError = false;
+  });
+  it('hides a foreign ticket conversation when administrator access is lost', () => {
+    state.capability = 'creator';
+    state.admin = true;
+    const view = render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /other ticket/i }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('other:12');
+    state.admin = false;
+    view.rerender(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+  it('offers play for a completed ticket in a live game', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    state.completed = true;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Play Finished task' })).toHaveAttribute('href', '/g/own');
+    state.completed = false;
+  });
+  it('does not show activity to a player', () => {
+    state.capability = 'player';
+    state.admin = false;
+    render(
+      <MemoryRouter>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/ticket/i)).not.toBeInTheDocument();
+  });
+});

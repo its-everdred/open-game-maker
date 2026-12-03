@@ -46,6 +46,18 @@ export function authorizedReviewGame(c: Context<ApiBindings>): GameRow {
   return findGame(c.get('deps').db, gameId);
 }
 
+// Cross-game activity is private to the owner and platform review administrators.
+export function authorizedActivityGame(c: Context<ApiBindings>): GameRow {
+  const game = authorizedReviewGame(c);
+  const principal = requirePrincipal(c, ['user']);
+  if (
+    principal.capability !== 'creator' ||
+    (game.ownerId !== principal.userId && !isReviewAdmin(c.get('deps'), principal))
+  )
+    throw new HttpError(403, 'forbidden');
+  return game;
+}
+
 // A review verdict is reserved for the game's current editors (owner or Edit access), including after a role change.
 export function authorizedCreatorReviewGame(c: Context<ApiBindings>): GameRow {
   const principal = requirePrincipal(c, ['user']);

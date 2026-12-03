@@ -17,7 +17,13 @@ export type TicketDetailView = {
   summary: string | null;
   issueUrl: string | null;
   pr: { number: number; url: string; state: string; ci: string | null } | null;
-  media: { id: string; kind: 'image' | 'video' | 'audio'; url: string; caption: string | null }[];
+  media: {
+    id: string;
+    kind: 'image' | 'video' | 'audio';
+    url: string;
+    caption: string | null;
+    capturedAt?: string | null;
+  }[];
   mediaPending: number;
   timeline: { at: string; kind: string; label: string | null; quote: string | null }[];
 };

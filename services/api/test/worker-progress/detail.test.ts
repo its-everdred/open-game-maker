@@ -46,6 +46,7 @@ const detail = (identifier: string): TicketDetail => ({
       kind: 'video',
       mime: 'video/mp4',
       caption: '23 s cut',
+      created_at: AT,
       url: `/api/v1/tickets/${identifier}/media/m_clip?sig=1`,
     },
     { id: 'm_log', kind: 'text', url: `/api/v1/tickets/${identifier}/media/m_log?sig=1` },
@@ -133,6 +134,7 @@ describe('ticket detail route', () => {
     expect(body.timeline.find((entry) => entry.kind === 'creator_verdict')?.quote).toBe('trailers should loop');
     // Only showable kinds are listed, and each is a signed blob URL, never the daemon's own address.
     expect(body.media.map((item) => [item.kind, item.caption])).toEqual([['video', '23 s cut']]);
+    expect(body.media[0]).toMatchObject({ capturedAt: AT });
     expect(body.media[0]!.url).toContain('/blobs/');
     expect(body.media[0]!.url).not.toContain('127.0.0.1:4100');
     // On the app's own origin, through the API's blob proxy: prod signed the blob host's tailnet address, which the

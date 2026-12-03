@@ -27,6 +27,19 @@ describe('game workers', () => {
     unmount();
     client.clear();
   });
+  it('requests the full activity feed when explicitly selected', async () => {
+    api.mockReset().mockResolvedValue({ workers: [{ ticket: '13', title: 'Queued', state: 'todo', percent: null }] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result, unmount } = renderHook(() => useWorkers([{ id: 'one' }], undefined, 'owner', true), { wrapper });
+    await waitFor(() => expect(result.current.activity).toHaveLength(1));
+    expect(api).toHaveBeenCalledWith('/games/one/workers?activity=1');
+    expect(result.current.activity[0]?.worker.state).toBe('todo');
+    unmount();
+    client.clear();
+  });
   it('reads only the active game and keeps ticket identifiers game-scoped', async () => {
     api.mockResolvedValue({ workers: [{ ticket: '12', title: 'Forest backdrop', percent: 50, etaSeconds: 10 }] });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

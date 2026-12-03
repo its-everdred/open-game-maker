@@ -270,6 +270,10 @@ export function EditMenu({
                   Ask
                 </button>
               ) : null}
+              <Link className="game-menu-mi" to={`/all/activity?game=${gamePath.slice(3)}`} onClick={onClose}>
+                <Icon name="hammer" />
+                Activity
+              </Link>
               <Link className="game-menu-mi" to={`${gamePath}/releases?action=publish`} onClick={onClose}>
                 <Icon name="publish" />
                 Publish

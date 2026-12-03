@@ -565,6 +565,7 @@ describe('StudioMenu', () => {
     expect(circleNames()).toEqual([
       'Jobs: 42%',
       'Minerals and Gas: Unknown',
+      'Activity',
       'Mute',
       'Report a problem',
       'Credits',
