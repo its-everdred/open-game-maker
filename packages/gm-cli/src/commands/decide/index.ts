@@ -26,7 +26,11 @@ export const command: GmCommand = {
     job: { type: 'string', help: 'build job id (defaults to GM_JOB, then .gm/context/job.json)' },
     topic: { type: 'string', help: '2-5 word title for the inbox; related questions share one' },
     question: { type: 'string', help: 'the player-facing question, in plain words' },
-    'choice-kind': { type: 'string', help: 'media (default), gameplay, confirmation, or verdict' },
+    'choice-kind': {
+      type: 'string',
+      help: 'media (default), gameplay, rules, feel, controls, confirmation, or verdict',
+    },
+    'play-link': { type: 'string', help: 'HTTPS published build URL for gameplay reviews' },
     option: {
       type: 'string',
       multiple: true,
@@ -57,8 +61,8 @@ export const command: GmCommand = {
     revisit: { type: 'boolean', default: false, help: 'ask a recorded question again because the creator reopened it' },
     blocking: {
       type: 'boolean',
-      default: true,
-      help: 'keep the creator Command blocking (inventory Commands are non-blocking)',
+      default: false,
+      help: 'block only when the ticket cannot proceed without the answer; picks stay non-blocking',
     },
     ...KEY_FLAG,
   },

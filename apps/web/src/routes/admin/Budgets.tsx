@@ -1,3 +1,4 @@
+import { AdminError } from './AdminError';
 import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 
@@ -69,7 +70,7 @@ export function Budgets() {
   const settings = useAdminSettings();
   const budget = useAdminBudget();
   if (settings.isPending || budget.isPending) return <p className="admin-state">Loading budgets…</p>;
-  if (settings.isError || budget.isError) return <p className="admin-state">Not allowed</p>;
+  if (settings.isError || budget.isError) return <AdminError errors={[settings.error, budget.error]} />;
   return <BudgetContent budget={budget.data} settings={settings.data} />;
 }
 

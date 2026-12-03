@@ -13,7 +13,7 @@ https://weaver.makeopen.games/api/*   -> _redirects:  /api/*   https://<tailnet-
 https://weaver.makeopen.games/auth/*  -> _redirects:  /auth/*  https://<tailnet-host>:8443/auth/:splat  200
 wss://<tailnet-host>:8443/ws/rooms/*   rooms (OGM-051), token auth, no cookies      -> 127.0.0.1:$OGM_ROOMS_PORT
 wss://<tailnet-host>:8443/ws/voice/*   voice host (OGM-085), token auth              -> 127.0.0.1:$OGM_VOICE_PORT
-https://<tailnet-host>:8443/*          everything else: API, /blobs/*, /ws/chat SSE  -> 127.0.0.1:$OGM_API_PORT
+https://<tailnet-host>:8443/*          everything else: API, /blobs/*, /ws/chat SSE  -> 127.0.0.1:$OGM_PUBLIC_API_PORT
 https://<tailnet-host>:10000/g/<gameId>/<buildId>/   games origin (OGM-007)         -> 127.0.0.1:$OGM_GAMES_PORT
 https://<tailnet-host>/ (443) and :80  untouched (pre-existing tailnet-only serves)
 ```
@@ -60,7 +60,7 @@ Kevin also chooses Funnel (public, needed for invites) or tailnet-only.
 printed) and runs:
 
 ```
-tailscale funnel --bg --yes --https=8443 http://127.0.0.1:$OGM_API_PORT
+tailscale funnel --bg --yes --https=8443 http://127.0.0.1:$OGM_PUBLIC_API_PORT
 tailscale funnel --bg --yes --https=8443 --set-path=/ws/rooms http://127.0.0.1:$OGM_ROOMS_PORT
 tailscale funnel --bg --yes --https=8443 --set-path=/ws/voice http://127.0.0.1:$OGM_VOICE_PORT
 tailscale funnel --bg --yes --https=10000 http://127.0.0.1:$OGM_GAMES_PORT
@@ -74,6 +74,11 @@ tailscale funnel status
 - `--dry-run` prints the commands with the real ports and calls nothing.
 - Re-running is safe: the commands depend only on the env files and Tailscale replaces a mount in place.
 - A failing command stops the run and prints the operator hand step.
+
+`OGM_API_PORT` is the private loopback listener for internal services. Set the distinct
+`OGM_PUBLIC_API_PORT` in `api.env` and point Funnel at it; that listener rejects `/internal/*`.
+During rollout, update the Funnel mount before starting the new API version so the private port is
+never exposed. The public API can be briefly unavailable until the new listener starts.
 
 `ops/test/ingress.sh` pins the command set with a fake `tailscale`.
 
@@ -92,10 +97,15 @@ curl -sS https://<tailnet-host>:8443/healthz      # {"ok":true,...}
 curl -sSI https://<tailnet-host>:10000/healthz    # 200 once OGM-007 runs
 ```
 
+After deploying the API and switching Funnel to its public listener, put the signed-in QA player's `Cookie:` header in
+a private file with mode `0600`, then run `ops/bin/ogm-agent-probe https://<tailnet-host>:8443 <cookie-header-file>`.
+The probe verifies the player session, checks agent routes for anonymous and player denial, requires `/internal` to
+return 404 through Funnel, and checks that a tokenless voice socket closes with 4401. It never prints the cookie.
+
 Until OGM-010 serves `/healthz`, a loopback stand-in proves the path:
 
 ```
-node -e "require('node:http').createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(JSON.stringify({ok:true,service:'stand-in',version:'0',uptimeSec:0}))}).listen(process.env.OGM_API_PORT,'127.0.0.1')"
+node -e "require('node:http').createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(JSON.stringify({ok:true,service:'stand-in',version:'0',uptimeSec:0}))}).listen(process.env.OGM_PUBLIC_API_PORT,'127.0.0.1')"
 ```
 
 With the stand-in stopped the same `curl` gets a Tailscale error, which shows nothing else answers on 8443.

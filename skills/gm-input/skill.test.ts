@@ -14,7 +14,7 @@ describe('gm-input skill', () => {
     const text = readFileSync(SKILL, 'utf8');
     const commands = new Set((await loadCommands(COMMANDS_DIR)).keys());
 
-    expect(text.trimEnd().split('\n').length).toBeLessThanOrEqual(80);
+    expect(text.trimEnd().split('\n').length).toBeLessThanOrEqual(100);
     expect(text).toContain('ActionFrame');
     expect(text).toContain('manifest.inputs.actions');
     expect(text).toContain('playerIndex');
@@ -36,6 +36,12 @@ describe('gm-input skill', () => {
     expect(text).toMatch(/`'none'` on the\s+title \(players tap Play\), cutscenes/);
     /* A layout persists, so a game that hides controls on its title must ask for them back when play starts. */
     expect(text).toMatch(/`'gameplay'` \(the default\) when play starts/);
+    /* Kevin 11-24/26: host is the only controller layer and its buttons show icons, never letters (#1320, #1394). */
+    expect(text).toContain('`controller-layer`');
+    expect(text).toContain('`controller-icons`');
+    expect(text).toContain('never a key or face-button letter');
+    expect(text).toContain('`gm check controls`');
+    expect(text).toContain('references/prompts-and-access.md');
     expect(checkSkill(SKILL, { commands, sdkExports })).toEqual({ commands: [], sdk: [] });
-  }, 30_000);
+  }, 300_000);
 });

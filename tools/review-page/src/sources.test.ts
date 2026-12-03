@@ -1,3 +1,4 @@
+import { isReviewable } from './build.ts';
 import { expect, it } from 'vitest';
 import { collectCommands, collectReviewTickets, feedCards, type Run, type Source } from './sources.js';
 import { commandMedia, InvalidAudioError, MediaStager } from './media.js';
@@ -299,4 +300,36 @@ it('uses workpad and relevant PR media for human-review tickets', () => {
     [...text.matchAll(/\w+\.png/g)].map((m) => ({ kind: 'img', src: m[0] })),
   );
   expect(other[0]?.key).not.toBe(cards[0]?.key);
+});
+
+it('requires published play links on gameplay review tickets', () => {
+  const makeRun =
+    (play: string): Run =>
+    (_program, args) => {
+      if (args[0] === 'issue' && args[1] === 'list')
+        return JSON.stringify([
+          { number: 12, title: 'Rules', body: '', labels: [{ name: 'role:gameplay' }], updatedAt: '2026-12-02' },
+        ]);
+      if (args[0] === 'issue') return JSON.stringify({ comments: [] });
+      return JSON.stringify([{ body: `Closes #12\nPlay: ${play}\nstill.png`, author: { login: 'worker' } }]);
+    };
+  const cards = (play: string) =>
+    collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, makeRun(play), () => [
+      { kind: 'img', src: 'still.png' },
+    ]);
+  expect(isReviewable(cards('https://example.test/not-a-build')[0]!)).toBe(false);
+  expect(cards('https://example.test/play/demo')[0]).toMatchObject({
+    requiresPlay: true,
+    play: 'https://example.test/play/demo',
+  });
+  expect(isReviewable(cards('https://example.test/play/demo')[0]!)).toBe(true);
+  const playOnly = collectReviewTickets(
+    { ...source, trustedAuthors: ['worker'] },
+    makeRun('https://example.test/play/demo'),
+    () => [],
+  );
+  expect(playOnly[0]?.play).toBe('https://example.test/play/demo');
+  const blocked = collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, makeRun(''), () => []);
+  expect(blocked[0]).toMatchObject({ requiresPlay: true });
+  expect(isReviewable(blocked[0]!)).toBe(false);
 });

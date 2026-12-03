@@ -2,6 +2,8 @@
 
 Player accounts can play games in the instance's Player catalogue. A listed game, ownership, a play invitation, or a room link alone does not grant a Player access. Players cannot create or edit games, manage jobs, or open creator tools. Makers and administrators retain their existing access rules.
 
+New accounts choose a display name after signing in and can change it in Settings. A selected game shows its owner's current display name unless the game has its own creator-name override.
+
 An administrator sets the catalogue with `PUT /api/v1/admin/player-catalogue` and JSON `{ "gameIds": ["<game-id>"] }` in an authenticated admin session. `GET /api/v1/admin/player-catalogue` returns the current list and non-delisted games with their stable IDs. The PUT replaces the entire list. An unset or invalid catalogue permits no Player games. The catalogue applies to every Player, including newly invited accounts and users with existing play invitations.
 
 An owner can explicitly hide a catalogue game from a Player using the game's access screen. New Player invitations do not automatically hide games. Audited hide choices remain in force; an owner can change one to Play on the game's access screen. When a Player signs in, unaudited hide rows are removed as generated defaults. Older hide confirmations that were never audited cannot be distinguished from those defaults and may also be removed.

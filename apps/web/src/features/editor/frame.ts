@@ -85,6 +85,8 @@ export type GameFrameController = {
   ): () => void;
   /** Send Back to a running game; static editor previews do not implement it. */
   back?(): void;
+  /** Tell an external game that the player resumed from the host menu. */
+  menuResume?(): void;
   pause(): void;
   resume(): void;
   restoreSave(save: SaveData<unknown>): Promise<SaveData<unknown>>;
@@ -196,7 +198,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     if (firstFrameTimer !== undefined) clearTimeout(firstFrameTimer);
     firstFrameTimer = undefined;
   };
-  const armFirstFrameTimer = () => {
+  const armFirstFrameTimer = (timeoutMs = 20_000) => {
     clearFirstFrameTimer();
     if (!expectsFirstFrame || current.firstFrame || disposed) return;
     firstFrameTimer = setTimeout(() => {
@@ -204,7 +206,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       clearLoadStall();
       current = { ...current, bridgeState: 'error', error: 'first-frame-stalled', errorCode: 'first-frame-stalled' };
       publish();
-    }, 20_000);
+    }, timeoutMs);
   };
   const stallLoad = () => {
     if (disposed || loadTerminal || lastLoadProgress === undefined) return;
@@ -247,7 +249,8 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         firstFrame: current.firstFrame,
         load: { ...load, done: true },
       };
-      armFirstFrameTimer();
+      // Shader compilation can continue after asset loading; production has taken over 24 seconds to draw.
+      armFirstFrameTimer(60_000);
       publish();
       options.onLoadDone?.(event.payload);
       return;
@@ -300,7 +303,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       gateEntryAudio: options.gateEntryAudio,
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
-      capabilities: [...(options.hostBack ? ['host.back'] : []), ...(options.onPauseRequest ? ['host.pause'] : [])],
+      capabilities: [
+        ...(options.hostBack ? ['host.back'] : []),
+        ...(options.onPauseRequest ? ['host.pause', 'host.menuResume'] : []),
+      ],
       ...(hostAudio
         ? {
             audioOutput: {
@@ -331,7 +337,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
             manifest,
             load: loadObserved ? current.load : { phase: 'ready', loaded: 0, total: 0, done: true },
           };
-          armFirstFrameTimer();
+          armFirstFrameTimer(loadObserved && current.load?.done ? 60_000 : 20_000);
           emitRoomMessage('ready', { protocol: SDK_PROTOCOL, manifest, marks });
           publish();
         };
@@ -545,6 +551,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         sendNextPlacement();
       }),
     back: () => frame.send('navigation.back', {}),
+    menuResume: () => frame.send('navigation.menuResume', {}),
     onPicked: (callback) => frame.on('editor.picked', ({ targets }) => callback(targets)),
     onScreen: (callback) => frame.on('editor.screen', callback),
     pause: () => {

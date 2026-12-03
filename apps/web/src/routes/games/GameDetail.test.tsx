@@ -76,6 +76,10 @@ function shape(element: Element): string {
 }
 
 describe('game detail', () => {
+  it('shows the creator in the selected game detail', () => {
+    detail({ ...blobs, creatorName: 'Uncle Kevin' });
+    expect(screen.getByText('Uncle Kevin')).toBeVisible();
+  });
   it('focuses the close control without scrolling the page', () => {
     const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     try {
@@ -158,7 +162,8 @@ describe('game detail', () => {
     expect(screen.getByText('Fresh description')).toBeVisible();
     expect(screen.getByText('Puzzle')).toBeVisible();
     expect(screen.queryByText('Dungeon')).toBeNull();
-    expect(screen.getByText('v9.0 · 42 plays')).toBeVisible();
+    expect(screen.getByText('v9.0')).toBeVisible();
+    expect(screen.getByText('42 plays')).toBeVisible();
   });
 
   it('does not present showcase placeholder stats as a real game’s measured data', () => {
@@ -197,7 +202,11 @@ describe('game detail', () => {
     const tags = screen.getByRole('list', { name: 'Tags' });
     expect([...tags.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['Puzzle', 'Versus', 'Cozy']);
     expect(tags.querySelectorAll('svg')).toHaveLength(3);
-    expect(screen.getByText('v2.1.0 · 31.4k plays')).toBeVisible();
+    expect(screen.getByText('v2.1.0')).toBeVisible();
+    const plays = screen.getByText('31.4k plays');
+    expect(plays).toBeVisible();
+    expect(plays.closest('.games-title-row')).toContainElement(screen.getByRole('heading', { name: 'Blobs' }));
+    expect(plays.querySelector('svg')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Play Blobs' })).toHaveTextContent('Play');
     expect(screen.getByRole('button', { name: 'Edit Blobs' })).toHaveTextContent('Edit');
   });
@@ -267,7 +276,8 @@ describe('game detail', () => {
     const { container } = detail({ ...blobs, tagline: undefined, tags: [], choices: undefined, slug: 'other' });
     expect(container.querySelector('.games-tagline')).toBeNull();
     expect(screen.queryByRole('list', { name: 'Tags' })).toBeNull();
-    expect(screen.getByText('v2.1.0 · 31.4k plays')).toBeVisible();
+    expect(screen.getByText('v2.1.0')).toBeVisible();
+    expect(screen.getByText('31.4k plays')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Blobs' })).toBeInTheDocument();
 
     cleanup();
@@ -287,7 +297,8 @@ describe('game detail', () => {
     detail(goblin, { onPlay: play });
     expect(screen.getByText('Dungeon')).toBeVisible();
     expect(screen.queryByText('5h 25m')).toBeNull();
-    expect(screen.getByText('v1.12.5 · 31.4k plays')).toBeVisible();
+    expect(screen.getByText('v1.12.5')).toBeVisible();
+    expect(screen.getByText('31.4k plays')).toBeVisible();
     expect(screen.queryByLabelText('4.8 out of 5')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Play Goblin Cellar' }));
     expect(play).toHaveBeenCalledOnce();

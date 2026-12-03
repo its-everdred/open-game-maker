@@ -1,3 +1,4 @@
+import { AdminError } from './AdminError';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 
@@ -22,7 +23,7 @@ export function Members() {
   });
 
   if (members.isPending || me.isPending) return <p className="admin-state">Loading members…</p>;
-  if (members.isError || me.isError) return <p className="admin-state">Not allowed</p>;
+  if (members.isError || me.isError) return <AdminError errors={[members.error, me.error]} />;
   return (
     <section>
       <div className="admin-title-row">

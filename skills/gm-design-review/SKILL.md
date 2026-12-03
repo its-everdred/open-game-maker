@@ -44,6 +44,10 @@ system carries his verdict back to you. A Command is the transport: how to raise
   Default to multi-pick (like or dislike each); a single pick only when options truly exclude each other.
 - **One question per screen.** A round that covers several screens gives each its own option set; never one option
   that bundles screens.
+- **A title that stands alone:** the game, the slot and what the pick replaces, e.g. "Dusk Helm · dungeon fight music ·
+  replaces the placeholder loop". Slots: title, in-level, fight, pause, editor, or the screen or asset by name. Never a
+  bare question ("Which sound like a dungeon?" left Kevin guessing, 2026-12-02); `gm review post` titles and
+  `gm decide` topics follow the same rule.
 - **A one-line caption per option** saying what it decides, and a recommendation with its reason. One decision per
   Command, or one multi-question Command when the creator judges each option separately.
 - **No gameplay question without a working Play link** straight into the slice (Kevin, 2026-12-02: "'playable once
@@ -58,9 +62,12 @@ system carries his verdict back to you. A Command is the transport: how to raise
    for an uncertain retry), track and phase ids from `review/tracks/`, category, the ticket number as a string, the
    full commit SHA and `prNumber` when known. Media are `still` or `clip` entries with `sha256:…` refs (clips carry
    `hasAudio`) or `file:<path>` for a local PNG, JPEG or MP4; copy shared media into the workspace first.
+   A still composited from generated art first runs `gm images record <composite> --from <image-record.json>`;
+   game art in a still passes `gm look readability <image>` (every score at least 7) before it is posted.
 3. **A playable round** runs `gm live-build` after each change and carries a build item with `"ref": "live"`, its
-   scenario and a `question`, with `https://<app-host>/live/<slug>/<ticket>?scenario=<name>` as `preview_url`. The
-   creator plays it at once; CI and merges never hold a review.
+   scenario, a `question`, and a non-empty `notes` array of concise playtest observations, with
+   `https://<app-host>/live/<slug>/<ticket>?scenario=<name>` as `preview_url`. The creator plays it at once; CI and
+   merges never hold a review.
 4. **The prototype review section** goes in the round and the PR body:
 
    ```md
@@ -71,7 +78,8 @@ system carries his verdict back to you. A Command is the transport: how to raise
    **Weigh in on:** enemies-first-biome, town-shop-building, inventory-ui-grid
    ```
 
-   Play opens the build in the reviewed slice (`/live/…?scenario=` or `<app>/g/<gameId>?mode=edit&build=<id>&scenario=<name>`
+   Works now and Known limitations come from the `gm-playtest` pass on this build, and its playtest notes go with the
+   round. Play opens the build in the reviewed slice (`/live/…?scenario=` or `<app>/g/<gameId>?mode=edit&build=<id>&scenario=<name>`
    for an owner), never the games-host build URL. Works now and Known limitations are checked in that build; a
    limitation hit in the first minute is always listed. Weigh in on names 3–6 inventory ids, each raised as its own
    decision. `gm check` fails a Play link with no scenario, and `gm review post` a build item without one.
@@ -97,3 +105,6 @@ system carries his verdict back to you. A Command is the transport: how to raise
   overturn), puts every round on the review page as a card, relays his picks back, and owns answers that reach beyond
   your ticket (`../gm-new-game-plan/references/answer-routing.md`).
 - **You** never wait on any of that: keep building the recommendation.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm decide`, `gm decisions answer`, `gm decisions raise`, `gm live-build`, `gm review`.

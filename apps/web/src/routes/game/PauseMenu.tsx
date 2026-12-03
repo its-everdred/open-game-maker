@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 
 import { Icon } from '../../components/Icon';
+import { GlassButton, GlassOrb } from '../../components/glass';
 import '../../features/game-menu/game-menu.css';
 import './pause-menu.css';
 
@@ -13,6 +14,7 @@ type PauseMenuProps = {
   volume: number;
   resumeRef: Ref<HTMLButtonElement>;
   editDisabled?: boolean;
+  playerOnly?: boolean;
   resumeDisabled?: boolean;
   onResume(): void;
   onRestart?(): void;
@@ -38,6 +40,7 @@ export function PauseMenu({
   volume,
   resumeRef,
   editDisabled,
+  playerOnly = false,
   resumeDisabled,
   onResume,
   onRestart,
@@ -72,93 +75,81 @@ export function PauseMenu({
       ) : null}
       <div className="game-menu-body is-play">
         <div className="game-menu-sec" style={{ gridArea: 'a' }}>
-          <button
+          <GlassButton
             ref={resumeRef}
-            className="game-menu-big is-go"
-            type="button"
+            tone="go"
+            size="lg"
+            block
             onClick={onResume}
             disabled={countdown !== undefined || resumeDisabled}
           >
             <Icon name="play" className="is-solid" />
             Resume
-          </button>
+          </GlassButton>
           {onRestart || onLeave ? (
             <div className="game-menu-pair">
-              {onRestart ? (
-                <button className="game-menu-big" type="button" onClick={onRestart}>
+              {onRestart && !playerOnly ? (
+                <GlassButton size="lg" block onClick={onRestart}>
                   <Icon name="replay" />
                   Restart
-                </button>
+                </GlassButton>
               ) : null}
               {onLeave ? (
-                <button className="game-menu-big" type="button" onClick={onLeave}>
+                <GlassButton size="lg" block onClick={onLeave}>
                   <Icon name="signOut" />
-                  Leave
-                </button>
+                  {playerOnly ? 'Exit' : 'Leave'}
+                </GlassButton>
               ) : null}
             </div>
           ) : null}
         </div>
         <div className="game-menu-sec" style={{ gridArea: 'b' }}>
           <div className="game-menu-quiet">
-            <div className="pause-sound" ref={soundRef}>
-              <button
-                className="game-menu-circle"
-                type="button"
-                aria-label="Sound"
-                aria-expanded={soundOpen}
-                onClick={() => setSoundOpen((open) => !open)}
-              >
-                <Icon name={muted ? 'volumeOff' : 'volume'} />
-              </button>
-              {soundOpen ? (
-                <div className="game-menu-sound pause-sound-pop">
-                  <button
-                    className="game-menu-circle"
-                    type="button"
-                    aria-label={muted ? 'Unmute' : 'Mute'}
-                    onClick={() => onMute(!muted)}
-                  >
-                    <Icon name={muted ? 'volumeOff' : 'volume'} />
-                  </button>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    aria-label="Volume"
-                    value={muted ? 0 : Math.round(volume * 100)}
-                    onChange={(event) => {
-                      const next = Number(event.target.value) / 100;
-                      onVolume(next);
-                      if (muted && next > 0) onMute(false);
-                    }}
-                  />
-                </div>
-              ) : null}
-            </div>
-            <button className="game-menu-circle" type="button" aria-label="Settings" onClick={onSettings}>
-              <Icon name="settings" />
-            </button>
-            {onEdit ? (
-              <button
-                className="game-menu-circle"
-                type="button"
-                aria-label="Edit"
-                disabled={editDisabled}
-                onClick={onEdit}
-              >
+            {!playerOnly ? (
+              <div className="pause-sound" ref={soundRef}>
+                <GlassOrb aria-label="Sound" aria-expanded={soundOpen} onClick={() => setSoundOpen((open) => !open)}>
+                  <Icon name={muted ? 'volumeOff' : 'volume'} />
+                </GlassOrb>
+                {soundOpen ? (
+                  <div className="game-menu-sound pause-sound-pop">
+                    <GlassOrb aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => onMute(!muted)}>
+                      <Icon name={muted ? 'volumeOff' : 'volume'} />
+                    </GlassOrb>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      aria-label="Volume"
+                      value={muted ? 0 : Math.round(volume * 100)}
+                      onChange={(event) => {
+                        const next = Number(event.target.value) / 100;
+                        onVolume(next);
+                        if (muted && next > 0) onMute(false);
+                      }}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {!playerOnly ? (
+              <GlassOrb aria-label="Settings" onClick={onSettings}>
+                <Icon name="settings" />
+              </GlassOrb>
+            ) : null}
+            {onEdit && !playerOnly ? (
+              <GlassOrb aria-label="Edit" disabled={editDisabled} onClick={onEdit}>
                 <Icon name="edit" />
-              </button>
+              </GlassOrb>
             ) : null}
             {onBug ? (
-              <button className="game-menu-circle" type="button" aria-label="File a bug" onClick={onBug}>
+              <GlassOrb aria-label={playerOnly ? 'Report a bug' : 'File a bug'} onClick={onBug}>
                 <Icon name="bug" />
-              </button>
+              </GlassOrb>
             ) : null}
-            {onMore ? (
-              <button className="game-menu-circle" type="button" aria-label="More" onClick={onMore}>
+            {onMore && !playerOnly ? (
+              <GlassOrb aria-label="More" onClick={onMore}>
                 <Icon name="more" />
-              </button>
+              </GlassOrb>
             ) : null}
           </div>
         </div>

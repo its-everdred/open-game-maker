@@ -69,6 +69,19 @@ describe('pack discovery', () => {
     expect(dropped).toContain('scene.unity: scene source needs per-file rights');
     await expect(readFile(join(root, 'scene.unity'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
+  it('finds a pack by its tagged pov fit and settings, as the New Game form offers it', async () => {
+    const root = library();
+    roots.push(root);
+    const index = await buildIndex(root);
+    const card = index.collections['t1:kenney-mini-dungeon@2.0']!;
+    delete card.cameras;
+    delete card.settings;
+    card.resolved.pov_fit = ['iso'];
+    card.resolved.settings = ['crypt'];
+    const ids = (filters: Parameters<typeof discoverPacks>[1]) => discoverPacks(index, filters).map((pack) => pack.id);
+    expect(ids({ camera: 'isometric', setting: 'crypt' })).toContain(card.id);
+    expect(ids({ camera: 'side' })).not.toContain(card.id);
+  }, 120_000);
   it('indexes collection metadata and filters packs and scenes', async () => {
     const root = library();
     roots.push(root);

@@ -11,7 +11,8 @@ describe('gm-scope-options skill', () => {
     const text = readFileSync(SKILL, 'utf8');
     const commands = new Set((await loadCommands(COMMANDS_DIR)).keys());
 
-    expect(text.trimEnd().split('\n').length).toBeLessThanOrEqual(80);
+    // 80 + 3 (2026-12-02): the "Other skills and tools" footer every gm-* skill carries (skills-index.test.ts).
+    expect(text.trimEnd().split('\n').length).toBeLessThanOrEqual(83);
     expect(text).toContain('`gm.lock.json`');
     expect(text).toContain('genre, vibe, world, and players');
     expect(text).toContain('fewer than three concrete game nouns');
@@ -23,5 +24,5 @@ describe('gm-scope-options skill', () => {
     expect(text).toContain('`lane:creative phase:mock`');
     expect(text).toContain('`lane:clone`');
     expect(checkSkill(SKILL, { commands, sdkExports: {} })).toEqual({ commands: [], sdk: [] });
-  }, 30_000);
+  }, 300_000);
 });

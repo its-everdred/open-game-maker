@@ -44,7 +44,7 @@ const test = base.extend<{ system: System }>({
           return route.continue({ url: target.href });
         }
         try {
-          await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0 }) });
+          await route.fulfill({ response: await route.fetch({ url: target.href, maxRedirects: 0, maxRetries: 2 }) });
         } catch {
           if (!closing && !page.isClosed()) {
             // Let the browser observe a failed request, including navigation-cancelled background reads.
@@ -87,6 +87,16 @@ async function signIn(page: Page, system: System, email = 'player@example.test')
   await expect(offer).toBeVisible({ timeout: 30_000 });
   await offer.tap();
   await expect(page).toHaveURL(/\/all/);
+  await completeNameSetup(page);
+}
+
+async function completeNameSetup(page: Page) {
+  const account = await page.evaluate(() => fetch('/api/v1/me').then((response) => response.json()));
+  if (account.nameSetupRequired) {
+    await page.getByLabel('Name', { exact: true }).fill('Test player');
+    await page.getByRole('button', { name: 'Save', exact: true }).tap();
+    await expect(page.getByRole('heading', { name: 'Your name' })).toHaveCount(0);
+  }
 }
 
 async function openChat(page: Page, system: System) {
@@ -94,16 +104,10 @@ async function openChat(page: Page, system: System) {
   system.seedChat();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Test game' })).toBeVisible({ timeout: 30_000 });
-  const volume = page.locator('.studio-library-volume button');
-  await expect(volume).toBeVisible();
-  const bounds = await volume.boundingBox();
-  if (!bounds) throw new Error('library menu control is missing');
-  const touch = await page.context().newCDPSession(page);
-  const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-  await expect(page.getByRole('group', { name: 'Menu' })).toBeVisible();
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await touch.detach();
+  await page.getByRole('button', { name: 'Menu', exact: true }).tap();
+  await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+  await page.getByRole('button', { name: 'Activity', exact: true }).tap();
+  await page.getByRole('button', { name: 'More', exact: true }).tap();
   await page.getByRole('button', { name: /^Jobs:/ }).tap();
   await page
     .getByRole('list', { name: 'Build progress' })
@@ -139,7 +143,11 @@ for (const viewport of [
       const admin = await page.evaluate(() => fetch('/api/v1/admin/users').then((response) => response.status));
       expect(admin).toBe(403);
       const commands = await page.evaluate(() => fetch('/api/v1/me/commands').then((response) => response.status));
-      expect(commands).toBe(200);
+      expect(commands).toBe(403);
+      system.seedChat();
+      system.setInstanceOwner();
+      const ownerCommands = await page.evaluate(() => fetch('/api/v1/me/commands').then((response) => response.status));
+      expect(ownerCommands).toBe(200);
       expect(system.reviewLog()).toContain('creator_commands');
     });
 
@@ -215,7 +223,7 @@ for (const viewport of [
           } finally {
             globalThis.fetch = originalFetch;
           }
-          await expect(peer).toHaveURL(/\/signin\?next=/);
+          await expect(peer).toHaveURL(/\/signin\?next=/, { timeout: 60_000 });
           await peer.getByLabel('Email').fill('peer@example.test');
           const beforeSignIn = system.outbox().length;
           await peer.getByRole('button', { name: 'Send sign-in link' }).tap();
@@ -225,6 +233,7 @@ for (const viewport of [
           await peer.goto(magic, { waitUntil: 'domcontentloaded' });
           await peer.getByRole('button', { name: 'Add a passkey' }).tap();
           await expect(peer).not.toHaveURL(/\/signin/, { timeout: 120_000 });
+          await completeNameSetup(peer);
           await peer.evaluate((path) => {
             history.pushState(null, '', path);
             dispatchEvent(new PopStateEvent('popstate'));
@@ -320,6 +329,7 @@ for (const viewport of [
           await peer.goto(magic, { waitUntil: 'domcontentloaded' });
           await peer.getByRole('button', { name: 'Add a passkey' }).tap();
           await expect(peer).not.toHaveURL(/\/signin/, { timeout: 120_000 });
+          await completeNameSetup(peer);
           const me = await peer.evaluate(() => fetch('/api/v1/me').then((response) => response.json()));
           expect(me.family).toBeTruthy();
           const games = await peer.evaluate(() => fetch('/api/v1/games').then((response) => response.json()));
@@ -431,10 +441,11 @@ for (const viewport of [
     test('review records a verdict and note', async ({ page, system }) => {
       await signIn(page, system);
       system.seedChat();
+      system.setInstanceOwner();
       system.seedReview();
       await page.goto('/test-game/review', { waitUntil: 'domcontentloaded' });
       const review = page.getByRole('region', { name: 'Review for ticket 42' });
-      await expect(review.getByText('Is the lantern ready?')).toBeVisible();
+      await expect(review.getByText('Is the lantern ready?')).toBeVisible({ timeout: 30_000 });
       await review.getByLabel('Note (optional)').fill('Make the glow softer');
       await review.getByRole('button', { name: 'Needs work' }).tap();
       await expect
@@ -495,10 +506,20 @@ for (const viewport of [
         },
       );
       await page.goto(`/g/${game.gameId}?test`, { waitUntil: 'domcontentloaded' });
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () =>
+                (window as Window & { __ogmHost?: { game?: { bridgeState: string } } }).__ogmHost?.game?.bridgeState,
+            ),
+          { timeout: 120_000 },
+        )
+        .toBe('ready');
       await page.getByRole('button', { name: 'Menu', exact: true }).tap({ timeout: 120_000 });
-      const paused = page.getByRole('dialog', { name: 'Paused' });
-      await paused.getByRole('button', { name: 'File a bug' }).tap();
-      const bug = page.getByRole('dialog', { name: 'File a bug' });
+      const menu = page.getByRole('dialog', { name: 'Menu' });
+      await menu.getByRole('button', { name: 'Report a bug' }).tap();
+      const bug = menu;
       await bug.getByRole('textbox', { name: 'Describe the issue' }).fill('The lantern vanished');
       await bug.getByRole('button', { name: 'Send', exact: true }).tap();
       await expect
@@ -838,10 +859,11 @@ for (const viewport of [
           return { tick, mode };
         });
       await page.getByRole('button', { name: 'Menu', exact: true }).tap();
-      const editMenu = page.getByRole('dialog', { name: 'Paused' });
+      const editMenu = page.getByRole('dialog', { name: 'Menu' });
+      await editMenu.getByRole('button', { name: 'Activity', exact: true }).tap();
       await editMenu.getByRole('button', { name: 'More', exact: true }).tap();
       await editMenu.getByRole('button', { name: 'select', exact: true }).tap();
-      await editMenu.getByRole('button', { name: 'Resume', exact: true }).tap();
+      await editMenu.getByRole('button', { name: 'Close menu', exact: true }).tap();
       await expect.poll(async () => (await snapshot()).mode).toBe('edit');
       const beforePlay = (await snapshot()).tick;
       await page.getByRole('button', { name: 'Play', exact: true }).tap();
@@ -851,13 +873,13 @@ for (const viewport of [
       const playingTick = await tick();
       expect(playingTick).toBeGreaterThan(beforePlay);
       await page.getByRole('button', { name: 'Menu', exact: true }).tap();
-      const paused = page.getByRole('dialog', { name: 'Paused' });
+      const paused = page.getByRole('dialog', { name: 'Menu' });
       await expect(paused).toBeVisible();
       await expect.poll(() => frame.evaluate(() => (window as TestWindow).__gm?.runtime.clock.paused)).toBe(true);
       const pausedTick = await tick();
       await frame.evaluate(() => (window as TestWindow).advanceTime!(500));
       expect(await tick()).toBe(pausedTick);
-      await paused.getByRole('button', { name: 'Resume' }).tap();
+      await paused.getByRole('button', { name: 'Close menu' }).tap();
       await expect(paused).toBeHidden();
       await expect.poll(() => frame.evaluate(() => (window as TestWindow).__gm?.runtime.clock.paused)).toBe(false);
       await frame.evaluate(() => (window as TestWindow).advanceTime!(500));

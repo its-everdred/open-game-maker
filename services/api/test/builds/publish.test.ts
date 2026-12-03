@@ -215,6 +215,18 @@ describe('publishing a merged build', () => {
     );
   });
 
+  it('rejects publishing an overlong games-list description', async () => {
+    const { deps, app } = world();
+    completeRun(deps);
+    const dir = builtFiles();
+    const path = join(dir, 'manifest.json');
+    const manifest = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    writeFileSync(path, JSON.stringify({ ...manifest, description: 'x'.repeat(31) }));
+    const response = await upload(app, archiveOf(dir));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ state: 'failed', reason: 'manifest_invalid' });
+  });
+
   it('publishes display metadata from a large valid manifest', async () => {
     const { deps, app } = world();
     completeRun(deps);
@@ -226,7 +238,7 @@ describe('publishing a merged build', () => {
         ...manifest,
         logo: 'media/logo.png',
         genres: ['puzzle'],
-        description: 'Match colour blobs and drop blocks in a forest duel.',
+        description: 'Match blobs and blocks.',
         tags: ['Versus', 'Cozy'],
         loading: { portrait: 'media/p.png', landscape: 'media/l.png' },
         padding: 'x'.repeat(1024 * 1024),
@@ -240,7 +252,7 @@ describe('publishing a merged build', () => {
     ).toMatchObject({
       logo: 'media/logo.png',
       genres: ['puzzle'],
-      description: 'Match colour blobs and drop blocks in a forest duel.',
+      description: 'Match blobs and blocks.',
       tags: ['Versus', 'Cozy'],
       loading: { portrait: 'media/p.png', landscape: 'media/l.png' },
     });

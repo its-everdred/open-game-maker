@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ElementType } from 'react';
 
 import type {
   CreditsDocument,
@@ -29,6 +29,7 @@ import {
 import { loadSettings, saveSettings } from '../../features/editor/hud/settings';
 import { pushToast } from '../../lib/notify/slice';
 import { Icon } from '../../components/Icon';
+import { GlassSheet } from '../../components/glass';
 import { useOptionalGameMenu } from '../../app/GameMenu';
 import { CreditsList } from '../settings/CreditsList';
 import { getCredits } from '../settings/credits';
@@ -78,6 +79,7 @@ type PlatformHudProps = {
   onRestart?(): void;
   onEdit?(): void;
   editDisabled?: boolean;
+  playerOnly?: boolean;
   /** Receives the More page's container, where the studio menu shows the rest of the actions. */
   onMoreHost?(host: HTMLElement | null): void;
   /** Files a bug from the play menu; without it the menu offers none. */
@@ -177,6 +179,7 @@ export function PlatformHud({
   onRestart,
   onEdit,
   editDisabled,
+  playerOnly = false,
   onMoreHost,
   onFileBug,
   captureBugStills,
@@ -199,6 +202,9 @@ export function PlatformHud({
   const [selectedSlot, setSelectedSlot] = useState<SaveSlotId>('auto');
   const [settings, setSettings] = useState<PlayerSettings>(() => loadSettings());
   const [page, setPage] = useState<'pause' | 'settings' | 'more' | 'bug'>('pause');
+  useEffect(() => {
+    if (playerOnly) setPage((current) => (current === 'settings' || current === 'more' ? 'pause' : current));
+  }, [playerOnly]);
   const [log, setLog] = useState('');
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [optionValues, setOptionValues] = useState<Record<string, boolean | string | number>>(() =>
@@ -394,15 +400,19 @@ export function PlatformHud({
     }
   };
 
+  const visiblePage = playerOnly && (page === 'settings' || page === 'more') ? 'pause' : page;
+  /* The play menu and bug page take the OGM Glass sheet (ticket 1700); settings and More keep the panel card. */
+  const Dialog: ElementType = visiblePage === 'pause' || visiblePage === 'bug' ? GlassSheet : 'div';
+
   return (
     <div className="platform-hud">
       {visible ? (
         <div className="platform-pause-shade" data-gm-overlay-allowed>
-          <div
+          <Dialog
             className={
-              page === 'pause'
+              visiblePage === 'pause'
                 ? 'platform-pause-dialog game-menu is-fit'
-                : page === 'bug'
+                : visiblePage === 'bug'
                   ? 'platform-pause-dialog game-menu'
                   : 'platform-pause-dialog'
             }
@@ -410,18 +420,18 @@ export function PlatformHud({
             role="dialog"
             aria-modal="true"
             aria-label={
-              page === 'pause'
+              visiblePage === 'pause'
                 ? paused
                   ? 'Paused'
                   : 'Game menu'
-                : page === 'more'
+                : visiblePage === 'more'
                   ? 'More'
-                  : page === 'bug'
+                  : visiblePage === 'bug'
                     ? 'File a bug'
                     : 'Settings'
             }
           >
-            {page === 'settings' ? (
+            {visiblePage === 'settings' ? (
               <SharedSettings
                 settings={settings}
                 onChange={setSettings}
@@ -512,7 +522,7 @@ export function PlatformHud({
                   </div>
                 </details>
               </SharedSettings>
-            ) : page === 'bug' && onFileBug ? (
+            ) : visiblePage === 'bug' && onFileBug ? (
               <BugComposer
                 backRef={backRef}
                 log={log}
@@ -520,7 +530,7 @@ export function PlatformHud({
                 captureStills={captureBugStills}
                 onBack={() => setPage('pause')}
               />
-            ) : page === 'more' ? (
+            ) : visiblePage === 'more' ? (
               <div className="pause-more">
                 <button
                   ref={backRef}
@@ -542,6 +552,7 @@ export function PlatformHud({
                 volume={settings.volume}
                 resumeRef={resumeRef}
                 editDisabled={editDisabled}
+                playerOnly={playerOnly}
                 resumeDisabled={resumeDisabled}
                 onResume={resume}
                 onRestart={onRestart}
@@ -561,7 +572,7 @@ export function PlatformHud({
                 onMore={hasMore ? () => setPage('more') : undefined}
               />
             )}
-          </div>
+          </Dialog>
         </div>
       ) : null}
     </div>

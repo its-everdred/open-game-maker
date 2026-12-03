@@ -1,3 +1,4 @@
+import { publishedPlayLink } from '@ogm/contracts';
 import { readFile } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -50,7 +51,10 @@ export type CommandRequestPayload = {
   recommend?: string;
   blocking: boolean;
   topic?: string;
-  choiceKind?: 'media' | 'audio' | 'gameplay' | 'confirmation' | 'verdict';
+  choiceKind?: 'media' | 'audio' | 'gameplay' | 'rules' | 'feel' | 'controls' | 'confirmation' | 'verdict';
+  playLink?: string;
+  play_url?: string;
+  choice_kind?: 'media' | 'gameplay' | 'rules' | 'feel' | 'controls' | 'confirmation' | 'verdict';
   eventMedia?: Record<
     string,
     { kind: 'image' | 'video' | 'audio'; mime_type: string; locator: string; alt_text: string }[]
@@ -187,7 +191,7 @@ export function buildEmitEvent(payload: CommandRequestPayload, decide?: DecideCo
         short_summary: decide?.topic ?? 'Direction command for the creator',
         long_context_markdown: `<!-- gm-command:${payload.command_id} -->\n${CREATOR_AUDIENCE_MARKER}\n<!-- gm-choice-kind:${payload.choiceKind ?? 'media'} -->\n${
           key === undefined ? '' : `${decisionKeyMarker(key)}\n`
-        }${metadata.size > 0 ? `${reviewMetaMarker(metadata)}\n` : ''}${
+        }${metadata.size > 0 ? `${reviewMetaMarker(metadata)}\n` : ''}${payload.playLink ? `<!-- gm-play-link:${payload.playLink} -->\n` : ''}${
           playables.size > 0
             ? `Options are slices of the game the creator plays in the review deck.\n${playableMarker(playables)}`
             : 'Options are previews already posted in the build chat.'
@@ -239,8 +243,16 @@ export async function requestCommand(
     );
   const ids = optionPairs.map(([id]) => id);
   const choiceKind = flags['choice-kind'] ?? 'media';
-  if (choiceKind !== 'media' && choiceKind !== 'gameplay' && choiceKind !== 'confirmation' && choiceKind !== 'verdict')
-    throw new UsageError('--choice-kind must be media, gameplay, confirmation, or verdict', 'gm help command request');
+  if (!['media', 'gameplay', 'rules', 'feel', 'controls', 'confirmation', 'verdict'].includes(String(choiceKind)))
+    throw new UsageError('invalid --choice-kind', 'gm help command request');
+  const needsPlay = ['gameplay', 'rules', 'feel', 'controls'].includes(String(choiceKind));
+  const rawPlayLink = typeof flags['play-link'] === 'string' ? flags['play-link'].trim() : '';
+  const playLink = publishedPlayLink(rawPlayLink);
+  if ((needsPlay || rawPlayLink) && !playLink)
+    throw new UsageError(
+      'gameplay, rules, feel and controls decisions need a published play link',
+      'ship your recommendation and raise the review once a playable build exists; use /play/<slug>, /live/<slug>/<ticket>, or /g/<game>?build=<id>',
+    );
   if (URL_TEXT.test(question) || optionPairs.some(([, label]) => URL_TEXT.test(label)))
     throw new UsageError('the question and labels must not contain links', 'use --playable to let the creator try it');
   if (new Set(ids).size !== ids.length)
@@ -507,6 +519,8 @@ export async function requestCommand(
     ...(recommend ? { recommend } : {}),
     blocking: rules.blocking ?? true,
     ...(rules.topic === undefined ? {} : { topic: rules.topic }),
+    choice_kind: choiceKind as CommandRequestPayload['choice_kind'],
+    ...(playLink ? { play_url: playLink } : {}),
   };
   if (jobId !== null) {
     const line = AgentOutboxLine.parse({
@@ -522,7 +536,11 @@ export async function requestCommand(
   ctx.emit('command.request', { kind: 'direction_checkpoint' }, jobId ?? undefined);
   return {
     ...payload,
-    choiceKind: choiceKind === 'media' && audio.size === ids.length ? 'audio' : choiceKind,
+    choiceKind:
+      choiceKind === 'media' && audio.size === ids.length
+        ? 'audio'
+        : (choiceKind as CommandRequestPayload['choiceKind']),
+    ...(playLink ? { playLink } : {}),
     eventMedia,
   };
 }
@@ -555,7 +573,11 @@ export const command: GmCommand = {
     },
     question: { type: 'string', help: 'bounded direction question for the creator' },
     option: { type: 'string', multiple: true, help: `candidate id and label; repeat 2-${MAX_COMMAND_OPTIONS} times` },
-    'choice-kind': { type: 'string', help: 'media (default), gameplay, confirmation, or verdict' },
+    'choice-kind': {
+      type: 'string',
+      help: 'media (default), gameplay, rules, feel, controls, confirmation, or verdict',
+    },
+    'play-link': { type: 'string', help: 'HTTPS published build URL for gameplay reviews' },
     media: {
       type: 'string',
       multiple: true,

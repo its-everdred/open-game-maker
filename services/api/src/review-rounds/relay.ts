@@ -65,7 +65,7 @@ export async function submitRelayedReview(
         ? body.error.code
         : null;
     throw new Error(
-      code === 'review_ticket_held' || code === 'review_hold_unavailable' ? code : 'review_submission_refused',
+      typeof code === 'string' && /^[a-z][a-z0-9_]{0,79}$/u.test(code) ? code : 'review_submission_refused',
     );
   }
   const data: unknown = await response.json();

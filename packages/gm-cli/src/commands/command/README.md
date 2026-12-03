@@ -9,14 +9,14 @@ gm command request --job <id> --question "Keep this look?" --choice-kind confirm
   --preview yes=shots/look.png --preview no=shots/look.png \
   --playable 'yes=scenario=style&look=chunky' --playable 'no=scenario=style&look=chunky'
 gm command request --job <id> --question "Which fall speed?" --choice-kind gameplay --option slow=Slow --option fast=Fast \
-  --preview slow=shots/slow.png --preview fast=shots/fast.png \
+  --preview slow=shots/slow.png --preview fast=shots/fast.png --play-link https://example.test/play/demo?scenario=sandbox \
   --playable 'slow=scenario=sandbox&speed=slow' --playable 'fast=scenario=sandbox&speed=fast' --seconds fast=6
 gm command wait <command-id> --timeout 600
 ```
 
 `request` writes `.gm/outbox/command.jsonl`. `wait` reads `.gm/inbox/commands/<id>.json`; it exits 3 on timeout
-and 4 when the Command is moot. Every `gm command request` and `gm decide` Command is raised
-blocking, so aiur never retires a creator's pick unseen; revert to non-blocking by default once aiur #7872 is deployed.
+and 4 when the Command is moot. Every `gm command request` Command is raised blocking; `gm decide` raises picks
+non-blocking unless `--blocking` marks a question the ticket cannot proceed without.
 Every option must carry image, audio or video media; incomplete review cards are rejected.
 For audio, pass `--audio <option>=<workspace-file>` for each choice; the file is decoded and copied into the current
 ticket's review directory before the Command is emitted. A playable choice also needs a PNG preview via `--preview` or
@@ -38,3 +38,5 @@ from the job, so raise a job's Command from its build workspace. `gm decide` tak
 
 `--key <game>/<topic>` (on `request` and `gm decide`) names the Command for tickets parked with `gm build park --on <key>`:
 they are released, with the answer written in, as soon as it is answered.
+
+For `--choice-kind gameplay`, `rules`, `feel`, or `controls`, provide `--play-link` with the HTTPS URL of the published build and for gameplay choices, `--playable` for each option. Ship the recommended choice first if there is no playable build yet.

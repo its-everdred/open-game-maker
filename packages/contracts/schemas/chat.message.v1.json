@@ -311,6 +311,22 @@
         "topic": {
           "type": "string"
         },
+        "choice_kind": {
+          "type": "string",
+          "enum": [
+            "media",
+            "gameplay",
+            "rules",
+            "feel",
+            "controls",
+            "confirmation",
+            "verdict"
+          ]
+        },
+        "play_url": {
+          "type": "string",
+          "format": "uri"
+        },
         "status": {
           "type": "string",
           "enum": [

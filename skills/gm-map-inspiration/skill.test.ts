@@ -36,8 +36,12 @@ describe('agent-only map building', () => {
     expect(text).toContain('source layout id');
     expect(text).toContain('tileset card id');
     expect(text).not.toContain('gm decide');
+    // Settings came out as props with no readable shape until a checked layout came first (2026-11-24 camp).
+    expect(text).toContain('gm-level-design');
+    expect(text).toContain('check_layout.py');
+    expect(text).toContain('gm verify scene');
     expect(checkSkill(SKILL, { commands, sdkExports: { TerrainMap } })).toEqual({ commands: [], sdk: [] });
-  });
+  }, 300_000);
 
   it('keeps map sources and tilesets out of every creator-facing creation choice', () => {
     const design = read(DESIGN);

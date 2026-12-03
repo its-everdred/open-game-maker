@@ -19,6 +19,7 @@ const KEY = 'dec_blobs_voices:1';
 
 async function setup() {
   const deps = makeDeps();
+  deps.config.instanceOwnerId = ids.owner;
   deps.db
     .insert(schema.families)
     .values({ id: ids.family, name: 'Family', ownerUserId: ids.owner, createdAt: AT })

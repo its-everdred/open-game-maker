@@ -44,6 +44,10 @@
       "types": "./dist/fx/index.d.ts",
       "import": "./dist/fx/index.js"
     },
+    "./feel": {
+      "types": "./dist/feel/index.d.ts",
+      "import": "./dist/feel/index.js"
+    },
     "./hd2d/schemas": {
       "types": "./dist/hd2d/schemas.d.ts",
       "import": "./dist/hd2d/schemas.js"
@@ -67,6 +71,10 @@
     "./phaser": {
       "types": "./dist/phaser/index.d.ts",
       "import": "./dist/phaser/index.js"
+    },
+    "./phaser/sprite-actor": {
+      "types": "./dist/phaser/sprite-actor.d.ts",
+      "import": "./dist/phaser/sprite-actor.js"
     },
     "./saves": {
       "types": "./dist/saves/index.d.ts",

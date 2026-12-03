@@ -5,10 +5,56 @@ import { describe, expect, it, vi } from 'vitest';
 import { StoredIssueWriter } from '../src/reports/issue-writer.js';
 import { asUser } from './helpers.js';
 import { crash, ids, reportsApp } from './reports-helpers.js';
+import { allowJobCreate } from '../src/jobs/rate-limit.js';
 
 type Created = { reportId: string; signature: string; route: string; jobId?: string; pendingBudget?: true };
 
 describe('POST /api/v1/reports', () => {
+  it('keeps a player report out of the Executor notification queue', async () => {
+    const { deps, post } = await reportsApp();
+    expect((await post(crash(), ids.player)).status).toBe(201);
+    expect(
+      deps.db
+        .select()
+        .from(schema.platformIssueQueue)
+        .all()
+        .filter((row) => row.id.startsWith('qa_')),
+    ).toEqual([]);
+  });
+
+  it('does not admit a repair when the game owner has been demoted to player', async () => {
+    const { deps, post } = await reportsApp();
+    deps.db
+      .update(schema.familyMembers)
+      .set({ capability: 'player' })
+      .where(eq(schema.familyMembers.userId, ids.owner))
+      .run();
+    const response = await post(crash(), ids.owner);
+    expect(response.status).toBe(201);
+    expect(deps.db.select().from(schema.jobs).all()).toHaveLength(0);
+    expect(deps.db.select().from(schema.reports).get()?.approval).toBe('pending');
+  });
+  it('requires fresh creator sign-in before an owner report can start a repair', async () => {
+    const { deps, post } = await reportsApp();
+    const resolve = deps.registry.principalResolvers[0]!;
+    deps.registry.principalResolvers = [
+      async (c) => {
+        const principal = await resolve(c);
+        c.set('agentAuthenticated', false);
+        return principal;
+      },
+    ];
+    expect((await post(crash(), ids.owner)).status).toBe(401);
+    expect(deps.db.select().from(schema.jobs).all()).toHaveLength(0);
+    expect((await post(crash(), ids.player)).status).toBe(201);
+  });
+
+  it('applies the shared job limit before admitting a repair from a report', async () => {
+    const { deps, post } = await reportsApp();
+    for (let i = 0; i < 10; i++) expect(allowJobCreate(deps, ids.owner)).toBe(true);
+    expect((await post(crash(), ids.owner)).status).toBe(429);
+    expect(deps.db.select().from(schema.jobs).all()).toHaveLength(0);
+  });
   it('accepts a valid report whose escaped frames exceed 64 KiB', async () => {
     const { post } = await reportsApp();
     const body = {
@@ -166,20 +212,6 @@ describe('POST /api/v1/reports', () => {
     expect(deps.db.select().from(schema.jobs).all()).toHaveLength(0);
     expect(deps.db.select().from(schema.reports).get()?.route).toBe('stored');
     expect(deps.db.select().from(schema.reportSignatures).get()).toMatchObject({ status: 'open', openJobId: null });
-  });
-
-  it('returns 502 with the report kept when admission fails for another reason', async () => {
-    const { deps, post: postAs } = await reportsApp();
-    const post = (body: unknown) => postAs(body, ids.owner);
-    deps.db
-      .update(schema.familyMembers)
-      .set({ capability: 'player' })
-      .where(eq(schema.familyMembers.userId, ids.owner))
-      .run();
-    const response = await post(crash());
-    expect(response.status).toBe(502);
-    expect(await response.json()).toMatchObject({ error: 'repair_admission_failed' });
-    expect(deps.db.select().from(schema.reports).all()).toHaveLength(1);
   });
 
   it('re-admits a crash that comes back after its repair is done, but not after a failed one', async () => {

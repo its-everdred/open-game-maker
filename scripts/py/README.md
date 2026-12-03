@@ -61,6 +61,11 @@ python3 -I scripts/py/audio/card_coverage.py --packs assets-local/packs
   audio file must be explicitly recorded on a card or otherwise classified; the analyzer selects one encoding per stem,
   so verify the other files before recording them as companions or separate cards. Without it the field report includes the
   local card inventory. Run `pnpm --filter @ogm/contracts build` first. Without either flag it only reports.
+- **Pixabay without the model** (`pixabay_cards.py`, standard library plus ffmpeg): one `measured` card per track from
+  the `<uploader>-<song>-<id>` file name, the playlist folder and ffprobe, so `kind=music` search finds a song before
+  any CLAP pass. Run `python3 -I scripts/py/audio/pixabay_cards.py` after `pnpm --filter @ogm/contracts build` (it validates
+  every card before writing); it never touches a track that already has a card,
+  and `build_audio_cards.py` later replaces these cards under the same ids.
 - **Re-runs** skip a file whose sidecar still matches its sha256. `analyze.py --refresh` redoes them, which is how a new
   sidecar field (the name tags and the clip, for example) reaches files that were carded before it existed. Run it with
   `--only` so a refresh stays inside one family.

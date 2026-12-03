@@ -16,7 +16,7 @@ for (const viewport of [
   { width: 390, height: 844 },
   { width: 1180, height: 820 },
 ]) {
-  test(`a game hides the Pause control on its own menus at ${viewport.width}x${viewport.height}`, async ({
+  test(`the global menu remains available on the game's own menus at ${viewport.width}x${viewport.height}`, async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'the test sets each acceptance viewport itself');
@@ -29,7 +29,7 @@ for (const viewport of [
     await expect(pause).toBeVisible();
 
     await tellHost(page, false);
-    await expect(pause).toBeHidden();
+    await expect(pause).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath(`game-menu-${viewport.width}x${viewport.height}.png`),
       timeout: 90_000,
@@ -44,7 +44,7 @@ for (const viewport of [
 
     /* A reload must never strand the player on a hidden control. */
     await tellHost(page, false);
-    await expect(pause).toBeHidden();
+    await expect(pause).toBeVisible();
     await page.reload();
     await expect.poll(() => gameState(page).then((state) => state?.bridgeState), { timeout: 30_000 }).toBe('ready');
     await signalFirstFrame(page);

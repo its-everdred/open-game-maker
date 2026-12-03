@@ -110,17 +110,21 @@ describe('gm decide', () => {
     ]);
   });
 
-  // aiur retires a non-blocking Command 5 minutes after its ticket has no running agent, so a creator's pick expired
-  // unseen (#669). Until aiur #7872 is deployed every creator Command is raised blocking, even without --blocking.
-  it('raises the creator Command blocking even without --blocking', async () => {
+  // gm-design-review: "Raise every pick non-blocking" (the aiur expiry behind #669 was fixed in aiur #7872), so a pick
+  // is non-blocking unless --blocking names a spend, account, licence or irreversible step; --no-blocking also parses.
+  it.each([
+    [[], false],
+    [['--no-blocking'], false],
+    [['--blocking'], true],
+  ])('raises the creator Command with %j as blocking=%s', async (extra, blocking) => {
     const root = workspace();
-    const result = await decide(root, await media(root, 2));
+    const result = await decide(root, await media(root, 2), extra);
 
     expect(result).toMatchObject({ code: 0, err: [] });
     const printed = JSON.parse(result.out[0]!) as { emit_event: { payload: Record<string, any> } };
     expect(printed.emit_event.payload.context.long_context_markdown).toContain(CREATOR_AUDIENCE_MARKER);
-    expect(printed.emit_event.payload.blocking).toBe(true);
-    expect(outboxLines(root)[0]!.payload).toMatchObject({ blocking: true });
+    expect(printed.emit_event.payload.blocking).toBe(blocking);
+    expect(outboxLines(root)[0]!.payload).toMatchObject({ blocking });
   });
 
   // Tickets parked with `gm build park --on blobs/diorama` are released by the API when the Command carrying that key is
@@ -207,6 +211,8 @@ describe('gm decide', () => {
         'How should the hero jump?',
         '--choice-kind',
         'gameplay',
+        '--play-link',
+        'https://example.test/play/demo?scenario=sandbox',
         '--option',
         'a=Tight',
         '--option',
@@ -281,6 +287,8 @@ describe('gm decide', () => {
         'Hero jump feel',
         '--choice-kind',
         'gameplay',
+        '--play-link',
+        'https://example.test/play/demo?scenario=sandbox',
         '--question',
         'How should the hero jump?',
         '--option',

@@ -41,6 +41,7 @@ function renderWithClient(node: ReactNode) {
 describe('signed-out deep link', () => {
   afterEach(() => {
     cleanup();
+    vi.mocked(api).mockReset();
     session.current = { data: { user: { id: 'u_player' } }, isPending: false };
   });
 
@@ -54,6 +55,7 @@ describe('signed-out deep link', () => {
   });
 
   it('opens the shared game for a signed-in visitor', async () => {
+    vi.mocked(api).mockResolvedValue({ capability: 'player', name: 'Visitor', nameSetupRequired: false });
     renderWithClient(<RouterProvider router={router('/play/castle-game', <p>Play screen</p>)} />);
 
     expect(await screen.findByText('Play screen')).toBeVisible();

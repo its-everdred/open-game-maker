@@ -664,6 +664,7 @@ export const command: GmCommand = {
                 state?: string;
                 buildId?: string | null;
                 publishResult?: string;
+                failureReasons?: string[];
               };
               if (result.state === 'done' && result.buildId)
                 return {
@@ -672,6 +673,17 @@ export const command: GmCommand = {
                     buildId: result.buildId,
                     jobId: requestId,
                     publishResult: result.publishResult,
+                  }),
+                };
+              // A lost connection must still show the gate's refusals (#1786).
+              if (result.state === 'failed' && result.failureReasons?.length)
+                return {
+                  status: 422,
+                  body: JSON.stringify({
+                    state: 'failed',
+                    jobId: requestId,
+                    reason: 'auto_publish_failed',
+                    errors: result.failureReasons,
                   }),
                 };
               if (!result.state || result.state === 'failed' || result.state === 'cancelled') return null;
@@ -1043,7 +1055,10 @@ export const command: GmCommand = {
       if (upload.status === 422) {
         if (ctx.json)
           printJson(ctx, { state: 'failed', slug: facts.slug, gameId: facts.gameId, sha: commit, ...answer });
-        else ctx.err(`not published (${commit}): ${upload.body || 'no answer'}`);
+        else if (Array.isArray(answer.errors) && answer.errors.length > 0) {
+          ctx.err(`not published (${commit}): ${String(answer.reason ?? 'failed')}`);
+          for (const line of answer.errors) ctx.err(`  ${String(line)}`);
+        } else ctx.err(`not published (${commit}): ${upload.body || 'no answer'}`);
         return EXIT.failed;
       }
       throw new CommandError(`the API answered HTTP ${upload.status}: ${upload.body || 'no answer'}`);

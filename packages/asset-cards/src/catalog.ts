@@ -1,7 +1,8 @@
+import { cooperativeSort } from './cooperative-sort.js';
 import { matchesCatalogRights, type CatalogRightsFilter } from './catalog-rights.js';
-import { CATALOG_KINDS, catalogKind, type CatalogKind } from './catalog-kind.js';
+import { CATALOG_KINDS, catalogKind, sourceFileKind, type CatalogKind } from './catalog-kind.js';
 import { ATLAS_COLLECTION_ID, ATLAS_PACK, isAtlasSpriteId, searchAtlasPage } from './atlas.js';
-import { catalogMedia, type CatalogMedia } from './catalog-media.js';
+import { catalogMedia, catalogMediaRefs, type CatalogMedia } from './catalog-media.js';
 import { clipMedia } from './catalog-clip-media.js';
 import { sourceMedia } from './catalog-source-media.js';
 import { randomUUID } from 'node:crypto';
@@ -96,7 +97,7 @@ export function safeStoreUrl(value: string | null | undefined): string | null {
 }
 
 /** Project the authoritative card index and pack catalogue without copying source assets. */
-export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput[]): CatalogIndex {
+function* buildCatalogSteps(index: CardIndex, inputs: readonly CatalogPackInput[]): Generator<void, CatalogIndex> {
   const packs = new Map<string, CatalogPack>();
   for (const input of inputs)
     packs.set(input.id, {
@@ -126,7 +127,9 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
     });
   }
   // Sprite Forge output lives in its own `*-generated` packs, which the vendor catalogue never lists.
+  let processed = 0;
   for (const card of index.cards) {
+    if (++processed % 128 === 0) yield;
     const id = card.generated ? packOf(card.id) : undefined;
     if (!id || packs.has(id)) continue;
     packs.set(id, {
@@ -147,6 +150,7 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
     index.cards.flatMap((card) => (card.card_type === 'asset' && card.anim ? [card.anim.target_rig_id] : [])),
   );
   for (const card of index.cards) {
+    if (++processed % 128 === 0) yield;
     const packId = packOf(card.id);
     const pack = packId && packs.get(packId);
     if (!pack) continue;
@@ -192,7 +196,11 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       }
       continue;
     }
-    const kind = catalogKind(card.kind ?? '', card.subkind);
+    const primaryFile = card.source?.files.find((file) => file.role === 'primary');
+    const sourceOnly = card.provenance?.['*']?.tool === 'limezu-source-cards@0.1';
+    const kind =
+      (sourceOnly && primaryFile ? sourceFileKind(primaryFile.path, pack) : undefined) ??
+      catalogKind(card.kind ?? '', card.subkind);
     const collection = card.collection ? index.collections[card.collection] : undefined;
     if (
       !kind ||
@@ -217,6 +225,11 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
       !primary.path.split(/[\\/]/).includes('..')
         ? `packs/${pack.id}/${version}/extracted/${primary.path}`
         : undefined;
+    const sourcePreview =
+      sourceOnly && sourcePath && !card.previews?.thumb && card.resolved.rights.uses.includes('in-game')
+        ? { thumb: sourcePath }
+        : {};
+    if (sourcePreview.thumb) asset.previews = { ...asset.previews, ...catalogMediaRefs(card.id, sourcePreview, true) };
     const clipPreviews = clipMedia(
       card.id,
       pack.id,
@@ -229,7 +242,7 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
     if (sourceResources.resources.length) asset.sourceResources = sourceResources.resources;
     recovered.set(card.id, {
       rights: card.resolved.rights,
-      previews: card.previews ?? {},
+      previews: { ...card.previews, ...sourcePreview },
       sourcePath,
       clipThumbs: clipPreviews.paths,
       sourceFiles: sourceResources.paths,
@@ -244,15 +257,35 @@ export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput
     uncardedRoots: [],
     generation: randomUUID(),
   };
-  floorCatalogPackCounts(result);
+  yield* floorCatalogPackCountSteps(result);
   return result;
 }
 
+export function buildCatalog(index: CardIndex, inputs: readonly CatalogPackInput[]): CatalogIndex {
+  const steps = buildCatalogSteps(index, inputs);
+  let next = steps.next();
+  while (!next.done) next = steps.next();
+  return next.value;
+}
+
+/** Keep the API responsive while preparing a large catalogue. */
+export async function buildCatalogAsync(index: CardIndex, inputs: readonly CatalogPackInput[]): Promise<CatalogIndex> {
+  const steps = buildCatalogSteps(index, inputs);
+  let next = steps.next();
+  while (!next.done) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    next = steps.next();
+  }
+  return next.value;
+}
+
 /** Keep collection summaries while ensuring every projected individual asset appears in its pack totals. */
-export function floorCatalogPackCounts(catalogue: CatalogIndex): void {
+function* floorCatalogPackCountSteps(catalogue: CatalogIndex): Generator<void, void> {
   const packs = new Map(catalogue.packs.map((pack) => [pack.id, pack]));
   const projected = new Map<string, Partial<Record<CatalogKind, number>>>();
+  let processed = 0;
   for (const asset of catalogue.assets) {
+    if (++processed % 128 === 0) yield;
     if (asset.cardType === 'collection' || !asset.kind) continue;
     const counts = projected.get(asset.pack.id) ?? {};
     counts[asset.kind] = (counts[asset.kind] ?? 0) + 1;
@@ -266,6 +299,18 @@ export function floorCatalogPackCounts(catalogue: CatalogIndex): void {
       pack.counts[key] = Math.max(pack.counts[key] ?? 0, count ?? 0);
     }
   }
+}
+
+export function floorCatalogPackCounts(catalogue: CatalogIndex): void {
+  const steps = floorCatalogPackCountSteps(catalogue);
+  while (!steps.next().done) {
+    /* run synchronously for existing callers */
+  }
+}
+
+export async function floorCatalogPackCountsAsync(catalogue: CatalogIndex): Promise<void> {
+  const steps = floorCatalogPackCountSteps(catalogue);
+  while (!steps.next().done) await new Promise<void>((resolve) => setImmediate(resolve));
 }
 
 /** Broad totals may include the detailed keys; count their remainder only once. */
@@ -452,19 +497,24 @@ function textOf(asset: CatalogAsset): string {
 }
 
 /** Prepare stable ordering and searchable text once when rebuilding the projection. */
-export function prepareCatalog(index: CatalogIndex): void {
-  index.assets.sort((a, b) => a.id.localeCompare(b.id));
+function* prepareCatalogSteps(index: CatalogIndex, sorted = false): Generator<void, void> {
+  if (!sorted) index.assets.sort((a, b) => a.id.localeCompare(b.id));
   const tokensOf = (asset: CatalogAsset) => new Set(textOf(asset).trim().split(' ').filter(Boolean));
   const counts = new Map<string, number>();
-  for (const asset of index.assets)
+  let processed = 0;
+  for (const asset of index.assets) {
+    if (++processed % 128 === 0) yield;
     for (const token of tokensOf(asset)) counts.set(token, (counts.get(token) ?? 0) + 1);
+  }
   const postings = new Map<string, Uint32Array>();
   const offsets = new Map<string, number>();
   for (const [token, count] of counts) {
+    if (++processed % 128 === 0) yield;
     postings.set(token, new Uint32Array(count));
     offsets.set(token, 0);
   }
   for (let position = 0; position < index.assets.length; position++) {
+    if (position % 128 === 0) yield;
     for (const token of tokensOf(index.assets[position]!)) {
       const offset = offsets.get(token)!;
       postings.get(token)![offset] = position;
@@ -472,6 +522,24 @@ export function prepareCatalog(index: CatalogIndex): void {
     }
   }
   postingsByIndex.set(index, postings);
+}
+
+export function prepareCatalog(index: CatalogIndex): void {
+  const steps = prepareCatalogSteps(index);
+  while (!steps.next().done) {
+    /* run synchronously for existing callers */
+  }
+}
+
+export async function prepareCatalogAsync(index: CatalogIndex): Promise<void> {
+  await sortCatalogAssets(index);
+  const steps = prepareCatalogSteps(index, true);
+  while (!steps.next().done) await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+/** Sort without blocking the API on a large file-only catalogue. */
+export async function sortCatalogAssets(index: CatalogIndex): Promise<void> {
+  index.assets = await cooperativeSort(index.assets, (a, b) => a.id.localeCompare(b.id));
 }
 
 /** Identical deterministic ordering for every caller of the catalogue. */

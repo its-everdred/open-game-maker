@@ -14,16 +14,16 @@ import { emptyAdjustSelection, countAdjustChoices } from './adjust-selection';
 import { loadAdjustInventory } from './adjust-inventory';
 import { emptyAdjustSaveState, saveAdjustSelection } from './adjust-save';
 import { FontsStep } from './FontsStep';
-import { adjustStyleChoices, styleChoices, useAudioStyles, useCatalog } from './catalog';
+import { adjustStyleChoices, styleChoices, useAudioStyles, useCatalog, type CatalogPack } from './catalog';
 import { OptionTile } from './OptionTile';
 import { OtherTile } from './OtherTile';
 import { StyleStep } from './StyleStep';
 import {
   STEP_ORDER,
   STATIC_STEPS,
+  WORLD_OPTIONS,
   choiceLabels,
   scopeChoicesFrom,
-  viewsFor,
   type ChoiceKey,
   type NewGameChoices,
   type Option,
@@ -40,10 +40,18 @@ const VIEW_LABELS: Record<string, string> = {
   iso: 'Isometric',
   topdown: 'Top-down',
   side: 'Side view',
-  follow: 'Follow',
+  follow: 'Third person',
   fps: 'First person',
   orbit: 'Orbit',
   fixed: 'Fixed',
+};
+
+const PACK_CAMERA_VIEWS: Record<string, string> = {
+  isometric: 'iso',
+  'top-down': 'topdown',
+  'third-person': 'follow',
+  'first-person': 'fps',
+  side: 'side',
 };
 
 const STEP_COLORS: Record<ChoiceKey, string> = {
@@ -60,6 +68,7 @@ const PROTOTYPE_STEPS: StepKey[] = [
   'genre',
   'vibe',
   'family',
+  'view',
   'world',
   'players',
   'adjust',
@@ -95,8 +104,40 @@ export function NewGameScreen() {
   const adjustStyles = useMemo(() => adjustStyleChoices(catalog.data ?? []), [catalog.data]);
   const audioFamilies = audio.data ?? [];
   const step = validStep(search.get('step'));
-  const stepIndex = step === 'sound' ? 2 : step === 'view' ? 4 : PROTOTYPE_STEPS.indexOf(step);
+  const stepIndex = step === 'sound' ? 2 : PROTOTYPE_STEPS.indexOf(step);
   const selectedFamily = families.find(({ id }) => id === choices.family?.picks[0]);
+  const packsDeclareCameras = selectedFamily?.packs.some((pack) => pack.cameras?.length) ?? false;
+  const declaredViews = packsDeclareCameras
+    ? selectedFamily?.packs.flatMap((pack) =>
+        (pack.cameras ?? []).flatMap((camera) => (PACK_CAMERA_VIEWS[camera] ? [PACK_CAMERA_VIEWS[camera]!] : [])),
+      )
+    : undefined;
+  // SmallScaleInt's sprites are drawn isometric, so pack data cannot widen it.
+  const availableViews =
+    selectedFamily?.id === 'smallscaleint' ? ['iso'] : declaredViews?.length ? declaredViews : selectedFamily?.views;
+  const selectedCamera = Object.keys(PACK_CAMERA_VIEWS).find(
+    (camera) => PACK_CAMERA_VIEWS[camera] === choices.view?.picks[0],
+  );
+  // A pack that names no camera fits every camera.
+  const fitsCamera = (pack: CatalogPack) =>
+    !selectedCamera || !pack.cameras?.length || pack.cameras.includes(selectedCamera);
+  const availableSettings = selectedFamily?.packs.some((pack) => pack.settings?.length)
+    ? selectedFamily.packs.flatMap((pack) => (fitsCamera(pack) ? (pack.settings ?? []) : []))
+    : undefined;
+  const allPacks = useMemo(() => families.flatMap((family) => family.packs), [families]);
+  const lookPacks = selectedFamily?.packs ?? [];
+  const cameraImage = (view: string) => {
+    const camera = Object.keys(PACK_CAMERA_VIEWS).find((key) => PACK_CAMERA_VIEWS[key] === view);
+    const shows = (pack: CatalogPack) => Boolean(camera && pack.cameras?.includes(camera));
+    return (
+      thumbnail(lookPacks, packsDeclareCameras ? shows : () => availableViews?.includes(view) ?? false) ??
+      thumbnail(allPacks, shows)
+    );
+  };
+  const worldImage = (settings: string[]) => {
+    const shows = (pack: CatalogPack) => Boolean(pack.settings?.some((setting) => settings.includes(setting)));
+    return thumbnail(lookPacks, (pack) => shows(pack) && fitsCamera(pack)) ?? thumbnail(allPacks, shows);
+  };
   const genrePicks = choices.genre?.picks;
   const suggestedTags = useMemo(() => suggestedTagsFor(genrePicks ?? []), [genrePicks]);
   const suggestedBy = STATIC_STEPS.genre.options.find(
@@ -197,6 +238,14 @@ export function NewGameScreen() {
 
   const toggle = (key: ChoiceKey, id: string, max: number) => {
     const current = choices[key] ?? { picks: [] };
+    if (key === 'view') {
+      setChoices((currentChoices) => ({
+        ...currentChoices,
+        view: { picks: current.picks.includes(id) ? [] : [id] },
+        world: undefined,
+      }));
+      return;
+    }
     if (current.picks.includes(id)) {
       setChoice(key, { ...current, picks: current.picks.filter((pick) => pick !== id) });
       return;
@@ -223,19 +272,19 @@ export function NewGameScreen() {
       return;
     }
     if (stepIndex === 0) navigate('/all');
-    else go(step === 'sound' ? 'family' : step === 'view' ? 'players' : PROTOTYPE_STEPS[stepIndex - 1]!);
+    else go(step === 'sound' ? 'family' : PROTOTYPE_STEPS[stepIndex - 1]!);
   };
 
   // A Sound step with no carded audio offers no tiles; skip past it rather than show an empty screen.
   useEffect(() => {
     if (step !== 'sound' || audio.isLoading || audioFamilies.length > 0) return;
-    go('world');
+    go('view');
   }, [audio.isLoading, audioFamilies.length, go, step]);
 
   const current =
     step === 'talk' || step === 'fonts' || step === 'adjust' || step === 'summary'
       ? undefined
-      : stepDefinition(step, families, selectedFamily?.views, choices.genre?.picks);
+      : stepDefinition(step, families, availableViews, availableSettings, cameraImage, worldImage);
   const selected = current ? (choices[current.key] ?? { picks: [] }) : undefined;
   const count = selected ? selected.picks.length + (selected.other ? 1 : 0) : 0;
 
@@ -274,7 +323,7 @@ export function NewGameScreen() {
           <TalkStep
             choices={choices}
             fonts={fonts}
-            familyViews={selectedFamily?.views}
+            familyViews={availableViews}
             onFinish={finish}
             onSession={(sessionId) => {
               testState.sessionId = sessionId;
@@ -372,14 +421,29 @@ export function NewGameScreen() {
                 suggestedBy={suggestedBy}
                 onFull={rejectLimit}
                 onOtherChange={(other) =>
-                  setChoice('family', { picks: selected?.picks ?? [], ...(other ? { other } : {}) })
+                  setChoices((currentChoices) => ({
+                    ...currentChoices,
+                    family: { picks: selected?.picks ?? [], ...(other ? { other } : {}) },
+                    view: undefined,
+                    world: undefined,
+                  }))
                 }
                 onSelect={(id) => {
-                  setChoice('family', { picks: [id] });
+                  setChoices((currentChoices) => ({
+                    ...currentChoices,
+                    family: { picks: [id] },
+                    view: undefined,
+                    world: undefined,
+                  }));
                 }}
               />
             ) : (
-              <div className="new-option-grid" role="group" aria-label={current?.ask}>
+              <div
+                className="new-option-grid"
+                role="group"
+                aria-label={current?.ask}
+                data-layout={step === 'view' ? 'rows' : step === 'world' ? 'tiles' : undefined}
+              >
                 {current?.options.map((item) => (
                   <OptionTile
                     key={item.id}
@@ -389,7 +453,7 @@ export function NewGameScreen() {
                     onToggle={() => toggle(current.key, item.id, current.max)}
                   />
                 ))}
-                {current ? (
+                {current && current.key !== 'view' && current.key !== 'world' ? (
                   <OtherTile
                     title={current.title}
                     value={selected?.other}
@@ -403,7 +467,9 @@ export function NewGameScreen() {
                 ) : null}
               </div>
             )}
-            {current && current.max > 1 ? <PickCapacity count={count} max={current.max} /> : null}
+            {current && current.max > 1 && current.key !== 'world' ? (
+              <PickCapacity count={count} max={current.max} />
+            ) : null}
           </>
         )}
       </div>
@@ -413,10 +479,8 @@ export function NewGameScreen() {
           <button
             className="new-next tap-primary"
             type="button"
-            disabled={step === 'summary' && !summaryReady}
-            onClick={() =>
-              go(step === 'sound' ? 'world' : step === 'view' ? 'fonts' : (PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk'))
-            }
+            disabled={(step === 'view' && count === 0) || (step === 'summary' && !summaryReady)}
+            onClick={() => go(step === 'sound' ? 'view' : (PROTOTYPE_STEPS[stepIndex + 1] ?? 'talk'))}
           >
             {count ||
             ((step === 'adjust' || step === 'summary') &&
@@ -441,6 +505,10 @@ function PickCapacity({ count, max }: { count: number; max: number }) {
   );
 }
 
+function thumbnail(packs: CatalogPack[], matches: (pack: CatalogPack) => boolean): string | null {
+  return packs.find((pack) => pack.thumbnailUrl && matches(pack))?.thumbnailUrl ?? null;
+}
+
 function validStep(value: string | null): StepKey {
   return STEP_ORDER.includes(value as StepKey) ? (value as StepKey) : 'genre';
 }
@@ -449,7 +517,9 @@ function stepDefinition(
   step: Exclude<StepKey, 'adjust' | 'summary' | 'fonts' | 'talk'>,
   families: { id: string; label: string }[],
   familyViews: string[] | undefined,
-  genres: string[] | undefined,
+  availableSettings: string[] | undefined,
+  cameraImage: (view: string) => string | null,
+  worldImage: (settings: string[]) => string | null,
 ): StepDefinition {
   if (step === 'family') {
     return {
@@ -465,11 +535,25 @@ function stepDefinition(
     return { key: 'sound', title: 'Sound', ask: 'How should it sound?', hint: 'Pick one', max: 1, options: [] };
   }
   if (step === 'view') {
-    const options: Option[] = viewsFor(familyViews ?? ['fixed'], genres ?? []).map((id) => ({
+    const options: Option[] = ['iso', 'topdown', 'follow', 'fps', 'side'].map((id) => ({
       id,
       label: VIEW_LABELS[id] ?? id,
+      disabled: familyViews !== undefined && !familyViews.includes(id),
+      image: cameraImage(id),
     }));
-    return { key: 'view', title: 'Point of view', ask: 'How do you see it?', hint: 'Pick one', max: 1, options };
+    return { key: 'view', title: 'Camera', ask: 'How do you see it?', hint: 'Pick one', max: 1, options };
+  }
+  if (step === 'world') {
+    return {
+      ...STATIC_STEPS.world,
+      hint: undefined,
+      max: WORLD_OPTIONS.length,
+      options: WORLD_OPTIONS.map(({ settings, ...item }) => ({
+        ...item,
+        disabled: availableSettings !== undefined && !settings.some((setting) => availableSettings.includes(setting)),
+        image: worldImage(settings),
+      })),
+    };
   }
   return STATIC_STEPS[step];
 }

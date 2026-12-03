@@ -7,14 +7,17 @@ the story's spine or the music direction. Do not ask about anything the creation
 answer. Do not ask about details with a safe, reversible default (exact numbers, minor names, menu wording).
 
 Prefer an open question when the player clearly has an idea in mind ("What happens when you reach the top of the
-tower?"). Prefer a choice of 2–4 options when they are unsure or the space is large.
+tower?"). When they are unsure or the space is large, raise an option set with media instead: about ten options
+([review-option-count](https://github.com/its-everdred/open-game-maker/blob/main/preferences/review-option-count.json)),
+one set per screen. In a live spoken turn, ask the open question and send the option set to review; never read ten
+options aloud.
 
 ## How an option set looks
 
 ```
 Title:   Hero jump
 Prompt:  Which feels best?
-  a  [clip]   b  [clip]   c  [clip]
+  a  [clip]   b  [clip]   c  [clip]   …   j  [clip]
 Recommended: a
 ```
 

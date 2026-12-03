@@ -52,7 +52,7 @@ it('fails gm check for stretched art and passes the same art as a nine-slice', a
     const writeJourney = (art: string) => {
       writeFileSync(
         htmlPath,
-        html.replace('Bridge fixture</div>', 'Bridge fixture<button id="journey-play">Play</button></div>'),
+        html.replace('Bridge fixture</div>', '<button id="journey-play" style="font-size:16px">Play</button></div>'),
       );
       writeFileSync(
         join(root, 'source/fixture.js'),

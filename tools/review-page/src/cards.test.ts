@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isReviewable, selectCards } from './build.js';
 import { commandCard, type Media } from './cards.js';
 import { filesDelta } from './bundle.js';
 
@@ -6,6 +7,99 @@ const image = (src: string): Media => ({ kind: 'img', src });
 const resolve = (items: unknown[]) => items.map((item) => image(String(item)));
 
 describe('review cards', () => {
+  it('preserves gameplay play links and identifies cards that require one', () => {
+    const command = {
+      decision_id: 'd1',
+      question: 'How does it play?',
+      created_at: '2026-12-02T00:00:00Z',
+      ticket: { identifier: 1 },
+      context: {
+        long_context_markdown:
+          '<!-- gm-choice-kind:gameplay -->\n<!-- gm-play-link:https://example.test/play/demo?scenario=test -->',
+      },
+      media: ['still.png'],
+      options: [],
+    };
+    expect(isReviewable(commandCard('game', command, resolve))).toBe(true);
+    expect(
+      isReviewable(
+        commandCard(
+          'game',
+          { ...command, context: { long_context_markdown: '<!-- gm-choice-kind:gameplay -->' } },
+          resolve,
+        ),
+      ),
+    ).toBe(false);
+    expect(commandCard('game', command, () => [])).toMatchObject({
+      requiresPlay: true,
+      play: 'https://example.test/play/demo?scenario=test',
+    });
+    expect(
+      commandCard(
+        'game',
+        { ...command, context: { long_context_markdown: '<!-- gm-choice-kind:gameplay -->' } },
+        () => [],
+      ),
+    ).toMatchObject({ requiresPlay: true });
+  });
+
+  it('normalizes published links and refuses ordinary HTTPS pages', () => {
+    const base = {
+      decision_id: 'd2',
+      question: 'Play?',
+      created_at: '2026-12-02T00:00:00Z',
+      ticket: { identifier: 1 },
+      media: ['still'],
+      options: [],
+    };
+    const card = (url: string) =>
+      commandCard(
+        'game',
+        {
+          ...base,
+          context: { long_context_markdown: `<!-- gm-choice-kind:gameplay -->\n<!-- gm-play-link:${url} -->` },
+        },
+        resolve,
+      );
+    expect(card('HTTPS://example.test/play/demo').play).toBe('https://example.test/play/demo');
+    expect(isReviewable(card('https://example.test/not-a-build'))).toBe(false);
+  });
+
+  it('does not retain a previously answered card when its current version is blocked', () => {
+    const old = {
+      key: 'decision',
+      repo: 'game',
+      ticket: 1,
+      decision: 'decision',
+      title: 'Play?',
+      at: '2026-12-02',
+      mode: 'review' as const,
+      shared: [image('still')],
+      options: [],
+    };
+    const now = Date.now();
+    expect(selectCards([], [old], { decision: now }, now)).toHaveLength(1);
+    expect(selectCards([], [old], { decision: now }, now, {}, new Set(['decision']))).toEqual([]);
+  });
+
+  it('requires play if the native kind says gameplay despite a media marker', () => {
+    const card = commandCard(
+      'game',
+      {
+        decision_id: 'd3',
+        kind: 'gameplay',
+        question: 'Play?',
+        created_at: '',
+        ticket: { identifier: 1 },
+        context: { long_context_markdown: '<!-- gm-choice-kind:media -->' },
+        media: ['still'],
+        options: [],
+      },
+      resolve,
+    );
+    expect(isReviewable(card)).toBe(false);
+  });
+
   it('renders a matrix with originals first in each row', () => {
     const options = ['Hero / V1', 'Hero / Original', 'Mage / V1', 'Mage / Original'].map((label, index) => ({
       id: String(index),

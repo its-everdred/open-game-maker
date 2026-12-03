@@ -36,6 +36,7 @@ export function JoinScreen() {
   useEffect(() => {
     const next = `${location.pathname}${location.search}`;
     if (sessionPending) return;
+    setFailure(null);
     if (session === null) {
       navigate(`/signin?next=${encodeURIComponent(next)}`, { replace: true });
       return;
@@ -65,7 +66,8 @@ export function JoinScreen() {
     return () => {
       active = false;
     };
-  }, [inviteToken, location.pathname, location.search, navigate, session, sessionPending]);
+    /* location.key: reopening the same invite link is a new navigation and must retry a stuck or failed join. */
+  }, [inviteToken, location.key, location.pathname, location.search, navigate, session, sessionPending]);
 
   if (!failure) return null;
   return (
@@ -79,5 +81,5 @@ export const route: ScreenRoute = {
   path: '/join/:inviteToken',
   element: <JoinScreen />,
   chrome: 'bare',
-  auth: 'none',
+  auth: 'required',
 };

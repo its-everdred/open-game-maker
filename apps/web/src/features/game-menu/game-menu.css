@@ -1,11 +1,9 @@
 /* The game menu modal (ticket 1326, Claude Design "Editor + Play Menus"): one paused sheet for play and edit. */
 
-/* No backdrop blur on the full-screen layers: under software GL (CI, older phones) it stalls every frame. */
 .game-menu-shade {
   position: fixed;
   z-index: 60;
   inset: 0;
-  background: color-mix(in srgb, var(--surface-page) 62%, transparent);
 }
 
 .game-menu-shade[hidden] {
@@ -18,9 +16,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
-  border-radius: 28px;
-  background: color-mix(in srgb, var(--surface-card) 96%, transparent);
+  border-radius: var(--ogm-radius-xl);
   color: var(--ink);
   font-family: var(--body);
 }
@@ -39,7 +35,7 @@
   align-items: center;
   gap: 10px;
   min-height: 68px;
-  padding: 14px 14px 10px 20px;
+  padding: 16px 14px 10px 20px;
 }
 
 .game-menu-head h2 {
@@ -47,7 +43,7 @@
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  font: 600 26px var(--display);
+  font: var(--ogm-type-h1);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -154,8 +150,8 @@
   margin: 0;
   padding: 0 6px;
   color: var(--text-muted);
-  font: 800 12px var(--body);
-  letter-spacing: 0.08em;
+  font: var(--ogm-type-cap);
+  letter-spacing: var(--ogm-type-cap-spacing);
   text-transform: uppercase;
 }
 
@@ -234,13 +230,13 @@
 
 .game-menu-rev-title {
   overflow: hidden;
-  font: 600 18px/1.15 var(--display);
+  font: var(--ogm-component-row-title-font);
   text-overflow: ellipsis;
 }
 
 .game-menu-rev-sub {
   color: var(--text-muted);
-  font: 700 14px var(--body);
+  font: var(--ogm-component-row-detail-font);
 }
 
 .game-menu-rev-go {
@@ -251,10 +247,6 @@
   height: 44px;
   margin-left: auto;
   padding: 0 16px;
-  border-radius: 999px;
-  background: var(--orange-b);
-  color: var(--action-primary-text);
-  font: 700 16px var(--display);
 }
 
 @keyframes game-menu-slide {
@@ -271,7 +263,7 @@
 .game-menu-row {
   display: block;
   width: 100%;
-  padding: 12px 14px;
+  padding: 10px 14px;
   border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
   border-radius: 18px;
   background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
@@ -302,14 +294,14 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font: 600 17px var(--display);
+  font: var(--ogm-component-row-title-font);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .game-menu-row-pct {
   color: var(--row-color);
-  font: 700 22px var(--display);
+  font: var(--ogm-type-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -751,4 +743,149 @@
 }
 .game-menu-mi[aria-checked='true'] .game-menu-switch::after {
   transform: translateX(18px);
+}
+
+/* The global menu uses the same sheet and large quick-action orbs as EditMenu. */
+.game-menu-quick {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  justify-items: center;
+  gap: 8px;
+  padding: 0 14px 8px;
+}
+
+.game-menu-quick .game-menu-circle {
+  width: 60px;
+  height: 60px;
+}
+
+.game-menu .studio-menu-tray.is-global {
+  position: static;
+  align-items: stretch;
+  width: 100%;
+  max-height: none;
+  pointer-events: auto;
+}
+
+.game-menu .studio-menu-tray.is-global .studio-menu-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  overflow: visible;
+}
+
+.game-menu .studio-menu-tray.is-global .studio-menu-slot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  background: var(--surface-raised);
+  animation: none;
+}
+
+.game-menu .studio-menu-tray.is-global .studio-menu-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game-menu .studio-menu-tray.is-global .studio-menu-sheet {
+  position: static;
+  width: 100%;
+  max-height: none;
+}
+
+.game-menu-body.is-edit {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 14px 14px;
+}
+
+.game-menu-detail {
+  flex: none;
+}
+
+.game-menu-rev img,
+.game-menu-rev-blank {
+  width: 60px;
+  height: 60px;
+}
+
+.game-menu .studio-menu-tray.is-global .studio-menu-slot {
+  position: relative;
+  min-height: 52px;
+}
+
+.game-menu .studio-menu-tray.is-global .studio-menu-slot > .menu-circle {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 12px;
+  justify-items: start;
+  border-radius: var(--ogm-component-row-radius);
+  background: transparent;
+}
+
+.game-menu .studio-menu-tray.is-global .studio-menu-slot .menu-circle-ring {
+  display: none;
+}
+
+.game-menu .studio-menu-tray.is-global .studio-menu-option-label {
+  position: absolute;
+  left: 48px;
+  right: 8px;
+  pointer-events: none;
+  font: 600 17px/1.2 var(--display);
+}
+
+.game-menu-places {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ogm-space-2);
+}
+
+.game-menu-places .ogm-glass-row {
+  min-width: 0;
+  min-height: 52px;
+  font: 600 16px/1.2 var(--display);
+}
+
+.game-menu-place {
+  display: flex;
+  align-items: center;
+  gap: var(--ogm-space-3);
+}
+
+.game-menu .game-menu-all {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ogm-role-working);
+  font: 800 12px var(--body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.game-menu .ogm-glass-orb.ogm-tone-go {
+  color: var(--ogm-ink-dark);
+}
+
+.game-menu .ogm-glass-orb[aria-label='Report a problem'] {
+  color: var(--ogm-role-danger-ink);
+}
+
+.game-menu-activity .icon {
+  color: var(--ogm-role-agents);
+}
+
+.game-menu-places .icon {
+  width: var(--ogm-space-5);
+  height: var(--ogm-space-5);
+}
+
+.game-menu .studio-menu-tray.is-global .studio-menu-slot:empty {
+  display: none;
 }

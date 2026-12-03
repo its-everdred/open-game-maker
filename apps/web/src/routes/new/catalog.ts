@@ -9,6 +9,8 @@ export type CatalogPack = {
   compatibleWith?: string[];
   /** Cross-style use tags, e.g. `use:tabletop` (#1540). */
   tags?: string[];
+  cameras?: string[];
+  settings?: string[];
 };
 
 export type CatalogSet = {

@@ -9,6 +9,7 @@ import { command as assetsCommand } from './assets.js';
 import { command as lookCommand } from '../look/check.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
 import { checkLoading } from '../../loading-check.js';
+import { checkDescription } from '../../description-check.js';
 import { checkControls } from '../../controls-check.js';
 import { findControlsGame } from '../../controls-manifest.js';
 import { checkImageSlots } from '../../image-slots-check.js';
@@ -71,10 +72,12 @@ function mockReferenceProblems(changed: string[], cwd: string): string[] {
       ? [...new Set(record.refs.filter((ref): ref is string => typeof ref === 'string' && ref.length > 0))]
       : [];
     const packRefs = refs.filter((ref) => /^assets-local\/(?:packs|sets)\//.test(ref));
-    const logoRef = refs.some((ref) => /(?:^|\/)(?:logo\/|[^/]*logo[^/]*\.(?:png|jpe?g|webp)$)/i.test(ref));
+    const isLogoRef = (ref: string) => /(?:^|\/)(?:logo\/|[^/]*logo[^/]*\.(?:png|jpe?g|webp)$)/i.test(ref);
+    const logoRef = refs.some(isLogoRef);
     const logoScreen =
       typeof record.prompt === 'string' && /\b(title|loading|end(?: screen)?|thumbnail)\b/i.test(record.prompt);
-    if (packRefs.length < 2 && !(refs.length === 1 && logoRef && logoScreen))
+    const logoWithReferences = logoRef && logoScreen && packRefs.length > 0;
+    if (packRefs.length < 2 && !(refs.length === 1 && logoRef && logoScreen) && !logoWithReferences)
       problems.push(
         `${path} needs at least two assets-local/packs or assets-local/sets refs (or the game logo for a title/loading/end/thumbnail mock)`,
       );
@@ -111,6 +114,10 @@ function ticketGate(cwd: string, body: string, base: string, lane?: string, phas
     const source = changed.filter((path) => /^(?:games\/[^/]+\/src|src)\//.test(path));
     if (source.length) problems.push(`phase:mock may not change game source: ${source.join(', ')}`);
     problems.push(...mockReferenceProblems(changed, cwd));
+  }
+  if (effectiveLabels.has('lane:creative') && effectiveLabels.has('phase:prototype')) {
+    const source = changed.filter((path) => /^(?:games\/[^/]+\/src|src)\//.test(path));
+    if (source.length) problems.push(`phase:prototype may not change game source: ${source.join(', ')}`);
   }
   if (
     effectiveLabels.has('lane:creative') &&
@@ -263,6 +270,7 @@ export const command: GmCommand = {
     let loadingErrors: string[] = [];
     let controlErrors: string[] = [];
     let imageErrors: string[] = [];
+    let descriptionErrors: string[] = [];
     let playArea: Awaited<ReturnType<typeof checkPlayArea>> | undefined;
     const preferenceEntries = readPreferences(preferencesDirectory);
     const preferenceProblems = validatePreferences(preferenceEntries).errors;
@@ -328,8 +336,17 @@ export const command: GmCommand = {
     if (controlsGame) {
       controlErrors = checkControls(controlsGame);
       if (!ctx.json) controlErrors.forEach(ctx.err);
+      if (
+        !existsSync(join(game, 'gm.manifest.json')) &&
+        (existsSync(join(controlsGame, 'src', 'manifest.ts')) || existsSync(join(controlsGame, 'src', 'game.ts')))
+      ) {
+        descriptionErrors = checkDescription(controlsGame);
+        if (!ctx.json) descriptionErrors.forEach(ctx.err);
+      }
     }
     if (existsSync(join(game, 'gm.manifest.json'))) {
+      descriptionErrors = checkDescription(game);
+      if (!ctx.json) descriptionErrors.forEach(ctx.err);
       loadingErrors = await checkLoading(game);
       imageErrors = await checkImageSlots(game);
       if (!ctx.json) loadingErrors.forEach(ctx.err);
@@ -365,6 +382,7 @@ export const command: GmCommand = {
       controlErrors.length === 0 &&
       loadingErrors.length === 0 &&
       imageErrors.length === 0 &&
+      descriptionErrors.length === 0 &&
       playArea?.ok !== false &&
       prProblems.length === 0 &&
       preferenceProblems.length === 0;
@@ -373,6 +391,7 @@ export const command: GmCommand = {
       (lookReport !== undefined ||
         playArea !== undefined ||
         controlErrors.length > 0 ||
+        descriptionErrors.length > 0 ||
         typeof flags.body === 'string' ||
         preferenceProblems.length > 0 ||
         preferenceWarnings.length > 0)
@@ -387,6 +406,7 @@ export const command: GmCommand = {
           preferenceProblems,
           preferenceWarnings,
           imageErrors,
+          descriptionErrors,
           playArea,
           prototypeReview: typeof flags.body === 'string' ? { problems: prProblems } : undefined,
         }),

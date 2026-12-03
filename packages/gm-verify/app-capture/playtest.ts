@@ -9,6 +9,7 @@ import { serveStatic } from '../src/server';
 import { GPU_ARGS, SOFTWARE_ARGS } from '../src/browser';
 import { hasFfmpeg } from '../src/capture';
 import { encodeReviewClip } from '../src/qa/media';
+import { feelSummary, pacingSummary, type FeelSample } from '../src/probe-trace';
 import {
   addOnce,
   botMoves,
@@ -33,6 +34,10 @@ type Plan = {
   /** False for a game whose manifest sets `playArea: false`: it has no board to count or overlap. */
   board: boolean;
   software: boolean;
+  /** Start every mode in this declared scenario (`?scenario=`) instead of the title. */
+  scenario?: string;
+  /** `feel`: sample probes() every frame and report hit-stop frames, input latency and pacing. */
+  probe?: 'feel';
   /** Test fixtures only: one size and short waits. */
   fast?: boolean;
 };
@@ -82,6 +87,19 @@ async function boardBox(page: Page, frame: Frame) {
     : box;
 }
 
+/** Records the game's probes() every animation frame (at most ten minutes of them) into window.__gmFeel. */
+function startFeelSampler() {
+  const w = window as unknown as { __gm?: { probes?(): Record<string, unknown> }; __gmFeel?: unknown[] };
+  const samples: unknown[] = [];
+  w.__gmFeel = samples;
+  const sample = () => {
+    const probes = typeof w.__gm?.probes === 'function' ? w.__gm.probes() : undefined;
+    if (probes && samples.length < 36_000) samples.push({ ms: performance.now(), probes });
+    requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+}
+
 const firstLine = (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0]!;
 
 async function sample(frame: Frame) {
@@ -120,6 +138,7 @@ async function playOne(mode: Plan['modes'][number], width: number, height: numbe
       deviceScaleFactor: 1,
       gameConsole: true,
       ...(record ? { videoDir } : {}),
+      ...(plan.scenario ? { scenario: plan.scenario } : {}),
     });
     const { context, page, errors } = shell;
     const recording = page.video();
@@ -145,8 +164,11 @@ async function playOne(mode: Plan['modes'][number], width: number, height: numbe
       if (!frame) throw new Error('game frame missing');
       await page.locator('.game-frame iframe').focus();
       clipStartS = Math.max(0, (Date.now() - shell.recordingStartedAt) / 1000);
+      const inputsMs: number[] = [];
+      if (plan.probe === 'feel') await frame.evaluate(startFeelSampler);
       const moves = botMoves(plan.keys, plan.seed, Math.max(1, Math.round((plan.seconds * 1000) / MOVE_MS)));
       for (const [index, move] of moves.entries()) {
+        if (plan.probe === 'feel') inputsMs.push(await frame.evaluate(() => performance.now()));
         if (move.kind === 'key') await page.keyboard.press(move.key, { delay: 40 });
         else {
           const box = await boardBox(page, frame);
@@ -157,6 +179,21 @@ async function playOne(mode: Plan['modes'][number], width: number, height: numbe
           const found = await sample(frame);
           addOnce(run.failures, found.failures);
           addOnce(run.unchecked, found.unchecked);
+        }
+      }
+      if (plan.probe === 'feel') {
+        const samples = await frame.evaluate(() => (window as unknown as { __gmFeel?: FeelSample[] }).__gmFeel ?? []);
+        if (!samples.length) run.unchecked.push('feel: the game reports no probes()');
+        else {
+          run.feel = feelSummary(samples, inputsMs);
+          const start = samples[0]!.ms;
+          run.pacing = pacingSummary(
+            samples.map(({ ms, probes }, index) => ({
+              ...probes,
+              tick: Number(probes.tick ?? index),
+              t: (ms - start) / 1000,
+            })),
+          );
         }
       }
       run.still = `${mode.id}/${size}.png`;

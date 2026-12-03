@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../src/index.js';
 import { markComplete } from '../src/layout.js';
 import { createApp } from '../src/server.js';
+import { createAuthorizationLogger } from '../src/auth-diagnostics.js';
 
 describe('games-host server', () => {
   const blobSha = 'a'.repeat(64);
@@ -117,6 +118,134 @@ describe('games-host server', () => {
       releaseGate: true,
     });
     expect((await unavailable.request('/g/demo/b1/')).status).toBe(404);
+  });
+
+  it('reports release authorization failures as retryable but continues to deny revoked access', async () => {
+    let unavailable = true;
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      releaseGate: true,
+      authorize: async () => {
+        if (unavailable) throw new DOMException('timeout', 'TimeoutError');
+        return false;
+      },
+    });
+    expect((await host.request(`/a/${blobSha}.webp`)).status).toBe(503);
+    expect((await host.request('/g/demo/b1')).status).toBe(503);
+    unavailable = false;
+    expect((await host.request(`/a/${blobSha}.webp`)).status).toBe(404);
+    expect((await host.request('/g/demo/b1')).status).toBe(404);
+  });
+
+  it('records redacted authorization denials and timeouts without exposing grants', async () => {
+    const diagnostics: unknown[] = [];
+    let timeout = false;
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      authorize: async () => {
+        if (timeout) throw new DOMException('sensitive details', 'TimeoutError');
+        return false;
+      },
+      onAuthorizationFailure: (diagnostic) => diagnostics.push(diagnostic),
+    });
+    const grant = 'b'.repeat(43);
+    expect((await host.request(`/d/demo/b1/${grant}/__ogm_frame_observer_v2.js?secret=hidden`)).status).toBe(404);
+    timeout = true;
+    const failed = await host.request(`/d/demo/b1/${grant}/a/${blobSha}.webp`);
+    expect(failed.status).toBe(503);
+    expect(failed.headers.get('retry-after')).toBe('1');
+    expect(failed.headers.get('cache-control')).toBe('no-store');
+    expect((await host.request(`/d/demo/b1/${grant}/media/ogm-variants/example.webp`)).status).toBe(503);
+    expect((await host.request('/d/demo/b1/short/__ogm_audio_output_v2.js')).status).toBe(404);
+    await unlink(join(build, '.complete'));
+    expect((await host.request(`/d/demo/b1/${grant}/__ogm_audio_output_v2.js`)).status).toBe(404);
+    expect(diagnostics).toEqual([
+      { gameId: 'demo', buildId: 'b1', resource: '__ogm_frame_observer_v2.js', outcome: 'not_allowed' },
+      { gameId: 'demo', buildId: 'b1', resource: `a/${blobSha}.webp`, outcome: 'timeout' },
+      {
+        gameId: 'demo',
+        buildId: 'b1',
+        resource: `sha256:${createHash('sha256').update('media/ogm-variants/example.webp').digest('hex')}`,
+        outcome: 'timeout',
+      },
+      { gameId: 'demo', buildId: 'b1', resource: '__ogm_audio_output_v2.js', outcome: 'invalid_grant' },
+      { gameId: 'demo', buildId: 'b1', resource: '__ogm_audio_output_v2.js', outcome: 'incomplete' },
+    ]);
+    expect(JSON.stringify(diagnostics)).not.toContain(grant);
+    expect(JSON.stringify(diagnostics)).not.toContain('hidden');
+    expect(JSON.stringify(diagnostics)).not.toContain('sensitive details');
+    expect(JSON.stringify(diagnostics)).not.toContain('example.webp');
+  });
+
+  it('batches every failed request with its timestamp during a burst', async () => {
+    vi.useFakeTimers();
+    try {
+      const lines: string[] = [];
+      const report = createAuthorizationLogger(
+        (line) => lines.push(line),
+        () => 1_000,
+      );
+      const host = createApp({
+        root,
+        appOrigin: 'https://app.example.test',
+        version: 'test',
+        workerScript,
+        authorize: async () => {
+          throw new DOMException('details', 'TimeoutError');
+        },
+        onAuthorizationFailure: report,
+      });
+      const token = 'b'.repeat(43);
+      await Promise.all(
+        Array.from({ length: 130 }, () => host.request(`/d/demo/b1/${token}/__ogm_audio_output_v2.js`)),
+      );
+      vi.advanceTimersByTime(50);
+      expect(lines).toHaveLength(3);
+      const requests = lines.flatMap((line) => JSON.parse(line).requests);
+      expect(requests).toHaveLength(130);
+      expect(
+        requests.every(
+          (entry: { outcome: string; timestamp: string }) =>
+            entry.outcome === 'timeout' && entry.timestamp === '1970-01-01T00:00:01.000Z',
+        ),
+      ).toBe(true);
+      expect(lines.join()).not.toContain(token);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('records a file miss separately after authorization succeeds', async () => {
+    const diagnostics: unknown[] = [];
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      authorize: async () => true,
+      onAuthorizationFailure: (diagnostic) => diagnostics.push(diagnostic),
+    });
+    expect((await host.request(`/d/demo/b1/${'b'.repeat(43)}/missing.js`)).status).toBe(404);
+    expect((await host.request('/unknown?secret=hidden')).status).toBe(404);
+    const previewCapability = 'pv-12345678-1234-1234-1234-123456789abc';
+    expect((await host.request(`/p/demo/${previewCapability}/index.html`)).status).toBe(404);
+    expect(diagnostics).toEqual([
+      {
+        gameId: 'demo',
+        buildId: 'b1',
+        resource: `sha256:${createHash('sha256').update('missing.js').digest('hex')}`,
+        outcome: 'file_miss',
+      },
+      { resource: `sha256:${createHash('sha256').update('').digest('hex')}`, outcome: 'not_found' },
+      { resource: `sha256:${createHash('sha256').update('').digest('hex')}`, outcome: 'not_found' },
+    ]);
+    expect(JSON.stringify(diagnostics)).not.toContain(previewCapability);
   });
 
   it('requires scoped grants for all builds when private launch mode is enabled', async () => {

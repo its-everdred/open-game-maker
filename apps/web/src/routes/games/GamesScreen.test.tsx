@@ -5,9 +5,11 @@ import { createMemoryRouter, MemoryRouter, useLocation, useNavigate, type Initia
 
 import { commandFixture } from '../../features/commands-inbox/fixtures';
 import { App } from '../../app/App';
+import { ApiError } from '../../lib/api/client';
 import { GameMenuProvider, useGameMenu } from '../../app/GameMenu';
 import { route as gameRoute } from '../game/route';
 import { GamesScreen } from './GamesScreen';
+import { clearGamesDenial, denyGames } from './gamesCache';
 import { startTrailer } from './trailerVideo';
 import type { GameSummary, JobView } from './types';
 
@@ -15,18 +17,27 @@ const session = vi.hoisted(() => ({
   userId: undefined as string | undefined,
   capability: 'creator' as 'creator' | 'player',
   attested: true,
+  meError: false,
+  meErrorValue: null as Error | null,
+  sessionId: 'session-1',
+  refetch: vi.fn(),
 }));
 vi.mock('../../lib/api/capability', () => ({
   useCreatorCapability: () => session.capability === 'creator',
   useCapability: () => ({ data: { capability: session.capability }, isPending: false }),
 }));
 vi.mock('../../lib/api/session', () => ({
-  useSession: () => ({ data: session.userId ? { user: { id: session.userId } } : undefined }),
+  useSession: () => ({
+    data: session.userId ? { user: { id: session.userId }, session: { id: session.sessionId } } : undefined,
+  }),
 }));
 vi.mock('../admin/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../admin/api')>()),
   useAdminMe: () => ({
     attested: session.attested,
+    isError: session.meError,
+    error: session.meErrorValue,
+    refetch: session.refetch,
     data: session.userId
       ? { user: { id: session.userId }, capability: session.capability, platformRole: 'none' }
       : undefined,
@@ -180,10 +191,18 @@ function setGridColumns(columns: number) {
 }
 
 beforeEach(() => {
+  for (const userId of ['u_1', 'u_2', 'user-1']) {
+    clearGamesDenial(userId, 'creator');
+    clearGamesDenial(userId, 'player');
+  }
   music.set.mockClear();
   session.userId = 'u_1';
   session.capability = 'creator';
   session.attested = true;
+  session.meError = false;
+  session.meErrorValue = null;
+  session.sessionId = 'session-1';
+  session.refetch.mockClear();
   localStorage.clear();
   gamesResponse = games;
   jobsResponse = jobs;
@@ -571,6 +590,36 @@ describe('GamesScreen', () => {
     expect(screen.getByRole('button', { name: 'Edit Midnight Crumbs' })).toBeDisabled();
   });
 
+  it('hides an editor-transition snapshot after account authorization is denied', () => {
+    session.attested = false;
+    session.meError = true;
+    session.meErrorValue = new ApiError(403, {});
+    renderGames('/all?spotlight=g_1', undefined, { editLoading: true, editSnapshot: { games, jobs } });
+    expect(screen.queryByRole('heading', { name: 'Midnight Crumbs' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New game' })).toBeNull();
+  });
+
+  it('hides the editor snapshot after a confirmed downgrade to player', () => {
+    session.capability = 'player';
+    renderGames('/all?spotlight=g_1', undefined, { editLoading: true, editSnapshot: { games, jobs } });
+    expect(screen.queryByRole('heading', { name: 'Midnight Crumbs' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New game' })).toBeNull();
+  });
+
+  it('hides the editor snapshot as soon as a downgrade is reported', async () => {
+    const props = { editLoading: true, editSnapshot: { games, jobs } };
+    const { unmount } = renderGames('/all?spotlight=g_1', undefined, props);
+    expect(await screen.findByRole('heading', { name: 'Midnight Crumbs' })).toBeInTheDocument();
+    session.attested = false;
+    act(() =>
+      window.dispatchEvent(new CustomEvent('ogm:access-state', { detail: { userId: 'u_1', capability: 'player' } })),
+    );
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Midnight Crumbs' })).toBeNull());
+    unmount();
+    renderGames('/all?spotlight=g_1', undefined, props);
+    expect(screen.queryByRole('heading', { name: 'Midnight Crumbs' })).toBeNull();
+  }, 30_000);
+
   it('locks owner actions while the editor loads so none can abandon the held list', async () => {
     const owned = { ...games[0], canManageAccess: true, canManageRelease: true, releaseState: 'coming_soon' as const };
     renderGames('/all?spotlight=g_1', undefined, {
@@ -739,11 +788,157 @@ describe('GamesScreen', () => {
     expect(screen.queryByRole('button', { name: /Midnight Crumbs/ })).toBeNull();
   });
 
+  it('keeps the selected Player game visible when an already displayed catalogue refreshes', async () => {
+    session.capability = 'player';
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderGames('/all?spotlight=g_1', client);
+    expect(await screen.findByRole('region', { name: /Midnight Crumbs/i })).toBeInTheDocument();
+    const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      String(input).endsWith('/api/v1/games') ? new Promise<Response>(() => {}) : originalFetch(input, init),
+    );
+    act(() => {
+      void client.invalidateQueries({ queryKey: ['games', 'u_1', 'player'] });
+    });
+    await waitFor(() => expect(client.getQueryState(['games', 'u_1', 'player'])?.fetchStatus).toBe('fetching'));
+    expect(screen.getByRole('region', { name: /Midnight Crumbs/i })).toBeInTheDocument();
+  }, 30_000);
+
+  it('retains the displayed Player catalogue after a network error, but hides it after access is denied', async () => {
+    session.capability = 'player';
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderGames('/all?spotlight=g_1', client);
+    expect(await screen.findByRole('region', { name: /Midnight Crumbs/i })).toBeInTheDocument();
+    const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+    let status = 503;
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      String(input).endsWith('/api/v1/games')
+        ? Promise.resolve(json({ error: 'unavailable' }, status))
+        : originalFetch(input, init),
+    );
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['games', 'u_1', 'player'] });
+    });
+    expect(screen.getByRole('region', { name: /Midnight Crumbs/i })).toBeInTheDocument();
+    status = 403;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['games', 'u_1', 'player'] });
+    });
+    await waitFor(() => expect(screen.queryByRole('region', { name: /Midnight Crumbs/i })).toBeNull());
+    status = 503;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['games', 'u_1', 'player'] });
+    });
+    expect(screen.queryByRole('region', { name: /Midnight Crumbs/i })).toBeNull();
+  }, 30_000);
+
+  it('keeps a previously attested list on a transient account error but clears it on denial or session change', async () => {
+    session.capability = 'player';
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderGames('/all?spotlight=g_1', client);
+    expect(await screen.findByRole('region', { name: /Midnight Crumbs/i })).toBeInTheDocument();
+    session.attested = false;
+    session.meError = true;
+    session.meErrorValue = new Error('offline');
+    act(() => client.setQueryData(['games', 'u_1', 'player'], [...games]));
+    expect(screen.getByRole('region', { name: /Midnight Crumbs/i })).toBeInTheDocument();
+    session.meErrorValue = new ApiError(403, {});
+    act(() => client.setQueryData(['games', 'u_1', 'player'], [...games]));
+    await waitFor(() => expect(screen.queryByRole('region', { name: /Midnight Crumbs/i })).toBeNull());
+    session.meErrorValue = new Error('offline');
+    session.sessionId = 'session-2';
+    act(() => client.setQueryData(['games', 'u_1', 'player'], [...games]));
+    expect(screen.queryByRole('region', { name: /Midnight Crumbs/i })).toBeNull();
+  }, 30_000);
+
+  it('hides management controls and closes settings when account attestation is lost', async () => {
+    gamesResponse = games.map((game) => ({ ...game, canManageAccess: true, canManageRelease: true }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderGames('/all?spotlight=g_1', client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Midnight Crumbs settings' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    session.attested = false;
+    session.meError = true;
+    session.meErrorValue = new Error('offline');
+    act(() =>
+      client.setQueryData(
+        ['games', 'u_1', 'creator'],
+        gamesResponse.map((game) => ({ ...game, tagline: 'updated' })),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Midnight Crumbs settings' })).toBeNull();
+  }, 30_000);
+
+  it('closes management dialogs after a confirmed downgrade to player', async () => {
+    gamesResponse = games.map((game) => ({ ...game, canManageAccess: true, canManageRelease: true }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderGames('/all?spotlight=g_1', client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Midnight Crumbs settings' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    session.capability = 'player';
+    act(() =>
+      client.setQueryData(
+        ['games', 'u_1', 'creator'],
+        gamesResponse.map((game) => ({ ...game, tagline: 'changed' })),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Midnight Crumbs settings' })).toBeNull();
+  }, 30_000);
+
+  it('does not restore a denied creator library after a later network error', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = renderGames('/all?spotlight=g_1', client);
+    expect(await screen.findByRole('region', { name: /Midnight Crumbs/i })).toBeInTheDocument();
+    const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+    let status = 403;
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      String(input).endsWith('/api/v1/games')
+        ? Promise.resolve(json({ error: 'unavailable' }, status))
+        : originalFetch(input, init),
+    );
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['games', 'u_1', 'creator'] });
+    });
+    await waitFor(() => expect(screen.queryByRole('region', { name: /Midnight Crumbs/i })).toBeNull());
+    status = 503;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['games', 'u_1', 'creator'] });
+    });
+    expect(screen.queryByRole('region', { name: /Midnight Crumbs/i })).toBeNull();
+    expect(localStorage.getItem('ogm.games.v2.u_1')).toBeNull();
+    unmount();
+    renderGames('/all?spotlight=g_1', client);
+    await waitFor(() => expect(client.getQueryState(['games', 'u_1', 'creator'])?.fetchStatus).toBe('idle'));
+    expect(screen.queryByRole('region', { name: /Midnight Crumbs/i })).toBeNull();
+  }, 30_000);
+
+  it('revalidates a fresh creator query before lifting a prior denial', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+    client.setQueryData(['games', 'u_1', 'creator'], games);
+    denyGames('u_1');
+    renderGames('/all?spotlight=g_1', client);
+    await waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/api/v1/games'))).toBe(true),
+    );
+    expect(await screen.findByRole('region', { name: /Midnight Crumbs/i })).toBeInTheDocument();
+  }, 30_000);
+
   it('shows a wordless loading bar while the first library request is pending', () => {
     vi.mocked(fetch).mockImplementation(async () => new Promise<Response>(() => {}));
     renderGames();
     expect(screen.getByRole('progressbar', { name: 'Loading' })).toBeInTheDocument();
     expect(screen.queryByText('Loading your games…')).toBeNull();
+  });
+
+  it('offers retry if the account check fails before the library can load', () => {
+    session.attested = false;
+    session.meError = true;
+    renderGames();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(session.refetch).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('progressbar', { name: 'Loading' })).toBeNull();
   });
 
   it('keeps cached tiles visible and offers retry when a refresh fails', async () => {

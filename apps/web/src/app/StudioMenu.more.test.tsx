@@ -87,7 +87,7 @@ function PausePanel() {
   }, [open, setPausePanelVisible]);
   const [more, setMore] = useState(false);
   return (
-    <div className="platform-pause-dialog" data-studio-menu-boundary>
+    <div className="platform-pause-dialog" data-studio-menu-boundary data-testid="pause-state" data-open={open}>
       <button type="button" onClick={() => setOpen(true)}>
         Pause
       </button>
@@ -100,6 +100,11 @@ function PausePanel() {
       {more ? <div data-testid="more-host" ref={setMoreHost} /> : null}
     </div>
   );
+}
+
+function MenuStateProbe() {
+  const { open } = useGameMenu();
+  return <span data-testid="menu-state" data-open={open} />;
 }
 
 function renderGame() {
@@ -127,6 +132,13 @@ afterEach(() => {
 });
 
 describe('StudioMenu inside the pause panel', () => {
+  it('opens the global menu independently of the pause panel', async () => {
+    renderGame();
+    fireEvent.click(await screen.findByRole('button', { name: 'Menu' }));
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    expect(screen.getByTestId('pause-state')).toHaveAttribute('data-open', 'false');
+  });
+
   it('returns focus to the trigger after the pause panel closes', async () => {
     renderGame();
     await screen.findByRole('button', { name: 'Menu' });
@@ -162,14 +174,17 @@ describe('StudioMenu inside the pause panel', () => {
           <GameMenuProvider>
             <StudioMenu />
             <PlayControls />
+            <MenuStateProbe />
           </GameMenuProvider>
         </MemoryRouter>
       </QueryClientProvider>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Menu' }));
-    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    expect(screen.getByTestId('menu-state')).toHaveAttribute('data-open', 'true');
     expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    expect(screen.getByTestId('menu-state')).toHaveAttribute('data-open', 'false');
     expect(screen.getByRole('button', { name: 'Menu' })).toBeVisible();
   });
 
@@ -180,7 +195,6 @@ describe('StudioMenu inside the pause panel', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute('data-game-play', 'true'));
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
-    expect(circleNames()).toEqual(expect.arrayContaining(['Games', 'Edit', 'Mute']));
 
     fireEvent.click(screen.getByRole('button', { name: 'Toggle more' }));
 
@@ -202,9 +216,8 @@ describe('StudioMenu inside the pause panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Toggle more' }));
 
     expect(container.querySelector('.studio-menu-control')).toContainElement(
-      screen.getByRole('group', { name: 'Menu' }),
+      screen.getByRole('group', { name: 'Menu', hidden: true }),
     );
-    expect(circleNames()).toContain('Games');
   });
 
   // A remount would drop an invite already in flight, and a second tap would then create a second room.
@@ -216,7 +229,7 @@ describe('StudioMenu inside the pause panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Toggle more' }));
-    expect(screen.getByRole('button', { name: 'Invite pending' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Invite pending', hidden: true })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Toggle more' }));
 
     expect(screen.getByTestId('more-host')).toContainElement(screen.getByRole('button', { name: 'Invite pending' }));

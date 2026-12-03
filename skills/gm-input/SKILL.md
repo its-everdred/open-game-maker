@@ -1,6 +1,6 @@
 ---
 name: gm-input
-description: Declare gameplay actions and consume host-normalized input for every local player and device.
+description: Load for any controls, input actions, on-screen buttons, button prompts or controller icons, menus driven by keys or pad, input buffering, remapping, hold or tap alternatives, or device support claims. Declare gameplay actions and consume host-normalized input for every local player and device; the OGM host is the only controller layer.
 ---
 
 # Game Maker input
@@ -44,6 +44,19 @@ Never claim universal device support. Say which devices and viewports a journey 
 ## Device ownership
 
 The host owns gamepad discovery, standard mapping, connection changes, rebinding and the touch overlay, including safe areas. Games do not draw their own controls or remember device bindings. Keyboard fallback and per-player device assignment are host settings.
+OGM is the only controller layer (preference `controller-layer`, core #1394): a game states which buttons and layouts it
+needs and never draws a stick, pad or button. `gm check controls` fails on a missing `gameplay` set, a set naming the
+wrong action kind, and common game-drawn controller markup.
+
+## Icons, prompts and access
+
+On-screen controller buttons always show icons, never letters (preference `controller-icons`): give each button an
+`icon` from the shared set (`attack`, `jump`, `use`, `confirm`, `back` and the rest of the contract's list) and a spoken
+`label`. A tutorial or interact prompt shows `host.controls?.glyph(action)` (the icon the host draws for that action),
+never a key or face-button letter; `gm check controls` fails on prompts such as "Press E to open" or "Hold X" in source,
+but a string built at runtime escapes it, so read every prompt yourself. Offer a tap-to-toggle `gameOptions` choice for every `hold` button that lasts longer than a
+moment, and never require mashing. Prompt wording, keyboard and pad remapping (`controlBindings`), radial selection and
+the full access list are in [prompts and access](references/prompts-and-access.md).
 
 ## Menus
 
@@ -59,8 +72,9 @@ a declared menu set on other menus, and `'gameplay'` (the default) when play sta
 
 ## Verify
 
-Write one input script per important action path, including a second `playerIndex`, an edge held across ticks, and
-a value just below the deadzone. Run `gm run --inputs inputs.json` and inspect the resulting state and frames.
+Run `gm check controls` first. Write one input script per important action path, including a second `playerIndex`,
+an edge held across ticks, a press inside the buffer window, and a value just below the deadzone. Run
+`gm run --inputs inputs.json` and inspect the resulting state and frames.
 Check that the same action produces the same mechanic across keyboard, touch, gamepad, and network sources.
 
 Then demonstrate the devices on the hosted build with two gm-qa journeys in `games/<name>/qa/journeys/`:
@@ -72,4 +86,9 @@ Report only the devices those journeys passed on, and distinguish the injected g
 
 Open `vendor/gamedev/input-systems` for buffering and accessibility, and `vendor/phaser/input-keyboard-mouse-touch`
 only for engine integration details. The host contract wins when a vendor reference suggests reading devices inside
-game code. For platformers, open `gm-genre-platformer/references/cards/jump-buffer-coyote.md` for mechanic buffering.
+game code. Feel windows (buffer, coyote, acceleration) are gm-game-feel's; for platformers also open
+`gm-genre-platformer/references/cards/jump-buffer-coyote.md` and `run-accel-turn.md` (movement feel). Attack and dodge
+presses buffer on the rising edge and are consumed once: gm-combat's `attack-phases` card (`gm docs pattern attack-phases`).
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check controls`, `gm docs pattern`, `gm run`.

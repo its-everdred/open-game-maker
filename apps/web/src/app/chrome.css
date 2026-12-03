@@ -138,8 +138,7 @@
   scale: 0.96;
 }
 
-.studio-menu-button[data-game-play='true'],
-.studio-menu-button[data-library='true'] {
+.studio-menu-button[data-game-play='true'] {
   border: 1px solid transparent;
   background: var(--glow-sheen), color-mix(in srgb, var(--night-3) 85%, transparent);
   box-shadow:
@@ -150,8 +149,7 @@
 }
 
 /* The raised-glass rim, blended round the curve instead of split at the corners by two border colours. */
-.studio-menu-button[data-game-play='true']::before,
-.studio-menu-button[data-library='true']::before {
+.studio-menu-button[data-game-play='true']::before {
   content: '';
   position: absolute;
   inset: -1px;
@@ -665,26 +663,4 @@ button.studio-menu-questions {
   max-height: 35vh;
   margin-top: 12px;
   overflow: auto;
-}
-
-/* The games list (ticket 1639): sound, then Builds, then the menu at the far right, as on the title screen. */
-.studio-menu-control:has(> .studio-menu-button[data-library='true']:not([hidden])) {
-  right: max(16px, var(--safe-r));
-}
-
-.studio-menu-control:has(> .studio-menu-button[data-library='true']:not([hidden])) .studio-menu-tray {
-  right: 0;
-}
-
-.studio-menu-control:has(> .studio-menu-button[data-library='true']:not([hidden])) .studio-library-volume {
-  right: 60px;
-}
-
-.studio-menu-control:has(> .studio-menu-button[data-library='true']:not([hidden])):has(.worker-tracker)
-  .studio-library-volume {
-  right: 120px;
-}
-
-.studio-menu-control:has(> .studio-menu-button[data-library='true']:not([hidden])) .worker-tracker {
-  right: calc(max(16px, var(--safe-r)) + 60px);
 }

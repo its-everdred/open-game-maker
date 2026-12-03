@@ -49,8 +49,8 @@ test.beforeEach(async ({ page }, testInfo) => {
 test('a pause made before switching apps is still there, with the game untouched, on return', async ({ page }) => {
   await openPlaying(page);
   await page.getByRole('button', { name: 'Menu' }).click({ force: true });
-  const paused = page.getByRole('dialog', { name: 'Paused' });
-  await expect(paused).toBeVisible();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  await expect(menu).toBeVisible();
   await expect.poll(async () => (await sdkState(page))?.paused).toBe(true);
   const before = (await sdkState(page))!;
 
@@ -59,7 +59,7 @@ test('a pause made before switching apps is still there, with the game untouched
   // Long enough for a resumed game to run dozens of steps.
   await page.waitForTimeout(1_000);
 
-  await expect(paused).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
   expect(await sdkState(page)).toEqual(before);
 
   // The next switch away ends with the tab evicted: the reload keeps that same pause and game.
@@ -73,6 +73,14 @@ test('a pause made before switching apps is still there, with the game untouched
 
 test('switching apps mid-game pauses it, and only Resume starts it again', async ({ page }) => {
   await openPlaying(page);
+  const frame = gameFrame(page)!;
+  await frame.evaluate(() => {
+    (window as Window & { __menuResumes?: number }).__menuResumes = 0;
+    window.addEventListener('gm-menu-resume', () => {
+      const state = window as Window & { __menuResumes: number };
+      state.__menuResumes += 1;
+    });
+  });
   await setHidden(page, true);
   await expect.poll(async () => (await sdkState(page))?.paused).toBe(true);
   const left = (await sdkState(page))!;
@@ -84,12 +92,18 @@ test('switching apps mid-game pauses it, and only Resume starts it again', async
 
   await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Resume' }).click({ force: true });
   await expect.poll(async () => (await sdkState(page))?.counter ?? 0).toBeGreaterThan(left.counter);
+  expect(await frame.evaluate(() => (window as Window & { __menuResumes: number }).__menuResumes)).toBe(0);
 });
 
 test('a game requests the host pause menu and resumes from it', async ({ page }) => {
   await openPlaying(page);
   const frame = gameFrame(page)!;
   const supported = await frame.evaluate(() => {
+    (window as Window & { __menuResumes?: number }).__menuResumes = 0;
+    window.addEventListener('gm-menu-resume', () => {
+      const state = window as Window & { __menuResumes: number };
+      state.__menuResumes += 1;
+    });
     const runtime = (
       window as Window & {
         __pauseFixture: { host: { capabilities: Set<string>; requestPause(): void } };
@@ -104,8 +118,10 @@ test('a game requests the host pause menu and resumes from it', async ({ page })
   await expect(dialog).toBeVisible();
   await expect.poll(async () => (await sdkState(page))?.paused).toBe(true);
   const paused = (await sdkState(page))!;
+  expect(await frame.evaluate(() => (window as Window & { __menuResumes: number }).__menuResumes)).toBe(0);
   await dialog.getByRole('button', { name: 'Resume' }).click({ force: true });
   await expect.poll(async () => (await sdkState(page))?.counter ?? 0).toBeGreaterThan(paused.counter);
+  await expect.poll(() => frame.evaluate(() => (window as Window & { __menuResumes: number }).__menuResumes)).toBe(1);
 });
 
 test('a tab reloaded in the background comes back paused where the player left it', async ({ page }) => {
