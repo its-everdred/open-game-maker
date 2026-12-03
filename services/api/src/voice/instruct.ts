@@ -20,6 +20,8 @@ import {
 import { gameDrafts } from '../new-game/drafts.js';
 import { legacyDrafts } from '../game-drafts/cleanup.js';
 import { voiceActor } from './access.js';
+import { startVoiceConversation, voiceConversation } from './held-conversation.js';
+import { retryHeldMessages } from '../build-chat/held-outbox.js';
 
 type Delivery = { promise: Promise<InstructResponse>; expiresAt: number };
 
@@ -200,6 +202,40 @@ async function deliverEdit(
   request: InstructRequest,
 ): Promise<'delivered' | 'queued_at_reset' | 'needs_choice'> {
   if (request.target.kind !== 'edit') throw new Error('not an edit target');
+  if (!request.target.job_id?.startsWith('j_')) {
+    if (!voiceActor(deps.db, request.target)) throw new Error('voice access revoked');
+    const id = `m_${stableUuid(`${targetKey(request.target)}:${request.idempotency_key}`)}`;
+    const conversation = voiceConversation(deps, request.target);
+    if (!conversation) {
+      try {
+        await startVoiceConversation(deps, request.target, request.text, id);
+        clearVoiceWaitingOn(request.target);
+        return 'delivered';
+      } catch (error) {
+        if (error instanceof AdmissionRefused || (error instanceof Error && error.message === 'voice_rate_limited')) {
+          setVoiceWaitingOn(request.target, 'The conversation cannot start yet. Try again later.');
+          return 'needs_choice';
+        }
+        throw error;
+      }
+    }
+    if (conversation.phase !== 'released') throw new Error('voice conversation not ready');
+    const { row, inserted } = insertChatRow(deps.sqlite, {
+      id,
+      jobId: conversation.id,
+      actor: 'creator',
+      kind: 'text',
+      text: request.text,
+      mirrorState: 'pending',
+    });
+    if (!row || row.jobId !== conversation.id || row.text !== request.text || row.actor !== 'creator')
+      throw new Error('voice message conflict');
+    if (inserted) getChatRuntime(deps).hub.publish(conversation.id);
+    if (row.mirrorState === 'pending') await retryHeldMessages(deps);
+    if (getChatRow(deps.sqlite, id)?.mirrorState !== 'sent') throw new Error('voice instruction not delivered');
+    clearVoiceWaitingOn(request.target);
+    return 'delivered';
+  }
   const job = jobFor(deps.db, request.target);
   if (!job) return deliverScope(deps, request);
   const id = `m_${stableUuid(`${targetKey(request.target)}:${request.idempotency_key}`)}`;

@@ -38,3 +38,28 @@ export const HeldConversationSchema = z.object({
 });
 
 export type HeldConversation = z.output<typeof HeldConversationSchema>;
+
+// Aiur returns both message rows and Command anchors in chronological order.
+export const WorkerThreadSchema = z
+  .object({
+    issue_identifier: z.string(),
+    conversation_id: z.string(),
+    entries: z.array(
+      z
+        .object({
+          pos: z.number().int().nonnegative(),
+          kind: z.string(),
+          role: z.string().nullish(),
+          text: z.string().nullish(),
+          at: z.string().nullish(),
+          delivery_id: z.union([z.string(), z.number()]).nullish(),
+          decision_id: z.string().nullish(),
+        })
+        .loose(),
+    ),
+    next_after: z.number().int().nonnegative(),
+    head_pos: z.number().int().nonnegative(),
+    observed_at: z.string(),
+  })
+  .loose();
+export type WorkerThread = z.output<typeof WorkerThreadSchema>;

@@ -55,6 +55,32 @@ async function setup() {
 }
 
 describe('POST /internal/voice/instruct', () => {
+  it('starts a private editor conversation from a voice instruction without a build job', async () => {
+    const { deps, request } = await setup();
+    deps.sqlite.prepare('UPDATE games SET github_path = ? WHERE id = ?').run('games/example', ids.game);
+    const client = {
+      startHeldConversation: vi.fn(async () => ({ conversation_id: 'held-1', ticket: '42' })),
+      setSpendCap: vi.fn(async (_ticket: string, amount: string) => ({ cap_amount: amount, state: 'active' as const })),
+      messageHeldConversation: vi.fn(async () => ({ request_id: '1' })),
+      releaseHeldConversation: vi.fn(async () => ({})),
+    };
+    deps.aiurClientForGame = async () => client as unknown as AiurClient;
+    const count = deps.db.select().from(schema.jobs).all().length;
+    const target: VoiceTarget = {
+      kind: 'edit',
+      game_id: ids.game,
+      creator_id: ids.creator,
+      session_id: '29000000-0000-4000-8000-000000000099',
+    };
+    expect(await (await request(target, 'Hello there')).json()).toMatchObject({ status: 'delivered' });
+    expect(deps.db.select().from(schema.jobs).all()).toHaveLength(count);
+    expect(client.startHeldConversation).toHaveBeenCalledOnce();
+    expect(client.messageHeldConversation).toHaveBeenLastCalledWith(
+      'held-1',
+      'Hello there',
+      expect.stringMatching(/^m_/),
+    );
+  }, 120_000);
   it('applies the job creation rate limit to voice edit sessions', async () => {
     const { deps, request } = await setup();
     const before = deps.db.select().from(schema.jobs).all().length;

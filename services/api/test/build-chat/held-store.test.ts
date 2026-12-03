@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHeldRecord, heldAdmissionStore } from '../../src/build-chat/held-store.js';
-import { getChatRow } from '../../src/build-chat/store.js';
+import { getChatRow, insertChatRow } from '../../src/build-chat/store.js';
 import { chatJob, makeChatDeps, users } from './setup.js';
 
 const input = {
@@ -52,5 +52,24 @@ describe('held conversation store', () => {
     expect(() => createHeldRecord(sqlite, { ...input, source: { ...source, at: '2026-12-03T01:02:04.000Z' } })).toThrow(
       'idempotency_key_conflict',
     );
+  });
+
+  it('moves a staged voice turn into the conversation without changing its identity or time', () => {
+    const { sqlite } = makeChatDeps();
+    const source = { messageId: 'm_voice', at: '2026-12-03T01:02:03.000Z', stagingJobId: 'voice:edit-session' };
+    insertChatRow(sqlite, {
+      id: source.messageId,
+      jobId: source.stagingJobId,
+      at: source.at,
+      actor: 'creator',
+      kind: 'text',
+      text: input.text,
+    });
+    const conversation = createHeldRecord(sqlite, { ...input, source });
+    expect(getChatRow(sqlite, source.messageId)).toMatchObject({
+      jobId: conversation.id,
+      at: source.at,
+      text: input.text,
+    });
   });
 });

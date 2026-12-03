@@ -11,9 +11,9 @@ export type FileBug = (
   log: string,
   attempt: string,
   captures?: BugCapture[],
-) => Promise<{ jobId?: string }>;
+) => Promise<{ jobId?: string; conversationDraft?: { gameId: string; branchId: string; title: string } }>;
 
-type Sent = { text: string; jobId?: string };
+type Sent = { text: string; jobId?: string; conversationDraft?: { gameId: string; branchId: string; title: string } };
 
 /**
  * File a bug from the play menu (#1326): the host's log rides along, the creator describes the issue, and after it is
@@ -60,7 +60,7 @@ export function BugComposer({
       const stills = (await captureRequest.current) ?? captures;
       const result = await fileBug(text, log, bugId, stills);
       if (attempt.current !== text) return;
-      setSent({ text, jobId: result.jobId });
+      setSent({ text, jobId: result.jobId, conversationDraft: result.conversationDraft });
       setState('sent');
       setDraft('');
     } catch {
@@ -115,7 +115,8 @@ export function BugComposer({
               type="button"
               className="game-menu-big"
               onClick={() => {
-                openConversation(sent.jobId!);
+                if (sent.conversationDraft) openConversation(sent.jobId!, sent.conversationDraft);
+                else openConversation(sent.jobId!);
                 onBack();
               }}
             >

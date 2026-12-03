@@ -3,7 +3,7 @@ import type { BlobHash } from '@ogm/blob-store';
 import { Hono, type Context } from 'hono';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { getChatRow, listSince } from '../build-chat/store.js';
-import { readBlob } from '../build-chat/attachments.js';
+import { getAttachment, messageAttachments, readBlob, toChatAttachment } from '../build-chat/attachments.js';
 import { signContextToken, verifyContextToken } from '../new-game/token.js';
 import { maySendReportToConversation } from '../reports/conversation-access.js';
 
@@ -16,6 +16,10 @@ function tokenSecret(deps: AppDeps): string {
 
 export function heldContextToken(deps: AppDeps, conversationId: string, gameId: string): string {
   return signContextToken({ request: conversationId, game: gameId }, tokenSecret(deps)).token;
+}
+
+export function heldWindowContextToken(deps: AppDeps, conversationId: string, gameId: string, slot: number): string {
+  return signContextToken({ request: conversationId, game: gameId, exp: (slot + 2) * 3600 }, tokenSecret(deps)).token;
 }
 
 type ConversationRow = {
@@ -86,12 +90,15 @@ const routes = new Hono<ApiBindings>()
       branchId: found.conversation.branchId,
       kind: found.conversation.kind,
       source: { id: source.id, at: source.at, text: source.text },
-      messages: listSince(deps.sqlite, found.conversation.id, 0, 1000).map((row) => ({
-        id: row.id,
-        at: row.at,
-        actor: row.actor,
-        text: row.text,
-      })),
+      messages: listSince(deps.sqlite, found.conversation.id, 0, 1000)
+        .filter((row) => row.aiurTopic !== 'held-thread-cursor')
+        .map((row) => ({
+          id: row.id,
+          at: row.at,
+          actor: row.actor,
+          text: row.text,
+          attachments: messageAttachments(deps.sqlite, row.id).map(toChatAttachment),
+        })),
       report: found.report && {
         id: found.report.id,
         buildHash: found.report.buildHash,
@@ -101,6 +108,20 @@ const routes = new Hono<ApiBindings>()
         screenshot: found.report.screenshot,
         hasBundle: !!found.report.bundleKey,
       },
+    });
+  })
+  .get('/:id/attachments/:attachmentId', async (c) => {
+    const found = authorizedContext(c);
+    if (found instanceof Response) return found;
+    const deps = c.get('deps');
+    const attachment = getAttachment(deps.sqlite, c.req.param('attachmentId'));
+    if (!attachment || attachment.jobId !== found.conversation.id || !attachment.messageId)
+      return c.json({ error: 'not_found' }, 404);
+    const bytes = await readBlob(deps.blobStore, attachment.blobHash);
+    if (!bytes) return c.json({ error: 'not_found' }, 404);
+    return c.body(new Uint8Array(bytes), 200, {
+      'content-type': attachment.mime,
+      'cache-control': 'private, no-store',
     });
   })
   .get('/:id/bundle', async (c) => {

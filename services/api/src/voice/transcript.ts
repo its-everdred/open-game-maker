@@ -6,13 +6,14 @@ import { and, desc, eq } from 'drizzle-orm';
 
 import type { AppDeps } from '../app/types.js';
 import { getChatRuntime } from '../build-chat/routes.js';
-import { insertChatRow } from '../build-chat/store.js';
+import { getChatRow, insertChatRow } from '../build-chat/store.js';
 import { scopeSessions } from '../scope/store.js';
 import { gameDrafts } from '../new-game/drafts.js';
-import { targetKey } from './briefing-push.js';
+import { editAdmissionKey, targetKey } from './briefing-push.js';
 import { jobFor } from './briefing-push.js';
 import { deliverInstruction } from './instruct.js';
 import { voiceActor } from './access.js';
+import { startVoiceConversation, voiceConversation } from './held-conversation.js';
 
 function stableUuid(value: string): string {
   const digest = createHash('sha256').update(value).digest('hex');
@@ -63,6 +64,38 @@ export async function appendVoiceTranscript(
   request: VoiceTranscriptRequest,
 ): Promise<VoiceTranscriptResponse | null> {
   if (!voiceActor(deps.db, request.target)) return null;
+  const identity = JSON.stringify([targetKey(request.target), request.conversation_id, request.actor, request.turn_id]);
+  const id = `m_${stableUuid(identity)}`;
+  if (request.target.kind === 'edit' && !request.target.job_id?.startsWith('j_')) {
+    const conversation = voiceConversation(deps, request.target);
+    if (!conversation) {
+      if (request.actor !== 'creator') return null;
+      const started = await startVoiceConversation(deps, request.target, request.text, id);
+      return { message_id: started.messageId, inserted: started.inserted };
+    }
+    if (conversation.phase !== 'released') {
+      const existing = getChatRow(deps.sqlite, id);
+      if (
+        request.actor !== 'creator' ||
+        existing?.jobId !== conversation.id ||
+        conversation.idempotencyKey !== editAdmissionKey(request.target)
+      )
+        return null;
+      const resumed = await startVoiceConversation(deps, request.target, request.text, id);
+      return { message_id: resumed.messageId, inserted: false };
+    }
+    if (!voiceActor(deps.db, request.target)) return null;
+    const { row, inserted } = insertChatRow(deps.sqlite, {
+      id,
+      jobId: conversation.id,
+      actor: request.actor,
+      kind: 'text',
+      text: request.text,
+    });
+    if (!row || row.jobId !== conversation.id || row.actor !== request.actor || row.text !== request.text) return null;
+    if (inserted) getChatRuntime(deps).hub.publish(conversation.id);
+    return { message_id: row.id, inserted };
+  }
   if (request.target.kind === 'edit' && request.actor === 'creator' && !jobFor(deps.db, request.target)) {
     const result = await deliverInstruction(deps, {
       target: request.target,
@@ -75,8 +108,6 @@ export async function appendVoiceTranscript(
   const jobId = targetJob(deps, request.target);
   if (jobId === null || !voiceActor(deps.db, request.target)) return null;
 
-  const identity = JSON.stringify([targetKey(request.target), request.conversation_id, request.actor, request.turn_id]);
-  const id = `m_${stableUuid(identity)}`;
   const { row, inserted } = insertChatRow(deps.sqlite, {
     id,
     jobId,

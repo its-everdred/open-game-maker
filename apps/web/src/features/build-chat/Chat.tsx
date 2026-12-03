@@ -1,25 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
-import type { BudgetStatus, Job, VoiceTarget } from '@ogm/contracts';
+import type { BudgetStatus, ChatAttachment, Job, VoiceTarget } from '@ogm/contracts';
 
 import { queryClient } from '../../app/query';
 import { api } from '../../lib/api/client';
-import { admitJob, type AdmissionResult, type SupportedOffer } from '../scope-chat/admit';
+import { admitJob, admissionRefusal, type AdmissionResult, type SupportedOffer } from '../scope-chat/admit';
 import { energyRefusalText } from '../energy/api';
 import { Offers } from '../scope-chat/Offers';
 import { AllowanceStatus } from '../scope-chat/ScopeChat';
 import { Composer } from './Composer';
 import { AiurComposer } from './AiurComposer';
+import { uploadChatAttachment, uploadPrivateChatAttachment } from './attachments';
 import type { EditDraft } from './dock';
 import { editJobRequest } from './edit';
 import { gameJobsQueryKey, isTerminal, myJobsQueryKey } from './jobs';
 import { MessageList } from './MessageList';
 import { ConversationReviews } from '../worker-builds/ConversationReviews';
-import { reduceMessages, subscribeChat, type StreamedChatMessage } from './stream';
+import { reduceMessages, subscribeChat, subscribePrivateChat, type StreamedChatMessage } from './stream';
 import './chat.css';
 
 type Refusal = Extract<AdmissionResult, { kind: 'refused' }>;
+type ConversationSummary = { id: string; kind: string; branchId: string; createdAt?: string };
 
 export function Chat({
   jobId,
@@ -53,6 +55,7 @@ export function Chat({
     : (draft ?? { gameId: '', branchId: 'main', title: '' });
   const canPost = streamId !== undefined && !(job && job.id === streamId && isTerminal(job.state));
   const [messages, setMessages] = useState<StreamedChatMessage[]>([]);
+  const [history, setHistory] = useState<ConversationSummary[]>([]);
   const [tab, setTab] = useState<'chat' | 'reviews'>('chat');
   const [pendingText, setPendingText] = useState('');
   const [refusal, setRefusal] = useState<Refusal>();
@@ -60,8 +63,11 @@ export function Chat({
   const [submitting, setSubmitting] = useState(false);
   const [admissionError, setAdmissionError] = useState('');
   const since = useRef(0);
+  const previousStream = useRef<string | undefined>(undefined);
   const admittingRef = useRef(false);
+  const resumeLookup = useRef<Promise<string | undefined> | undefined>(undefined);
   const admissionKeyRef = useRef<{ text: string; key: string }>(undefined);
+  const pendingMessages = useRef(new Map<string, string>());
   const admissionReused = useRef(false);
   const mountedRef = useRef(true);
   const budget = useQuery({
@@ -79,13 +85,42 @@ export function Chat({
   }, []);
 
   useEffect(() => {
+    if (streamId !== undefined || !draft) return;
+    let current = true;
+    const lookup = api<{ conversations: ConversationSummary[] }>(
+      `/games/${encodeURIComponent(draft.gameId)}/conversations`,
+    ).then(({ conversations }) => {
+      if (!Array.isArray(conversations)) throw new Error('conversation_history_unavailable');
+      const matching = conversations.filter((item) => item.branchId === draft.branchId);
+      if (current) setHistory(matching);
+      return matching.find((item) => item.kind === 'edit')?.id;
+    });
+    resumeLookup.current = lookup;
+    void lookup
+      .then((existing) => {
+        if (current && !admittingRef.current && existing) onAdmitted?.(existing, draft);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [streamId, draft, onAdmitted]);
+
+  useEffect(() => {
     if (streamId === undefined) return;
+    if (previousStream.current !== undefined && previousStream.current !== streamId) setMessages([]);
+    previousStream.current = streamId;
     since.current = 0;
-    return subscribeChat(streamId, since.current, (message, sequence) => {
+    const subscribe = streamId.startsWith('c_')
+      ? (listener: (message: StreamedChatMessage, sequence: number) => void) =>
+          subscribePrivateChat(target.gameId, streamId, listener)
+      : (listener: (message: StreamedChatMessage, sequence: number) => void) =>
+          subscribeChat(streamId, since.current, listener);
+    return subscribe((message, sequence) => {
       since.current = Math.max(since.current, sequence);
       setMessages((current) => reduceMessages(current, message));
     });
-  }, [streamId]);
+  }, [streamId, target.gameId]);
 
   useEffect(() => {
     if (streamId !== undefined) onMessages?.(streamId, messages);
@@ -120,23 +155,56 @@ export function Chat({
         key:
           conversationVoiceTarget?.kind === 'edit'
             ? `voice-edit:${conversationVoiceTarget.game_id}:${conversationVoiceTarget.session_id}`
-            : `edit:${crypto.randomUUID()}`,
+            : job && !draft
+              ? `edit:${crypto.randomUUID()}`
+              : rememberedAdmissionKey(target),
       };
     try {
-      const result = await admitJob(editJobRequest(target, text, start, admissionKeyRef.current.key));
-      if (result.kind === 'refused') {
-        setPendingText(text);
-        setRefusal(result);
-        return undefined;
+      if (job && !draft) {
+        const result = await admitJob(editJobRequest(target, text, start, admissionKeyRef.current.key));
+        if (result.kind === 'refused') {
+          setPendingText(text);
+          setRefusal(result);
+          return undefined;
+        }
+        admissionKeyRef.current = undefined;
+        admissionReused.current = result.reused === true && result.samePlan !== true;
+        if (mountedRef.current) onAdmitted?.(result.jobId, target);
+        return result.jobId;
       }
+      if (start !== 'now') throw new Error('conversation_cannot_be_queued');
+      const existing = await resumeLookup.current;
+      if (existing) {
+        await postChatText(existing, text, undefined, target.gameId, pendingMessages.current);
+        forgetAdmissionKey(target);
+        admissionKeyRef.current = undefined;
+        if (mountedRef.current) onAdmitted?.(existing, target);
+        return existing;
+      }
+      const accepted = await api<{ conversationId: string }>(
+        `/games/${encodeURIComponent(target.gameId)}/conversations`,
+        {
+          method: 'POST',
+          json: { branchId: target.branchId, kind: 'edit', text, idempotencyKey: admissionKeyRef.current.key },
+        },
+      );
+      forgetAdmissionKey(target);
       admissionKeyRef.current = undefined;
-      admissionReused.current = result.reused === true && result.samePlan !== true;
+      admissionReused.current = false;
       setRefusal(undefined);
       setWaitingForAdmin(false);
       void queryClient.invalidateQueries({ queryKey: myJobsQueryKey });
       void queryClient.invalidateQueries({ queryKey: gameJobsQueryKey(target.gameId) });
-      if (mountedRef.current) onAdmitted?.(result.jobId, target);
-      return result.jobId;
+      if (mountedRef.current) onAdmitted?.(accepted.conversationId, target);
+      return accepted.conversationId;
+    } catch (error) {
+      const result = admissionRefusal(error);
+      if (result) {
+        setPendingText(text);
+        setRefusal(result);
+        return undefined;
+      }
+      throw error;
     } finally {
       admittingRef.current = false;
       setSubmitting(false);
@@ -165,6 +233,25 @@ export function Chat({
           </button>
           <h3>{job?.plan.title ?? target.title}</h3>
         </header>
+      ) : null}
+      {history.length > 0 ? (
+        <nav className="build-chat-history" aria-label="Past conversations">
+          {history.map((item) => (
+            <button
+              className="tap-secondary"
+              key={item.id}
+              type="button"
+              disabled={item.id === streamId}
+              onClick={() => {
+                setMessages([]);
+                onAdmitted?.(item.id, target);
+              }}
+            >
+              {item.kind === 'repair' ? 'Bug report' : 'Editor chat'}
+              {item.createdAt ? ` · ${item.createdAt.slice(0, 10)}` : ''}
+            </button>
+          ))}
+        </nav>
       ) : null}
       {job?.aiurIssueNumber != null && (
         <div className="conversation-tabs" role="tablist" aria-label="Conversation">
@@ -229,7 +316,10 @@ export function Chat({
             dictationTarget={dictationTarget}
             jobId={streamId ?? `edit-${target.gameId}-${target.branchId}`}
             voiceTarget={voiceTarget}
-            postText={postChatText}
+            uploadAttachment={(id, file, type) => uploadConversationAttachment(id, file, type, target.gameId)}
+            postText={(id, text, attachments) =>
+              postChatText(id, text, attachments, target.gameId, pendingMessages.current)
+            }
             startJob={canPost ? undefined : (text) => admit(text, 'now')}
             wasAdmissionReused={() => admissionReused.current}
             onOptimistic={addMessage}
@@ -240,7 +330,10 @@ export function Chat({
           <Composer
             jobId={streamId ?? `edit-${target.gameId}-${target.branchId}`}
             voiceTarget={voiceTarget}
-            postText={postChatText}
+            uploadAttachment={(id, file, type) => uploadConversationAttachment(id, file, type, target.gameId)}
+            postText={(id, text, attachments) =>
+              postChatText(id, text, attachments, target.gameId, pendingMessages.current)
+            }
             startJob={canPost ? undefined : (text) => admit(text, 'now')}
             onOptimistic={addMessage}
             onPosted={addMessage}
@@ -252,9 +345,56 @@ export function Chat({
   );
 }
 
-async function postChatText(jobId: string, text: string, attachments?: string[]): Promise<StreamedChatMessage> {
+function admissionStorageKey(target: EditDraft): string {
+  return `ogm:edit-admission:${target.gameId}:${target.branchId}`;
+}
+
+function rememberedAdmissionKey(target: EditDraft): string {
+  const storageKey = admissionStorageKey(target);
+  try {
+    const existing = localStorage.getItem(storageKey);
+    if (existing) return existing;
+    const key = `edit:${crypto.randomUUID()}`;
+    localStorage.setItem(storageKey, key);
+    return key;
+  } catch {
+    return `edit:${crypto.randomUUID()}`;
+  }
+}
+
+function forgetAdmissionKey(target: EditDraft): void {
+  try {
+    localStorage.removeItem(admissionStorageKey(target));
+  } catch {
+    /* storage is optional */
+  }
+}
+
+async function postChatText(
+  jobId: string,
+  text: string,
+  attachments?: string[],
+  gameId?: string,
+  pendingMessages?: Map<string, string>,
+): Promise<StreamedChatMessage> {
+  if (jobId.startsWith('c_') && gameId) {
+    const key = `${jobId}:${text}:${(attachments ?? []).join(',')}`;
+    const id = pendingMessages?.get(key) ?? `m_${crypto.randomUUID()}`;
+    pendingMessages?.set(key, id);
+    await api(`/games/${encodeURIComponent(gameId)}/conversations/${encodeURIComponent(jobId)}/messages`, {
+      method: 'POST',
+      json: { id, text, ...(attachments?.length ? { attachments } : {}) },
+    });
+    pendingMessages?.delete(key);
+    return { id, job_id: jobId, at: new Date().toISOString(), actor: 'creator', kind: 'text', text };
+  }
   return api<StreamedChatMessage>(`/jobs/${encodeURIComponent(jobId)}/chat`, {
     method: 'POST',
     json: { ...(text ? { text } : {}), ...(attachments ? { attachments } : {}) },
   });
+}
+
+function uploadConversationAttachment(id: string, file: File, type: string, gameId: string): Promise<ChatAttachment> {
+  if (!id.startsWith('c_')) return uploadChatAttachment(id, file, type);
+  return uploadPrivateChatAttachment(gameId, id, file, type);
 }

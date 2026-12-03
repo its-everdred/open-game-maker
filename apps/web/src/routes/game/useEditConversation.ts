@@ -22,9 +22,7 @@ export function useEditConversation(gameId: string, branchId: string, canEdit = 
   const eligible = rows?.filter(
     (job) => job.branchId === branchId && (canEdit || job.creatorId === session?.user?.id) && !isTerminal(job.state),
   );
-  const job =
-    eligible?.find((item) => item.id === admittedJobId) ??
-    eligible?.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const job = eligible?.find((item) => item.id === admittedJobId);
   if (job) previousJob.current = job.id;
   const completed = rows?.find((item) => item.id === (admittedJobId ?? previousJob.current) && isTerminal(item.state));
   return {

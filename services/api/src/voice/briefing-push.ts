@@ -158,6 +158,34 @@ export function jobFor(db: Db, target: VoiceTarget) {
   return session ? db.select().from(schema.jobs).where(eq(schema.jobs.id, session.jobId)).get() : undefined;
 }
 
+function privateConversationBriefing(deps: BriefingDeps, target: VoiceTarget): string | null {
+  if (target.kind !== 'edit' || !deps.sqlite || (target.job_id && !target.job_id.startsWith('c_'))) return null;
+  const conversation = target.job_id
+    ? deps.sqlite
+        .prepare('SELECT id FROM agent_conversations WHERE id = ? AND game_id = ? AND creator_id = ? AND phase = ?')
+        .get(target.job_id, target.game_id, target.creator_id, 'released')
+    : deps.sqlite
+        .prepare(
+          'SELECT id FROM agent_conversations WHERE idempotency_key = ? AND game_id = ? AND creator_id = ? AND phase = ?',
+        )
+        .get(editAdmissionKey(target), target.game_id, target.creator_id, 'released');
+  if (!conversation) return null;
+  const rows = deps.sqlite
+    .prepare(
+      `SELECT actor, text FROM build_chat_messages
+    WHERE job_id = ? AND actor IN ('creator', 'agent') AND kind = 'text' AND text IS NOT NULL
+    ORDER BY seq DESC LIMIT 20`,
+    )
+    .all((conversation as { id: string }).id) as Array<{ actor: string; text: string }>;
+  return (
+    rows
+      .reverse()
+      .map((row) => `${row.actor}: ${row.text}`)
+      .join('\n')
+      .slice(-4000) || null
+  );
+}
+
 export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Promise<Briefing> {
   const now = (deps.now ?? (() => new Date()))();
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, target.game_id)).get();
@@ -172,6 +200,7 @@ export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Pr
       : undefined);
   if (!familyId) throw new Error(`unknown game ${target.game_id}`);
   const job = jobFor(deps.db, target);
+  const privateConversation = privateConversationBriefing(deps, target);
   const stage = job
     ? (deps.db.select().from(schema.jobProjections).where(eq(schema.jobProjections.jobId, job.id)).get()?.stageText ??
       job.state)
@@ -240,7 +269,7 @@ export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Pr
         ? 'Agreeing the scope'
         : target.kind === 'questions'
           ? 'Quick questions'
-          : (stage ?? 'No build running'),
+          : (stage ?? (privateConversation ? 'Private conversation' : 'No build running')),
     next_steps: target.kind === 'scope' ? ['Confirm the plan', 'Start the build or queue it for the reset'] : [],
     ...(waitingOn ? { waiting_on: waitingOn } : {}),
     questions,
@@ -248,6 +277,7 @@ export async function buildBriefing(deps: BriefingDeps, target: VoiceTarget): Pr
     extra: [
       ...(focus ? [focus] : []),
       ...(session ? [session.focus, session.record] : []),
+      ...(privateConversation ? [{ title: 'Conversation', text: privateConversation }] : []),
       ...(budgetSummary ? [{ title: 'Budget', text: budgetSummary }] : []),
     ],
     sections,

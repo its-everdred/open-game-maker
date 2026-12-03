@@ -8,6 +8,7 @@ import { loadApiEnv } from '../src/app/env.js';
 import { createGameRow } from '../src/games/games.js';
 import { gameDrafts } from '../src/new-game/drafts.js';
 import { activeTargetFor } from '../src/voice/briefing-push.js';
+import { createHeldRecord, heldAdmissionStore } from '../src/build-chat/held-store.js';
 import { mintVoiceToken, VOICE_TOKEN_TTL_SEC } from '../src/voice/token.js';
 import { makeApiEnv } from './env-fixture.js';
 import { asUser, installUsers, makeApp, makeDeps, type TestUser } from './helpers.js';
@@ -26,6 +27,32 @@ const member = (userId: string, capability: 'creator' | 'player' = 'creator'): T
 });
 const creator = member('u-creator');
 const sibling = member('u-sibling');
+
+it('authorizes voice only for the creator of a private editor conversation', async () => {
+  const { request, deps, gameId } = await setup();
+  const record = createHeldRecord(deps.sqlite, {
+    gameId,
+    creatorId: creator.userId,
+    branchId: 'main',
+    kind: 'edit',
+    idempotencyKey: 'voice-test',
+    text: 'hello',
+  });
+  const store = heldAdmissionStore(deps.sqlite, record.id);
+  await store.claim();
+  await store.recordHeld({ conversation_id: 'held-1', ticket: '42' });
+  await store.recordSent();
+  await store.recordReleased();
+  const target = {
+    kind: 'edit',
+    game_id: gameId,
+    creator_id: creator.userId,
+    session_id: '29000000-0000-4000-8000-000000000001',
+    job_id: record.id,
+  };
+  expect((await request(creator, target)).status).toBe(200);
+  expect((await request(sibling, { ...target, creator_id: sibling.userId })).status).toBe(403);
+});
 
 function decode(token: string) {
   const [prefix, payload, mac] = token.split('.');

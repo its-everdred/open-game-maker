@@ -52,6 +52,7 @@ export function EditConversation({
     <Chat
       key={`${gameId}:${branchId}`}
       draft={{ gameId, branchId, title }}
+      jobId={admittedJobId}
       job={job}
       heading={false}
       onBack={() => {}}

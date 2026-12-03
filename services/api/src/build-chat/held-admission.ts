@@ -45,6 +45,7 @@ export async function startHeldWorker(
   input: HeldInput,
 ): Promise<HeldIdentity> {
   let state = await store.read();
+  const recoveringSent = state.phase === 'sent';
   if (state.phase === 'new') {
     if (!(await store.claim())) throw new Error('start_outcome_unknown');
     const held = await client.startHeldConversation(input.privateContextRef);
@@ -71,6 +72,14 @@ export async function startHeldWorker(
     state = { phase: 'sent', held: state.held };
   }
   if (state.phase === 'sent') {
+    if (recoveringSent) {
+      const context = await client.messageHeldConversation(
+        state.held.conversation_id,
+        input.contextText,
+        input.contextMessageId,
+      );
+      if (context.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
+    }
     await client.releaseHeldConversation(state.held.conversation_id);
     await store.recordReleased();
   }

@@ -1,15 +1,16 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 
-import type { Job } from '@ogm/contracts';
+import type { Job, VoiceTarget } from '@ogm/contracts';
 
 import { registerTestApi } from '../../app/testHook';
+import { useSession } from '../../lib/api/session';
 import { AiurConversation, jobScope } from '../aiur/embed';
 import { Bar } from './Bar';
 import { Chat } from './Chat';
 import { answerJobCommand } from './commands';
 import { useDock } from './dock';
 import { JobList } from './JobList';
-import { isTerminal, useBudgetUnitLabel, useMyJobs } from './jobs';
+import { useBudgetUnitLabel, useMyJobs } from './jobs';
 import type { StreamedChatMessage } from './stream';
 import './dock.css';
 import './chat.css';
@@ -26,11 +27,23 @@ export function BuildChatDock() {
   const unitLabel = useBudgetUnitLabel();
   const dock = useDock();
   const { draft } = dock;
-  const selected =
-    dock.openJobId !== undefined
-      ? jobs.find(({ id }) => id === dock.openJobId)
-      : draft &&
-        jobs.find((job) => job.gameId === draft.gameId && job.branchId === draft.branchId && !isTerminal(job.state));
+  const { data: session } = useSession();
+  const voiceSessionId = useMemo(() => crypto.randomUUID(), [dock.chatKey]);
+  const selected = dock.openJobId !== undefined ? jobs.find(({ id }) => id === dock.openJobId) : undefined;
+  const chatJobId = dock.openJobId ?? selected?.id;
+  const voiceTarget = useMemo<VoiceTarget | undefined>(
+    () =>
+      draft && session?.user?.id
+        ? {
+            kind: 'edit',
+            game_id: draft.gameId,
+            creator_id: session.user.id,
+            session_id: voiceSessionId,
+            ...(chatJobId?.startsWith('c_') ? { job_id: chatJobId } : {}),
+          }
+        : undefined,
+    [draft, session?.user?.id, voiceSessionId, chatJobId],
+  );
 
   testState.dockState = dock.view;
   testState.jobs = jobs;
@@ -60,7 +73,6 @@ export function BuildChatDock() {
   if (dock.view === 'collapsed') return null;
 
   const openJob = (job: Job) => dock.openChat(job.id, jobs);
-  const chatJobId = dock.openJobId ?? selected?.id;
   const chat = (
     <Chat
       key={dock.chatKey}
@@ -71,6 +83,8 @@ export function BuildChatDock() {
       onAdmitted={dock.admitted}
       onMessages={recordMessages}
       useAiurComposer
+      dictationTarget={voiceTarget}
+      conversationVoiceTarget={voiceTarget}
     />
   );
   return (

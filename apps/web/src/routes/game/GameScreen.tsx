@@ -944,13 +944,17 @@ export function GameScreen({
       void navigate('/all');
     }
   }, [navigate, room.session]);
-  const ownsGame = Boolean(canCreate && session && game.data && game.data.ownerId === session.user?.id);
   const fileBug = useCallback<FileBug>(
     async (text, log, attempt, captures) => {
-      const owner = ownsGame && room.snapshot?.role !== 'peer' && jobBranch === 'main';
-      if (!owner) setBugContext({ gameId, buildHash: runningBuildId });
+      const owner = Boolean(canEdit && room.snapshot?.role !== 'peer' && jobBranch === 'main');
+      const currentContext = bugContext();
+      setBugContext({ ...(currentContext.gameId === gameId ? currentContext : {}), gameId, buildHash: runningBuildId });
       const result = await fileBugRequest(
-        { admit: admitJob, report: sendReport },
+        {
+          start: ({ gameId: id, ...input }) =>
+            api(`/games/${encodeURIComponent(id)}/conversations`, { method: 'POST', json: input }),
+          report: sendReport,
+        },
         { gameId, branchId: jobBranch, owner },
         { text, log, attempt, captures },
       );
@@ -960,7 +964,7 @@ export function GameScreen({
       }
       return result;
     },
-    [gameId, jobBranch, ownsGame, queryClient, room.snapshot?.role, runningBuildId],
+    [canEdit, gameId, jobBranch, queryClient, room.snapshot?.role, runningBuildId],
   );
   const readBugLog = useCallback(
     () => bugLog({ gameId, buildId: runningBuildId, mode, frame: frameState }),

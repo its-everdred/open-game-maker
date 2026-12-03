@@ -69,4 +69,21 @@ describe('held private agent conversations', () => {
       warning: 'outcome_unknown',
     });
   });
+
+  it('reads a page of the worker thread with its cursor', async () => {
+    const page = {
+      issue_identifier: '42',
+      conversation_id: 'worker-conversation',
+      entries: [
+        { pos: 7, role: 'assistant', kind: 'message', text: 'Hello', at: '2026-12-03T12:00:00Z', delivery_id: null },
+      ],
+      next_after: 7,
+      head_pos: 7,
+      observed_at: '2026-12-03T12:00:00Z',
+    };
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(Response.json(page));
+    const client = createAiurClient(daemon, fetchImpl);
+    await expect(client.workerThread('42', 3)).resolves.toEqual(page);
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe(`${daemon.baseUrl}/api/v1/42/thread/messages?after=3&limit=100`);
+  });
 });

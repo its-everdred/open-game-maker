@@ -1,11 +1,12 @@
 import { schema } from '@ogm/db';
 import { eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { AiurClient } from '@ogm/aiur-client';
 
 import { listSince } from '../../src/build-chat/store.js';
 import { gameDrafts } from '../../src/new-game/drafts.js';
 import { scopeSessions } from '../../src/scope/store.js';
-import type { VoiceTarget } from '../../src/voice/briefing-push.js';
+import { buildBriefing, type VoiceTarget } from '../../src/voice/briefing-push.js';
 import { ids } from '../budget/fixture.js';
 import { worked } from './access-fixture.js';
 import { makeApp } from '../helpers.js';
@@ -83,8 +84,17 @@ describe('POST /internal/voice/transcript', () => {
     expect(response.status).not.toBe(200);
     expect(listSince(deps.sqlite, ids.running, 0)).toHaveLength(0);
   });
-  it('creates one edit job on the first spoken turn and attaches both sides of the conversation', async () => {
+  it('starts one private conversation from the original spoken turn and keeps both sides', async () => {
     const { deps, request } = await setup();
+    deps.sqlite.prepare('UPDATE games SET github_path = ? WHERE id = ?').run('games/example', ids.game);
+    const aiur = {
+      startHeldConversation: vi.fn(async () => ({ conversation_id: 'held-1', ticket: '42' })),
+      setSpendCap: vi.fn(async (_ticket: string, amount: string) => ({ cap_amount: amount, state: 'active' as const })),
+      messageHeldConversation: vi.fn(async () => ({ request_id: '1' })),
+      releaseHeldConversation: vi.fn(async () => ({})),
+    };
+    deps.aiurClientForGame = async () => aiur as unknown as AiurClient;
+    const jobCount = deps.db.select().from(schema.jobs).all().length;
     const target: VoiceTarget = {
       kind: 'edit',
       game_id: ids.game,
@@ -92,25 +102,52 @@ describe('POST /internal/voice/transcript', () => {
       session_id: '29000000-0000-4000-8000-000000000001',
     };
     const first = await request(target, 'creator', 'Make the bridge wider', 'edit-user-1');
+    const firstReceipt = await first.json();
     const replay = await request(target, 'creator', 'Make the bridge wider', 'edit-user-1');
     const reply = await request(target, 'agent', 'I can do that.', 'edit-agent-1');
     expect(first.status).toBe(200);
     expect(await replay.json()).toMatchObject({ inserted: false });
     expect(reply.status).toBe(200);
-    const jobs = deps.db
-      .select()
-      .from(schema.jobs)
-      .all()
-      .filter((job) => job.idempotencyKey?.startsWith('voice-edit:'));
-    expect(jobs).toHaveLength(1);
-    expect(listSince(deps.sqlite, jobs[0]!.id, 0).map(({ text }) => text)).toEqual([
+    const conversation = deps.sqlite
+      .prepare('SELECT id, message_id AS messageId FROM agent_conversations WHERE creator_id = ?')
+      .get(ids.creator) as { id: string; messageId: string };
+    expect(firstReceipt.message_id).toBe(conversation.messageId);
+    expect(listSince(deps.sqlite, conversation.id, 0)[0]?.at).toEqual(expect.any(String));
+    expect(deps.db.select().from(schema.jobs).all()).toHaveLength(jobCount);
+    expect(aiur.startHeldConversation).toHaveBeenCalledOnce();
+    expect(aiur.messageHeldConversation).toHaveBeenLastCalledWith(
+      'held-1',
+      'Make the bridge wider',
+      conversation.messageId,
+    );
+    expect(listSince(deps.sqlite, conversation.id, 0).map(({ text }) => text)).toEqual([
       'Make the bridge wider',
       'I can do that.',
     ]);
+    const briefing = await buildBriefing(
+      { db: deps.db, sqlite: deps.sqlite, defaults: { dailyAllowanceMicroUsd: 5_000_000, resetZone: 'UTC' } },
+      { ...target, job_id: conversation.id },
+    );
+    expect(briefing.extra).toContainEqual(
+      expect.objectContaining({ title: 'Conversation', text: expect.stringContaining('Make the bridge wider') }),
+    );
+    const other = await buildBriefing(
+      { db: deps.db, sqlite: deps.sqlite, defaults: { dailyAllowanceMicroUsd: 5_000_000, resetZone: 'UTC' } },
+      { ...target, creator_id: ids.other, job_id: conversation.id },
+    );
+    expect(other.extra).not.toContainEqual(expect.objectContaining({ title: 'Conversation' }));
   });
 
-  it('preserves a long opening turn without exceeding the job plan limit', async () => {
+  it('preserves a long opening turn without truncating the source', async () => {
     const { deps, request } = await setup();
+    deps.sqlite.prepare('UPDATE games SET github_path = ? WHERE id = ?').run('games/example', ids.game);
+    const aiur = {
+      startHeldConversation: vi.fn(async () => ({ conversation_id: 'held-1', ticket: '42' })),
+      setSpendCap: vi.fn(async (_ticket: string, amount: string) => ({ cap_amount: amount, state: 'active' as const })),
+      messageHeldConversation: vi.fn(async () => ({ request_id: '1' })),
+      releaseHeldConversation: vi.fn(async () => ({})),
+    };
+    deps.aiurClientForGame = async () => aiur as unknown as AiurClient;
     const target: VoiceTarget = {
       kind: 'edit',
       game_id: ids.game,
@@ -119,13 +156,27 @@ describe('POST /internal/voice/transcript', () => {
     };
     const text = 'x'.repeat(5000);
     expect((await request(target, 'creator', text)).status).toBe(200);
-    const job = deps.db
-      .select()
-      .from(schema.jobs)
-      .all()
-      .find((row) => row.idempotencyKey?.startsWith('voice-edit:'))!;
-    expect(JSON.parse(job.plan).summary).toHaveLength(4000);
-    expect(listSince(deps.sqlite, job.id, 0)[0]!.text).toBe(text);
+    const conversation = deps.sqlite
+      .prepare('SELECT id FROM agent_conversations WHERE creator_id = ?')
+      .get(ids.creator) as { id: string };
+    expect(listSince(deps.sqlite, conversation.id, 0)[0]!.text).toBe(text);
+    expect(aiur.messageHeldConversation).toHaveBeenLastCalledWith('held-1', text, expect.stringMatching(/^m_/));
+  });
+
+  it('does not claim a lost held-start response was delivered or create a second worker', async () => {
+    const { deps, request } = await setup();
+    deps.sqlite.prepare('UPDATE games SET github_path = ? WHERE id = ?').run('games/example', ids.game);
+    const startHeldConversation = vi.fn().mockRejectedValue(new Error('connection lost'));
+    deps.aiurClientForGame = async () => ({ startHeldConversation }) as unknown as AiurClient;
+    const target: VoiceTarget = {
+      kind: 'edit',
+      game_id: ids.game,
+      creator_id: ids.creator,
+      session_id: '29000000-0000-4000-8000-000000000055',
+    };
+    expect((await request(target, 'creator', 'Hello', 'lost')).status).not.toBe(200);
+    expect((await request(target, 'creator', 'Hello', 'lost')).status).not.toBe(200);
+    expect(startHeldConversation).toHaveBeenCalledOnce();
   });
   it('appends final creator and agent build turns exactly once without Aiur mirroring', async () => {
     const { deps, request } = await setup();

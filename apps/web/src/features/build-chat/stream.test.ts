@@ -24,6 +24,15 @@ describe('chat stream state', () => {
     expect(reduced.map(({ id }) => id)).toEqual(['m_a', 'm_b']);
   });
 
+  it('keeps private conversation messages in their stored order even when ids sort differently', () => {
+    const first = { ...message('m_z', 'first'), sequence: 1 };
+    const second = { ...message('m_a', 'second'), sequence: 2 };
+    expect([second, first].reduce(reduceMessages, [] as StreamedChatMessage[]).map(({ text }) => text)).toEqual([
+      'first',
+      'second',
+    ]);
+  });
+
   it('reconciles an opening message even after slow admission', () => {
     const opening = {
       ...message('optimistic-1', 'Hello'),

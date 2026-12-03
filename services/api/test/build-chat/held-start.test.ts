@@ -38,6 +38,17 @@ describe('private conversation start', () => {
     expect(client.releaseHeldConversation).toHaveBeenCalledOnce();
   });
 
+  it('uses the same scoped context message when retrying an unknown delivery within an hour', async () => {
+    const { deps, client } = setup();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    client.messageHeldConversation.mockResolvedValueOnce({ request_id: '', warning: 'outcome_unknown' } as never);
+    await expect(beginHeldConversation(deps, users.owner, input)).rejects.toThrow('message_delivery_unknown');
+    clock.mockReturnValue(1_800_000_002_000);
+    await beginHeldConversation(deps, users.owner, input);
+    expect(client.messageHeldConversation.mock.calls[1]).toEqual(client.messageHeldConversation.mock.calls[0]);
+    clock.mockRestore();
+  });
+
   it('rejects a player before any Aiur call', async () => {
     const { deps, client } = setup();
     await expect(beginHeldConversation(deps, users.player, input)).rejects.toMatchObject({ status: 403 });

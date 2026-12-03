@@ -31,6 +31,7 @@ import { mintVoiceToken, VOICE_DICTATION_TOKEN_SCOPE } from './token.js';
 import { appendVoiceTranscript } from './transcript.js';
 import { gameDrafts } from '../new-game/drafts.js';
 import { voiceActor } from './access.js';
+import { voiceConversation } from './held-conversation.js';
 import { requireCommandOwner } from '../commands/owner.js';
 
 export const prefix = '/';
@@ -104,8 +105,13 @@ async function authorizedTarget(c: Context<ApiBindings>) {
       throw new HttpError(403, 'scope_not_in_game');
     }
   } else if (target.kind === 'edit' && target.job_id) {
-    const job = findJobRow(db, target.job_id);
-    if (job.gameId !== game.id) throw new HttpError(403, 'job_not_in_game');
+    if (target.job_id.startsWith('c_')) {
+      const conversation = voiceConversation(c.get('deps'), target);
+      if (!conversation || conversation.phase !== 'released') throw new HttpError(403, 'conversation_not_in_game');
+    } else {
+      const job = findJobRow(db, target.job_id);
+      if (job.gameId !== game.id) throw new HttpError(403, 'job_not_in_game');
+    }
   }
 
   return { principal, target };

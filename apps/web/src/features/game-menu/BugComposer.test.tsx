@@ -17,6 +17,19 @@ function describeIssue(text: string) {
 }
 
 describe('File a bug (#1326)', () => {
+  it('opens a private repair conversation with its game context', async () => {
+    const draft = { gameId: 'g1', branchId: 'main', title: 'Bug report' };
+    render(
+      <BugComposer
+        log="log"
+        fileBug={vi.fn().mockResolvedValue({ jobId: 'c1', conversationDraft: draft })}
+        onBack={vi.fn()}
+      />,
+    );
+    await act(async () => describeIssue('The goblin froze'));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep talking to the agent' }));
+    expect(openConversation).toHaveBeenCalledWith('c1', draft);
+  });
   it('sends the description with the log, then offers the agent or close', async () => {
     const fileBug = vi.fn().mockResolvedValue({ jobId: 'job-7' });
     const onBack = vi.fn();

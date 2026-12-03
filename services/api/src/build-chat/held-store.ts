@@ -25,7 +25,7 @@ export type NewRecord = {
   idempotencyKey: string;
   reportId?: string;
   text: string;
-  source?: { messageId: string; at: string };
+  source?: { messageId: string; at: string; stagingJobId?: string };
 };
 const columns = `id, game_id AS gameId, creator_id AS creatorId, branch_id AS branchId, kind,
   idempotency_key AS idempotencyKey, report_id AS reportId, message_id AS messageId,
@@ -69,15 +69,28 @@ export function createHeldRecord(sqlite: Sqlite, input: NewRecord): HeldRecord {
           at,
           at,
         );
-      const message = insertChatRow(sqlite, {
-        id: messageId,
-        jobId: id,
-        at: input.source?.at ?? at,
-        actor: 'creator',
-        kind: 'text',
-        text: input.text,
-      });
-      if (!message.inserted) throw new Error('conversation_message_conflict');
+      const staged = input.source?.stagingJobId ? getChatRow(sqlite, messageId) : null;
+      if (staged) {
+        if (
+          staged.jobId !== input.source?.stagingJobId ||
+          staged.at !== input.source?.at ||
+          staged.actor !== 'creator' ||
+          staged.kind !== 'text' ||
+          staged.text !== input.text
+        )
+          throw new Error('conversation_message_conflict');
+        sqlite.prepare('UPDATE build_chat_messages SET job_id = ? WHERE id = ?').run(id, messageId);
+      } else {
+        const message = insertChatRow(sqlite, {
+          id: messageId,
+          jobId: id,
+          at: input.source?.at ?? at,
+          actor: 'creator',
+          kind: 'text',
+          text: input.text,
+        });
+        if (!message.inserted) throw new Error('conversation_message_conflict');
+      }
       return sqlite.prepare(`SELECT ${columns} FROM agent_conversations WHERE id = ?`).get(id) as HeldRecord;
     })
     .immediate();

@@ -127,13 +127,14 @@ describe('held worker admission', () => {
     expect(client.startHeldConversation).toHaveBeenCalledOnce();
   });
 
-  it('resumes a sent conversation without re-creating it or re-sending its first message', async () => {
+  it('refreshes the private context before retrying a sent conversation without re-sending its first message', async () => {
     const { client, store, input } = setup();
     client.releaseHeldConversation.mockRejectedValueOnce(new Error('temporarily unavailable'));
     await expect(startHeldWorker(store, client, input)).rejects.toThrow('temporarily unavailable');
     await startHeldWorker(store, client, input);
     expect(client.startHeldConversation).toHaveBeenCalledTimes(1);
-    expect(client.messageHeldConversation).toHaveBeenCalledTimes(2);
+    expect(client.messageHeldConversation).toHaveBeenCalledTimes(3);
+    expect(client.messageHeldConversation).toHaveBeenLastCalledWith('held-1', 'private scoped context', 'context-m1');
     expect(client.releaseHeldConversation).toHaveBeenCalledTimes(2);
   });
 });

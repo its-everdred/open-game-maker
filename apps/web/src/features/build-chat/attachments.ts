@@ -77,6 +77,21 @@ export async function uploadChatAttachment(
   });
 }
 
+export async function uploadPrivateChatAttachment(
+  gameId: string,
+  conversationId: string,
+  file: File,
+  type: string,
+  signal?: AbortSignal,
+): Promise<ChatAttachment> {
+  return api(`/games/${encodeURIComponent(gameId)}/conversations/${encodeURIComponent(conversationId)}/attachments`, {
+    method: 'POST',
+    headers: { 'content-type': type, 'x-file-name': encodeURIComponent(file.name) },
+    body: file,
+    signal,
+  });
+}
+
 // Uploads each file once; a retry after a failed post reuses the ids already stored.
 export async function uploadAll(
   jobId: string,

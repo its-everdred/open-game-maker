@@ -3,9 +3,11 @@ import { randomBytes } from 'node:crypto';
 import {
   AgentConversationSchema,
   HeldConversationSchema,
+  WorkerThreadSchema,
   type AgentConversation,
   type AgentConversationStart,
   type HeldConversation,
+  type WorkerThread,
 } from './agent-conversation.js';
 import { AiurConfigError, AiurHttpError, AiurUnavailableError } from './errors.js';
 import {
@@ -104,6 +106,7 @@ export interface AiurClient {
   startAgentConversation(request: AgentConversationStart, signal?: AbortSignal): Promise<AgentConversation>;
   startHeldConversation(privateContextRef: string, signal?: AbortSignal): Promise<HeldConversation>;
   heldConversation(id: string, signal?: AbortSignal): Promise<HeldConversation>;
+  workerThread(ticket: string, after: number, signal?: AbortSignal): Promise<WorkerThread>;
   releaseHeldConversation(id: string, signal?: AbortSignal): Promise<HeldConversation>;
   messageHeldConversation(
     id: string,
@@ -278,6 +281,14 @@ export function createAiurClient(
     async heldConversation(id, signal) {
       const { body } = await fetchResponse('GET', `/api/v1/agent-conversations/${encodeURIComponent(id)}`, { signal });
       return parseContract(HeldConversationSchema, body);
+    },
+    async workerThread(ticket, after, signal) {
+      if (!Number.isSafeInteger(after) || after < 0) throw new TypeError('after must be a nonnegative integer');
+      const query = new URLSearchParams({ after: String(after), limit: '100' });
+      const { body } = await fetchResponse('GET', `/api/v1/${encodeURIComponent(ticket)}/thread/messages?${query}`, {
+        signal,
+      });
+      return parseContract(WorkerThreadSchema, body);
     },
     async releaseHeldConversation(id, signal) {
       const { body } = await fetchResponse('POST', `/api/v1/agent-conversations/${encodeURIComponent(id)}/release`, {

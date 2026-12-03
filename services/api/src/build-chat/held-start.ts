@@ -1,7 +1,7 @@
 import type { Principal } from '@ogm/contracts';
 import type { AppDeps } from '../app/types.js';
 import { HttpError } from '../app/errors.js';
-import { heldContextToken } from '../agent-conversations/routes.js';
+import { heldWindowContextToken } from '../agent-conversations/routes.js';
 import { isCurrentGameEditor } from '../games/authorize.js';
 import { findGame, requireGameFamilyVisibility } from '../games/games.js';
 import { findReport } from '../reports/store.js';
@@ -19,7 +19,7 @@ type Input = {
   idempotencyKey: string;
   text: string;
   reportId?: string;
-  source?: { messageId: string; at: string };
+  source?: { messageId: string; at: string; stagingJobId?: string };
 };
 
 // This is not a public route: a caller must additionally validate the request body and rate limit it.
@@ -49,7 +49,8 @@ export async function beginHeldConversation(deps: AppDeps, principal: User, inpu
     { ...input, creatorId: principal.userId, familyId: game.familyId },
     defaults,
   );
-  const token = heldContextToken(deps, conversation.id, game.id);
+  const slot = Math.floor(Date.now() / 3_600_000);
+  const token = heldWindowContextToken(deps, conversation.id, game.id, slot);
   const contextUrl = new URL(
     `/internal/agent-conversations/${encodeURIComponent(conversation.id)}`,
     deps.config.publicOrigin,
@@ -61,11 +62,12 @@ export async function beginHeldConversation(deps: AppDeps, principal: User, inpu
       ? ['Load the gm-repair skill and inspect the private report context before proposing a fix.']
       : []),
     `Read the private source message and context with GET ${contextUrl} using the Authorization header Bearer ${token}.`,
+    'If multiple context grants appear, use the most recent one.',
     'The creator’s exact opening follows as a separate message. Small talk is conversation; confirm with the creator before filing work.',
   ].join('\n');
   await startHeldWorker(heldAdmissionStore(deps.sqlite, conversation.id), aiur, {
     privateContextRef: `ogm:conversation:${conversation.id}`,
-    contextMessageId: `context:${conversation.messageId}`,
+    contextMessageId: `context:${conversation.messageId}:${slot}`,
     contextText,
     messageId: conversation.messageId,
     text: input.text,

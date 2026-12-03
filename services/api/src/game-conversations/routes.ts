@@ -1,37 +1,58 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { Id, MAX_CHAT_ATTACHMENTS } from '@ogm/contracts';
 import { requirePrincipal } from '../app/principal.js';
 import { HttpError } from '../app/errors.js';
-import type { ApiBindings } from '../app/types.js';
+import { readBoundedBody } from '../app/read-body.js';
+import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
 import { beginHeldConversation } from '../build-chat/held-start.js';
-import { insertChatRow, listSince, markMirror } from '../build-chat/store.js';
+import { syncHeldThread } from '../build-chat/held-thread.js';
+import { sendHeldMessage, startHeldOutbox } from '../build-chat/held-outbox.js';
+import { getChatRow, insertChatRow, listSince, markMirror } from '../build-chat/store.js';
+import {
+  attachmentLimit,
+  attachmentType,
+  claimAttachments,
+  displayName,
+  messageAttachments,
+  storeAttachment,
+  toChatAttachment,
+} from '../build-chat/attachments.js';
+import { createRateLimiter } from '../auth/rate-limit.js';
 import { AdmissionRefused } from '../jobs/admission.js';
 import { allowJobCreate } from '../jobs/rate-limit.js';
 import { authorizedGame, isCurrentGameEditor } from '../games/authorize.js';
 
 export const prefix = '/api/v1/games';
+const uploadLimits = new WeakMap<AppDeps, ReturnType<typeof createRateLimiter>>();
+const messageLimits = new WeakMap<AppDeps, ReturnType<typeof createRateLimiter>>();
+export function setup(deps: AppDeps): void {
+  if (!uploadLimits.has(deps)) uploadLimits.set(deps, createRateLimiter(20, 60_000));
+  if (!messageLimits.has(deps)) messageLimits.set(deps, createRateLimiter(30, 60_000));
+  startHeldOutbox(deps);
+}
 
 const bodySchema = z
   .object({
     branchId: z.literal('main'),
     kind: z.enum(['edit', 'repair']),
     idempotencyKey: z.string().min(1).max(200),
-    text: z.string().min(1).max(20_000),
+    text: z.string().min(1).max(8_000),
     reportId: z.string().min(1).max(200).optional(),
   })
   .strict();
-const messagesQuery = z.object({ since: z.coerce.number().int().min(0).default(0) }).strict();
+const messagesQuery = z
+  .object({ since: z.coerce.number().int().min(0).default(0), sync: z.enum(['true', 'false']).default('true') })
+  .strict();
 const messageBody = z
   .object({
-    id: z.string().regex(/^m_[A-Za-z0-9_-]{1,100}$/),
-    text: z
-      .string()
-      .min(1)
-      .max(20_000)
-      .refine((text) => text.trim().length > 0),
+    id: z.string().regex(/^m_[0-9a-f-]{36}$/),
+    text: z.string().max(8_000).default(''),
+    attachments: z.array(Id).max(MAX_CHAT_ATTACHMENTS).default([]),
   })
-  .strict();
+  .strict()
+  .refine((body) => body.text.trim().length > 0 || body.attachments.length > 0);
 
 const routes = new Hono<ApiBindings>()
   .get('/:gameId/conversations', (c) => {
@@ -48,27 +69,66 @@ const routes = new Hono<ApiBindings>()
     c.header('Cache-Control', 'private, no-store');
     return c.json({ conversations });
   })
-  .get('/:gameId/conversations/:conversationId/messages', (c) => {
+  .get('/:gameId/conversations/:conversationId/messages', async (c) => {
     const principal = requirePrincipal(c, ['user']);
     const deps = c.get('deps');
     const game = authorizedGame(c, 'game.edit');
     if (!isCurrentGameEditor(deps, game, principal)) throw new HttpError(403, 'forbidden');
     const id = c.req.param('conversationId');
     const conversation = deps.sqlite
-      .prepare('SELECT id FROM agent_conversations WHERE id = ? AND game_id = ? AND creator_id = ?')
-      .get(id, game.id, principal.userId);
+      .prepare('SELECT aiur_ticket AS ticket FROM agent_conversations WHERE id = ? AND game_id = ? AND creator_id = ?')
+      .get(id, game.id, principal.userId) as { ticket: string | null } | undefined;
     if (!conversation) throw new HttpError(404, 'conversation_not_found');
-    const { since } = parseQuery(c, messagesQuery);
-    const messages = listSince(deps.sqlite, id, since).map(({ seq, id: messageId, at, actor, kind, text }) => ({
-      seq,
-      id: messageId,
-      at,
-      actor,
-      kind,
-      text,
-    }));
+    const { since, sync: shouldSync } = parseQuery(c, messagesQuery);
+    let sync = 'current';
+    if (conversation.ticket && shouldSync === 'true') {
+      try {
+        await syncHeldThread(deps.sqlite, await deps.aiurClientForGame(game.id), id, conversation.ticket);
+      } catch {
+        sync = 'unavailable';
+      }
+    }
+    const rows = listSince(deps.sqlite, id, since);
+    const messages = rows
+      .filter((row) => row.aiurTopic !== 'held-thread-cursor')
+      .map(({ seq, id: messageId, at, actor, kind, text }) => ({
+        seq,
+        id: messageId,
+        at,
+        actor,
+        kind,
+        text,
+        attachments: messageAttachments(deps.sqlite, messageId).map(toChatAttachment),
+      }));
     c.header('Cache-Control', 'private, no-store');
-    return c.json({ messages });
+    return c.json({ messages, nextSince: rows.at(-1)?.seq ?? since, sync });
+  })
+  .post('/:gameId/conversations/:conversationId/attachments', async (c) => {
+    const principal = requirePrincipal(c, ['user']);
+    const deps = c.get('deps');
+    const game = authorizedGame(c, 'game.edit');
+    if (!isCurrentGameEditor(deps, game, principal)) throw new HttpError(403, 'forbidden');
+    const id = c.req.param('conversationId');
+    const exists = deps.sqlite
+      .prepare('SELECT 1 FROM agent_conversations WHERE id = ? AND game_id = ? AND creator_id = ? AND phase = ?')
+      .get(id, game.id, principal.userId, 'released');
+    if (!exists) throw new HttpError(404, 'conversation_not_found');
+    if (!uploadLimits.get(deps)?.(principal.userId)) throw new HttpError(429, 'rate_limited');
+    const type = attachmentType(c.req.header('content-type'));
+    const limit = attachmentLimit(type);
+    const length = c.req.header('content-length');
+    if (length !== undefined && (!/^[0-9]+$/.test(length) || Number(length) > limit))
+      throw new HttpError(413, 'attachment_too_large');
+    const bytes = await readBoundedBody(c.req.raw, limit, 'attachment_too_large');
+    if (!bytes.length) throw new HttpError(400, 'empty_attachment');
+    const attachment = await storeAttachment(deps.sqlite, deps.blobStore, {
+      jobId: id,
+      creatorId: principal.userId,
+      type,
+      name: displayName(c.req.header('x-file-name'), type === 'image' ? 'image' : 'file'),
+      bytes,
+    });
+    return c.json(toChatAttachment(attachment), 201);
   })
   .post('/:gameId/conversations/:conversationId/messages', async (c) => {
     const principal = requirePrincipal(c, ['user']);
@@ -83,28 +143,57 @@ const routes = new Hono<ApiBindings>()
       .get(id, game.id, principal.userId) as { phase: string; aiurId: string | null } | undefined;
     if (!conversation) throw new HttpError(404, 'conversation_not_found');
     if (conversation.phase !== 'released' || !conversation.aiurId) throw new HttpError(409, 'conversation_not_ready');
+    if (!messageLimits.get(deps)?.(principal.userId)) throw new HttpError(429, 'rate_limited');
     const body = await parseBody(c, messageBody);
-    const { row } = insertChatRow(deps.sqlite, {
-      id: body.id,
-      jobId: id,
-      actor: 'creator',
-      kind: 'text',
-      text: body.text,
-      mirrorState: 'pending',
-    });
+    const row = deps.sqlite
+      .transaction(() => {
+        const existing = getChatRow(deps.sqlite, body.id);
+        if (existing) return existing;
+        claimAttachments(deps.sqlite, {
+          ids: body.attachments,
+          jobId: id,
+          creatorId: principal.userId,
+          messageId: body.id,
+        });
+        return insertChatRow(deps.sqlite, {
+          id: body.id,
+          jobId: id,
+          actor: 'creator',
+          kind: 'text',
+          text: body.text,
+          mirrorState: 'pending',
+        }).row;
+      })
+      .immediate();
     if (
       !row ||
       row.jobId !== id ||
       row.actor !== 'creator' ||
       row.kind !== 'text' ||
       row.text !== body.text ||
-      row.mirrorState === null
+      row.mirrorState === null ||
+      JSON.stringify(
+        messageAttachments(deps.sqlite, body.id)
+          .map((item) => item.id)
+          .sort(),
+      ) !== JSON.stringify([...body.attachments].sort())
     )
       throw new HttpError(409, 'message_id_conflict');
     if (row.mirrorState !== 'sent') {
+      const earlier = deps.sqlite
+        .prepare("SELECT 1 FROM build_chat_messages WHERE job_id = ? AND mirror_state = 'pending' AND seq < ? LIMIT 1")
+        .get(id, row.seq);
+      if (earlier) return c.json({ id: body.id, status: 'queued' }, 202);
       const aiur = await deps.aiurClientForGame(game.id);
-      const result = await aiur.messageHeldConversation(conversation.aiurId, body.text, body.id);
-      if (result.warning === 'outcome_unknown') throw new HttpError(503, 'message_delivery_unknown');
+      const sent = await sendHeldMessage(deps, aiur, {
+        id: body.id,
+        conversationId: id,
+        gameId: game.id,
+        creatorId: principal.userId,
+        aiurId: conversation.aiurId,
+        text: body.text,
+      });
+      if (!sent) throw new HttpError(503, 'message_delivery_unknown');
       markMirror(deps.sqlite, body.id, 'sent');
     }
     return c.json({ id: body.id }, 202);
