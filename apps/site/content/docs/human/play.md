@@ -17,3 +17,7 @@ Invite people to play with a link. Each game gets its own short address.
 ## Versions
 
 Every approved change becomes a new version. Try ideas on a copy without touching what your players see.
+
+## Replay a run
+
+In the editor, open a session replay file to scrub through a run or jump to an event marker. Replays work for games that use the host's seeded random source and provide state snapshots.
