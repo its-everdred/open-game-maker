@@ -61,16 +61,25 @@ function setup() {
 }
 
 describe('held worker admission', () => {
-  it('retries a start rejected by Aiur authentication without repeating an ambiguous start', async () => {
+  it.each([401, 403, 404, 405])('retries a start rejected before dispatch with HTTP %s', async (status) => {
     const { client, store, input, state } = setup();
     client.startHeldConversation.mockRejectedValueOnce(
-      new AiurHttpError(401, 'unauthorized', 'unauthorized', 'daemon'),
+      new AiurHttpError(status, status === 404 ? 'http_404' : 'rejected', 'rejected', 'daemon'),
     );
-    await expect(startHeldWorker(store, client, input)).rejects.toThrow('unauthorized');
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('rejected');
     expect(state().phase).toBe('new');
     await startHeldWorker(store, client, input);
     expect(state().phase).toBe('released');
     expect(client.startHeldConversation).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the creation fence for an application-level 404 with an unknown outcome', async () => {
+    const { client, store, input, state } = setup();
+    client.startHeldConversation.mockRejectedValueOnce(
+      new AiurHttpError(404, 'conversation_not_found', 'not found', 'daemon'),
+    );
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('not found');
+    expect(state().phase).toBe('creating');
   });
   it('persists its identity and delivers the first message after the cap and before release', async () => {
     const { calls, client, store, input, state } = setup();

@@ -7,7 +7,12 @@ import { z } from 'zod';
 import { HttpError } from '../app/errors.js';
 import { parseBody } from '../app/validate.js';
 import type { ApiBindings } from '../app/types.js';
-import { authorizedCreatorReviewGame, authorizedGame, authorizedReviewGame } from '../games/authorize.js';
+import {
+  authorizedCreatorReviewGame,
+  authorizedGame,
+  authorizedReviewGame,
+  isCurrentGameEditor,
+} from '../games/authorize.js';
 import { isReviewAdmin } from '../games/review-admin.js';
 import { findGameBySlugOrId } from '../games/slug.js';
 import { requirePrincipal } from '../app/principal.js';
@@ -72,6 +77,7 @@ export default new Hono<ApiBindings>()
     return c.json({
       game: {
         id: game.id,
+        canEdit: principal.platformRole !== 'qa' && isCurrentGameEditor(deps, game, principal),
         owner:
           principal.userId === game.ownerId &&
           principal.capability === 'creator' &&

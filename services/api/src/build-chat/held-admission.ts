@@ -59,7 +59,9 @@ export async function startHeldWorker(
     } catch (error) {
       if (
         error instanceof AiurConfigError ||
-        (error instanceof AiurHttpError && (error.status === 401 || error.status === 403))
+        (error instanceof AiurHttpError &&
+          ([401, 403, 405].includes(error.status) ||
+            (error.status === 404 && ['http_404', 'not_found'].includes(error.code))))
       )
         await store.resetRejectedClaim();
       throw error;

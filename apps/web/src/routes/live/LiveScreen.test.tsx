@@ -274,40 +274,47 @@ it('waits for a fresh generation instead of mounting a cached one', async () => 
   expect(screen.getByRole('dialog', { name: 'Paused' })).toBeTruthy();
 });
 
-it('uses the owner bug workflow for the game owner', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL) =>
-      Response.json(
-        String(input).includes('/live-resolve/')
-          ? { game: { id: 'g1', owner: true } }
-          : { gameId: 'g1', accessId: 'pv-token', version: 'generation', design: { rev: 0, doc: { entities: [] } } },
+it.each([
+  { owner: true, canEdit: undefined },
+  { owner: false, canEdit: true },
+])(
+  'opens a repair conversation for an editor (owner: $owner)',
+  async ({ owner, canEdit }) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        Response.json(
+          String(input).includes('/live-resolve/')
+            ? { game: { id: 'g1', owner, canEdit } }
+            : { gameId: 'g1', accessId: 'pv-token', version: 'generation', design: { rev: 0, doc: { entities: [] } } },
+        ),
       ),
-    ),
-  );
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/live/demo/12']}>
-        <Routes>
-          <Route path="/live/:slug/:ticket" element={<LiveScreen />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-  await waitFor(() => expect(mounts).toHaveLength(1));
-  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-  fireEvent.click(screen.getByRole('button', { name: 'File a bug' }));
-  await waitFor(() => expect(frame.captureStill).toHaveBeenCalledTimes(3));
-  fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), { target: { value: 'Stuck' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-  await waitFor(() => expect(ownerReport).toHaveBeenCalledOnce());
-  expect(ownerReport.mock.calls[0]?.[1]).toMatchObject({ gameId: 'g1', branchId: 'main', owner: true });
-  const adapter = ownerReport.mock.calls[0]?.[0] as { start: (input: Record<string, string>) => Promise<unknown> };
-  await adapter.start({ gameId: 'g1', kind: 'repair', text: 'Stuck' });
-  expect(fetch).toHaveBeenCalledWith('/api/v1/games/g1/conversations', expect.objectContaining({ method: 'POST' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Keep talking to the agent' }));
-  expect(screen.getByText('Conversation open')).toBeTruthy();
-}, 15000);
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/live/demo/12']}>
+          <Routes>
+            <Route path="/live/:slug/:ticket" element={<LiveScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mounts).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'File a bug' }));
+    await waitFor(() => expect(frame.captureStill).toHaveBeenCalledTimes(3));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), { target: { value: 'Stuck' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(ownerReport).toHaveBeenCalledOnce());
+    expect(ownerReport.mock.calls[0]?.[1]).toMatchObject({ gameId: 'g1', branchId: 'main', owner: true });
+    const adapter = ownerReport.mock.calls[0]?.[0] as { start: (input: Record<string, string>) => Promise<unknown> };
+    await adapter.start({ gameId: 'g1', kind: 'repair', text: 'Stuck' });
+    expect(fetch).toHaveBeenCalledWith('/api/v1/games/g1/conversations', expect.objectContaining({ method: 'POST' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep talking to the agent' }));
+    expect(screen.getByText('Conversation open')).toBeTruthy();
+  },
+  15000,
+);
 
 it('reloads live permissions after switching accounts', async () => {
   const request = vi.fn(async (input: RequestInfo | URL) =>

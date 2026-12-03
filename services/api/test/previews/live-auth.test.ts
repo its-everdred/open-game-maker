@@ -34,7 +34,7 @@ it('returns a session-bound alias and forbids caching the live capability', asyn
   const resolution = await app.request(`http://example.test/api/v1/games/live-resolve/${ids.game}/12`, {
     headers: { cookie: 'session=owner' },
   });
-  expect(await resolution.json()).toMatchObject({ game: { id: ids.game, owner: true } });
+  expect(await resolution.json()).toMatchObject({ game: { id: ids.game, owner: true, canEdit: true } });
   const response = await app.request(`http://example.test/api/v1/games/${ids.game}/live/12`, {
     headers: { cookie: 'session=owner' },
   });
@@ -83,6 +83,8 @@ it('allows an editor to view a live preview and revokes its alias on access remo
     .run();
   const granted = await request();
   expect(granted.status).toBe(200);
+  const resolution = await app.request(`/api/v1/games/live-resolve/${ids.game}/12`);
+  expect(await resolution.json()).toMatchObject({ game: { id: ids.game, owner: false, canEdit: true } });
   const body = (await granted.json()) as { accessId: string };
   expect(await validPreview(deps, ids.game, body.accessId)).toBe('lv-11111111-1111-1111-1111-111111111111');
   deps.db
@@ -147,7 +149,7 @@ it('allows only an administrator to resolve and open another game’s active liv
   const open = () => app.request(`/api/v1/games/${ids.game}/live/12`);
   const resolution = await resolve();
   expect(resolution.status).toBe(200);
-  expect(await resolution.json()).toMatchObject({ game: { id: ids.game, owner: false } });
+  expect(await resolution.json()).toMatchObject({ game: { id: ids.game, owner: false, canEdit: false } });
   const response = await open();
   expect(response.status).toBe(200);
   const { accessId } = (await response.json()) as { accessId: string };

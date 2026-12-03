@@ -61,7 +61,7 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
     queryKey: ['live-resolve', slug, ticket, principal, sessionId],
     queryFn: async () =>
       (
-        await api<{ game: { id: string; owner: boolean } }>(
+        await api<{ game: { id: string; owner: boolean; canEdit?: boolean } }>(
           `/games/live-resolve/${encodeURIComponent(slug)}/${encodeURIComponent(ticket)}`,
         )
       ).game,
@@ -86,6 +86,7 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
   const menuResumePending = useRef(false);
   // A cached capability points at an earlier generation. Wait for the fresh lookup on each visit.
   const live = !principal || access.isFetching || access.isError ? undefined : access.data;
+  const canEdit = game.data?.canEdit ?? game.data?.owner ?? false;
   const comingSoon = [game.error, access.error].some((error) => playLinkDenial(error) === 'coming_soon');
   const captureBugStills = useCallback(async () => {
     if (!frame) return [];
@@ -172,10 +173,10 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
           saves={false}
           onLeave={() => void navigate('/all')}
           bugLog={() => `game ${live.gameId}\nbuild live-${ticket}\nmode play\nbridge ${frame.state().bridgeState}`}
-          captureBugStills={game.data?.owner ? captureBugStills : undefined}
+          captureBugStills={canEdit ? captureBugStills : undefined}
           onFileBug={async (text, log, attempt, captures) => {
             setBugContext({ gameId: live.gameId, buildHash: `live-${ticket}` });
-            if (game.data?.owner) {
+            if (canEdit) {
               const result = await fileBug(
                 {
                   start: ({ gameId, ...input }) =>
@@ -211,7 +212,7 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
           }}
         />
       ) : null}
-      {game.data?.owner ? <JobConversationModal /> : null}
+      {canEdit ? <JobConversationModal /> : null}
       {game.isError || access.isError || state === 'error' ? (
         <div className="review-deck-playable-state slice-screen-state" role="status">
           {needsFreshSignIn(game.error) || needsFreshSignIn(access.error) ? (
