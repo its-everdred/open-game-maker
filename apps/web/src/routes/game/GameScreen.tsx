@@ -1267,7 +1267,7 @@ export function GameScreen({
         room.snapshot?.matchPause === undefined ? (
           <button
             type="button"
-            className="ogm-glass-orb ogm-tone-glass ogm-size-md studio-back-button studio-menu-button"
+            className="studio-back-button studio-menu-button"
             data-game-play="true"
             aria-label={frameState.back.label ?? 'Back'}
             onClick={() => frameRef.current?.back?.()}

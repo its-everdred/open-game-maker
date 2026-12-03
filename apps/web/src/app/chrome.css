@@ -102,6 +102,7 @@
   display: none;
 }
 
+.studio-menu-button,
 .menu-circle {
   display: grid;
   place-items: center;
@@ -113,17 +114,11 @@
 }
 
 .studio-menu-button {
-  --ring-color: var(--ogm-role-agents);
   position: absolute;
   inset: 0;
-  width: var(--ogm-orb-md);
-  height: var(--ogm-orb-md);
-}
-
-/* Keep the floating control legible over bright game artwork. */
-.studio-menu-button[data-game-play='true'] {
-  background: var(--glow-sheen), color-mix(in srgb, var(--night-3) 85%, transparent);
-  color: var(--cream);
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
 }
 
 .studio-back-button {
@@ -141,6 +136,34 @@
 
 .studio-menu-button:active {
   scale: 0.96;
+}
+
+.studio-menu-button[data-game-play='true'] {
+  border: 1px solid transparent;
+  background: var(--glow-sheen), color-mix(in srgb, var(--night-3) 85%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 55%, transparent),
+    0 8px 24px color-mix(in srgb, black 34%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
+  backdrop-filter: blur(14px) saturate(1.35);
+}
+
+/* The raised-glass rim, blended round the curve instead of split at the corners by two border colours. */
+.studio-menu-button[data-game-play='true']::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--glass-rim);
+  -webkit-mask:
+    var(--rim-mask) content-box,
+    var(--rim-mask);
+  -webkit-mask-composite: xor;
+  mask:
+    var(--rim-mask) content-box exclude,
+    var(--rim-mask);
+  pointer-events: none;
 }
 
 .studio-menu-button .icon,

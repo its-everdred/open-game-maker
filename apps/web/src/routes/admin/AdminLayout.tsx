@@ -40,7 +40,6 @@ export function AdminLayout() {
   return (
     <div className="admin-shell">
       <header className="admin-head">
-        <p className="admin-kicker">{me.data.family?.name ?? 'Family'}</p>
         <h1>Admin</h1>
       </header>
       <nav aria-label="Admin sections" className="admin-nav">
