@@ -363,11 +363,12 @@ export function styleFamilyCache(assetsRoot: string | undefined, blobStore: Blob
   return staleCache(
     async () => {
       const version = await indexVersion();
-      if (assetsRoot && version !== collectionsVersion) {
-        collections = await readStyleCollections(assetsRoot);
-        collectionsVersion = version;
-      }
       const key = `${version}|${await fileVersion(FAMILIES_PATH)}`;
+      if (assetsRoot && key !== collectionsVersion) {
+        const packs = loadFamilies().flatMap(packsOfFamily);
+        collections = await readStyleCollections(assetsRoot, packs);
+        collectionsVersion = key;
+      }
       if (!families || familiesVersion !== key) {
         families = await styleFamilies(assetsRoot, blobStore, collections);
         familiesVersion = key;
