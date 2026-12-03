@@ -107,8 +107,9 @@
   --ring-color: var(--ogm-role-agents);
   position: absolute;
   inset: 0;
-  width: var(--ogm-orb-md);
-  height: var(--ogm-orb-md);
+  /* Same 50px as the sound button beside it on the games list and the reviewed menu button (orb-md is 48px). */
+  width: 50px;
+  height: 50px;
 }
 
 /* Keep the floating control legible over bright game artwork. */
