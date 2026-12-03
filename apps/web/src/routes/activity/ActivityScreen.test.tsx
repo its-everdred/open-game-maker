@@ -134,6 +134,7 @@ describe('Activity', () => {
     state.admin = false;
     state.workerMedia = true;
     state.cancelled = true;
+    state.workCount = 0;
     render(
       <MemoryRouter>
         <ActivityScreen />
@@ -141,9 +142,11 @@ describe('Activity', () => {
     );
     expect(screen.getAllByRole('img')[0]).toHaveAttribute('src', '/capture.png');
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
+    expect(screen.queryByText('No activity yet.')).not.toBeInTheDocument();
     expect(screen.getByText(/0 done/)).toBeInTheDocument();
     state.workerMedia = false;
     state.cancelled = false;
+    state.workCount = 1;
   });
   it('opens another creator’s on-demand conversation for an administrator', () => {
     state.capability = 'creator';
@@ -214,6 +217,16 @@ describe('Activity', () => {
     );
     expect(screen.getByRole('link', { name: 'Play Finished task' })).toHaveAttribute('href', '/g/own');
     state.completed = false;
+  });
+  it('falls back to all games for an inaccessible game scope', () => {
+    state.capability = 'creator';
+    state.admin = false;
+    render(
+      <MemoryRouter initialEntries={['/all/activity?game=missing']}>
+        <ActivityScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('own ticket')).toBeInTheDocument();
   });
   it('does not show activity to a player', () => {
     state.capability = 'player';

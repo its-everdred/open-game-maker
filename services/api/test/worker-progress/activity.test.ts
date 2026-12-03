@@ -50,6 +50,15 @@ it('includes scoped queued tickets in the activity feed without changing the wor
     headers: asUser('u_qa_player'),
   });
   expect(qaDetail.status).toBe(403);
+  for (const path of [
+    `/games/${ids.game}/workers`,
+    `/games/${ids.game}/tickets/completed`,
+    `/games/${ids.game}/tickets/12/detail`,
+    `/games/${ids.game}/tickets/12/conversation`,
+  ]) {
+    const response = await app.request(`http://example.test/api/v1${path}`, { headers: asUser('u_qa_player') });
+    expect(response.status).toBe(403);
+  }
   expect(await read('')).toMatchObject({ workers: [] });
   expect(await read('?activity=1')).toMatchObject({ workers: [{ ticket: '12', state: 'todo', title: 'Queued task' }] });
 });

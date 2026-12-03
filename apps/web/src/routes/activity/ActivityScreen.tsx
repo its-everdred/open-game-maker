@@ -45,7 +45,9 @@ export function ActivityScreen() {
   const [params] = useSearchParams();
   const requestedGame = params.get('game');
   const [scope, setScope] = useState(requestedGame ?? 'all');
-  const scopedGames = scope === 'all' ? games : games.filter((game) => game.id === scope);
+  const scopeReady = !jobs.isLoading && !(admin && allGames.isLoading);
+  const effectiveScope = scope !== 'all' && scopeReady && !games.some((game) => game.id === scope) ? 'all' : scope;
+  const scopedGames = effectiveScope === 'all' ? games : games.filter((game) => game.id === effectiveScope);
   const workers = useWorkers(scopedGames, undefined, creatorId, true);
   const past = usePastTickets(scopedGames, creatorId);
   const [artifactPages, setArtifactPages] = useState(1);
@@ -137,7 +139,7 @@ export function ActivityScreen() {
           {requestedGame && games.some((game) => game.id === requestedGame) && (
             <GlassSegmented
               label="Scope"
-              value={scope}
+              value={effectiveScope}
               onValueChange={setScope}
               options={[
                 { value: requestedGame, label: games.find((game) => game.id === requestedGame)?.title ?? 'This game' },
@@ -149,7 +151,8 @@ export function ActivityScreen() {
             <p role="status">Loading activity…</p>
           )}
           {!(jobs.isLoading || workers.loading || past.loading || (admin && allGames.isLoading)) &&
-            total === 0 &&
+            workers.activity.length === 0 &&
+            past.tickets.length === 0 &&
             jobRows.length === 0 && <p>No activity yet.</p>}
           <GlassPane className="activity-summary">
             <div>

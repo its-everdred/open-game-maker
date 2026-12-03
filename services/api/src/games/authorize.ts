@@ -35,6 +35,7 @@ export function isCurrentGameEditor(
 // Review reads are visible across families to platform administrators, without granting game editing access.
 export function authorizedReviewGame(c: Context<ApiBindings>): GameRow {
   const principal = requirePrincipal(c, ['user']);
+  if (principal.platformRole === 'qa' && principal.capability === 'player') throw new HttpError(403, 'forbidden');
   if (principal.platformRole === 'qa' && c.req.method === 'GET') return authorizedGame(c, 'game.edit');
   if (!isReviewAdmin(c.get('deps'), principal)) {
     const game = authorizedGame(c, 'game.edit');
