@@ -73,10 +73,13 @@ describe('QA ticket fixtures (#873)', () => {
     for (const ticket of [running, closed]) {
       const response = await user(`/tickets/${ticket}/detail`);
       expect(response.status).toBe(200);
-      const body = (await response.json()) as { summary: string; media: { kind: string; url: string }[] };
+      const body = (await response.json()) as {
+        summary: string;
+        media: { kind: string; blobId: `sha256:${string}` }[];
+      };
       expect(body.summary).toMatch(/^QA:/);
       expect(body.media.map((item) => item.kind)).toEqual(['image', 'video', 'audio']);
-      const hash = `sha256:${body.media[0]!.url.split('/blobs/sha256/')[1]!.split('?')[0]}` as const;
+      const hash = body.media[0]!.blobId;
       expect((await deps.blobStore.open(hash))?.ref.mime).toBe('image/png');
     }
 
