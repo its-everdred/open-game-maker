@@ -5,6 +5,23 @@ import records from './showcase-data.json';
 import { Tile } from './Tile';
 
 afterEach(cleanup);
+
+it.each([false, true])('shows one centered fallback title with demo badge %s', (demo) => {
+  const game = {
+    id: 'g',
+    familyId: 'f',
+    ownerId: 'o',
+    repo: null,
+    title: 'The House of Loki',
+    createdAt: '',
+    publishedReleaseId: 'release',
+    demo,
+  };
+  const { container } = render(<Tile game={game} selected={false} tabIndex={0} onClick={vi.fn()} onFocus={vi.fn()} />);
+  expect(screen.getAllByText('The House of Loki')).toHaveLength(1);
+  expect(container.querySelector('.game-cover-placeholder')).toHaveTextContent('The House of Loki');
+  expect(container.querySelector('.game-tile-meta strong')).toBeNull();
+});
 const curatedFixtures = () =>
   mergeShowcase(
     records.map((record) => ({
