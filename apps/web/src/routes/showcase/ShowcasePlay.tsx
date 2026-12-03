@@ -90,7 +90,13 @@ export function ShowcasePlay() {
           </button>
         </FocusZone>
       )}
-      <iframe ref={frame} src={initial.current.src} title={entry.title} allow="autoplay; fullscreen" onLoad={onLoad} />
+      <iframe
+        ref={frame}
+        src={initial.current.src}
+        title={entry.title}
+        allow="autoplay; fullscreen 'none'"
+        onLoad={onLoad}
+      />
     </section>
   );
 }

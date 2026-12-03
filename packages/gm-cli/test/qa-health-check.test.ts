@@ -7,6 +7,7 @@ import type { GmContext } from '../src/command.js';
 import {
   expectedHealthHttpError,
   healthFrameReady,
+  healthMenuError,
   healthAssetFailure,
   healthResource,
   healthRoleMatches,
@@ -14,6 +15,13 @@ import {
 } from '../src/qa-health-check.js';
 
 describe('health check diagnostics', () => {
+  it('distinguishes a blocked menu from browser closure and the overall deadline', () => {
+    const timeout = Object.assign(new Error('locator.tap: Timeout 5000ms exceeded.'), { name: 'TimeoutError' });
+    const closed = new Error('locator.tap: Target page, context or browser has been closed');
+    expect(healthMenuError(timeout, false)).toEqual(new Error('the host menu button is covered or not actionable'));
+    expect(healthMenuError(timeout, true)).toBe(timeout);
+    expect(healthMenuError(closed, false)).toBe(closed);
+  });
   it('requires a ready bridge, dismissed loading layer and nonblank game frame', () => {
     const trace = [
       { dir: 'in', t: 'ready' },

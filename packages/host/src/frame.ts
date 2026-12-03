@@ -118,7 +118,8 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
   /* '*', not the default (the src origin): the games host sandboxes /d/, /p/ and /l/ documents by CSP, so they have an
    * opaque origin that matches no listed origin. WebKit then refused getGamepads() inside the frame ("Third-party iframes
    * are not allowed to call getGamepads()", a SecurityError thrown by the game) on every iPhone (2026-11-29). */
-  iframe.setAttribute('allow', 'autoplay *; fullscreen *; gamepad *');
+  // A game-owned fullscreen element would cover the host menu and its controls.
+  iframe.setAttribute('allow', "autoplay *; fullscreen 'none'; gamepad *");
   iframe.setAttribute('referrerpolicy', 'origin');
   Object.assign(iframe.style, { border: '0', width: '100%', height: '100%', display: 'block' });
   const prefix = options.live ? 'l' : isPreview ? 'p' : 'g';
