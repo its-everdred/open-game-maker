@@ -66,6 +66,10 @@ for (const viewport of viewports) {
     await frame.evaluate(() => (window as Window & { __fixture: FixtureHook }).__fixture.send('host.pause', {}));
     const pauseDialog = page.getByRole('dialog', { name: 'Paused' });
     await expect(pauseDialog).toBeVisible();
+    // Measure the settled sheet: separate bounding-box reads during its entrance can see different animation frames.
+    await pauseDialog.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    });
     await expect.poll(() => fixtureMessages(page)).toContain('lifecycle.pause');
     // Kevin, 2026-11-18: the studio circles sprayed over the pause panel. Pause shows one panel and nothing on top.
     await expect(page.getByRole('group', { name: 'Menu' })).toBeHidden();
