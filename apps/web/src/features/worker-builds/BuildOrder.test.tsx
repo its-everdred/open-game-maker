@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { BuildOrder } from './BuildOrder';
 
@@ -44,4 +44,22 @@ it('loads a game feature and lets the creator return to activity', async () => {
   expect(screen.getByText('Chat: Road ticket')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Back to activity' }));
   expect(back).toHaveBeenCalledOnce();
+}, 45_000);
+
+it('drops a selected feature when it is no longer in the refreshed list', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData(['build-order-features', 'owner', 'game'], { features: ['roads', 'trees'] });
+  render(
+    <QueryClientProvider client={client}>
+      <BuildOrder gameId="game" creatorId="owner" onBack={() => {}} />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByRole('combobox', { name: 'Build order' }), { target: { value: 'trees' } });
+  await act(async () => {
+    client.setQueryData(['build-order-features', 'owner', 'game'], { features: ['roads', 'rivers'] });
+  });
+  await waitFor(
+    () => expect((screen.getByRole('combobox', { name: 'Build order' }) as HTMLSelectElement).value).toBe('roads'),
+    { timeout: 30_000 },
+  );
 }, 45_000);

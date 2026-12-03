@@ -25,7 +25,8 @@ export function BuildOrder({
   });
   const [selected, setSelected] = useState<string>();
   const [conversation, setConversation] = useState<ConversationTarget>();
-  const feature = selected ?? features.data?.features[0];
+  const available = features.isError ? [] : (features.data?.features ?? []);
+  const feature = selected && available.includes(selected) ? selected : available[0];
   const order = useQuery({
     queryKey: ['build-order', creatorId, gameId, feature],
     queryFn: () => api<object>(`${path}/${encodeURIComponent(feature!)}`),
@@ -75,10 +76,10 @@ export function BuildOrder({
       </header>
       {features.isLoading && <p>Loading…</p>}
       {features.isError && <p role="alert">Build order unavailable.</p>}
-      {features.data?.features.length === 0 && <p>Build order unavailable.</p>}
-      {(features.data?.features.length ?? 0) > 1 && (
+      {!features.isError && features.data?.features.length === 0 && <p>Build order unavailable.</p>}
+      {available.length > 1 && (
         <select aria-label="Build order" value={feature} onChange={(event) => setSelected(event.target.value)}>
-          {features.data!.features.map((key) => (
+          {available.map((key) => (
             <option key={key} value={key}>
               {key}
             </option>
