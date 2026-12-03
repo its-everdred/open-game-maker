@@ -14,6 +14,10 @@ const TOKEN_PATTERNS = [
   /^\s*(?:OGM|AIUR|GITHUB|NETLIFY)_[A-Z0-9_]+=\S+/u,
 ];
 const ENTROPY_TOKEN = /[A-Za-z0-9+/=_-]{32,}/gu;
+// Asset IDs are names, not credentials. Only remove complete, delimited IDs;
+// scan the rest of the line (and explicit token patterns) as usual.
+const ASSET_ID =
+  /(?<![A-Za-z0-9_:/@.-])t[12]:[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9/._-]*@[A-Za-z0-9._-]+(?![A-Za-z0-9_/@.-])/gu;
 
 function entropy(value: string): number {
   const counts = new Map<string, number>();
@@ -59,7 +63,8 @@ export const secretRule: BoundaryRule = (input) => {
       }
       if (line.includes('data:')) return;
       ENTROPY_TOKEN.lastIndex = 0;
-      const tokenLike = [...line.matchAll(ENTROPY_TOKEN)].some(
+      const entropyLine = line.replace(ASSET_ID, ' ');
+      const tokenLike = [...entropyLine.matchAll(ENTROPY_TOKEN)].some(
         ({ 0: token }) =>
           !knownHash(
             line,
