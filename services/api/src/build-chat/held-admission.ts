@@ -28,7 +28,14 @@ type HeldClient = {
   releaseHeldConversation(id: string): Promise<unknown>;
 };
 
-type HeldInput = { privateContextRef: string; messageId: string; text: string; capUsd: string };
+type HeldInput = {
+  privateContextRef: string;
+  messageId: string;
+  text: string;
+  capUsd: string;
+  contextMessageId: string;
+  contextText: string;
+};
 
 // The caller first reserves budget and persists the exact input with its own idempotency key.
 // The creation fence prevents a lost response from causing a second upstream issue.
@@ -52,6 +59,12 @@ export async function startHeldWorker(
       Math.round(Number(cap.cap_amount) * 1_000_000) !== Math.round(Number(input.capUsd) * 1_000_000)
     )
       throw new Error('spend_cap_unconfirmed');
+    const context = await client.messageHeldConversation(
+      state.held.conversation_id,
+      input.contextText,
+      input.contextMessageId,
+    );
+    if (context.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
     const result = await client.messageHeldConversation(state.held.conversation_id, input.text, input.messageId);
     if (result.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
     await store.recordSent();

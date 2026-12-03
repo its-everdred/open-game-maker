@@ -5,6 +5,7 @@ import type { ApiBindings, AppDeps } from '../app/types.js';
 import { getChatRow, listSince } from '../build-chat/store.js';
 import { readBlob } from '../build-chat/attachments.js';
 import { signContextToken, verifyContextToken } from '../new-game/token.js';
+import { maySendReportToConversation } from '../reports/conversation-access.js';
 
 export const prefix = '/internal/agent-conversations';
 
@@ -24,11 +25,14 @@ type ConversationRow = {
   kind: string;
   reportId: string | null;
   messageId: string;
+  creatorId: string;
 };
 type ReportRow = {
   id: string;
   gameId: string;
   approval: string | null;
+  reporterId: string;
+  reporterType: string | null;
   buildHash: string;
   releaseId: string | null;
   text: string | null;
@@ -48,7 +52,7 @@ function authorizedContext(
   if (claims.request !== id) return c.json({ error: 'forbidden' }, 403);
   const conversation = deps.sqlite
     .prepare(
-      `SELECT id, game_id AS gameId, branch_id AS branchId, kind, report_id AS reportId, message_id AS messageId FROM agent_conversations WHERE id = ?`,
+      `SELECT id, game_id AS gameId, creator_id AS creatorId, branch_id AS branchId, kind, report_id AS reportId, message_id AS messageId FROM agent_conversations WHERE id = ?`,
     )
     .get(id) as ConversationRow | undefined;
   if (!conversation) return c.json({ error: 'not_found' }, 404);
@@ -56,13 +60,13 @@ function authorizedContext(
   const report = conversation.reportId
     ? (deps.sqlite
         .prepare(
-          `SELECT id, game_id AS gameId, approval, build_hash AS buildHash, release_id AS releaseId, text, error_json AS errorJson, bundle_key AS bundleKey, screenshot FROM reports WHERE id = ?`,
+          `SELECT id, game_id AS gameId, approval, reporter_id AS reporterId, reporter_type AS reporterType, build_hash AS buildHash, release_id AS releaseId, text, error_json AS errorJson, bundle_key AS bundleKey, screenshot FROM reports WHERE id = ?`,
         )
         .get(conversation.reportId) as ReportRow | undefined)
     : null;
   if (
     conversation.reportId &&
-    (!report || report.gameId !== conversation.gameId || (report.approval !== null && report.approval !== 'approved'))
+    (!report || report.gameId !== conversation.gameId || !maySendReportToConversation(report, conversation.creatorId))
   )
     return c.json({ error: 'not_found' }, 404);
   return { conversation, report: report ?? null };

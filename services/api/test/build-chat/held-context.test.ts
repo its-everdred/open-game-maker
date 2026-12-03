@@ -72,4 +72,31 @@ describe('private held conversation context', () => {
     deps.sqlite.prepare("UPDATE reports SET approval = 'approved' WHERE id = 'r1'").run();
     expect((await app.request(path, { headers })).status).toBe(200);
   });
+
+  it('does not expose an older report with unknown approval to another user', async () => {
+    const { app, deps } = setup();
+    const gameId = chatJob().gameId;
+    deps.sqlite
+      .prepare(
+        `INSERT INTO reports (id, game_id, build_hash, signature, route, reproduction, reporter_id, created_at) VALUES ('old', ?, 'build', 'sig', 'stored', 'wrong_behaviour', 'player', '2026-11-01T00:00:00.000Z')`,
+      )
+      .run(gameId);
+    const record = createHeldRecord(deps.sqlite, {
+      gameId,
+      creatorId: users.owner.userId,
+      branchId: 'main',
+      kind: 'repair',
+      idempotencyKey: 'old-repair',
+      reportId: 'old',
+      text: 'fix this',
+    });
+    const token = heldContextToken(deps, record.id, gameId);
+    expect(
+      (
+        await app.request(`/internal/agent-conversations/${record.id}`, {
+          headers: { authorization: `Bearer ${token}` },
+        })
+      ).status,
+    ).toBe(404);
+  });
 });

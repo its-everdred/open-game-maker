@@ -224,6 +224,7 @@ const routes = new Hono<ApiBindings>()
       const intake = recordReport(deps, {
         body: { ...body, bundleKey: undefined },
         reporterId: actor.userId,
+        ...(canEdit ? { editorReport: true } : {}),
         ...(canEdit ? {} : { approval: { reporterType: actor.capability } }),
         now: new Date(),
         ...(!probe &&

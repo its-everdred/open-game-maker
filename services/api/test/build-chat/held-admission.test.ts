@@ -44,7 +44,14 @@ function setup() {
       calls.push('release');
     }),
   };
-  const input = { privateContextRef: 'ogm:abc', messageId: 'm1', text: 'hello', capUsd: '1.00' };
+  const input = {
+    privateContextRef: 'ogm:abc',
+    messageId: 'm1',
+    text: 'hello',
+    capUsd: '1.00',
+    contextMessageId: 'context-m1',
+    contextText: 'private scoped context',
+  };
   return { calls, store, client, input, state: () => state };
 }
 
@@ -52,7 +59,17 @@ describe('held worker admission', () => {
   it('persists its identity and delivers the first message after the cap and before release', async () => {
     const { calls, client, store, input, state } = setup();
     await startHeldWorker(store, client, input);
-    expect(calls).toEqual(['start', 'persist-held', 'cap', 'message', 'persist-sent', 'release', 'persist-released']);
+    expect(calls).toEqual([
+      'start',
+      'persist-held',
+      'cap',
+      'message',
+      'message',
+      'persist-sent',
+      'release',
+      'persist-released',
+    ]);
+    expect(client.messageHeldConversation).toHaveBeenNthCalledWith(1, 'held-1', 'private scoped context', 'context-m1');
     expect(client.messageHeldConversation).toHaveBeenCalledWith('held-1', 'hello', 'm1');
     expect(state().phase).toBe('released');
   });
@@ -116,7 +133,7 @@ describe('held worker admission', () => {
     await expect(startHeldWorker(store, client, input)).rejects.toThrow('temporarily unavailable');
     await startHeldWorker(store, client, input);
     expect(client.startHeldConversation).toHaveBeenCalledTimes(1);
-    expect(client.messageHeldConversation).toHaveBeenCalledTimes(1);
+    expect(client.messageHeldConversation).toHaveBeenCalledTimes(2);
     expect(client.releaseHeldConversation).toHaveBeenCalledTimes(2);
   });
 });

@@ -95,7 +95,7 @@ describe('player report approval', () => {
   it('still hands an owner report to the repair worker with no approval step', async () => {
     const { fileWithBundle, claim, report, cards } = await setup();
     const reportId = await fileWithBundle(hint, ids.owner);
-    expect(report(reportId).approval).toBeNull();
+    expect(report(reportId)).toMatchObject({ approval: null, reporterType: 'creator' });
     expect((await claim()).reportId).toBe(reportId);
     expect(await cards()).toEqual([]);
   });

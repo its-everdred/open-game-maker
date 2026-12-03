@@ -29,6 +29,8 @@ export function recordReport(
     qaOrigin?: string;
     // Set when the reporter cannot edit the game: the report waits for its owner's approval before any agent sees it.
     approval?: { reporterType: 'player' | 'creator' };
+    // Set only after the report route has authorized the reporter as an editor.
+    editorReport?: boolean;
   },
 ): Intake {
   const { db } = deps;
@@ -116,7 +118,10 @@ export function recordReport(
         reporterId: input.reporterId,
         // A platform report goes to the platform queue, never to a game's repair agent, so it needs no approval.
         approval: input.approval && classification.route !== 'platform' ? 'pending' : null,
-        reporterType: input.approval && classification.route !== 'platform' ? input.approval.reporterType : null,
+        reporterType:
+          classification.route === 'platform'
+            ? null
+            : (input.approval?.reporterType ?? (input.editorReport ? 'creator' : null)),
         createdAt: at,
       };
       db.insert(schema.reports).values(report).run();
