@@ -3,27 +3,36 @@ import type { AppDeps } from '../app/types.js';
 import { markMirror } from './store.js';
 import { messageAttachments } from './attachments.js';
 import { voiceActor } from '../voice/access.js';
+import { heldWindowContextToken } from '../agent-conversations/routes.js';
 
-type Pending = { id: string; conversationId: string; gameId: string; creatorId: string; aiurId: string; text: string };
+type Message = { id: string; conversationId: string; gameId: string; creatorId: string; aiurId: string; text: string };
+type Pending = Message & { seq: number };
 
-export async function sendHeldMessage(deps: AppDeps, client: AiurClient, row: Pending): Promise<boolean> {
+export async function sendHeldMessage(deps: AppDeps, client: AiurClient, row: Message): Promise<boolean> {
   const attachments = messageAttachments(deps.sqlite, row.id);
   if (attachments.length) {
+    const slot = Math.floor(Date.now() / 3_600_000);
+    const token = heldWindowContextToken(deps, row.conversationId, row.gameId, slot);
     const base = new URL(
       `/internal/agent-conversations/${encodeURIComponent(row.conversationId)}`,
       deps.config.publicOrigin,
     ).href;
     const notice = [
-      'Private attachments are available using the scoped bearer from the opening context:',
+      `Private attachments are available using the Authorization header Bearer ${token}:`,
       ...attachments.map(
         (attachment) => `${attachment.name}: ${base}/attachments/${encodeURIComponent(attachment.id)}`,
       ),
     ].join('\n');
-    const result = await client.messageHeldConversation(row.aiurId, notice, `attachments:${row.id}`);
+    const result = await client.messageHeldConversation(
+      row.aiurId,
+      notice,
+      `attachments:${row.id}:${slot}`,
+      AbortSignal.timeout(10_000),
+    );
     if (result.warning === 'outcome_unknown') return false;
   }
   if (row.text) {
-    const result = await client.messageHeldConversation(row.aiurId, row.text, row.id);
+    const result = await client.messageHeldConversation(row.aiurId, row.text, row.id, AbortSignal.timeout(10_000));
     if (result.warning === 'outcome_unknown') return false;
   }
   return true;
@@ -31,20 +40,32 @@ export async function sendHeldMessage(deps: AppDeps, client: AiurClient, row: Pe
 
 // The source row is the durable outbox. Retry with the same message id after a
 // timeout or restart, and do not overtake an earlier pending message.
+const scanCursor = new WeakMap<AppDeps, number>();
 export async function retryHeldMessages(deps: AppDeps): Promise<void> {
+  const cursor = scanCursor.get(deps) ?? 0;
   const rows = deps.sqlite
     .prepare(
       `
-    SELECT m.id, m.job_id AS conversationId, c.game_id AS gameId, c.creator_id AS creatorId, c.aiur_conversation_id AS aiurId, m.text
+    SELECT m.seq, m.id, m.job_id AS conversationId, c.game_id AS gameId, c.creator_id AS creatorId, c.aiur_conversation_id AS aiurId, m.text
     FROM build_chat_messages m JOIN agent_conversations c ON c.id = m.job_id
     WHERE m.mirror_state = 'pending' AND m.actor = 'creator' AND m.kind = 'text'
       AND m.text IS NOT NULL AND c.phase = 'released' AND c.aiur_conversation_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM build_chat_messages earlier WHERE earlier.job_id = m.job_id
+        AND earlier.actor = 'creator' AND earlier.kind = 'text' AND earlier.mirror_state = 'pending'
+        AND earlier.text IS NOT NULL AND earlier.seq < m.seq)
+      AND m.seq > ?
     ORDER BY m.seq LIMIT 100
   `,
     )
-    .all() as Pending[];
+    .all(cursor) as Pending[];
+  if (!rows.length) {
+    scanCursor.set(deps, 0);
+    if (cursor) return retryHeldMessages(deps);
+    return;
+  }
   const blocked = new Set<string>();
   for (const row of rows) {
+    scanCursor.set(deps, row.seq);
     if (blocked.has(row.conversationId)) continue;
     try {
       const actor = voiceActor(deps.db, {

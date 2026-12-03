@@ -131,6 +131,26 @@ describe('BuildChatDock', () => {
     expect(api).not.toHaveBeenCalledWith('/jobs', expect.anything());
   });
 
+  it('resumes an unfinished opening before reopening its editor chat', async () => {
+    const conversationId = 'c_00000000-0000-4000-8000-000000000002';
+    api.mockImplementation(async (path: string) => {
+      if (path === '/games/g_1/conversations')
+        return { conversations: [{ id: conversationId, kind: 'edit', branchId: 'main', phase: 'held' }] };
+      if (path.endsWith('/resume')) return { conversationId };
+      if (path.includes('/messages')) return { messages: [], nextSince: 0 };
+      throw new Error('unexpected request');
+    });
+    renderDock();
+    act(() => useDock.getState().startEdit({ gameId: 'g_1', branchId: 'main', title: 'Goblin Cellar' }));
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(
+        `/games/g_1/conversations/${conversationId}/resume`,
+        expect.objectContaining({ method: 'POST' }),
+      ),
+    );
+    expect(useDock.getState().openJobId).toBe(conversationId);
+  });
+
   it('reopens a previous private bug conversation from the editor', async () => {
     const conversationId = 'c_00000000-0000-4000-8000-000000000004';
     api.mockImplementation(async (path: string) => {

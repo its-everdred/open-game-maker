@@ -6,6 +6,7 @@ import { getChatRow, listSince } from '../build-chat/store.js';
 import { getAttachment, messageAttachments, readBlob, toChatAttachment } from '../build-chat/attachments.js';
 import { signContextToken, verifyContextToken } from '../new-game/token.js';
 import { maySendReportToConversation } from '../reports/conversation-access.js';
+import { voiceActor } from '../voice/access.js';
 
 export const prefix = '/internal/agent-conversations';
 
@@ -61,6 +62,15 @@ function authorizedContext(
     .get(id) as ConversationRow | undefined;
   if (!conversation) return c.json({ error: 'not_found' }, 404);
   if (claims.game !== conversation.gameId) return c.json({ error: 'forbidden' }, 403);
+  if (
+    !voiceActor(deps.db, {
+      kind: 'edit',
+      game_id: conversation.gameId,
+      creator_id: conversation.creatorId,
+      session_id: conversation.id.slice(2),
+    })
+  )
+    return c.json({ error: 'forbidden' }, 403);
   const report = conversation.reportId
     ? (deps.sqlite
         .prepare(

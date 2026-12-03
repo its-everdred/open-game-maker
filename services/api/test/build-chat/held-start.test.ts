@@ -3,6 +3,8 @@ import type { AiurClient } from '@ogm/aiur-client';
 import { beginHeldConversation } from '../../src/build-chat/held-start.js';
 import { chatJob, makeChatDeps, users } from './setup.js';
 
+vi.mock('../../src/voice/access.js', () => ({ voiceActor: () => ({ userId: 'creator' }) }));
+
 function setup() {
   const deps = makeChatDeps();
   deps.sqlite.prepare('UPDATE games SET github_path = ? WHERE id = ?').run('games/example', chatJob().gameId);

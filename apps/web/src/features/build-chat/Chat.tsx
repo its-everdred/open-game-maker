@@ -21,7 +21,7 @@ import { reduceMessages, subscribeChat, subscribePrivateChat, type StreamedChatM
 import './chat.css';
 
 type Refusal = Extract<AdmissionResult, { kind: 'refused' }>;
-type ConversationSummary = { id: string; kind: string; branchId: string; createdAt?: string };
+type ConversationSummary = { id: string; kind: string; branchId: string; phase?: string; createdAt?: string };
 
 export function Chat({
   jobId,
@@ -61,6 +61,7 @@ export function Chat({
   const [refusal, setRefusal] = useState<Refusal>();
   const [waitingForAdmin, setWaitingForAdmin] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [composerEpoch, setComposerEpoch] = useState(0);
   const [admissionError, setAdmissionError] = useState('');
   const since = useRef(0);
   const previousStream = useRef<string | undefined>(undefined);
@@ -89,18 +90,27 @@ export function Chat({
     let current = true;
     const lookup = api<{ conversations: ConversationSummary[] }>(
       `/games/${encodeURIComponent(draft.gameId)}/conversations`,
-    ).then(({ conversations }) => {
+    ).then(async ({ conversations }) => {
       if (!Array.isArray(conversations)) throw new Error('conversation_history_unavailable');
       const matching = conversations.filter((item) => item.branchId === draft.branchId);
       if (current) setHistory(matching);
-      return matching.find((item) => item.kind === 'edit')?.id;
+      const existing = matching.find((item) => item.kind === 'edit');
+      if (existing?.phase && existing.phase !== 'released') {
+        await api(
+          `/games/${encodeURIComponent(draft.gameId)}/conversations/${encodeURIComponent(existing.id)}/resume`,
+          { method: 'POST' },
+        );
+      }
+      return existing?.id;
     });
     resumeLookup.current = lookup;
     void lookup
       .then((existing) => {
         if (current && !admittingRef.current && existing) onAdmitted?.(existing, draft);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (current) setAdmissionError('The conversation could not be resumed. Try again.');
+      });
     return () => {
       current = false;
     };
@@ -241,10 +251,31 @@ export function Chat({
               className="tap-secondary"
               key={item.id}
               type="button"
-              disabled={item.id === streamId}
+              disabled={item.id === streamId || submitting}
               onClick={() => {
-                setMessages([]);
-                onAdmitted?.(item.id, target);
+                if (item.phase && item.phase !== 'released') {
+                  setSubmitting(true);
+                  void api(
+                    `/games/${encodeURIComponent(target.gameId)}/conversations/${encodeURIComponent(item.id)}/resume`,
+                    { method: 'POST' },
+                  )
+                    .then(() => {
+                      if (!mountedRef.current) return;
+                      setMessages([]);
+                      setComposerEpoch((value) => value + 1);
+                      onAdmitted?.(item.id, target);
+                    })
+                    .catch(() => {
+                      if (mountedRef.current) setAdmissionError('The conversation could not be resumed. Try again.');
+                    })
+                    .finally(() => {
+                      if (mountedRef.current) setSubmitting(false);
+                    });
+                } else {
+                  setMessages([]);
+                  setComposerEpoch((value) => value + 1);
+                  onAdmitted?.(item.id, target);
+                }
               }}
             >
               {item.kind === 'repair' ? 'Bug report' : 'Editor chat'}
@@ -312,6 +343,7 @@ export function Chat({
         ) : null}
         {useAiurComposer ? (
           <AiurComposer
+            key={composerEpoch}
             reading={composerReading}
             dictationTarget={dictationTarget}
             jobId={streamId ?? `edit-${target.gameId}-${target.branchId}`}

@@ -66,7 +66,7 @@ export async function appendVoiceTranscript(
   if (!voiceActor(deps.db, request.target)) return null;
   const identity = JSON.stringify([targetKey(request.target), request.conversation_id, request.actor, request.turn_id]);
   const id = `m_${stableUuid(identity)}`;
-  if (request.target.kind === 'edit' && !request.target.job_id?.startsWith('j_')) {
+  if (request.target.kind === 'edit' && !request.target.job_id?.startsWith('j_') && !jobFor(deps.db, request.target)) {
     const conversation = voiceConversation(deps, request.target);
     if (!conversation) {
       if (request.actor !== 'creator') return null;

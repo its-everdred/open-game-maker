@@ -51,6 +51,7 @@ function setup() {
     capUsd: '1.00',
     contextMessageId: 'context-m1',
     contextText: 'private scoped context',
+    authorize: () => {},
   };
   return { calls, store, client, input, state: () => state };
 }
@@ -89,6 +90,43 @@ describe('held worker admission', () => {
     expect(client.messageHeldConversation).not.toHaveBeenCalled();
     expect(client.releaseHeldConversation).not.toHaveBeenCalled();
     expect(state().phase).toBe('held');
+  });
+
+  it('does not forward private context or release after access is revoked during admission', async () => {
+    const { client, store, input } = setup();
+    let allowed = true;
+    client.setSpendCap.mockImplementationOnce(async () => {
+      allowed = false;
+      return { cap_amount: '1.00', state: 'active' as const };
+    });
+    await expect(
+      startHeldWorker(store, client, {
+        ...input,
+        authorize: () => {
+          if (!allowed) throw new Error('forbidden');
+        },
+      }),
+    ).rejects.toThrow('forbidden');
+    expect(client.messageHeldConversation).not.toHaveBeenCalled();
+    expect(client.releaseHeldConversation).not.toHaveBeenCalled();
+  });
+
+  it('does not release when access is revoked after the source message', async () => {
+    const { client, store, input } = setup();
+    let allowed = true;
+    client.messageHeldConversation.mockResolvedValueOnce({ request_id: 'context' }).mockImplementationOnce(async () => {
+      allowed = false;
+      return { request_id: 'source' };
+    });
+    await expect(
+      startHeldWorker(store, client, {
+        ...input,
+        authorize: () => {
+          if (!allowed) throw new Error('forbidden');
+        },
+      }),
+    ).rejects.toThrow('forbidden');
+    expect(client.releaseHeldConversation).not.toHaveBeenCalled();
   });
 
   it('does not release when Aiur reports a different or exhausted cap', async () => {

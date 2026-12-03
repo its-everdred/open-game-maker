@@ -1,9 +1,12 @@
 import { Hono } from 'hono';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createHeldRecord } from '../../src/build-chat/held-store.js';
 import routes, { heldContextToken } from '../../src/agent-conversations/routes.js';
 import type { ApiBindings } from '../../src/app/types.js';
 import { chatJob, makeChatDeps, users } from './setup.js';
+
+const access = vi.hoisted(() => ({ allowed: true }));
+vi.mock('../../src/voice/access.js', () => ({ voiceActor: () => (access.allowed ? { userId: 'creator' } : null) }));
 
 function setup() {
   const deps = makeChatDeps();
@@ -25,6 +28,19 @@ function setup() {
 }
 
 describe('private held conversation context', () => {
+  it('revokes a scoped bearer as soon as the creator loses edit access', async () => {
+    const { app, deps, record } = setup();
+    const token = heldContextToken(deps, record.id, record.gameId);
+    const path = `/internal/agent-conversations/${record.id}`;
+    const headers = { authorization: `Bearer ${token}` };
+    expect((await app.request(path, { headers })).status).toBe(200);
+    access.allowed = false;
+    try {
+      expect((await app.request(path, { headers })).status).toBe(403);
+    } finally {
+      access.allowed = true;
+    }
+  });
   it('requires a scoped token and returns the exact source message', async () => {
     const { app, deps, record } = setup();
     const path = `/internal/agent-conversations/${record.id}`;

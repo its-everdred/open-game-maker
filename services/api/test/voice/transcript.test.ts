@@ -6,7 +6,7 @@ import type { AiurClient } from '@ogm/aiur-client';
 import { listSince } from '../../src/build-chat/store.js';
 import { gameDrafts } from '../../src/new-game/drafts.js';
 import { scopeSessions } from '../../src/scope/store.js';
-import { buildBriefing, type VoiceTarget } from '../../src/voice/briefing-push.js';
+import { buildBriefing, editAdmissionKey, type VoiceTarget } from '../../src/voice/briefing-push.js';
 import { ids } from '../budget/fixture.js';
 import { worked } from './access-fixture.js';
 import { makeApp } from '../helpers.js';
@@ -73,6 +73,25 @@ async function setup() {
 }
 
 describe('POST /internal/voice/transcript', () => {
+  it('records an unpinned legacy edit transcript on the existing job', async () => {
+    const { deps, request } = await setup();
+    const target: VoiceTarget = {
+      kind: 'edit',
+      game_id: ids.game,
+      creator_id: ids.creator,
+      session_id: '29000000-0000-4000-8000-000000000097',
+    };
+    deps.db
+      .update(schema.jobs)
+      .set({ idempotencyKey: editAdmissionKey(target) })
+      .where(eq(schema.jobs.id, ids.running))
+      .run();
+    expect((await request(target, 'creator', 'Continue the old build')).status).toBe(200);
+    expect(listSince(deps.sqlite, ids.running, 0)).toEqual([
+      expect.objectContaining({ text: 'Continue the old build' }),
+    ]);
+    expect(deps.sqlite.prepare('SELECT COUNT(*) AS count FROM agent_conversations').get()).toMatchObject({ count: 0 });
+  }, 120_000);
   it('rejects a transcript from a downgraded creator session', async () => {
     const { deps, request } = await setup();
     deps.db

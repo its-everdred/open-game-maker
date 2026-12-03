@@ -35,6 +35,7 @@ type HeldInput = {
   capUsd: string;
   contextMessageId: string;
   contextText: string;
+  authorize: () => void;
 };
 
 // The caller first reserves budget and persists the exact input with its own idempotency key.
@@ -60,12 +61,14 @@ export async function startHeldWorker(
       Math.round(Number(cap.cap_amount) * 1_000_000) !== Math.round(Number(input.capUsd) * 1_000_000)
     )
       throw new Error('spend_cap_unconfirmed');
+    input.authorize();
     const context = await client.messageHeldConversation(
       state.held.conversation_id,
       input.contextText,
       input.contextMessageId,
     );
     if (context.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
+    input.authorize();
     const result = await client.messageHeldConversation(state.held.conversation_id, input.text, input.messageId);
     if (result.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
     await store.recordSent();
@@ -73,6 +76,7 @@ export async function startHeldWorker(
   }
   if (state.phase === 'sent') {
     if (recoveringSent) {
+      input.authorize();
       const context = await client.messageHeldConversation(
         state.held.conversation_id,
         input.contextText,
@@ -80,6 +84,7 @@ export async function startHeldWorker(
       );
       if (context.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
     }
+    input.authorize();
     await client.releaseHeldConversation(state.held.conversation_id);
     await store.recordReleased();
   }

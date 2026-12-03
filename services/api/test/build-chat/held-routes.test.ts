@@ -1,9 +1,54 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AiurClient } from '@ogm/aiur-client';
 import { heldContextToken } from '../../src/agent-conversations/routes.js';
+import { createHeldRecord, heldAdmissionStore } from '../../src/build-chat/held-store.js';
+
+vi.mock('../../src/voice/access.js', () => ({ voiceActor: () => ({ userId: 'creator' }) }));
 import { as, chatJob, makeChatApp } from './setup.js';
 
 describe('game conversation admission', () => {
+  it('resumes a held opening using the stored original words and idempotency key', async () => {
+    const { app, deps } = await makeChatApp();
+    deps.sqlite.prepare('UPDATE games SET github_path = ? WHERE id = ?').run('games/example', chatJob().gameId);
+    const record = createHeldRecord(deps.sqlite, {
+      gameId: chatJob().gameId,
+      creatorId: 'u_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e03',
+      branchId: 'main',
+      kind: 'edit',
+      idempotencyKey: 'resume-test',
+      text: 'original opening',
+    });
+    const store = heldAdmissionStore(deps.sqlite, record.id);
+    await store.claim();
+    await store.recordHeld({ conversation_id: 'held-1', ticket: '42' });
+    const aiur = {
+      startHeldConversation: vi.fn(),
+      setSpendCap: vi.fn(async (_ticket: string, amount: string) => ({ cap_amount: amount, state: 'active' })),
+      messageHeldConversation: vi.fn(async () => ({ request_id: '1' })),
+      releaseHeldConversation: vi.fn(async () => ({})),
+    };
+    // Admission reserves before upstream creation; mirror that already-persisted reservation.
+    deps.sqlite
+      .prepare(
+        'INSERT INTO draft_budget (draft_id, family_id, user_id, cap_micro_usd, started_at) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(
+        record.id,
+        'f_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e02',
+        'u_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e03',
+        1000000,
+        '2026-12-03T00:00:00.000Z',
+      );
+    deps.aiurClientForGame = async () => aiur as unknown as AiurClient;
+    const response = await app.request(`/api/v1/games/${chatJob().gameId}/conversations/${record.id}/resume`, {
+      method: 'POST',
+      headers: as('owner'),
+    });
+    expect(response.status).toBe(202);
+    expect(aiur.startHeldConversation).not.toHaveBeenCalled();
+    expect(aiur.messageHeldConversation).toHaveBeenLastCalledWith('held-1', 'original opening', record.messageId);
+    expect(aiur.releaseHeldConversation).toHaveBeenCalledOnce();
+  }, 120_000);
   it('requires an editor and reuses the same held start for a retry', async () => {
     const { app, deps } = await makeChatApp();
     deps.sqlite.prepare('UPDATE games SET github_path = ? WHERE id = ?').run('games/example', chatJob().gameId);
@@ -76,7 +121,12 @@ describe('game conversation admission', () => {
     expect((await followup()).status).toBe(202);
     expect((await followup()).status).toBe(202);
     expect(aiur.messageHeldConversation).toHaveBeenCalledTimes(3);
-    expect(aiur.messageHeldConversation).toHaveBeenLastCalledWith('held-1', 'And another thing', followupId);
+    expect(aiur.messageHeldConversation).toHaveBeenLastCalledWith(
+      'held-1',
+      'And another thing',
+      followupId,
+      expect.any(AbortSignal),
+    );
     const upload = await app.request(`${url}/${firstJson.conversationId}/attachments`, {
       method: 'POST',
       headers: { ...as('owner'), 'content-type': 'text/plain', 'x-file-name': 'note.txt' },
@@ -94,17 +144,20 @@ describe('game conversation admission', () => {
       }),
     });
     expect(attached.status).toBe(202);
+    expect(aiur.messageHeldConversation.mock.calls[3]?.[1]).toMatch(/Bearer ngc1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
     expect(aiur.messageHeldConversation).toHaveBeenNthCalledWith(
       4,
       'held-1',
       expect.stringContaining(`/attachments/${attachment.id}`),
-      'attachments:m_00000000-0000-4000-8000-000000000002',
+      expect.stringMatching(/^attachments:m_00000000-0000-4000-8000-000000000002:\d+$/),
+      expect.any(AbortSignal),
     );
     expect(aiur.messageHeldConversation).toHaveBeenNthCalledWith(
       5,
       'held-1',
       'See note',
       'm_00000000-0000-4000-8000-000000000002',
+      expect.any(AbortSignal),
     );
     const token = heldContextToken(deps, firstJson.conversationId, chatJob().gameId);
     const privateFile = await app.request(

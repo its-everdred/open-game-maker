@@ -202,7 +202,7 @@ async function deliverEdit(
   request: InstructRequest,
 ): Promise<'delivered' | 'queued_at_reset' | 'needs_choice'> {
   if (request.target.kind !== 'edit') throw new Error('not an edit target');
-  if (!request.target.job_id?.startsWith('j_')) {
+  if (!request.target.job_id?.startsWith('j_') && !jobFor(deps.db, request.target)) {
     if (!voiceActor(deps.db, request.target)) throw new Error('voice access revoked');
     const id = `m_${stableUuid(`${targetKey(request.target)}:${request.idempotency_key}`)}`;
     const conversation = voiceConversation(deps, request.target);
@@ -218,6 +218,17 @@ async function deliverEdit(
         }
         throw error;
       }
+    }
+    const opening = deps.sqlite
+      .prepare('SELECT message_id AS messageId FROM agent_conversations WHERE id = ?')
+      .get(conversation.id) as { messageId: string } | undefined;
+    if (opening?.messageId === id) {
+      const row = getChatRow(deps.sqlite, id);
+      if (!row || row.jobId !== conversation.id || row.text !== request.text || row.actor !== 'creator')
+        throw new Error('voice message conflict');
+      if (conversation.phase !== 'released') await startVoiceConversation(deps, request.target, request.text, id);
+      clearVoiceWaitingOn(request.target);
+      return 'delivered';
     }
     if (conversation.phase !== 'released') throw new Error('voice conversation not ready');
     const { row, inserted } = insertChatRow(deps.sqlite, {

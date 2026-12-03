@@ -6,7 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { listSince } from '../../src/build-chat/store.js';
 import { createChatJobDirectory } from '../../src/build-chat/job-directory.js';
 import { writeLimits } from '../../src/energy/store.js';
-import { buildBriefing, clearVoiceWaitingOn, type VoiceTarget } from '../../src/voice/briefing-push.js';
+import {
+  buildBriefing,
+  clearVoiceWaitingOn,
+  editAdmissionKey,
+  type VoiceTarget,
+} from '../../src/voice/briefing-push.js';
 import { gameDrafts } from '../../src/new-game/drafts.js';
 import { allowJobCreate } from '../../src/jobs/rate-limit.js';
 import { ids, NOW } from '../budget/fixture.js';
@@ -55,6 +60,57 @@ async function setup() {
 }
 
 describe('POST /internal/voice/instruct', () => {
+  it('resumes a voice opening after a release failure', async () => {
+    const { deps, request } = await setup();
+    deps.sqlite.prepare('UPDATE games SET github_path = ? WHERE id = ?').run('games/example', ids.game);
+    const client = {
+      startHeldConversation: vi.fn(async () => ({ conversation_id: 'held-1', ticket: '42' })),
+      setSpendCap: vi.fn(async (_ticket: string, amount: string) => ({ cap_amount: amount, state: 'active' as const })),
+      messageHeldConversation: vi.fn(async () => ({ request_id: '1' })),
+      releaseHeldConversation: vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({}),
+    };
+    deps.aiurClientForGame = async () => client as unknown as AiurClient;
+    const target: VoiceTarget = {
+      kind: 'edit',
+      game_id: ids.game,
+      creator_id: ids.creator,
+      session_id: '29000000-0000-4000-8000-000000000098',
+    };
+    expect(await (await request(target, 'Hello there')).json()).toMatchObject({ status: 'failed' });
+    expect(await (await request(target, 'Hello there')).json()).toMatchObject({ status: 'delivered' });
+    expect(client.startHeldConversation).toHaveBeenCalledOnce();
+    expect(client.releaseHeldConversation).toHaveBeenCalledTimes(2);
+  }, 120_000);
+
+  it('routes an unpinned legacy edit session to its existing job', async () => {
+    const { deps, message, request } = await setup();
+    const target: VoiceTarget = {
+      kind: 'edit',
+      game_id: ids.game,
+      creator_id: ids.creator,
+      session_id: '29000000-0000-4000-8000-000000000097',
+    };
+    deps.db
+      .update(schema.jobs)
+      .set({ idempotencyKey: editAdmissionKey(target) })
+      .where(eq(schema.jobs.id, ids.running))
+      .run();
+    deps.registry.chatJobs = {
+      get: async () => ({
+        jobId: ids.running,
+        gameId: ids.game,
+        familyId: ids.family,
+        ownerId: ids.creator,
+        kind: 'feature',
+        state: 'running',
+        aiur: { daemonSlug: 'game', ticket: '7' },
+      }),
+      active: async () => [],
+    };
+    deps.registry.aiurClientFor = async () => ({ message }) as unknown as AiurClient;
+    expect(await (await request(target, 'Continue the old build')).json()).toMatchObject({ status: 'delivered' });
+    expect(message).toHaveBeenCalled();
+  }, 120_000);
   it('starts a private editor conversation from a voice instruction without a build job', async () => {
     const { deps, request } = await setup();
     deps.sqlite.prepare('UPDATE games SET github_path = ? WHERE id = ?').run('games/example', ids.game);

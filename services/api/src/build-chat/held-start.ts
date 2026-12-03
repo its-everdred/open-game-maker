@@ -10,6 +10,7 @@ import { toUsdString } from '../jobs/spend-cap.js';
 import { reserveHeldConversation } from './held-budget.js';
 import { startHeldWorker } from './held-admission.js';
 import { heldAdmissionStore } from './held-store.js';
+import { voiceActor } from '../voice/access.js';
 
 type User = Extract<Principal, { kind: 'user' }>;
 type Input = {
@@ -72,6 +73,22 @@ export async function beginHeldConversation(deps: AppDeps, principal: User, inpu
     messageId: conversation.messageId,
     text: input.text,
     capUsd: toUsdString(capMicroUsd),
+    authorize: () => {
+      if (
+        !voiceActor(deps.db, {
+          kind: 'edit',
+          game_id: game.id,
+          creator_id: principal.userId,
+          session_id: conversation.id.slice(2),
+        })
+      )
+        throw new HttpError(403, 'forbidden');
+      if (input.reportId) {
+        const current = findReport(deps.db, input.reportId);
+        if (current.gameId !== game.id || !maySendReportToConversation(current, principal.userId))
+          throw new HttpError(403, 'report_not_approved');
+      }
+    },
   });
   return { conversationId: conversation.id, messageId: conversation.messageId };
 }

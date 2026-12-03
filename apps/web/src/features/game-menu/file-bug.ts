@@ -39,7 +39,9 @@ export async function fileBug(
     text: bug.text,
     idempotencyKey: `edit:bug-${bug.attempt}`,
   });
-  if (bug.captures?.length) await attachCaptures(target.gameId, result.conversationId, bug.attempt, bug.captures);
+  const fullLog = `${bug.text}\n\n${bug.log}`.length > REPORT_TEXT_MAX ? bug.log : undefined;
+  if (bug.captures?.length || fullLog)
+    await attachCaptures(target.gameId, result.conversationId, bug.attempt, bug.captures ?? [], fullLog);
   return {
     jobId: result.conversationId,
     conversationDraft: { gameId: target.gameId, branchId: target.branchId, title: 'Bug report' },
@@ -51,6 +53,7 @@ async function attachCaptures(
   conversationId: string,
   attempt: string,
   captures: BugCapture[],
+  fullLog?: string,
 ): Promise<void> {
   const requestDeadline = AbortSignal.timeout(10_000);
   const messageId = `m_${attempt}`;
@@ -60,6 +63,15 @@ async function attachCaptures(
   });
   if (history.messages.some((message) => message.id === messageId)) return;
   const uploadDeadline = AbortSignal.any([requestDeadline, AbortSignal.timeout(7_000)]);
+  const logAttachment = fullLog
+    ? await uploadPrivateChatAttachment(
+        gameId,
+        conversationId,
+        new File([fullLog], 'game-diagnostics.txt', { type: 'text/plain' }),
+        'text/plain',
+        uploadDeadline,
+      )
+    : undefined;
   const results = await Promise.allSettled(
     captures.slice(0, 3).map(async ({ label, image }) => {
       const encoded = image.slice(image.indexOf(',') + 1);
@@ -73,11 +85,18 @@ async function attachCaptures(
       return uploadPrivateChatAttachment(gameId, conversationId, file, 'image/webp', uploadDeadline);
     }),
   );
-  const attachments = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+  const attachments = [
+    ...(logAttachment ? [logAttachment] : []),
+    ...results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])),
+  ];
   if (attachments.length === 0) throw new Error('bug_capture_upload_failed');
   await api(path, {
     method: 'POST',
-    json: { id: messageId, text: 'Recent game screenshots', attachments: attachments.map(({ id }) => id) },
+    json: {
+      id: messageId,
+      text: fullLog ? 'Game diagnostics and screenshots' : 'Recent game screenshots',
+      attachments: attachments.map(({ id }) => id),
+    },
     signal: requestDeadline,
   });
 }

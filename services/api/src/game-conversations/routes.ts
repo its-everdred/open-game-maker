@@ -130,6 +130,48 @@ const routes = new Hono<ApiBindings>()
     });
     return c.json(toChatAttachment(attachment), 201);
   })
+  .post('/:gameId/conversations/:conversationId/resume', async (c) => {
+    const principal = requirePrincipal(c, ['user']);
+    const deps = c.get('deps');
+    const game = authorizedGame(c, 'game.edit');
+    if (!isCurrentGameEditor(deps, game, principal)) throw new HttpError(403, 'forbidden');
+    if (!allowJobCreate(deps, principal.userId)) throw new HttpError(429, 'rate_limited');
+    const row = deps.sqlite
+      .prepare(
+        `SELECT branch_id AS branchId, kind, idempotency_key AS idempotencyKey,
+      report_id AS reportId, message_id AS messageId FROM agent_conversations
+      WHERE id = ? AND game_id = ? AND creator_id = ?`,
+      )
+      .get(c.req.param('conversationId'), game.id, principal.userId) as
+      | {
+          branchId: string;
+          kind: 'edit' | 'repair';
+          idempotencyKey: string;
+          reportId: string | null;
+          messageId: string;
+        }
+      | undefined;
+    if (!row) throw new HttpError(404, 'conversation_not_found');
+    const opening = getChatRow(deps.sqlite, row.messageId);
+    if (!opening || opening.jobId !== c.req.param('conversationId') || !opening.text)
+      throw new HttpError(409, 'conversation_not_ready');
+    try {
+      return c.json(
+        await beginHeldConversation(deps, principal, {
+          gameId: game.id,
+          branchId: row.branchId,
+          kind: row.kind,
+          idempotencyKey: row.idempotencyKey,
+          text: opening.text,
+          ...(row.reportId ? { reportId: row.reportId } : {}),
+        }),
+        202,
+      );
+    } catch (error) {
+      if (error instanceof AdmissionRefused) return c.json(error.body, 402);
+      throw error;
+    }
+  })
   .post('/:gameId/conversations/:conversationId/messages', async (c) => {
     const principal = requirePrincipal(c, ['user']);
     const deps = c.get('deps');

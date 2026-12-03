@@ -110,4 +110,23 @@ describe('filing a bug from the play menu', () => {
     expect(text).toHaveLength(REPORT_TEXT_MAX);
     expect(text.startsWith(`${bug.text}\n\n`)).toBe(true);
   });
+
+  it('keeps the full long diagnostic log privately available to the repair agent', async () => {
+    const log = 'diagnostic data '.repeat(500);
+    upload.mockImplementation(async (_game: string, _conversation: string, file: File) => ({ id: file.name }));
+    await fileBug({ start: start(), report: report() }, { ...target, owner: true }, { ...bug, log });
+    expect(upload).toHaveBeenCalledWith(
+      'g1',
+      'c1',
+      expect.objectContaining({ name: 'game-diagnostics.txt' }),
+      'text/plain',
+      expect.any(AbortSignal),
+    );
+    expect(post).toHaveBeenCalledWith(
+      '/games/g1/conversations/c1/messages',
+      expect.objectContaining({
+        json: expect.objectContaining({ attachments: ['game-diagnostics.txt'] }),
+      }),
+    );
+  });
 });
