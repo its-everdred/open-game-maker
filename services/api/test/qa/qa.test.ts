@@ -185,7 +185,7 @@ describe('QA review fixtures (#859)', () => {
     expect(
       (await app.request('/api/v1/me/commands', { headers: { cookie: `${body.cookie.name}=${body.cookie.value}` } }))
         .status,
-    ).toBe(401);
+    ).toBe(403);
     await authorizeCreatorFixture(deps, body);
     const cookie = { cookie: `${body.cookie.name}=${body.cookie.value}` };
     const json = { ...cookie, 'content-type': 'application/json' };
