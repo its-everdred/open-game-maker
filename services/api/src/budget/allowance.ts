@@ -26,7 +26,7 @@ function charges(db: Db, familyId: string, key: string, userId?: string): number
   return netCharges(userId ? rows.filter((row) => row.familyId !== familyId || row.dayKey === key) : rows);
 }
 
-// A job's charge: its open reservation, plus usage beyond it, plus adjustments.
+// A job's charge is the greater of its remaining reservation and recorded usage, plus adjustments.
 export function netCharges(rows: readonly { jobId: string; kind: keyof Charge; amountMicroUsd: number }[]): number {
   const byJob = new Map<string, Charge>();
   for (const row of rows) {
@@ -35,11 +35,7 @@ export function netCharges(rows: readonly { jobId: string; kind: keyof Charge; a
     byJob.set(row.jobId, charge);
   }
   return [...byJob.values()].reduce(
-    (total, charge) =>
-      total +
-      Math.max(0, charge.reservation - charge.release) +
-      Math.max(0, charge.usage - charge.reservation) +
-      charge.adjustment,
+    (total, charge) => total + Math.max(0, charge.reservation - charge.release, charge.usage) + charge.adjustment,
     0,
   );
 }

@@ -5,6 +5,8 @@ import { Dialog } from '../../components/Dialog';
 import { openConversation } from '../build-chat/conversation';
 import { TicketConversation } from './TicketConversation';
 import { TicketDetail } from './TicketDetail';
+import { BuildOrder } from './BuildOrder';
+import { GlassOrb } from '../../components/glass';
 import type { PastTicket } from './usePastTickets';
 import type { ConversationTarget } from './TicketConversation';
 import type { WorkerReview } from './useWorkerReviews';
@@ -22,6 +24,7 @@ export type WorkerBuild = {
   startedAt?: string;
   elapsedSeconds?: number;
   state?: string;
+  running?: boolean;
   phase?: string;
   /** One plain line on where the ticket stands (aiur's live activity or summary). */
   last?: string;
@@ -60,10 +63,39 @@ export function BuildPanel({
   const [expandedWorker, setExpandedWorker] = useState<string>();
   const [conversation, setConversation] = useState<ConversationTarget>();
   const [detail, setDetail] = useState<DetailTarget>();
+  const [showBuildOrder, setShowBuildOrder] = useState(false);
+  if (showBuildOrder && gameId)
+    return (
+      <BuildOrder
+        key={`${gameId}:${creatorId}`}
+        gameId={gameId}
+        creatorId={creatorId}
+        onBack={() => setShowBuildOrder(false)}
+        onClose={onClose}
+      />
+    );
   return (
     <section className="worker-tracker-panel" id={id} aria-label="Activity">
       <div className="worker-tracker-heading">
         <h2>Activity</h2>
+        {gameId && (
+          <GlassOrb size="sm" aria-label="Build order" onClick={() => setShowBuildOrder(true)}>
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <rect x="3" y="4" width="6" height="5" rx="1.5" />
+              <rect x="15" y="4" width="6" height="5" rx="1.5" />
+              <rect x="9" y="15" width="6" height="5" rx="1.5" />
+              <path d="M6 9v2a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V9M12 13v2" />
+            </svg>
+          </GlassOrb>
+        )}
         {onClose && (
           <button type="button" className="worker-tracker-close" aria-label="Close activity" onClick={onClose}>
             ×
