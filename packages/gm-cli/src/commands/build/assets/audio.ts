@@ -15,6 +15,7 @@ const execFileAsync = promisify(execFile);
  */
 export type Mp3Encoder = (source: string, target: string, gainDb: number | null) => Promise<unknown>;
 
+// A full music track encodes at ~0.3x real time when the host is loaded (load 85+): 120 s killed a 154 s track, failing three Goblin Cellar publishes on 2026-12-02.
 const ffmpeg: Mp3Encoder = (source, target, gainDb) =>
   execFileAsync(
     'ffmpeg',
@@ -31,7 +32,7 @@ const ffmpeg: Mp3Encoder = (source, target, gainDb) =>
       '4',
       target,
     ],
-    { maxBuffer: 4 * 1024 * 1024, timeout: 120_000, killSignal: 'SIGKILL' },
+    { maxBuffer: 4 * 1024 * 1024, timeout: 900_000, killSignal: 'SIGKILL' },
   );
 
 export type PeakProbe = (source: string) => Promise<number | null>;
@@ -40,7 +41,7 @@ const probePeak: PeakProbe = async (source) => {
   const { stderr } = await execFileAsync(
     'ffmpeg',
     ['-nostdin', '-i', source, '-af', 'volumedetect', '-f', 'null', '-'],
-    { maxBuffer: 4 * 1024 * 1024, timeout: 120_000, killSignal: 'SIGKILL' },
+    { maxBuffer: 4 * 1024 * 1024, timeout: 900_000, killSignal: 'SIGKILL' },
   );
   const match = /max_volume:\s*(-?(?:\d+(?:\.\d+)?|inf))\s*dB/i.exec(stderr);
   if (!match) throw new Error(`ffmpeg did not report a peak level for ${source}`);
