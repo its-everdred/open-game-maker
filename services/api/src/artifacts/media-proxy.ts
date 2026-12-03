@@ -44,6 +44,14 @@ export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
   }
   if (![200, 206, 416].includes(response.status)) {
     await response.body?.cancel();
+    if (response.status === 503) {
+      return c.text('Media unavailable', 503, {
+        'Retry-After': '1',
+        'Cache-Control': 'no-store',
+        'Access-Control-Allow-Origin': '*',
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+      });
+    }
     return c.notFound();
   }
   const output = new Headers({

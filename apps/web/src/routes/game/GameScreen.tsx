@@ -334,11 +334,11 @@ export function GameScreen({
     setAudioStartedAttempt(null);
   }, [gameId, branch, activeSnapshot, linkedSnapshot, activePreview?.accessId, frameAttempt]);
   /*
-   * A frame that never said hello gets one silent reload before "Try again": on a busy host or a slow link the entry
-   * module can outlast the ready timeout once (Dusk Helm, 2026-11-24), and the second load mostly comes from cache.
+   * Retry once if the entry module, assets, or first-frame observer stalled on a busy host.
    */
   const [autoRetried, setAutoRetried] = useState(false);
-  const autoRetrying = frameState.errorCode === 'ready-timeout' && !autoRetried;
+  const autoRetrying =
+    ['ready-timeout', 'first-frame-stalled', 'load-stalled'].includes(frameState.errorCode ?? '') && !autoRetried;
   useEffect(() => {
     if (!autoRetrying) return;
     setAutoRetried(true);
