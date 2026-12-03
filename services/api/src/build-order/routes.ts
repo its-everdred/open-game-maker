@@ -6,7 +6,7 @@ import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import { authorizedReviewGame } from '../games/authorize.js';
 import { isReviewAdmin } from '../games/review-admin.js';
-import { gameBuildOrderTickets, requireGameBuildOrder, withDiscoveryLease } from './scope.js';
+import { gameBuildOrderTickets, requireGameBuildOrder, settleDiscoveryBatch, withDiscoveryLease } from './scope.js';
 
 export const prefix = '/api/v1';
 const routes = new Hono<ApiBindings>();
@@ -36,7 +36,7 @@ routes.get('/games/:gameId/build-order', async (c) => {
     const features: string[] = [];
     for (let index = 0; index < candidates.length; index += 4) {
       if (signal.aborted) throw new HttpError(503, 'build_order_unavailable');
-      const matches = await Promise.all(
+      const matches = await settleDiscoveryBatch(
         candidates.slice(index, index + 4).map(async (feature) => {
           try {
             const document = await client.scopedBuildOrder!(

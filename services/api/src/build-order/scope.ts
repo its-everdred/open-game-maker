@@ -15,6 +15,13 @@ export async function withDiscoveryLease<T>(principal: string, read: () => Promi
   }
 }
 
+// Wait for every in-flight read before releasing the principal's lease.
+export async function settleDiscoveryBatch<T>(reads: Promise<T>[]): Promise<T[]> {
+  const results = await Promise.allSettled(reads);
+  if (results.some((result) => result.status === 'rejected')) throw new HttpError(503, 'build_order_unavailable');
+  return results.map((result) => (result as PromiseFulfilledResult<T>).value);
+}
+
 export async function gameBuildOrderTickets(deps: AppDeps, game: GameRow) {
   if (!game.slug || !game.githubOwner || !game.githubRepo || !deps.registry.trackerTickets)
     throw new HttpError(503, 'ticket_scope_unavailable');

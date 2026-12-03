@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { requireGameBuildOrder, withDiscoveryLease } from '../../src/build-order/scope.js';
+import { requireGameBuildOrder, settleDiscoveryBatch, withDiscoveryLease } from '../../src/build-order/scope.js';
 
 describe('build order game scope', () => {
   const owns = (id: string) => id === '10';
@@ -58,5 +58,20 @@ it('allows one discovery per principal and releases the lease after failure', as
       throw new Error('unavailable');
     }),
   ).rejects.toThrow('unavailable');
+  await expect(withDiscoveryLease('creator', async () => 'ok')).resolves.toBe('ok');
+});
+
+it('keeps the discovery lease until all failed batch siblings settle', async () => {
+  let finish!: () => void;
+  const sibling = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const pending = withDiscoveryLease('creator', () =>
+    settleDiscoveryBatch([Promise.reject(new Error('failed')), sibling]),
+  );
+  const rejection = expect(pending).rejects.toMatchObject({ status: 503 });
+  await expect(withDiscoveryLease('creator', async () => undefined)).rejects.toMatchObject({ status: 429 });
+  finish();
+  await rejection;
   await expect(withDiscoveryLease('creator', async () => 'ok')).resolves.toBe('ok');
 });
