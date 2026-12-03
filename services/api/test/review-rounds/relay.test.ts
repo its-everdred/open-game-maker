@@ -316,13 +316,17 @@ it('accepts only the granted ticket for a worker review submission', async () =>
       at: '2026-01-02',
     });
     const delivery = { findMarker: async () => null, rework: vi.fn(async () => {}) };
-    await dispatchPublishedPrototypeVerdict(
-      deps.db,
-      deps.db.select().from(schema.reviewRounds).where(eq(schema.reviewRounds.id, published.id)).get()!,
-      delivery,
-      () => '2026-01-03',
+    const publishedRound = deps.db
+      .select()
+      .from(schema.reviewRounds)
+      .where(eq(schema.reviewRounds.id, published.id))
+      .get()!;
+    await dispatchPublishedPrototypeVerdict(deps.db, publishedRound, delivery, () => '2026-01-03');
+    expect(delivery.rework).toHaveBeenCalledWith(
+      '12',
+      expect.stringContaining('Fix this'),
+      expect.objectContaining({ id: published.id, gameId: ids.game }),
     );
-    expect(delivery.rework).toHaveBeenCalledWith('12', expect.stringContaining('Fix this'));
     const bad = Buffer.from('invalid image');
     const badRef = `sha256:${createHash('sha256').update(bad).digest('hex')}` as const;
     expect(

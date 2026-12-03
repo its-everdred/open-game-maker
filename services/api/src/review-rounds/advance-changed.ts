@@ -115,9 +115,10 @@ export async function advanceChanged(input: {
       ticket: round.ticket,
       sourceRoundId: round.id,
     });
-    if (!found) {
+    let replacementRun: string | void = undefined;
+    if (!found || found.terminal) {
       await issues.setFidelity(repo, round.ticket, rung, effort);
-      await delivery.rework(
+      replacementRun = await delivery.rework(
         round.ticket,
         [
           marker,
@@ -126,10 +127,11 @@ export async function advanceChanged(input: {
           `Changed per notes: ${round.id}`,
           `Commit: ${round.changedPerNotesSha}`,
         ].join('\n\n'),
+        round,
       );
-      return;
+      if (!replacementRun) return;
     }
-    if (!found.runId) return;
+    if (!replacementRun && !found?.runId) return;
   }
   db.transaction((tx) => {
     const current = tx.select().from(schema.reviewRounds).where(eq(schema.reviewRounds.id, round.id)).get();
