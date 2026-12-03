@@ -9,7 +9,7 @@ import { assetPhaseSchema } from '@ogm/contracts/assets';
 import { putBlob } from '../../blobs.js';
 import { EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { requireAssetsRoot, resolveContainedPath } from '../../context.js';
-import { renderCredits } from '../../credits.js';
+import { renderGameCredits } from '../../credits.js';
 import { creditForCard, derivedCredit } from '../../license-metadata.js';
 import { readLock, upsertLock, writeGeneratedText, writeLock } from '../../lock.js';
 import { intersectLockRights, rightsForCard } from '../../rules.js';
@@ -149,7 +149,7 @@ export async function registerFile(
     added: new Date().toISOString().slice(0, 10),
   });
   /* The lock is the commit point, so it is written last: a failed credits write leaves nothing registered. */
-  await writeGeneratedText(join(ctx.cwd, 'CREDITS.md'), renderCredits(lock));
+  await writeGeneratedText(join(ctx.cwd, 'CREDITS.md'), renderGameCredits(ctx.cwd, lock));
   await writeLock(ctx.cwd, lock);
   await unlink(file.absolute);
   ctx.emit('assets.register', { id, derived_from: sourceIds });

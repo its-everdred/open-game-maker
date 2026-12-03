@@ -30,6 +30,16 @@ export const creditPackSchema = assetCreditSchema.extend({
 });
 export type CreditPack = z.infer<typeof creditPackSchema>;
 
+export const codeCreditSchema = z.strictObject({
+  name: z.string().trim().min(1),
+  author: z.string().trim().min(1),
+  url: webUrlSchema,
+  license: z.string().trim().min(1),
+  licenseFile: z.string().trim().min(1),
+});
+export const codeCreditsSchema = z.array(codeCreditSchema);
+export type CodeCredit = z.infer<typeof codeCreditSchema>;
+
 export const creditsDocumentSchema = z.strictObject({
   version: z.literal(1),
   packs: z.array(creditPackSchema),
@@ -60,25 +70,38 @@ export function mergeCreditsDocuments(documents: readonly CreditsDocument[]): Cr
 }
 
 /** Collapse a lock to one deterministic row per pack, refusing inconsistent metadata. */
-export function creditsFromLock(lock: Pick<AssetsLock, 'assets'>): CreditsDocument {
+export function creditsFromLock(lock: Pick<AssetsLock, 'assets'>, code: readonly CodeCredit[] = []): CreditsDocument {
   return mergeCreditsDocuments([
     {
       version: 1,
-      packs: lock.assets.map((entry) => {
-        if (entry.credit === undefined) throw new Error('asset lock entry is missing credit metadata');
-        return creditPackSchema.parse({
-          ...entry.credit,
-          license: entry.license,
-          private: entry.rights.audience === 'private',
-          ...(entry.meta?.generation?.method === 'ai' ? { aiGenerated: true } : {}),
-        });
-      }),
+      packs: [
+        ...lock.assets.map((entry) => {
+          if (entry.credit === undefined) throw new Error('asset lock entry is missing credit metadata');
+          return creditPackSchema.parse({
+            ...entry.credit,
+            license: entry.license,
+            private: entry.rights.audience === 'private',
+            ...(entry.meta?.generation?.method === 'ai' ? { aiGenerated: true } : {}),
+          });
+        }),
+        ...code.map((item) =>
+          creditPackSchema.parse({
+            pack: `code:${JSON.stringify([item.url, item.name, item.author, item.license, item.licenseFile])}`,
+            title: item.name,
+            attribution: item.author,
+            license: item.license,
+            licenseSource: item.licenseFile,
+            source: { label: item.name, url: item.url },
+            private: false,
+          }),
+        ),
+      ],
     },
   ]);
 }
 
 /** Markdown checked into game repos and refreshed from the lock on every build. */
-export function renderCredits(lock: Pick<AssetsLock, 'assets'>): string {
+export function renderCredits(lock: Pick<AssetsLock, 'assets'>, code: readonly CodeCredit[] = []): string {
   const markdownText = (value: string): string =>
     [...value]
       .map((character) => {
@@ -103,7 +126,7 @@ export function renderCredits(lock: Pick<AssetsLock, 'assets'>): string {
     generatedByPack.set(entry.credit.pack, tools);
   }
   const byLicense = new Map<string, CreditPack[]>();
-  for (const pack of creditsFromLock(lock).packs) {
+  for (const pack of creditsFromLock(lock, code).packs) {
     const group = byLicense.get(pack.license) ?? [];
     group.push(pack);
     byLicense.set(pack.license, group);
@@ -115,9 +138,16 @@ export function renderCredits(lock: Pick<AssetsLock, 'assets'>): string {
       const lines = packs.map((pack) => {
         const tools = generatedByPack.get(pack.pack);
         const marker = tools ? ` [AI-generated: ${[...tools].sort().map(markdownText).join(', ')}]` : '';
-        return `- ${pack.title} — ${pack.attribution} (licence: ${markdownText(pack.licenseSource)})${marker}`;
+        const isCode = pack.pack.startsWith('code:');
+        const source = isCode ? ` (${pack.source.url})` : '';
+        const title = isCode ? markdownText(pack.title) : pack.title;
+        const attribution = isCode ? markdownText(pack.attribution) : pack.attribution;
+        return `- ${title} — ${attribution}${source} (licence: ${markdownText(pack.licenseSource)})${marker}`;
       });
-      if (license === 'CC0-1.0') lines.unshift(`- CC0 assets from: ${packs.map((pack) => pack.pack).join(', ')}`);
+      const assetPacks = packs.filter((pack) => !pack.pack.startsWith('code:'));
+      if (license === 'CC0-1.0' && assetPacks.length > 0) {
+        lines.unshift(`- CC0 assets from: ${assetPacks.map((pack) => pack.pack).join(', ')}`);
+      }
       return `## ${license}\n${lines.join('\n')}`;
     });
   return `# Credits\n${sections.length === 0 ? '' : `\n${sections.join('\n\n')}\n`}`;
