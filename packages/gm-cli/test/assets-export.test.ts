@@ -810,6 +810,21 @@ it('stages only the rights-checked files pinned by this game for publish', async
   ).rejects.toThrow('has no trusted per-game authorization');
 });
 
+it('can plan pinned files without scanning pack metadata for publish', async () => {
+  const { planUsed } = await import('../src/assets-export/plan.js');
+  const { loadIndex } = await import('@ogm/asset-cards');
+  const { readLock } = await import('../src/lock.js');
+  const world = await instance();
+  const lock = (await readLock(world.gameB))!;
+  const index = await loadIndex(world.assetsRoot);
+  const game = { id: 'game-b', dir: world.gameB, lock };
+  const normal = await planUsed([game], world.assetsRoot, world.blobRoot, index, true);
+  const publish = await planUsed([game], world.assetsRoot, world.blobRoot, index, true, false);
+  expect(normal.files.some((file) => file.ids.length === 0)).toBe(true);
+  expect(publish.files).toEqual(normal.files.filter((file) => file.ids.length > 0));
+  expect(publish.missing).toEqual(normal.missing);
+});
+
 it('stages the host loading art from loading-assets.json, which the game build copies from the blob store', async () => {
   const { stagePublishAssets, legacyBlobGrants } = await import('../src/publish-assets.js');
   const world = await instance();

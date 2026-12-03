@@ -156,7 +156,7 @@ export async function stagePublishAssets(
       );
   }
   // in-build licences are allowed here: only this game's pinned files enter its build sandbox.
-  const plan = await planUsed([{ id: 'publish', dir: game, lock }], assetsRoot, blobRoot, index, true);
+  const plan = await planUsed([{ id: 'publish', dir: game, lock }], assetsRoot, blobRoot, index, true, false);
   if (plan.missing.length) throw new Error(`cannot stage assets: ${plan.missing.join('; ')}`);
   // Do not copy other assets' cards from a shared pack. Write only locked cards and their collection metadata.
   const writeCard = async (target: string, card: ResolvedCard) => {
