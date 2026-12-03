@@ -123,6 +123,13 @@ export async function discoverTagTargets(assetsRoot: string, kind: TagKind, only
       }
       throw error;
     }
+    const collectionAllowsVision =
+      collection.rights?.uses.includes('vision-input') &&
+      ['any', 'local-only'].includes(collection.rights.processing ?? 'local-only');
+    if (kind !== 'model' && kind !== 'sprite' && !collectionAllowsVision) {
+      refusals.push(`${entry.name}: effective rights do not allow local vision-input`);
+      continue;
+    }
     const version =
       kind === 'model' || kind === 'sprite' ? await readCurrentVersion(root, entry.name).catch(() => null) : null;
     const visualRoot = version ? await realpath(join(root, version, 'extracted')).catch(() => null) : null;
@@ -199,10 +206,7 @@ export async function discoverTagTargets(assetsRoot: string, kind: TagKind, only
         );
       }
     }
-    if (
-      !collection.rights?.uses.includes('vision-input') ||
-      !['any', 'local-only'].includes(collection.rights.processing ?? 'local-only')
-    ) {
+    if (!collectionAllowsVision) {
       refusals.push(`${entry.name}: effective rights do not allow local vision-input`);
       continue;
     }
