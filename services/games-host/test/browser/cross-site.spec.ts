@@ -19,6 +19,10 @@ test.describe('games origin browser boundary', () => {
   let outsideServer: TestServer;
   let root: string;
 
+  test.beforeEach(async ({ context }) => {
+    await context.addCookies([{ name: 'session', value: 'browser-test', url: gamesOrigin }]);
+  });
+
   test('loads nested legacy imports and runtime assets without exposing the draft grant', async ({ page }) => {
     const build = join(root, 'nested', 'b2');
     await mkdir(join(build, 'assets'), { recursive: true });
@@ -53,6 +57,26 @@ test.describe('games origin browser boundary', () => {
     await markComplete(build);
     await page.goto(`${gamesOrigin}/d/nested/b2/${'a'.repeat(43)}/`);
     await expect(page.locator('body')).toHaveAttribute('data-result', 'module:asset');
+  });
+
+  test('a cross-site opaque frame cannot read a credentialed draft asset', async ({ page, context }) => {
+    await context.addCookies([
+      { name: 'session', value: 'browser-test', url: gamesOrigin, sameSite: 'None', secure: true },
+    ]);
+    await page.goto(blockedParent.origin);
+    const path = `${gamesOrigin}/d/demo/b1/${'a'.repeat(43)}/index.html`;
+    const result = await page.evaluate(async (target) => {
+      return new Promise<string>((resolve) => {
+        const frame = document.createElement('iframe');
+        frame.sandbox.add('allow-scripts');
+        window.addEventListener('message', (event) => {
+          if (event.source === frame.contentWindow) resolve(String(event.data));
+        });
+        frame.srcdoc = `<script>Promise.all(['omit', 'include'].map(credentials => fetch(${JSON.stringify(target)}, { credentials }).then(r => r.ok).catch(() => false))).then(results => parent.postMessage(results.some(Boolean) ? 'leaked' : 'blocked', '*'))</script>`;
+        document.body.append(frame);
+      });
+    }, path);
+    expect(result).toBe('blocked');
   });
 
   test.beforeAll(async () => {

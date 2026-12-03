@@ -6,7 +6,7 @@ import { GameCommand, type CreatorCommandsPage, type GameCommandsPage, type Prin
 
 import { actorFromPrincipal } from '../accounts/families.js';
 import type { AppDeps } from '../app/types.js';
-import { getChatRow, listCommands, parseCommand, toMessage, type MediaSigner } from '../build-chat/store.js';
+import { getChatRow, listCommands, parseCommand, type MediaSigner } from '../build-chat/store.js';
 import { getGameAccess, hasGameAccess, listGames, type GameRow } from '../games/games.js';
 import { listJobs } from '../jobs/repo.js';
 import { reviewNumbers } from '../reviews/numbers.js';
@@ -23,7 +23,14 @@ type UserPrincipal = Extract<Principal, { kind: 'user' }>;
 async function optionMedia(deps: AppDeps, jobId: string, mediaId: string, sign: MediaSigner) {
   const row = getChatRow(deps.sqlite, mediaId);
   if (row === null || row.jobId !== jobId) return undefined;
-  return (await toMessage(row, sign)).media;
+  if (row.mediaHash === null || row.width === null || row.height === null) return undefined;
+  return {
+    url: await sign(row.mediaHash),
+    ...(row.posterHash === null ? {} : { poster: await sign(row.posterHash) }),
+    width: row.width,
+    height: row.height,
+    ...(row.durationMs === null ? {} : { duration_ms: row.durationMs }),
+  };
 }
 
 // Resolve all creator Commands, including incomplete reviews that need the media-repair action.
@@ -33,7 +40,7 @@ async function resolveGameCommands(
   onUnavailable?: () => void,
   decisionIds?: Set<string>,
 ): Promise<GameCommand[]> {
-  const sign: MediaSigner = (hash) => reviewMediaUrl(deps.blobStore, deps.config.appOrigin, hash);
+  const sign: MediaSigner = (hash) => reviewMediaUrl(deps, `game:${game.id}`, hash);
   const commands: GameCommand[] = [];
   const unverifiable = new Set<string>();
   const locallyRequiresPlay = new Set<string>();

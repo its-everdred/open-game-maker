@@ -13,4 +13,14 @@ describe('authorization API response', () => {
     fetcher.mockResolvedValueOnce(Response.json({}));
     await expect(checkAuthorizationApi('http://127.0.0.1:10000', {}, fetcher)).rejects.toThrow('invalid');
   });
+  it('forwards the requesting browser session to the authorization service', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ allowed: true }));
+    await checkAuthorizationApi('http://127.0.0.1:10000', { gameId: 'game' }, fetcher, 'session=example');
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.any(URL),
+      expect.objectContaining({
+        headers: { 'content-type': 'application/json', cookie: 'session=example' },
+      }),
+    );
+  });
 });

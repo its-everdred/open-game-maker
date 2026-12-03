@@ -110,7 +110,9 @@ async function setup(read: (id: string) => Promise<TicketDetail>) {
     ({ baseUrl: 'http://127.0.0.1:4100', ticketDetail, ticketDetailMedia }) as unknown as AiurClient;
   const { app } = await makeApp(deps);
   const get = (ticket: string, user = ids.user) =>
-    app.request(`/api/v1/games/${ids.game}/tickets/${ticket}/detail`, { headers: asUser(user) });
+    app.request(`/api/v1/games/${ids.game}/tickets/${ticket}/detail`, {
+      headers: { ...asUser(user), cookie: 'session=test' },
+    });
   return { app, deps, get, ticketDetail, ticketDetailMedia };
 }
 
@@ -142,7 +144,7 @@ describe('ticket detail route', () => {
       pr: { number: 666, state: 'merged', ci: 'passed' },
     });
     expect(body.timeline.find((entry) => entry.kind === 'creator_verdict')?.quote).toBe('trailers should loop');
-    // Only showable kinds are listed, and each is a signed blob URL, never the daemon's own address.
+    // Only showable kinds are listed, and each uses the app origin rather than the daemon's address.
     expect(body.media.map((item) => [item.kind, item.caption])).toEqual([['video', '23 s cut']]);
     expect(body.media[0]!.url).toContain('/blobs/');
     expect(body.media[0]!.url).not.toContain('127.0.0.1:4100');
@@ -150,7 +152,10 @@ describe('ticket detail route', () => {
     // browser refused from the public app, so no detail picture, clip or sound loaded (#875).
     const signed = new URL(body.media[0]!.url);
     expect(signed.origin).toBe(deps.config.appOrigin);
-    const served = await app.request(`${signed.pathname}${signed.search}`);
+    expect((await app.request(`${signed.pathname}${signed.search}`)).status).toBe(401);
+    const served = await app.request(`${signed.pathname}${signed.search}`, {
+      headers: { ...asUser(ids.user), cookie: 'session=test' },
+    });
     expect(served.status).toBe(200);
     expect(served.headers.get('content-type')).toBe('video/mp4');
     expect(ticketDetailMedia).toHaveBeenCalledWith('11', '/api/v1/tickets/11/media/m_clip?sig=1', expect.anything());

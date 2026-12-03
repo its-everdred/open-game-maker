@@ -20,19 +20,10 @@ import {
   toChatAttachment,
   writeAttachmentInbox,
 } from './attachments.js';
-import { mediaSigner } from './media.js';
 import { loadOutboxHandlers } from './outbox-handlers.js';
 import { createOutboxRelay } from './outbox-relay.js';
 import { createProgressPoller } from './progress-poller.js';
-import {
-  insertChatRow,
-  listSince,
-  newMessageId,
-  shownInChat,
-  toMessage,
-  type ChatRow,
-  type MediaSigner,
-} from './store.js';
+import { insertChatRow, listSince, newMessageId, shownInChat, toMessage, type ChatRow } from './store.js';
 import { createChatHub, formatChatFrame, type ChatHub } from './stream.js';
 import { getNarrationRenderer } from '../narration/render.js';
 import { authorizeChatJobAccess } from './authorization.js';
@@ -46,7 +37,6 @@ const UPLOADS_PER_MINUTE = 20;
 type ChatRuntime = {
   hub: ChatHub;
   mirror: Mirror;
-  sign: MediaSigner;
   posts: Map<string, number[]>;
   uploads: Map<string, number[]>;
 };
@@ -62,7 +52,6 @@ export function getChatRuntime(deps: AppDeps): ChatRuntime {
 export function setup(deps: AppDeps): void {
   if (runtimes.has(deps)) return;
   const hub = createChatHub();
-  const sign = mediaSigner(deps.blobStore);
   const publish = (jobId: string) => hub.publish(jobId);
   const jobs = () => deps.registry.chatJobs;
   const clientFor = () => deps.registry.aiurClientFor;
@@ -70,12 +59,11 @@ export function setup(deps: AppDeps): void {
     sqlite: deps.sqlite,
     jobs,
     clientFor,
-    sign,
     blobStore: deps.blobStore,
     publish,
     log: deps.log,
   });
-  runtimes.set(deps, { hub, mirror, sign, posts: new Map(), uploads: new Map() });
+  runtimes.set(deps, { hub, mirror, posts: new Map(), uploads: new Map() });
 
   const flush = (jobId: string) =>
     mirror.flushPending(jobId).catch((error: unknown) => {
@@ -139,9 +127,9 @@ function allow(window: Map<string, number[]>, key: string, limit: number, now = 
 }
 
 // Creator rows carry their attachments; other rows never do, so they skip the lookup.
-function messageOf(deps: AppDeps, row: ChatRow, sign: MediaSigner) {
+function messageOf(deps: AppDeps, row: ChatRow) {
   const attachments = row.actor === 'creator' ? messageAttachments(deps.sqlite, row.id).map(toChatAttachment) : [];
-  return toMessage(row, sign, attachments);
+  return toMessage(row, attachments);
 }
 
 function chatStream(c: Context<ApiBindings>, job: ChatJob, since: number) {
@@ -194,7 +182,7 @@ function chatStream(c: Context<ApiBindings>, job: ChatJob, since: number) {
                   finish();
                   return;
                 }
-                const message = await messageOf(deps, row, runtime.sign);
+                const message = await messageOf(deps, row);
                 if (!(await allowed())) {
                   finish();
                   return;
@@ -241,10 +229,9 @@ export default new Hono<ApiBindings>()
   .get('/:jobId/chat/messages', async (c) => {
     const job = await authorizedChatJob(c, true);
     const since = sinceOf(c);
-    const { sign } = getChatRuntime(c.get('deps'));
     const rows = listSince(c.get('deps').sqlite, job.jobId, since);
     const page: ChatMessagesPage = {
-      messages: await Promise.all(rows.filter(shownInChat).map((row) => messageOf(c.get('deps'), row, sign))),
+      messages: await Promise.all(rows.filter(shownInChat).map((row) => messageOf(c.get('deps'), row))),
       last_seq: rows.at(-1)?.seq ?? since,
     };
     return c.json(page);
@@ -316,5 +303,5 @@ export default new Hono<ApiBindings>()
       .catch((error: unknown) => {
         deps.log({ event: 'chat-mirror-error', jobId: job.jobId, error: (error as Error).name });
       });
-    return c.json(await toMessage(row, runtime.sign, attachments.map(toChatAttachment)), 201);
+    return c.json(await toMessage(row, attachments.map(toChatAttachment)), 201);
   });

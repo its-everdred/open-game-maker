@@ -98,13 +98,15 @@ async function liveRoot(
   }
 }
 
-type ResolvePreview = (gameId: string, accessId: string) => Promise<string | null>;
+type ResolvePreview = (gameId: string, accessId: string, cookie?: string) => Promise<string | null>;
 
 export function liveEntry(root: string, resolvePreview?: ResolvePreview): Handler {
   return async (context) => {
     const gameId = context.req.param('gameId') ?? '';
     const accessId = context.req.param('accessId') ?? '';
-    const resolved = await resolvePreview?.(gameId, accessId).catch(() => null);
+    const cookie = context.req.header('cookie');
+    if (!cookie || cookie.length > 8192) return context.text('Unauthorized', 401);
+    const resolved = await resolvePreview?.(gameId, accessId, cookie).catch(() => null);
     const grant = resolved && (await liveRoot(root, gameId, resolved));
     if (!grant) return context.text('Not Found', 404);
     return context.redirect(
@@ -117,7 +119,9 @@ export function liveEntry(root: string, resolvePreview?: ResolvePreview): Handle
 export function liveAsset(root: string, resolvePreview?: ResolvePreview): Handler {
   return async (context) => {
     const gameId = context.req.param('gameId') ?? '';
-    const resolved = await resolvePreview?.(gameId, context.req.param('accessId') ?? '').catch(() => null);
+    const cookie = context.req.header('cookie');
+    if (!cookie || cookie.length > 8192) return context.text('Unauthorized', 401);
+    const resolved = await resolvePreview?.(gameId, context.req.param('accessId') ?? '', cookie).catch(() => null);
     const grant = resolved && (await liveRoot(root, gameId, resolved));
     const version = context.req.param('version') ?? '';
     if (!grant || version !== grant.version) return context.text('Not Found', 404);

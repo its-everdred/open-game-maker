@@ -82,7 +82,7 @@ describe('build chat store', () => {
     expect(lastPhase(sqlite, JOB_ID)).toBe('work');
   });
 
-  it('mints media URLs at read time and never stores them', async () => {
+  it('returns media IDs without minting URLs', async () => {
     const { sqlite } = makeDeps();
     const hash = `sha256:${'a'.repeat(64)}` as const;
     const { row } = insertChatRow(sqlite, {
@@ -92,8 +92,8 @@ describe('build chat store', () => {
       kind: 'image',
       media: { hash, width: 64, height: 48 },
     });
-    const message = await toMessage(row!, async (h) => `https://blobs.example.test/${h.slice(7, 11)}?sig=x`);
-    expect(message.media).toEqual({ url: 'https://blobs.example.test/aaaa?sig=x', width: 64, height: 48 });
+    const message = await toMessage(row!);
+    expect(message.media).toEqual({ id: hash, width: 64, height: 48 });
     expect(JSON.stringify(row)).not.toContain('https://');
   });
 });

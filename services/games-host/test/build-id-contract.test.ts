@@ -43,7 +43,7 @@ describe('build id contract between the API and the games host', () => {
     expect(StableIdSchema.safeParse(GAME_ID).success).toBe(true);
     expect(StableIdSchema.safeParse(BUILD_ID).success).toBe(true);
 
-    const response = await app().request(`/g/${GAME_ID}/${BUILD_ID}/`);
+    const response = await app().request(`/g/${GAME_ID}/${BUILD_ID}/`, { headers: { cookie: 'session=test' } });
 
     expect(response.status).toBe(200);
     expect(await response.text()).toBe('<h1>switched</h1>');

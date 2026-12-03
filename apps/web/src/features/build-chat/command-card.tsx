@@ -1,4 +1,5 @@
 import type { BuildChatMessage } from '@ogm/contracts';
+import { blobUrl } from '../../lib/blob-url';
 
 import './command-card.css';
 
@@ -34,9 +35,9 @@ function OptionContents({
       {media && (
         <span className="command-option-media">
           {media.duration_ms === undefined ? (
-            <img alt="" src={media.url} />
+            <img alt="" src={blobUrl(media.id)} />
           ) : (
-            <video muted playsInline poster={media.poster} preload="metadata" src={media.url} />
+            <video muted playsInline poster={blobUrl(media.poster_id)} preload="metadata" src={blobUrl(media.id)} />
           )}
         </span>
       )}

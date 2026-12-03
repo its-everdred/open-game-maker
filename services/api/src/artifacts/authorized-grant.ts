@@ -16,6 +16,17 @@ export async function authorizedGrant(
   buildId: string,
   headers: Headers,
 ): Promise<string | null> {
+  const access = await authorizedBuildAccess(deps, principal, gameId, buildId);
+  if (!access || principal.kind !== 'user') return null;
+  return issueGrant(deps, gameId, buildId, principal.userId, headers, access === 'owner' ? undefined : 'player');
+}
+
+export async function authorizedBuildAccess(
+  deps: AppDeps,
+  principal: Principal,
+  gameId: string,
+  buildId: string,
+): Promise<'owner' | 'player' | null> {
   if (principal.kind !== 'user') return null;
   const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
   const build = deps.db
@@ -45,6 +56,5 @@ export async function authorizedGrant(
       granted: hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
       gameAccess: getGameAccess(deps.db, game.id, principal.userId),
     }).ok;
-  if (!owner && !canPlay) return null;
-  return issueGrant(deps, game.id, build.id, principal.userId, headers, owner ? undefined : 'player');
+  return owner ? 'owner' : canPlay ? 'player' : null;
 }

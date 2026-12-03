@@ -11,7 +11,7 @@ import { issueSessionGrant } from '../src/artifacts/session-grants.js';
 import { setCapability } from '../src/accounts/families.js';
 import { setAllowedRole } from '../src/auth/allow-list.js';
 import { signIn } from './auth-helpers.js';
-import { INTERNAL_TOKEN, makeApp } from './helpers.js';
+import { asUser, installUsers, INTERNAL_TOKEN, makeApp } from './helpers.js';
 import { registerExistingGame } from '../src/games/register.js';
 import { gameMedia } from '../src/games/media.js';
 import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
@@ -22,7 +22,48 @@ import { designDoc, hash, ids, insertBuild, now, setup, sha } from './release-fi
 const buildId = 'b_01BX5ZZKBKACTAV9WEVGEMMVRZ';
 const blob = `${'a'.repeat(64)}.png`;
 
+function withCookie(app: ReturnType<typeof createGamesHost>, cookie: string) {
+  return {
+    request(input: RequestInfo | URL, init: RequestInit = {}) {
+      const headers = new Headers(init.headers);
+      if (!headers.has('cookie')) headers.set('cookie', cookie);
+      return app.request(input, { ...init, headers });
+    },
+  };
+}
+
 describe('artifact access', () => {
+  it('requires a current user session and game rights on artifact authorization', async () => {
+    const { deps, source } = setup();
+    insertBuild(deps, source, { id: buildId });
+    installUsers(deps, [
+      {
+        kind: 'user',
+        userId: 'other',
+        displayName: 'Other',
+        email: 'other@example.test',
+        familyId: 'other-family',
+        platformRole: 'none',
+        capability: 'creator',
+      },
+    ]);
+    const app = createApp(deps);
+    app.route('/api/v1/artifacts', routes);
+    const check = async (headers: Record<string, string>) =>
+      (await (
+        await app.request('/api/v1/artifacts/authorize', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...headers },
+          body: JSON.stringify({ gameId: ids.game, buildId }),
+        })
+      ).json()) as { allowed: boolean };
+    expect((await check({})).allowed).toBe(false);
+    expect((await check(asUser(ids.user))).allowed).toBe(false);
+    expect((await check({ ...asUser('other'), cookie: 'session=other' })).allowed).toBe(false);
+    expect((await check({ ...asUser(ids.user), cookie: 'session=owner' })).allowed).toBe(true);
+    deps.db.update(schema.games).set({ ownerId: 'other' }).where(eq(schema.games.id, ids.game)).run();
+    expect((await check({ ...asUser(ids.user), cookie: 'session=owner' })).allowed).toBe(false);
+  });
   it('lets QA use another family’s private draft grant and revokes it on delisting', async () => {
     const { deps, source } = setup();
     insertBuild(deps, source, { id: buildId });
@@ -43,6 +84,7 @@ describe('artifact access', () => {
     expect(grantResponse.status).toBe(200);
     const { grant } = (await grantResponse.json()) as { grant: string };
     expect(await validGrant(deps, grant, ids.game, buildId)).toBe(true);
+    expect(await validGrant(deps, grant, ids.game, buildId, 'other-user')).toBe(false);
     const fetch = vi.fn(async (url: URL) => {
       const parts = url.pathname.split('/');
       return (await validGrant(deps, parts[4]!, ids.game, buildId))
@@ -214,6 +256,17 @@ describe('artifact access', () => {
   });
   it('requires an explicit tested build and snapshot for a registered listed game', async () => {
     const { deps, source, runtime } = setup();
+    installUsers(deps, [
+      {
+        kind: 'user',
+        userId: 'visitor',
+        displayName: 'Visitor',
+        email: 'visitor@example.test',
+        familyId: '',
+        platformRole: 'none',
+        capability: 'player',
+      },
+    ]);
     const game = registerExistingGame(deps.db, {
       familyId: ids.family,
       ownerId: ids.user,
@@ -230,7 +283,7 @@ describe('artifact access', () => {
         (await (
           await app.request('/api/v1/artifacts/authorize', {
             method: 'POST',
-            headers: { 'content-type': 'application/json' },
+            headers: { 'content-type': 'application/json', ...asUser('visitor'), cookie: 'session=visitor' },
             body: JSON.stringify({ gameId: game.id, buildId }),
           })
         ).json()) as { allowed: boolean }
@@ -263,6 +316,7 @@ describe('artifact access', () => {
     const release = await publish(deps, runtime, { gameId: game.id, buildId, actor: ids.user });
     expect(release.buildId).toBe(buildId);
     expect(deps.db.select().from(schema.overrideSnapshots).all()).toHaveLength(1);
+    setPlayerCatalogue(deps.db, [game.id]);
     expect(await authorize()).toBe(true);
   });
   it('requires a release or a live creator session and limits shared blobs to release references', async () => {
@@ -297,14 +351,14 @@ describe('artifact access', () => {
     let creator = true;
     deps.registry.principalResolvers = [
       async (c) =>
-        c.req.header('cookie') === 'session=owner'
+        ['session=owner', 'session=viewer'].includes(c.req.header('cookie') ?? '')
           ? {
               kind: 'user',
-              userId: ids.user,
+              userId: c.req.header('cookie') === 'session=owner' ? ids.user : 'visitor',
               familyId: ids.family,
               displayName: 'Owner',
               platformRole: 'none',
-              capability: creator ? 'creator' : 'player',
+              capability: c.req.header('cookie') === 'session=owner' && creator ? 'creator' : 'player',
             }
           : null,
     ];
@@ -316,25 +370,27 @@ describe('artifact access', () => {
         headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
         body: JSON.stringify(body),
       });
-    const allowed = async (body: object) =>
-      ((await (await post('authorize', body)).json()) as { allowed: boolean }).allowed;
+    const allowed = async (body: object, cookie = 'session=viewer') =>
+      ((await (await post('authorize', body, cookie)).json()) as { allowed: boolean }).allowed;
     writeFileSync(
       join(dir, 'index.html'),
       `<img src="/a/${blob}"><script src="/g/${ids.game}/${buildId}/module.js"></script>`,
     );
-    const host = createGamesHost({
+    const hostOptions = {
       root: deps.config.gamesRoot,
       appOrigin: 'https://app.example.test',
       version: 'test',
       workerScript: join(dir, 'unused'),
       releaseGate: true,
       authorize: allowed,
-      resolvePreview: async (gameId, preview) => {
-        const response = await post('authorize', { gameId, preview });
+      resolvePreview: async (gameId: string, preview: string, cookie?: string) => {
+        const response = await post('authorize', { gameId, preview }, cookie);
         const result = (await response.json()) as { previewAccessId?: string };
         return result.previewAccessId ?? null;
       },
-    });
+    };
+    const host = withCookie(createGamesHost(hostOptions), 'session=viewer');
+    const ownerHost = withCookie(createGamesHost(hostOptions), 'session=owner');
     expect((await host.request(`/g/${ids.game}/${buildId}/`)).status).toBe(404);
     expect(await allowed({ gameId: ids.game, buildId })).toBe(false);
     expect(await allowed({ blob })).toBe(false);
@@ -345,14 +401,14 @@ describe('artifact access', () => {
     expect(
       ((await (await post('grant', { gameId: ids.game, buildId }, 'session=owner')).json()) as { grant: string }).grant,
     ).toBe(grant);
-    expect(await allowed({ gameId: ids.game, buildId, grant })).toBe(true);
-    const draft = await host.request(`/d/${ids.game}/${buildId}/${grant}/`);
+    expect(await allowed({ gameId: ids.game, buildId, grant }, 'session=owner')).toBe(true);
+    const draft = await ownerHost.request(`/d/${ids.game}/${buildId}/${grant}/`);
     expect(draft.status).toBe(200);
     const draftHtml = await draft.text();
     expect(draftHtml).toContain(`./a/${blob}`);
     expect(draftHtml).toContain('./module.js');
-    expect((await host.request(`/d/${ids.game}/${buildId}/${grant}/a/${blob}`)).status).toBe(200);
-    expect((await host.request(`/d/${ids.game}/${buildId}/${grant}/a/${'c'.repeat(64)}.png`)).status).toBe(404);
+    expect((await ownerHost.request(`/d/${ids.game}/${buildId}/${grant}/a/${blob}`)).status).toBe(200);
+    expect((await ownerHost.request(`/d/${ids.game}/${buildId}/${grant}/a/${'c'.repeat(64)}.png`)).status).toBe(404);
     const accessId = 'pv-00000000-0000-4000-8000-000000000001';
     const previewId = 'preview-00000000-0000-4000-8000-000000000001';
     const previewRoot = join(deps.config.gamesRoot, '.previews', ids.game);
@@ -371,12 +427,12 @@ describe('artifact access', () => {
       }),
     );
     const alias = bindPreview(deps, ids.game, accessId, ids.user, new Headers({ cookie: 'session=owner' }));
-    expect((await host.request(`/p/${ids.game}/${accessId}/`)).status).toBe(404);
-    expect((await host.request(`/p/${ids.game}/${alias}/`)).status).toBe(200);
+    expect((await ownerHost.request(`/p/${ids.game}/${accessId}/`)).status).toBe(404);
+    expect((await ownerHost.request(`/p/${ids.game}/${alias}/`)).status).toBe(200);
     creator = false;
-    expect(await allowed({ gameId: ids.game, buildId, grant })).toBe(false);
-    expect((await host.request(`/d/${ids.game}/${buildId}/${grant}/`)).status).toBe(404);
-    expect((await host.request(`/p/${ids.game}/${alias}/`)).status).toBe(404);
+    expect(await allowed({ gameId: ids.game, buildId, grant }, 'session=owner')).toBe(false);
+    expect((await ownerHost.request(`/d/${ids.game}/${buildId}/${grant}/`)).status).toBe(404);
+    expect((await ownerHost.request(`/p/${ids.game}/${alias}/`)).status).toBe(404);
     deps.db.update(schema.games).set({ visibility: 'listed' }).where(eq(schema.games.id, ids.game)).run();
     expect(await allowed({ gameId: ids.game, buildId })).toBe(false);
     deps.db
@@ -410,6 +466,7 @@ describe('artifact access', () => {
       })
       .run();
     deps.db.update(schema.games).set({ publishedReleaseId: 'rel_1' }).where(eq(schema.games.id, ids.game)).run();
+    setPlayerCatalogue(deps.db, [ids.game]);
     expect(await allowed({ gameId: ids.game, buildId })).toBe(true);
     expect((await host.request(`/g/${ids.game}/${buildId}/`)).status).toBe(200);
     expect(await allowed({ blob })).toBe(true);
@@ -423,7 +480,7 @@ describe('artifact access', () => {
     writeFileSync(planPath, JSON.stringify(changedPlan));
     expect(await allowed({ blob })).toBe(false);
     creator = true;
-    expect((await host.request(`/d/${ids.game}/${buildId}/${grant}/a/${'d'.repeat(64)}.js`)).status).toBe(404);
+    expect((await ownerHost.request(`/d/${ids.game}/${buildId}/${grant}/a/${'d'.repeat(64)}.js`)).status).toBe(404);
     creator = false;
     writeFileSync(planPath, originalPlan);
     expect(await allowed({ blob })).toBe(true);
@@ -470,7 +527,10 @@ describe('artifact access', () => {
       ),
     ).toMatchObject({ tagline: 'Draft' });
     deps.db.update(schema.games).set({ visibility: 'private' }).where(eq(schema.games.id, ids.game)).run();
-    expect(await allowed({ gameId: ids.game, buildId })).toBe(false);
+    expect(await allowed({ gameId: ids.game, buildId })).toBe(true);
+    expect(
+      ((await (await post('authorize', { gameId: ids.game, buildId })).json()) as { allowed: boolean }).allowed,
+    ).toBe(false);
     const otherUser = 'u_00000000-0000-4000-8000-000000000088';
     deps.registry.principalResolvers.push(async (c) =>
       c.req.header('cookie') === 'session=player'
@@ -504,29 +564,32 @@ describe('artifact access', () => {
     const otherGrant = (
       (await (await post('grant', { gameId: ids.game, buildId }, 'session=player')).json()) as { grant: string }
     ).grant;
-    expect(await allowed({ gameId: ids.game, buildId, grant: otherGrant })).toBe(true);
+    expect(await allowed({ gameId: ids.game, buildId, grant: otherGrant }, 'session=player')).toBe(true);
     deps.db.delete(schema.gameGrants).where(eq(schema.gameGrants.userId, otherUser)).run();
-    expect(await allowed({ gameId: ids.game, buildId, grant: otherGrant })).toBe(true);
-    const privateHost = createGamesHost({
-      root: deps.config.gamesRoot,
-      appOrigin: 'https://app.example.test',
-      version: 'test',
-      workerScript: join(dir, 'unused'),
-      requireGameGrants: true,
-      authorize: allowed,
-    });
+    expect(await allowed({ gameId: ids.game, buildId, grant: otherGrant }, 'session=player')).toBe(true);
+    const privateHost = withCookie(
+      createGamesHost({
+        root: deps.config.gamesRoot,
+        appOrigin: 'https://app.example.test',
+        version: 'test',
+        workerScript: join(dir, 'unused'),
+        requireGameGrants: true,
+        authorize: allowed,
+      }),
+      'session=player',
+    );
     expect((await privateHost.request(`/g/${ids.game}/${buildId}/`)).status).toBe(404);
     expect((await privateHost.request(`/d/${ids.game}/${buildId}/${otherGrant}/`)).status).toBe(200);
     setPlayerCatalogue(deps.db, []);
-    expect(await allowed({ gameId: ids.game, buildId, grant: otherGrant })).toBe(false);
+    expect(await allowed({ gameId: ids.game, buildId, grant: otherGrant }, 'session=player')).toBe(false);
     expect((await privateHost.request(`/d/${ids.game}/${buildId}/${otherGrant}/`)).status).toBe(404);
     setPlayerCatalogue(deps.db, [ids.game]);
     const playerGrantResponse = await post('grant', { gameId: ids.game, buildId }, 'session=owner');
     expect(playerGrantResponse.status).toBe(200);
     const playerGrant = ((await playerGrantResponse.json()) as { grant: string }).grant;
-    expect(await allowed({ gameId: ids.game, buildId, grant: playerGrant })).toBe(true);
+    expect(await allowed({ gameId: ids.game, buildId, grant: playerGrant }, 'session=owner')).toBe(true);
     deps.db.update(schema.games).set({ publishedReleaseId: null }).where(eq(schema.games.id, ids.game)).run();
-    expect(await allowed({ gameId: ids.game, buildId, grant: playerGrant })).toBe(false);
+    expect(await allowed({ gameId: ids.game, buildId, grant: playerGrant }, 'session=owner')).toBe(false);
   });
   it('keeps a coming soon build off the public path and serves it only to an early-access tester', async () => {
     const { deps, source } = setup();
@@ -592,18 +655,23 @@ describe('artifact access', () => {
         headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
         body: JSON.stringify(body),
       });
-    const allowed = async (body: object) =>
-      ((await (await post('authorize', body)).json()) as { allowed: boolean }).allowed;
-    const host = createGamesHost({
-      root: deps.config.gamesRoot,
-      appOrigin: 'https://app.example.test',
-      version: 'test',
-      workerScript: join(deps.config.gamesRoot, 'unused'),
-      releaseGate: true,
-      authorize: allowed,
-    });
+    const allowed = async (body: object, cookie = 'session=tester') =>
+      ((await (await post('authorize', body, cookie)).json()) as { allowed: boolean }).allowed;
+    const host = withCookie(
+      createGamesHost({
+        root: deps.config.gamesRoot,
+        appOrigin: 'https://app.example.test',
+        version: 'test',
+        workerScript: join(deps.config.gamesRoot, 'unused'),
+        releaseGate: true,
+        authorize: allowed,
+      }),
+      'session=tester',
+    );
 
+    setPlayerCatalogue(deps.db, [ids.game]);
     expect((await host.request(`/g/${ids.game}/${buildId}/`)).status).toBe(200);
+    setPlayerCatalogue(deps.db, []);
     releaseState('coming_soon');
     // The public path is how a listed game reaches anyone: a coming soon game must not be on it.
     expect(await allowed({ gameId: ids.game, buildId })).toBe(false);
@@ -624,6 +692,7 @@ describe('artifact access', () => {
     expect((await host.request(`/d/${ids.game}/${buildId}/${grant}/`)).status).toBe(404);
 
     releaseState('released');
+    setPlayerCatalogue(deps.db, [ids.game]);
     expect((await host.request(`/g/${ids.game}/${buildId}/`)).status).toBe(200);
   });
 });

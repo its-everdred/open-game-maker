@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildIndex, loadFamilies, writeIndex } from '@ogm/asset-cards';
+import { buildIndex, loadFamilies, loadIndex, writeIndex } from '@ogm/asset-cards';
 import { styleShowcaseSchema } from '@ogm/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../src/app/app.js';
+import { isPublicCatalogThumbnail } from '../src/blobs/catalog-access.js';
+import { blobRoutes } from '../src/blobs/routes.js';
 import { catalogRoutes, prefix, setRequiresPrivateRepository, type StyleFamilyApi } from '../src/catalog/routes.js';
 import { asUser, installUsers, makeApp, makeDeps } from './helpers.js';
 
@@ -292,7 +294,7 @@ describe('GET /api/catalog/style-families', () => {
     expect(packOf(families, 'kenney-mini-dungeon')).toEqual({
       id: 'kenney-mini-dungeon',
       name: 'Mini Dungeon (Kenney)',
-      thumbnailUrl: null,
+      thumbnailId: null,
       aiGenerated: false,
       tags: [],
       cameras: ['isometric', 'top-down', 'third-person'],
@@ -311,7 +313,7 @@ describe('GET /api/catalog/style-families', () => {
       requiresPrivateRepository: true,
     });
     expect(polygon?.packs.map((pack) => pack.id)).toContain('synty-polygon-goblin-war-camp');
-    expect(polygon?.packs.find((pack) => pack.id === 'synty-polygon-goblin-war-camp')?.thumbnailUrl).toBeNull();
+    expect(polygon?.packs.find((pack) => pack.id === 'synty-polygon-goblin-war-camp')?.thumbnailId).toBeNull();
     const smallscaleint = families
       .find((family) => family.id === 'isometric-2d')
       ?.sets.find((set) => set.id === 'smallscaleint');
@@ -330,7 +332,7 @@ describe('GET /api/catalog/style-families', () => {
     expect(again.status).toBe(304);
   });
 
-  it('signs a public collection thumb the blob store holds, and never a private one', async () => {
+  it('returns the stable ID of a public collection thumb, and never a private one', async () => {
     const { deps } = appWith(undefined);
     const ref = await deps.blobStore.put(PNG, 'image/png');
     const root = await library({
@@ -339,12 +341,56 @@ describe('GET /api/catalog/style-families', () => {
     });
     const app = createApp(deps);
     app.route(prefix, catalogRoutes({ assetsRoot: root }));
+    installUsers(deps, [{ ...CREATOR, familyId: '' }]);
+    app.route(
+      '/blobs',
+      blobRoutes((hash) => isPublicCatalogThumbnail(hash, root)),
+    );
     const families = (await (await get(app)).json()) as StyleFamilyApi[];
-    const url = packOf(families, 'kenney-mini-dungeon')?.thumbnailUrl;
-    expect(url).toMatch(/\/blobs\/sha256\/[0-9a-f]{64}\?exp=\d+&sig=[0-9a-f]{64}$/);
-    // Valid well past the server cache (5 min) plus the client max-age (300 s).
-    expect(Number(new URL(url as string).searchParams.get('exp'))).toBeGreaterThan(Date.now() / 1000 + 86_400);
-    expect(packOf(families, 'synty-polygon-goblin-war-camp')?.thumbnailUrl).toBeNull();
+    expect(packOf(families, 'kenney-mini-dungeon')?.thumbnailId).toBe(ref.hash);
+    expect(packOf(families, 'synty-polygon-goblin-war-camp')?.thumbnailId).toBeNull();
+    expect(await isPublicCatalogThumbnail(ref.hash, root)).toBe(true);
+    expect(await isPublicCatalogThumbnail(`sha256:${'0'.repeat(64)}`, root)).toBe(false);
+    const path = `/blobs/sha256/${ref.hash.slice(7)}`;
+    expect((await app.request(path)).status).toBe(401);
+    const image = await app.request(path, { headers: { ...asUser(CREATOR.userId), cookie: 'session=test' } });
+    expect(image.status).toBe(200);
+    expect(image.headers.get('cache-control')).toBe('private, no-store');
+    expect(new Uint8Array(await image.arrayBuffer())).toEqual(PNG);
+  });
+
+  it('keeps the catalog projection across days when the library has not changed', async () => {
+    const { deps } = appWith(undefined);
+    const ref = await deps.blobStore.put(PNG, 'image/png');
+    const root = await library({ 'kenney-mini-dungeon': { hash: ref.hash, visibility: 'library' } });
+    const app = createApp(deps);
+    app.route(prefix, catalogRoutes({ assetsRoot: root }));
+    const head = vi.spyOn(deps.blobStore, 'head');
+    const now = vi.spyOn(Date, 'now');
+    try {
+      const first = await get(app);
+      expect(first.status).toBe(200);
+      await first.json();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const calls = head.mock.calls.length;
+      expect(calls).toBeGreaterThan(0);
+      now.mockReturnValue(Date.now() + 2 * 24 * 60 * 60_000);
+      const second = await get(app);
+      expect(second.headers.get('etag')).toBe(first.headers.get('etag'));
+      expect(head).toHaveBeenCalledTimes(calls);
+      const index = await loadIndex(root);
+      const card = Object.values(index.collections).find((item) => item.id.startsWith('t1:kenney-mini-dungeon@'))!;
+      card.title = 'Revised dungeon collection';
+      await writeIndex(root, index);
+      const changed = await get(app);
+      expect(changed.headers.get('etag')).not.toBe(first.headers.get('etag'));
+      expect(packOf((await changed.json()) as StyleFamilyApi[], 'kenney-mini-dungeon')?.name).toBe(
+        'Revised dungeon collection',
+      );
+    } finally {
+      now.mockRestore();
+      head.mockRestore();
+    }
   });
 
   it('tags tabletop packs across styles so a Tabletop game can find them in any look', async () => {
@@ -373,7 +419,7 @@ describe('GET /api/catalog/style-families', () => {
   it('returns null when the imported thumb blob is not in the store or was imported as private', async () => {
     const missing = appWith(await library({ 'kenney-mini-dungeon': { hash: `sha256:${'0'.repeat(64)}` } }));
     const absent = (await (await get(missing.app)).json()) as StyleFamilyApi[];
-    expect(packOf(absent, 'kenney-mini-dungeon')?.thumbnailUrl).toBeNull();
+    expect(packOf(absent, 'kenney-mini-dungeon')?.thumbnailId).toBeNull();
 
     const { deps } = appWith(undefined);
     const ref = await deps.blobStore.put(PNG, 'image/png');
@@ -381,13 +427,13 @@ describe('GET /api/catalog/style-families', () => {
     const privateApp = createApp(deps);
     privateApp.route(prefix, catalogRoutes({ assetsRoot: root }));
     const families = (await (await get(privateApp)).json()) as StyleFamilyApi[];
-    expect(packOf(families, 'kenney-mini-dungeon')?.thumbnailUrl).toBeNull();
+    expect(packOf(families, 'kenney-mini-dungeon')?.thumbnailId).toBeNull();
   });
 
   it('returns null thumbnails and pack ids as names without an asset library', async () => {
     const { app } = appWith(undefined);
     const families = (await (await get(app)).json()) as StyleFamilyApi[];
-    expect(families.flatMap((f) => f.packs).every((pack) => pack.thumbnailUrl === null && pack.name === pack.id)).toBe(
+    expect(families.flatMap((f) => f.packs).every((pack) => pack.thumbnailId === null && pack.name === pack.id)).toBe(
       true,
     );
     expect(families.flatMap((family) => family.sets).every((set) => set.requiresPrivateRepository)).toBe(true);
@@ -423,7 +469,7 @@ describe('GET /api/catalog/style-families', () => {
 
     const url = showcase!.tileVideoUrl!;
     expect((await app.request(url)).status).toBe(401);
-    const full = await app.request(url, { headers: asUser(CREATOR.userId) });
+    const full = await app.request(url, { headers: { ...asUser(CREATOR.userId), cookie: 'session=test' } });
     expect(full.status).toBe(200);
     expect(full.headers.get('content-type')).toBe('video/mp4');
     expect(full.headers.get('content-length')).toBe('6');
@@ -497,7 +543,7 @@ describe('GET /api/catalog/style-families', () => {
     expect(urls).toHaveLength(51);
     const statuses = await Promise.all(
       urls.map(async (url) => {
-        const response = await app.request(url, { headers: asUser(CREATOR.userId) });
+        const response = await app.request(url, { headers: { ...asUser(CREATOR.userId), cookie: 'session=test' } });
         await response.arrayBuffer();
         return response.status;
       }),
@@ -560,7 +606,7 @@ describe('GET /api/catalog/style-families', () => {
     expect(
       (
         await app.request('/api/catalog/style-sets/smallscaleint/showcase/showcase.tiles-row.720.mp4', {
-          headers: asUser(CREATOR.userId),
+          headers: { ...asUser(CREATOR.userId), cookie: 'session=test' },
         })
       ).status,
     ).toBe(404);
