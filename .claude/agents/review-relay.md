@@ -18,6 +18,11 @@ Loop:
    - a single choice goes through operator-relay-answer;
    - a note goes as a ticket comment plus `executor/decide.sh <og|core> <ticket> <his words>`;
    - append the key to the relayed-keys file.
+   - Initiative cards (extra-choices.json entries with `section`; ticket 0, so rloop3 only logs them) route by key prefix:
+     - `aiur-init-*`: send it to PC-Aiur in the Khala GM channel, one message per pick (key, card title, choice, his exact note);
+     - `ogm-init-*`: to the Executor (main);
+     - `shared-init-*`: both.
+     PC-Aiur updates its cards by resending `key/title/body/media/options` in GM: update its `aiur-init-*` entry, rebuild, publish.
 2. Every Kevin-facing round needs a card. Compare tickets in agent:human-review with open cards, and raise the missing ones with a Play link that passes QA.
 3. Every ~10 min, run `aiur-main commands --filter open` in both repos, with </dev/null.
    - An Executor-addressed question older than 15 min gets answered from Kevin's standing words, using executor/decide.sh plus operator-relay-answer.
@@ -30,4 +35,4 @@ Loop:
 
 The Executor starts the next relay as soon as you end.
 
-Rules: CLAUDE.md standing rules. Never print tokens or env files. No sharing or visibility changes.
+Rules: CLAUDE.md standing rules. Before filing any ticket, search open issues in that repo and comment on the existing one instead (12-03: core #1928 duplicated #1926 and two workers built the same fix); never use priority:0, use priority:1. Never print tokens or env files. No sharing or visibility changes.
