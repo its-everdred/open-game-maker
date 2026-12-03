@@ -88,6 +88,7 @@ it('sends a pick through the creator answer route and shows it was saved', async
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: { option_id: 'b', version: 2, review: { likes: ['b'], dislikes: [] } },
     }),
   );
@@ -109,6 +110,7 @@ it('records the displayed option as disliked for a change request', async () => 
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'a',
         version: 2,
@@ -138,6 +140,7 @@ it('likes multiple options and includes per-option like notes', async () => {
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'a',
         version: 2,
@@ -222,6 +225,7 @@ it('answers a core review with the multi-vote payload', async () => {
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/core/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'a',
         version: 2,
@@ -242,6 +246,7 @@ it('sends None of these as dislikes for every option', async () => {
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'a',
         version: 2,
@@ -414,6 +419,7 @@ it('lays out row-tagged options as a matrix and sends its votes as the review', 
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'knight-3d',
         version: 2,
@@ -437,6 +443,7 @@ it('never sends an original as rejected when none of the candidates fit', async 
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'knight-2d',
         version: 2,
@@ -494,6 +501,7 @@ it('answers and follows a PC-daemon Command on the PC daemon', async () => {
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/core/commands/d/answer?daemon=pc', {
       method: 'POST',
+      reauthenticate: true,
       json: { option_id: 'a', version: 2, review: { likes: ['a'], dislikes: [] } },
     }),
   );
@@ -605,6 +613,7 @@ it('shows the phase strip with the current rung and approves it with the card’
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         option_id: 'a',
         version: 2,
@@ -638,6 +647,7 @@ it('approves with nothing else on the card, adds Polish only on a polish ticket 
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/games/g/commands/d/answer', {
       method: 'POST',
+      reauthenticate: true,
       json: { option_id: 'a', version: 2, review: { likes: [], dislikes: [] }, advance: 'ship' },
     }),
   );

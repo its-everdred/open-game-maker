@@ -104,7 +104,11 @@ describe('BuildChatDock', () => {
       await Promise.resolve();
     });
     expect(screen.getByText('Hello from dock')).toBeInTheDocument();
-    expect(api).toHaveBeenCalledWith(`/jobs/${job.id}/chat`, { method: 'POST', json: { text: 'Hello from dock' } });
+    expect(api).toHaveBeenCalledWith(`/jobs/${job.id}/chat`, {
+      method: 'POST',
+      reauthenticate: true,
+      json: { text: 'Hello from dock' },
+    });
     await act(async () => {
       resolvePost({ id: 'm_sent', job_id: job.id, at: '', actor: 'creator', kind: 'text', text: 'Hello from dock' });
       await pending;
@@ -124,6 +128,7 @@ describe('BuildChatDock', () => {
     expect(api).toHaveBeenCalledTimes(1);
     expect(api).toHaveBeenCalledWith('/jobs', {
       method: 'POST',
+      reauthenticate: true,
       json: expect.objectContaining({ gameId: 'g_1', branchId: 'v2', kind: 'feature', start: 'now' }),
     });
     // Admission creates the job; subsequent chat messages use its chat endpoint.
@@ -132,7 +137,11 @@ describe('BuildChatDock', () => {
 
     await send('And make it creak');
     await waitFor(() =>
-      expect(api).toHaveBeenLastCalledWith('/jobs/j_new/chat', { method: 'POST', json: { text: 'And make it creak' } }),
+      expect(api).toHaveBeenLastCalledWith('/jobs/j_new/chat', {
+        method: 'POST',
+        reauthenticate: true,
+        json: { text: 'And make it creak' },
+      }),
     );
   });
 
