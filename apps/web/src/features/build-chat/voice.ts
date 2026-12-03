@@ -26,5 +26,5 @@ export function voiceProbeFailure(error: unknown): VoiceAvailability {
 }
 
 export function connectDictation(target: VoiceTarget): Promise<DictationConnection> {
-  return api<VoiceTokenResponse>('/voice/dictation-token', { method: 'POST', json: { target } });
+  return api<VoiceTokenResponse>('/voice/dictation-token', { method: 'POST', reauthenticate: true, json: { target } });
 }

@@ -246,6 +246,7 @@ export function useUnreadReplies(creatorId: string | undefined): number {
 export async function uploadThreadFile(file: File, type: string): Promise<{ upload_id: string }> {
   return api<{ upload_id: string }>('/me/executor/thread/uploads', {
     method: 'POST',
+    reauthenticate: true,
     headers: { 'content-type': type, 'x-file-name': encodeURIComponent(file.name) },
     body: file,
   });
@@ -272,6 +273,7 @@ export async function sendThreadMessage(
   try {
     const { message } = await api<{ message: ThreadMessage }>('/me/executor/thread/messages', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         text,
         client_request_id: clientRequestId,

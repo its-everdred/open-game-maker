@@ -29,6 +29,7 @@ export function useCreateGame() {
         state.provisioningId === undefined ? '/games' : `/games/${encodeURIComponent(state.provisioningId)}/provision`;
       state.promise = api<GameResponse>(path, {
         method: 'POST',
+        reauthenticate: true,
         ...(state.provisioningId === undefined
           ? {
               json: {
