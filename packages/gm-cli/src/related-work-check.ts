@@ -50,8 +50,8 @@ export function overlapProblems(
       `^(?!.*\\b(?:not|never)\\b).*\\b(?:extend|extends|extending|supersede|supersedes|superseding)\\b.*${target}|^(?!.*\\b(?:not|never)\\b).*${target}.*\\b(?:extend|extends|extending|supersede|supersedes|superseding)\\b`,
       'im',
     );
-    if (!shared.length || relation.test(section) || (!/\b(?:not|never)\b/i.test(overlap) && distinct.test(overlap)))
-      return [];
+    const affirmativeOverlap = overlap.replace(/\b(?:not|never)\s+(?:distinct|independent|different)\b/gi, '');
+    if (!shared.length || relation.test(section) || distinct.test(affirmativeOverlap)) return [];
     return [`Related work must address shared files with overlapping PR #${pull.number}: ${shared.join(', ')}`];
   });
 }
