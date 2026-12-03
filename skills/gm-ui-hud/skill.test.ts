@@ -49,6 +49,7 @@ const sdkExports = {
     requestPause: 1,
     back: { set: 1, on: 1 } satisfies Record<keyof NonNullable<HostApi['back']>, 1>,
     controls: { set: 1, glyph: 1 } satisfies Record<keyof NonNullable<HostApi['controls']>, 1>,
+    editor: { setPanels: 1 } satisfies Record<keyof NonNullable<HostApi['editor']>, 1>,
   } satisfies Record<keyof HostApi, unknown>,
   GameInstance: {
     pause: 1,

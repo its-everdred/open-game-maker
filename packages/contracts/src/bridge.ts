@@ -346,6 +346,20 @@ export const gameToHostSchema = z
       z.looseObject({ rev: z.number().int().min(0), result: z.enum(['live', 'restart-scene']) }),
     ),
     envelope('editor.picked', z.looseObject({ targets: z.array(targetRefSchema) })),
+    envelope(
+      'editor.panels.set',
+      z.looseObject({
+        panels: z
+          .array(
+            z.looseObject({
+              id: z.string().min(1).max(64),
+              visible: z.boolean(),
+              values: z.record(z.string(), z.unknown()).optional(),
+            }),
+          )
+          .max(6),
+      }),
+    ),
     envelope('editor.projected', z.looseObject({ position: z.tuple([z.number(), z.number(), z.number()]).nullable() })),
     envelope('editor.placement', placementResult),
     envelope(

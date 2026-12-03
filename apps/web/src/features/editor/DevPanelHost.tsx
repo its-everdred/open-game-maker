@@ -34,6 +34,7 @@ type Props = {
   onAction(id: string): void;
   onRevert(changes: readonly PanelChange[]): void;
   onSave(changes: readonly PanelChange[]): void;
+  panelState?: Readonly<Record<string, { visible: boolean; values?: Record<string, unknown> }>>;
 };
 const labels: Record<Panel['id'], string> = {
   map: 'Map',
@@ -62,14 +63,18 @@ export function DevPanelHost({
   onAction,
   onRevert,
   onSave,
+  panelState = {},
 }: Props) {
   const navigation = usePanelNavigation();
   const available = order.flatMap((id) => {
     const panel = panels.find((candidate) => candidate.id === id);
-    return panel ? [panel] : [];
+    return panel && panelState[panel.id]?.visible !== false ? [panel] : [];
   });
   const [selected, setSelected] = useState<Panel['id']>();
   const [railOpen, setRailOpen] = useState(true);
+  useEffect(() => {
+    if (selected && !available.some((candidate) => candidate.id === selected)) setSelected(undefined);
+  }, [available, selected]);
   const panel = available.find((candidate) => candidate.id === selected);
   const selectedEntity = selectedIds.map((id) => doc.entities[id]).find((entity) => entity !== undefined);
   const lastEntity = useRef(selectedEntity);
@@ -81,6 +86,7 @@ export function DevPanelHost({
       panel?.controls.includes(control.id) &&
       ['slider', 'toggle', 'choice', 'color', 'count', 'text'].includes(control.widget.kind),
   );
+  const liveValues = panel ? panelState[panel.id]?.values : undefined;
   const entities = Object.values(doc.entities);
   const shippedEntities = Object.values(shipped.entities);
   const active: PanelChange[] = [];
@@ -105,7 +111,13 @@ export function DevPanelHost({
           ? lastEntity.current
           : fallback),
     );
-    if (selectedContext) active.push(makePanelChange(control, selectedContext, doc, shipped, propertyBaseline));
+    if (selectedContext) {
+      const value = liveValues?.[control.id];
+      active.push({
+        ...makePanelChange(control, selectedContext, doc, shipped, propertyBaseline),
+        context: value === undefined ? selectedContext : { ...selectedContext, value },
+      });
+    }
 
     if (structuralCount) {
       const byPrefab = new Map<string, (typeof entities)[number]>();

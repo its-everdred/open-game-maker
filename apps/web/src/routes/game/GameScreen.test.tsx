@@ -16,6 +16,7 @@ type MockFrameState = {
   firstFrame?: boolean;
   back?: { enabled: boolean; label?: string };
   manifest?: unknown;
+  editorPanels?: Record<string, { visible: boolean; values?: Record<string, unknown> }>;
   error?: string;
   errorCode?: string;
   load?: { phase: 'boot' | 'ready' | 'stream'; loaded: number; total: number; done: boolean };
@@ -1280,40 +1281,41 @@ describe('GameScreen', () => {
     });
     renderGame('/g/game?mode=edit');
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled(), { timeout: 10000 });
-    act(() => {
-      host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState?.({
-        bridgeState: 'ready',
-        dropped: 0,
-        manifest: {
-          id: 'cellar',
-          sdk: '^1',
-          title: 'Goblin Cellar',
-          inputs: { actions: {} },
-          presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
-          view: 'main',
-          dimension: '2d',
-          capabilities: [],
-          palette: { categories: [], items: [] },
-          tools: [],
-          gizmos: {},
-          saves: false,
-          overrides: { aliases: {}, retired: [] },
-          controls: [
-            {
-              id: 'hero.speed',
-              label: 'Speed',
-              scope: 'global',
-              path: '/globals/hero.speed',
-              widget: { kind: 'slider', min: 0, max: 10 },
-              default: 1,
-            },
-          ],
-          editorPanels: [
-            { id: 'arena', controls: ['hero.speed'], actions: [{ id: 'enemy.clear', label: 'Clear all' }] },
-          ],
+    const manifest = {
+      id: 'cellar',
+      sdk: '^1',
+      title: 'Goblin Cellar',
+      inputs: { actions: {} },
+      presentation: { orientation: 'any', minLogical: { w: 320, h: 180 }, fit: 'responsive' },
+      view: 'main',
+      dimension: '2d',
+      capabilities: [],
+      palette: { categories: [], items: [] },
+      tools: [],
+      gizmos: {},
+      saves: false,
+      overrides: { aliases: {}, retired: [] },
+      scenarios: ['test'],
+      controls: [
+        {
+          id: 'hero.speed',
+          label: 'Speed',
+          scope: 'global',
+          path: '/globals/hero.speed',
+          widget: { kind: 'slider', min: 0, max: 10 },
+          default: 1,
         },
-      });
-    });
+      ],
+      editorPanels: [
+        { id: 'map', controls: [] },
+        { id: 'arena', controls: ['hero.speed'], actions: [{ id: 'enemy.clear', label: 'Clear all' }] },
+      ],
+    };
+    const onState = host.mountGameFrame.mock.calls.at(-1)?.[0]?.onState;
+    act(() => onState?.({ bridgeState: 'ready', dropped: 0, manifest }));
+    expect(await screen.findByRole('button', { name: 'Scenes' })).toBeInTheDocument();
+    act(() => onState?.({ bridgeState: 'ready', dropped: 0, manifest, editorPanels: { map: { visible: false } } }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Scenes' })).not.toBeInTheDocument());
     fireEvent.click(await screen.findByRole('button', { name: 'Arena' }, { timeout: 5000 }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
     expect(host.controller.setMode).toHaveBeenCalledWith('edit');
