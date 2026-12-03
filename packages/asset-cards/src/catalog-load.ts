@@ -41,6 +41,7 @@ export async function loadCatalog(
   root: string,
   existingIndex?: CardIndex,
   indexLoader: typeof loadIndex = loadIndex,
+  usageLoader: typeof readUsedIn = readUsedIn,
 ): Promise<CatalogIndex> {
   if (!existingIndex) {
     try {
@@ -50,7 +51,7 @@ export async function loadCatalog(
       // Libraries without the optional atlas need no vocabulary counts.
     }
   }
-  const result = await readProjection(root, existingIndex, indexLoader);
+  const result = await readProjection(root, existingIndex, indexLoader, usageLoader);
   if (existingIndex) await sortCatalogAssets(result);
   else await prepareCatalogAsync(result);
   return result;
@@ -60,6 +61,7 @@ async function readProjection(
   root: string,
   existingIndex: CardIndex | undefined,
   indexLoader: typeof loadIndex,
+  usageLoader: typeof readUsedIn,
 ): Promise<CatalogIndex> {
   const [index, raw] = await Promise.all([
     existingIndex ?? indexLoader(root),
@@ -83,7 +85,7 @@ async function readProjection(
   await loadCatalogLinks(root, parsed.packs, result);
   await floorCatalogPackCountsAsync(result);
   // A damaged used-in index loses the badges, not the catalogue; the next publish rewrites it.
-  const usedIn = await readUsedIn(root).catch((error: unknown) => {
+  const usedIn = await usageLoader(root).catch((error: unknown) => {
     console.error(
       `used-in index unreadable, serving no usage: ${error instanceof Error ? error.message : String(error)}`,
     );

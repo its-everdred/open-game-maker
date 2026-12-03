@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { mkdir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
 import { cardFiles, INDEX_PATH, loadIndex, type CardIndex } from '@ogm/asset-cards';
@@ -62,6 +62,9 @@ export function sharedCardIndex(root: string): Promise<CardIndex> {
   const existing = pending.get(root);
   if (existing) return existing;
   const request = (async () => {
+    // loadIndex creates this directory when rebuilding. Include that creation
+    // before taking the input snapshot, while preserving read-only fallback.
+    await mkdir(join(root, 'index')).catch(() => undefined);
     const before = await fingerprint(root);
     if (cached?.root === root && cached.fingerprint === before) return cached.index;
     // Release the old index before rebuilding; callers already using it own their reference.

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { realpath, stat } from 'node:fs/promises';
+import { mkdir, realpath, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
 import {
@@ -67,29 +67,28 @@ async function fingerprint(
   return { value: hash.digest('hex'), usage: usageKey, newestChange };
 }
 
-async function usageState(root: string): Promise<{ key: string; directory: string; newestChange: number }> {
-  const [usage, parent] = await Promise.all(
-    [join(root, USED_IN_PATH), join(root, 'index')].map((path) =>
-      stat(path).catch((error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') return undefined;
-        throw error;
-      }),
-    ),
-  );
+async function usageState(root: string): Promise<{ key: string; newestChange: number }> {
+  const usage = await stat(join(root, USED_IN_PATH)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
   return {
     key: `${usage?.ino ?? 'missing'}:${usage?.mtimeMs ?? 0}:${usage?.ctimeMs ?? 0}:${usage?.size ?? 0}`,
-    directory: `${parent?.ino ?? 'missing'}:${parent?.ctimeMs ?? 0}`,
     newestChange: usage?.ctimeMs ?? 0,
   };
 }
 
-async function refreshUsage(root: string, current: CatalogIndex): Promise<void> {
-  const index = await readUsedIn(root).catch((error: unknown) => {
+async function readUsage(root: string): ReturnType<typeof readUsedIn> {
+  return readUsedIn(root).catch((error: unknown) => {
     console.error(
       `used-in index unreadable, serving no usage: ${error instanceof Error ? error.message : String(error)}`,
     );
     return { version: 1 as const, games: {} };
   });
+}
+
+async function refreshUsage(root: string, current: CatalogIndex): Promise<void> {
+  const index = await readUsage(root);
   const usage = usedInByAsset(index);
   // Commit the new badges and map in one turn so readers cannot observe a
   // mixture of two usage generations.
@@ -117,8 +116,16 @@ export function catalogCache(
         const started = Date.now();
         let before: string | undefined;
         let usageBefore: string | undefined;
+        // loadIndex may create this directory. Do so before the snapshot so its
+        // own write does not look like a concurrent library change.
+        if (!current) await mkdir(join(root, 'index')).catch(() => undefined);
         const cardsBefore = current ? undefined : await cardState(root, false);
         const initialUsage = current ? undefined : await usageState(root);
+        const usageSnapshot = initialUsage
+          ? initialUsage.key.startsWith('missing:')
+            ? { version: 1 as const, games: {} }
+            : await readUsage(root)
+          : undefined;
         if (current) {
           const state = await fingerprint(root, current, trees);
           before = state.value;
@@ -133,19 +140,21 @@ export function catalogCache(
           }
         }
         let loadedIndex: CardIndex | undefined;
-        const result = await loadCatalog(root, undefined, async (library) => {
-          loadedIndex = await sharedCardIndex(library);
-          return loadedIndex;
-        });
+        const result = await loadCatalog(
+          root,
+          undefined,
+          async (library) => {
+            loadedIndex = await sharedCardIndex(library);
+            return loadedIndex;
+          },
+          usageSnapshot ? async () => usageSnapshot : readUsedIn,
+        );
         const after = await fingerprint(root, result, trees);
         const cardsStable = cardsBefore === undefined || cardsBefore === (await cardState(root, false));
         const indexStable =
           before !== undefined || (loadedIndex !== undefined && loadedIndex === (await sharedCardIndex(root)));
         const usageAfter = initialUsage ? await usageState(root) : undefined;
-        const usageStable =
-          !initialUsage ||
-          (initialUsage.key === usageAfter?.key &&
-            (!initialUsage.key.startsWith('missing:') || initialUsage.directory === usageAfter.directory));
+        const usageStable = !initialUsage || initialUsage.key === usageAfter?.key;
         // An initial load has no prior fingerprint. Only adopt its result when no
         // observed input changed during (or immediately before) the load.
         previousFingerprint =

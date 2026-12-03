@@ -121,18 +121,19 @@ it('does not build the same stable catalog again after startup', async () => {
 it('reuses the first catalog when its index is rebuilt during loading', async () => {
   const root = mkdtempSync(join(tmpdir(), 'catalog-index-rebuild-'));
   try {
-    mkdirSync(join(root, 'index'));
-    writeFileSync(join(root, 'index', 'cards.index.json'), '{}');
-    writeFileSync(join(root, 'index', 'used-in.json'), '{"version":1,"games":{}}');
     writeFileSync(join(root, 'catalog.json'), '{"packs":[]}');
     await new Promise((resolve) => setTimeout(resolve, 1200));
     indexBuild.mockImplementationOnce(() => {
+      const usage = join(root, 'index', 'used-in.json');
+      writeFileSync(usage, '{"version":1,"games":{"transient":{}}}');
+      rmSync(usage);
       const temporary = join(root, 'index', 'replacement.json');
       writeFileSync(temporary, '{}');
       renameSync(temporary, join(root, 'index', 'cards.index.json'));
     });
-    loadProjection.mockImplementation(async (_root, _existing, loader) => {
+    loadProjection.mockImplementation(async (_root, _existing, loader, usageLoader) => {
       await loader(root);
+      expect(await usageLoader(root)).toEqual({ version: 1, games: {} });
       return { packs: [], uncardedRoots: [], assets: [] };
     });
     let clock = 0;
