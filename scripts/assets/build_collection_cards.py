@@ -72,7 +72,8 @@ ITEM_BUILDERS = {
 def load_style_compatibility(path: Path = STYLE_FAMILIES_JSON) -> dict[str, dict]:
     """Curated pack id -> family and compatibility set; membership is written during intake step 7b."""
     return {
-        pack["id"]: {"family": family["id"], "set": style_set["id"], "compatible_with": pack.get("compatible_with", [])}
+        pack["id"]: {"family": family["id"], "set": style_set["id"], "compatible_with": pack.get("compatible_with", []),
+                     "perspective": style_set.get("traits", {}).get("perspective")}
         for family in json.loads(path.read_text())
         for style_set in family.get("sets", [])
         for pack in style_set["packs"]
@@ -385,7 +386,10 @@ def run(root: Path, only: str = "*", dry_run: bool = False, table: dict | None =
                         old = json.loads(existing.read_text())
                         if old.get('provenance', {}).get('*', {}).get('tool') != limezu_source_cards.TOOL:
                             raise ValueError(f'refusing to replace curated item card: {existing.relative_to(pj.parent)}')
-                cards = builder(pj.parent / built[pid]["collection_info"]["version"] / "extracted", built[pid])
+                if is_source:
+                    cards = builder(pj.parent / version / 'extracted', built[pid], STYLE_COMPATIBILITY_BY_PACK.get(pid))
+                else:
+                    cards = builder(pj.parent / built[pid]["collection_info"]["version"] / "extracted", built[pid])
                 if not cards:
                     raise ValueError(f'no recognized assets in {pid}')
                 paths = [smallscaleint.card_path(pj.parent, item) for item in cards]

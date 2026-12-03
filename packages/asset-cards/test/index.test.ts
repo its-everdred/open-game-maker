@@ -217,6 +217,26 @@ describe('buildIndex', () => {
     expect(resolved.resolved.provenance['describe.set']).toEqual({ by: 'collection' });
   });
 
+  it('replaces an unlocked source-card set fallback when its collection is classified later', () => {
+    type Card = Parameters<typeof resolve>[0];
+    const collection = JSON.parse(
+      readFileSync(join(FIXTURE, 'packs/kenney-mini-dungeon/collection.card.json'), 'utf8'),
+    ) as Card;
+    const asset = JSON.parse(
+      readFileSync(join(FIXTURE, 'packs/kenney-mini-dungeon/cards/character-orc.card.json'), 'utf8'),
+    ) as Card;
+    asset.describe = { ...asset.describe, style_family: 'pixel-art' };
+    asset.provenance['describe.style_family'] = {
+      by: 'code',
+      tool: 'limezu-source-cards@0.1',
+      at: '2026-10-31T00:00:00Z',
+      input: 'style set fallback',
+    };
+    expect(resolve(asset, { [collection.id]: collection }).resolved.style_family).toBe('chunky-low-poly');
+    asset.provenance['describe.style_family'].locked = true;
+    expect(resolve(asset, { [collection.id]: collection }).resolved.style_family).toBe('pixel-art');
+  });
+
   it('inherits the collection generation marker onto the item card with provenance', () => {
     type Card = Parameters<typeof resolve>[0];
     const collection = JSON.parse(
