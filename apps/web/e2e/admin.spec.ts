@@ -182,9 +182,9 @@ test('persists confirmed admin changes, retries failures, and refetches their vi
 });
 
 // Kevin 2026-12-02: the menu button's look changed without his review (glass orb, #1714) and covered the Admin title,
-// and the family name sat under the logo. The button keeps its approved flat 50px circle until he reviews a new one,
-// and nothing fixed in the header (logo, menu, its count) may cover the page title.
-test('keeps the approved menu button clear of the admin title on a phone', async ({ page }, testInfo) => {
+// and the family name sat under the logo. Kevin 2026-12-03 kept the glass orb with its progress ring ("I kind of like
+// that it has the progress bar"); nothing fixed in the header (logo, menu, its count) may cover the page title.
+test('keeps the menu orb clear of the admin title on a phone', async ({ page }, testInfo) => {
   await installAuthRoutes(page, { signedIn: true });
   await installAdminRoutes(page);
   await page.route('**/api/v1/me/commands', (route) =>
@@ -226,14 +226,7 @@ test('keeps the approved menu button clear of the admin title on a phone', async
   await page.screenshot({ path: testInfo.outputPath('admin-header-phone.png') });
 
   await expect(page.getByText('Door Family')).toHaveCount(0);
-  await expect(menu).not.toHaveClass(/ogm-glass-orb/);
-  expect(
-    await menu.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { width: style.width, height: style.height, radius: style.borderRadius };
-    }),
-  ).toEqual({ width: '50px', height: '50px', radius: '50%' });
-  await expect(menu.locator('.menu-circle-ring')).toHaveCount(0);
+  await expect(menu).toHaveClass(/ogm-glass-orb/);
 
   const titleBox = await title.boundingBox();
   for (const fixed of [menu, count, page.locator('.studio-logo')]) {
