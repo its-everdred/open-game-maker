@@ -1,0 +1,57 @@
+// A held start itself is not idempotent upstream. The store must durably claim
+// creation before the network call and never automatically reclaim it after a crash.
+export type HeldIdentity = { conversation_id: string; ticket: string };
+export type HeldAdmissionState =
+  { phase: 'new' } | { phase: 'creating' } | { phase: 'held' | 'sent' | 'released'; held: HeldIdentity };
+
+export interface HeldAdmissionStore {
+  read(): Promise<HeldAdmissionState>;
+  // Atomically change new -> creating; false means another request already claimed it.
+  claim(): Promise<boolean>;
+  // These writes must be durable before they resolve and must not regress a later phase.
+  recordHeld(held: HeldIdentity): Promise<void>;
+  recordSent(): Promise<void>;
+  recordReleased(): Promise<void>;
+}
+
+type HeldClient = {
+  startHeldConversation(ref: string): Promise<HeldIdentity>;
+  setSpendCap(ticket: string, amount: string): Promise<unknown>;
+  messageHeldConversation(
+    id: string,
+    text: string,
+    messageId: string,
+  ): Promise<{ request_id: string; warning?: 'outcome_unknown' }>;
+  releaseHeldConversation(id: string): Promise<unknown>;
+};
+
+type HeldInput = { privateContextRef: string; messageId: string; text: string; capUsd: string };
+
+// The caller first reserves budget and persists the exact input with its own idempotency key.
+// The creation fence prevents a lost response from causing a second upstream issue.
+export async function startHeldWorker(
+  store: HeldAdmissionStore,
+  client: HeldClient,
+  input: HeldInput,
+): Promise<HeldIdentity> {
+  let state = await store.read();
+  if (state.phase === 'new') {
+    if (!(await store.claim())) throw new Error('start_outcome_unknown');
+    const held = await client.startHeldConversation(input.privateContextRef);
+    await store.recordHeld(held);
+    state = { phase: 'held', held };
+  }
+  if (state.phase === 'creating') throw new Error('start_outcome_unknown');
+  if (state.phase === 'held') {
+    await client.setSpendCap(state.held.ticket, input.capUsd);
+    const result = await client.messageHeldConversation(state.held.conversation_id, input.text, input.messageId);
+    if (result.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
+    await store.recordSent();
+    state = { phase: 'sent', held: state.held };
+  }
+  if (state.phase === 'sent') {
+    await client.releaseHeldConversation(state.held.conversation_id);
+    await store.recordReleased();
+  }
+  return state.held;
+}

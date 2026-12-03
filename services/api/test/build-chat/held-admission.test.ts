@@ -1,0 +1,111 @@
+import { describe, expect, it, vi } from 'vitest';
+import { startHeldWorker, type HeldAdmissionStore } from '../../src/build-chat/held-admission.js';
+
+function setup() {
+  const calls: string[] = [];
+  let state: Awaited<ReturnType<HeldAdmissionStore['read']>> = { phase: 'new' };
+  const store: HeldAdmissionStore = {
+    read: async () => state,
+    claim: async () => {
+      if (state.phase !== 'new') return false;
+      state = { phase: 'creating' };
+      return true;
+    },
+    recordHeld: async (held) => {
+      calls.push('persist-held');
+      state = { phase: 'held', held };
+    },
+    recordSent: async () => {
+      calls.push('persist-sent');
+      if (state.phase !== 'held') throw Error('unexpected state');
+      state = { ...state, phase: 'sent' };
+    },
+    recordReleased: async () => {
+      calls.push('persist-released');
+      if (state.phase !== 'sent') throw Error('unexpected state');
+      state = { ...state, phase: 'released' };
+    },
+  };
+  const held = { conversation_id: 'held-1', ticket: '42' };
+  const client = {
+    startHeldConversation: vi.fn(async () => {
+      calls.push('start');
+      return held;
+    }),
+    setSpendCap: vi.fn(async () => {
+      calls.push('cap');
+    }),
+    messageHeldConversation: vi.fn(async () => {
+      calls.push('message');
+      return { request_id: '1' };
+    }),
+    releaseHeldConversation: vi.fn(async () => {
+      calls.push('release');
+    }),
+  };
+  const input = { privateContextRef: 'ogm:abc', messageId: 'm1', text: 'hello', capUsd: '1.00' };
+  return { calls, store, client, input, state: () => state };
+}
+
+describe('held worker admission', () => {
+  it('persists its identity and delivers the first message after the cap and before release', async () => {
+    const { calls, client, store, input, state } = setup();
+    await startHeldWorker(store, client, input);
+    expect(calls).toEqual(['start', 'persist-held', 'cap', 'message', 'persist-sent', 'release', 'persist-released']);
+    expect(client.messageHeldConversation).toHaveBeenCalledWith('held-1', 'hello', 'm1');
+    expect(state().phase).toBe('released');
+  });
+
+  it('never releases if a private message has an unknown delivery outcome', async () => {
+    const { client, store, input, state } = setup();
+    client.messageHeldConversation.mockResolvedValueOnce({ request_id: '', warning: 'outcome_unknown' } as never);
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('message_delivery_unknown');
+    expect(client.releaseHeldConversation).not.toHaveBeenCalled();
+    expect(state().phase).toBe('held');
+  });
+
+  it('does not send or release a conversation when the cap cannot be set', async () => {
+    const { client, store, input, state } = setup();
+    client.setSpendCap.mockRejectedValueOnce(new Error('cap unavailable'));
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('cap unavailable');
+    expect(client.messageHeldConversation).not.toHaveBeenCalled();
+    expect(client.releaseHeldConversation).not.toHaveBeenCalled();
+    expect(state().phase).toBe('held');
+  });
+
+  it('does not repeat a start whose result was lost', async () => {
+    const { client, store, input } = setup();
+    client.startHeldConversation.mockRejectedValueOnce(new Error('connection lost'));
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('connection lost');
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('start_outcome_unknown');
+    expect(client.startHeldConversation).toHaveBeenCalledTimes(1);
+    expect(client.releaseHeldConversation).not.toHaveBeenCalled();
+  });
+
+  it('fences concurrent creation attempts before the upstream call', async () => {
+    const { client, store, input } = setup();
+    let finish!: (value: { conversation_id: string; ticket: string }) => void;
+    client.startHeldConversation.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const first = startHeldWorker(store, client, input);
+    await vi.waitFor(() => expect(client.startHeldConversation).toHaveBeenCalledOnce());
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('start_outcome_unknown');
+    finish({ conversation_id: 'held-1', ticket: '42' });
+    await first;
+    expect(client.startHeldConversation).toHaveBeenCalledOnce();
+  });
+
+  it('resumes a sent conversation without re-creating it or re-sending its first message', async () => {
+    const { client, store, input } = setup();
+    client.releaseHeldConversation.mockRejectedValueOnce(new Error('temporarily unavailable'));
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('temporarily unavailable');
+    await startHeldWorker(store, client, input);
+    expect(client.startHeldConversation).toHaveBeenCalledTimes(1);
+    expect(client.messageHeldConversation).toHaveBeenCalledTimes(1);
+    expect(client.releaseHeldConversation).toHaveBeenCalledTimes(2);
+  });
+});
