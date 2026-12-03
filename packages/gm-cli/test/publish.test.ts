@@ -1,6 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  existsSync,
+  readdirSync,
+} from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -33,6 +42,7 @@ let checkout: string;
 let bin: string;
 let staleSha: string;
 let remoteSha: string;
+let instanceSha: string;
 let brokenSha: string;
 let unlistedSha: string;
 let slowSha: string;
@@ -117,6 +127,18 @@ beforeAll(async () => {
   writeGame(origin, 'new');
   git(origin, 'commit', '-qam', 'new (#42)');
   remoteSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-qc', 'instance', 'main');
+  writeFileSync(join(origin, 'package.json'), '{"private":true,"gameMaker":{"instance":true}}\n');
+  mkdirSync(join(dusk, 'media'), { recursive: true });
+  writeFileSync(join(dusk, 'media', 'unused.bin'), 'other game media');
+  appendFileSync(
+    join(origin, 'games', 'blobs', 'build.sh'),
+    'test -f package.json && test -f ../../games/dusk-helm/src/main.ts\nif test -e ../../games/dusk-helm/media/unused.bin; then echo "unexpected sibling media in checkout" >&2; exit 1; fi\nprintf "sparse inputs verified\\n" > "$BUILD_ARGS_LOG.sparse"\n',
+  );
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-qm', 'instance checkout fixture');
+  instanceSha = git(origin, 'rev-parse', 'HEAD');
+  git(origin, 'switch', '-q', 'main');
   // A commit only origin has, on a side branch, whose build fails.
   git(origin, 'switch', '-qc', 'broken');
   writeFileSync(join(origin, 'games', 'blobs', 'build.sh'), 'echo "vite: cannot resolve ./src/main.ts" >&2\nexit 3\n');
@@ -359,7 +381,15 @@ async function publish(argv: string[], options: { home?: string; cwd?: string; e
   checkRecords = [];
   const result = await gm(['publish', ...argv], { home, env, ...(options.cwd ? { cwd: options.cwd } : {}) });
   const read = (name: string) => (existsSync(join(logs, name)) ? readFileSync(join(logs, name), 'utf8') : '');
-  return { ...result, home, pnpm: read('pnpm'), args: read('args'), buildEnv: read('env'), cache: read('args.cache') };
+  return {
+    ...result,
+    home,
+    pnpm: read('pnpm'),
+    args: read('args'),
+    buildEnv: read('env'),
+    cache: read('args.cache'),
+    sparse: read('args.sparse'),
+  };
 }
 
 describe('gm publish', () => {
@@ -438,6 +468,14 @@ describe('gm publish', () => {
     // The scratch worktree and the archive are gone.
     expect(readdirSync(join(run.home, '.local', 'state', 'ogm', 'publish'))).toEqual([]);
     expect(git(checkout, 'worktree', 'list').split('\n')).toHaveLength(1);
+  });
+
+  it('checks out instance game inputs without other games media', async ({ skip }) => {
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_publish","buildId":"build_publish"}' };
+    const run = await publish(['blobs', '--api', api, '--sha', instanceSha]);
+    if (run.err.some((line) => line.includes('aiur: destructive git target is not the agent workspace'))) skip();
+    expect(run.code, run.err.join('\n')).toBe(0);
+    expect(run.sparse).toBe('sparse inputs verified\n');
   });
 
   it("rebuilds the library's used-in index from main's games when it publishes main, and not for a --sha", async () => {

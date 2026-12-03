@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
+import { Worker } from 'node:worker_threads';
 
 import { CARD_INDEX_VERSION, INDEX_PATH, loadIndex, type CardIndex } from '@ogm/asset-cards';
 
@@ -10,6 +11,41 @@ const exec = promisify(execFile);
 const tops = ['packs', 'inspiration', 'sets'];
 type Signature = { dev: number; ino: number; size: number; mtimeMs: number; ctimeMs: number };
 type Cache = { version: 1; signature: Signature; ids: string[]; index: CardIndex };
+
+// Parse the saved index off the caller's event loop and transfer only the cards this lock uses.
+const parser = `
+const { parentPort, workerData } = require('node:worker_threads');
+const { readFileSync } = require('node:fs');
+try {
+  const data = JSON.parse(readFileSync(workerData.path, 'utf8'));
+  if (!data || data.version !== workerData.version || !Array.isArray(data.cards) ||
+      !Array.isArray(data.inputs) || !Array.isArray(data.soundSets) || !Array.isArray(data.errors) ||
+      !data.collections || typeof data.collections !== 'object') throw new Error('invalid index');
+  const ids = new Set(workerData.ids);
+  data.cards = data.cards.filter(card => ids.has(card.id));
+  parentPort.postMessage(data);
+} catch { parentPort.postMessage({ invalid: true }); }
+`;
+
+function readSelectedIndex(path: string, ids: readonly string[]): Promise<CardIndex> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(parser, {
+      eval: true,
+      execArgv: process.execArgv.filter((arg) => !arg.startsWith('--input-type')),
+      workerData: { path, ids, version: CARD_INDEX_VERSION },
+    });
+    let finished = false;
+    worker.once('message', (data: CardIndex | { invalid: true }) => {
+      finished = true;
+      if ('invalid' in data) reject(new Error('invalid card index'));
+      else resolve(data);
+    });
+    worker.once('error', reject);
+    worker.once('exit', () => {
+      if (!finished) reject(new Error('card index worker exited before completing'));
+    });
+  });
+}
 
 function signature(file: Signature): Signature {
   return { dev: file.dev, ino: file.ino, size: file.size, mtimeMs: file.mtimeMs, ctimeMs: file.ctimeMs };
@@ -76,26 +112,33 @@ async function fresh(root: string, inputs: readonly string[], built: number): Pr
       '/usr/bin/find',
       [
         ...dirs,
+        '(',
+        '-type',
+        'l',
+        '-o',
+        '(',
         '-name',
         '*.card.json',
-        '(',
+        '!',
         '-type',
         'f',
-        '-o',
-        '-type',
-        'l',
         ')',
-        '-printf',
-        '%p\\0',
-        '(',
-        '-type',
-        'l',
-        '-o',
-        '-newermt',
-        new Date(built).toISOString(),
         ')',
         '-printf',
         '\\0',
+        '-o',
+        '(',
+        '-name',
+        '*.card.json',
+        '-type',
+        'f',
+        '-printf',
+        '%p\\0',
+        '-newermt',
+        new Date(built).toISOString(),
+        '-printf',
+        '\\0',
+        ')',
       ],
       {
         encoding: 'buffer',
@@ -111,10 +154,21 @@ async function fresh(root: string, inputs: readonly string[], built: number): Pr
   const expected = new Set(inputs);
   if (expected.size !== inputs.length || files.length !== inputs.length) return false;
   const prefix = root.endsWith(sep) ? root : `${root}${sep}`;
+  const actual: string[] = [];
   for (const file of files) {
-    if (!file.startsWith(prefix) || !expected.delete(file.slice(prefix.length))) return false;
+    if (!file.startsWith(prefix)) return false;
+    const path = file.slice(prefix.length);
+    if (!expected.delete(path)) return false;
+    actual.push(path);
   }
-  return expected.size === 0;
+  // cardFiles orders top-level families, then pack names, collection first, then card paths.
+  const orderKey = (path: string) => {
+    const [top, pack, ...rest] = path.split(sep);
+    return `${tops.indexOf(top!)}\0${pack}\0${rest[0] === 'collection.card.json' ? '0' : '1'}\0${rest.join(sep)}`;
+  };
+  const ordered = actual.map((path) => ({ path, key: orderKey(path) }));
+  ordered.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  return expected.size === 0 && ordered.every(({ path }, at) => path === inputs[at]);
 }
 
 function cacheFile(root: string, scope: string, cacheRoot: string): string {
@@ -159,6 +213,23 @@ export async function tryLoadPublishIndex(
   return null;
 }
 
+/** Read a selected subset only when the on-disk index itself has a complete freshness proof. */
+export async function readFreshPublishIndex(
+  root: string,
+  ids: readonly string[],
+): Promise<{ index: CardIndex; signature: Signature } | null> {
+  const indexPath = join(root, INDEX_PATH);
+  try {
+    const before = signature(await stat(indexPath));
+    const index = await readSelectedIndex(indexPath, ids);
+    if (!index.inputs || !(await fresh(root, index.inputs, before.mtimeMs))) return null;
+    const after = signature(await stat(indexPath));
+    return sameSignature(before, after) ? { index, signature: after } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Cache only locked cards, preserving the authoritative index's duplicate order and collections. */
 export async function loadPublishIndex(
   root: string,
@@ -171,32 +242,24 @@ export async function loadPublishIndex(
   if (cached) return cached;
   const selected = [...new Set(ids)].sort();
   const cachePath = cacheFile(root, scope, cacheRoot);
-  const indexPath = join(root, INDEX_PATH);
-  const before = await stat(indexPath)
-    .then(signature)
-    .catch(() => null);
-  const index = await loadIndex(root);
-  try {
-    const after = signature(await stat(indexPath));
-    if (before && sameSignature(before, after) && index.inputs && (await fresh(root, index.inputs, after.mtimeMs))) {
-      const wanted = new Set(selected);
-      const cached: Cache = {
-        version: 1,
-        signature: after,
-        ids: selected,
-        index: { ...index, cards: index.cards.filter((card) => wanted.has(card.id)) },
-      };
-      await mkdir(cacheRoot, { recursive: true });
+  const snapshot = await readFreshPublishIndex(root, selected);
+  if (!snapshot) return loadIndex(root);
+  // Do not delay use of the verified snapshot while serializing the cache. A later reader independently checks
+  // the disk signature and every input again, so a concurrent update only makes this entry a miss.
+  setImmediate(() => {
+    void (async () => {
       const temporary = `${cachePath}.${randomUUID()}.tmp`;
       try {
-        await writeFile(temporary, JSON.stringify(cached), { flag: 'wx', mode: 0o600 });
+        const entry: Cache = { version: 1, signature: snapshot.signature, ids: selected, index: snapshot.index };
+        await mkdir(cacheRoot, { recursive: true });
+        await writeFile(temporary, JSON.stringify(entry), { flag: 'wx', mode: 0o600 });
         await rename(temporary, cachePath);
+      } catch {
+        // Cache writes affect performance only; the disk snapshot was already verified.
       } finally {
         await unlink(temporary).catch(() => undefined);
       }
-    }
-  } catch {
-    // Cache failures affect performance only; the verified full index remains authoritative.
-  }
-  return index;
+    })();
+  });
+  return snapshot.index;
 }
