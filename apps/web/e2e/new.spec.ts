@@ -115,7 +115,9 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Select SmallScaleInt');
   await expect.poll(() => newGameState(page).then((state) => state?.picks.family?.picks)).toContain('smallscaleint');
   await activate(page, 'Next');
-  await selectOption(page, page.getByRole('button', { name: 'Sky islands' }), 'world', 'sky');
+  await selectOption(page, page.getByRole('button', { name: 'Isometric' }), 'view', 'iso');
+  await activate(page, 'Next');
+  await selectOption(page, page.getByRole('button', { name: 'Fantasy' }), 'world', 'fantasy');
   await activate(page, 'Next');
   await selectOption(page, page.getByRole('button', { name: 'Solo' }), 'players', 'single');
   await activate(page, 'Next');

@@ -5,10 +5,13 @@ import { extname, isAbsolute, join, relative } from 'node:path';
 import { Hono } from 'hono';
 
 import {
+  isGamePack,
   loadFamilies,
   loadIndex,
   licenseFor,
+  packCameras,
   packOf,
+  packSettings,
   packsOfFamily,
   tagsOfPack,
   type ResolvedCard,
@@ -285,12 +288,17 @@ async function styleFamilies(assetsRoot: string | undefined, blobStore: BlobStor
   }
   const apiPack = async (id: string) => {
     const card = byPack.get(id);
+    const eligible = card && isGamePack(card);
+    const cameras = eligible ? packCameras(card) : undefined;
+    const settings = eligible ? packSettings(card) : undefined;
     return {
       id,
       name: card?.title ?? id,
       thumbnailUrl: await thumbnailUrl(blobStore, card),
       aiGenerated: card?.generation?.method === 'ai',
       tags: tagsOfPack(id),
+      ...(cameras ? { cameras } : {}),
+      ...(settings ? { settings } : {}),
     };
   };
   return Promise.all(
