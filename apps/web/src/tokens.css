@@ -200,6 +200,9 @@
   --terrain-outline: #49392c;
   --editor-paper-image: url('/proto/demo/assets/img/paper-bg.png');
   --shadow-color: rgba(0, 0, 0, 0.35);
+  --menu-sheet-shadow: 0 20px 60px rgb(0 0 0 / 40%);
+  --menu-sheet-backdrop: rgb(0 0 0 / 50%);
+  --menu-reviews-gradient: linear-gradient(180deg, color-mix(in srgb, var(--orange-b) 16%, transparent), transparent);
   --shadow-color-strong: rgba(0, 0, 0, 0.6);
   --option-media-fill: rgba(0, 0, 0, 0.2);
   --display: 'Fredoka', 'Nunito', system-ui, sans-serif;

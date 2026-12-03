@@ -196,13 +196,13 @@ test('asks the Executor from a game, reads the reply with media, and sees each g
   await page.keyboard.press('Escape');
 
   await openMenu(page);
-  await page.getByRole('button', { name: 'Status' }).click();
+  await page.getByRole('button', { name: 'Activity' }).click();
   const status = page.getByRole('list', { name: 'Build progress' });
   await expect(status.getByRole('group', { name: 'Blobs builds' })).toContainText('Which menu?Waiting on you');
   await expect(
     status.getByRole('group', { name: 'Goblin Cellar builds' }).getByRole('link', { name: 'Live' }),
   ).toBeVisible();
-  const sheet = (await page.locator('.game-menu-detail').boundingBox())!;
+  const sheet = (await page.locator('.studio-library-sheet').boundingBox())!;
   expect(sheet.x).toBeGreaterThanOrEqual(0);
   expect(sheet.x + sheet.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await capture(page, testInfo, 'status');
@@ -210,8 +210,6 @@ test('asks the Executor from a game, reads the reply with media, and sees each g
 
 async function openMenu(page: Page) {
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('button', { name: 'Activity', exact: true }).click();
-  await page.getByRole('button', { name: 'More', exact: true }).click();
 }
 
 async function capture(page: Page, testInfo: TestInfo, name: string) {

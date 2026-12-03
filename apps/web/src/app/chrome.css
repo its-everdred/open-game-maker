@@ -107,6 +107,9 @@
   --ring-color: var(--ogm-role-agents);
   position: absolute;
   inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
   width: var(--ogm-orb-md);
   height: var(--ogm-orb-md);
 }
@@ -115,6 +118,8 @@
 .studio-menu-button[data-game-play='true'] {
   background: var(--glow-sheen), color-mix(in srgb, var(--night-3) 85%, transparent);
   color: var(--cream);
+  border: 1px solid var(--glass-edge);
+  backdrop-filter: var(--glass);
 }
 
 .studio-back-button {
@@ -241,8 +246,8 @@
 .menu-circle {
   --ring-color: var(--orange-b);
   position: relative;
-  width: 50px;
-  height: 50px;
+  width: var(--ogm-orb-md);
+  height: var(--ogm-orb-md);
   border-radius: 50%;
   text-decoration: none;
 }
@@ -347,14 +352,14 @@
   border-radius: 26px;
   background: var(--surface-card);
   color: var(--ink);
-  box-shadow: 0 20px 60px rgb(0 0 0 / 40%);
+  box-shadow: var(--menu-sheet-shadow);
 }
 
 .studio-menu-tray:has(.studio-library-sheet)::before {
   position: fixed;
   z-index: -1;
   inset: 0;
-  background: rgb(0 0 0 / 50%);
+  background: var(--menu-sheet-backdrop);
   backdrop-filter: blur(5px);
   content: '';
   pointer-events: none;
@@ -427,7 +432,7 @@
   padding: 12px 16px;
   border: 1px solid color-mix(in srgb, var(--orange-b) 55%, transparent);
   border-radius: 20px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--orange-b) 16%, transparent), transparent);
+  background: var(--menu-reviews-gradient);
   font: 600 20px var(--display);
 }
 
