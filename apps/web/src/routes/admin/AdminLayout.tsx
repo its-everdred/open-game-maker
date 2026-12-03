@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { AdminError, FreshSignIn } from './AdminError';
+import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
 
 import { useAdminMe } from './api';
@@ -21,11 +22,18 @@ const links = [
 export function AdminLayout() {
   const me = useAdminMe();
   const location = useLocation();
+  const [needsSignIn, setNeedsSignIn] = useState(false);
 
   useEffect(registerAdminTestApi, []);
+  useEffect(() => {
+    const onFreshSignIn = () => setNeedsSignIn(true);
+    window.addEventListener('ogm:fresh-sign-in-required', onFreshSignIn);
+    return () => window.removeEventListener('ogm:fresh-sign-in-required', onFreshSignIn);
+  }, []);
 
+  if (needsSignIn) return <FreshSignIn />;
   if (me.isPending) return <p className="admin-state">Loading admin…</p>;
-  if (me.isError) return <p className="admin-state">Not allowed</p>;
+  if (me.isError) return <AdminError errors={[me.error]} />;
   if (requireAdmin(me.data) === 'redirect') return <Navigate replace to="/all" />;
   if (location.pathname.replace(/\/$/, '') === '/admin/users') return <Outlet />;
 

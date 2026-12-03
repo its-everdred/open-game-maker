@@ -9,7 +9,10 @@ describe('API client', () => {
 
   it('returns a creator to strong sign-in when their agent proof expires', async () => {
     const assign = vi.fn();
-    vi.stubGlobal('window', { location: { pathname: '/games', search: '?tab=build', hash: '#chat', assign } });
+    vi.stubGlobal('window', {
+      location: { pathname: '/games', search: '?tab=build', hash: '#chat', assign },
+      dispatchEvent: vi.fn(),
+    });
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -39,6 +42,32 @@ describe('API client', () => {
       status: 402,
       body,
     } satisfies Partial<ApiError>);
+  });
+
+  it('preserves the sign-in error when a shell rejects navigation', async () => {
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal('window', {
+      dispatchEvent,
+      location: {
+        pathname: '/admin/users',
+        search: '',
+        hash: '',
+        assign: () => {
+          throw new Error('blocked');
+        },
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: 'fresh_sign_in_required' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    );
+    await expect(api('/admin/users')).rejects.toMatchObject({ status: 401, body: { error: 'fresh_sign_in_required' } });
+    expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'ogm:fresh-sign-in-required' }));
   });
 
   it('returns undefined for an empty success', async () => {

@@ -1,3 +1,4 @@
+import { AdminError } from './AdminError';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 
@@ -70,7 +71,7 @@ export function Oversight() {
   };
 
   if (data.isPending) return <p className="admin-state">Loading games…</p>;
-  if (data.isError) return <p className="admin-state">Not allowed</p>;
+  if (data.isError) return <AdminError errors={[data.error]} />;
   const latest = new Map<string, (typeof data.data.builds)[number]>();
   for (const build of data.data.builds) if (!latest.has(build.game.id)) latest.set(build.game.id, build);
   const owners = new Map(data.data.members.map((member) => [member.userId, member.email]));
