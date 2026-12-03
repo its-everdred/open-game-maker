@@ -301,6 +301,30 @@ absent. Cache fill, reuse and the `gm build assets` time vs 8.8 min stay pending
 waiting since 18:11:22Z, `AGENTS 5/5 (binding: config max_concurrent_agents)` on Monday work. An expected slot wait,
 not a defect.
 
+### Cycle 6 (descriptive, 20:38–21:31Z, waiter capped at 49 min)
+
+**og#1393** (P1, `bump-core.sh` moves only affected games' pins). `agent:todo` 20:38:31Z, `agent:in-progress` by
+20:42:23Z (4 min, no decline). The workspace was created 20:46Z, and PR #1396 "Select affected games for core bumps"
+opened 21:30:17Z (`scripts/bump-core.sh`, new `scripts/core-affected.mjs` and tests). It was not merged at the cap, so
+there has been no partial bump yet and og#1364/#1874 still show no saving. The games daemon restarted around 21:14Z
+(`status` 21:14:42Z: `AGENTS 0/6 (has not polled yet)`, #1393 `awaiting poll`, `fallback :snapshot_timeout`), and the
+worker carried on through it. Watchdog restarts happened at 20:01Z and 20:47Z. Load was about 93.
+
+**Bump for og#1236 (core #1938), full run so far.** Request 19:44:21Z → loop pass 20:15:58Z → stack on `719be06d6`
+20:26:42Z → `bump-core.sh` 20:31:33Z → vendoring plus two pnpm installs until about 21:02:54Z (31 min) → bump PR #1395
+opened 21:03:23Z → og-merge started 21:03:24Z. That first og-merge was `Terminated` during `blobs test` at 21:09 (log
+kept as `og-merge-1395.killed-2109.log`, exit=143; the killer was not found in host-steps or auto-update logs). It was
+restarted at 21:18:25Z. Selection: all five games, as predicted. At 21:31Z it was on `dusk-helm typecheck` after Blobs'
+build (41.96 s). So far: 79 min from request to PR, and 107 min from request to the cap with nothing merged and nothing
+published. The last-publish time stays pending.
+
+**Publish asset cache (#1941).** No Blobs publish started on the new code by 21:31Z, and
+`~/.cache/ogm/publish-assets/` is still absent. The first one will be #1395's og-merge publish. The `gm build assets`
+time cannot come from the publish log's timestamps: neither `gm publish` nor the og-merge/og-publish logs stamp stages
+(only `built games/blobs ...` and `exit=`). The no-sampling fallback is file times: the birth of
+`~/.local/state/ogm/publish/blobs.*/blobs/.gm-assets-cache-*` (before `pnpm install`), and the birth of
+`~/.cache/ogm/publish-assets/blobs.next` (after `pnpm run build`). These bracket install + build, not assets alone.
+
 ## Appendix: frozen baseline output
 
 ```
