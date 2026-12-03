@@ -29,9 +29,9 @@ routes.get('/games/:gameId/build-order', async (c) => {
   const candidates = await client.buildOrderFeatures(c.req.raw.signal).catch(() => {
     throw new HttpError(503, 'build_order_unavailable');
   });
-  if (candidates.length > 256) throw new HttpError(503, 'build_order_unavailable');
   const features: string[] = [];
   for (let index = 0; index < candidates.length; index += 4) {
+    if (c.req.raw.signal.aborted) throw new HttpError(503, 'build_order_unavailable');
     const matches = await Promise.all(
       candidates.slice(index, index + 4).map(async (feature) => {
         try {
