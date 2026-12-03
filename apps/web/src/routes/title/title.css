@@ -66,11 +66,10 @@
   display: block;
   width: min(300px, 100%);
   height: auto;
-  filter: drop-shadow(0 8px 24px var(--shadow-color));
 }
 
 .title-logo img[data-instance-logo='custom'] {
-  aspect-ratio: 1400 / 788;
+  aspect-ratio: 1388 / 554;
   object-fit: contain;
 }
 
@@ -90,7 +89,7 @@
 .title-sound {
   position: absolute;
   /* centred, or just under the logo when a short window would put the centre on it */
-  top: max(50%, calc(max(64px, var(--safe-t)) + min(300px, 100vw - 48px) * 788 / 1400 + 46px));
+  top: max(50%, calc(max(64px, var(--safe-t)) + min(300px, 100vw - 48px) * 554 / 1388 + 46px));
   left: 50%;
   z-index: 2;
   display: inline-flex;
