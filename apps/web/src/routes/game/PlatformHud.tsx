@@ -326,7 +326,24 @@ export function PlatformHud({
 
   useEffect(() => {
     /* The bug page focuses its own text box. */
-    if (visible && page !== 'bug') (page !== 'pause' ? backRef : resumeRef).current?.focus();
+    if (!visible || page === 'bug') return;
+    const target = (page !== 'pause' ? backRef : resumeRef).current;
+    if (!target) return;
+    if (page !== 'pause') {
+      target.focus();
+      return;
+    }
+    // Programmatic focus keeps keyboard access without showing the focus ring until keyboard input.
+    target.dataset.programmaticFocus = 'true';
+    const revealFocus = () => delete target.dataset.programmaticFocus;
+    document.addEventListener('keydown', revealFocus);
+    target.addEventListener('blur', revealFocus);
+    target.focus();
+    return () => {
+      revealFocus();
+      document.removeEventListener('keydown', revealFocus);
+      target.removeEventListener('blur', revealFocus);
+    };
   }, [page, visible]);
 
   useEffect(() => {

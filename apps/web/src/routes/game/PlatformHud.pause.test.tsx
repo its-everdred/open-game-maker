@@ -95,6 +95,15 @@ describe('PlatformHud pause panel', () => {
   });
 
   // Kevin, 2026-11-30 (#1700): the OGM pause takes a glass look, so it is the approved OGM Glass sheet, not a solid card.
+  it('suppresses the programmatic focus ring until keyboard input', () => {
+    renderPaused();
+    const resume = screen.getByRole('button', { name: 'Resume' });
+    expect(resume).toHaveFocus();
+    expect(resume).toHaveAttribute('data-programmatic-focus', 'true');
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(resume).not.toHaveAttribute('data-programmatic-focus');
+  });
+
   it('draws the pause panel as the OGM Glass sheet', () => {
     renderPaused();
 
