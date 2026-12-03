@@ -281,6 +281,26 @@ host gm's `publish/index.js` was rebuilt at 19:27:16Z. The first Blobs publish a
 for the cache: it finished at 19:54:45Z (33.7 min wall, ok) and left no kept cache. The cache read stays pending: the next Blobs publish fills it and the one after reuses it. #1940 still
 `agent:todo`, no PR.
 
+### Cycle 5 (descriptive, 19:47–20:37Z)
+
+**Bump for og#1236 (core #1938).** Request written 19:44:21Z (`719be06d6`, ticket 1236). The loop pass that started
+20:15:58Z put the stack on `719be06d6` (20:26:42Z), deployed web (20:31:24Z), and started `bump-core.sh 719be06d6` at
+20:31:33Z; at 20:37Z it was still vendoring, no bump PR yet (last is #1385). Pin movement and publish count stay
+pending. Finding from reading the code: this bump **cannot** be partial. Open-games `scripts/bump-core.sh` runs
+`core-use.sh <game> <sha>` for every `games/*/package.json`, so all five pins move to `719be06d6` whatever the change
+touches; #1874's selection acts only on which games og-merge publishes. The request also spans `6c3ec47c8..719be06d6`
+(36 package files: contracts, gm-cli, sdk, blob-store, ...), so every game would count as affected even with per-game
+selection. It is not the partial-bump test og#1364/#1874 need; that needs `bump-core.sh` to move only selected games'
+pins (ticket candidate) and a request whose diff touches fewer than five games.
+
+**Publish asset cache (#1941).** The old-code Blobs publish (`03735b7c`, gm started 19:21:05Z) ended `exit=0` at
+19:54:45Z with no cache. No Blobs publish started on the new code by 20:37Z; `~/.cache/ogm/publish-assets/` still
+absent. Cache fill, reuse and the `gm build assets` time vs 8.8 min stay pending (no publish forced).
+
+**core #1940.** Still `agent:todo`, `priority:1`, no PR. `aiur-main status` 19:46Z: `dispatch_decline=fleet_capacity`,
+waiting since 18:11:22Z, `AGENTS 5/5 (binding: config max_concurrent_agents)` on Monday work. An expected slot wait,
+not a defect.
+
 ## Appendix: frozen baseline output
 
 ```
