@@ -22,7 +22,7 @@ describe('API client', () => {
         }),
       ),
     );
-    await expect(api('/jobs')).rejects.toMatchObject({ status: 401 });
+    await expect(api('/me/commands')).rejects.toMatchObject({ status: 401 });
     expect(assign).toHaveBeenCalledWith('/signin?next=%2Fgames%3Ftab%3Dbuild%23chat&reauth=1');
   });
 
