@@ -30,8 +30,13 @@ const MIME: Record<string, string> = {
   '.m4a': 'audio/mp4',
   '.glb': 'model/gltf-binary',
   '.gltf': 'model/gltf+json',
+  '.bin': 'application/octet-stream',
   '.fbx': 'application/octet-stream',
   '.obj': 'text/plain',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
 };
 const PREVIEWS = new Set(['thumb', 'sheet', 'waveform', 'clip', 'specimen', 'diorama', 'loop']);
 
@@ -134,15 +139,41 @@ export function catalogMediaRoutes(
     }
     const recovered = catalogue.recovered.get(c.req.param('id'));
     const role = c.req.param('role');
+    const clipThumb = /^clip-thumb-(0|[1-9]\d*)$/.exec(role);
+    const sourceFile = /^source-file-(0|[1-9]\d*)$/.exec(role);
     let file: MediaFile | undefined;
     if (recovered?.rights.uses.length) {
+      if (clipThumb && !recovered.rights.uses.includes('in-game') && !recovered.sourcePath)
+        return c.json({ error: 'not_found' }, 404);
       const path =
         role === 'source' && recovered.rights.uses.includes('in-game')
           ? recovered.sourcePath
-          : PREVIEWS.has(role)
-            ? recovered.previews[role as Exclude<CatalogMediaRole, 'source'>]
-            : undefined;
-      file = role === 'source' ? await safeSourceFile(assetsRoot, path) : await safeMediaFile(assetsRoot, path);
+          : sourceFile && recovered.rights.uses.includes('in-game')
+            ? recovered.sourceFiles?.[Number(sourceFile[1])]
+            : clipThumb
+              ? recovered.clipThumbs?.[Number(clipThumb[1])]
+              : PREVIEWS.has(role)
+                ? recovered.previews[role as Exclude<CatalogMediaRole, 'source'>]
+                : undefined;
+      file =
+        role === 'source' || sourceFile
+          ? await safeSourceFile(assetsRoot, path)
+          : await safeMediaFile(assetsRoot, path);
+      if (file && clipThumb && path) {
+        const match = /^packs\/([a-z0-9][a-z0-9-]*)\//.exec(path);
+        try {
+          if (!match) throw new Error('Invalid pack path');
+          const base = await realpath(assetsRoot);
+          const expectedPack = join(base, 'packs', match[1]!);
+          const pack = await realpath(expectedPack);
+          const withinPack = relative(pack, file.path);
+          const info = await stat(file.path);
+          if (pack !== expectedPack || withinPack.startsWith('..') || isAbsolute(withinPack) || info.nlink !== 1)
+            file = undefined;
+        } catch {
+          file = undefined;
+        }
+      }
       if (file && role !== 'source' && !recovered.rights.uses.includes('in-game') && recovered.sourcePath) {
         const source = await safeSourceFile(assetsRoot, recovered.sourcePath);
         if (!source) file = undefined;

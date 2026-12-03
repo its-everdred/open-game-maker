@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { isReservedGameSlug } from '@ogm/contracts';
 
-import type { ApiBindings } from '../app/types.js';
+import type { ApiBindings, AppDeps } from '../app/types.js';
 import { playerCatalogue } from '../games/player-catalogue.js';
 import { getGameAccess } from '../games/games.js';
 import { findGameBySlugOrId } from '../games/slug.js';
@@ -18,6 +18,34 @@ function creatorPage(path: string, query: URLSearchParams): boolean {
     /^\/[^/]+\/(?:edit|review)(?:\/.*)?$/iu.test(path) ||
     /^\/g\/[^/]+\/(?:versions|releases|merge)(?:\/.*)?$/iu.test(path)
   );
+}
+
+const shells = new WeakMap<AppDeps, string>();
+const refreshes = new WeakMap<AppDeps, Promise<string | undefined>>();
+
+function refreshShell(deps: AppDeps): Promise<string | undefined> {
+  const existing = refreshes.get(deps);
+  if (existing) return existing;
+  const start = Date.now();
+  const request = (async () => {
+    try {
+      const response = await fetch(new URL('/', deps.config.appOrigin), {
+        signal: AbortSignal.timeout(5000),
+        redirect: 'error',
+      });
+      if (!response.ok) return undefined;
+      const html = await response.text();
+      shells.set(deps, html);
+      return html;
+    } catch {
+      return undefined;
+    } finally {
+      deps.log({ event: 'web-shell-fetch', durationMs: Date.now() - start });
+      refreshes.delete(deps);
+    }
+  })();
+  refreshes.set(deps, request);
+  return request;
 }
 
 const routes = new Hono<ApiBindings>().get('/*', async (c) => {
@@ -38,7 +66,7 @@ const routes = new Hono<ApiBindings>().get('/*', async (c) => {
     const allowed = playerCatalogue(c.get('deps').db);
     if (
       creatorPage(path, new URL(c.req.url).searchParams) ||
-      (gamePath && !allowed.includes(gamePath[1]!)) ||
+      (gamePath && !allowed.includes(directGame?.id ?? gamePath[1]!)) ||
       (game && !allowed.includes(game.id)) ||
       [game, directGame].some(
         (candidate) =>
@@ -50,17 +78,15 @@ const routes = new Hono<ApiBindings>().get('/*', async (c) => {
       return c.text('Forbidden', 403, { 'Cache-Control': 'no-store', Vary: 'Cookie' });
     }
   }
-  try {
-    const url = new URL('/', c.get('deps').config.appOrigin);
-    const response = await fetch(url, { signal: AbortSignal.timeout(5000), redirect: 'error' });
-    if (!response.ok) return c.text('Application unavailable', 503, { 'Cache-Control': 'no-store' });
-    return new Response(response.body, {
-      status: 200,
-      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Cookie' },
-    });
-  } catch {
-    return c.text('Application unavailable', 503, { 'Cache-Control': 'no-store' });
-  }
+  const deps = c.get('deps');
+  const cached = shells.get(deps);
+  const refresh = refreshShell(deps);
+  const html = cached ?? (await refresh);
+  if (html === undefined) return c.text('Application unavailable', 503, { 'Cache-Control': 'no-store' });
+  return new Response(html, {
+    status: 200,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Cookie' },
+  });
 });
 
 export default routes;

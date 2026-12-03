@@ -73,7 +73,7 @@ test('phone build dock opens the streamed chat and posts text once', async ({ pa
   await installBuildRoutes(page);
   await page.goto('/all?test');
 
-  await expect(page.locator('.studio-library-volume button')).toHaveAttribute('data-building', 'true');
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toHaveAttribute('data-building', 'true');
   await openBuildChat(page);
 
   const title = page.locator('.build-chat-chat-head h3');
@@ -243,7 +243,7 @@ test('a broken picker leaves the chat dock mounted', async ({ page }) => {
   await page.goto('/all?test');
 
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-  await expect(page.locator('.studio-library-volume button')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
 });
 
 test('asking for a change with no build running starts an edit job and streams it', async ({ page }) => {
@@ -304,11 +304,13 @@ test('asking for a change with no build running starts an edit job and streams i
   await expect.poll(() => jobResponses).toBeGreaterThan(0);
   // Waiting for the empty jobs response lets the live game frame start moving the menu controls; this test targets
   // refresh rather than their registration timing.
-  // Play mode carries no agent context (#1326): asking for a change starts from the editor's menu.
+  // Open the editor through the global menu before asking for a change.
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Activity', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Ask for a change' }).first().click();
+  await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Ask for a change' }).first().click();
   await expect(page.getByRole('heading', { name: 'Goblin Cellar' })).toBeVisible();
 
   // The clock jump triggers a poll; finish it before admission, then keep polling frozen.
@@ -329,7 +331,7 @@ test('asking for a change with no build running starts an edit job and streams i
   // The editor's menu lists the job with its stage (#1326).
   await expect(
     page
-      .getByRole('dialog', { name: 'Paused' })
+      .getByRole('dialog', { name: 'Menu' })
       .getByRole('region', { name: 'Work' })
       .getByText('Waiting for a free slot'),
   ).toBeVisible({ timeout: 2_000 });
@@ -340,6 +342,16 @@ test('names a blocked microphone and a refused voice token at 390x844', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
+  });
+  let dictationConnected = false;
+  await page.routeWebSocket('wss://dictation.example.test/**', (socket) => {
+    dictationConnected = true;
+    socket.onMessage((message) => {
+      if ((JSON.parse(String(message)) as { type: string }).type === 'commit') {
+        socket.send(JSON.stringify({ v: 1, type: 'transcript', kind: 'final', text: '' }));
+        socket.send(JSON.stringify({ v: 1, type: 'ended' }));
+      }
+    });
   });
   await installAuthRoutes(page, { signedIn: true });
   await installBuildRoutes(page);
@@ -361,7 +373,22 @@ test('names a blocked microphone and a refused voice token at 390x844', async ({
   await page.screenshot({ path: testInfo.outputPath('mic-denied.png') });
   await expect.poll(() => reports).toContainEqual(expect.objectContaining({ action: 'dictation', code: 'mic_denied' }));
 
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext();
+      const destination = audio.createMediaStreamDestination();
+      const oscillator = audio.createOscillator();
+      oscillator.connect(destination);
+      oscillator.start();
+      await audio.resume();
+      return destination.stream;
+    };
+  });
+  await page.route('**/api/v1/voice/dictation-token', (route) =>
+    json(route, { token: 'dictation-token', url: 'wss://dictation.example.test/session' }),
+  );
   await composer.getByRole('button', { name: 'Dictate' }).click();
+  await expect.poll(() => dictationConnected).toBe(true);
   await composer.getByRole('button', { name: 'Switch to voice conversation' }).click();
   await expect(alert).toHaveText('Voice unavailable. (voice: api_403)');
   await page.screenshot({ path: testInfo.outputPath('token-403.png') });

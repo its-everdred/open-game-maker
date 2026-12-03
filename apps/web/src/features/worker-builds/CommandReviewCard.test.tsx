@@ -4,9 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CreatorCommand } from '@ogm/contracts';
 import { CommandReviewCard } from './CommandReviewCard';
+import { ApiError } from '../../lib/api/client';
 
 const api = vi.hoisted(() => vi.fn().mockResolvedValue({ status: 'answered' }));
-vi.mock('../../lib/api/client', () => ({ api }));
+vi.mock('../../lib/api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/api/client')>()),
+  api,
+}));
 const getEditorScenes = vi.hoisted(() => vi.fn().mockResolvedValue({ scenes: [] }));
 vi.mock('../editor/api', () => ({ getEditorScenes }));
 afterEach(() => {
@@ -308,6 +312,31 @@ it('keeps the chosen option and note available when sending fails', async () => 
   );
 });
 
+it('explains when a ticket is held', async () => {
+  api.mockRejectedValueOnce(new ApiError(409, { error: 'review_ticket_held' }));
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CommandReviewCard command={command} onAnswered={() => {}} />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Keep blue' } });
+  fireEvent.click(sendButton());
+  expect(await screen.findByRole('alert')).toHaveTextContent('This ticket is on hold');
+  expect(screen.getByLabelText('Note (optional)')).toHaveValue('Keep blue');
+});
+
+it('does not ask for an answer again when review recording is pending', async () => {
+  api.mockRejectedValueOnce(new ApiError(503, { error: 'review_ledger_pending' }));
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CommandReviewCard command={command} onAnswered={() => {}} />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Keep blue' } });
+  fireEvent.click(sendButton());
+  expect(await screen.findByRole('alert')).toHaveTextContent('you do not need to send it again');
+});
+
 it('pages option media with a horizontal swipe without submitting a choice', () => {
   render(
     <QueryClientProvider client={queryClient}>
@@ -432,7 +461,7 @@ it('shows how each image was made under it, in the card and the matrix', () => {
       />
     </QueryClientProvider>,
   );
-  expect(screen.getByText('image generation · gpt-image-1 · $0.04 · AI')).toBeVisible();
+  expect(screen.getByText('image generation · gpt-image-1 · $0.04')).toBeVisible();
   unmount();
   render(
     <QueryClientProvider client={queryClient}>
@@ -622,7 +651,7 @@ it('says so when the answer saved but the ticket did not move', async () => {
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('button', { name: 'Approve → Ship' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('did not move');
+  expect(await screen.findByRole('alert')).toHaveTextContent('phase advance is pending');
 });
 
 it('shows no strip or approve button on a ticket without a phase rung', () => {

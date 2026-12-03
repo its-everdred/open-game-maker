@@ -14,6 +14,7 @@ import { answerRound, getRound, latestPublishedPrototypeRound, latestRoundForTic
 import { bindReviewEpisode, markReviewAnswered, readReviewEpisode } from './answer-guard.js';
 import { captureRoundTrack } from './capture-track.js';
 import { logReviewFeedRefresh } from './feed-log.js';
+import { requireCommandOwner } from '../commands/owner.js';
 
 export const prefix = '/api/v1';
 const Answer = z
@@ -60,16 +61,16 @@ export default new Hono<ApiBindings>()
               AND (julianday(newer.posted_at) > julianday(${schema.reviewRounds.postedAt})
                 OR (julianday(newer.posted_at) = julianday(${schema.reviewRounds.postedAt}) AND newer.rowid > review_rounds.rowid))
           )`,
+          or(
+            ne(schema.reviewRounds.category, 'gameplay'),
+            sql`EXISTS (SELECT 1 FROM json_each(${schema.reviewRounds.media}) WHERE json_extract(value, '$.kind') = 'build')`,
+          ),
           includeGameplay
             ? undefined
             : or(
                 ne(schema.reviewRounds.category, 'gameplay'),
                 eq(schema.reviewRounds.track, 'prototype-publish'),
                 sql`EXISTS (SELECT 1 FROM json_each(${schema.reviewRounds.media}) WHERE json_extract(value, '$.kind') = 'build' AND json_extract(value, '$.ref') = 'live-' || ${schema.reviewRounds.id})`,
-                and(
-                  eq(schema.reviewRounds.phase, 'mock'),
-                  sql`NOT EXISTS (SELECT 1 FROM json_each(${schema.reviewRounds.media}) WHERE json_extract(value, '$.kind') = 'build')`,
-                ),
               ),
         ),
       )
@@ -99,7 +100,7 @@ export default new Hono<ApiBindings>()
             })),
         );
         const build = media.find((item) => item.kind === 'build');
-        const published = round.track === 'prototype-publish' && build && game.slug ? build : undefined;
+        const published = round.track === 'prototype-publish' ? build : undefined;
         const live =
           build?.ref === `live-${round.id}` && game.slug && /^[1-9]\d{0,15}$/u.test(round.ticket) ? build : undefined;
         const liveUrl = live
@@ -208,6 +209,7 @@ export default new Hono<ApiBindings>()
     });
   })
   .post('/games/:gameId/review-rounds/:id/missing-media', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedCreatorReviewGame(c);
     const deps = c.get('deps');
     const round = getRound(deps.db, game.id, c.req.param('id'));
@@ -262,6 +264,7 @@ export default new Hono<ApiBindings>()
     return c.json({ status: 'asked' });
   })
   .post('/games/:gameId/review-rounds/:id/answer', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedCreatorReviewGame(c);
     const answer = await parseBody(c, Answer);
     const deps = c.get('deps');

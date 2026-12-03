@@ -7,7 +7,7 @@ import { hidesHostPause, mountGameFrame, type GameFrameState } from './frame';
 
 afterEach(() => document.body.replaceChildren());
 
-function mount() {
+function mount(onPauseRequest: (() => void) | null = vi.fn()) {
   const listeners = new Map<string, (payload: never) => void>();
   const stops = new Map<string, () => void>();
   const frame = {
@@ -38,13 +38,37 @@ function mount() {
       return frame;
     },
     onState: (state) => states.push(state),
+    ...(onPauseRequest ? { onPauseRequest } : {}),
   });
   expect(options?.capabilities).toContain('host.back');
+  expect(options?.capabilities.includes('host.pause')).toBe(onPauseRequest !== null);
+  expect(options?.capabilities.includes('host.menuResume')).toBe(onPauseRequest !== null);
   options?.onReady?.({ id: 'blobs', title: 'Blobs', inputs: { actions: {} } } as GameManifest, []);
   const tell = (visible: boolean) => listeners.get('host.pause.visible')?.({ visible } as never);
   const tellBack = (enabled: boolean, label?: string) => listeners.get('host.back')?.({ enabled, label } as never);
-  return { controller, states, stops, tell, tellBack, frame };
+  const requestPause = () => listeners.get('host.pause')?.({} as never);
+  return { controller, states, stops, tell, tellBack, frame, requestPause, onPauseRequest, options };
 }
+
+it('relays pause requests only while the frame is mounted', () => {
+  const unsupported = mount(null);
+  expect(unsupported.options?.capabilities).not.toContain('host.pause');
+  unsupported.controller.dispose();
+  const { controller, requestPause, onPauseRequest, stops } = mount();
+  requestPause();
+  expect(onPauseRequest).toHaveBeenCalledOnce();
+  controller.dispose();
+  expect(stops.get('host.pause')).toHaveBeenCalledOnce();
+  requestPause();
+  expect(onPauseRequest).toHaveBeenCalledOnce();
+});
+
+it('forwards the host menu resume to the game', () => {
+  const { controller, frame } = mount();
+  controller.menuResume?.();
+  expect(frame.send).toHaveBeenCalledWith('navigation.menuResume', {});
+  controller.dispose();
+});
 
 it('reports the game asking to hide and show the host Pause control', () => {
   const { controller, states, tell } = mount();

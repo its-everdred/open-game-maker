@@ -1,0 +1,235 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import { EXIT, UsageError, type GmCommand } from '../../command.js';
+import { printJson } from '../../context.js';
+import { matchesConfiguredOrigin } from '../../qa-games-cache.js';
+import { boundedResume, resumeFailures, type ResumeSample } from '../../qa-resume-check.js';
+import { readEnvFile } from '../publish/index.js';
+
+export const command: GmCommand = {
+  name: 'qa resume-check',
+  summary: 'check the real games list after simulated background periods in WebKit',
+  usage: '--app <app origin> --out <dir>',
+  example: 'qa resume-check --app https://app.example --out assets-local/review/app/resume-check',
+  flags: {
+    app: { type: 'string', help: 'configured app origin' },
+    out: { type: 'string', help: 'resume timings and stills' },
+  },
+  async run(ctx, args, flags) {
+    const app = typeof flags.app === 'string' ? flags.app.replace(/\/$/u, '') : '';
+    if (args.length || !URL.canParse(app) || !/^https?:$/u.test(new URL(app).protocol) || typeof flags.out !== 'string')
+      throw new UsageError('provide --app and --out', 'gm help qa resume-check');
+    const envDir = ctx.env?.OGM_ENV_DIR || join(ctx.home ?? homedir(), '.config', 'ogm', 'env');
+    const api = readEnvFile(join(envDir, 'api.env'));
+    if (!matchesConfiguredOrigin(app, api.OGM_APP_ORIGIN))
+      throw new UsageError('--app must match OGM_APP_ORIGIN in api.env', 'gm help qa resume-check');
+    const qa = readEnvFile(join(envDir, 'qa.env'));
+    if (!qa.OGM_QA_SESSION_COOKIE_NAME || !qa.OGM_QA_SESSION_COOKIE) {
+      ctx.err('qa resume-check: QA session missing; run ops/bin/ogm-qa-session');
+      return EXIT.failed;
+    }
+    const out = resolve(ctx.cwd, flags.out);
+    mkdirSync(out, { recursive: true });
+    for (const name of [
+      'resume-check.json',
+      'phone-30000.png',
+      'phone-300000.png',
+      'tablet-30000.png',
+      'tablet-300000.png',
+    ])
+      rmSync(join(out, name), { force: true });
+    const browser = await (await import('@ogm/gm-verify')).launchWebkit();
+    try {
+      const samples = (
+        await Promise.all(
+          [
+            { name: 'phone', width: 390, height: 844 },
+            { name: 'tablet', width: 820, height: 1180 },
+          ].map(async ({ name, width, height }): Promise<ResumeSample[]> => {
+            const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
+            try {
+              await context.addCookies([
+                { name: qa.OGM_QA_SESSION_COOKIE_NAME!, value: qa.OGM_QA_SESSION_COOKIE!, url: app },
+              ]);
+              const page = await context.newPage();
+              const requests = new Map<object, { kind: string; started: number; ended?: number; failed: boolean }>();
+              page.on('request', (request) => {
+                const url = new URL(request.url());
+                const kind = url.searchParams.has('ogm-version')
+                  ? 'deploy-check'
+                  : url.pathname === '/api/v1/games'
+                    ? 'games-fetch'
+                    : request.resourceType() === 'image'
+                      ? 'image'
+                      : '';
+                if (kind) requests.set(request, { kind, started: Date.now(), failed: false });
+              });
+              page.on('requestfinished', (request) => {
+                const item = requests.get(request);
+                if (item) item.ended = Date.now();
+              });
+              page.on('requestfailed', (request) => {
+                const item = requests.get(request);
+                if (item) {
+                  item.ended = Date.now();
+                  item.failed = true;
+                }
+              });
+              await page.goto(`${app}/all`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+              const selected = page
+                .locator('.games-screen [role="gridcell"][data-game-id]')
+                .filter({ has: page.locator('.games-spotlight') });
+              const cell = page.locator('.games-screen [role="gridcell"][data-game-id]').first();
+              await cell.waitFor({ state: 'visible', timeout: 60_000 });
+              if (!(await selected.count())) {
+                try {
+                  await cell.locator('.game-tile').click({ timeout: 10_000 });
+                } catch (error) {
+                  // A one-row library can select itself while the click is pending.
+                  if (!(await selected.count())) throw error;
+                }
+              }
+              await selected.waitFor({ state: 'visible', timeout: 30_000 });
+              const id = await selected.getAttribute('data-game-id');
+              if (!id) throw new Error(`${name}: no game available`);
+              const results: ResumeSample[] = [];
+              for (const backgroundMs of [30_000, 300_000]) {
+                await page.evaluate(() => {
+                  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+                  Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+                  document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+                  window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+                });
+                await page.waitForTimeout(backgroundMs);
+                await page.evaluate(() => {
+                  document.documentElement.dataset.qaResumeDocument = 'original';
+                });
+                const requestStart = Date.now();
+                const resourceStart = await page.evaluate(() => performance.now());
+                let elapsedMs: number | null = null;
+                try {
+                  elapsedMs = await boundedResume(
+                    page.evaluate(async (gameId) => {
+                      const start = performance.now();
+                      let visibleSince: number | null = null;
+                      Reflect.deleteProperty(document, 'visibilityState');
+                      Reflect.deleteProperty(document, 'hidden');
+                      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+                      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+                      do {
+                        await new Promise<void>((done) => requestAnimationFrame(() => done()));
+                        const cell = [
+                          ...document.querySelectorAll<HTMLElement>('.games-screen [role="gridcell"][data-game-id]'),
+                        ].find((item) => item.dataset.gameId === gameId);
+                        const spotlight = cell?.querySelector<HTMLElement>('.games-spotlight');
+                        if (spotlight && spotlight.getBoundingClientRect().height > 0) {
+                          visibleSince ??= performance.now() - start;
+                        } else {
+                          visibleSince = null;
+                        }
+                      } while (performance.now() - start < 1_000);
+                      return visibleSince;
+                    }, id),
+                    5_000,
+                  );
+                } catch {
+                  /* Recorded as a missing selection. */
+                }
+                if (elapsedMs === null) {
+                  results.push({ viewport: name, backgroundMs, elapsedMs });
+                  break;
+                }
+                if (
+                  !(await selected.isVisible()) ||
+                  (await page.evaluate(() => document.documentElement.dataset.qaResumeDocument)) !== 'original'
+                )
+                  elapsedMs = null;
+                const observation = await page.evaluate(
+                  async (since) => ({
+                    serviceWorkerControlled: Boolean(navigator.serviceWorker?.controller),
+                    imagesPending: [...document.images].filter((image) => !image.complete).length,
+                    imageDecodeMs: await Promise.all(
+                      [...document.images]
+                        .filter((image) => {
+                          const box = image.getBoundingClientRect();
+                          return image.complete && image.naturalWidth > 0 && box.bottom > 0 && box.top < innerHeight;
+                        })
+                        .slice(0, 12)
+                        .map(async (image) => {
+                          const start = performance.now();
+                          try {
+                            await Promise.race([
+                              image.decode(),
+                              new Promise<never>((_, reject) =>
+                                setTimeout(() => reject(new Error('decode timeout')), 2_000),
+                              ),
+                            ]);
+                            return Math.round(performance.now() - start);
+                          } catch {
+                            return null;
+                          }
+                        }),
+                    ),
+                    resources: performance
+                      .getEntriesByType('resource')
+                      .filter((entry) => entry.startTime >= since)
+                      .map((entry) => ({
+                        kind: entry.name.includes('ogm-version=1')
+                          ? 'deploy-check'
+                          : entry.name.includes('/api/v1/games')
+                            ? 'games-fetch'
+                            : (entry as PerformanceResourceTiming).initiatorType === 'img'
+                              ? 'image'
+                              : 'other',
+                        durationMs: Math.round(entry.duration),
+                      })),
+                  }),
+                  resourceStart,
+                );
+                const requestSamples = [...requests.values()]
+                  .filter((item) => item.started >= requestStart || item.ended === undefined)
+                  .map((item) => ({
+                    kind: item.kind,
+                    state:
+                      item.ended === undefined
+                        ? ('pending' as const)
+                        : item.failed
+                          ? ('failed' as const)
+                          : ('finished' as const),
+                    durationMs: (item.ended ?? Date.now()) - item.started,
+                  }));
+                results.push({ viewport: name, backgroundMs, elapsedMs, ...observation, requests: requestSamples });
+                await page.screenshot({ path: join(out, `${name}-${backgroundMs}.png`), timeout: 60_000 });
+              }
+              return results;
+            } finally {
+              await context.close();
+            }
+          }),
+        )
+      ).flat();
+      const failures = resumeFailures(samples);
+      writeFileSync(
+        join(out, 'resume-check.json'),
+        `${JSON.stringify({ samples, failures, note: 'Simulated visibility events; physical iOS backgrounding is unchecked.' }, null, 2)}\n`,
+      );
+      if (ctx.json) {
+        printJson(ctx, {
+          verdict: failures.length ? 'fail' : 'pass',
+          out,
+          samples,
+          failures,
+          unchecked: ['physical iOS suspension'],
+        });
+      } else {
+        for (const failure of failures) ctx.err(failure);
+        ctx.out(`${failures.length ? 'fail' : 'pass'}: simulated WebKit resume; report in ${out}`);
+      }
+      return failures.length ? EXIT.failed : EXIT.ok;
+    } finally {
+      await browser.close();
+    }
+  },
+};

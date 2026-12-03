@@ -19,7 +19,8 @@
         "intake.report",
         "review.reminder",
         "review.ready",
-        "executor.notify"
+        "executor.notify",
+        "asset.update"
       ]
     },
     "title": {

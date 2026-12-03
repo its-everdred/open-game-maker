@@ -16,6 +16,7 @@ const capture = vi.hoisted(() => ({
   smallBoard: false,
   undeclared: false,
   distortion: false,
+  hud: false,
 }));
 vi.mock('../src/commands/capture/shell.js', async (original) => {
   const actual = await original<typeof import('../src/commands/capture/shell.js')>();
@@ -78,6 +79,12 @@ vi.mock('../src/commands/capture/shell.js', async (original) => {
                 },
               ]
             : [],
+        ),
+      );
+      writeFileSync(
+        join(out, 'hud.json'),
+        JSON.stringify(
+          capture.hud ? [{ viewport: '390x844', screen: 'play', problem: 'text "Score" is 11.0 px, below 16 px' }] : [],
         ),
       );
       return 0;
@@ -170,6 +177,7 @@ describe('gm look shell', () => {
     } finally {
       capture.smallBoard = false;
       capture.distortion = false;
+      capture.hud = false;
       capture.undeclared = false;
       capture.screenshotTimeout = false;
       rmSync(root, { recursive: true, force: true });
@@ -206,6 +214,11 @@ describe('gm look shell', () => {
       expect(stretched.code).toBe(1);
       expect(stretched.err.join('\n')).toContain('image distortion: #button button.png');
       capture.distortion = false;
+      capture.hud = true;
+      const unreadable = await gm(['check'], { cwd: root, env: { ...process.env, XDG_RUNTIME_DIR: root } });
+      expect(unreadable.code).toBe(1);
+      expect(unreadable.err.join('\n')).toContain('hud: text "Score" is 11.0 px, below 16 px at 390x844 (play): fail');
+      capture.hud = false;
       capture.undeclared = true;
       const missing = await gm(['check'], { cwd: root, env: { ...process.env, XDG_RUNTIME_DIR: root } });
       expect(missing.code).toBe(1);
@@ -433,6 +446,20 @@ describe('gm look shell', () => {
     const result = await gm(['look', 'shell', '--dist', 'dist', '--out', 'shots'], { cwd: root });
     expect(result.code).toBe(1);
     expect(result.err.join('\n')).toContain('another capture owns');
+  });
+
+  it('passes input steps to the runner and rejects malformed sequences', async () => {
+    const root = tempDir();
+    mkdirSync(join(root, 'dist/design'), { recursive: true });
+    writeFileSync(join(root, 'dist/index.html'), 'game');
+    writeFileSync(join(root, 'dist/design/design.json'), '{}');
+    const options = { cwd: root, env: { XDG_RUNTIME_DIR: root } };
+    const input = 'key:ArrowLeft,wait:200,tap:10:20,key:Space';
+    expect((await gm(['look', 'shell', '--dist', 'dist', '--out', 'shots', '--input', input], options)).code).toBe(0);
+    expect(capture.calls.at(-1)?.[10]).toBe(input);
+    expect((await gm(['look', 'shell', '--dist', 'dist', '--out', 'shots', '--input', 'wait:-1'], options)).code).toBe(
+      2,
+    );
   });
 
   it('rejects empty steps in a tap sequence', async () => {

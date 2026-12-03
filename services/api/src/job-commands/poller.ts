@@ -38,6 +38,7 @@ function nativeCommand(decision: Decision): StoredCommand {
   // fit the inbox title, so the job's title stays.
   const shortSummary = decision.context?.short_summary?.trim();
   const topic = shortSummary && shortSummary.length <= 80 ? shortSummary : undefined;
+  const mediaChoice = /<!-- gm-choice-kind:media -->/i.test(decision.context?.long_context_markdown ?? '');
   return {
     command_id: decision.decision_id,
     decision_id: decision.decision_id,
@@ -52,6 +53,7 @@ function nativeCommand(decision: Decision): StoredCommand {
     ...(audience === undefined ? {} : { audience }),
     ...(summary === undefined ? {} : { summary }),
     ...(isTextOnly(decision) ? { text_only: true as const } : {}),
+    ...(mediaChoice ? { choice_kind: 'media' as const } : {}),
   };
 }
 

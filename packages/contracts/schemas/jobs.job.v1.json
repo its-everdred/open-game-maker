@@ -278,6 +278,12 @@
         }
       ]
     },
+    "failureReasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "stage": {
       "type": "string",
       "enum": [

@@ -193,7 +193,7 @@ export async function gameMedia(
             exists(join(directory, 'media/trailer-landscape.mp4')),
             manifestMedia(directory),
           ]);
-          const origin = deps.config.gamesOrigin.replace(/\/$/, '');
+          const origin = viewer ? '/api/v1/artifacts/media' : deps.config.gamesOrigin.replace(/\/$/, '');
           let grant: string | undefined;
           if (operatorHeaders) {
             try {
@@ -201,29 +201,19 @@ export async function gameMedia(
             } catch {
               return [gameId, {}] as const;
             }
-          } else if (
-            viewer &&
-            (deps.config.requireGameGrants || game?.visibility !== 'listed' || releaseBuildId !== buildId)
-          ) {
-            try {
-              grant = await issueGrant(
-                deps,
-                gameId,
-                buildId,
-                viewer.principal.userId,
-                viewer.headers,
-                owner ? undefined : 'player',
-              );
-            } catch {
-              return [gameId, {}] as const;
-            }
           }
-          const prefix = grant
-            ? `${origin}/d/${encodeURIComponent(gameId)}/${encodeURIComponent(buildId)}/${grant}/`
-            : `${origin}/g/${encodeURIComponent(gameId)}/${encodeURIComponent(buildId)}/`;
+          const prefix = viewer
+            ? `${origin}/d/${encodeURIComponent(gameId)}/${encodeURIComponent(buildId)}/`
+            : grant
+              ? `${origin}/d/${encodeURIComponent(gameId)}/${encodeURIComponent(buildId)}/${grant}/`
+              : `${origin}/g/${encodeURIComponent(gameId)}/${encodeURIComponent(buildId)}/`;
           const base = `${prefix}media`;
           const assetUrl = (path: string) =>
-            path.startsWith('/a/') ? (grant ? `${prefix}a/${path.slice(3)}` : `${origin}${path}`) : `${prefix}${path}`;
+            path.startsWith('/a/')
+              ? grant || viewer
+                ? `${prefix}a/${path.slice(3)}`
+                : `${origin}${path}`
+              : `${prefix}${path}`;
           const image = (key: string | undefined): DisplayImage | undefined => {
             if (manifest.pending) return undefined;
             const value = key && manifest.images?.[key];

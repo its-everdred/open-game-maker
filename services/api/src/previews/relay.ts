@@ -16,10 +16,11 @@ import { ARCHIVE_LIMITS } from '../builds/untar.js';
 import { mintPreviewToken, verifyPreviewToken } from '../builds/preview-token.js';
 import { findGameBySlugOrId } from '../games/slug.js';
 import { hookPreviewToken } from '../internal/bundle.js';
-import { createPreview } from './store.js';
+import { assertReviewMayPost, createPreview } from './store.js';
 import { submitRelayedReview } from '../review-rounds/relay.js';
+import { submitPublishedRelay } from '../review-rounds/published-relay.js';
 import { reviewDaemonForGame } from '../review-rounds/daemon.js';
-import { readTrack, reviewCheckout } from '../review-rounds/tracks.js';
+import { readLiveTrack, readTrack, reviewCheckout } from '../review-rounds/tracks.js';
 import { phaseOwner } from '../review-rounds/owners.js';
 import { latestPublishedPrototypeRound, submitRound } from '../review-rounds/store.js';
 import { withArtifactMutation } from '../builds/artifact-lock.js';
@@ -39,6 +40,32 @@ const requestName = /^[0-9a-f-]{36}\.json$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 const ticketPattern = /^[1-9]\d{0,15}$/u;
 const branchPattern = /^[A-Za-z0-9_-]{1,200}$/u;
+const reviewErrors = new Set([
+  'invalid_request',
+  'unauthorized',
+  'unsafe_file',
+  'track_not_found',
+  'track_read_failed',
+  'track_checkout_unavailable',
+  'track_owner_mismatch',
+  'live_build_unavailable',
+  'review_media_size_invalid',
+  'review_media_invalid',
+  'invalid_prototype_review',
+  'published_build_not_found',
+  'review_submission_refused',
+  'review_submission_invalid',
+  'review_submission_conflict',
+  'review_build_already_used',
+  'review_phase_not_ready',
+  'review_preflight_failed',
+  'preview_not_found',
+  'invalid_round',
+  'sound_capture_required',
+  'not_found',
+  'unauthenticated',
+  'invalid_body',
+]);
 
 const refreshAttempts = new Map<string, number>();
 type Request = {
@@ -367,7 +394,7 @@ async function processRequest(
         const trackKey = `review:track:${id}`;
         let recoveredTrack: string | undefined;
         if (!published && !deps.db.select().from(schema.appMeta).where(eq(schema.appMeta.key, trackKey)).get()) {
-          if (!game.githubPath) throw new Error('review_track_unavailable');
+          if (game.githubPath == null) throw new Error('review_track_unavailable');
           const track = await readTrack(workspace, game.githubPath, round.sha, round.track);
           if (
             track.category !== round.category ||
@@ -439,26 +466,47 @@ async function processRequest(
             !repoGrant ||
             liveBuilds.length !== 1 ||
             liveBuilds[0]!.ref !== `live-${submission.data.id}` ||
-            !game.githubPath
+            game.githubPath == null
           )
             throw new Error('invalid_request');
-          if (!(await liveWorkspaceReady(workspace, game.githubPath))) throw new Error('invalid_request');
+          if (!(await liveWorkspaceReady(workspace, game.githubPath))) throw new Error('live_build_unavailable');
           authorizedLive = true;
         }
+        const published = submission.data.track === 'prototype-publish';
+        if (published && !submission.data.sourceTickets && submission.data.ticket !== 'publish')
+          submission.data.sourceTickets = [submission.data.ticket];
         const daemon = reviewDaemonForGame(deps.db, game.id);
-        if (!game.githubPath || (!daemon && !authorizedLive)) throw new Error('invalid_request');
-        const track = await readTrack(
-          authorizedLive ? workspace : await reviewCheckout(daemon!.checkoutPath, submission.data.ticket, daemon!.repo),
-          game.githubPath,
-          data.sha,
-          submission.data.track,
-        );
+        if (game.githubPath == null || (!published && !daemon && !authorizedLive)) throw new Error('invalid_request');
+        const track = published
+          ? undefined
+          : await (
+              authorizedLive
+                ? readLiveTrack(workspace, game.githubPath, submission.data)
+                : reviewCheckout(daemon!.checkoutPath, submission.data.ticket, daemon!.repo)
+                    .catch(() => {
+                      throw new Error('track_checkout_unavailable');
+                    })
+                    .then((checkout) => readTrack(checkout, game.githubPath!, data.sha, submission.data.track))
+            ).catch((error: unknown) => {
+              if (error instanceof Error && error.message === 'track_checkout_unavailable') throw error;
+              throw new Error('track_read_failed');
+            });
+        if (track && track.id !== submission.data.track) {
+          const owners = deps.db
+            .select()
+            .from(schema.reviewPhaseOwners)
+            .where(and(eq(schema.reviewPhaseOwners.gameId, game.id), eq(schema.reviewPhaseOwners.track, track.id)))
+            .all();
+          if (owners.some((owner) => owner.ticket !== submission.data.ticket)) throw new Error('track_owner_mismatch');
+          submission.data.track = track.id;
+        }
         if (
-          track.category !== submission.data.category ||
-          !track.phases.some((phase) => phase.id === submission.data.phase) ||
-          phaseOwner(deps.db, game.id, track, submission.data.phase) !== submission.data.ticket
+          track &&
+          (track.category !== submission.data.category ||
+            !track.phases.some((phase) => phase.id === submission.data.phase) ||
+            phaseOwner(deps.db, game.id, track, submission.data.phase) !== submission.data.ticket)
         )
-          throw new Error('invalid_request');
+          throw new Error('track_owner_mismatch');
         const seen = new Set<number>();
         let totalBytes = 0;
         const staged: { bytes: Buffer; mime: string; hash: `sha256:${string}` }[] = [];
@@ -485,7 +533,7 @@ async function processRequest(
             const size = (await file.stat()).size;
             totalBytes += size;
             if (size <= 0 || totalBytes > Math.min(deps.config.blobPutMaxBytes, 64 * 1024 * 1024))
-              throw new Error('invalid_request');
+              throw new Error('review_media_size_invalid');
             const bytes = Buffer.alloc(size + 1);
             const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
             if (
@@ -500,18 +548,27 @@ async function processRequest(
         }
         let round;
         if (staged.length === 0) {
-          round = await submitRelayedReview(
-            deps,
-            data.slug,
-            `${game.githubOwner}/${game.githubRepo}`,
-            data.submission,
-            undefined,
-            undefined,
-            authorizedLive,
-            track,
-          );
+          round = published
+            ? await withArtifactMutation(() =>
+                submitPublishedRelay(deps, game.id, `${game.githubOwner}/${game.githubRepo}`, submission.data),
+              )
+            : await submitRelayedReview(
+                deps,
+                data.slug,
+                `${game.githubOwner}/${game.githubRepo}`,
+                submission.data,
+                undefined,
+                undefined,
+                authorizedLive,
+                track,
+              );
         } else {
-          if (submission.data.category === 'gameplay' && submission.data.phase !== 'mock' && !authorizedLive)
+          if (
+            !published &&
+            submission.data.category === 'gameplay' &&
+            submission.data.phase !== 'mock' &&
+            !authorizedLive
+          )
             throw new Error('invalid_request');
           round = await withArtifactMutation(async () => {
             const overlay = {
@@ -541,13 +598,25 @@ async function processRequest(
                 super('rollback');
               }
             }
+            if (published) {
+              await submitPublishedRelay(
+                { ...deps, blobStore: overlay },
+                game.id,
+                `${game.githubOwner}/${game.githubRepo}`,
+                submission.data,
+                true,
+              );
+              for (const attachment of staged) await deps.blobStore.put(attachment.bytes, attachment.mime);
+              return submitPublishedRelay(deps, game.id, `${game.githubOwner}/${game.githubRepo}`, submission.data);
+            }
             await submitRelayedReview(
               { ...deps, blobStore: overlay },
               data.slug,
               `${game.githubOwner}/${game.githubRepo}`,
-              data.submission,
+              submission.data,
               new Set(staged.filter((item) => item.mime.startsWith('audio/')).map((item) => item.hash)),
               async (_deps, gameId, value, effort, audioVerified) => {
+                await assertReviewMayPost(deps, gameId, value);
                 try {
                   deps.db.transaction((tx) => {
                     throw new Rollback(submitRound(tx, gameId, value, effort, audioVerified));
@@ -566,10 +635,12 @@ async function processRequest(
               deps,
               data.slug,
               `${game.githubOwner}/${game.githubRepo}`,
-              data.submission,
+              submission.data,
               new Set(staged.filter((item) => item.mime.startsWith('audio/')).map((item) => item.hash)),
-              async (_deps, gameId, value, effort, audioVerified) =>
-                submitRound(deps.db, gameId, value, effort, audioVerified),
+              async (_deps, gameId, value, effort, audioVerified) => {
+                await assertReviewMayPost(deps, gameId, value);
+                return submitRound(deps.db, gameId, value, effort, audioVerified);
+              },
               authorizedLive,
               track,
             );
@@ -598,7 +669,6 @@ async function processRequest(
       const preview = await createPreview(deps, game.id, data.ticket, data.sha, bytes, data.branch);
       result = { state: 'done', gameId: preview.gameId, buildId: preview.buildId };
     } catch (error) {
-      deps.log({ event: 'preview_relay_failed', reason: error instanceof Error ? error.name : 'Error' });
       const code =
         error instanceof HttpError &&
         [
@@ -609,9 +679,26 @@ async function processRequest(
           'invalid_planner_base',
         ].includes(error.code)
           ? error.code
-          : error instanceof AdmissionRefused
-            ? error.body.error
-            : 'preview upload refused';
+          : error instanceof Error && ['review_ticket_held', 'review_hold_unavailable'].includes(error.message)
+            ? error.message
+            : error instanceof AdmissionRefused
+              ? error.body.error
+              : data.kind === 'review' && error instanceof Error && reviewErrors.has(error.message)
+                ? error.message
+                : error instanceof Error &&
+                    'code' in error &&
+                    typeof error.code === 'string' &&
+                    /^[A-Z][A-Z0-9_]{1,31}$/u.test(error.code)
+                  ? error.code
+                  : data.kind === 'review'
+                    ? 'review_internal_error'
+                    : 'preview upload refused';
+      deps.log({
+        event: 'preview_relay_failed',
+        reason: code,
+        ticket: typeof data.ticket === 'string' && ticketPattern.test(data.ticket) ? data.ticket : 'invalid',
+        game: typeof data.slug === 'string' && /^[a-z0-9-]{1,100}$/u.test(data.slug) ? data.slug : 'invalid',
+      });
       result = { state: 'failed', error: code };
     }
     const output = Buffer.from(JSON.stringify(result));

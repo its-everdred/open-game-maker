@@ -28,6 +28,7 @@ export type EnvName = {
 
 export const OGM_ENV_NAMES: readonly EnvName[] = [
   { name: 'OGM_API_PORT', unit: 'api', kind: 'port', doc: 'loopback port of the API' },
+  { name: 'OGM_PUBLIC_API_PORT', unit: 'api', kind: 'port', doc: 'loopback port for public API ingress' },
   { name: 'OGM_CREATOR_JOB_LIMIT', unit: 'api', kind: 'int', doc: 'maximum in-flight jobs per creator (default 1)' },
   {
     name: 'OGM_TESTER_NEW_GAMES_PER_DAY',
@@ -261,6 +262,7 @@ export const OGM_ENV_NAMES: readonly EnvName[] = [
     kind: 'secret',
     doc: 'service -> API bearer (X-Ogm-Service names the caller)',
   },
+  { name: 'OGM_ASSET_WATCH_TOKEN', unit: 'api', kind: 'secret', doc: 'scoped asset watcher credential' },
   { name: 'OGM_JOB_TOKEN_SECRET', unit: 'api', kind: 'secret', doc: 'HMAC key for gmj1 job tokens' },
   {
     name: 'OGM_ALLOWED_EMAILS',

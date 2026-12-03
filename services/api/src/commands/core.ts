@@ -12,13 +12,14 @@ import type { ApiBindings } from '../app/types.js';
 import { parseBody } from '../app/validate.js';
 import { reviewMediaUrl } from '../blobs/review-url.js';
 import { isForCreator } from '../job-commands/correlate.js';
+import { requireCommandOwner } from './owner.js';
 import { reviewDecisionFields, reviewProblem } from '../reviews/review-answer.js';
 import { logReviewFeedRefresh } from '../review-rounds/feed-log.js';
 import { optionMediaFromAiur } from './aiur-media.js';
 import { toGameCommand } from './aiur.js';
 import { coreTicketFilter } from './core-scope.js';
 import { belongsToGame, ticketScope } from '../worker-progress/scope.js';
-import { currentRung, deliverAdvance, withPhases } from './advance.js';
+import { currentRung, deliverQueuedAdvance, discardAdvance, queueAdvance, withPhases } from './advance.js';
 import {
   bindReviewEpisode,
   beginReviewAnswer,
@@ -42,6 +43,7 @@ export function owner(c: import('hono').Context<ApiBindings>): {
   daemon: 'core' | 'pc';
   repo?: { owner: string; name: string };
 } {
+  requireCommandOwner(c);
   const deps = c.get('deps');
   const user = requirePrincipal(c, ['user']);
   const principal = user.userId;
@@ -89,6 +91,7 @@ function validated(decision: Decision): GameCommand {
 
 export default new Hono<ApiBindings>()
   .get('/me/core-commands', async (c) => {
+    requireCommandOwner(c);
     const user = requirePrincipal(c, ['user']);
     const principal = user.userId;
     const deps = c.get('deps');
@@ -241,6 +244,20 @@ export default new Hono<ApiBindings>()
     const guard = body.review
       ? beginReviewAnswer(deps.db, daemon, command.ticket, `command:${id}:${body.version}`)
       : undefined;
+    const pendingAdvance = phase
+      ? {
+          source: { kind: 'core' as const, id: daemon },
+          repo: repo!,
+          ticket: command.ticket,
+          phase,
+          key: `${id}:${body.version}`,
+          decisionId: id,
+          createdAt: new Date().toISOString(),
+          principal,
+          ...(fields && !singlePick ? { response: fields.response } : { option: body.option_id }),
+        }
+      : undefined;
+    const pendingAdvanceId = pendingAdvance ? queueAdvance(deps, pendingAdvance) : undefined;
     try {
       await client.answerAsCreator(id, {
         ticket: command.ticket!,
@@ -251,6 +268,8 @@ export default new Hono<ApiBindings>()
         ...(fields && !singlePick ? { response: fields.response } : { option: body.option_id }),
       });
     } catch (error) {
+      if (pendingAdvanceId && error instanceof AiurHttpError && [400, 403, 404, 422].includes(error.status))
+        discardAdvance(deps, pendingAdvanceId);
       if (guard && error instanceof AiurHttpError && [400, 403, 404, 422].includes(error.status))
         discardReviewAnswer(deps.db, daemon, command.ticket, guard);
       if (error instanceof AiurHttpError && error.status === 409) {
@@ -274,9 +293,10 @@ export default new Hono<ApiBindings>()
       ]);
       if (guard) bindReviewEpisode(deps.db, daemon, command.ticket, guard, episode);
     }
-    const advanced = phase
-      ? await deliverAdvance(deps, { client, repo: repo!, ticket: command.ticket, phase, key: `${id}:${body.version}` })
-      : undefined;
+    const advanced =
+      pendingAdvance && pendingAdvanceId
+        ? await deliverQueuedAdvance(deps, pendingAdvanceId, pendingAdvance, client)
+        : undefined;
     return c.json({ status: 'answered', ...(advanced === undefined ? {} : { advanced }) });
   })
   .post('/core/tickets/:ticket/missing-review', async (c) => {

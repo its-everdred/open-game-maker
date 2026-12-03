@@ -24,7 +24,7 @@ OGM_QA_ATTENTION=$scratch/attention SYSTEMCTL_RC=1 "$repo/ops/bin/ogm-qa-game-he
 rc=$?
 set -e
 assert_eq 1 "$rc" 'a failed worker activation fails the trigger'
-assert_grep 'P0 game health worker could not start; request retained' "$scratch/attention"
+assert_grep 'Game health incomplete: worker could not start; request retained' "$scratch/attention"
 set +e
 HEALTH_RC=2 "$repo/ops/bin/ogm-qa-game-health-drain" --repo "$repo"
 rc=$?

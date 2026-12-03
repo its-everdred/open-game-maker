@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement } from 'react';
 import { Link } from 'react-router';
 
 import type { CreatorCommand, QuestionSession } from '@ogm/contracts/browser';
 
 import { Icon } from '../../components/Icon';
+import { GlassMenuItem, GlassOrb, GlassSheet } from '../../components/glass';
 import { openConversation } from '../build-chat/conversation';
 import { useEnergy } from '../energy/api';
 import type { WorkerBuild } from '../worker-builds/BuildTracker';
@@ -11,7 +12,7 @@ import type { ReviewCommand, ReviewTarget } from '../worker-builds/review-comman
 import { ReviewInbox } from '../worker-builds/ReviewInbox';
 import { TicketDetail } from '../worker-builds/TicketDetail';
 import type { WorkerReview } from '../worker-builds/useWorkerReviews';
-import { decisionSub, energyCards, resetText, type ReviewCard, type WorkRow, type WorkState } from './model';
+import { decisionSub, type ReviewCard, type WorkRow, type WorkState } from './model';
 import './game-menu.css';
 
 const STATE_LABEL: Record<WorkState, string> = { wait: 'Waiting on you', work: 'Working', done: 'Done' };
@@ -29,6 +30,7 @@ type EditMenuProps = {
   open: boolean;
   onClose(): void;
   cards: readonly ReviewCard[];
+  reviewsEntry?: ReactElement;
   sessions: readonly QuestionSession[];
   /** This game's open decisions that are not review requests; each opens the decision deck. */
   decisions: readonly CreatorCommand[];
@@ -44,8 +46,15 @@ type EditMenuProps = {
     incomplete: boolean;
   };
   creatorId?: string;
-  gamePath: string;
+  gamePath?: string;
+  title?: string;
+  onBug?(): void;
+  onActivity?(): void;
+  showUtilities?: boolean;
+  utility?: ReactElement;
+  sheet?: ReactElement | null;
   admin: boolean;
+  canCreate?: boolean;
   signedIn: boolean;
   signingOut: boolean;
   actions: readonly EditMenuAction[];
@@ -66,13 +75,21 @@ export function EditMenu({
   open,
   onClose,
   cards,
+  reviewsEntry,
   sessions,
   decisions,
   rows,
   inbox,
   creatorId,
   gamePath,
+  title = 'Menu',
+  onBug,
+  onActivity,
+  showUtilities = false,
+  utility,
+  sheet,
   admin,
+  canCreate = true,
   signedIn,
   signingOut,
   actions,
@@ -82,16 +99,18 @@ export function EditMenu({
   onAsk,
   onSignOut,
 }: EditMenuProps) {
-  const resume = useRef<HTMLButtonElement>(null);
+  const resume = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   const [review, setReview] = useState<ReviewCard>();
   const [detail, setDetail] = useState<WorkRow>();
   const reviewCount = cards.length + decisions.length + sessions.length;
   const ask = actions.find((action) => action.id === 'ask-change');
+  const play = actions.find((action) => action.id === 'play');
+  const games = actions.find((action) => action.id === 'games');
 
   useEffect(() => {
     if (open) {
-      resume.current?.focus();
+      resume.current?.querySelector('button')?.focus();
       return;
     }
     // Whatever closes the menu (a room's resume included) takes its review and ticket layers with it.
@@ -100,94 +119,160 @@ export function EditMenu({
     setDetail(undefined);
   }, [open]);
 
-  const empty = reviewCount === 0 && rows.length === 0;
+  const trapFocus = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Tab') return;
+    const elements = [
+      ...event.currentTarget.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((element) => !element.closest('[hidden]') && element.getClientRects().length > 0);
+    if (!elements.length) return;
+    const first = elements[0]!;
+    const last = elements[elements.length - 1]!;
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   return (
-    <div className="game-menu-shade" data-gm-overlay-allowed hidden={!open}>
-      <div className="game-menu" role="dialog" aria-modal="true" aria-label="Paused">
+    <div
+      className="ogm-glass-scrim game-menu-shade"
+      data-gm-overlay-allowed
+      hidden={!open}
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <GlassSheet
+        id="studio-menu-panel"
+        className="game-menu"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menu"
+        onKeyDown={trapFocus}
+      >
         <div className="game-menu-head">
-          <h2>Paused</h2>
-          <button ref={resume} type="button" className="game-menu-circle is-go" aria-label="Resume" onClick={onClose}>
-            <Icon name="play" className="is-solid" />
-          </button>
+          <h2>{title}</h2>
+          <div ref={resume}>
+            <GlassOrb aria-label="Close menu" onClick={onClose}>
+              <Icon name="close" />
+            </GlassOrb>
+          </div>
+        </div>
+        <div className="game-menu-quick">
+          {play ? (
+            <GlassOrb
+              size="lg"
+              tone="go"
+              aria-label={play.label}
+              disabled={play.disabled}
+              onClick={() => {
+                onClose();
+                play.onSelect();
+              }}
+            >
+              <Icon name="play" className="is-solid" />
+            </GlassOrb>
+          ) : null}
+          {ask ? (
+            <GlassOrb
+              size="lg"
+              aria-label={ask.label}
+              disabled={ask.disabled}
+              onClick={() => {
+                onClose();
+                ask.onSelect();
+              }}
+            >
+              <Icon name="chat" />
+            </GlassOrb>
+          ) : null}
+          {gamePath && canCreate ? (
+            <Link
+              className="ogm-glass-orb ogm-tone-glass ogm-size-lg"
+              to={`${gamePath}/releases?action=publish`}
+              onClick={onClose}
+              aria-label="Publish"
+            >
+              <Icon name="publish" />
+            </Link>
+          ) : null}
+          {onBug ? (
+            <GlassOrb size="lg" aria-label="Report a problem" onClick={onBug}>
+              <Icon name="bug" />
+            </GlassOrb>
+          ) : null}
         </div>
         <div className="game-menu-body is-edit">
-          {empty ? (
-            <div className="game-menu-empty" style={{ gridArea: 'a' }}>
-              Nothing in progress
-              {ask ? (
-                <button
-                  type="button"
-                  className="game-menu-big is-go"
-                  disabled={ask.disabled}
-                  onClick={() => {
-                    onClose();
-                    ask.onSelect();
-                  }}
-                >
-                  <Icon name="chat" />
-                  {ask.label}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-          {reviewCount > 0 ? (
-            <section className="game-menu-sec" style={{ gridArea: 'a' }} aria-label="Review">
-              <h3 className="game-menu-sh">
-                Review<span className="game-menu-cnt">{reviewCount}</span>
-              </h3>
-              {cards.map((card) => (
-                <button key={card.key} type="button" className="game-menu-rev" onClick={() => setReview(card)}>
-                  {card.image ? <img src={card.image} alt="" /> : <span className="game-menu-rev-blank" />}
-                  <span className="game-menu-rev-text">
-                    <span className="game-menu-rev-title">{card.title}</span>
-                    <span className="game-menu-rev-sub">{card.sub}</span>
-                  </span>
-                  <span className="game-menu-rev-go">Review</span>
-                </button>
-              ))}
-              {decisions.map((command) => (
-                <button
-                  key={`decision:${command.decision_id}`}
-                  type="button"
-                  className="game-menu-rev"
-                  onClick={() => onDecision(command)}
-                >
-                  <span className="game-menu-rev-blank">
-                    <Icon name="chat" />
-                  </span>
-                  <span className="game-menu-rev-text">
-                    <span className="game-menu-rev-title">{command.summary || command.title}</span>
-                    <span className="game-menu-rev-sub">{decisionSub(command)}</span>
-                  </span>
-                  <span className="game-menu-rev-go">Review</span>
-                </button>
-              ))}
-              {sessions.map((session) => (
-                <button
-                  key={`questions:${session.game_id}`}
-                  type="button"
-                  className="game-menu-rev"
-                  aria-label={`Quick voice chat, ${session.count} questions`}
-                  onClick={() => onQuestions(session)}
-                >
-                  <span className="game-menu-rev-blank">
-                    <Icon name="mic" />
-                  </span>
-                  <span className="game-menu-rev-text">
-                    <span className="game-menu-rev-title">Quick voice chat</span>
-                    <span className="game-menu-rev-sub">{session.count}</span>
-                  </span>
-                  <span className="game-menu-rev-go">
-                    <Icon name="mic" />
-                  </span>
-                </button>
-              ))}
-            </section>
-          ) : null}
+          {sheet ? <div className="game-menu-detail">{sheet}</div> : null}
+          {reviewsEntry ??
+            (reviewCount > 0 ? (
+              <section className="game-menu-sec" style={{ gridArea: 'a' }} aria-label="Review">
+                <h3 className="game-menu-sh">
+                  Needs you<span className="game-menu-cnt">{reviewCount}</span>
+                </h3>
+                {cards.map((card) => (
+                  <button key={card.key} type="button" className="game-menu-rev" onClick={() => setReview(card)}>
+                    {card.image ? <img src={card.image} alt="" /> : <span className="game-menu-rev-blank" />}
+                    <span className="game-menu-rev-text">
+                      <span className="game-menu-rev-title">{card.title}</span>
+                      <span className="game-menu-rev-sub">{card.sub}</span>
+                    </span>
+                    <span className="game-menu-rev-go ogm-glass-button ogm-tone-warn ogm-size-sm">Review</span>
+                  </button>
+                ))}
+                {decisions.map((command) => (
+                  <button
+                    key={`decision:${command.decision_id}`}
+                    type="button"
+                    className="game-menu-rev"
+                    onClick={() => onDecision(command)}
+                  >
+                    <span className="game-menu-rev-blank">
+                      <Icon name="chat" />
+                    </span>
+                    <span className="game-menu-rev-text">
+                      <span className="game-menu-rev-title">{command.summary || command.title}</span>
+                      <span className="game-menu-rev-sub">{decisionSub(command)}</span>
+                    </span>
+                    <span className="game-menu-rev-go ogm-glass-button ogm-tone-warn ogm-size-sm">Review</span>
+                  </button>
+                ))}
+                {sessions.map((session) => (
+                  <button
+                    key={`questions:${session.game_id}`}
+                    type="button"
+                    className="game-menu-rev"
+                    aria-label={`Quick voice chat, ${session.count} questions`}
+                    onClick={() => onQuestions(session)}
+                  >
+                    <span className="game-menu-rev-blank">
+                      <Icon name="mic" />
+                    </span>
+                    <span className="game-menu-rev-text">
+                      <span className="game-menu-rev-title">Quick voice chat</span>
+                      <span className="game-menu-rev-sub">{session.count}</span>
+                    </span>
+                    <span className="game-menu-rev-go ogm-glass-button ogm-tone-warn ogm-size-sm">
+                      <Icon name="mic" />
+                    </span>
+                  </button>
+                ))}
+              </section>
+            ) : null)}
           {rows.length > 0 ? (
             <section className="game-menu-sec" style={{ gridArea: 'b' }} aria-label="Work">
               <h3 className="game-menu-sh">
                 Work<span className="game-menu-cnt">{rows.length}</span>
+                {onActivity ? (
+                  <button className="game-menu-all" type="button" onClick={onActivity}>
+                    All
+                  </button>
+                ) : null}
               </h3>
               {rows.map((row) => (
                 <button
@@ -198,7 +283,6 @@ export function EditMenu({
                   onClick={() => (row.jobId ? openConversation(row.jobId) : setDetail(row))}
                 >
                   <span className="game-menu-row-top">
-                    {row.ticket ? <span className="game-menu-row-n">#{row.ticket}</span> : null}
                     <span className="game-menu-row-title">{row.title}</span>
                     {row.percent !== null ? <span className="game-menu-row-pct">{row.percent}%</span> : null}
                   </span>
@@ -223,22 +307,71 @@ export function EditMenu({
               ))}
             </section>
           ) : null}
-          {signedIn ? <EnergySection onClose={onClose} /> : null}
           <section className="game-menu-sec" style={{ gridArea: 'd' }}>
-            <button
-              type="button"
-              className="game-menu-more"
-              aria-expanded={more}
-              aria-controls="game-menu-more"
-              onClick={() => setMore(!more)}
-            >
-              <Icon name="more" />
-              <span>More</span>
-              <Icon name="caretRight" className="game-menu-chev" />
-            </button>
-            <div id="game-menu-more" className="game-menu-mlist" hidden={!more}>
+            <div className="game-menu-places">
+              {onActivity ? (
+                <GlassMenuItem aria-label="Activity" className="game-menu-activity" onClick={onActivity}>
+                  <Icon name="activity" />
+                  Activity
+                </GlassMenuItem>
+              ) : null}
+              {gamePath && canCreate ? (
+                <Link
+                  aria-label="Versions"
+                  className="ogm-glass-row game-menu-place"
+                  to={`${gamePath}/versions`}
+                  onClick={onClose}
+                >
+                  <Icon name="versions" />
+                  Versions
+                </Link>
+              ) : null}
+              <Link aria-label="Settings" className="ogm-glass-row game-menu-place" to="/settings" onClick={onClose}>
+                <Icon name="settings" />
+                Settings
+              </Link>
+              {admin ? (
+                <Link aria-label="Admin" className="ogm-glass-row game-menu-place" to="/admin" onClick={onClose}>
+                  <Icon name="admin" />
+                  Admin
+                </Link>
+              ) : null}
+              {games ? (
+                <GlassMenuItem
+                  aria-label="Games"
+                  disabled={games.disabled}
+                  onClick={() => {
+                    onClose();
+                    games.onSelect();
+                  }}
+                >
+                  <Icon name="games" />
+                  Games
+                </GlassMenuItem>
+              ) : (
+                <Link aria-label="Games" className="ogm-glass-row game-menu-place" to="/all" onClick={onClose}>
+                  <Icon name="games" />
+                  Games
+                </Link>
+              )}
+              {signedIn && open ? <EnergySection onClose={onClose} /> : null}
+            </div>
+            {showUtilities ? (
+              <button
+                type="button"
+                className="game-menu-more"
+                aria-expanded={more}
+                aria-controls="game-menu-more"
+                onClick={() => setMore(!more)}
+              >
+                <Icon name="more" />
+                <span>More</span>
+                <Icon name="caretRight" className="game-menu-chev" />
+              </button>
+            ) : null}
+            <div id="game-menu-more" className="game-menu-mlist" hidden={!showUtilities || !more}>
               {actions
-                .filter((action) => action.id !== 'ask-change' || !empty)
+                .filter((action) => action.id !== 'play' && action.id !== 'games' && action.id !== 'ask-change')
                 .map((action) => (
                   <button
                     key={action.id}
@@ -270,32 +403,24 @@ export function EditMenu({
                   Ask
                 </button>
               ) : null}
-              <Link className="game-menu-mi" to={`/all/activity?game=${gamePath.slice(3)}`} onClick={onClose}>
-                <Icon name="hammer" />
-                Activity
-              </Link>
-              <Link className="game-menu-mi" to={`${gamePath}/releases?action=publish`} onClick={onClose}>
-                <Icon name="publish" />
-                Publish
-              </Link>
-              <Link className="game-menu-mi" to={`${gamePath}/versions`} onClick={onClose}>
-                <Icon name="versions" />
-                Versions
-              </Link>
-              <Link className="game-menu-mi" to={`${gamePath}/releases?action=rollback`} onClick={onClose}>
-                <Icon name="rollback" />
-                Rollback
-              </Link>
+              {gamePath && canCreate ? (
+                <Link className="game-menu-mi" to={`/all/activity?game=${gamePath.slice(3)}`} onClick={onClose}>
+                  <Icon name="activity" />
+                  All activity
+                </Link>
+              ) : null}
+              {gamePath && canCreate ? (
+                <>
+                  <Link className="game-menu-mi" to={`${gamePath}/releases?action=rollback`} onClick={onClose}>
+                    <Icon name="rollback" />
+                    Rollback
+                  </Link>
+                </>
+              ) : null}
               {signedIn ? (
                 <Link className="game-menu-mi" to="/settings/credits" onClick={onClose}>
                   <Icon name="credits" />
                   Credits
-                </Link>
-              ) : null}
-              {admin ? (
-                <Link className="game-menu-mi" to="/admin" onClick={onClose}>
-                  <Icon name="admin" />
-                  Admin
                 </Link>
               ) : null}
               {signedIn ? (
@@ -305,12 +430,13 @@ export function EditMenu({
                 </button>
               ) : null}
               {extras.length > 0 ? <div className="game-menu-extras">{extras}</div> : null}
+              {utility}
             </div>
             {/* The editor's tools render here (EditorChrome looks the slot up when it mounts). */}
             <div id="studio-editor-tools" className="studio-editor-tools" hidden={!more} />
           </section>
         </div>
-      </div>
+      </GlassSheet>
       {review ? (
         <ReviewInbox
           workers={inbox.workers}
@@ -339,28 +465,29 @@ export function EditMenu({
   );
 }
 
-// Only a signed-in creator has Energy; the section stays out of the tree otherwise.
+// Resource readings use the same data as the resource screen.
 function EnergySection({ onClose }: { onClose(): void }) {
   const energy = useEnergy();
-  const meters = energyCards(energy.data);
-  if (meters.length === 0) return null;
+  const sources = energy.data?.sources ?? [];
+  const remaining = (match: (id: string) => boolean) => {
+    const values = sources
+      .filter((source) => match(source.id) && !source.stale && source.usedPercent !== null)
+      .map((source) => source.usedPercent as number);
+    return values.length ? `${Math.round(Math.max(0, Math.min(100, 100 - Math.max(...values))))}%` : '–';
+  };
+  const minerals = remaining((id) => /^(claude|codex):/.test(id));
+  const gas = remaining((id) => id === 'fal');
   return (
-    <section className="game-menu-sec" style={{ gridArea: 'c' }} aria-label="Minerals and Gas">
-      <h3 className="game-menu-sh">Minerals and Gas</h3>
-      <Link to="/settings/energy" className="game-menu-energy" aria-label="Minerals and Gas settings" onClick={onClose}>
-        {meters.map((meter) => (
-          <span key={meter.key} className="game-menu-en" data-high={(meter.usedPercent ?? 0) >= 80}>
-            <span className="game-menu-en-top">
-              {meter.name}
-              <b>{meter.usedPercent === null ? '–' : `${meter.usedPercent}%`}</b>
-            </span>
-            <span className="game-menu-bar">
-              <span style={{ width: `${meter.usedPercent ?? 0}%` }} />
-            </span>
-            <span className="game-menu-en-reset">{resetText(meter.resetsAt)}</span>
-          </span>
-        ))}
-      </Link>
-    </section>
+    <Link
+      to="/settings/energy"
+      className="ogm-glass-row game-menu-place"
+      aria-label={`Minerals ${minerals}, Gas ${gas}`}
+      onClick={onClose}
+    >
+      <img src="/resources/minerals.svg" alt="" width="20" height="20" />
+      <span>{minerals}</span>
+      <img src="/resources/gas.svg" alt="" width="20" height="20" />
+      <span>{gas}</span>
+    </Link>
   );
 }

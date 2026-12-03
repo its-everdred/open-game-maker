@@ -20,6 +20,8 @@ import {
   findGameForFamily,
   findGameForPlay,
   gameResponse,
+  gameCreatorName,
+  gameCreatorNames,
   hasGameAccess,
   getGameAccess,
   isGameProvisioning,
@@ -121,7 +123,6 @@ const createBody = z
   .object({
     title: z.string().trim().min(1).max(120),
     repoVisibility: z.enum(['public', 'private']),
-    allowAiGeneratedAssets: z.boolean().default(true),
   })
   .strict();
 const patchBody = z
@@ -131,8 +132,8 @@ const patchBody = z
     preserveVisibility: z.boolean().optional(),
     visibility: z.enum(['listed', 'private']).optional(),
     releaseState: z.enum(['released', 'coming_soon']).optional(),
-    allowAiGeneratedAssets: z.boolean().optional(),
     demo: z.boolean().optional(),
+    creatorName: z.string().trim().min(1).max(40).nullable().optional(),
   })
   .strict()
   .refine(
@@ -140,8 +141,8 @@ const patchBody = z
       body.title !== undefined ||
       body.visibility !== undefined ||
       body.releaseState !== undefined ||
-      body.allowAiGeneratedAssets !== undefined ||
-      body.demo !== undefined,
+      body.demo !== undefined ||
+      body.creatorName !== undefined,
     { message: 'no changes' },
   );
 
@@ -187,7 +188,6 @@ const routes = new Hono<ApiBindings>()
             ownerId: principal.userId,
             title: body.title,
             repoVisibility: body.repoVisibility,
-            allowAiGeneratedAssets: body.allowAiGeneratedAssets,
             repository,
           }),
         } as const;
@@ -242,6 +242,7 @@ const routes = new Hono<ApiBindings>()
       games.filter((game) => game.releaseState === 'coming_soon').map((game) => game.id),
     );
     const stats = gameStats(db, games);
+    const creatorNames = gameCreatorNames(db, games);
     // A game with a published release is live: the menu's status shows it beside the game (#854).
     const live = new Set(
       games.length === 0
@@ -270,6 +271,7 @@ const routes = new Hono<ApiBindings>()
         }).ok;
         return {
           ...gameResponse(game),
+          creatorName: creatorNames.get(game.id),
           ...(canPlay ? {} : { repo: null, familyId: '', ownerId: '' }),
           canManageAccess: principal.capability === 'creator' && game.ownerId === principal.userId,
           canEdit: authorize(actorFromPrincipal(principal), 'game.edit', {
@@ -317,6 +319,7 @@ const routes = new Hono<ApiBindings>()
     const stats = gameStats(c.get('deps').db, [game]);
     return c.json({
       ...gameResponse(game),
+      creatorName: gameCreatorName(c.get('deps').db, game),
       canEdit: authorize(actorFromPrincipal(principal), 'game.edit', {
         familyId: game.familyId,
         ownerId: game.ownerId,
@@ -420,8 +423,8 @@ const routes = new Hono<ApiBindings>()
       body.releaseState !== undefined &&
       body.title === undefined &&
       body.visibility === undefined &&
-      body.allowAiGeneratedAssets === undefined &&
       body.demo === undefined &&
+      body.creatorName === undefined &&
       body.preserveSlug === undefined;
     const demoOnly = body.demo !== undefined && Object.keys(body).length === 1;
     const globalAdmin = principal.platformRole === 'admin' || principal.platformRole === 'maintainer';
@@ -466,7 +469,8 @@ const routes = new Hono<ApiBindings>()
           .values({ gameId: game.id, gameSlug: slug, createdAt: new Date().toISOString() })
           .run();
     });
-    return c.json(gameResponse(findGame(db, game.id)));
+    const updated = findGame(db, game.id);
+    return c.json({ ...gameResponse(updated), creatorName: gameCreatorName(db, updated) });
   })
   .post('/games/:id/provision', async (c) => {
     const principal = requirePrincipal(c, ['user']);

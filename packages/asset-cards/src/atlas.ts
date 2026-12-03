@@ -6,7 +6,6 @@ import {
   openSync,
   readFileSync,
   readSync,
-  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -14,7 +13,7 @@ import {
 import { lstat, mkdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { countAtlasMatches } from './atlas-counts.js';
+import { queryAtlasPage } from './atlas-page-query.js';
 
 import sharp from 'sharp';
 
@@ -279,7 +278,12 @@ function atlasCard(row: AtlasRow, collection: ResolvedCard, files: AtlasStorageF
 }
 
 /** Query only the disk FTS index; the 1.4M captions and subjects never enter process memory. */
-export function searchAtlas(assetsRoot: string, index: CardIndex, query: SearchQuery): ResolvedCard[] {
+export function searchAtlas(
+  assetsRoot: string,
+  index: CardIndex,
+  query: SearchQuery,
+  excludedIds: readonly string[] = [],
+): ResolvedCard[] {
   if (query.excludeAiGenerated || (query.words?.length ?? 0) === 0) return [];
   const collection = index.collections[ATLAS_COLLECTION_ID];
   if (!collection || !passes(index, collection, query)) return [];
@@ -288,11 +292,20 @@ export function searchAtlas(assetsRoot: string, index: CardIndex, query: SearchQ
   const db = openAtlas(assetsRoot);
   if (!db) return [];
   try {
-    const rows = db
-      .prepare(
-        'SELECT s.row_id AS rowId, s.caption, s.subject FROM sprites_fts JOIN sprites s ON s.row_id = sprites_fts.rowid WHERE sprites_fts MATCH ? ORDER BY rank, s.row_id LIMIT ?',
-      )
-      .all(match, query.limit ?? 10) as AtlasRow[];
+    const excludedRows = excludedIds.map(atlasRowId).filter((row): row is number => row !== undefined);
+    const rows = (
+      excludedRows.length
+        ? db
+            .prepare(
+              'SELECT s.row_id AS rowId, s.caption, s.subject FROM sprites_fts JOIN sprites s ON s.row_id = sprites_fts.rowid WHERE sprites_fts MATCH ? AND s.row_id NOT IN (SELECT value FROM json_each(?)) ORDER BY rank, s.row_id LIMIT ?',
+            )
+            .all(match, JSON.stringify(excludedRows), query.limit ?? 10)
+        : db
+            .prepare(
+              'SELECT s.row_id AS rowId, s.caption, s.subject FROM sprites_fts JOIN sprites s ON s.row_id = sprites_fts.rowid WHERE sprites_fts MATCH ? ORDER BY rank, s.row_id LIMIT ?',
+            )
+            .all(match, query.limit ?? 10)
+    ) as AtlasRow[];
     const files = storageFiles(db);
     return rows.map((row) => atlasCard(row, collection, files)).filter((card) => passes(index, card, query));
   } finally {
@@ -312,8 +325,11 @@ export function searchAtlasPage(
   limit: number,
   allUses = false,
   includeTotal = true,
+  allowedRows?: number[],
+  excludedRows?: number[],
 ): { cards: ResolvedCard[]; total: number } {
   if (query.excludeAiGenerated) return { cards: [], total: 0 };
+  if (allowedRows?.length === 0) return { cards: [], total: 0 };
   const collection = index.collections[ATLAS_COLLECTION_ID];
   if (!collection) return { cards: [], total: 0 };
   const use = allUses && !query.use ? collection.resolved.rights.uses[0] : query.use;
@@ -323,18 +339,16 @@ export function searchAtlasPage(
   const db = openAtlas(assetsRoot);
   if (!db) return { cards: [], total: 0 };
   try {
-    const rows = (
-      match
-        ? db
-            .prepare(
-              'WITH page AS (SELECT rowid, rank FROM sprites_fts WHERE sprites_fts MATCH ? ORDER BY rank, rowid LIMIT ? OFFSET ?) SELECT s.row_id AS rowId, s.caption, s.subject FROM page JOIN sprites s ON s.row_id = page.rowid ORDER BY page.rank, page.rowid',
-            )
-            .all(match, limit, Math.max(0, after))
-        : db
-            .prepare('SELECT row_id AS rowId, caption, subject FROM sprites WHERE row_id > ? ORDER BY row_id LIMIT ?')
-            .all(after, limit)
-    ) as AtlasRow[];
-    const total = includeTotal ? countAtlasMatches(db, realpathSync(atlasDatabasePath(assetsRoot)), match) : 0;
+    const { rows, total } = queryAtlasPage(
+      db,
+      atlasDatabasePath(assetsRoot),
+      match,
+      after,
+      limit,
+      includeTotal,
+      allowedRows,
+      excludedRows,
+    );
     const files = storageFiles(db);
     return { cards: rows.map((row) => atlasCard(row, collection, files)), total };
   } finally {

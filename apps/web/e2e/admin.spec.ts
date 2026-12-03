@@ -117,6 +117,8 @@ test('persists confirmed admin changes, retries failures, and refetches their vi
   const requests = await installAdminRoutes(page);
 
   await page.goto('/admin/invites?test');
+  await expect(page.getByRole('heading', { name: 'Invitations' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: /Friends can receive play invites/ })).toHaveCount(0);
   await page.getByLabel('Email').fill('new-member@example.com');
   await activate(page.getByRole('button', { name: 'Create invite' }));
   requests.failInviteCreates = true;
@@ -177,6 +179,66 @@ test('persists confirmed admin changes, retries failures, and refetches their vi
   expect((await refreshes).every((response) => response.ok())).toBe(true);
   await expect(page.getByRole('alertdialog')).not.toBeVisible();
   await expect.poll(() => requests.buildGets).toBeGreaterThan(buildsBeforeFlag);
+});
+
+// Kevin 2026-12-02: the menu button's look changed without his review (glass orb, #1714) and covered the Admin title,
+// and the family name sat under the logo. Kevin 2026-12-03 kept the glass orb with its progress ring ("I kind of like
+// that it has the progress bar"); nothing fixed in the header (logo, menu, its count) may cover the page title.
+test('keeps the menu orb clear of the admin title on a phone', async ({ page }, testInfo) => {
+  await installAuthRoutes(page, { signedIn: true });
+  await installAdminRoutes(page);
+  await page.route('**/api/v1/me/commands', (route) =>
+    json(route, {
+      commands: [
+        {
+          game_id: ids.game,
+          game_title: game.title,
+          job_id: null,
+          ticket: '86',
+          title: 'Door colour',
+          summary: 'Door colour',
+          command_id: 'd_door_1',
+          decision_id: 'd_door_1',
+          version: 1,
+          question: 'Which colour should the door be?',
+          options: [
+            { id: 'o1', label: 'Gold' },
+            { id: 'o2', label: 'Silver' },
+          ],
+          blocking: false,
+          opened_at: '2026-11-08T01:00:00.000Z',
+          review_number: 1,
+        },
+      ],
+      sessions: [],
+    }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto('/admin?test');
+
+  const title = page.getByRole('heading', { level: 1, name: 'Admin' });
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  const count = menu.locator('.studio-menu-badge');
+  await expect(title).toBeVisible();
+  await expect(count).toHaveText('1');
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.screenshot({ path: testInfo.outputPath('admin-header-phone.png') });
+
+  await expect(page.getByText('Door Family')).toHaveCount(0);
+  await expect(menu).toHaveClass(/ogm-glass-orb/);
+
+  const titleBox = await title.boundingBox();
+  for (const fixed of [menu, count, page.locator('.studio-logo')]) {
+    const box = await fixed.boundingBox();
+    if (!titleBox || !box) throw new Error('header element not laid out');
+    const overlaps =
+      box.x < titleBox.x + titleBox.width &&
+      titleBox.x < box.x + box.width &&
+      box.y < titleBox.y + titleBox.height &&
+      titleBox.y < box.y + box.height;
+    expect(overlaps, `${await fixed.evaluate((element) => element.className)} covers the Admin title`).toBe(false);
+  }
 });
 
 test('keeps primary admin actions at least 64 pixels tall', async ({ page }) => {
@@ -245,7 +307,7 @@ async function installAdminRoutes(page: Page, platformRole: 'admin' | 'maintaine
         kind: 'member' as const,
         email: payload.email,
         capability: payload.capability,
-        expiresAt: '2026-12-01T00:00:00.000Z',
+        expiresAt: '2099-12-01T00:00:00.000Z',
         acceptedAt: null,
         revokedAt: null,
         createdAt: '2026-11-01T00:00:00.000Z',

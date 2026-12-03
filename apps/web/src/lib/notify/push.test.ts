@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Notify = typeof import('./index') & typeof import('./slice');
@@ -114,6 +114,101 @@ describe('useNotificationFeed', () => {
     unsubscribe();
     unmount();
     expect(source.close).toHaveBeenCalled();
+  });
+
+  it('replays an unread asset update with its evidence into the owner updates', async () => {
+    respond({
+      '/api/v1/notifications?unread=1&kind=asset.update&limit=100': () =>
+        json([
+          {
+            id: 'n_asset',
+            kind: 'asset.update',
+            title: 'New version: KayKit',
+            body: '7 → 8',
+            data: { text: 'New models', storeUrl: 'https://example.test/pack' },
+          },
+        ]),
+    });
+    const { unmount } = renderHook(() => notify.useNotificationFeed('owner'));
+    FakeEventSource.instances.at(-1)!.onopen?.();
+    await waitFor(() =>
+      expect(notify.notifyState().updates).toContainEqual(
+        expect.objectContaining({
+          text: 'New version: KayKit — 7 → 8',
+          asset: { noticeId: 'n_asset', text: 'New models', storeUrl: 'https://example.test/pack' },
+        }),
+      ),
+    );
+    unmount();
+  });
+
+  it('does not replay a notice already received and read while the query was in flight', async () => {
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.includes('kind=asset.update')
+          ? pending
+          : url.endsWith('/read')
+            ? new Response(null, { status: 204 })
+            : json([]),
+      ),
+    );
+    const item = {
+      id: 'n_asset',
+      kind: 'asset.update',
+      title: 'New version: KayKit',
+      body: '7 → 8',
+      data: { text: 'New models', storeUrl: 'https://example.test/pack' },
+    };
+    const { unmount } = renderHook(() => notify.useNotificationFeed('owner'));
+    const source = FakeEventSource.instances.at(-1)!;
+    source.onopen?.();
+    source.dispatchEvent(new MessageEvent('asset.update', { data: JSON.stringify(item) }));
+    expect(notify.notifyState().unreadUpdates).toBe(1);
+    notify.readUpdates();
+    await act(async () => {
+      release(json([item]));
+      await pending;
+    });
+    expect(notify.notifyState().unreadUpdates).toBe(0);
+    expect(notify.notifyState().updates).toHaveLength(1);
+    unmount();
+  });
+
+  it('loads the next unread asset batch after the first hundred are acknowledged', async () => {
+    const items = Array.from({ length: 101 }, (_, i) => ({
+      id: `n_${i}`,
+      kind: 'asset.update',
+      title: `Pack ${i}`,
+      body: '1 → 2',
+      data: { text: 'Release', storeUrl: `https://example.test/${i}` },
+    }));
+    const unread = new Set(items.map((item) => item.id));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.includes('kind=asset.update')) return json(items.filter((item) => unread.has(item.id)).slice(0, 100));
+        const match = /\/notifications\/(n_\d+)\/read$/.exec(url);
+        if (match) {
+          unread.delete(match[1]!);
+          return new Response(null, { status: 204 });
+        }
+        return json([]);
+      }),
+    );
+    const { unmount } = renderHook(() => notify.useNotificationFeed('owner'));
+    FakeEventSource.instances.at(-1)!.onopen?.();
+    await waitFor(() => expect(notify.notifyState().unreadUpdates).toBe(100));
+    await act(async () => {
+      notify.readUpdates();
+    });
+    await waitFor(() => expect(notify.notifyState().unreadUpdates).toBe(1));
+    expect(notify.notifyState().updates.at(-1)?.asset?.noticeId).toBe('n_100');
+    unmount();
   });
 
   it('shows the notification body when the title is empty', () => {

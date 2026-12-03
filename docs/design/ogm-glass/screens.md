@@ -16,6 +16,7 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Play view + touch controls | [PlayView](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PlayView) | existing | `/g/:id` GameScreen, PlatformHud | #1420, #1394 |
 | Pause menu (play) | [PauseMenu](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseMenu) | existing | PauseMenu, game-menu (#1326) | #1420 |
 | Editor | [Editor](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-Editor) | existing | `/g/:id?mode=edit` EditWorkspace, features/editor | #1420 (chrome), #1449 |
+| Menu and reviews (phone and tablet, approved) | `prototypes/menus-reviews-1789/` | Monday extension | StudioMenu, NeedsYou | #1789 |
 | Edit menu (global menu) | [EditMenu](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-EditMenu) | existing | EditMenu, StudioMenu | #1420 |
 | Agent conversation | [AgentChat](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-AgentChat) | Monday | build-chat, EditConversation | #1450, #1427 |
 | Two-way voice | [VoiceLive](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-VoiceLive) | Monday | build-chat/voice | #1413, #1425 |
@@ -37,6 +38,8 @@ Canvas: https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM. Each link opens that 
 | Map builder browse | [MapBrowse](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-MapBrowse) | future | editor/library, map | #1459 |
 | External games | [ExternalGames](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-ExternalGames) | future | none | #1379, #1380, #1386 |
 | Model + effort | [ModelSettings](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-ModelSettings) | future | none | #1458 |
+| Home, one game per row (second list style, awaiting review) | `prototypes/ogm-glass/GamesList.html` (export only, ahead of canvas for #1663) | existing restyle | `/all` GamesScreen, GameDetail | #1639; builds with #1638, #1633 |
+| Game settings behind a cog (awaiting review): Versions with Publish inside, Activity, Access | `prototypes/ogm-glass/AccessEntry.html`, `GameSheet.html`, `Versions.html` (export only, ahead of canvas for #1663) | existing restyle | GameDetail actions, releases PublishDialog, `/g/:id/versions` | #1639; supersedes the Publish artboard |
 | Home desktop / landscape | [HomeDesktop](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-HomeDesktop), [HomeLandscape](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-HomeLandscape) | existing | `/all` | #1419 |
 | Editor desktop / landscape | [EditorDesktop](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-EditorDesktop), [EditorLandscape](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-EditorLandscape) | existing + Monday chat | EditWorkspace | #1420, #1450 |
 | Pause landscape | [PauseLandscape](https://claude.ai/artifact/2R9v9J41qPrtnay5DbbUjM#artboard-PauseLandscape) | existing | PauseMenu | #1420 |

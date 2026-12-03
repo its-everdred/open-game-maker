@@ -1,3 +1,4 @@
+import type { FeelSummary, PacingSummary } from '../probe-trace.js';
 /** The pure half of `gm qa playtest`: the seeded bot's moves and the verdict, kept out of the browser runner. */
 import { REVIEW_VIEWPORTS, VIEWPORTS } from '@ogm/contracts';
 
@@ -61,6 +62,10 @@ export type PlaytestRun = {
   unchecked: string[];
   still?: string;
   clip?: string;
+  /** `--probe feel`: hit-stop windows and input latency read from the game's probes() during real play. */
+  feel?: FeelSummary;
+  /** `--probe feel`: deaths per attempt and time between rewards from the same samples. */
+  pacing?: PacingSummary;
 };
 
 export type PlaytestSample = {

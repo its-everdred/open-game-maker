@@ -39,7 +39,7 @@ test('phone multi-pick announces capacity and shows the prototype limit', async 
   const overflowFeedback = await sports.evaluate(async (button) => {
     button.click();
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    const selected = Array.from(document.querySelectorAll<HTMLButtonElement>('.new-option[aria-pressed="true"]'));
+    const selected = Array.from(document.querySelectorAll<HTMLButtonElement>('.new-glass-option[aria-pressed="true"]'));
 
     return {
       rejectedPressed: button.getAttribute('aria-pressed'),
@@ -115,10 +115,21 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Select SmallScaleInt');
   await expect.poll(() => newGameState(page).then((state) => state?.picks.family?.picks)).toContain('smallscaleint');
   await activate(page, 'Next');
-  await selectOption(page, page.getByRole('button', { name: 'Sky islands' }), 'world', 'sky');
+  await selectOption(page, page.getByRole('button', { name: 'Isometric' }), 'view', 'iso');
+  await activate(page, 'Next');
+  await selectOption(page, page.getByRole('button', { name: 'Fantasy' }), 'world', 'fantasy');
   await activate(page, 'Next');
   await selectOption(page, page.getByRole('button', { name: 'Solo' }), 'players', 'single');
   await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'Adjust' })).toBeVisible();
+  await activate(page, /^Want SmallScaleInt$/);
+  await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'Start with' })).toBeVisible();
+  await expect(page.getByLabel('Sprites: 1')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled();
+  await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'Fonts' })).toBeVisible();
+  await activate(page, 'Skip');
 
   await expect(page.getByText('“Moonlit”')).toBeVisible();
   await expect(page.getByText('Three small islands will make a good first version.')).toBeVisible();
@@ -141,6 +152,7 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Finish');
   await expect(page.getByRole('button', { name: 'Queue for the reset' })).toBeVisible();
   expect(routes.gameCreations).toBe(1);
+  expect(routes.allowlistChanges).toEqual([{ method: 'POST', ids: ['e2e:smallscaleint-knight'] }]);
   await activate(page, 'Queue for the reset');
   await expect(page).toHaveURL(/\/all\?spotlight=g_/, { timeout: 5_000 });
   expect(routes.scopeMessages).toEqual(['Keep the first version small.']);
@@ -331,7 +343,7 @@ test('style detail fits its media and navigation into phone and desktop viewport
   });
 });
 
-test('Pixel Art Atlas is badged and the per-game setting filters and restores it', async ({ page }, testInfo) => {
+test('Pixel Art Atlas remains available without AI markers or a filter', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   await installAuthRoutes(page, { signedIn: true, github: 'kim' });
   await installNewRoutes(page);
@@ -352,22 +364,11 @@ test('Pixel Art Atlas is badged and the per-game setting filters and restores it
       await page.waitForFunction(() => window.__ogmHost?.get('new') !== undefined);
       await page.getByRole('button', { name: 'Pixel art' }).dispatchEvent('click');
 
-      const atlas = page.getByRole('button', { name: 'Pixel Art Atlas, AI-generated' });
+      const atlas = page.getByRole('button', { name: 'Pixel Art Atlas' });
       await expect(atlas).toBeVisible();
-      await expect(atlas.getByLabel('AI-generated')).toHaveText('AI');
-      await expect(page.getByRole('button', { name: 'Pixel Town' }).getByLabel('AI-generated')).toHaveCount(0);
+      await expect(page.getByLabel('AI-generated')).toHaveCount(0);
+      await expect(page.getByRole('switch', { name: 'AI-generated assets' })).toHaveCount(0);
       await attachCdpScreenshot(page, testInfo, `pixel-art-atlas-${viewport.width}x${viewport.height}`);
-
-      const setting = page.getByRole('switch', { name: 'AI-generated assets' });
-      await expect(setting).toBeChecked();
-      await setting.dispatchEvent('click');
-      await expect(atlas).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Pixel Town' })).toBeVisible();
-
-      await setting.dispatchEvent('click');
-      await expect(
-        page.getByRole('button', { name: 'Pixel Art Atlas, AI-generated' }).getByLabel('AI-generated'),
-      ).toHaveText('AI');
     });
   }
 });

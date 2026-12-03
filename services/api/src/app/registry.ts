@@ -29,11 +29,17 @@ export type RepoProvisioner = {
   }): Promise<{ owner: string; repo: string; url: string; path: string; sha: string }>;
 };
 export type DraftScopeAssistant = {
-  create(input: { draftId: string; choices: import('@ogm/contracts').ScopeChoices }): Promise<{
+  create(input: {
+    draftId: string;
+    choices: import('@ogm/contracts').ScopeChoices;
+    hardCapMicroUsd: number;
+    beforeDispatch?: () => void;
+  }): Promise<{
     repo: string;
     ticket: string;
   }>;
   close(input: { repo: string; ticket?: string; draftId: string }): Promise<void>;
+  usageAvailable?(input: { repo: string; ticket: string }): Promise<boolean>;
   transcript(input: { repo: string; ticket: string }): Promise<{ body: string; turn_id: string | null }[]>;
 };
 // The GitHub account an App installation belongs to. A login is only answered for proof of ownership.
@@ -132,6 +138,8 @@ export interface Registry {
   issueStateWriter: IssueStateWriter | null;
   // Swaps a ticket's `phase:`/`model:` labels when the creator approves its rung from a review card (#1124).
   fidelityWriter: Pick<import('../review-rounds/issues.js').ReviewIssues, 'setFidelity'> | null;
+  reviewHold: ((repo: string, ticket: string) => Promise<boolean>) | null;
+  reviewLabels: ((repo: string, ticket: string) => Promise<string[]>) | null;
   // Provider readings for Energy (#1217); null leaves them out (tests, or no host to read).
   energyReadings: import('../energy/providers.js').ProviderReadings | null;
   // The production deploy log `deploy.sh` appends to (#1219); null leaves Netlify unknown.
@@ -161,6 +169,8 @@ export function createRegistry(): Registry {
     plannerBaseVerifier: null,
     issueStateWriter: null,
     fidelityWriter: null,
+    reviewHold: null,
+    reviewLabels: null,
     energyReadings: null,
     energyNetlifyLog: null,
   };

@@ -25,3 +25,12 @@ export {
 export { GlassDialog } from './GlassDialog';
 export { GlassField, GlassSegmented, GlassSlider } from './GlassForms';
 export { GlassChoice, GlassCover, GlassOption } from './GlassMedia';
+export { AssetTile, CatalogueChip, LicenceBadge, UsedInBadge, type LicenceKind } from './Catalogue';
+export { CatalogueIcon } from './CatalogueIcon';
+export { CatalogueSearch } from './CatalogueSearch';
+export { AnimationPreview } from './catalogue/AnimationPreview';
+export { CatalogueDetail } from './catalogue/CatalogueDetail';
+export { AudioPreview } from './catalogue/AudioPreview';
+export { MapPreview } from './catalogue/MapPreview';
+export { ModelPreview } from './catalogue/ModelPreview';
+export { SheetPreview } from './catalogue/SheetPreview';

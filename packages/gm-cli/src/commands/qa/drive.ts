@@ -22,10 +22,17 @@ export const command: GmCommand = {
     },
     app: { type: 'string', help: 'signed-in app play URL; serve the local build inside this shell' },
     storage: { type: 'string', help: 'QA storage state for --app' },
+    'save-round-trip': {
+      type: 'boolean',
+      default: false,
+      help: "with --app: after the journey, reload the page and diff the game's serialize() before and after",
+    },
   },
   async run(ctx, args, flags) {
     if (args.length > 0) throw new UsageError(`unexpected argument ${args[0]}`, 'gm help qa drive');
     if (flags.storage && !flags.app) throw new UsageError('--storage requires --app', 'gm qa drive --app <play-url>');
+    if (flags['save-round-trip'] && !flags.app)
+      throw new UsageError('--save-round-trip requires --app', 'gm qa drive --app <play-url> --save-round-trip');
     const app = flags.app ? appFrame(ctx, flags) : undefined;
     const url = app ? undefined : buildUrl(flags, 'drive');
     if (app && flags.url) throw new UsageError('--app uses the local dist, not --url', 'omit --url');
@@ -52,6 +59,7 @@ export const command: GmCommand = {
           outDir: dir,
           ...(viewport ? { viewport: viewport as ViewportName } : {}),
           ...(app ? { app } : {}),
+          ...(flags['save-round-trip'] ? { saveRoundTrip: true } : {}),
         }),
       );
     } finally {
@@ -65,6 +73,12 @@ export const command: GmCommand = {
       for (const entry of result.console) ctx.out(`${entry.level}: ${entry.text} (${entry.count})`);
       if (result.skipped > 0) ctx.out(`skipped ${result.skipped} later steps`);
       for (const note of result.unchecked) ctx.out(`unchecked ${note}`);
+      if (result.saveRoundTrip)
+        ctx.out(
+          result.saveRoundTrip.ok
+            ? 'pass save round trip: serialize() matches after reload'
+            : `FAIL save round trip: ${result.saveRoundTrip.error ?? `changed ${result.saveRoundTrip.differences.join(', ')}`}`,
+        );
       ctx.out(`${result.verdict} ${shown}/journey-result.json`);
     }
     return result.verdict === 'pass' ? EXIT.ok : EXIT.failed;

@@ -146,6 +146,47 @@ describe('Pixel Art Atlas', () => {
     ).toBe(true);
   });
 
+  it('applies an allowlist before paging atlas results and counting facets', async () => {
+    const { root, index } = await atlasFixture();
+    const catalogue = buildCatalog(index, [{ id: 'angais-pixel-art-atlas' }]);
+    catalogue.atlas = { root, cards: index };
+    const id = 't1:angais-pixel-art-atlas/sprites/1@1.4m';
+    const result = searchCatalogPage(catalogue, { kind: 'sprite', allowedIds: [id] }, 1);
+    expect(result.assets.map((asset) => asset.id)).toEqual([id]);
+    expect(result.facets.kind.sprite).toBe(1);
+    expect(result.nextCursor).toBeNull();
+    expect(
+      searchCatalogPage(catalogue, { words: 'sword', allowedIds: [id] }, 10).assets.map((asset) => asset.id),
+    ).toEqual([id]);
+    expect(searchCatalogPage(catalogue, { kind: 'sprite', allowedIds: [] }, 10).assets).toEqual([]);
+  });
+
+  it('applies pack admissions and asset exclusions before atlas paging and counts', async () => {
+    const { root, index } = await atlasFixture();
+    const catalogue = buildCatalog(index, [{ id: 'angais-pixel-art-atlas' }]);
+    catalogue.atlas = { root, cards: index };
+    const excluded = 't1:angais-pixel-art-atlas/sprites/0@1.4m';
+    const included = 't1:angais-pixel-art-atlas/sprites/1@1.4m';
+    const query = {
+      kind: 'sprite' as const,
+      allowedIds: [],
+      allowedPacks: ['angais-pixel-art-atlas'],
+      excludedIds: [excluded],
+    };
+    const result = searchCatalogPage(catalogue, query, 10);
+    expect(result.assets.filter((asset) => asset.id.includes('/sprites/')).map((asset) => asset.id)).toEqual([
+      included,
+    ]);
+    expect(result.facets.kind.sprite).toBe(1);
+    expect(searchCatalogPage(catalogue, { ...query, words: 'sword' }, 10).assets.map((asset) => asset.id)).toContain(
+      included,
+    );
+    expect(
+      searchCatalogPage(catalogue, { ...query, words: 'potion' }, 10).assets.some((asset) => asset.id === excluded),
+    ).toBe(false);
+    expect(searchAtlas(root, index, { words: ['potion'] }, [excluded])).toEqual([]);
+  });
+
   it('interleaves atlas hits with many relevant ordinary cards across pages', async () => {
     const { root, index } = await atlasFixture();
     const original = index.cards.find((card) => card.id.includes('character-orc'))!;

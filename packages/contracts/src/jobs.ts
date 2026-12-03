@@ -100,6 +100,7 @@ export const Job = z.object({
   createdAt: IsoTime,
   updatedAt: IsoTime,
   terminalAt: IsoTime.nullable(),
+  failureReasons: z.array(z.string()).optional(),
   stage: JobStage.optional(),
   stageText: z.string().optional(),
   phase: z.enum(['brainstorm', 'plan', 'work', 'review']).optional(),

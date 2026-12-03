@@ -56,6 +56,19 @@ afterEach(() => {
 });
 
 describe('PlatformHud pause panel', () => {
+  it('limits players to resume, exit and reporting a bug', () => {
+    const onLeave = vi.fn();
+    renderPaused({ playerOnly: true, onLeave, onFileBug: vi.fn() });
+    const panel = screen.getByRole('dialog', { name: 'Paused' });
+    expect(
+      within(panel)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label') ?? button.textContent),
+    ).toEqual(['Resume', 'Exit', 'Report a bug']);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Exit' }));
+    expect(onLeave).toHaveBeenCalledOnce();
+  });
+
   // Kevin, 2026-11-24 (#1326): play mode is Resume, Restart, Leave, sound and File a bug; no tickets or agent context.
   // Kevin, 2026-11-29 (#1618): File a bug is an icon between the pencil (Edit) and More.
   // Kevin, 2026-11-29 (#1618): volume is not always on screen; Sound is a circle that opens it in a popover.
@@ -77,8 +90,24 @@ describe('PlatformHud pause panel', () => {
   it('styles Leave as a secondary action, never like Resume', () => {
     renderPaused();
 
-    expect(screen.getByRole('button', { name: 'Resume' })).toHaveClass('is-go');
-    expect(screen.getByRole('button', { name: 'Leave' })).not.toHaveClass('is-go');
+    expect(screen.getByRole('button', { name: 'Resume' })).toHaveClass('ogm-tone-go');
+    expect(screen.getByRole('button', { name: 'Leave' })).not.toHaveClass('ogm-tone-go');
+  });
+
+  // Kevin, 2026-11-30 (#1700): the OGM pause takes a glass look, so it is the approved OGM Glass sheet, not a solid card.
+  it('suppresses the programmatic focus ring until keyboard input', () => {
+    renderPaused();
+    const resume = screen.getByRole('button', { name: 'Resume' });
+    expect(resume).toHaveFocus();
+    expect(resume).toHaveAttribute('data-programmatic-focus', 'true');
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(resume).not.toHaveAttribute('data-programmatic-focus');
+  });
+
+  it('draws the pause panel as the OGM Glass sheet', () => {
+    renderPaused();
+
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toHaveClass('ogm-glass-sheet');
   });
 
   it('opens the volume from the sound circle and closes it on a tap elsewhere', () => {
@@ -125,7 +154,7 @@ describe('PlatformHud pause panel', () => {
     });
     fireEvent.click(within(page).getByRole('button', { name: 'Send' }));
 
-    await waitFor(() => expect(onFileBug).toHaveBeenCalledWith('Frozen goblin', 'game game', expect.any(String)));
+    await waitFor(() => expect(onFileBug).toHaveBeenCalledWith('Frozen goblin', 'game game', expect.any(String), []));
     fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
     expect(screen.getByRole('dialog', { name: 'Paused' })).toBeVisible();
   });

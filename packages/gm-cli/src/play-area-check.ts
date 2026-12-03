@@ -119,9 +119,11 @@ export async function checkPlayArea(ctx: GmContext, game: string): Promise<{ ok:
           screen: string;
           error?: string;
         }[];
+        hud?: { viewport: string; screen: string; problem: string }[];
       };
+      const hud = report.hud ?? [];
       return {
-        ok: report.playArea.every((item) => item.ok) && report.distortions.length === 0,
+        ok: report.playArea.every((item) => item.ok) && report.distortions.length === 0 && hud.length === 0,
         output: [
           ...output,
           ...report.playArea.map((item) =>
@@ -135,6 +137,7 @@ export async function checkPlayArea(ctx: GmContext, game: string): Promise<{ ok:
             (item) =>
               `image distortion: ${item.element} ${item.file} ${item.error ?? `natural ${item.natural.toFixed(3)} drawn ${item.drawn.toFixed(3)}`} at ${item.viewport} (${item.screen}): fail`,
           ),
+          ...hud.map((item) => `hud: ${item.problem} at ${item.viewport} (${item.screen}): fail`),
         ],
       };
     } finally {

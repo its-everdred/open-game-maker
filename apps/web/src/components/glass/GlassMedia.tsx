@@ -10,6 +10,7 @@ type OptionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'a
   icon: ReactNode;
   selected: boolean;
   accent: Accent;
+  material?: 'catalogue';
 };
 
 export function GlassOption({
@@ -17,6 +18,7 @@ export function GlassOption({
   icon,
   selected,
   accent,
+  material,
   className,
   type = 'button',
   onClick,
@@ -28,7 +30,7 @@ export function GlassOption({
       type={type}
       aria-pressed={selected}
       onClick={glassActivation(props['aria-disabled'], onClick)}
-      className={classes('ogm-glass-option', `ogm-tone-${accent}`, className)}
+      className={classes('ogm-glass-option', `ogm-tone-${accent}`, material && `ogm-option-${material}`, className)}
     >
       <span className="ogm-option-icon" aria-hidden="true">
         {icon}

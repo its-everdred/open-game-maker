@@ -6,9 +6,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eq } from 'drizzle-orm';
 import { schema } from '@ogm/db';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { scanPreviewRelay } from '../../src/previews/relay.js';
 import { postRound } from '../../src/review-rounds/store.js';
+import { answerRound } from '../../src/review-rounds/store.js';
+import { dispatchPublishedPrototypeVerdict } from '../../src/review-rounds/publish-verdict.js';
 import roundRoutes from '../../src/review-rounds/routes.js';
 import { asUser } from '../helpers.js';
 import { ids, REPO, world } from '../builds/fixtures.js';
@@ -47,6 +49,7 @@ it('shows a published prototype round in the default review list', async () => {
 
 it('accepts only the granted ticket for a worker review submission', async () => {
   const { deps, app } = world();
+  deps.registry.reviewHold = async () => false;
   app.route('/api/v1', roundRoutes);
   const home = mkdtempSync(join(tmpdir(), 'review-relay-'));
   try {
@@ -116,7 +119,7 @@ it('accepts only the granted ticket for a worker review submission', async () =>
       sha,
       media: [{ kind: 'still', ref: `sha256:${createHash('sha256').update(image).digest('hex')}` }],
     };
-    const send = async (ticket: string, submitted = submission, media = image, extra?: Buffer) => {
+    const send = async (ticket: string, submitted: unknown = submission, media = image, extra?: Buffer) => {
       const id = randomUUID();
       writeFileSync(join(dir, `${id}.0.media`), media);
       if (extra) writeFileSync(join(dir, `${id}.1.media`), extra);
@@ -138,11 +141,20 @@ it('accepts only the granted ticket for a worker review submission', async () =>
       return JSON.parse(readFileSync(join(dir, `${id}.response`), 'utf8')) as { state: string; id?: string };
     };
     expect(await send('13')).toMatchObject({ state: 'failed' });
+    deps.registry.reviewHold = async () => true;
+    expect(await send('12')).toMatchObject({ state: 'failed', error: 'review_ticket_held' });
+    deps.registry.reviewHold = async () => false;
     expect(await send('12', { ...submission, ticket: '13' })).toMatchObject({ state: 'failed' });
     expect(await send('12', submission, Buffer.from('tampered'))).toMatchObject({ state: 'failed' });
     const limit = deps.config.blobPutMaxBytes;
     deps.config.blobPutMaxBytes = image.length - 1;
-    expect(await send('12')).toMatchObject({ state: 'failed' });
+    expect(await send('12')).toMatchObject({ state: 'failed', error: 'review_media_size_invalid' });
+    expect(deps.lines).toContainEqual({
+      event: 'preview_relay_failed',
+      reason: 'review_media_size_invalid',
+      ticket: '12',
+      game: 'castle-game',
+    });
     expect(await deps.blobStore.head(submission.media[0]!.ref as `sha256:${string}`)).toBeNull();
     deps.config.blobPutMaxBytes = limit;
     const collision = Buffer.concat([image, Buffer.from('collision')]);
@@ -162,16 +174,71 @@ it('accepts only the granted ticket for a worker review submission', async () =>
         collision,
         fresh,
       ),
-    ).toMatchObject({ state: 'failed' });
+    ).toMatchObject({ state: 'failed', error: 'review_media_invalid' });
     expect(await deps.blobStore.head(freshRef)).toBeNull();
     expect(await send('12')).toMatchObject({ state: 'done', id: submission.id });
     expect(await deps.blobStore.head(submission.media[0]!.ref as `sha256:${string}`)).not.toBeNull();
     expect(deps.db.select().from(schema.reviewRounds).all()).toHaveLength(1);
+    deps.db
+      .insert(schema.builds)
+      .values({
+        id: ids.build,
+        gameId: ids.game,
+        branchId: ids.main,
+        gitSha: sha,
+        sdkVersion: '1',
+        saveSchemaVersion: 1,
+        achievementCatalogHash: 'a'.repeat(64),
+        status: 'tested',
+        artifact: 'present',
+        artifactPath: '/fixture',
+        createdAt: '2026-01-01T00:00:00Z',
+      })
+      .run();
+    const published = {
+      ...submission,
+      id: randomUUID(),
+      track: 'prototype-publish',
+      phase: 'build',
+      category: 'gameplay',
+      question: 'Are both starts clear?',
+      media: [
+        submission.media[0],
+        { kind: 'build', ref: ids.build, scenario: 'one' },
+        { kind: 'build', ref: ids.build, scenario: 'two' },
+      ],
+    };
+    expect(await send('12', { ...published, sourceTickets: ['12', '13'] })).toMatchObject({
+      state: 'failed',
+      error: 'invalid_prototype_review',
+    });
+    expect(await send('12', published)).toMatchObject({ state: 'done', id: published.id });
+    deps.registry.reviewHold = async () => true;
+    expect(await send('12', published)).toMatchObject({ state: 'done', id: published.id });
+    deps.registry.reviewHold = async () => false;
+    expect(deps.db.select().from(schema.reviewRounds).all()).toHaveLength(2);
+    expect(
+      deps.db.select().from(schema.reviewRounds).where(eq(schema.reviewRounds.id, published.id)).get()?.sourceTickets,
+    ).toBe('["12"]');
+    answerRound(deps.db, ids.game, published.id, {
+      verdict: 'needs_work',
+      notes: 'Fix this',
+      source: 'command',
+      at: '2026-01-02',
+    });
+    const delivery = { findMarker: async () => null, rework: vi.fn(async () => {}) };
+    await dispatchPublishedPrototypeVerdict(
+      deps.db,
+      deps.db.select().from(schema.reviewRounds).where(eq(schema.reviewRounds.id, published.id)).get()!,
+      delivery,
+      () => '2026-01-03',
+    );
+    expect(delivery.rework).toHaveBeenCalledWith('12', expect.stringContaining('Fix this'));
     const bad = Buffer.from('invalid image');
     const badRef = `sha256:${createHash('sha256').update(bad).digest('hex')}` as const;
     expect(
       await send('12', { ...submission, id: randomUUID(), media: [{ kind: 'still', ref: badRef }] }, bad),
-    ).toMatchObject({ state: 'failed' });
+    ).toMatchObject({ state: 'failed', error: 'review_media_invalid' });
     expect(await deps.blobStore.head(badRef)).toBeNull();
     const altered = Buffer.concat([image, Buffer.from('different')]);
     const alteredRef = `sha256:${createHash('sha256').update(altered).digest('hex')}` as const;
@@ -246,4 +313,4 @@ it('accepts only the granted ticket for a worker review submission', async () =>
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
-});
+}, 60_000);

@@ -44,7 +44,8 @@ async function qaApp() {
 // The `qa-ticket-chat` check (#1417) runs this round trip on the prod QA game: a creator's words and picture must reach
 // the worker's aiur boundary intact, the worker's picture reply must open in the ticket's chat, and the creator's
 // verdict on it must reach the worker. Every hop is the real route a creator's phone uses.
-describe('QA ticket chat (#1417)', () => {
+// The production QA session needs an eligible creator workflow: #1809.
+describe.skip('QA ticket chat (#1417)', () => {
   it('carries text and an image to the worker, opens its media reply and returns the verdict', async () => {
     const { deps, internal, user } = await qaApp();
     const seeded = await internal('/internal/qa/ticket-chat-fixtures', {

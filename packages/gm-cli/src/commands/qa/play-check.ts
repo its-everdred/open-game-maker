@@ -25,7 +25,7 @@ import {
 import { fetchBuildJson, loadFactor } from '../../qa-play-fetch.js';
 import { niceCapture } from '../run/index.js';
 import { readEnvFile } from '../publish/index.js';
-import { operatorArtifactUrl } from '../../qa-artifact-access.js';
+import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactUrl } from '../../qa-artifact-access.js';
 import { tapGameStep } from '../../qa-tap-path.js';
 
 /*
@@ -87,6 +87,8 @@ export const command: GmCommand = {
           ? JSON.parse(readFileSync(path, 'utf8'))
           : { failures: [diagnostics.at(-1) ?? `check exited ${result} without a report`], unchecked: [] }),
       });
+      // Scoped access is the same for both viewports: do not wait out its retries twice.
+      if (result === EXIT.host) break;
     }
     mkdirSync(out, { recursive: true });
     const failures = results.flatMap((item) =>
@@ -107,7 +109,9 @@ export const command: GmCommand = {
         unchecked,
         viewports: results,
       });
-    return results.some((result) => result.result !== EXIT.ok) ? EXIT.failed : EXIT.ok;
+    // A game failure in one viewport outranks a host problem in the other.
+    if (results.some((result) => result.result === EXIT.failed)) return EXIT.failed;
+    return results.find((result) => result.result !== EXIT.ok)?.result ?? EXIT.ok;
   },
 };
 
@@ -165,9 +169,18 @@ async function runViewport(
         build: buildId,
         gamesOrigin: games,
       });
-    } catch {
-      ctx.err('qa play-check: scoped build access unavailable');
-      return EXIT.failed;
+    } catch (error) {
+      if (!(error instanceof AccessUnavailableError)) {
+        ctx.err(
+          `qa play-check: scoped build access refused (${error instanceof Error ? error.message : String(error)})`,
+        );
+        return EXIT.failed;
+      }
+      // After its retries this is the host's internal API, never the game: exit 75 so the hook plays it again later.
+      ctx.err(
+        `qa play-check: check/host problem: scoped build access unavailable after ${ACCESS_RETRY_MS.length + 1} tries (${error instanceof Error ? error.message : String(error)})`,
+      );
+      return EXIT.host;
     }
   }
   const fetched = await Promise.all(
@@ -383,16 +396,23 @@ async function runViewport(
           .first()
           .boundingBox()
           .catch(() => null);
+        const dpad = await page
+          .locator('[data-stick="move"][data-dpad] [data-direction="right"]')
+          .first()
+          .boundingBox()
+          .catch(() => null);
         const key = moveKey(manifest);
         const input: PlayInput = stick ? 'stick' : key ? 'key' : 'swipe';
         const touch = await context.newCDPSession(page);
         if (input === 'key') await page.keyboard.down(key!);
         else {
-          const from = stick
-            ? { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 }
-            : { x: frame.x + frame.width / 2 - 40, y: frame.y + frame.height / 2 };
+          const from = dpad
+            ? { x: dpad.x + dpad.width / 2, y: dpad.y + dpad.height / 2 }
+            : stick
+              ? { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 }
+              : { x: frame.x + frame.width / 2 - 40, y: frame.y + frame.height / 2 };
           await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
-          for (let step = 1; step <= 8; step += 1) {
+          for (let step = 1; !dpad && step <= 8; step += 1) {
             await touch.send('Input.dispatchTouchEvent', {
               type: 'touchMove',
               touchPoints: [{ x: from.x + step * 10, y: from.y }],

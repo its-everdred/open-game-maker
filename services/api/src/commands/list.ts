@@ -16,6 +16,7 @@ import { reviewMediaUrl } from '../blobs/review-url.js';
 import { isCreatorCommand } from './audience.js';
 import { isReviewAdmin } from '../games/review-admin.js';
 import { hasCreatorMembership } from '../artifacts/grants.js';
+import { reportApprovalCommands } from '../reports/approval.js';
 
 type UserPrincipal = Extract<Principal, { kind: 'user' }>;
 
@@ -34,6 +35,8 @@ async function resolveGameCommands(
 ): Promise<GameCommand[]> {
   const sign: MediaSigner = (hash) => reviewMediaUrl(deps.blobStore, deps.config.appOrigin, hash);
   const commands: GameCommand[] = [];
+  const unverifiable = new Set<string>();
+  const locallyRequiresPlay = new Set<string>();
   const jobs = listJobs(deps.db, game.id);
   const jobTickets = new Set(
     jobs.flatMap((job) => (job.aiurIssueNumber === null ? [] : [String(job.aiurIssueNumber)])),
@@ -46,6 +49,13 @@ async function resolveGameCommands(
       if (!stored || stored.status !== 'open') continue;
       if (stored.decision_id === '' || stored.version === undefined) continue;
       if (!isCreatorCommand(stored)) continue;
+      if (stored.choice_kind && ['gameplay', 'rules', 'feel', 'controls'].includes(stored.choice_kind))
+        locallyRequiresPlay.add(stored.decision_id);
+      if (
+        !stored.play_url &&
+        (!stored.choice_kind || ['gameplay', 'rules', 'feel', 'controls'].includes(stored.choice_kind))
+      )
+        unverifiable.add(stored.decision_id);
       const options = await Promise.all(
         stored.options.map(async (option) => {
           const media =
@@ -70,6 +80,7 @@ async function resolveGameCommands(
         decision_id: stored.decision_id,
         version: stored.version,
         question: stored.question,
+        ...(stored.play_url === undefined ? {} : { play_url: stored.play_url }),
         options,
         ...(stored.recommend === undefined ? {} : { recommend: stored.recommend }),
         blocking: stored.blocking ?? false,
@@ -84,11 +95,34 @@ async function resolveGameCommands(
 
   // A linked job Command keeps its local identity and presentation; matching Aiur media fills its option details.
   const listed = new Map(
-    commands.map((command) => [command.decision_id, { version: command.version, ticket: command.ticket }]),
+    commands.map((command) => [
+      command.decision_id,
+      { version: command.version, ticket: command.ticket, hasPlay: !!command.play_url },
+    ]),
   );
-  for (const command of await gameCommandsFromAiur(deps, game, jobTickets, sign, onUnavailable, listed, (id) =>
-    decisionIds?.add(id),
-  )) {
+  const blockedDecisions = new Set<string>();
+  const verifiedLinked = new Set<string>();
+  const remoteCommands = await gameCommandsFromAiur(
+    deps,
+    game,
+    jobTickets,
+    sign,
+    onUnavailable,
+    listed,
+    (id) => decisionIds?.add(id),
+    (id) => blockedDecisions.add(id),
+    (id, requiresPlay, hasPlay) => {
+      if ((locallyRequiresPlay.has(id) || requiresPlay) && !hasPlay) blockedDecisions.add(id);
+      else verifiedLinked.add(id);
+    },
+  );
+  for (let index = commands.length - 1; index >= 0; index--)
+    if (
+      blockedDecisions.has(commands[index]!.decision_id) ||
+      (unverifiable.has(commands[index]!.decision_id) && !verifiedLinked.has(commands[index]!.decision_id))
+    )
+      commands.splice(index, 1);
+  for (const command of remoteCommands) {
     const index = commands.findIndex(
       (item) =>
         item.decision_id === command.decision_id && item.version === command.version && item.ticket === command.ticket,
@@ -99,6 +133,7 @@ async function resolveGameCommands(
       const local = commands[index]!;
       commands[index] = {
         ...local,
+        ...(local.play_url === undefined && command.play_url ? { play_url: command.play_url } : {}),
         options: local.options.map((option) => {
           const remote = command.options.find((candidate) => candidate.id === option.id);
           const remoteSound =
@@ -185,7 +220,10 @@ export async function listGameCommandPage(
   onUnavailable?: () => void,
 ): Promise<GameCommandsPage> {
   const resolved = await resolveGameCommands(deps, game, onUnavailable);
-  const commands = shownOneByOne(deps, numberedReviewableCommands(deps, game.id, resolved));
+  const commands = [
+    ...shownOneByOne(deps, numberedReviewableCommands(deps, game.id, resolved)),
+    ...(principal.kind === 'user' ? reportApprovalCommands(deps, game, principal.userId) : []),
+  ];
   const missingMediaCommands =
     principal.kind === 'user' && game.ownerId === principal.userId ? missingMediaReviewCommands(game, resolved) : [];
   return { commands, missing_media_commands: missingMediaCommands };
@@ -265,19 +303,22 @@ export async function listCreatorCommands(
           },
           decisionIds,
         );
-        const commands = numberedReviewableCommands(deps, game.id, resolved).map((command) => ({
+        const titled = (command: GameCommand) => ({
           ...command,
           game_id: game.id,
           game_title: game.title.slice(0, 200),
-        }));
+        });
+        const commands = numberedReviewableCommands(deps, game.id, resolved).map(titled);
+        // Report approvals are always listed one by one, even text-only ones: they are not voice-session questions.
+        const reports = reportApprovalCommands(deps, game, principal.userId).map(titled);
         const missingMediaCommands =
           includeQuestions && game.ownerId === principal.userId ? missingMediaReviewCommands(game, resolved) : [];
         for (const command of resolved) decisionIds.add(command.decision_id);
-        return { commands, missingMediaCommands, decisionIds: [...decisionIds] };
+        return { commands, reports, missingMediaCommands, decisionIds: [...decisionIds] };
       } catch (error) {
         unavailable = true;
         deps.log({ event: 'creator_commands_game_failed', gameId: game.id, error: (error as Error).name });
-        return { commands: [], missingMediaCommands: [], decisionIds: [] };
+        return { commands: [], reports: [], missingMediaCommands: [], decisionIds: [] };
       }
     }),
   );
@@ -289,7 +330,10 @@ export async function listCreatorCommands(
         return count >= threshold ? [{ game_id: game.id, game_title: game.title.slice(0, 200), count }] : [];
       });
   const allCommands = perGame.flatMap(({ commands: items }) => items);
-  const commands = (includeQuestions ? allCommands : shownOneByOne(deps, allCommands)).sort(
+  const commands = [
+    ...(includeQuestions ? allCommands : shownOneByOne(deps, allCommands)),
+    ...perGame.flatMap(({ reports }) => reports),
+  ].sort(
     (left, right) => Number(right.blocking) - Number(left.blocking) || left.opened_at.localeCompare(right.opened_at),
   );
   const missingMediaCommands = perGame.flatMap(({ missingMediaCommands: items }) => items);

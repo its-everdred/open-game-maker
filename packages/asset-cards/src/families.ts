@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
@@ -80,7 +80,7 @@ export type StyleFamilyApi = {
   views: PovId[];
   creationChoice: boolean;
   coverage: Coverage;
-  packs: { id: string; name: string; thumbnailUrl: string | null; aiGenerated: boolean; tags: PackUseTag[] }[];
+  packs: (CatalogPackApi & { tags: PackUseTag[] })[];
   sets: {
     id: string;
     label: string;
@@ -88,16 +88,18 @@ export type StyleFamilyApi = {
     vendors: string[];
     traits: StyleSetTraits;
     requiresPrivateRepository: boolean;
-    packs: {
-      id: string;
-      name: string;
-      thumbnailUrl: string | null;
-      aiGenerated: boolean;
-      tags: PackUseTag[];
-      compatibleWith: string[];
-    }[];
+    packs: (CatalogPackApi & { tags: PackUseTag[]; compatibleWith: string[] })[];
     showcase?: StyleShowcase;
   }[];
+};
+
+export type CatalogPackApi = {
+  id: string;
+  name: string;
+  thumbnailUrl: string | null;
+  aiGenerated: boolean;
+  cameras?: string[];
+  settings?: string[];
 };
 
 const coverageSchema = z.strictObject(
@@ -229,10 +231,19 @@ export const StyleFamiliesSchema = z.array(StyleFamilySchema).superRefine((famil
 export const FAMILIES_PATH = fileURLToPath(new URL('../data/style-families.json', import.meta.url));
 
 let cached: StyleFamily[] | undefined;
+let cachedVersion: string | undefined;
+function familyVersion(): string {
+  const info = statSync(FAMILIES_PATH);
+  return `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
+}
 
 /** The curated `data/style-families.json`, validated (throws on a malformed file). */
 export function loadFamilies(): StyleFamily[] {
-  cached ??= StyleFamiliesSchema.parse(JSON.parse(readFileSync(FAMILIES_PATH, 'utf8')));
+  const version = familyVersion();
+  if (!cached || version !== cachedVersion) {
+    cached = StyleFamiliesSchema.parse(JSON.parse(readFileSync(FAMILIES_PATH, 'utf8')));
+    cachedVersion = version;
+  }
   return cached;
 }
 
@@ -240,7 +251,10 @@ export function loadFamilies(): StyleFamily[] {
 export function writeFamilies(families: StyleFamily[], path = FAMILIES_PATH): void {
   const validated = StyleFamiliesSchema.parse(families);
   writeFileSync(path, `${JSON.stringify(validated, null, 2)}\n`);
-  if (path === FAMILIES_PATH) cached = validated;
+  if (path === FAMILIES_PATH) {
+    cached = validated;
+    cachedVersion = familyVersion();
+  }
 }
 
 export function familyFor(packId: string): StyleFamilyId | undefined {

@@ -14,8 +14,9 @@ import { authorizedCreatorReviewGame, authorizedReviewGame } from '../games/auth
 import { isReviewAdmin } from '../games/review-admin.js';
 import { reviewDecisionFields, reviewProblem } from '../reviews/review-answer.js';
 import { tryRecordReview } from '../reviews/store.js';
+import { answerReportApproval, isReportDecision } from '../reports/approval.js';
 import { toGameCommand } from './aiur.js';
-import { currentRung, deliverAdvance } from './advance.js';
+import { currentRung, deliverQueuedAdvance, discardAdvance, queueAdvance } from './advance.js';
 import coreRoutes, { hasMissingDeclaredMedia } from './core.js';
 import { findCommand, parseCommand } from '../build-chat/store.js';
 import { isForCreator } from '../job-commands/correlate.js';
@@ -29,6 +30,7 @@ import {
 } from '../review-rounds/answer-guard.js';
 import { getRound } from '../review-rounds/store.js';
 import { logReviewFeedRefresh } from '../review-rounds/feed-log.js';
+import { requireCommandOwner } from './owner.js';
 
 export const prefix = '/api/v1';
 
@@ -61,6 +63,7 @@ export default new Hono<ApiBindings>()
     return c.json({ games });
   })
   .get('/games/:gameId/commands', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedReviewGame(c);
     const principal = requirePrincipal(c, ['user']);
     // A product question waits for a voice session (#612); the game's inbox shows the decisions only.
@@ -78,6 +81,7 @@ export default new Hono<ApiBindings>()
   })
   // The menu's decision inbox: the caller's player-facing Commands across every game they may edit.
   .get('/me/commands', async (c) => {
+    requireCommandOwner(c);
     const principal = requirePrincipal(c, ['user']);
     const page = await listCreatorCommands(
       c.get('deps'),
@@ -97,6 +101,7 @@ export default new Hono<ApiBindings>()
     return c.json(page);
   })
   .post('/games/:gameId/commands/:decisionId/missing-media', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedCreatorReviewGame(c);
     const deps = c.get('deps');
     const command = await findGameCommand(deps, game, c.req.param('decisionId'));
@@ -128,10 +133,15 @@ export default new Hono<ApiBindings>()
   // A Command with no job: the player answered one the game's own aiur instance holds. Aiur's canonical Decision API
   // validates the option and the version, so an answer from here lands exactly as one from the aiur dashboard would.
   .post('/games/:gameId/commands/:decisionId/answer', async (c) => {
+    requireCommandOwner(c);
     const game = authorizedCreatorReviewGame(c);
     const deps = c.get('deps');
     const body = await parseBody(c, AnswerCommandBody);
     const decisionId = c.req.param('decisionId');
+    if (isReportDecision(decisionId)) {
+      const { userId } = requirePrincipal(c, ['user']);
+      return c.json(await answerReportApproval(deps, game, userId, decisionId, body));
+    }
     // A game with no daemon row has no aiur instance to answer to; that is a conflict, not a server error.
     const client = await deps.aiurClientForGame(game.id).catch((error: unknown) => {
       if (error instanceof HttpError) throw new HttpError(409, 'daemon_not_found');
@@ -230,6 +240,21 @@ export default new Hono<ApiBindings>()
             principal: requirePrincipal(c, ['user']).userId,
             ...(answerOption ? { option: answerOption } : { response: fields!.response }),
           });
+    const pendingAdvance = phase
+      ? {
+          source: { kind: 'game' as const, id: game.id },
+          repo: repo!,
+          ticket: canonical.ticket,
+          phase,
+          key: `${decisionId}:${body.version}`,
+          decisionId,
+          createdAt: new Date().toISOString(),
+          principal: requirePrincipal(c, ['user']).userId,
+          ...(answerOption ? { option: answerOption } : { response: fields!.response }),
+          ...(ledgerInput ? { ledgerInput } : {}),
+        }
+      : undefined;
+    const pendingAdvanceId = pendingAdvance ? queueAdvance(deps, pendingAdvance) : undefined;
     try {
       // The creator's own answer (#631): aiur refuses the supervisor's `decide` on a decision only a human may take.
       // A review's answer is its like/dislike map; aiur takes one of an option or a response, never both.
@@ -245,6 +270,8 @@ export default new Hono<ApiBindings>()
         ...(fields === undefined || singlePick ? { option: body.option_id } : { response: fields.response }),
       });
     } catch (error) {
+      if (pendingAdvanceId && error instanceof AiurHttpError && [400, 403, 404, 422].includes(error.status))
+        discardAdvance(deps, pendingAdvanceId);
       if (guard && error instanceof AiurHttpError && [400, 403, 404, 422].includes(error.status))
         discardReviewAnswer(deps.db, game.id, canonical.ticket, guard);
       // Another writer answered first: aiur's status is final and the inbox refetches.
@@ -281,15 +308,10 @@ export default new Hono<ApiBindings>()
       );
       if (guard) bindReviewEpisode(deps.db, game.id, canonical.ticket, guard, episode);
     }
-    const advanced = phase
-      ? await deliverAdvance(deps, {
-          client,
-          repo: repo!,
-          ticket: canonical.ticket,
-          phase,
-          key: `${decisionId}:${body.version}`,
-        })
-      : undefined;
+    const advanced =
+      pendingAdvance && pendingAdvanceId
+        ? await deliverQueuedAdvance(deps, pendingAdvanceId, pendingAdvance, client)
+        : undefined;
     return c.json(
       {
         status: 'answered' as const,

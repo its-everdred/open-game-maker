@@ -2,6 +2,45 @@ import { describe, expect, it } from 'vitest';
 
 import { creditsFromLock, mergeCreditsDocuments, renderCredits, type AssetsLock } from '../src/index.js';
 
+it('keeps code credits for the same source with different game-local licence paths', () => {
+  const code = { name: 'Library', author: 'Author', url: 'https://example.test/library', license: 'MIT' };
+  const one = creditsFromLock({ assets: [] }, [{ ...code, licenseFile: 'vendor/LICENSE' }]);
+  const two = creditsFromLock({ assets: [] }, [{ ...code, licenseFile: 'src/LICENSE' }]);
+  expect(
+    mergeCreditsDocuments([one, two])
+      .packs.map((pack) => pack.licenseSource)
+      .sort(),
+  ).toEqual(['src/LICENSE', 'vendor/LICENSE']);
+});
+
+it('does not describe CC0 code as an asset pack', () => {
+  const text = renderCredits({ assets: [] }, [
+    {
+      name: 'Example',
+      author: 'Author',
+      url: 'https://example.test/code',
+      license: 'CC0-1.0',
+      licenseFile: 'LICENSE',
+    },
+  ]);
+  expect(text).toContain('Example — Author');
+  expect(text).not.toContain('CC0 assets from:');
+  expect(text).not.toContain('code:');
+});
+
+it('escapes markup in code attribution', () => {
+  const text = renderCredits({ assets: [] }, [
+    {
+      name: '<shader>',
+      author: 'A_B',
+      url: 'https://example.test/code',
+      license: 'MIT',
+      licenseFile: 'LICENSE',
+    },
+  ]);
+  expect(text).toContain('\\<shader\\> — A\\_B');
+});
+
 function entry(overrides: Partial<AssetsLock['assets'][number]> = {}): AssetsLock['assets'][number] {
   return {
     id: 't1:example-pack/hero@1',

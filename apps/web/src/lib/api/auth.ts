@@ -5,7 +5,7 @@ import { magicLinkClient } from 'better-auth/client/plugins';
 import { api, ApiError } from './client';
 
 const visibilityKey = 'ogm.repoVisibility';
-export const AUTH_REQUEST_TIMEOUT_MS = 15_000;
+export const AUTH_REQUEST_TIMEOUT_MS = 30_000;
 
 export const authClient = createAuthClient({
   baseURL: window.location.origin,
@@ -30,21 +30,45 @@ export async function getAuthCapabilities(): Promise<AuthCapabilities> {
 }
 
 export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(
-    () => controller.abort(new DOMException('Request timed out.', 'TimeoutError')),
-    AUTH_REQUEST_TIMEOUT_MS,
-  );
-  const abort = () => controller.abort(init.signal?.reason);
-
-  if (init.signal?.aborted) abort();
-  else init.signal?.addEventListener('abort', abort, { once: true });
-
-  try {
-    return await fetch(input, { ...init, credentials: 'include', signal: controller.signal });
-  } finally {
-    window.clearTimeout(timeout);
-    init.signal?.removeEventListener('abort', abort);
+  const url = new URL(input instanceof Request ? input.url : input.toString(), window.location.origin);
+  const retryable =
+    url.origin === window.location.origin &&
+    [
+      '/auth/providers',
+      '/auth/sign-in/magic-link',
+      '/auth/passkey/generate-authenticate-options',
+      '/auth/passkey/generate-register-options',
+    ].includes(url.pathname);
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(
+      () => controller.abort(new DOMException('Request timed out.', 'TimeoutError')),
+      AUTH_REQUEST_TIMEOUT_MS,
+    );
+    const abort = () => controller.abort(init.signal?.reason);
+    if (init.signal?.aborted) abort();
+    else init.signal?.addEventListener('abort', abort, { once: true });
+    try {
+      return await fetch(input instanceof Request ? input.clone() : input, {
+        ...init,
+        credentials: 'include',
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (
+        attempt ||
+        !retryable ||
+        init.signal?.aborted ||
+        !(
+          controller.signal.aborted ||
+          (typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError')
+        )
+      )
+        throw error;
+    } finally {
+      window.clearTimeout(timeout);
+      init.signal?.removeEventListener('abort', abort);
+    }
   }
 }
 
@@ -102,6 +126,14 @@ export function safeNext(value: string | null, fallback: string): string {
 }
 
 export function authErrorMessage(error: unknown, fallback: string): string {
+  if (
+    error &&
+    typeof error === 'object' &&
+    'message' in error &&
+    typeof error.message === 'string' &&
+    /abort|timed? ?out/i.test(error.message)
+  )
+    return 'The request took too long. Please try again.';
   if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
     return error.message;
   }

@@ -24,13 +24,13 @@ describe('useCreateGame', () => {
     const { result } = renderHook(() => useCreateGame());
 
     await act(async () => {
-      await result.current({ genre: { picks: ['adventure'] }, vibe: { picks: ['cozy'] } }, false);
+      await result.current({ genre: { picks: ['adventure'] }, vibe: { picks: ['cozy'] } });
     });
 
     expect(fetch).toHaveBeenCalledOnce();
+    expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).not.toHaveProperty('allowAiGeneratedAssets');
     expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).toMatchObject({
       repoVisibility: 'public',
-      allowAiGeneratedAssets: false,
     });
   });
 
@@ -45,51 +45,10 @@ describe('useCreateGame', () => {
     const { result } = renderHook(() => useCreateGame());
 
     await act(async () => {
-      await Promise.all([result.current({}, true), result.current({}, true)]);
+      await Promise.all([result.current({}), result.current({})]);
     });
 
     expect(fetch).toHaveBeenCalledOnce();
-  });
-
-  it('syncs the latest asset setting while creation is pending and after it completes', async () => {
-    let finishCreate!: (response: Response) => void;
-    const createResponse = new Promise<Response>((resolve) => {
-      finishCreate = resolve;
-    });
-    const fetch = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === 'POST') return createResponse;
-      return Promise.resolve(
-        new Response(JSON.stringify({ id: 'g_1' }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
-      );
-    });
-    vi.stubGlobal('fetch', fetch);
-    const { result } = renderHook(() => useCreateGame());
-
-    const first = result.current({}, true);
-    const latest = result.current({}, false);
-    finishCreate(
-      new Response(JSON.stringify({ id: 'g_1' }), {
-        status: 201,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
-    await act(async () => {
-      await Promise.all([first, latest]);
-    });
-    await act(async () => {
-      await result.current({}, true);
-    });
-
-    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
-    expect(
-      fetch.mock.calls
-        .filter(([, init]) => init?.method === 'PATCH')
-        .map(([, init]) => JSON.parse(init!.body as string)),
-    ).toEqual([{ allowAiGeneratedAssets: false }, { allowAiGeneratedAssets: true }]);
-    expect(fetch.mock.calls.at(-1)?.[0]).toMatch(/\/api\/v1\/games\/g_1$/);
   });
 
   it('retries after a failed creation request', async () => {
@@ -106,10 +65,10 @@ describe('useCreateGame', () => {
     const { result } = renderHook(() => useCreateGame());
 
     await act(async () => {
-      await expect(result.current({}, true)).rejects.toThrow('api 503');
+      await expect(result.current({})).rejects.toThrow('api 503');
     });
     await act(async () => {
-      await expect(result.current({}, true)).resolves.toBe('g_2');
+      await expect(result.current({})).resolves.toBe('g_2');
     });
 
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -133,10 +92,10 @@ describe('useCreateGame', () => {
     vi.stubGlobal('fetch', fetch);
     const { result } = renderHook(() => useCreateGame());
     await act(async () => {
-      await expect(result.current({}, true)).rejects.toThrow('api 502');
+      await expect(result.current({})).rejects.toThrow('api 502');
     });
     await act(async () => {
-      await expect(result.current({}, true)).resolves.toBe('g_1');
+      await expect(result.current({})).resolves.toBe('g_1');
     });
     expect(fetch.mock.calls[1]?.[0]).toBe('/api/v1/games/g_1/provision');
     expect(fetch.mock.calls[1]?.[1]?.method).toBe('POST');
@@ -158,17 +117,15 @@ describe('useCreateGame', () => {
     vi.stubGlobal('fetch', fetch);
     const { result } = renderHook(() => useCreateGame());
     await act(async () => {
-      await expect(
-        result.current({ vibe: { picks: ['cozy'] }, genre: { picks: ['adventure'] } }, true),
-      ).rejects.toThrow();
+      await expect(result.current({ vibe: { picks: ['cozy'] }, genre: { picks: ['adventure'] } })).rejects.toThrow();
     });
     await act(async () => {
-      await result.current({ vibe: { picks: ['epic'] }, genre: { picks: ['racing'] } }, true);
+      await result.current({ vibe: { picks: ['epic'] }, genre: { picks: ['racing'] } });
     });
     expect(fetch.mock.calls[2]?.[0]).toBe('/api/v1/games/g_1');
     expect(JSON.parse(fetch.mock.calls[2]![1]!.body as string)).toEqual({ title: 'Epic Racing', preserveSlug: true });
     await act(async () => {
-      await result.current({ vibe: { picks: ['epic'] }, genre: { picks: ['puzzle'] } }, true);
+      await result.current({ vibe: { picks: ['epic'] }, genre: { picks: ['puzzle'] } });
     });
     expect(JSON.parse(fetch.mock.calls[3]![1]!.body as string)).toEqual({ title: 'Epic Puzzle', preserveSlug: true });
   });

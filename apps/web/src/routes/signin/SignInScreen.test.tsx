@@ -58,6 +58,24 @@ afterEach(() => {
 });
 
 describe('SignInScreen', { timeout: 10_000 }, () => {
+  it('reauthenticates an existing session with a passkey and returns to work', async () => {
+    enablePasskeys();
+    auth.useSession.mockReturnValue({ data: { user: { id: 'u1' } }, isPending: false });
+    renderSignIn('/signin?next=%2Fgames&reauth=1');
+    expect(await screen.findByLabelText('Email')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Continue with Google' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use a passkey' }));
+    expect(await screen.findByRole('heading', { name: 'Games destination' })).toBeVisible();
+  });
+
+  it('shows email first for an invite without starting passkey autofill', async () => {
+    vi.stubGlobal('PublicKeyCredential', { isConditionalMediationAvailable: vi.fn(async () => true) });
+    renderSignIn('/signin?next=%2Fjoin%2Ftoken');
+    expect(await screen.findByLabelText('Email')).toHaveAttribute('autocomplete', 'email');
+    expect(auth.authClient.signIn.passkey).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Use a passkey' })).toBeVisible();
+  });
+
   it('leads with Google and offers no email link when Google is configured', async () => {
     enablePasskeys();
     renderSignIn('/signin?next=%2Fgames');

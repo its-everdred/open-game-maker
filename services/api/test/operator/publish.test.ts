@@ -352,6 +352,12 @@ describe('operator publish', () => {
 
   it('records one idempotent prototype review for a published build', async () => {
     const { app, deps } = operator();
+    deps.db
+      .update(schema.games)
+      .set({ githubOwner: 'owner', githubRepo: 'repo' })
+      .where(eq(schema.games.id, ids.game))
+      .run();
+    deps.registry.reviewHold = async (_repo, ticket) => ticket === '43';
     const published = (await (await publish(app, 'castle-game', SHA, archiveOf(builtFiles()))).json()) as {
       buildId: string;
     };
@@ -381,10 +387,13 @@ describe('operator publish', () => {
         headers: { 'x-ogm-internal': INTERNAL_TOKEN, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
+    expect((await post(submission)).status).toBe(409);
+    deps.registry.reviewHold = async () => false;
     const first = await post(submission);
     expect(first.status).toBe(201);
     const firstResult = (await first.json()) as { id: string; round: number; state: string };
     expect(firstResult).toMatchObject({ round: 1, state: 'posted' });
+    deps.registry.reviewHold = async () => true;
     const retry = await post({ ...submission, id: 'd9428888-122b-4b0e-b1c8-9f7900000002' });
     expect(retry.status).toBe(200);
     expect(await retry.json()).toEqual({ id: firstResult.id, round: 1, state: 'existing' });
@@ -442,6 +451,18 @@ describe('operator publish', () => {
     });
     expect(deps.db.select().from(schema.builds).all()).toEqual([]);
     expect(branchRow(deps).latestBuildId).toBeNull();
+  });
+
+  // #1786: a publish whose connection dropped reads its gate refusals back by request id.
+  it('returns a failed publish job its stored refusals', async () => {
+    const { app, deps } = operator();
+    const response = await publish(app, 'castle-game', SHA, archiveOf(builtFiles(undefined, { manifest: false })));
+    const { jobId } = (await response.json()) as { jobId: string };
+    deps.db.update(schema.jobs).set({ failureReasons: '["games/x.png: missing"]' }).run();
+    const status = await app.request(`${operatorPrefix}/games/castle-game/builds/${jobId}`, {
+      headers: { 'x-ogm-internal': INTERNAL_TOKEN },
+    });
+    expect(await status.json()).toEqual({ state: 'failed', buildId: null, failureReasons: ['games/x.png: missing'] });
   });
 });
 

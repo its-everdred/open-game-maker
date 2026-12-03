@@ -20,6 +20,7 @@ import { daemonRowForGame } from './daemons.js';
 import { findJob, findJobRow, type JobRow } from './repo.js';
 import { markTerminal } from './spend-cap.js';
 import { cancelBeforeFiling } from './unfiled-cancellation.js';
+import { requireCommandOwner } from '../commands/owner.js';
 
 const messageBody = z
   .object({
@@ -345,6 +346,7 @@ export function createControlsRoutes(services: ControlsServices): Hono<ApiBindin
       }
     })
     .post('/:id/decide', async (c) => {
+      requireCommandOwner(c);
       const { row } = loadAuthorized(c, 'job.edit');
       active(row);
       const body = await parseBody(c, decideBody);

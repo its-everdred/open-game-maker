@@ -8,6 +8,8 @@ import { insertChatRow } from '../../src/build-chat/store.js';
 import { sweepExpiredDrafts } from '../../src/game-drafts/cleanup.js';
 import { createGameRow } from '../../src/games/games.js';
 import { gameDrafts } from '../../src/new-game/drafts.js';
+import { DraftDispatchUnknown, DraftScopeNotDispatched } from '../../src/new-game/draft-assistant.js';
+import { markPendingDispatch, pendingDispatches } from '../../src/game-drafts/pending-dispatch.js';
 
 const user = {
   kind: 'user' as const,
@@ -51,12 +53,206 @@ async function setup() {
 }
 
 describe('temporary game drafts', () => {
+  it('releases a reservation after a crash before dispatch was attempted', async () => {
+    const { deps, close } = await setup();
+    const draft = gameDrafts.create(deps.db, {
+      familyId: user.familyId,
+      creatorId: user.userId,
+      choices,
+    });
+    deps.db
+      .insert(schema.draftBudget)
+      .values({
+        draftId: draft.id,
+        familyId: user.familyId,
+        userId: user.userId,
+        capMicroUsd: 1_000_000,
+        startedAt: new Date().toISOString(),
+      })
+      .run();
+    gameDrafts.attachTicket(deps.db, draft.id, 'instance/games', null);
+    markPendingDispatch(deps.db, draft.id, 'instance/games');
+    close.mockRejectedValueOnce(new Error('no matching issue'));
+    await sweepExpiredDrafts(deps);
+    expect(pendingDispatches(deps.db)).toEqual([]);
+    expect(deps.db.select().from(schema.draftBudget).all()).toEqual([]);
+    expect(gameDrafts.get(deps.db, draft.id)).toBeNull();
+  }, 120_000);
+  it('returns not found if a draft is removed while its transcript loads', async () => {
+    const { app, deps } = await setup();
+    const created = await app.request('/api/v1/game-drafts', {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ choices }),
+    });
+    const { draftId } = (await created.json()) as { draftId: string };
+    let release!: () => void;
+    let started!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const called = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    deps.registry.draftScopeAssistant!.transcript = async () => {
+      started();
+      await waiting;
+      return [];
+    };
+    const response = app.request(`/api/v1/game-drafts/${draftId}`, { headers: asUser(user.userId) });
+    await called;
+    gameDrafts.delete(deps.db, draftId);
+    release();
+    expect((await response).status).toBe(404);
+  }, 120_000);
+  it('persists an indeterminate dispatch and retries cancellation before releasing its reservation', async () => {
+    const { app, deps, create, close } = await setup();
+    create.mockRejectedValueOnce(new DraftDispatchUnknown('42', new Error('ack lost')));
+    close.mockRejectedValueOnce(new Error('daemon unavailable'));
+    const response = await app.request('/api/v1/game-drafts', {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ choices }),
+    });
+    expect(response.status).toBe(503);
+    const [pending] = pendingDispatches(deps.db);
+    expect(pending).toMatchObject({ repo: 'instance/games', ticket: '42' });
+    expect(deps.db.select().from(schema.draftBudget).get()?.settledAt).toBeNull();
+    await sweepExpiredDrafts(deps);
+    expect(close).toHaveBeenLastCalledWith({ repo: 'instance/games', ticket: '42', draftId: pending!.draftId });
+    expect(pendingDispatches(deps.db)).toEqual([]);
+    expect(deps.db.select().from(schema.draftBudget).get()?.settledAt).not.toBeNull();
+  }, 120_000);
+  it('checks another draft while a cancellation is stalled', async () => {
+    const { app, deps, create, close } = await setup();
+    create.mockImplementation(async ({ draftId }) => ({
+      repo: 'owner/instance',
+      ticket: draftId.endsWith('a') ? '41' : '42',
+    }));
+    for (let i = 0; i < 2; i++) {
+      expect(
+        (
+          await app.request('/api/v1/game-drafts', {
+            method: 'POST',
+            headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+            body: JSON.stringify({ choices }),
+          })
+        ).status,
+      ).toBe(201);
+    }
+    const checked: string[] = [];
+    let unblock!: () => void;
+    const stalled = new Promise<void>((resolve) => {
+      unblock = resolve;
+    });
+    deps.registry.draftScopeAssistant!.usageAvailable = vi.fn(async ({ ticket }) => {
+      checked.push(ticket);
+      return false;
+    });
+    close.mockImplementationOnce(async () => stalled);
+    const sweep = sweepExpiredDrafts(deps);
+    await vi.waitFor(() => expect(checked).toHaveLength(2), { timeout: 10_000 });
+    unblock();
+    await sweep;
+  }, 120_000);
+  it('stops a reserved draft if usage coverage becomes unavailable', async () => {
+    const { app, deps, close } = await setup();
+    const response = await app.request('/api/v1/game-drafts', {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ choices }),
+    });
+    expect(response.status).toBe(201);
+    const { draftId } = (await response.json()) as { draftId: string };
+    deps.registry.draftScopeAssistant!.usageAvailable = vi.fn().mockResolvedValue(false);
+    close.mockRejectedValueOnce(new Error('cancel unavailable'));
+    await sweepExpiredDrafts(deps);
+    expect(deps.db.select().from(schema.draftBudget).get()?.settledAt).toBeNull();
+    await sweepExpiredDrafts(deps);
+    expect(close).toHaveBeenCalledWith({ repo: 'owner/instance', ticket: '42', draftId });
+    expect(deps.db.select().from(schema.draftBudget).get()?.settledAt).not.toBeNull();
+  }, 120_000);
+  it('blocks agent routes until a legacy draft worker is confirmed stopped', async () => {
+    const { app, deps, close } = await setup();
+    const draft = gameDrafts.create(deps.db, {
+      familyId: user.familyId,
+      creatorId: user.userId,
+      choices,
+    });
+    gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', null);
+    close.mockRejectedValueOnce(new Error('cancel unavailable'));
+    expect((await app.request(`/api/v1/game-drafts/${draft.id}`, { headers: asUser(user.userId) })).status).toBe(503);
+    await sweepExpiredDrafts(deps);
+    expect((await app.request(`/api/v1/game-drafts/${draft.id}`, { headers: asUser(user.userId) })).status).toBe(503);
+    await sweepExpiredDrafts(deps);
+    expect(close).toHaveBeenCalledWith({ repo: 'owner/instance', draftId: draft.id });
+    expect((await app.request(`/api/v1/game-drafts/${draft.id}`, { headers: asUser(user.userId) })).status).toBe(404);
+  }, 120_000);
+  it('does not release a draft reservation while dispatch is still in flight', async () => {
+    const { app, deps, create, close } = await setup();
+    let release!: () => void;
+    let started!: (id: string) => void;
+    const seen = new Promise<string>((resolve) => {
+      started = resolve;
+    });
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    create.mockImplementationOnce(async ({ draftId }) => {
+      started(draftId);
+      await pending;
+      return { repo: 'owner/instance', ticket: '42' };
+    });
+    const creation = app.request('/api/v1/game-drafts', {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ choices }),
+    });
+    const draftId = await seen;
+    const abandon = app.request(`/api/v1/game-drafts/${draftId}/abandon`, {
+      method: 'POST',
+      headers: asUser(user.userId),
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(close).not.toHaveBeenCalled();
+    expect(deps.db.select().from(schema.draftBudget).get()).toMatchObject({ settledAt: null });
+    release();
+    expect((await creation).status).toBe(201);
+    expect((await abandon).status).toBe(204);
+    expect(close).toHaveBeenCalledWith({ repo: 'owner/instance', ticket: '42', draftId });
+    expect(deps.db.select().from(schema.draftBudget).get()?.settledAt).not.toBeNull();
+  }, 60_000);
+  it('releases the reservation when the agent was definitely not dispatched', async () => {
+    const { app, deps, create, close } = await setup();
+    create.mockRejectedValueOnce(new DraftScopeNotDispatched('cap unavailable'));
+    const response = await app.request('/api/v1/game-drafts', {
+      method: 'POST',
+      headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+      body: JSON.stringify({ choices }),
+    });
+    expect(response.status).toBe(503);
+    expect(deps.db.select().from(schema.draftBudget).all()).toEqual([]);
+    expect(close).not.toHaveBeenCalled();
+  }, 60_000);
+  it('atomically reserves the per-user budget before starting concurrent draft agents', async () => {
+    const { app, deps, create } = await setup();
+    const start = () =>
+      app.request('/api/v1/game-drafts', {
+        method: 'POST',
+        headers: { ...asUser(user.userId), 'content-type': 'application/json' },
+        body: JSON.stringify({ choices }),
+      });
+    const responses = await Promise.all([start(), start(), start(), start()]);
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 201, 201, 402]);
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(deps.db.select().from(schema.draftBudget).all()).toHaveLength(3);
+  }, 60_000);
   it('starts scope chat without creating a games row or per-game daemon', async () => {
     const { deps, app, create } = await setup();
     const response = await app.request('/api/v1/game-drafts', {
       method: 'POST',
       headers: { ...asUser(user.userId), 'content-type': 'application/json' },
-      body: JSON.stringify({ choices, allowAiGeneratedAssets: false }),
+      body: JSON.stringify({ choices }),
     });
 
     expect(response.status).toBe(201);
@@ -64,7 +260,12 @@ describe('temporary game drafts', () => {
     expect(result.jobId).toBe(`draft:${result.draftId}`);
     expect(deps.db.select().from(schema.games).all()).toEqual([]);
     expect(deps.db.select().from(schema.gameDaemons).all()).toEqual([]);
-    expect(create).toHaveBeenCalledWith({ draftId: result.draftId, choices });
+    expect(create).toHaveBeenCalledWith({
+      draftId: result.draftId,
+      choices,
+      hardCapMicroUsd: expect.any(Number),
+      beforeDispatch: expect.any(Function),
+    });
   });
 
   it('does not spend a new-game unit when scope drafts are abandoned', async () => {
@@ -118,6 +319,7 @@ describe('temporary game drafts', () => {
     expect(response.status).toBe(503);
     const [draft] = deps.db.select().from(schema.gameDrafts).all();
     expect(draft).toMatchObject({ ticketRepo: 'instance/games', ticketNumber: null });
+    expect(deps.db.select().from(schema.draftBudget).get()).toMatchObject({ settledAt: null });
     expect(close).toHaveBeenCalledWith({ repo: 'instance/games', draftId: draft!.id });
   });
 
@@ -128,7 +330,7 @@ describe('temporary game drafts', () => {
       familyId: user.familyId,
       creatorId: user.userId,
       choices,
-      allowAiGeneratedAssets: true,
+
       at: expiredAt,
     });
     gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 42, expiredAt.toISOString());
@@ -157,7 +359,7 @@ describe('temporary game drafts', () => {
       familyId: user.familyId,
       creatorId: user.userId,
       choices,
-      allowAiGeneratedAssets: true,
+
       at: expiredAt,
     });
     gameDrafts.attachTicket(deps.db, promotedDraft.id, 'owner/instance', 43, expiredAt.toISOString());
@@ -183,7 +385,7 @@ describe('temporary game drafts', () => {
       familyId: user.familyId,
       creatorId: user.userId,
       choices,
-      allowAiGeneratedAssets: true,
+
       at: expiredAt,
     });
     gameDrafts.attachTicket(deps.db, attachedDraft.id, 'owner/instance', 44, expiredAt.toISOString());
@@ -225,7 +427,7 @@ describe('temporary game drafts', () => {
       familyId: user.familyId,
       creatorId: user.userId,
       choices,
-      allowAiGeneratedAssets: true,
+
       at: new Date('2026-11-19T12:00:00.000Z'),
     });
     gameDrafts.attachTicket(deps.db, draft.id, 'owner/instance', 42, '2026-11-19T12:00:00.000Z');

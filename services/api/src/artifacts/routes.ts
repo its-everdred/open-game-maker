@@ -1,13 +1,10 @@
 import { Hono } from 'hono';
 import { artifactBlobIndex, buildDir, isComplete } from '@ogm/games-host/layout';
-import { schema } from '@ogm/db';
-import { and, eq } from 'drizzle-orm';
 import type { ApiBindings, AppDeps } from '../app/types.js';
-import { canAccessDraft, issueGrant, validGrant, validPreview } from './grants.js';
-import { authorize } from '@ogm/policy';
-import { actorFromPrincipal } from '../accounts/families.js';
-import { getGameAccess, hasGameAccess } from '../games/games.js';
-import { currentPublishedBuild, publishedBuilds } from './published.js';
+import { validGrant, validPreview } from './grants.js';
+import { publishedBuilds } from './published.js';
+import { mediaProxy } from './media-proxy.js';
+import { authorizedGrant } from './authorized-grant.js';
 
 export const prefix = '/api/v1/artifacts';
 
@@ -36,6 +33,7 @@ async function allows(deps: AppDeps, body: unknown): Promise<boolean> {
 }
 
 export default new Hono<ApiBindings>()
+  .on(['GET', 'HEAD'], '/media/*', mediaProxy)
   .post('/authorize', async (c) => {
     const body = await c.req.json().catch(() => null);
     if (body && typeof body === 'object' && typeof body.gameId === 'string' && typeof body.preview === 'string') {
@@ -53,45 +51,13 @@ export default new Hono<ApiBindings>()
     if (principal.kind !== 'user' || typeof body?.gameId !== 'string' || typeof body.buildId !== 'string')
       return c.notFound();
     const deps = c.get('deps');
-    const game = deps.db.select().from(schema.games).where(eq(schema.games.id, body.gameId)).get();
-    const build = deps.db
-      .select()
-      .from(schema.builds)
-      .where(
-        and(
-          eq(schema.builds.id, body.buildId),
-          eq(schema.builds.gameId, body.gameId),
-          eq(schema.builds.status, 'tested'),
-          eq(schema.builds.artifact, 'present'),
-        ),
-      )
-      .get();
-    if (!game || !build || !(await isComplete(buildDir(deps.config.gamesRoot, game.id, build.id)))) return c.notFound();
-    const owner = canAccessDraft(deps, game, principal);
-    const released =
-      currentPublishedBuild(deps, game.id) === build.id ||
-      publishedBuilds(deps).some((published) => published.game_id === game.id && published.build_id === build.id);
-    const canPlay =
-      !!released &&
-      authorize(actorFromPrincipal(principal), 'game.play', {
-        familyId: game.familyId,
-        ownerId: game.ownerId,
-        visibility: game.visibility,
-        releaseState: game.releaseState,
-        granted: hasGameAccess(deps.db, game.id, principal.userId, principal.capability),
-        gameAccess: getGameAccess(deps.db, game.id, principal.userId),
-      }).ok;
-    if (!owner && !canPlay) return c.notFound();
-    const token = await issueGrant(
-      deps,
-      game.id,
-      build.id,
-      principal.userId,
-      c.req.raw.headers,
-      owner ? undefined : 'player',
-    );
+    const token = await authorizedGrant(deps, principal, body.gameId, body.buildId, c.req.raw.headers);
+    if (!token) return c.notFound();
     return c.json(
-      { grant: token, url: `${deps.config.gamesOrigin.replace(/\/$/u, '')}/d/${game.id}/${build.id}/${token}/` },
+      {
+        grant: token,
+        url: `${deps.config.gamesOrigin.replace(/\/$/u, '')}/d/${body.gameId}/${body.buildId}/${token}/`,
+      },
       200,
       { 'Cache-Control': 'no-store' },
     );

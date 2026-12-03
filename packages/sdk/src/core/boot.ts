@@ -9,7 +9,7 @@ import { linkedHd2d, watchHd2d } from './hd2d-link.js';
 import { SdkHostApi, type SendEnvelope } from './host-api.js';
 import { RuntimeImpl, type BuildKind, type Runtime } from './runtime.js';
 import { GM_PAUSED_FLAG, GM_PAUSE_EVENT } from '../audio/unlock.js';
-import { deliverMenuFrame, setMenuActionKinds } from '../menu/host-frames.js';
+import { deliverMenuFrame, setMenuControlInputs } from '../menu/host-frames.js';
 import { createNetController } from '../net/index.js';
 import { createSaveMachine, type SaveMachine } from '../saves/machine.js';
 import { createSaveThumbnailCache } from '../saves/thumbnail.js';
@@ -74,15 +74,23 @@ function readyManifest<D, S>(
 
 export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions = {}): Promise<Runtime<D, S>> {
   const configuredHostOrigin = options.hostOrigin ?? module.manifest.hostOrigin;
-  setMenuActionKinds(module.manifest.inputs.actions);
+  setMenuControlInputs(module.manifest.inputs);
   const hostOrigin = configuredHostOrigin ? canonicalOrigin(configuredHostOrigin) : originFromDocument();
   const marks: [string, number][] = [['start', markNow()]];
   const queued: HostToGame[] = [];
   const events = new EventRing();
   const runtimeState: { current?: RuntimeImpl<D, S> } = {};
   const saveMachineState: { current?: SaveMachine<S> } = {};
+  let captureCache: ReturnType<typeof createSaveThumbnailCache> | undefined;
+  let reportScreenshot: (() => string | undefined) | undefined;
   let eventCursor = 0;
   let lifecyclePaused = false;
+  let menuResumePending = false;
+  const deliverMenuResume = () => {
+    if (!menuResumePending || typeof window === 'undefined') return;
+    menuResumePending = false;
+    window.dispatchEvent(new Event('gm-menu-resume'));
+  };
   let networkPaused = false;
   let networkProbing = false;
   const deferredRecoveries: Array<Extract<HostToGame, { t: 'net.recovery' }>['payload']> = [];
@@ -162,6 +170,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     const initialDesign = module.designSchema.parse({});
     designState.current = structuredClone(initialDesign);
     const scenario = startScenario(module, typeof location === 'undefined' ? '' : location.search);
+    /* Capture tools (gm sim, gm run --scenario) read which scenario actually started: null means none did. */
+    if (typeof window !== 'undefined')
+      (window as unknown as { __gmScenario?: string | null }).__gmScenario = scenario?.name ?? null;
     const instance = await module.mount(host, initialDesign, scenario?.save);
     const runtime = new RuntimeImpl(
       instance,
@@ -202,16 +213,16 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     const hooks = new SdkHooks(runtime, module.manifest, marks);
     runtime.attachHooks(hooks);
     host.test.register(hooks);
-    const thumbnails =
-      !scenario && module.manifest.saves && module.manifest.manualSaveSlots
-        ? createSaveThumbnailCache({ onFrame: (callback) => runtime.onFrame(callback) })
-        : undefined;
+    const thumbnails = createSaveThumbnailCache({ onFrame: (callback) => runtime.onFrame(callback) });
+    captureCache = thumbnails;
+    reportScreenshot = () => thumbnails.current();
     if (thumbnails) runtime.addCleanup(() => thumbnails.dispose());
     const saveMachine = createSaveMachine({
       instance,
       // A scenario run never writes the player's save.
       send: scenario ? () => undefined : send,
-      captureThumbnail: () => thumbnails?.current(),
+      captureThumbnail: () =>
+        !scenario && module.manifest.saves && module.manifest.manualSaveSlots ? thumbnails.current() : undefined,
     });
     saveMachineState.current = saveMachine;
     runtime.addCleanup(() => saveMachine.dispose());
@@ -225,6 +236,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     if (hello.payload.startupHold) {
       lifecyclePaused = true;
       announcePause(true);
+      captureCache?.pause();
       runtime.clock.pause();
       instance.pause();
     }
@@ -318,14 +330,24 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       switch (envelope.t) {
         case 'hello':
           return;
+        case 'capture.still': {
+          const capture = captureCache?.atOffset(envelope.payload.offsetMs);
+          send('capture.frame', capture ? { image: capture.image, capturedAt: capture.at } : {}, envelope.id);
+          return;
+        }
         case 'navigation.back':
           host.dispatchBack();
+          return;
+        case 'navigation.menuResume':
+          menuResumePending = true;
+          if (!lifecyclePaused && !networkPaused && !cancelPausePreparation) deliverMenuResume();
           return;
         case 'lifecycle.pause':
           if (lifecyclePaused) return;
           lifecyclePaused = true;
           announcePause(true);
           if (networkPaused || cancelPausePreparation) return;
+          captureCache?.pause();
           saveMachineState.current?.pause();
           active.discardPendingInput();
           active.clock.pause();
@@ -336,9 +358,11 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           if (lifecyclePaused) announcePause(false);
           lifecyclePaused = false;
           if (networkPaused) return;
+          captureCache?.resume();
           active.discardPendingInput();
           active.instance.resume();
           active.clock.resume();
+          if (!cancelPausePreparation) deliverMenuResume();
           for (const recovery of deferredRecoveries.splice(0)) active.handleNet('net.recovery', recovery);
           events.push(++eventCursor, 'resume');
           return;
@@ -372,6 +396,21 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
               // Preserve the original apply failure when game rollback also fails.
             }
             send('error', { code: 'apply_failed', message: String(error) }, envelope.id);
+          }
+          return;
+        }
+        case 'editor.action': {
+          const declared = module.manifest.editorPanels?.some((panel) =>
+            panel.actions?.some((action) => action.id === envelope.payload.id),
+          );
+          if (active.mode !== 'edit' || !declared || !active.instance.editorAction) {
+            send('error', { code: 'unsupported', message: 'editor action is unavailable' }, envelope.id);
+            return;
+          }
+          try {
+            active.instance.editorAction(envelope.payload.id);
+          } catch (error) {
+            send('error', { code: 'editor_action_failed', message: String(error) }, envelope.id);
           }
           return;
         }
@@ -438,6 +477,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         case 'settings':
           host.updateSettings(envelope.payload as PlayerSettings);
           return;
+        case 'report.capture':
+          send('report.captured', { screenshot: reportScreenshot?.() }, envelope.id);
+          return;
         case 'save.restore': {
           let save = envelope.payload as SaveData<unknown>;
           const currentVersion = active.instance.serialize().saveSchemaVersion;
@@ -458,7 +500,25 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           send('save.restored', { save }, envelope.id);
           return;
         }
+        case 'net.room.detached': {
+          const wasNetworkPaused = networkPaused || cancelPausePreparation !== undefined;
+          networkPaused = false;
+          networkProbing = false;
+          cancelPausePreparation?.();
+          cancelPausePreparation = undefined;
+          if (networkResumeTimer !== undefined) clearTimeout(networkResumeTimer);
+          networkResumeTimer = undefined;
+          deferredRecoveries.length = 0;
+          active.handleNet(envelope.t, envelope.payload);
+          if (wasNetworkPaused && !lifecyclePaused) {
+            active.discardPendingInput();
+            active.instance.resume();
+            active.clock.resume();
+          }
+          return;
+        }
         case 'net.players':
+        case 'net.room.result':
         case 'net.role':
         case 'net.input':
         case 'net.snapshot':
@@ -505,6 +565,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           cancelPausePreparation?.();
           cancelPausePreparation = undefined;
           if (!networkPaused && (!lifecyclePaused || wasPreparing)) {
+            captureCache?.pause();
             saveMachineState.current?.pause();
             active.discardPendingInput();
             active.clock.pause();
@@ -524,6 +585,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           const stop = () => {
             cancelPausePreparation?.();
             cancelPausePreparation = undefined;
+            captureCache?.pause();
             saveMachineState.current?.pause();
             active.discardPendingInput();
             active.clock.pause();
@@ -553,6 +615,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           const release = () => {
             networkResumeTimer = undefined;
             if (networkPaused && !lifecyclePaused) {
+              captureCache?.resume();
               active.discardPendingInput();
               active.instance.resume();
               active.clock.resume();
@@ -560,6 +623,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
             networkPaused = false;
             active.handleNet(envelope.t, envelope.payload);
             if (!lifecyclePaused) {
+              deliverMenuResume();
               for (const recovery of deferredRecoveries.splice(0)) active.handleNet('net.recovery', recovery);
             }
           };

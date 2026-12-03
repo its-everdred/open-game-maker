@@ -1,5 +1,6 @@
 import {
   CATALOG_KINDS,
+  CATALOG_RIGHTS,
   CatalogCursorExpired,
   cardById,
   decodeCatalogCursor,
@@ -8,15 +9,35 @@ import {
   type CatalogIndex,
   type CatalogKind,
   type CatalogQuery,
+  type CatalogRightsFilter,
 } from '@ogm/asset-cards';
 import { useSchema } from '@ogm/contracts';
 import { Hono } from 'hono';
 
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
+import { catalogueUsageCount } from './usage.js';
 
 export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined>): Hono<ApiBindings> {
   return new Hono<ApiBindings>()
+    .get('/identity', async (c) => {
+      requirePrincipal(c, ['user']);
+      const source = await index();
+      if (!source) return c.json({ error: 'catalog_unavailable' }, 503);
+      const { version, startedAtMs } = c.get('deps');
+      return c.json({ generation: source.generation, version, startedAtMs });
+    })
+    .get('/usage', async (c) => {
+      requirePrincipal(c, ['user']);
+      const packs = c.req.queries('pack') ?? [];
+      if (!packs.length || packs.length > 100 || packs.some((pack) => !/^[a-z0-9][a-z0-9-]*$/.test(pack)))
+        return c.json({ error: 'invalid_packs' }, 400);
+      const ai = c.req.query('aiGenerated');
+      if (ai !== undefined && ai !== 'true' && ai !== 'false') return c.json({ error: 'invalid_ai_generated' }, 400);
+      const source = await index();
+      if (!source) return c.json({ error: 'catalog_unavailable' }, 503);
+      return c.json({ count: catalogueUsageCount(source, new Set(packs), ai !== 'false') });
+    })
     .get('/assets', async (c) => {
       requirePrincipal(c, ['user']);
       const kind = c.req.query('kind');
@@ -28,6 +49,9 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
       const use = c.req.query('use');
       if (use !== undefined && use !== 'all' && !useSchema.safeParse(use).success)
         return c.json({ error: 'invalid_use' }, 400);
+      const rights = c.req.query('rights');
+      if (rights && !CATALOG_RIGHTS.includes(rights as CatalogRightsFilter))
+        return c.json({ error: 'invalid_rights' }, 400);
       const words = c.req.query('q');
       if (words !== undefined && words.length > 200) return c.json({ error: 'invalid_query' }, 400);
       const source = await index();
@@ -38,6 +62,7 @@ export function catalogAssetRoutes(index: () => Promise<CatalogIndex | undefined
         pack: c.req.query('pack'),
         style: c.req.query('style'),
         license: c.req.query('license'),
+        rightsFilter: rights as CatalogRightsFilter | undefined,
         use: use === 'all' ? undefined : (use ?? 'in-game'),
       };
       const ai = c.req.query('aiGenerated');

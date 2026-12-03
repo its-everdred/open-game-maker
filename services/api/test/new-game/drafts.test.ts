@@ -36,13 +36,12 @@ describe('transient game drafts', () => {
         players: 'single',
         pov: 'isometric',
       },
-      allowAiGeneratedAssets: false,
+
       at,
     });
 
     expect(db.select().from(schema.games).all()).toEqual([]);
     expect(JSON.parse(draft.choices)).toMatchObject({ genre: 'platformer' });
-    expect(draft.allowAiGeneratedAssets).toBe(false);
     expect(draft.expiresAt).toBe(new Date(at.getTime() + DRAFT_TTL_MS).toISOString());
     expect(gameDrafts.expired(db, new Date(at.getTime() + DRAFT_TTL_MS - 1))).toEqual([]);
     expect(gameDrafts.expired(db, new Date(at.getTime() + DRAFT_TTL_MS))).toHaveLength(1);
@@ -61,7 +60,7 @@ describe('transient game drafts', () => {
         players: 'single',
         pov: 'isometric',
       },
-      allowAiGeneratedAssets: true,
+
       at,
     });
     const scope = { ...agreedFixture, session_id: draft.id };

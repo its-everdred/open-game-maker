@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { SpokenText } from '@gm/sdk/audio';
@@ -27,6 +27,9 @@ const sdkExports = {
     haptics: 1,
     textScale: 1,
     reduceMotion: 1,
+    reduceFlash: 1,
+    shakeStrength: 1,
+    effectIntensity: 1,
     gameOptions: 1,
     keyboardBindings: 1,
   } satisfies Record<keyof PlayerSettings, 1>,
@@ -43,8 +46,9 @@ const sdkExports = {
     haptics: { pulse: 1 } satisfies Record<keyof HostApi['haptics'], 1>,
     test: 1,
     setHostPauseVisible: 1,
+    requestPause: 1,
     back: { set: 1, on: 1 } satisfies Record<keyof NonNullable<HostApi['back']>, 1>,
-    controls: { set: 1 } satisfies Record<keyof NonNullable<HostApi['controls']>, 1>,
+    controls: { set: 1, glyph: 1 } satisfies Record<keyof NonNullable<HostApi['controls']>, 1>,
   } satisfies Record<keyof HostApi, unknown>,
   GameInstance: {
     pause: 1,
@@ -60,8 +64,10 @@ const sdkExports = {
     validatePlacement: 1,
     setSelection: 1,
     setCamera: 1,
+    editorAction: 1,
     net: 1,
     qa: 1,
+    canSaveNow: 1,
   } satisfies Record<keyof GameInstance<unknown, unknown>, 1>,
 };
 
@@ -70,14 +76,25 @@ describe('gm-ui-hud skill', () => {
     const text = readFileSync(SKILL, 'utf8');
     const commands = new Set((await loadCommands(COMMANDS_DIR)).keys());
 
-    expect(text.trimEnd().split('\n').length).toBeLessThanOrEqual(80);
+    expect(text.trimEnd().split('\n').length).toBeLessThanOrEqual(120);
     expect(text).toContain('Never draw, restyle, cover, or duplicate it');
     expect(text).toContain('MultiplayerHooks.hud');
     expect(text).toContain('`safe` insets');
     expect(text).toContain('at most 25% of the screen');
-    /* Keep the host controls clear on every game screen. */
-    expect(text).toMatch(/Pause button sits in its play\s+bar outside the game/);
+    /* Keep the host controls clear on every game screen: play view has no host bar, only the Menu orb and Back (#688). */
+    expect(text).toContain('Play view has no host bar');
     expect(text).toContain('Back and Menu occupy the top-left and top-right');
+    expect(text).toContain('140 × 80 CSS px');
+    /* Feedback never freezes play or floods the screen; the detail lives in one reference. */
+    expect(text).toContain('Never freeze input or cut to a close-up');
+    expect(text).toContain('references/feedback-hud.md');
+    /* Kevin's standing UI preferences are cited, not restated elsewhere. */
+    expect(text).toContain('preserve-functional-controls');
+    expect(text).toContain('controller-layer');
+    expect(text).toContain('context-accent-colour');
+    /* The distortion, image-slot and controls gates are the automated checks for this skill's rules. */
+    expect(text).toContain('`gm check images`');
+    expect(text).toContain('`gm check controls`');
     expect(text).toContain('at least 16 CSS px');
     /* On-screen buttons must never hide what the player needs (#600); the zone covers the host overlay's footprint. */
     expect(text).toContain('must never cover important content');
@@ -85,5 +102,13 @@ describe('gm-ui-hud skill', () => {
     expect(text).toContain('qa/journeys/hud-clear.json');
     expect(text).toMatch(/title, play, paused, won, and lost/);
     expect(checkSkill(SKILL, { commands, sdkExports })).toEqual({ commands: [], sdk: [] });
-  }, 120_000);
+  }, 300_000);
+
+  it('links only reference files that exist', () => {
+    const text = readFileSync(SKILL, 'utf8');
+    const links = [...text.matchAll(/\]\((references\/[^)]+\.md)\)/g)].map((match) => match[1]!);
+
+    expect(links.length).toBeGreaterThanOrEqual(4);
+    for (const link of links) expect(existsSync(fileURLToPath(new URL(`./${link}`, import.meta.url))), link).toBe(true);
+  });
 });

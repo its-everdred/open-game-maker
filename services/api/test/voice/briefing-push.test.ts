@@ -219,9 +219,15 @@ describe('buildBriefing', () => {
       ])
       .run();
 
-    const briefing = await buildBriefing({ db: deps.db, defaults, now: () => NOW }, build);
+    const briefing = await buildBriefing(
+      { db: deps.db, defaults, now: () => NOW, instanceOwnerId: ids.creator },
+      build,
+    );
 
     expect(briefing.questions).toEqual(['How many goblins should appear?', 'Which color should the camp use?']);
+    const other = await buildBriefing({ db: deps.db, defaults, now: () => NOW, instanceOwnerId: ids.other }, build);
+    expect(other.questions).toEqual([]);
+    expect(other.commands).toEqual([]);
     expect(briefing.commands).toEqual([
       {
         id: 'd_first',
@@ -290,7 +296,10 @@ describe('buildBriefing', () => {
       ])
       .run();
 
-    const briefing = await buildBriefing({ db: deps.db, defaults, now: () => NOW }, scope);
+    const briefing = await buildBriefing(
+      { db: deps.db, defaults, now: () => NOW, instanceOwnerId: ids.creator },
+      scope,
+    );
 
     expect(briefing.commands.map(({ id }) => id)).toEqual(['d_scope']);
   });

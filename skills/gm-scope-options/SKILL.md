@@ -43,7 +43,7 @@ ticket body. Product only, fine-grained. Format and how they are raised: `../gm-
 
 ## Offer one bounded choice
 
-For a vague creation brief, offer three clearly different takes in one question. Give each take one line with its
+For a vague creation brief, offer about ten clearly different takes in one question. Give each take one line with its
 core verb, short loop, and boundary; recommend one. Different palettes or names are not different takes.
 
 Record each option's provenance first (the packs and assets it used, its generator, and when it was built) as a JSON
@@ -51,17 +51,17 @@ file per option, post a still or clip of each with `gm chat post`, then run the 
 question:
 
 ```text
-gm options check --option "a=Gather and craft" --option "b=Race and deliver" --option "c=Defend and repair" --provenance a=@provenance/a.json --provenance b=@provenance/b.json --provenance c=@provenance/c.json
-gm decide --topic "Core game loop" --question "Which game loop should I build?" --option "a=Gather and craft" --option "b=Race and deliver" --option "c=Defend and repair" --media a=<msg> --media b=<msg> --media c=<msg> --recommend a --reason "Fits the cozy pitch" --provenance a=@provenance/a.json --provenance b=@provenance/b.json --provenance c=@provenance/c.json --blocking
+gm options check --option "a=Gather and craft" --option "b=Race and deliver" --option "c=Defend and repair" --option "d=Grow and trade" --option "e=Explore and map" --option "f=Cook and serve" --option "g=Build and share" --option "h=Fish and collect" --provenance a=@provenance/a.json --provenance b=@provenance/b.json --provenance c=@provenance/c.json --provenance d=@provenance/d.json --provenance e=@provenance/e.json --provenance f=@provenance/f.json --provenance g=@provenance/g.json --provenance h=@provenance/h.json
+gm decide --topic "Core game loop" --question "Which game loop should I build?" --option "a=Gather and craft" --option "b=Race and deliver" --option "c=Defend and repair" --option "d=Grow and trade" --option "e=Explore and map" --option "f=Cook and serve" --option "g=Build and share" --option "h=Fish and collect" --media a=<a> --media b=<b> --media c=<c> --media d=<d> --media e=<e> --media f=<f> --media g=<g> --media h=<h> --recommend a --reason "Fits the cozy pitch" --provenance a=@provenance/a.json --provenance b=@provenance/b.json --provenance c=@provenance/c.json --provenance d=@provenance/d.json --provenance e=@provenance/e.json --provenance f=@provenance/f.json --provenance g=@provenance/g.json --provenance h=@provenance/h.json --blocking
 ```
 
 Open at most three Commands during an edit or a single-ticket build, not counting the ticket's inventory decisions
-and its prototype review, which are always non-blocking (ship the recommendation meanwhile). A new game from the New Game flow follows `gm-new-game-design` instead (no cap). Pass `--blocking` on every other creator Command: aiur retires a
-non-blocking one 5 minutes after the ticket has no running agent, so the creator's pick expires unseen (`gm decide`
-and `gm command request` raise it blocking regardless). Revert this to non-blocking once aiur #7872 is deployed.
-For inventory decisions, save the ticket body, use `gm decisions next --ticket <n> --body <ticket-body.md>` and
-`gm decisions raise <id>`; inventory Commands are
-non-blocking and require media for every option.
+and its prototype review, which are always non-blocking (ship the recommendation meanwhile). A new game from the New Game flow follows `gm-new-game-design` instead (no cap). Raise picks non-blocking and keep
+building the recommendation (`gm-design-review`, "Never block"; the aiur expiry that once forced blocking, aiur #7872,
+was fixed 2026-11-09). Put each pick in the inventory first: save the ticket body, use
+`gm decisions next --ticket <n> --body <ticket-body.md>` and `gm decisions raise <id>`; inventory Commands are
+non-blocking and require media for every option. `gm decide` is non-blocking unless you pass `--blocking`, and
+`gm command request` always blocks: block only on a scope question the ticket cannot proceed without, as above.
 Continue independent work either way. When the ticket cannot go on without the answer, give the Command a key
 (`gm decide --key <game>/<topic>`) and park on it (`gm build park <ticket> --on <key>`); the answer queues the ticket
 again with a `gm-decision-answer` comment holding the pick and any per-option notes. Apply that answer first.
@@ -78,3 +78,6 @@ excluded lists plus ticket acceptance criteria, then run
 For the dedicated New Game flow, `gm-new-game-design` is also loaded on the scope ticket: finish its initial inventory
 and raise the first five to eight media-backed decisions before running `gm scope done`. The planner expands that
 inventory after Finish; the creator should already have a review queue when the game opens.
+
+## Other skills and tools
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm build park`, `gm chat post`, `gm command request`, `gm decide`, `gm decisions next`, `gm decisions raise`, `gm options check`, `gm options reject`, `gm scope done`.

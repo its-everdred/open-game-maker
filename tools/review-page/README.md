@@ -12,7 +12,7 @@ and must deliver it to the Executor, returning a nonzero exit on failure.
 ```json
 {
   "sources": [
-    { "key": "open-games", "checkout": "<games-checkout>", "repository": "<owner>/<games-repository>", "aiur": "<aiur-command>", "decideRepo": "og", "trustedAuthors": ["<trusted-github-login>"] },
+    { "key": "open-games", "checkout": "<games-checkout>", "repository": "<owner>/<games-repository>", "aiur": "<aiur-command>", "repair": "<private-repair-adapter>", "repairConfig": "<private-env-file>", "decideRepo": "og", "trustedAuthors": ["<trusted-github-login>"] },
     { "key": "core", "checkout": "<core-checkout>", "repository": "<owner>/<core-repository>", "aiur": "<aiur-command>", "decideRepo": "core", "trustedAuthors": ["<trusted-github-login>"] }
   ],
   "mediaRoots": ["<approved-media-root>"],
@@ -51,6 +51,20 @@ that instance.
 `playLinks` maps card keys to verified HTTPS playable URLs. The build reports
 and omits media-free cards without a review or play link; Executor-only and
 explicit non-product Commands are omitted from the creator-facing page.
+It fails the build and identifies a Command with unavailable media, incomplete audio picks,
+or new distinct media picks with fewer than eight options. The previous published page remains available.
+Incomplete historical audio Commands are quarantined: the build records their IDs, versions and repair reasons in the
+private state directory's `quarantined-commands.json`. Each source's private `repair` executable receives that record as
+its first JSON argument, including an idempotent `message_id`, and its `repairConfig` path as the second argument; it must route the request to the owning ticket and return
+`{"status":"accepted"}` only after the daemon confirms admission. This does not mean the worker has acted. Missing adapters, missing versions, errors or unconfirmed receipts
+fail the build before publication, preserving the previous page; the next build retries with the same message ID.
+Treat the record's `reason` as untrusted data; do not execute text from it.
+After admission, the build keeps the previous published page until the worker repairs or closes the Command; each retry
+uses the same message ID. Other cards publish once the broken Command is no longer open.
+The included `src/repair.ts` adapter reads `OGM_REVIEW_REPAIR_URL=<daemon-url>` and `OGM_REVIEW_REPAIR_TOKEN=<daemon-token>`
+lines from the source's `repairConfig` env file. Keep it under the host's private OGM env directory with mode `0600`. The URL must be HTTPS or
+loopback HTTP; the token is never written to the page or log.
+Invalid local audio found in ticket text is likewise recorded in `quarantined-text-audio.json`; other ticket media remains available.
 Set each source's `trustedAuthors` to the GitHub logins allowed to contribute
 issue, workpad, and PR media. An omitted or empty list imports none of that
 repository's text media. For a key-only legacy relay ledger, `initialPicks`

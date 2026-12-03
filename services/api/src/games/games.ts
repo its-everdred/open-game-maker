@@ -14,8 +14,32 @@ import { readQaState } from '../qa/state.js';
 import { installStarterBuild } from './starter-build.js';
 import type { Actor } from '@ogm/policy';
 import { playerCatalogue } from './player-catalogue.js';
+import { sessionDisplayName } from '../auth/principal.js';
 
 export type GameRow = typeof schema.games.$inferSelect;
+
+export function gameCreatorName(db: Db, game: GameRow): string {
+  if (game.creatorName) return game.creatorName;
+  const owner = db
+    .select({ name: schema.user.name, email: schema.user.email })
+    .from(schema.user)
+    .where(eq(schema.user.id, game.ownerId))
+    .get();
+  return owner ? sessionDisplayName(owner.name, owner.email) : 'Player';
+}
+
+export function gameCreatorNames(db: Db, games: GameRow[]): Map<string, string> {
+  const ownerIds = [...new Set(games.filter((game) => !game.creatorName).map((game) => game.ownerId))];
+  const owners = ownerIds.length
+    ? db
+        .select({ id: schema.user.id, name: schema.user.name, email: schema.user.email })
+        .from(schema.user)
+        .where(inArray(schema.user.id, ownerIds))
+        .all()
+    : [];
+  const names = new Map(owners.map((owner) => [owner.id, sessionDisplayName(owner.name, owner.email)]));
+  return new Map(games.map((game) => [game.id, game.creatorName || names.get(game.ownerId) || 'Player']));
+}
 
 export class GameProvisioningOutcomeUnknown extends HttpError {
   constructor(gameId: string) {
@@ -39,7 +63,6 @@ export function gameResponse(game: GameRow) {
         : null,
     createdAt: game.createdAt,
     delistedAt: game.delistedAt,
-    allowAiGeneratedAssets: game.allowAiGeneratedAssets,
     demo: game.demo,
     creationStatus: isGameProvisioning(game.id) ? 'creating' : game.repoUrl === null ? 'failed' : 'ready',
   };
@@ -195,7 +218,6 @@ export function createGameRow(
     ownerId: string;
     title: string;
     repoVisibility: 'public' | 'private';
-    allowAiGeneratedAssets?: boolean;
     repository?: { owner: string; name: string };
   },
 ): GameRow {
@@ -214,7 +236,6 @@ export function createGameRow(
     githubRepo: input.repository?.name,
     visibility: 'private',
     repoVisibility: input.repoVisibility,
-    allowAiGeneratedAssets: input.allowAiGeneratedAssets ?? true,
     createdAt: new Date().toISOString(),
   };
   db.transaction((tx) => {

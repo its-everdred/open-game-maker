@@ -7,9 +7,112 @@
   margin: 0;
 }
 
-/* The play menu takes the game menu's sheet (ticket 1326); other pages keep the panel card. */
-.platform-pause-shade:has(.game-menu) {
-  background: color-mix(in srgb, var(--surface-page) 62%, transparent);
+/* Pause design exported from executor/pause-glass-1700, revision 66fbb97d. */
+.platform-pause-shade:has(.game-menu.is-fit) {
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.platform-pause-dialog.game-menu.is-fit {
+  border: 1px solid color-mix(in srgb, white 34%, transparent);
+  border-radius: 32px;
+  background: color-mix(in srgb, white 14%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 35%, transparent),
+    0 10px 30px color-mix(in srgb, black 25%, transparent);
+  color: white;
+}
+
+.platform-pause-dialog.game-menu.is-fit::before {
+  content: none;
+}
+
+.platform-pause-dialog.is-fit .game-menu-head {
+  min-height: 0;
+  padding: 22px 20px 14px;
+}
+
+.platform-pause-dialog.is-fit .game-menu-head h2 {
+  color: white;
+  font:
+    700 30px / 1.1 Fredoka,
+    Nunito,
+    system-ui,
+    sans-serif;
+  text-shadow: 0 1px 3px color-mix(in srgb, black 35%, transparent);
+}
+
+.platform-pause-dialog.is-fit .game-menu-body.is-play {
+  gap: 14px;
+  padding: 4px 20px 22px;
+}
+
+.platform-pause-dialog.is-fit .game-menu-sec {
+  gap: 10px;
+}
+.platform-pause-dialog.is-fit .game-menu-pair,
+.platform-pause-dialog.is-fit .game-menu-quiet {
+  gap: 10px;
+}
+
+.platform-pause-dialog.is-fit .ogm-glass-button {
+  min-height: 58px;
+  padding: 0 16px;
+  border: 1px solid color-mix(in srgb, white 34%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, white 14%, transparent);
+  box-shadow: none;
+  color: white;
+  font:
+    600 20px / 1 Fredoka,
+    Nunito,
+    system-ui,
+    sans-serif;
+  text-shadow: 0 1px 3px color-mix(in srgb, black 35%, transparent);
+}
+
+.platform-pause-dialog.is-fit .ogm-glass-button.ogm-tone-go {
+  min-height: 68px;
+  border: 0;
+  background: var(--action-primary);
+  box-shadow: 0 10px 24px color-mix(in srgb, black 22%, transparent);
+  color: var(--action-primary-text);
+  font-size: 22px;
+  text-shadow: none;
+}
+
+.platform-pause-dialog.is-fit .game-menu-quiet > .ogm-glass-orb,
+.platform-pause-dialog.is-fit .pause-sound > .ogm-glass-orb {
+  width: 48px;
+  height: 48px;
+  border: 1px solid color-mix(in srgb, white 34%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, white 14%, transparent);
+  box-shadow: none;
+  color: white;
+}
+
+.platform-pause-dialog.is-fit .icon svg {
+  filter: drop-shadow(0 1px 2px color-mix(in srgb, black 30%, transparent));
+}
+.platform-pause-dialog.is-fit .ogm-tone-go .icon svg {
+  filter: none;
+}
+.platform-pause-dialog.is-fit button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+
+.platform-pause-dialog.is-fit button[data-programmatic-focus]:focus-visible {
+  outline: none;
+}
+
+/* A two-up button's label never squeezes its icon. */
+.platform-pause-dialog .ogm-glass-button .icon {
+  flex: none;
 }
 
 /* The play menu card is only as big as its rows, stacked in one column in every orientation (Kevin, 2026-11-29, ticket 1618). */
@@ -22,9 +125,10 @@
   translate: none;
 }
 
+/* Keep every action reachable when the safe viewport is shorter than the card. */
 .platform-pause-dialog.is-fit .game-menu-body.is-play {
-  flex: none;
-  padding-bottom: 16px;
+  flex: 0 1 auto;
+  align-content: start;
 }
 
 /* Sound is a circle in the quiet row; its volume opens in a popover above it. */

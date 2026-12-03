@@ -1,6 +1,6 @@
 import type { Envelope, HostToGame } from '@ogm/contracts';
 import { z } from 'zod';
-import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import { boot } from './boot.js';
 import { RuntimeImpl } from './runtime.js';
@@ -49,12 +49,81 @@ async function start(options: { helloBuild?: 'draft' | 'test' | 'published'; mig
 }
 
 describe('boot', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.history.replaceState({}, '', '/');
+    document.body.replaceChildren();
+  });
+
   beforeEach(() => {
     id = 0;
     bridge.close.mockReset();
     bridge.send.mockReset();
     bridge.hostOrigin = undefined;
     bridge.onMessage = undefined;
+  });
+
+  it('delivers a menu resume only after lifecycle resume, not after an ordinary pause', async () => {
+    const onMenuResume = vi.fn();
+    window.addEventListener('gm-menu-resume', onMenuResume);
+    const { runtime } = await start();
+    bridge.onMessage!(message('lifecycle.pause', {}));
+    bridge.onMessage!(message('lifecycle.resume', {}));
+    expect(onMenuResume).not.toHaveBeenCalled();
+    bridge.onMessage!(message('lifecycle.pause', {}));
+    bridge.onMessage!(message('navigation.menuResume', {}));
+    expect(onMenuResume).not.toHaveBeenCalled();
+    bridge.onMessage!(message('lifecycle.resume', {}));
+    expect(onMenuResume).toHaveBeenCalledOnce();
+    // The UI can send the menu-close notification after the lifecycle resume.
+    bridge.onMessage!(message('navigation.menuResume', {}));
+    expect(onMenuResume).toHaveBeenCalledTimes(2);
+    bridge.onMessage!(message('lifecycle.resume', {}));
+    expect(onMenuResume).toHaveBeenCalledTimes(2);
+    window.removeEventListener('gm-menu-resume', onMenuResume);
+    runtime.dispose();
+  });
+
+  it('answers a screenshot request even when no canvas is available', async () => {
+    const { runtime } = await start({ helloBuild: 'published' });
+    const request = message('report.capture', {});
+    bridge.onMessage!(request);
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        t: 'report.captured',
+        replyTo: request.id,
+        payload: { screenshot: undefined },
+      }),
+    );
+    runtime.dispose();
+  });
+
+  it('returns the sampled game canvas in a published build', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 800;
+    canvas.height = 450;
+    document.body.append(canvas);
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, 255, 1, 0, 0, 255]) }),
+    } as unknown as CanvasRenderingContext2D);
+    const image = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/webp;base64,YWJj');
+    const { runtime } = await start({ helloBuild: 'published' });
+    (runtime as RuntimeImpl<unknown, unknown>).render();
+    await Promise.resolve();
+    const request = message('report.capture', {});
+    bridge.onMessage!(request);
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        t: 'report.captured',
+        replyTo: request.id,
+        payload: { screenshot: 'data:image/webp;base64,YWJj' },
+      }),
+    );
+    runtime.dispose();
+    context.mockRestore();
+    image.mockRestore();
+    canvas.remove();
   });
 
   it('holds simulation until the host resumes after startup', async () => {
@@ -120,6 +189,74 @@ describe('boot', () => {
     expect(project).toHaveBeenCalledWith(0.25, 0.75, 'scenery:tree');
     expect(bridge.send).toHaveBeenCalledWith(
       expect.objectContaining({ t: 'editor.projected', payload: { position: [2, 3, 0] } }),
+    );
+    runtime.dispose();
+  });
+
+  it('answers a still request from a cached game frame even when saves are disabled', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    document.body.append(canvas);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, 255, 1, 0, 0, 255]) }),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/webp;base64,YWJj');
+    const fixture = createCounterGame();
+    const module = { ...fixture.module, manifest: { ...fixture.module.manifest, saves: false } };
+    const pending = boot(module, { hostOrigin: 'https://app.test', headless: true });
+    await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+    bridge.onMessage!(hello());
+    const runtime = await pending;
+    (runtime as RuntimeImpl<unknown, unknown>).render();
+    await Promise.resolve();
+
+    bridge.onMessage!(message('capture.still', { offsetMs: 0 }));
+
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        t: 'capture.frame',
+        payload: { image: 'data:image/webp;base64,YWJj', capturedAt: expect.any(Number) },
+        replyTo: expect.any(String),
+      }),
+    );
+    expect(module.manifest.saves).toBe(false);
+    runtime.dispose();
+    canvas.remove();
+  });
+
+  it('answers still requests for a declared scenario without enabling saves', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    document.body.append(canvas);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, 255, 1, 0, 0, 255]) }),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/webp;base64,YWJj');
+    const fixture = createCounterGame();
+    fixture.module.scenarios = {
+      debug: () => ({ saveSchemaVersion: 1, data: { counter: 0, entities: {}, players: [] } }),
+    };
+    window.history.replaceState({}, '', '/?scenario=debug');
+    const pending = boot(fixture.module, { hostOrigin: 'https://app.test', headless: true });
+    await vi.waitFor(() => expect(bridge.onMessage).toBeTypeOf('function'));
+    bridge.onMessage!(hello());
+    const runtime = await pending;
+    (runtime as RuntimeImpl<unknown, unknown>).render();
+    await Promise.resolve();
+
+    bridge.onMessage!(message('capture.still', { offsetMs: 0 }));
+
+    const ready = bridge.send.mock.calls.find(([envelope]) => envelope.t === 'ready')?.[0];
+    expect(ready?.payload.manifest).toMatchObject({ saves: false, manualSaveSlots: false });
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        t: 'capture.frame',
+        payload: { image: 'data:image/webp;base64,YWJj', capturedAt: expect.any(Number) },
+      }),
     );
     runtime.dispose();
   });
@@ -452,6 +589,17 @@ describe('boot', () => {
     runtime.dispose();
   });
 
+  it('releases a network pause when the room detaches', async () => {
+    const { runtime } = await start();
+    const resume = vi.spyOn(runtime.instance, 'resume');
+    bridge.onMessage!(message('net.pause', {}));
+    expect(runtime.clock.paused).toBe(true);
+    bridge.onMessage!(message('net.room.detached', {}));
+    expect(runtime.clock.paused).toBe(false);
+    expect(resume).toHaveBeenCalledOnce();
+    runtime.dispose();
+  });
+
   it('keeps the game paused until both lifecycle and network pauses end', async () => {
     const { runtime } = await start();
     const pause = vi.spyOn(runtime.instance, 'pause');
@@ -465,6 +613,40 @@ describe('boot', () => {
     expect(runtime.clock.paused).toBe(false);
     expect(pause).toHaveBeenCalledOnce();
     expect(resume).toHaveBeenCalledOnce();
+    runtime.dispose();
+  });
+
+  it.each(['lifecycle-first', 'network-first'] as const)(
+    'delivers the menu return after both holds clear (%s)',
+    async (order) => {
+      const listener = vi.fn();
+      window.addEventListener('gm-menu-resume', listener);
+      const { runtime } = await start();
+      bridge.onMessage!(message('lifecycle.pause', {}));
+      bridge.onMessage!(message('net.pause', {}));
+      bridge.onMessage!(message('navigation.menuResume', {}));
+      bridge.onMessage!(message(order === 'lifecycle-first' ? 'lifecycle.resume' : 'net.resume', {}));
+      expect(listener).not.toHaveBeenCalled();
+      bridge.onMessage!(message(order === 'lifecycle-first' ? 'net.resume' : 'lifecycle.resume', {}));
+      expect(listener).toHaveBeenCalledOnce();
+      window.removeEventListener('gm-menu-resume', listener);
+      runtime.dispose();
+    },
+  );
+
+  it('defers menu return while a future network pause is preparing', async () => {
+    const listener = vi.fn();
+    window.addEventListener('gm-menu-resume', listener);
+    const { runtime } = await start();
+    bridge.onMessage!(message('net.pause.prepare', { epoch: 'epoch', tick: 2 }));
+    bridge.onMessage!(message('lifecycle.pause', {}));
+    bridge.onMessage!(message('navigation.menuResume', {}));
+    bridge.onMessage!(message('lifecycle.resume', {}));
+    expect(listener).not.toHaveBeenCalled();
+    runtime.hooks.advanceTime(40);
+    bridge.onMessage!(message('net.resume', {}));
+    expect(listener).toHaveBeenCalledOnce();
+    window.removeEventListener('gm-menu-resume', listener);
     runtime.dispose();
   });
 

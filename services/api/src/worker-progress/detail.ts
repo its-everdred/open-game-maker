@@ -108,6 +108,27 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
+function githubLink(value: unknown, kind: 'issues' | 'pull'): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== 'https:' ||
+      url.hostname !== 'github.com' ||
+      url.port ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    )
+      return null;
+    if (!new RegExp(`^/[^/]+/[^/]+/${kind}/[1-9][0-9]*$`, 'u').test(url.pathname)) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 export async function ticketDetailView(
   deps: AppDeps,
   client: AiurClient,
@@ -133,6 +154,7 @@ export async function ticketDetailView(
           ];
     }),
   );
+  const prUrl = read.pr ? githubLink(read.pr.url, 'pull') : null;
   return {
     ticket,
     title: read.title,
@@ -141,10 +163,11 @@ export async function ticketDetailView(
     running: read.live?.running === true,
     activity: text(read.live?.activity),
     summary: text(read.summary?.text),
-    issueUrl: text(read.url),
-    pr: read.pr
-      ? { number: read.pr.number, url: read.pr.url, state: read.pr.state, ci: text(read.pr.ci?.state) }
-      : null,
+    issueUrl: githubLink(read.url, 'issues'),
+    pr:
+      read.pr && prUrl
+        ? { number: read.pr.number, url: prUrl, state: read.pr.state, ci: text(read.pr.ci?.state) }
+        : null,
     media: media.flat(),
     mediaPending: copies.filter((copy) => copy === 'pending').length,
     timeline: read.timeline.map((entry) => ({

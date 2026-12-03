@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import type { StreamedChatMessage } from '../../features/build-chat/stream';
+import { usePanelNavigation } from '../../features/editor/panel-navigation';
 import { EditWorkspace, GameEditWorkspace } from './EditWorkspace';
 
 /* The real conversation streams from the API; the test plays its messages in directly. */
@@ -210,4 +211,31 @@ it('counts only agent replies from after the page opened, and not a replay after
   act(() => emitMessages!([]));
   act(() => emitMessages!([older, reply]));
   expect(screen.getByRole('button', { name: 'Chat' })).toBeInTheDocument();
+});
+
+it('opens chat and the map chooser from the panel navigation', () => {
+  const map = vi.fn();
+  function Rail() {
+    const navigation = usePanelNavigation();
+    return (
+      <>
+        <button onClick={navigation.chat}>Panel chat</button>
+        <button onClick={navigation.map}>Panel map</button>
+      </>
+    );
+  }
+  render(
+    <EditWorkspace
+      game={<div>Game</div>}
+      chat={<div>Conversation</div>}
+      editor={<Rail />}
+      panelChat
+      onPanelMap={map}
+    />,
+  );
+  fireEvent.click(screen.getByLabelText('Game editor'));
+  fireEvent.click(screen.getByText('Panel chat'));
+  expect(screen.getByText('Conversation')).toBeVisible();
+  fireEvent.click(screen.getByText('Panel map'));
+  expect(map).toHaveBeenCalledOnce();
 });

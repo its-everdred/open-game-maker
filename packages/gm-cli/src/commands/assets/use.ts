@@ -15,8 +15,7 @@ import { povIdSchema, styleFamilyIdSchema, type AssetMetadata, type AssetsLock, 
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { repoVisibility, requireAssetsRoot, resolveContainedPath } from '../../context.js';
-import { renderCredits } from '../../credits.js';
-import { allowsAiGeneratedAssets } from '../../game-settings.js';
+import { renderGameCredits } from '../../credits.js';
 import { creditForCard } from '../../license-metadata.js';
 import { readLock, sha256File, upsertLock, writeGeneratedText, writeLock } from '../../lock.js';
 import { collectionParts, libraryRoot, repoPaths } from '../../resolve.js';
@@ -228,7 +227,6 @@ export const command: GmCommand = {
     }
 
     const vendor = flags.vendor === true;
-    const allowAiGenerated = await allowsAiGeneratedAssets(ctx);
     const visibility = await repoVisibility(ctx.cwd);
     const exception = typeof flags.exception === 'string' ? flags.exception.trim() : undefined;
     if (exception === '') {
@@ -271,15 +269,6 @@ export const command: GmCommand = {
           rule: 'unknown-id',
           id,
           detail: 'Atlas subject summaries cannot be used; choose an individual /sprites/<row> search result',
-        });
-        continue;
-      }
-      if (!allowAiGenerated && card.generation?.method === 'ai') {
-        refusals.push({
-          code: 'rights',
-          rule: 'ai-generated-disabled',
-          id,
-          detail: 'this game has AI-generated assets turned off',
         });
         continue;
       }
@@ -379,6 +368,7 @@ export const command: GmCommand = {
       return EXIT.usage;
     }
 
+    if (accepted.length > 0) renderGameCredits(ctx.cwd, lock);
     for (const item of accepted) {
       let located: Pick<LockEntry, 'path' | 'sha256' | 'source' | 'files'>;
       if (item.files.length === 0) {
@@ -420,8 +410,9 @@ export const command: GmCommand = {
       }
     }
     if (accepted.length > 0) {
+      const credits = renderGameCredits(ctx.cwd, lock);
       await writeLock(ctx.cwd, lock);
-      await writeGeneratedText(join(ctx.cwd, 'CREDITS.md'), renderCredits(lock));
+      await writeGeneratedText(join(ctx.cwd, 'CREDITS.md'), credits);
       await removeReplacedCopies(ctx.cwd, lock, accepted, byId);
     }
     refusals.forEach((item) => ctx.err(refusalLine(item)));

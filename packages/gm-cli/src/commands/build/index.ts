@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { DesignDocSchema, gameManifestSchema } from '@ogm/contracts';
+import { DesignDocSchema, gameDescriptionSchema, gameManifestSchema } from '@ogm/contracts';
 
 import { checkPublishDist } from '../../dist-validation.js';
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
@@ -40,6 +40,15 @@ export function checkBuildDir(dir: string): string[] {
       problems.push(
         `dist/${file} is invalid at /${issue?.path.join('/') ?? ''}: ${issue?.message ?? 'schema mismatch'}`,
       );
+    } else if (
+      file === 'manifest.json' &&
+      typeof value === 'object' &&
+      value !== null &&
+      'description' in value &&
+      value.description !== undefined &&
+      !gameDescriptionSchema.safeParse(value.description).success
+    ) {
+      problems.push('dist/manifest.json is invalid at /description: description exceeds the games-list limit');
     }
   }
   return problems;

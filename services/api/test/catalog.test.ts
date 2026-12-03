@@ -5,10 +5,11 @@ import { fileURLToPath } from 'node:url';
 
 import { buildIndex, loadFamilies, writeIndex } from '@ogm/asset-cards';
 import { styleShowcaseSchema } from '@ogm/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../src/app/app.js';
 import { catalogRoutes, prefix, setRequiresPrivateRepository, type StyleFamilyApi } from '../src/catalog/routes.js';
+import { staleCache } from '../src/catalog/stale-cache.js';
 import { asUser, installUsers, makeApp, makeDeps } from './helpers.js';
 
 const FIXTURE = fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url));
@@ -28,6 +29,16 @@ async function library(
   thumbs: Record<string, { hash: string; visibility?: string }> = {},
   publicPacks: string[] = [],
   generatedPacks: string[] = [],
+  metadata: Record<
+    string,
+    {
+      cameras?: string[];
+      settings?: string[];
+      status?: string;
+      noInGame?: boolean;
+      tagged?: { pov_fit?: string[]; settings?: string[] };
+    }
+  > = {},
 ): Promise<string> {
   const root = mkdtempSync(join(tmpdir(), 'ogm-api-catalog-'));
   cpSync(FIXTURE, root, { recursive: true });
@@ -54,6 +65,14 @@ async function library(
     const card = Object.values(index.collections).find((candidate) => candidate.id.startsWith(`t1:${pack}@`));
     if (!card) throw new Error(`no fixture collection ${pack}`);
     card.generation = { method: 'ai', tool: 'fixture generator' };
+  }
+  for (const [pack, fields] of Object.entries(metadata)) {
+    const card = Object.values(index.collections).find((candidate) => candidate.id.startsWith(`t1:${pack}@`));
+    if (!card) throw new Error(`no fixture collection ${pack}`);
+    const { noInGame, tagged, ...cardFields } = fields;
+    Object.assign(card, cardFields);
+    if (tagged) Object.assign(card.resolved, tagged);
+    if (noInGame) card.resolved.rights.uses = card.resolved.rights.uses.filter((use) => use !== 'in-game');
   }
   await writeIndex(root, index);
   return root;
@@ -206,6 +225,77 @@ describe('setRequiresPrivateRepository', () => {
 });
 
 describe('GET /api/catalog/style-families', () => {
+  it('returns the previous response while its expired cache rebuilds', async () => {
+    let finish!: (entry: { body: string; etag: string }) => void;
+    const old = { body: '["old"]', etag: '"old"' };
+    const build = vi
+      .fn()
+      .mockResolvedValueOnce(old)
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ body: string; etag: string }>((resolve) => {
+            finish = resolve;
+          }),
+      );
+    let version = 'one';
+    const cache = staleCache(build, async () => version, 43_200_000);
+    await cache.warm();
+    const now = vi.spyOn(Date, 'now');
+    try {
+      version = 'two';
+      const app = createApp(makeDeps());
+      app.route(prefix, catalogRoutes({ styleCache: () => cache }));
+      const response = await get(app);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(old.body);
+      expect(response.headers.get('etag')).toBe(old.etag);
+      expect(response.headers.get('cache-control')).toBe('public, max-age=0');
+      expect(build).toHaveBeenCalledTimes(2);
+      finish({ body: '["new"]', etag: '"new"' });
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('exposes camera and setting metadata only for eligible packs', async () => {
+    const root = await library({}, [...packsOfSet('kenney-tiny'), 'kenney-castle-kit', 'kenney-mini-forest'], [], {
+      'kenney-mini-dungeon': { cameras: ['isometric', 'first-person'], settings: ['dungeon'] },
+      'kenney-castle-kit': { cameras: ['isometric'], settings: ['castle'], status: 'quarantined' },
+      'kenney-mini-forest': { cameras: ['side'], settings: ['forest'], noInGame: true },
+    });
+    const { app } = appWith(root);
+    const families = (await (await get(app)).json()) as StyleFamilyApi[];
+    expect(packOf(families, 'kenney-mini-dungeon')).toMatchObject({
+      cameras: ['isometric', 'first-person'],
+      settings: ['dungeon'],
+    });
+    expect(packOf(families, 'kenney-castle-kit')).not.toHaveProperty('cameras');
+    expect(packOf(families, 'kenney-castle-kit')).not.toHaveProperty('settings');
+    expect(packOf(families, 'kenney-mini-forest')).not.toHaveProperty('cameras');
+  });
+
+  it('falls back to the tagged pov fit and settings when the pack card has neither', async () => {
+    const root = await library({}, packsOfSet('kenney-tiny'), [], {
+      'kenney-mini-dungeon': { tagged: { pov_fit: ['iso', 'fps', 'orbit'], settings: ['fantasy', 'horror'] } },
+    });
+    const { app } = appWith(root);
+    const families = (await (await get(app)).json()) as StyleFamilyApi[];
+    expect(packOf(families, 'kenney-mini-dungeon')).toMatchObject({
+      cameras: ['isometric', 'first-person'],
+      settings: ['fantasy', 'horror'],
+    });
+  });
+
+  it('omits cameras when the tagged pov fit names none of the five cameras', async () => {
+    const root = await library({}, packsOfSet('kenney-tiny'), [], {
+      'kenney-mini-dungeon': { tagged: { pov_fit: ['orbit', 'fixed'], settings: [] } },
+    });
+    const { app } = appWith(root);
+    const families = (await (await get(app)).json()) as StyleFamilyApi[];
+    expect(packOf(families, 'kenney-mini-dungeon')).not.toHaveProperty('cameras');
+    expect(packOf(families, 'kenney-mini-dungeon')).not.toHaveProperty('settings');
+  });
+
   it('is mounted by the route scan and needs no principal', async () => {
     const { app } = await makeApp();
     const response = await app.request('/api/catalog/style-families');
@@ -238,6 +328,8 @@ describe('GET /api/catalog/style-families', () => {
       thumbnailUrl: null,
       aiGenerated: false,
       tags: [],
+      cameras: ['isometric', 'top-down', 'third-person'],
+      settings: ['fantasy', 'medieval'],
     });
     expect(packOf(families, 'kenney-castle-kit')?.name).toBe('kenney-castle-kit');
     const tiny = families.find((family) => family.id === 'pixel-art')?.sets.find((set) => set.id === 'kenney-tiny');

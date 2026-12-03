@@ -183,8 +183,9 @@ record_check 'source integrity' passed
 
 STAGE_STARTED="$(date +%s)"
 cp -R "$ROOT/apps/web/dist/." "$DEPLOY_DIR/"
+write_build_marker "$DEPLOY_DIR" "$BUILD_GIT_SHA"
 node "$ROOT/apps/web/tools/stage-prototype.mjs" \
-  "$ROOT/prototypes/studio-v0" "$ROOT/prototypes/ui-v0/site" "$DEPLOY_DIR/proto" "${ASSET_FILTER_ARGS[@]}"
+  "$ROOT/prototypes/studio-v0" "$ROOT/apps/web/public" "$DEPLOY_DIR/proto" "${ASSET_FILTER_ARGS[@]}"
 # Keep the checked-in showcase images when the archived prototype build lacks
 # its separately captured Goblin Cellar stills.
 cp -R "$ROOT/apps/web/public/proto/art/." "$DEPLOY_DIR/proto/art/"
@@ -311,7 +312,20 @@ fi
 if timed game-health "$ROOT/ops/bin/ogm-qa-game-health" --repo "$ROOT"; then
   record_check game-health passed
 else
+  health_rc=$?
   record_check game-health failed
-  report_attention 'P0 game health check failed after web deploy (see the deploy log and game-health evidence)'
+  if ((health_rc == 1)); then
+    report_attention 'P0 game health check failed after web deploy (see the deploy log and game-health evidence)'
+  else
+    report_attention 'Game health check incomplete after web deploy (see the deploy log and game-health evidence)'
+  fi
+fi
+# The review hook can run before this upload. Queue again after the web payload is live so
+# the audit observes the deployed build; the worker records its actual web and API identities.
+if "$ROOT/ops/bin/ogm-qa-catalogue-queue" --repo "$ROOT" --sha "$BUILD_GIT_SHA"; then
+  record_check catalogue-queued passed
+else
+  record_check catalogue-queued failed
+  report_attention 'Catalogue audit could not be queued after web deploy (see the deploy log)'
 fi
 total done

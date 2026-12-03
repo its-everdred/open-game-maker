@@ -3,9 +3,10 @@ import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, relative } from 'node:path';
 
 import { z } from 'zod';
+import { measureFont } from '@ogm/asset-measure/font';
 
 import { ATLAS_PACK } from './atlas.js';
-import type { CatalogKind } from './catalog-kind.js';
+import { sourceFileKind, type CatalogKind } from './catalog-kind.js';
 import { catalogMediaRefs } from './catalog-media.js';
 import { isUnclaimedFile, unclaimedDirectories } from './catalog-ownership.js';
 import { registerSearchText, type CatalogAsset, type CatalogIndex, type CatalogPackInput } from './catalog.js';
@@ -44,7 +45,9 @@ export async function indexUncardedPacks(
   const byId = new Map(catalogue.packs.map((pack) => [pack.id, pack]));
   const cardsByPack = new Map<string, ResolvedCard[]>();
   const assetCounts = new Map<string, Partial<Record<CatalogKind, number>>>();
+  let processed = 0;
   for (const asset of catalogue.assets) {
+    if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     if (asset.cardType === 'collection' || !asset.kind) continue;
     const counts = assetCounts.get(asset.pack.id) ?? {};
     counts[asset.kind] = (counts[asset.kind] ?? 0) + 1;
@@ -53,14 +56,17 @@ export async function indexUncardedPacks(
   const inputsByPack = new Map<string, number>();
   const errorsByPack = new Set<string>();
   for (const path of index.inputs ?? []) {
+    if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     const id = /^packs\/([^/]+)\/cards\//.exec(path)?.[1];
     if (id) inputsByPack.set(id, (inputsByPack.get(id) ?? 0) + 1);
   }
   for (const error of index.errors) {
+    if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     const id = /^packs\/([^/]+)\/cards\//.exec(error.path)?.[1] ?? /^t1:([^/]+)\//.exec(error.path)?.[1];
     if (id) errorsByPack.add(id);
   }
   for (const card of index.cards) {
+    if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     if (card.card_type !== 'asset') continue;
     const id = packOf(card.id);
     if (id) {
@@ -153,12 +159,15 @@ export async function indexUncardedPacks(
         pack.rights = rights;
         const discovered: Partial<Record<CatalogKind, number>> = {};
         const entries = await readdir(extractedPath, { recursive: true, withFileTypes: true });
-        const files = entries
-          .filter((entry) => entry.isFile())
-          .map((entry) => relative(extractedPath, join(entry.parentPath, entry.name)));
+        const files: string[] = [];
+        for (const entry of entries) {
+          if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+          if (entry.isFile()) files.push(relative(extractedPath, join(entry.parentPath, entry.name)));
+        }
         const owned = await unclaimedDirectories(packRoot, input.version, cardsByPack.get(input.id) ?? [], files);
         if (!owned) continue;
         for (const entry of entries) {
+          if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
           if (!entry.isFile()) continue;
           const file = join(entry.parentPath, entry.name);
           const local = relative(extractedPath, file);
@@ -170,8 +179,26 @@ export async function indexUncardedPacks(
             !isUnclaimedFile(local, owned)
           )
             continue;
-          const kind = fileKind(local, input);
+          const kind = sourceFileKind(local, input);
           if (!kind) continue;
+          let font: Awaited<ReturnType<typeof measureFont>> | undefined;
+          if (kind === 'font' && rights.uses.includes('in-game')) {
+            try {
+              const [info, resolved] = await Promise.all([lstat(file), realpath(file)]);
+              const insideExtracted = relative(extractedPath, resolved);
+              if (
+                !info.isFile() ||
+                info.isSymbolicLink() ||
+                isAbsolute(insideExtracted) ||
+                insideExtracted.startsWith('..')
+              )
+                continue;
+              font = await measureFont(resolved);
+            } catch {
+              // An unreadable font has no trustworthy family or style to offer in the picker.
+              continue;
+            }
+          }
           const sourcePath = join('packs', input.id, input.version, 'extracted', local);
           const id = `t1:${input.id}/file-${createHash('sha256').update(local).digest('hex').slice(0, 24)}@${input.version}`;
           const image = ['.png', '.webp', '.jpg', '.jpeg', '.gif'].includes(extname(local).toLowerCase());
@@ -206,8 +233,9 @@ export async function indexUncardedPacks(
             previews: catalogMediaRefs(id, previews, rights.uses.includes('in-game')),
             usedIn: [],
             clips: [],
+            ...(font ? { font } : {}),
           };
-          registerSearchText(asset, local);
+          registerSearchText(asset, [local, font?.family, font?.style, ...(font?.categories ?? [])].join(' '));
           catalogue.assets.push(asset);
           catalogue.recovered.set(id, { rights, previews, sourcePath });
           discovered[kind] = (discovered[kind] ?? 0) + 1;
@@ -222,21 +250,4 @@ export async function indexUncardedPacks(
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, pending.length) }, worker));
-}
-
-function fileKind(file: string, pack: CatalogPackInput): CatalogKind | undefined {
-  const ext = extname(file).toLowerCase();
-  const hints = `${pack.id} ${pack.title ?? ''} ${file}`.toLowerCase();
-  if (['.mp3', '.ogg', '.wav', '.flac', '.m4a'].includes(ext)) {
-    if (/\b(voice|voices|voiceover|dialogue|vocal)\b/.test(hints)) return 'voice';
-    return /\b(music|track|soundtrack|song|jingle)\b/.test(hints) ? 'music' : 'sfx';
-  }
-  if (['.glb', '.gltf', '.fbx', '.obj'].includes(ext)) return /\banimations?\b/.test(hints) ? 'animation' : 'model';
-  if (!['.png', '.webp', '.jpg', '.jpeg', '.gif'].includes(ext)) return;
-  if (/(^|\/)(?:maps?|battle[ -]?maps?)(?:\/|$)/i.test(file)) return 'map';
-  if (/\b(ui|interface|icons?)\b/.test(hints)) return 'ui-kit';
-  if (/\b(effect|effects|vfx|explosion)\b/.test(hints)) return 'effect';
-  if (/\b(tile|tiles|tileset)\b/.test(hints)) return 'tile';
-  if (/\b(sheet|spritesheet|atlas)\b/.test(hints)) return 'sheet';
-  return 'sprite';
 }

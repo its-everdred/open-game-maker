@@ -1,10 +1,11 @@
-import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, stat, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join, relative } from 'node:path';
 import process from 'node:process';
 
 import { validateCard, type AssetCard } from '@ogm/contracts';
 
+import { readIndexJson, writeIndexJson } from './index-json.js';
 import { resolve } from './resolve.js';
 import { SoundSetCardSchema, type SoundSetCard } from './sound-set.js';
 import type { CardIndex, IndexError, ResolvedCard } from './types.js';
@@ -95,12 +96,34 @@ async function buildFromFiles(root: string, files: readonly string[]): Promise<C
     } else errors.push({ path, errors: result.errors });
   }
 
+  const { cards, collections, vocab } = await resolveIndexCards(valid, roots, errors);
+  return {
+    version: CARD_INDEX_VERSION,
+    built: new Date().toISOString(),
+    vocab,
+    cards,
+    collections,
+    soundSets,
+    errors,
+    inputs: files.map((file) => relative(root, file)),
+  };
+}
+
+/** Resolve validated cards in batches so a large rebuild does not monopolize the API. */
+export async function resolveIndexCards(valid: AssetCard[], roots: WeakMap<AssetCard, string>, errors: IndexError[]) {
   const raw: Record<string, AssetCard> = {};
-  for (const card of valid) if (card.card_type === 'collection') raw[card.id] = card;
+  let processed = 0;
+  let vocab = '';
+  for (const card of valid) {
+    if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+    if (card.card_type === 'collection') raw[card.id] = card;
+    if (card.vocab > vocab) vocab = card.vocab;
+  }
 
   const cards: ResolvedCard[] = [];
   const collections: Record<string, ResolvedCard> = {};
   for (const card of valid) {
+    if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     let resolved: ResolvedCard;
     try {
       resolved = { ...resolve(card, raw), library_root: roots.get(card) };
@@ -112,21 +135,7 @@ async function buildFromFiles(root: string, files: readonly string[]): Promise<C
     if (card.card_type === 'collection') collections[card.id] = resolved;
   }
 
-  const vocab =
-    valid
-      .map((card) => card.vocab)
-      .sort()
-      .at(-1) ?? '';
-  return {
-    version: CARD_INDEX_VERSION,
-    built: new Date().toISOString(),
-    vocab,
-    cards,
-    collections,
-    soundSets,
-    errors,
-    inputs: files.map((file) => relative(root, file)),
-  };
+  return { cards, collections, vocab };
 }
 
 export async function buildIndex(root: string): Promise<CardIndex> {
@@ -149,7 +158,7 @@ export async function writeIndex(root: string, index: CardIndex): Promise<string
   const temporary = join(directory, `.cards.index.${process.pid}.${randomUUID()}.tmp`);
   await mkdir(directory, { recursive: true });
   try {
-    await writeFile(temporary, `${JSON.stringify(index)}\n`);
+    await writeIndexJson(temporary, index);
     await rename(temporary, path);
   } catch (error) {
     await unlink(temporary).catch(() => undefined);
@@ -162,7 +171,18 @@ async function freshIndex(root: string): Promise<CardIndex | null> {
   let index: CardIndex;
   let built: number;
   try {
-    const parsed = JSON.parse(await readFile(join(root, INDEX_PATH), 'utf8')) as Partial<CardIndex>;
+    const path = join(root, INDEX_PATH);
+    const before = await stat(path);
+    const parsed = (await readIndexJson(path)) as Partial<CardIndex>;
+    const after = await stat(path);
+    // An atomic index replacement during worker parsing must not make old data appear fresh.
+    if (
+      before.ino !== after.ino ||
+      before.size !== after.size ||
+      before.mtimeMs !== after.mtimeMs ||
+      before.ctimeMs !== after.ctimeMs
+    )
+      return null;
     if (
       parsed.version !== CARD_INDEX_VERSION ||
       !Array.isArray(parsed.cards) ||
@@ -175,7 +195,7 @@ async function freshIndex(root: string): Promise<CardIndex | null> {
       return null;
     }
     index = parsed as CardIndex;
-    built = (await stat(join(root, INDEX_PATH))).mtimeMs;
+    built = after.mtimeMs;
   } catch {
     return null;
   }

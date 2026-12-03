@@ -43,7 +43,11 @@ export function useCreatorCommands(creatorId: string | undefined) {
   const query = useQuery({
     queryKey: [...creatorCommandsQueryKey, creatorId],
     enabled,
-    queryFn: () => api<CreatorCommandsPage>('/me/commands'),
+    queryFn: () =>
+      api<CreatorCommandsPage>('/me/commands').catch((error: unknown): CreatorCommandsPage => {
+        if (error instanceof ApiError && error.status === 403) return { commands: [], question_sessions: [] };
+        throw error;
+      }),
     refetchInterval: POLL_MS,
     retry: false,
   });

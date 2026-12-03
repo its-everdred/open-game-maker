@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, render, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { useCreatorReviewCommands, useGameCommands } from './commands';
+import { useCreatorCommands, useCreatorReviewCommands, useGameCommands } from './commands';
 
 const calls: Array<{ url: string; method: string }> = [];
 
@@ -20,6 +21,17 @@ afterEach(() => {
   cleanup();
   calls.length = 0;
   vi.unstubAllGlobals();
+});
+
+it('treats a forbidden menu poll as an empty successful inbox', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"error":"forbidden"}', { status: 403 })));
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result } = renderHook(() => useCreatorCommands('family'), { wrapper });
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  expect(result.current).toMatchObject({ commands: [], sessions: [], isError: false });
 });
 
 it('requests missing media for hidden incomplete Commands from the creator review feed', async () => {
