@@ -8,3 +8,7 @@ kicker: Reference
 Every command takes `--json` for machine output. Exit codes: 0 ok, 1 a check failed, 2 refused or bad usage, 3 timed out, 4 became moot. A refusal prints one line, `<cause>. Try: <suggestion>`.
 
 {{cli}}
+
+`gm replay <file> [--dist <build directory>]` replays a version 1 deterministic session against a local game build and checks each recorded state keyframe. The replay file must contain at least one keyframe and be marked replayable. By default, the build is read from a `dist/` directory beside the replay file.
+
+`gm qa play-check <game> --out <dir>` writes the captured session to `<dir>/session.replay.json`. Replay it with `gm replay <dir>/session.replay.json --dist <game build directory>`.

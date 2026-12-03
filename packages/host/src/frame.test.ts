@@ -6,6 +6,27 @@ import { createGameFrame, HostError } from './frame.js';
 afterEach(() => document.body.replaceChildren());
 
 describe('createGameFrame', () => {
+  it('passes the opted-in replay seed to the game and exposes capture', async () => {
+    const frame = createGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'https://games.test',
+      appOrigin: 'https://app.test',
+      gameId: 'g1',
+      buildId: 'b1',
+      build: 'draft',
+      mode: 'play',
+      playerIndex: 0,
+      capabilities: [],
+      role: () => 'owner',
+      replay: { seed: 42 },
+    });
+    expect(new URL(frame.iframe.src).searchParams.get('seed')).toBe('42');
+    expect(new URL(frame.iframe.src).searchParams.get('replay')).toBe('1');
+    expect(frame.captureReplay).toBeTypeOf('function');
+    expect((await frame.captureReplay())?.meta.replayable).toBe(false);
+    frame.dispose();
+  });
+
   it('keeps a live build in an opaque frame pinned to its generation', () => {
     const frame = createGameFrame({
       container: document.createElement('div'),

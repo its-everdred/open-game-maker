@@ -1,4 +1,13 @@
-import { createGameFrame, type GameFrame, type GameFrameOptions, type GameLoadEvent } from '@gm/host';
+import {
+  createGameFrame,
+  parseReplay,
+  type GameFrame,
+  type GameFrameOptions,
+  type GameLoadEvent,
+  type ReplayRecord,
+  replaySession,
+  type ReplayRunnerResult,
+} from '@gm/host';
 import type {
   DesignDoc,
   Envelope,
@@ -24,6 +33,7 @@ type FrameLike = Pick<GameFrame, 'dispose' | 'on' | 'send' | 'setMode' | 'setSet
   request?: GameFrame['request'];
   captureStill?: GameFrame['captureStill'];
   captureReport?: GameFrame['captureReport'];
+  captureReplay?: GameFrame['captureReplay'];
   project?: GameFrame['project'];
   pick?: GameFrame['pick'];
   releaseAudio?: GameFrame['releaseAudio'];
@@ -108,6 +118,11 @@ export type GameFrameController = {
   netInfo(timeoutMs?: number): Promise<unknown>;
   captureStill(offsetMs: 0 | 5_000 | 10_000): Promise<string | undefined>;
   captureReport?(): Promise<string | undefined>;
+  captureReplay?(): Promise<ReplayRecord | undefined>;
+  /** Seek a saved replay in this frame. The game keeps rendering through its own assets. */
+  seekReplay?(replay: ReplayRecord, tick: number): Promise<void>;
+  /** Replay from its first keyframe and compare every recorded fingerprint. */
+  verifyReplay?(replay: ReplayRecord): Promise<ReplayRunnerResult>;
   dispose(): void;
 };
 
@@ -126,6 +141,7 @@ export type MountGameFrameOptions = {
   gateEntryAudio?: boolean;
   design: { rev: number; doc: DesignDoc };
   build?: 'draft' | 'test' | 'published';
+  replay?: { seed: number; maxEntries?: number };
   /** Query parameters the game boots with: a review deck's playable scenario (#608). */
   params?: Readonly<Record<string, string>>;
   /** Load an initial save while a compatible SDK holds simulation. */
@@ -301,6 +317,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       build: options.build ?? 'draft',
       ...(options.params === undefined ? {} : { params: options.params }),
       mode: options.mode,
+      ...(options.replay ? { replay: options.replay } : {}),
       gateEntryAudio: options.gateEntryAudio,
       ...(options.startupRestore ? { startupHold: true } : {}),
       playerIndex: 0,
@@ -530,6 +547,60 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopEntryVolume = onChange(() => sendEntryLevel('ogm.entry-audio.level.v1'));
     },
     captureReport: () => frame.captureReport?.() ?? Promise.resolve(undefined),
+    captureReplay: () => frame.captureReplay?.() ?? Promise.resolve(undefined),
+    seekReplay: async (replay, targetTick) => {
+      if (!frame.request) throw new Error('game frame does not support replay');
+      const record = parseReplay(replay);
+      if (!record.meta.replayable) throw new Error('replay is marked non-replayable');
+      if (record.meta.game !== options.gameId || record.meta.buildId !== options.buildId)
+        throw new Error('replay belongs to a different game build');
+      const keyframe =
+        [...record.keyframes].reverse().find((entry) => entry.tick <= targetTick && entry.rngState !== undefined) ??
+        record.keyframes[0];
+      if (!keyframe) throw new Error('replay has no keyframe before this tick');
+      await frame.request('test.restore', {
+        save: { saveSchemaVersion: 1, data: keyframe.state },
+        tick: keyframe.tick,
+      });
+      await frame.request('test.setSeed', {
+        seed: record.meta.seed,
+        ...(keyframe.rngState ? { state: keyframe.rngState } : {}),
+      });
+      const inputs = record.inputs.filter((entry) => entry.tick > keyframe.tick && entry.tick <= targetTick);
+      let index = 0;
+      while (index < inputs.length) {
+        const tick = inputs[index]!.tick;
+        while (index < inputs.length && inputs[index]!.tick === tick) {
+          await frame.request('test.inject', inputs[index]!.frame);
+          index += 1;
+        }
+        await frame.request('test.renderAt', { ms: (tick * 1000) / 60 });
+      }
+      await frame.request('test.renderAt', { ms: (targetTick * 1000) / 60 });
+    },
+    verifyReplay: async (replay) => {
+      if (!frame.request) throw new Error('game frame does not support replay');
+      const record = parseReplay(replay);
+      if (record.meta.game !== options.gameId || record.meta.buildId !== options.buildId)
+        throw new Error('replay belongs to a different game build');
+      frame.send('lifecycle.pause', {});
+      const request = frame.request.bind(frame);
+      try {
+        return await replaySession(record, {
+          setSeed: async (seed, state) => void (await request('test.setSeed', { seed, ...(state ? { state } : {}) })),
+          restore: async (state, tick) =>
+            void (await request('test.restore', {
+              save: { saveSchemaVersion: 1, data: state },
+              ...(tick === undefined ? {} : { tick }),
+            })),
+          renderAt: async (ms) => void (await request('test.renderAt', { ms })),
+          inject: async (action) => void (await request('test.inject', action)),
+          text: async () => (await request('test.renderGameToText', {})) as { tick: number; state: unknown } | null,
+        });
+      } finally {
+        frame.send('lifecycle.resume', {});
+      }
+    },
     setMode: (mode) => {
       currentMode = mode;
       if (mode !== 'play') {

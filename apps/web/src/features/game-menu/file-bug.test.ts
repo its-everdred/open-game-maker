@@ -37,6 +37,64 @@ describe('filing a bug from the play menu (#1326)', () => {
     });
   });
 
+  it('attaches a bounded replay record to the admitted repair conversation', async () => {
+    upload.mockImplementation(async (_jobId: string, file: File) => ({ id: file.name }));
+    const admit = vi.fn().mockResolvedValue({ kind: 'accepted', jobId: 'job-7' });
+    const replay = {
+      version: 1 as const,
+      meta: {
+        game: 'g1',
+        buildId: 'b1',
+        seed: 11,
+        mode: 'play',
+        device: { w: 390, h: 844, dpr: 2 },
+        replayable: true,
+      },
+      inputs: [],
+      keyframes: [{ tick: 0, state: {}, fingerprint: '0'.repeat(64) }],
+      events: [],
+    };
+
+    await fileBug({ admit, report: vi.fn() }, { ...target, owner: true }, { ...bug, replay });
+
+    expect(upload).toHaveBeenCalledOnce();
+    const [, file, mime] = upload.mock.calls[0]!;
+    expect(file.name).toBe('game-session.replay.json');
+    expect(mime).toBe('application/json');
+    expect(file.size).toBeGreaterThan(0);
+    expect(post).toHaveBeenCalledWith(
+      '/jobs/job-7/chat',
+      expect.objectContaining({ json: { text: 'Recent game screenshots and replay', attachments: [file.name] } }),
+    );
+  });
+
+  it('stores the replay bundle with a regular player report', async () => {
+    const replay = {
+      version: 1 as const,
+      meta: {
+        game: 'g1',
+        buildId: 'b1',
+        seed: 11,
+        mode: 'play',
+        device: { w: 390, h: 844, dpr: 2 },
+        replayable: false,
+      },
+      inputs: [],
+      keyframes: [],
+      events: [],
+    };
+    const report = vi.fn().mockResolvedValue({ reportId: 'report-1' });
+
+    await fileBug({ admit: vi.fn(), report }, { ...target, owner: false }, { ...bug, replay });
+
+    expect(post).toHaveBeenCalledWith('/reports/report-1/bundle', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(replay),
+      signal: expect.any(AbortSignal),
+    });
+  });
+
   it('keeps the admitted bug conversation when screenshot attachment fails', async () => {
     upload.mockRejectedValue(new Error('attachment_unavailable'));
     const admit = vi.fn().mockResolvedValue({ kind: 'accepted', jobId: 'job-7' });

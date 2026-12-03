@@ -4,6 +4,8 @@ import { join, relative, resolve, sep } from 'node:path';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
+import { parseReplay } from '@gm/host';
+import type { ReplayRunnerResult } from '@gm/host';
 import {
   bootDeadlineFailure,
   changedShare,
@@ -195,6 +197,8 @@ async function runViewport(
   const doc = docResult?.value;
   const out = resolve(ctx.cwd, flags.out as string);
   mkdirSync(out, { recursive: true });
+  let replayPath: string | undefined;
+  let replayVerification: ReplayRunnerResult | { skipped: string } | undefined;
   const report = (observation: PlayObservation, errors: string[]) => {
     const redact = (value: string) =>
       value.replace(/(\/(?:d\/[^/\s"?]+\/[^/\s"?]+|p\/[^/\s"?]+)\/)[^/\s"?]+/gu, '$1<redacted>');
@@ -209,14 +213,39 @@ async function runViewport(
     );
     writeFileSync(
       join(out, 'play-check.json'),
-      `${JSON.stringify({ gameId, buildId, viewport: viewport.name, ...verdict, observation: safeObservation, errors: safeErrors }, null, 2)}\n`,
+      `${JSON.stringify(
+        {
+          gameId,
+          buildId,
+          viewport: viewport.name,
+          ...(replayPath ? { replay: relative(out, replayPath) } : {}),
+          ...(replayVerification ? { replayVerification } : {}),
+          ...verdict,
+          observation: safeObservation,
+          errors: safeErrors,
+        },
+        null,
+        2,
+      )}\n`,
     );
     const shown = relative(ctx.cwd, out) || '.';
-    if (ctx.json) printJson(ctx, { verdict: verdict.failures.length ? 'fail' : 'pass', out: shown, ...verdict });
+    if (ctx.json)
+      printJson(ctx, {
+        verdict: verdict.failures.length ? 'fail' : 'pass',
+        out: shown,
+        ...(replayPath ? { replay: relative(out, replayPath) } : {}),
+        ...(replayVerification ? { replayVerification } : {}),
+        ...verdict,
+      });
     else {
       for (const line of verdict.failures) ctx.out(`fail: ${line}`);
       for (const line of verdict.unchecked) ctx.out(`unchecked: ${line}`);
-      ctx.out(`${verdict.failures.length ? 'fail' : 'pass'}: stills and trace in ${shown}`);
+      if (replayVerification && 'matched' in replayVerification)
+        ctx.out(`replay fingerprints: ${replayVerification.matched}/${replayVerification.checked} matched`);
+      else if (replayVerification) ctx.out(`replay unchecked: ${replayVerification.skipped}`);
+      ctx.out(
+        `${verdict.failures.length ? 'fail' : 'pass'}: stills, trace${replayPath ? ', and replay' : ''} in ${shown}`,
+      );
     }
     return verdict.failures.length ? EXIT.failed : EXIT.ok;
   };
@@ -434,6 +463,32 @@ async function runViewport(
     const final = await state();
     if (!updatePlayState(observation, final))
       observation.stopped ??= 'check/host problem: could not read final browser bridge state';
+    const replay = await page
+      .evaluate(async () => {
+        const host = window as unknown as {
+          __ogmHost?: { game?: { captureReplay?: () => Promise<unknown> } };
+        };
+        return host.__ogmHost?.game?.captureReplay ? host.__ogmHost.game.captureReplay() : undefined;
+      })
+      .catch(() => undefined);
+    if (replay !== undefined) {
+      const parsedReplay = parseReplay(replay);
+      replayPath = join(out, 'session.replay.json');
+      writeFileSync(replayPath, `${JSON.stringify(replay, null, 2)}\n`);
+      if (!parsedReplay.meta.replayable) {
+        replayVerification = { skipped: 'game did not declare deterministic replay support' };
+      } else {
+        replayVerification = await page.evaluate(async (record) => {
+          const host = window as unknown as {
+            __ogmHost?: { game?: { verifyReplay?: (replay: unknown) => Promise<ReplayRunnerResult> } };
+          };
+          if (!host.__ogmHost?.game?.verifyReplay) throw new Error('game frame has no replay verifier');
+          return host.__ogmHost.game.verifyReplay(record);
+        }, replay);
+        if (replayVerification.mismatch)
+          observation.stopped = `replay fingerprint mismatch at tick ${replayVerification.mismatch.tick}`;
+      }
+    }
     observation.tryAgain = await tryAgain.isVisible().catch(() => false);
     await page.screenshot({ path: join(out, 'end.png'), scale: 'css' }).catch(() => undefined);
     await context.close();

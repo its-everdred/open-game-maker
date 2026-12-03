@@ -270,8 +270,8 @@ export async function openGame(browser: Browser, url: string, options: OpenGameO
     await Promise.race([
       game.waitForFunction(
         () => {
-          const w = window as unknown as { __gm?: { ready?: boolean }; __ready?: boolean };
-          return w.__gm?.ready === true || w.__ready === true;
+          const w = window as unknown as { __gm?: { ready?: boolean }; __ready?: boolean; __gmBootReady?: boolean };
+          return w.__gm?.ready === true || w.__ready === true || w.__gmBootReady === true;
         },
         null,
         { timeout, polling: 100 },

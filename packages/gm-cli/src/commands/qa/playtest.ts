@@ -100,6 +100,7 @@ export const command: GmCommand = {
               modes: plan.modes,
               seconds,
               seed,
+              compareBaseline: true,
               keys: plan.keys,
               board: plan.board,
               software,
@@ -137,7 +138,13 @@ export const command: GmCommand = {
     else {
       for (const note of plan.notes) ctx.out(`note: ${note}`);
       for (const run of runs) {
-        ctx.out(`${run.mode} at ${run.viewport}: ${run.failures.length ? 'fail' : 'pass'}`);
+        ctx.out(
+          `${run.mode} at ${run.viewport} (${run.bot} bot, seed ${run.seed}): ${run.failures.length ? 'fail' : 'pass'}`,
+        );
+        if (run.baselineComparison) {
+          ctx.out(`  baseline comparison: ${run.baselineComparison.verdict}`);
+          for (const line of run.baselineComparison.differences) ctx.out(`    ${line}`);
+        }
         for (const line of run.failures) ctx.out(`  ${line}`);
         for (const line of run.unchecked) ctx.out(`  unchecked: ${line}`);
         if (run.feel)

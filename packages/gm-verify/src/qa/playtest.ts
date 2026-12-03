@@ -6,6 +6,7 @@ import { REVIEW_VIEWPORTS, VIEWPORTS } from '@ogm/contracts';
 export const PLAYTEST_SIZES = REVIEW_VIEWPORTS.map((id) => [VIEWPORTS[id].width, VIEWPORTS[id].height] as const);
 
 export const PLAYTEST_RESULT = 'playtest.json';
+export const PLAYTEST_BASELINE_SEED = 1;
 
 /** Actions a random player must not press mid-run: they leave the match instead of playing it. */
 const LEAVING = /^(back|confirm|pause|menu|quit|exit|cancel)\b/i;
@@ -56,6 +57,9 @@ export function botMoves(keys: BotKey[], seed: number, count: number): BotMove[]
 export type PlaytestRun = {
   mode: string;
   viewport: string;
+  bot: 'candidate' | 'baseline';
+  seed: number;
+  baselineComparison?: { seed: number; verdict: 'same' | 'improved' | 'regressed'; differences: string[] };
   /** Each a reason the run fails, first seen first. */
   failures: string[];
   /** What the run could not check, reported but not failed. */
@@ -67,6 +71,30 @@ export type PlaytestRun = {
   /** `--probe feel`: deaths per attempt and time between rewards from the same samples. */
   pacing?: PacingSummary;
 };
+
+/** Compare a selected deterministic run with the fixed seed-1 reference bot for the same mode and viewport. */
+export function comparePlaytestBaseline(
+  candidate: Pick<PlaytestRun, 'failures'>,
+  baseline: Pick<PlaytestRun, 'failures'>,
+): NonNullable<PlaytestRun['baselineComparison']> {
+  const candidateFailures = new Set(candidate.failures);
+  const baselineFailures = new Set(baseline.failures);
+  const differences = [
+    ...[...candidateFailures].filter((failure) => !baselineFailures.has(failure)).map((failure) => `new: ${failure}`),
+    ...[...baselineFailures]
+      .filter((failure) => !candidateFailures.has(failure))
+      .map((failure) => `cleared: ${failure}`),
+  ];
+  return {
+    seed: PLAYTEST_BASELINE_SEED,
+    verdict: differences.some((difference) => difference.startsWith('new:'))
+      ? 'regressed'
+      : differences.length
+        ? 'improved'
+        : 'same',
+    differences,
+  };
+}
 
 export type PlaytestSample = {
   boards: number;

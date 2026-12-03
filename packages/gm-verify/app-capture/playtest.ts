@@ -13,6 +13,8 @@ import { feelSummary, pacingSummary, type FeelSample } from '../src/probe-trace'
 import {
   addOnce,
   botMoves,
+  comparePlaytestBaseline,
+  PLAYTEST_BASELINE_SEED,
   judgeSample,
   PLAYTEST_RESULT,
   PLAYTEST_SIZES,
@@ -40,6 +42,8 @@ type Plan = {
   probe?: 'feel';
   /** Test fixtures only: one size and short waits. */
   fast?: boolean;
+  /** Run a fixed seed-1 reference bot beside each selected-seed candidate run. */
+  compareBaseline?: boolean;
 };
 
 const MOVE_MS = 250;
@@ -113,13 +117,19 @@ async function sample(frame: Frame) {
   return judgeSample({ ...(await frame.evaluate(inspectPlaytest)), ...(playArea ? { playArea } : {}) }, plan);
 }
 
-async function playOne(mode: Plan['modes'][number], width: number, height: number, record: boolean) {
+async function playOne(
+  mode: Plan['modes'][number],
+  width: number,
+  height: number,
+  record: boolean,
+  bot: 'candidate' | 'baseline',
+  seed: number,
+): Promise<PlaytestRun> {
   const size = `${width}x${height}`;
   const dir = resolve(out, mode.id);
   const videoDir = resolve(dir, '.video');
   if (record) rmSync(resolve(dir, 'clip.mp4'), { force: true });
-  const run: PlaytestRun = { mode: mode.id, viewport: size, failures: [], unchecked: [] };
-  runs.push(run);
+  const run: PlaytestRun = { mode: mode.id, viewport: size, bot, seed, failures: [], unchecked: [] };
   const browser = await chromium.launch({
     headless: true,
     args: plan.software ? [...SOFTWARE_ARGS, '--disable-gpu-compositing'] : GPU_ARGS,
@@ -137,6 +147,7 @@ async function playOne(mode: Plan['modes'][number], width: number, height: numbe
       height,
       deviceScaleFactor: 1,
       gameConsole: true,
+      seed,
       ...(record ? { videoDir } : {}),
       ...(plan.scenario ? { scenario: plan.scenario } : {}),
     });
@@ -166,7 +177,7 @@ async function playOne(mode: Plan['modes'][number], width: number, height: numbe
       clipStartS = Math.max(0, (Date.now() - shell.recordingStartedAt) / 1000);
       const inputsMs: number[] = [];
       if (plan.probe === 'feel') await frame.evaluate(startFeelSampler);
-      const moves = botMoves(plan.keys, plan.seed, Math.max(1, Math.round((plan.seconds * 1000) / MOVE_MS)));
+      const moves = botMoves(plan.keys, seed, Math.max(1, Math.round((plan.seconds * 1000) / MOVE_MS)));
       for (const [index, move] of moves.entries()) {
         if (plan.probe === 'feel') inputsMs.push(await frame.evaluate(() => performance.now()));
         if (move.kind === 'key') await page.keyboard.press(move.key, { delay: 40 });
@@ -196,11 +207,11 @@ async function playOne(mode: Plan['modes'][number], width: number, height: numbe
           );
         }
       }
-      run.still = `${mode.id}/${size}.png`;
+      run.still = `${mode.id}/${bot === 'candidate' ? '' : 'baseline-'}${size}.png`;
       await captureStill(page, resolve(out, run.still), `${mode.id} at ${size}`, screenshotTimeout);
     } catch (error) {
       if (!run.still) {
-        run.still = `${mode.id}/${size}-failed.png`;
+        run.still = `${mode.id}/${bot === 'candidate' ? '' : 'baseline-'}${size}-failed.png`;
         await captureStill(page, resolve(out, run.still), `${mode.id} failure at ${size}`, screenshotTimeout).catch(
           (failure: unknown) => {
             delete run.still;
@@ -232,6 +243,7 @@ async function playOne(mode: Plan['modes'][number], width: number, height: numbe
       }
     rmSync(videoDir, { recursive: true, force: true });
   }
+  return run;
 }
 
 try {
@@ -241,7 +253,13 @@ try {
     mkdirSync(resolve(out, mode.id), { recursive: true });
     for (const [index, [width, height]] of sizes.entries()) {
       console.error(`playtest: ${mode.id} at ${width}x${height}`);
-      await playOne(mode, width, height, index === 0);
+      const candidate = await playOne(mode, width, height, index === 0, 'candidate', plan.seed);
+      runs.push(candidate);
+      if (plan.compareBaseline) {
+        const baseline = await playOne(mode, width, height, false, 'baseline', PLAYTEST_BASELINE_SEED);
+        candidate.baselineComparison = comparePlaytestBaseline(candidate, baseline);
+        runs.push(baseline);
+      }
     }
   }
   writeFileSync(resolve(out, PLAYTEST_RESULT), JSON.stringify(runs, null, 2));

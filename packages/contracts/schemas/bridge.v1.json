@@ -3077,6 +3077,71 @@
             },
             "t": {
               "type": "string",
+              "const": "test.restore"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "save": {
+                  "type": "object",
+                  "properties": {
+                    "saveSchemaVersion": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "data": {},
+                    "thumbnail": {
+                      "type": "string",
+                      "maxLength": 32768,
+                      "pattern": "^data:image\\/webp;base64,[A-Za-z0-9+/]+={0,2}$"
+                    }
+                  },
+                  "required": [
+                    "saveSchemaVersion",
+                    "data"
+                  ],
+                  "additionalProperties": {}
+                },
+                "tick": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "save"
+              ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
               "const": "test.setSeed"
             },
             "payload": {
@@ -3086,6 +3151,26 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "state": {
+                  "type": "object",
+                  "properties": {
+                    "seed": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 4294967295
+                    },
+                    "state": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "seed",
+                    "state"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -3590,6 +3675,10 @@
                       "type": "string",
                       "format": "uri",
                       "pattern": "^https?:\\/\\/[^/?#@]+$"
+                    },
+                    "deterministic": {
+                      "type": "boolean",
+                      "const": true
                     },
                     "inputs": {
                       "type": "object",
