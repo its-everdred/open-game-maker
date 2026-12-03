@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { requireGameBuildOrder } from '../../src/build-order/scope.js';
+import { requireGameBuildOrder, withDiscoveryLease } from '../../src/build-order/scope.js';
 
 describe('build order game scope', () => {
   const owns = (id: string) => id === '10';
@@ -39,4 +39,24 @@ describe('build order game scope', () => {
       requireGameBuildOrder({ tickets: [{ number: 10, feature: 'forest' }] }, 'forest', owns, 'owner/repo'),
     ).toThrow();
   });
+});
+
+it('allows one discovery per principal and releases the lease after failure', async () => {
+  let finish!: () => void;
+  const pending = withDiscoveryLease(
+    'creator',
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await expect(withDiscoveryLease('creator', async () => undefined)).rejects.toMatchObject({ status: 429 });
+  finish();
+  await pending;
+  await expect(
+    withDiscoveryLease('creator', async () => {
+      throw new Error('unavailable');
+    }),
+  ).rejects.toThrow('unavailable');
+  await expect(withDiscoveryLease('creator', async () => 'ok')).resolves.toBe('ok');
 });

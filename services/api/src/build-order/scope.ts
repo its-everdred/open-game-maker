@@ -3,6 +3,18 @@ import type { AppDeps } from '../app/types.js';
 import type { GameRow } from '../games/games.js';
 import { belongsToGame, ticketScope } from '../worker-progress/scope.js';
 
+const discoveryInFlight = new Set<string>();
+
+export async function withDiscoveryLease<T>(principal: string, read: () => Promise<T>): Promise<T> {
+  if (discoveryInFlight.has(principal)) throw new HttpError(429, 'build_order_busy');
+  discoveryInFlight.add(principal);
+  try {
+    return await read();
+  } finally {
+    discoveryInFlight.delete(principal);
+  }
+}
+
 export async function gameBuildOrderTickets(deps: AppDeps, game: GameRow) {
   if (!game.slug || !game.githubOwner || !game.githubRepo || !deps.registry.trackerTickets)
     throw new HttpError(503, 'ticket_scope_unavailable');
