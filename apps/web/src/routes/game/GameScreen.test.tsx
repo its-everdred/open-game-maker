@@ -1094,7 +1094,7 @@ describe('GameScreen', () => {
   });
 
   // #1326: the editor's menu is a paused modal too, so a solo game must not keep running behind it.
-  it('sends menu resume when editor play resumes from its menu', async () => {
+  it('sends menu resume for editor play but not after switching to a tool in the menu', async () => {
     renderGame('/g/game?mode=edit');
     await readyPlayFrame(undefined, false, ['select'], false);
     host.controller.pause.mockClear();
@@ -1102,21 +1102,16 @@ describe('GameScreen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     await waitFor(() => expect(host.controller.pause).toHaveBeenCalledOnce());
-
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     await waitFor(() => expect(host.controller.resume).toHaveBeenCalledOnce());
     expect(host.controller.menuResume).toHaveBeenCalledOnce();
-  });
 
-  it('does not resume gameplay when closing the menu after choosing an editor tool', async () => {
-    renderGame('/g/game?mode=edit');
-    await readyPlayFrame(undefined, false, ['select'], false);
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(await screen.findByLabelText('Game editor'));
     fireEvent.click(await screen.findByRole('button', { name: 'select' }));
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
 
-    expect(host.controller.menuResume).not.toHaveBeenCalled();
+    expect(host.controller.menuResume).toHaveBeenCalledOnce();
   });
 
   it('opens the menu without pausing a room game', async () => {
