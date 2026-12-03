@@ -106,6 +106,36 @@ describe('gm build assets audio conversion under load', () => {
     expect(log).toHaveLength(2);
   });
 
+  it('names a timeout kill and keeps the end of a \\r progress run, not its head', async () => {
+    // ffmpeg ends each progress update with \r; a 120 s timeout once surfaced only as the head of that run.
+    const progress = Array.from({ length: 400 }, (_, i) => `size= ${i}KiB time=00:00:${i} speed=2.4x`).join('\r');
+    const encode: Mp3Encoder = async () => {
+      throw Object.assign(new Error('Command failed: ffmpeg'), {
+        killed: true,
+        signal: 'SIGKILL',
+        code: null,
+        stderr: `Output #0, mp3\n${progress}\r`,
+      });
+    };
+    const failure = buildAudio({ ...job(), cacheKind: 'music' }, () => {}, encode);
+    await expect(failure).rejects.toThrow(/ffmpeg failed: killed by SIGKILL \(gm timeout\) \| .*time=00:00:399/);
+    await expect(failure).rejects.not.toThrow(/time=00:00:0 /);
+  });
+
+  it('keeps the exit code and the final error line of a failed conversion', async () => {
+    const encode: Mp3Encoder = async () => {
+      throw Object.assign(new Error('Command failed: ffmpeg'), {
+        code: 1,
+        signal: null,
+        stderr:
+          'size= 1KiB time=00:00:01\rsize= 2KiB time=00:00:02\r[out#0/mp3] Error writing trailer: No space left on device\nConversion failed!\n',
+      });
+    };
+    await expect(buildAudio({ ...job(), cacheKind: 'music' }, () => {}, encode)).rejects.toThrow(
+      'ffmpeg failed: exit code 1 | [out#0/mp3] Error writing trailer: No space left on device | Conversion failed!',
+    );
+  });
+
   it('normalizes peaks while leaving silence and capped quiet cues unchanged', () => {
     expect(oneShotGainDb(-12)).toBe(10.5);
     expect(oneShotGainDb(-1.5)).toBe(0);
