@@ -128,6 +128,7 @@ describe('BuildChatDock', () => {
     expect(api).toHaveBeenCalledTimes(1);
     expect(api).toHaveBeenCalledWith('/jobs', {
       method: 'POST',
+      reauthenticate: true,
       json: expect.objectContaining({ gameId: 'g_1', branchId: 'v2', kind: 'feature', start: 'now' }),
     });
     // Admission creates the job; subsequent chat messages use its chat endpoint.
