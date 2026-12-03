@@ -67,6 +67,8 @@ export function Chat({
   const previousStream = useRef<string | undefined>(undefined);
   const admittingRef = useRef(false);
   const resumeLookup = useRef<Promise<string | undefined> | undefined>(undefined);
+  const voiceLookup = useRef<Promise<string | undefined> | undefined>(undefined);
+  const voiceGeneration = useRef(0);
   const admissionKeyRef = useRef<{ text: string; key: string }>(undefined);
   const pendingMessages = useRef(new Map<string, string>());
   const admissionReused = useRef(false);
@@ -84,6 +86,14 @@ export function Chat({
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(
+    () => () => {
+      voiceGeneration.current += 1;
+      voiceLookup.current = undefined;
+    },
+    [streamId, target.gameId, target.branchId],
+  );
 
   useEffect(() => {
     if (streamId !== undefined || !draft) return;
@@ -153,6 +163,41 @@ export function Chat({
     [canPost, job, conversationVoiceTarget],
   );
 
+  const onVoiceActivity = () => {
+    if (streamId || !draft || voiceLookup.current) return;
+    const generation = voiceGeneration.current;
+    const lookup = (async () => {
+      // The voice host admits the worker asynchronously after the final transcript.
+      for (
+        let attempt = 0;
+        attempt < 20 && mountedRef.current && generation === voiceGeneration.current;
+        attempt += 1
+      ) {
+        const result = await api<{ conversations: ConversationSummary[] }>(
+          `/games/${encodeURIComponent(draft.gameId)}/conversations`,
+        );
+        if (!Array.isArray(result.conversations)) throw new Error('conversation_history_unavailable');
+        const match = result.conversations.find((item) => item.kind === 'edit' && item.branchId === draft.branchId);
+        if (match && (!match.phase || match.phase === 'released')) return match.id;
+        await new Promise((resolve) => window.setTimeout(resolve, 500));
+      }
+      return undefined;
+    })();
+    voiceLookup.current = lookup;
+    void lookup
+      .then((id) => {
+        if (id && mountedRef.current && generation === voiceGeneration.current && !admittingRef.current)
+          onAdmitted?.(id, draft);
+      })
+      .catch(() => {
+        if (mountedRef.current && generation === voiceGeneration.current)
+          setAdmissionError('The conversation could not be resumed. Try again.');
+      })
+      .finally(() => {
+        if (voiceLookup.current === lookup) voiceLookup.current = undefined;
+      });
+  };
+
   const admit = async (text: string, start: 'now' | 'at_reset'): Promise<string | undefined> => {
     if (admittingRef.current) throw new Error('admission in flight');
     admittingRef.current = true;
@@ -183,7 +228,25 @@ export function Chat({
         return result.jobId;
       }
       if (start !== 'now') throw new Error('conversation_cannot_be_queued');
-      const existing = await resumeLookup.current;
+      let existing = (await voiceLookup.current) ?? (await resumeLookup.current);
+      // Voice admission happens independently of the initial history lookup.
+      // Re-read before a typed follow-up so it joins the conversation voice created.
+      if (!existing && conversationVoiceTarget?.kind === 'edit') {
+        const current = await api<{ conversations: ConversationSummary[] }>(
+          `/games/${encodeURIComponent(target.gameId)}/conversations`,
+        );
+        if (!Array.isArray(current.conversations)) throw new Error('conversation_history_unavailable');
+        const match = current.conversations.find((item) => item.kind === 'edit' && item.branchId === target.branchId);
+        if (match?.phase && match.phase !== 'released') {
+          await api(
+            `/games/${encodeURIComponent(target.gameId)}/conversations/${encodeURIComponent(match.id)}/resume`,
+            {
+              method: 'POST',
+            },
+          );
+        }
+        existing = match?.id;
+      }
       if (existing) {
         await postChatText(existing, text, undefined, target.gameId, pendingMessages.current);
         forgetAdmissionKey(target);
@@ -357,6 +420,7 @@ export function Chat({
             onOptimistic={addMessage}
             onPosted={addMessage}
             onFailed={removeMessage}
+            onVoiceActivity={onVoiceActivity}
           />
         ) : (
           <Composer

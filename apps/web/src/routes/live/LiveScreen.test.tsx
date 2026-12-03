@@ -302,6 +302,9 @@ it('uses the owner bug workflow for the game owner', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   await waitFor(() => expect(ownerReport).toHaveBeenCalledOnce());
   expect(ownerReport.mock.calls[0]?.[1]).toMatchObject({ gameId: 'g1', branchId: 'main', owner: true });
+  const adapter = ownerReport.mock.calls[0]?.[0] as { start: (input: Record<string, string>) => Promise<unknown> };
+  await adapter.start({ gameId: 'g1', kind: 'repair', text: 'Stuck' });
+  expect(fetch).toHaveBeenCalledWith('/api/v1/games/g1/conversations', expect.objectContaining({ method: 'POST' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Keep talking to the agent' }));
   expect(screen.getByText('Conversation open')).toBeTruthy();
 }, 15000);

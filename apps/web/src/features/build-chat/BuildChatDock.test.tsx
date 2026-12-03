@@ -200,6 +200,36 @@ describe('BuildChatDock', () => {
     );
     expect(api).not.toHaveBeenCalledWith('/games/g_1/conversations', expect.objectContaining({ method: 'POST' }));
   });
+
+  it('sends a typed follow-up to the conversation started by voice after the initial lookup', async () => {
+    sessionState.userId = 'creator';
+    const conversationId = 'c_00000000-0000-4000-8000-000000000003';
+    let historyReads = 0;
+    api.mockImplementation(async (path: string, init?: { method?: string }) => {
+      if (path === '/voice/token')
+        return { token: 'token', url: 'wss://voice.example', expires_at: '2099-01-01T00:00:00Z' };
+      if (path === '/games/g_1/conversations' && init?.method !== 'POST') {
+        historyReads += 1;
+        return {
+          conversations:
+            historyReads === 1 ? [] : [{ id: conversationId, kind: 'edit', branchId: 'main', phase: 'released' }],
+        };
+      }
+      if (path.endsWith('/messages') && init?.method === 'POST') return { id: 'm_sent' };
+      return { messages: [], nextSince: 0 };
+    });
+    renderDock();
+    act(() => useDock.getState().startEdit({ gameId: 'g_1', branchId: 'main', title: 'Goblin Cellar' }));
+    await waitFor(() => expect(historyReads).toBe(1));
+    await send('Continue');
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(
+        `/games/g_1/conversations/${conversationId}/messages`,
+        expect.objectContaining({ method: 'POST', json: expect.objectContaining({ text: 'Continue' }) }),
+      ),
+    );
+    expect(api).not.toHaveBeenCalledWith('/games/g_1/conversations', expect.objectContaining({ method: 'POST' }));
+  });
   it('remounts chat state when switching jobs', async () => {
     const first = buildChatJob({ id: 'j_first' });
     const second = buildChatJob({ id: 'j_second', plan: { ...first.plan, title: 'Second build' } });

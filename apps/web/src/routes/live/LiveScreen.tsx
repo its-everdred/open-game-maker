@@ -12,7 +12,6 @@ import { Icon } from '../../components/Icon';
 import { MenuRing } from '../../components/MenuCircle';
 import { bugContext, sendReport, setBugContext } from '../../features/bug-report';
 import { fileBug } from '../../features/game-menu/file-bug';
-import { admitJob } from '../../features/scope-chat/admit';
 import { JobConversationModal } from '../../features/build-chat/JobConversationModal';
 import { gameJobsQueryKey, myJobsQueryKey } from '../../features/build-chat/jobs';
 import { FreshSignIn, needsFreshSignIn } from '../admin/AdminError';
@@ -178,7 +177,11 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
             setBugContext({ gameId: live.gameId, buildHash: `live-${ticket}` });
             if (game.data?.owner) {
               const result = await fileBug(
-                { admit: admitJob, report: (input) => sendReport({ ...input, omitError: true }) },
+                {
+                  start: ({ gameId, ...input }) =>
+                    api(`/games/${encodeURIComponent(gameId)}/conversations`, { method: 'POST', json: input }),
+                  report: (input) => sendReport({ ...input, omitError: true }),
+                },
                 { gameId: live.gameId, branchId: 'main', owner: true },
                 { text, log, attempt, captures },
               );

@@ -427,7 +427,10 @@ it('shows a microphone-disconnected error during conversation', async () => {
 it('keeps the microphone as a mute control and shows both live voice transcripts', async () => {
   fake.dictationMuted.mockClear();
   fake.voiceMuted.mockClear();
-  const { container } = render(<AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} />);
+  const onVoiceActivity = vi.fn();
+  const { container } = render(
+    <AiurComposer jobId="draft" voiceTarget={voiceTarget} postText={vi.fn()} onVoiceActivity={onVoiceActivity} />,
+  );
   const composer = container.querySelector('aiur-composer') as ComposerElement;
   await waitFor(() => expect(composer.adapters.dictation).toBeDefined());
   const mic = composer.shadowRoot!.querySelector<HTMLButtonElement>('[part="mic"]')!;
@@ -463,6 +466,7 @@ it('keeps the microphone as a mute control and shows both live voice transcripts
   fake.voiceLevel?.(0.8);
   expect(Array.from(waveform.querySelectorAll('i')).every((bar) => bar.style.transform === 'scaleY(0.10)')).toBe(true);
   fake.listeners.get('voice:transcript')!({ type: 'transcript', kind: 'final', text: 'Start run' });
+  expect(onVoiceActivity).toHaveBeenCalledOnce();
   fake.listeners.get('voice:agent_text')!({
     type: 'agent_text',
     turn_id: 'turn-1',

@@ -22,6 +22,7 @@ type Props = Pick<ComponentProps<typeof Composer>, 'jobId' | 'voiceTarget' | 'po
   wasAdmissionReused?: () => boolean;
   onOptimistic?: (message: StreamedChatMessage) => void;
   onFailed?: (messageId: string) => void;
+  onVoiceActivity?: () => void;
   uploadAttachment?: UploadAttachment;
 };
 
@@ -45,6 +46,7 @@ export function AiurComposer({
   onPosted,
   onOptimistic,
   onFailed,
+  onVoiceActivity,
   uploadAttachment = uploadChatAttachment,
   reading = 'inline',
 }: Props) {
@@ -66,10 +68,20 @@ export function AiurComposer({
     onPosted,
     onOptimistic,
     onFailed,
+    onVoiceActivity,
     uploadAttachment,
     wasAdmissionReused,
   });
-  callbacks.current = { postText, startJob, onPosted, onOptimistic, onFailed, uploadAttachment, wasAdmissionReused };
+  callbacks.current = {
+    postText,
+    startJob,
+    onPosted,
+    onOptimistic,
+    onFailed,
+    onVoiceActivity,
+    uploadAttachment,
+    wasAdmissionReused,
+  };
   const [error, setError] = useState('');
   const [voiceLive, setVoiceLive] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState<VoiceTranscript>({
@@ -401,9 +413,11 @@ export function AiurComposer({
                   element.removeAttribute('data-recording');
                   onEnd();
                 });
-                voice.on('transcript', (frame) =>
-                  setVoiceTranscript((current) => reduceVoiceTranscript(current, frame)),
-                );
+                voice.on('transcript', (frame) => {
+                  setVoiceTranscript((current) => reduceVoiceTranscript(current, frame));
+                  if (frame.type === 'transcript' && frame.kind === 'final' && frame.text.trim())
+                    callbacks.current.onVoiceActivity?.();
+                });
                 voice.on('agent_text', (frame) =>
                   setVoiceTranscript((current) => reduceVoiceTranscript(current, frame)),
                 );
@@ -419,6 +433,7 @@ export function AiurComposer({
                   offState();
                   if (openingPending && voiceRef.current === voice) {
                     voice.sendText(openingPending);
+                    callbacks.current.onVoiceActivity?.();
                     openingPending = '';
                   }
                 });

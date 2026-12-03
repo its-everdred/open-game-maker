@@ -1,3 +1,5 @@
+import { AiurConfigError, AiurHttpError } from '@ogm/aiur-client';
+
 // A held start itself is not idempotent upstream. The store must durably claim
 // creation before the network call and never automatically reclaim it after a crash.
 export type HeldIdentity = { conversation_id: string; ticket: string };
@@ -8,6 +10,8 @@ export interface HeldAdmissionStore {
   read(): Promise<HeldAdmissionState>;
   // Atomically change new -> creating; false means another request already claimed it.
   claim(): Promise<boolean>;
+  // Only release the claim when Aiur rejected the request before dispatch.
+  resetRejectedClaim(): Promise<void>;
   // These writes must be durable before they resolve and must not regress a later phase.
   recordHeld(held: HeldIdentity): Promise<void>;
   recordSent(): Promise<void>;
@@ -49,7 +53,17 @@ export async function startHeldWorker(
   const recoveringSent = state.phase === 'sent';
   if (state.phase === 'new') {
     if (!(await store.claim())) throw new Error('start_outcome_unknown');
-    const held = await client.startHeldConversation(input.privateContextRef);
+    let held: HeldIdentity;
+    try {
+      held = await client.startHeldConversation(input.privateContextRef);
+    } catch (error) {
+      if (
+        error instanceof AiurConfigError ||
+        (error instanceof AiurHttpError && (error.status === 401 || error.status === 403))
+      )
+        await store.resetRejectedClaim();
+      throw error;
+    }
     await store.recordHeld(held);
     state = { phase: 'held', held };
   }

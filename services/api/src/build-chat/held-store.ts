@@ -124,6 +124,7 @@ export function heldAdmissionStore(sqlite: Sqlite, id: string): HeldAdmissionSto
       sqlite
         .prepare("UPDATE agent_conversations SET phase = 'creating', updated_at = ? WHERE id = ? AND phase = 'new'")
         .run(new Date().toISOString(), id).changes === 1,
+    resetRejectedClaim: async () => advance('creating', 'new'),
     recordHeld: async (held: HeldIdentity) => {
       const changes = sqlite
         .prepare(

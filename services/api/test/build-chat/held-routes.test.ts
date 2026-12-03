@@ -7,6 +7,32 @@ vi.mock('../../src/voice/access.js', () => ({ voiceActor: () => ({ userId: 'crea
 import { as, chatJob, makeChatApp } from './setup.js';
 
 describe('game conversation admission', () => {
+  it('refuses an editor request to start an unapproved Player report', async () => {
+    const { app, deps } = await makeChatApp();
+    const gameId = chatJob().gameId;
+    deps.sqlite.prepare('UPDATE games SET github_path = ? WHERE id = ?').run('games/example', gameId);
+    deps.sqlite
+      .prepare(
+        `INSERT INTO reports (id, game_id, build_hash, signature, route, reproduction, reporter_id, approval, reporter_type, created_at)
+        VALUES ('pending-player', ?, 'build', 'sig', 'stored', 'wrong_behaviour', ?, 'pending', 'player', '2026-12-03T00:00:00.000Z')`,
+      )
+      .run(gameId, 'player');
+    const startHeldConversation = vi.fn();
+    deps.aiurClientForGame = async () => ({ startHeldConversation }) as unknown as AiurClient;
+    const response = await app.request(`/api/v1/games/${gameId}/conversations`, {
+      method: 'POST',
+      headers: { ...as('owner'), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        branchId: 'main',
+        kind: 'repair',
+        idempotencyKey: 'pending',
+        text: 'Fix this',
+        reportId: 'pending-player',
+      }),
+    });
+    expect(response.status).toBe(403);
+    expect(startHeldConversation).not.toHaveBeenCalled();
+  }, 120_000);
   it('resumes a held opening using the stored original words and idempotency key', async () => {
     const { app, deps } = await makeChatApp();
     deps.sqlite.prepare('UPDATE games SET github_path = ? WHERE id = ?').run('games/example', chatJob().gameId);

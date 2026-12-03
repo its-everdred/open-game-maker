@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { AiurHttpError } from '@ogm/aiur-client';
 import { startHeldWorker, type HeldAdmissionStore } from '../../src/build-chat/held-admission.js';
 
 function setup() {
@@ -10,6 +11,9 @@ function setup() {
       if (state.phase !== 'new') return false;
       state = { phase: 'creating' };
       return true;
+    },
+    resetRejectedClaim: async () => {
+      state = { phase: 'new' };
     },
     recordHeld: async (held) => {
       calls.push('persist-held');
@@ -57,6 +61,17 @@ function setup() {
 }
 
 describe('held worker admission', () => {
+  it('retries a start rejected by Aiur authentication without repeating an ambiguous start', async () => {
+    const { client, store, input, state } = setup();
+    client.startHeldConversation.mockRejectedValueOnce(
+      new AiurHttpError(401, 'unauthorized', 'unauthorized', 'daemon'),
+    );
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('unauthorized');
+    expect(state().phase).toBe('new');
+    await startHeldWorker(store, client, input);
+    expect(state().phase).toBe('released');
+    expect(client.startHeldConversation).toHaveBeenCalledTimes(2);
+  });
   it('persists its identity and delivers the first message after the cap and before release', async () => {
     const { calls, client, store, input, state } = setup();
     await startHeldWorker(store, client, input);
