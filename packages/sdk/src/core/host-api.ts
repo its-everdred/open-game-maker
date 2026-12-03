@@ -76,6 +76,10 @@ export class SdkHostApi implements HostApi {
     glyph: controlGlyph,
   };
 
+  readonly editor: NonNullable<HostApi['editor']> = {
+    setPanels: (panels) => this.send('editor.panels.set', { panels }),
+  };
+
   readonly back: NonNullable<HostApi['back']> = {
     set: (options) => {
       this.backEnabled = options.enabled;

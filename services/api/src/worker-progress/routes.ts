@@ -17,7 +17,7 @@ import {
 import { listEditorPreviews, listPreviewHistory, listPreviews } from '../previews/store.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { HttpError } from '../app/errors.js';
-import { authorizedCreatorReviewGame, authorizedReviewGame } from '../games/authorize.js';
+import { authorizedActivityGame, authorizedCreatorReviewGame, authorizedReviewGame } from '../games/authorize.js';
 import { requirePrincipal } from '../app/principal.js';
 import { listWorkers } from './list.js';
 import { logIncomplete, sourceError } from './incomplete-log.js';
@@ -62,7 +62,8 @@ function orderConversation<T extends { at?: string }>(messages: T[]): Omit<T, 'a
 
 export const prefix = '/api/v1';
 const routes = new Hono<ApiBindings>().get('/games/:gameId/workers', async (c) => {
-  const game = authorizedReviewGame(c);
+  const activity = c.req.query('activity') === '1';
+  const game = activity ? authorizedActivityGame(c) : authorizedReviewGame(c);
   const deps = c.get('deps');
   const history = game.slug ? recentCompletions(deps.db, game.slug) : { cursor: 0, completed: [] };
   // The QA game (#859) has no repository and no workers.
@@ -159,7 +160,14 @@ const routes = new Hono<ApiBindings>().get('/games/:gameId/workers', async (c) =
     const states = item.labels
       .filter((label) => label.startsWith('agent:') || [...scope.slugs].some((slug) => label.startsWith(`${slug}:`)))
       .map((label) => label.replace(/^[^:]+:/, ''))
-      .filter((state) => ['human-review', 'ci-wait', 'merging'].includes(state));
+      .filter((state) =>
+        [
+          'human-review',
+          'ci-wait',
+          'merging',
+          ...(activity ? ['todo', 'in-progress', 'rework', 'error', 'parked'] : []),
+        ].includes(state),
+      );
     if (states.length !== 1) continue;
     const prior = byTicket.get(item.ticket);
     if (prior?.running && prior.percent !== 100) {
@@ -307,16 +315,16 @@ async function chatTicket(c: Context<ApiBindings>, game: GameRow) {
   return { ticket, key: ticketChatKey(game.id, repo, ticket), repo: { ...repo, scope, read } };
 }
 
-// The creator's own messages on a ticket, each with the images it carried, links signed for the app origin.
-async function sentMessages(deps: AppDeps, key: string) {
-  const sign = (hash: BlobHash) => reviewMediaUrl(deps.blobStore, deps.config.appOrigin, hash);
+// The creator's own messages on a ticket, with content IDs for its images.
+async function sentMessages(deps: AppDeps, key: string, gameId: string) {
+  const sign = (hash: BlobHash) => reviewMediaUrl(deps, `game:${gameId}`, hash);
   return Promise.all(
     listSince(deps.sqlite, key, 0, 10000).map(async (row) => {
       const images = await Promise.all(
-        messageAttachments(deps.sqlite, row.id).map(async (file) => ({
-          name: file.name,
-          url: await sign(file.blobHash),
-        })),
+        messageAttachments(deps.sqlite, row.id).map(async (file) => {
+          await sign(file.blobHash);
+          return { name: file.name, id: file.blobHash };
+        }),
       );
       return {
         text: row.text ?? '',
@@ -332,10 +340,11 @@ routes.get('/games/:gameId/tickets/:ticket/conversation', async (c) => {
   const game = authorizedReviewGame(c);
   const deps = c.get('deps');
   const { ticket: ticketId, key, repo: real } = await chatTicket(c, game);
-  if (!real) return c.json({ messages: orderConversation(await sentMessages(deps, key)), workerUnavailable: false });
+  if (!real)
+    return c.json({ messages: orderConversation(await sentMessages(deps, key, game.id)), workerUnavailable: false });
   const { scope, read, ...repo } = real;
   const comments = await read(repo, ticketId, [...scope.slugs], scope.owned.has(ticketId));
-  const sent = await sentMessages(deps, key);
+  const sent = await sentMessages(deps, key, game.id);
   try {
     const client = await deps.aiurClientForGame(game.id);
     const [progress, transcript] = await Promise.allSettled([
@@ -454,7 +463,7 @@ routes.post('/games/:gameId/tickets/:ticket/conversation', async (c) => {
   return c.json({ status: 'sent' });
 });
 routes.get('/games/:gameId/tickets/:ticket/detail', async (c) => {
-  const game = authorizedReviewGame(c);
+  const game = c.req.query('activity') === '1' ? authorizedActivityGame(c) : authorizedReviewGame(c);
   const deps = c.get('deps');
   const ticket = c.req.param('ticket');
   if (!/^[\w-]{1,64}$/u.test(ticket)) throw new HttpError(404, 'ticket_not_found');
@@ -473,7 +482,7 @@ routes.get('/games/:gameId/tickets/:ticket/detail', async (c) => {
     throw new HttpError(503, 'ticket_detail_unavailable');
   });
   // Through the app origin like review media: a phone on the public app cannot load the blob host's own address (#875).
-  const sign = (hash: BlobHash) => reviewMediaUrl(deps.blobStore, deps.config.appOrigin, hash);
+  const sign = (hash: BlobHash) => reviewMediaUrl(deps, `game:${game.id}`, hash);
   return c.json(await ticketDetailView(deps, client, ticket, sign, read));
 });
 export default routes;

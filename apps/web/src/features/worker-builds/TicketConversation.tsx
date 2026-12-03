@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChatAttachment } from '@ogm/contracts/browser';
 import { Dialog } from '../../components/Dialog';
 import { api } from '../../lib/api/client';
+import { blobUrl } from '../../lib/blob-url';
 import { AiurComposer } from '../build-chat/AiurComposer';
 import { ConversationReviews } from './ConversationReviews';
 import '../build-chat/conversation-modal.css';
@@ -33,7 +34,7 @@ export function TicketConversation({
     queryKey: ['ticket-conversation', creatorId, ticket.gameId, ticket.ticket],
     queryFn: () =>
       api<{
-        messages: { text: string; pending?: boolean; id?: string; images?: { name: string; url: string }[] }[];
+        messages: { text: string; pending?: boolean; id?: string; images?: { name: string; id: string }[] }[];
         workerUnavailable: boolean;
       }>(path),
     retry: false,
@@ -45,7 +46,7 @@ export function TicketConversation({
   async function deliver(message: { text: string; id: string; attachments?: string[] }) {
     await queryClient.cancelQueries({ queryKey: ['ticket-conversation', creatorId, ticket.gameId, ticket.ticket] });
     try {
-      await api(path, { method: 'POST', json: message });
+      await api(path, { method: 'POST', reauthenticate: true, json: message });
     } finally {
       await conversation.refetch();
     }
@@ -66,6 +67,7 @@ export function TicketConversation({
     if (type.startsWith('image/'))
       return api<ChatAttachment>(`${path}/uploads`, {
         method: 'POST',
+        reauthenticate: true,
         headers: { 'content-type': type, 'x-file-name': encodeURIComponent(file.name) },
         body: file,
       });
@@ -121,11 +123,12 @@ export function TicketConversation({
         }}
       >
         {tab === 'chat' &&
+          !conversation.isError &&
           conversation.data?.messages.map((message, index) => (
             <p key={index} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
               {message.text}
               {message.images?.map((image) => (
-                <img key={image.url} className="ticket-conversation-image" src={image.url} alt={image.name} />
+                <img key={image.id} className="ticket-conversation-image" src={blobUrl(image.id)} alt={image.name} />
               ))}
               {message.pending && (
                 <>
@@ -145,18 +148,22 @@ export function TicketConversation({
             </p>
           ))}
         {tab === 'chat' && conversation.isLoading && <p>Loading conversation…</p>}
-        {tab === 'chat' && conversation.isError && <p role="alert">Could not load this conversation.</p>}
-        {tab === 'chat' && conversation.data?.workerUnavailable && <p role="alert">Worker updates are unavailable.</p>}
-        {tab === 'chat' && conversation.data?.messages.length === 0 && <p>No messages yet.</p>}
-        <ConversationReviews
-          gameId={ticket.gameId}
-          ticket={ticket.ticket}
-          creatorId={creatorId}
-          inline
-          showEmpty={tab === 'reviews'}
-        />
+        {conversation.isError && <p role="alert">Could not load this conversation.</p>}
+        {tab === 'chat' && !conversation.isError && conversation.data?.workerUnavailable && (
+          <p role="alert">Worker updates are unavailable.</p>
+        )}
+        {tab === 'chat' && !conversation.isError && conversation.data?.messages.length === 0 && <p>No messages yet.</p>}
+        {!conversation.isError && (
+          <ConversationReviews
+            gameId={ticket.gameId}
+            ticket={ticket.ticket}
+            creatorId={creatorId}
+            inline
+            showEmpty={tab === 'reviews'}
+          />
+        )}
       </div>
-      {tab === 'chat' && (
+      {tab === 'chat' && !conversation.isError && (
         <>
           <AiurComposer jobId={ticket.ticket} postText={post} uploadAttachment={upload} />
           {sendError && <p role="alert">Message delivery could not be confirmed. Try again.</p>}

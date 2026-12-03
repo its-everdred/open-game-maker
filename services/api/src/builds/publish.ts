@@ -195,6 +195,7 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
         join(buildTarget, '.ogm-display.json'),
         JSON.stringify({
           logo: manifest.data.logo,
+          logoInArt: manifest.data.logoInArt,
           loading: manifest.data.loading,
           genres: manifest.data.genres,
           description: manifest.data.description,
@@ -318,7 +319,8 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
 type DisplayManifest = {
   images?: Record<string, { variants?: Record<string, string> }>;
   logo?: string;
-  loading?: { portrait: string; landscape: string };
+  logoInArt?: boolean;
+  loading?: { portrait?: string; landscape: string };
   genres?: string[];
   description?: string;
   tags?: string[];
@@ -398,7 +400,9 @@ async function writeDisplayImages(target: string, manifest: DisplayManifest): Pr
   const rest = await makeDisplayImages(
     target,
     manifest.logo,
-    manifest.loading ? [manifest.loading.portrait, manifest.loading.landscape] : [],
+    manifest.loading
+      ? [...(manifest.loading.portrait ? [manifest.loading.portrait] : []), manifest.loading.landscape]
+      : [],
     Object.values(manifest.images ?? {}).flatMap((slot) => Object.values(slot.variants ?? {})),
     Object.keys(cards),
   );
@@ -419,6 +423,7 @@ async function publishDisplayImages(
       temporary,
       JSON.stringify({
         logo: manifest.logo,
+        logoInArt: manifest.logoInArt,
         loading: manifest.loading,
         genres: manifest.genres,
         description: manifest.description,

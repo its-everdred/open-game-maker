@@ -33,6 +33,35 @@ it('offers only declared panels and sends their declared actions', () => {
   expect(screen.getByRole('button', { name: 'Arena' })).toBeVisible();
 });
 
+it('hides panels on request and displays restored control values', () => {
+  const speed = {
+    id: 'hero.speed',
+    label: 'Speed',
+    scope: 'global' as const,
+    path: '/globals/hero.speed',
+    widget: { kind: 'slider' as const, min: 0, max: 10 },
+    default: 1,
+  };
+  const props = {
+    panels: [{ id: 'tuning' as const, controls: [speed.id] }],
+    controls: [speed],
+    doc: { schemaVersion: 1, globals: { 'hero.speed': 1 }, entities: {} },
+    shipped: { schemaVersion: 1, globals: { 'hero.speed': 1 }, entities: {} },
+    selectedIds: [] as string[],
+    readOnly: false,
+    onCommand: vi.fn(),
+    onAction: vi.fn(),
+    onRevert: vi.fn(),
+    onSave: vi.fn(),
+  };
+  const view = render(<DevPanelHost {...props} panelState={{ tuning: { visible: false } }} />);
+  expect(screen.queryByRole('button', { name: 'Tuning' })).not.toBeInTheDocument();
+  view.rerender(<DevPanelHost {...props} panelState={{ tuning: { visible: true, values: { 'hero.speed': 7 } } }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Tuning' }));
+  expect(screen.getByRole('slider', { name: 'Speed' })).toHaveValue('7');
+  expect(screen.getByText('7')).toBeVisible();
+});
+
 it('saves and reverts only changed controls in the selected panel', () => {
   const save = vi.fn();
   const revert = vi.fn();

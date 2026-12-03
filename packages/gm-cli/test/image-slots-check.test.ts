@@ -259,6 +259,14 @@ describe('creator-visible image slots', () => {
     expect(result.out[0]).toContain('images.loading: missing variant for phone-portrait');
   });
 
+  it('allows a landscape-only loading source without portrait viewport variants', async () => {
+    const root = tempDir();
+    mkdirSync(join(root, 'public/media'), { recursive: true });
+    manifest(root, { loading: { landscape: 'media/l.png' } });
+    await image(root, 'media/l.png', 2560, 1440);
+    expect(await checkImageSlots(root)).toEqual([]);
+  });
+
   it('uses EXIF-oriented dimensions when validating JPEG variants', async () => {
     const root = tempDir();
     const path = join(root, 'public/media/portrait.jpg');

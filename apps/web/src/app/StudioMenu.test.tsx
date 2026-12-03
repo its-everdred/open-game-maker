@@ -17,9 +17,11 @@ import { notifyState, pushUpdate, scopedUpdates, setUpdateOwner } from '../lib/n
 
 function TestStudioMenu() {
   return (
-    <GameMenuProvider>
-      <StudioMenu />
-    </GameMenuProvider>
+    <QueryClientProvider client={queryClient}>
+      <GameMenuProvider>
+        <StudioMenu />
+      </GameMenuProvider>
+    </QueryClientProvider>
   );
 }
 
@@ -118,6 +120,7 @@ const state = vi.hoisted(() => ({
     percent: number | null;
     etaSeconds: number | null;
     state?: string;
+    running?: boolean;
   }>,
 }));
 
@@ -350,10 +353,12 @@ describe('StudioMenu', () => {
     }
     render(
       <MemoryRouter initialEntries={['/g/game-1?mode=edit']}>
-        <GameMenuProvider>
-          <StudioMenu />
-          <VerifiedEditor />
-        </GameMenuProvider>
+        <QueryClientProvider client={queryClient}>
+          <GameMenuProvider>
+            <StudioMenu />
+            <VerifiedEditor />
+          </GameMenuProvider>
+        </QueryClientProvider>
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
@@ -520,6 +525,14 @@ describe('StudioMenu', () => {
     expect(screen.getByText('Forest backdrop')).toBeVisible();
     expect(screen.getByText('50%')).toBeVisible();
     expect(screen.queryByText(/left/)).toBeNull();
+  });
+
+  it('opens activity from the library banner while agents are running', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.workers = [{ ticket: '12', title: 'Forest backdrop', percent: 50, etaSeconds: 10, running: true }];
+    renderMenu('/all');
+    fireEvent.click(screen.getByRole('button', { name: /1 agent working/ }));
+    expect(screen.getByRole('region', { name: 'Activity' })).toBeVisible();
   });
 
   it('does not describe build progress while a creator is playing', () => {
@@ -725,10 +738,12 @@ describe('StudioMenu', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     render(
       <MemoryRouter initialEntries={[{ pathname: '/g/game-1', state: { openActivity: true } }]}>
-        <GameMenuProvider>
-          <StudioMenu />
-          <TestPlayControls onEdit={vi.fn()} />
-        </GameMenuProvider>
+        <QueryClientProvider client={queryClient}>
+          <GameMenuProvider>
+            <StudioMenu />
+            <TestPlayControls onEdit={vi.fn()} />
+          </GameMenuProvider>
+        </QueryClientProvider>
       </MemoryRouter>,
     );
     expect(await screen.findByRole('region', { name: 'Activity' })).toBeVisible();

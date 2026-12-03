@@ -1266,7 +1266,7 @@ export function GameScreen({
   });
   const gameStage = (
     <div className="game-stage-area" data-edit-frame={mode === 'edit' ? '' : undefined}>
-      {mode === 'edit' && (
+      {mode === 'edit' && frameState.editorPanels?.map?.visible !== false && (
         <SceneStrip
           gameId={gameId}
           build={runningBuildId}
@@ -1507,6 +1507,7 @@ export function GameScreen({
           frameRef.current?.editorAction?.(id);
           if (editorPlaying) frameRef.current?.setMode('play');
         }}
+        panelState={frameState.editorPanels}
         onPanelRevert={(changes) => {
           const state = sessionStore.getState();
           const commands = changes.flatMap(({ resets }) => resets);

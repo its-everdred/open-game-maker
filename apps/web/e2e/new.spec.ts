@@ -391,7 +391,7 @@ const aiStyleCatalog = [
           {
             id: 'pixel-town',
             name: 'Pixel Town',
-            thumbnailUrl: '/e2e/pixel.svg',
+            thumbnailId: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
             aiGenerated: false,
           },
         ],
@@ -406,7 +406,7 @@ const aiStyleCatalog = [
           {
             id: 'angais-pixel-art-atlas',
             name: 'Pixel Art Atlas',
-            thumbnailUrl: '/e2e/pixel.svg',
+            thumbnailId: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
             aiGenerated: true,
           },
         ],
@@ -421,7 +421,7 @@ const aiStyleCatalog = [
           {
             id: 'smallscaleint-knight',
             name: 'Knight',
-            thumbnailUrl: '/e2e/knight.svg',
+            thumbnailId: 'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
             aiGenerated: false,
           },
         ],
@@ -429,6 +429,31 @@ const aiStyleCatalog = [
     ],
   },
 ];
+
+// Kevin approved the form on 2026-12-03 asking that its titles be centered: the title sits on the screen's centre line,
+// not in the space left beside Back, and a long title must not run into Back.
+test('form step titles are centered on the screen', async ({ page }) => {
+  test.setTimeout(180_000);
+  await installAuthRoutes(page, { signedIn: true, github: 'kim' });
+  await installNewRoutes(page);
+  const width = page.viewportSize()?.width ?? 0;
+
+  for (const step of ['genre', 'family', 'view', 'world', 'players', 'summary', 'talk']) {
+    await page.goto(`/new?test&step=${step}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__ogmHost?.get('new') !== undefined);
+    const title = page.locator('.new-game-head > h1');
+    await expect(title).not.toBeEmpty();
+    const [titleBox, backBox] = await Promise.all([title.boundingBox(), page.locator('.new-back').boundingBox()]);
+    const textLeft = await title.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().left;
+    });
+
+    expect(Math.abs(titleBox!.x + titleBox!.width / 2 - width / 2), step).toBeLessThanOrEqual(1);
+    expect(textLeft, step).toBeGreaterThanOrEqual(backBox!.x + backBox!.width);
+  }
+});
 
 async function openReadyNewGame(page: Page): Promise<Locator> {
   await page.goto('/new?test&step=genre', { waitUntil: 'domcontentloaded' });

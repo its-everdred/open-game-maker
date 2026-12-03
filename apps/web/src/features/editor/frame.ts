@@ -53,6 +53,7 @@ export type GameFrameState = {
   back?: { enabled: boolean; label?: string };
   /** Unset until the game reports; a game without the SDK's HD-2D never does. */
   hd2d?: Hd2dReport;
+  editorPanels?: Record<string, { visible: boolean; values?: Record<string, unknown> }>;
 };
 
 /** The game hides the host Pause control only in play, while its bridge is up; any failure shows it again. */
@@ -469,6 +470,28 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
     current = { ...current, hd2d: report };
     publish();
   });
+  const stopEditorPanels = frame.on('editor.panels.set', ({ panels }) => {
+    if (current.manifest) {
+      const declared = new Map<string, NonNullable<GameManifest['editorPanels']>[number]>(
+        current.manifest.editorPanels?.map((panel) => [panel.id, panel]) ?? [],
+      );
+      current = {
+        ...current,
+        editorPanels: Object.fromEntries(
+          panels.flatMap(({ id, visible, values }) => {
+            const panel = declared.get(id);
+            if (!panel) return [];
+            const controls = new Set(panel.controls);
+            const currentValues = Object.fromEntries(
+              Object.entries(values ?? {}).filter(([controlId]) => controls.has(controlId)),
+            );
+            return [[id, { visible, values: currentValues }]];
+          }),
+        ),
+      };
+      publish();
+    }
+  });
   const stopRoomMessages = (
     [
       'net.input',
@@ -641,6 +664,7 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
       stopPauseRequest();
       stopBack();
       stopHd2d();
+      stopEditorPanels();
       for (const stop of stopRoomMessages) stop();
       if (activePlacement !== undefined) {
         clearTimeout(activePlacement.timer);

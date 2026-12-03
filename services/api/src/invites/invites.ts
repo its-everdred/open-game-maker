@@ -159,6 +159,18 @@ export async function acceptInvitation(
       .set({ acceptedAt, acceptedBy: userId })
       .where(eq(schema.invitations.id, fresh.id))
       .run();
+    // The invitee signed in on the open invitation; keep them allowed once it is accepted.
+    if (fresh.email) {
+      tx.insert(schema.allowedUsers)
+        .values({
+          email: fresh.email.trim().toLowerCase(),
+          role: fresh.kind === 'member' && fresh.capability === 'creator' ? 'maker' : 'player',
+          addedBy: fresh.inviterId,
+          addedAt: acceptedAt,
+        })
+        .onConflictDoNothing()
+        .run();
+    }
 
     if (fresh.kind === 'member') {
       const existing = tx

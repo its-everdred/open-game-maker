@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { Readable } from 'node:stream';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 
@@ -14,11 +15,14 @@ import {
 } from '@ogm/contracts';
 import { schema } from '@ogm/db';
 import { authorize, type Actor } from '@ogm/policy';
+import { serveAuthorizedBlob, type BlobHash } from '@ogm/blob-store';
 import { countDistinct, eq } from 'drizzle-orm';
 
 import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
 import { createRateLimiter } from '../auth/rate-limit.js';
 import { findGame, findGameForPlay, getGameAccess, hasGameAccess } from '../games/games.js';
+import { isReviewAdmin } from '../games/review-admin.js';
+import { latestRoundForTicket } from '../review-rounds/store.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import { readBoundedBody } from '../app/read-body.js';
@@ -50,7 +54,6 @@ import { cleanupEnergyProbeReport } from '../qa/energy-report.js';
 import { allowJobCreate } from '../jobs/rate-limit.js';
 
 const BUNDLE_TYPES = new Set(['application/octet-stream', 'application/json', 'application/gzip']);
-const BUNDLE_URL_TTL_MS = 5 * 60 * 1000;
 
 type ReportsContext = { perUser: ReturnType<typeof createRateLimiter>; issueWriter: IssueWriter };
 const contexts = new WeakMap<AppDeps, ReportsContext>();
@@ -186,7 +189,19 @@ const routes = new Hono<ApiBindings>()
     const actor = actorFromPrincipal(principal);
     if (!context(deps).perUser(actor.userId)) throw new HttpError(429, 'rate_limited');
     const body = await parseBody(c, CreateReport);
-    const game = findGameForPlay(deps.db, body.gameId, actor);
+    const round =
+      body.liveTicket && body.skipRepair === true && !body.error && isReviewAdmin(deps, principal)
+        ? latestRoundForTicket(deps.db, body.gameId, body.liveTicket)
+        : undefined;
+    const liveReview = Boolean(
+      round &&
+      round.verdict === null &&
+      (JSON.parse(round.media) as { kind: string; ref: string }[]).some(
+        (item) => item.kind === 'build' && item.ref === `live-${round.id}`,
+      ),
+    );
+    const game = liveReview ? findGame(deps.db, body.gameId) : findGameForPlay(deps.db, body.gameId, actor);
+    if (liveReview && game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
     const resource = {
       gameId: game.id,
       familyId: game.familyId,
@@ -196,7 +211,7 @@ const routes = new Hono<ApiBindings>()
       granted: hasGameAccess(deps.db, game.id, actor.userId, actor.capability),
       gameAccess: getGameAccess(deps.db, game.id, actor.userId),
     };
-    requireAuthorization(authorize(actor, 'game.play', resource));
+    if (!liveReview) requireAuthorization(authorize(actor, 'game.play', resource));
     requireAuthorization(authorize(actor, 'report.file'));
     const canEdit = authorize(actor, 'game.edit', resource).ok;
     if (canEdit && actor.userId === game.ownerId && !body.skipRepair) {
@@ -285,10 +300,6 @@ const routes = new Hono<ApiBindings>()
     if (body.staleBefore > body.now) throw new HttpError(400, 'invalid_stale_before');
     const report = claimTriage(deps, body);
     if (!report) return c.json({ report: null });
-    const { url } = await deps.blobStore.signedGet(
-      report.bundleKey as Parameters<AppDeps['blobStore']['signedGet']>[0],
-      new Date(Date.parse(body.now) + BUNDLE_URL_TTL_MS),
-    );
     return c.json({
       reportId: report.id,
       gameId: report.gameId,
@@ -298,8 +309,15 @@ const routes = new Hono<ApiBindings>()
       ...(report.jobId ? { jobId: report.jobId } : {}),
       ...(report.text ? { text: report.text } : {}),
       ...(report.errorJson ? { error: JSON.parse(report.errorJson) as ReportError } : {}),
-      bundleUrl: url,
     });
+  })
+  .get('/triage/:id/bundle', async (c) => {
+    requireRepairService(c);
+    const report = findReport(c.get('deps').db, c.req.param('id'));
+    if (report.triageState !== 'processing' || report.bundleKey === null) throw new HttpError(404, 'bundle_not_found');
+    const result = await serveAuthorizedBlob(c.get('deps').blobStore, report.bundleKey as BlobHash);
+    const body = result.stream ? (Readable.toWeb(result.stream as Readable) as ReadableStream) : null;
+    return new Response(body, { status: result.status, headers: result.headers });
   })
   .get('/triage/dedupe', (c) => {
     requireRepairService(c);
@@ -370,11 +388,7 @@ const routes = new Hono<ApiBindings>()
     const game = findGame(deps.db, report.gameId);
     requireAuthorization(authorize(actorFromPrincipal(principal), 'report.view', { familyId: game.familyId }));
     if (report.bundleKey === null) throw new HttpError(404, 'bundle_not_found');
-    const { url } = await deps.blobStore.signedGet(
-      report.bundleKey as Parameters<AppDeps['blobStore']['signedGet']>[0],
-      new Date(Date.now() + BUNDLE_URL_TTL_MS),
-    );
-    return c.redirect(url, 302);
+    return c.redirect(`/blobs/sha256/${report.bundleKey.slice(7)}`, 302);
   })
   .get('/:id/screenshot', (c) => {
     const principal = requirePrincipal(c, ['user']);

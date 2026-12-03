@@ -24,9 +24,9 @@ const view: TicketDetailView = {
   issueUrl: 'https://github.com/owner/blobs/issues/644',
   pr: { number: 666, url: 'https://github.com/owner/blobs/pull/666', state: 'merged', ci: 'passed' },
   media: [
-    { id: 'a', kind: 'image', url: '/blobs/sha256/a?sig=1', caption: 'Title card' },
-    { id: 'b', kind: 'video', url: '/blobs/sha256/b?sig=1', caption: '23 s cut' },
-    { id: 'c', kind: 'audio', url: '/blobs/sha256/c?sig=1', caption: null },
+    { id: 'a', kind: 'image', blobId: `sha256:${'a'.repeat(64)}`, caption: 'Title card' },
+    { id: 'b', kind: 'video', blobId: `sha256:${'b'.repeat(64)}`, caption: '23 s cut' },
+    { id: 'c', kind: 'audio', blobId: `sha256:${'c'.repeat(64)}`, caption: null },
   ],
   mediaPending: 0,
   timeline: [
@@ -64,9 +64,12 @@ describe('ticket detail', () => {
     for (const chip of ['Needs review', 'Playtesting and verification', '#666 Merged', 'Checks passed'])
       expect(within(dialog).getByText(chip)).toBeVisible();
     expect(within(dialog).getByText('Capturing the 16:9 cut')).toBeVisible();
-    expect(within(dialog).getByRole('img', { name: 'Title card' })).toHaveAttribute('src', view.media[0]!.url);
-    expect(dialog.querySelector('video')).toHaveAttribute('src', view.media[1]!.url);
-    expect(dialog.querySelector('audio')).toHaveAttribute('src', view.media[2]!.url);
+    expect(within(dialog).getByRole('img', { name: 'Title card' })).toHaveAttribute(
+      'src',
+      `/blobs/sha256/${'a'.repeat(64)}`,
+    );
+    expect(dialog.querySelector('video')).toHaveAttribute('src', `/blobs/sha256/${'b'.repeat(64)}`);
+    expect(dialog.querySelector('audio')).toHaveAttribute('src', `/blobs/sha256/${'c'.repeat(64)}`);
     // Newest first, with the creator's words quoted.
     const entries = within(dialog)
       .getAllByRole('listitem')

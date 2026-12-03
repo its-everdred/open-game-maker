@@ -4,8 +4,10 @@ import { installAuthRoutes } from './fixtures/auth-routes';
 import { installGameApi } from './support/mock-game-api';
 
 const jobId = 'j_8f1c2a4e-5b6d-4c7e-9f00-1a2b3c4d5e6f';
-const imageUrl = '/proto/art/goblin-play.webp';
-const clipUrl = 'https://media.example.test/clip.mp4';
+const imageId = `sha256:${'a'.repeat(64)}`;
+const secondId = `sha256:${'b'.repeat(64)}`;
+const clipId = `sha256:${'c'.repeat(64)}`;
+const imageUrl = `/blobs/sha256/${imageId.slice(7)}`;
 
 const job = {
   id: jobId,
@@ -42,11 +44,11 @@ const job = {
 };
 
 const messages = [
-  message('m_1', 'image', { text: 'First door sketch', media: media(imageUrl) }),
-  message('m_2', 'image', { text: 'Moonlit door sketch', media: media(`${imageUrl}?second`) }),
+  message('m_1', 'image', { text: 'First door sketch', media: media(imageId) }),
+  message('m_2', 'image', { text: 'Moonlit door sketch', media: media(secondId) }),
   message('m_3', 'clip', {
     text: 'The door swings open',
-    media: { ...media(clipUrl), poster: `${imageUrl}?poster`, duration_ms: 4_000 },
+    media: { ...media(clipId), poster_id: imageId, duration_ms: 4_000 },
   }),
   message('m_4', 'text', { text: 'I added the moonlight.' }),
   message('m_5', 'progress', { actor: 'system', text: 'Door animation wired up' }),
@@ -101,7 +103,7 @@ test('phone build dock opens the streamed chat and posts text once', async ({ pa
   await expect(page.locator('.build-chat-row.media img')).toHaveCount(2);
   const clip = page.locator('.build-chat-row.media video');
   await expect(clip).toHaveCount(1);
-  await expect(clip).toHaveAttribute('poster', `${imageUrl}?poster`);
+  await expect(clip).toHaveAttribute('poster', imageUrl);
   expect(await clip.evaluate((element) => (element as HTMLVideoElement).muted)).toBe(true);
   await expect(page.getByText('Door animation wired up')).toBeVisible();
   await expect(page.getByText('Which door looks right?', { exact: true })).toBeVisible();
@@ -419,6 +421,13 @@ test('names a message the build chat could not send at 390x844', async ({ page }
 });
 
 async function installBuildRoutes(page: Page, options: { brokenPicker?: boolean; posts?: unknown[] } = {}) {
+  await page.route('**/blobs/sha256/*', (route) =>
+    route.fulfill({
+      path: route.request().url().endsWith(clipId.slice(7))
+        ? 'e2e/fixtures/tiny.mp4'
+        : 'public/proto/art/goblin-play.webp',
+    }),
+  );
   await page.route('**/api/v1/games', (route) =>
     json(route, {
       games: options.brokenPicker
@@ -488,8 +497,8 @@ function message(id: string, kind: string, overrides: Record<string, unknown>) {
   };
 }
 
-function media(url: string) {
-  return { url, width: 640, height: 360 };
+function media(id: string) {
+  return { id, width: 640, height: 360 };
 }
 
 async function json(route: Route, body: unknown, status = 200) {

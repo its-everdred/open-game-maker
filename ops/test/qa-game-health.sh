@@ -63,6 +63,10 @@ if [[ $role == player && ${TIMEOUT:-} == 1 ]]; then
   fi
   exit 1
 fi
+if [[ $role == player && ${CLOSED:-} == 1 ]]; then
+  printf '{"failures":["locator.tap: Target page, context or browser has been closed"]}\n' > "$out/health-check.json"
+  exit 1
+fi
 if [[ $role == player && $device == iphone && ${FAIL:-} == 1 ]]; then
   printf '{"failures":["bridge error"]}\n' > "$out/health-check.json"
   exit 1
@@ -131,6 +135,11 @@ TIMEOUT=1 DEADLINE=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" -
 rc=$?
 set -e
 assert_eq 2 "$rc" 'browser deadline and its closure are incomplete, not a broken game'
+set +e
+CLOSED=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 2 "$rc" 'locator closure without a deadline is incomplete, not a broken game'
 set +e
 TIMEOUT=1 FAIL=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 rc=$?

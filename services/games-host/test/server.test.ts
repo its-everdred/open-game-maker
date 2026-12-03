@@ -100,6 +100,7 @@ describe('games-host server', () => {
       version: 'test',
       workerScript,
       releaseGate: true,
+      authorizationReuseMs: 0 /* the reuse window is covered by its own test */,
       authorize: async ({ grant }) => Boolean(grant && allowed),
     });
     const token = 'a'.repeat(43);
@@ -256,6 +257,7 @@ describe('games-host server', () => {
       version: 'test',
       workerScript,
       requireGameGrants: true,
+      authorizationReuseMs: 0 /* the reuse window is covered by its own test */,
       authorize: async ({ grant }) => Boolean(grant && allowed),
     });
     const token = 'a'.repeat(43);
@@ -290,7 +292,8 @@ describe('games-host server', () => {
   });
 
   // A boot fetches hundreds of files through one grant at once; one API call per file timed out on a loaded host and
-  // 404ed most of Blobs' blobs (2026-11-29). Concurrent identical checks share one call; a settled check is never reused.
+  // 404ed most of Blobs' blobs (2026-11-29). Concurrent identical checks share one call; with reuse off, a settled check
+  // is never reused, so a revoked grant is denied on the next request.
   it('shares one in-flight draft grant check across a burst and checks again afterwards', async () => {
     let calls = 0;
     let release!: () => void;
@@ -301,6 +304,7 @@ describe('games-host server', () => {
       appOrigin: 'https://app.example.test',
       version: 'test',
       workerScript,
+      authorizationReuseMs: 0,
       authorize: async () => {
         calls += 1;
         await gate;
@@ -316,6 +320,35 @@ describe('games-host server', () => {
     allowed = false;
     expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(404);
     expect(calls).toBe(2);
+  });
+
+  // Waves of files after the first burst each cost an API round trip: at load ~70 that was ~4.5 s per wave and Blobs took
+  // over a minute to boot, with 8 s timeouts turning files into 503s (2026-12-03). An allowed grant is reused briefly;
+  // a denial is never reused, and a revoked grant is denied once the reuse window ends.
+  it('reuses an allowed grant check briefly, never a denial', async () => {
+    let calls = 0;
+    let allowed = true;
+    const host = createApp({
+      root,
+      appOrigin: 'https://app.example.test',
+      version: 'test',
+      workerScript,
+      authorizationReuseMs: 200,
+      authorize: async () => {
+        calls += 1;
+        return allowed;
+      },
+    });
+    const token = 'a'.repeat(43);
+    for (let wave = 0; wave < 5; wave += 1)
+      expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(200);
+    expect(calls).toBe(1);
+    allowed = false;
+    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(404);
+    expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(404);
+    expect(calls).toBe(3);
   });
 
   // A sandboxed draft frame has an opaque origin: a shared blob it fetches by a runtime-built /a/ URL needs CORS

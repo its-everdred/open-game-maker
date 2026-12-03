@@ -46,6 +46,7 @@ async function readDisplayFile(path: string): Promise<Record<string, unknown> | 
 
 async function manifestMedia(directory: string): Promise<{
   logo?: string;
+  logoInArt?: boolean;
   genres?: string[];
   description?: string;
   tags?: string[];
@@ -53,17 +54,22 @@ async function manifestMedia(directory: string): Promise<{
   slotImages?: unknown;
   sharedUrls?: Record<string, string>;
   pending?: boolean;
-  loading?: { portrait: string; landscape: string };
+  loading?: { portrait?: string; landscape: string };
   loadingMusic?: string;
 }> {
   try {
     const sidecar = await readDisplayFile(join(directory, '.ogm-display.json'));
     const source =
-      !sidecar || sidecar.description === undefined || sidecar.tags === undefined || sidecar.loadingMusic === undefined
+      !sidecar ||
+      sidecar.description === undefined ||
+      sidecar.tags === undefined ||
+      sidecar.loadingMusic === undefined ||
+      sidecar.logoInArt === undefined
         ? await readDisplayFile(join(directory, 'manifest.json'))
         : undefined;
     const manifest = { ...source, ...sidecar } as {
       logo?: unknown;
+      logoInArt?: unknown;
       genres?: unknown;
       description?: unknown;
       tags?: unknown;
@@ -84,7 +90,7 @@ async function manifestMedia(directory: string): Promise<{
       typeof path === 'string' && /^media\/[a-zA-Z0-9_-]+\.png$/u.test(path) && (await exists(join(directory, path)));
     const portrait = loading?.portrait;
     const landscape = loading?.landscape;
-    const loadingValid = (await validLoading(portrait)) && (await validLoading(landscape));
+    const loadingValid = (portrait === undefined || (await validLoading(portrait))) && (await validLoading(landscape));
     const loadingMusic = manifest.loadingMusic;
     const loadingMusicValid =
       typeof loadingMusic === 'string' &&
@@ -98,7 +104,10 @@ async function manifestMedia(directory: string): Promise<{
           : undefined;
     return {
       ...(sidecar?.pending === true ? { pending: true } : {}),
-      ...(loadingValid ? { loading: { portrait: portrait as string, landscape: landscape as string } } : {}),
+      ...(loadingValid
+        ? { loading: { ...(portrait ? { portrait: portrait as string } : {}), landscape: landscape as string } }
+        : {}),
+      ...(typeof manifest.logoInArt === 'boolean' ? { logoInArt: manifest.logoInArt } : {}),
       ...(loadingMusicValid ? { loadingMusic } : {}),
       ...(typeof logo === 'string' &&
       /^media\/[a-zA-Z0-9_-]+\.(png|webp|svg)$/u.test(logo) &&
@@ -158,8 +167,9 @@ export async function gameMedia(
       string,
       {
         logoUrl?: string;
-        loadingUrls?: { portrait: string; landscape: string };
-        loadingImages?: { portrait: DisplayImage; landscape: DisplayImage };
+        logoInArt?: boolean;
+        loadingUrls?: { portrait?: string; landscape: string };
+        loadingImages?: { portrait?: DisplayImage; landscape: DisplayImage };
         loadingMusicUrl?: string;
         choices?: { genre: string[] };
         tagline?: string;
@@ -278,6 +288,7 @@ export async function gameMedia(
             gameId,
             {
               // The web gates tile art on logoUrl/coverUrl (the image objects only add srcsets), so both stay.
+              ...(manifest.logoInArt !== undefined ? { logoInArt: manifest.logoInArt } : {}),
               ...(manifest.logo
                 ? {
                     logoUrl: manifest.sharedUrls?.[manifest.logo]
@@ -291,17 +302,26 @@ export async function gameMedia(
               ...(manifest.loading
                 ? {
                     loadingUrls: {
-                      portrait: manifest.sharedUrls?.[manifest.loading.portrait]
-                        ? assetUrl(manifest.sharedUrls[manifest.loading.portrait]!)
-                        : assetUrl(manifest.loading.portrait),
+                      ...(manifest.loading.portrait
+                        ? {
+                            portrait: assetUrl(
+                              manifest.sharedUrls?.[manifest.loading.portrait] ?? manifest.loading.portrait,
+                            ),
+                          }
+                        : {}),
                       landscape: manifest.sharedUrls?.[manifest.loading.landscape]
                         ? assetUrl(manifest.sharedUrls[manifest.loading.landscape]!)
                         : assetUrl(manifest.loading.landscape),
                     },
                   }
                 : {}),
-              ...(loadingPortrait && loadingLandscape
-                ? { loadingImages: { portrait: loadingPortrait, landscape: loadingLandscape } }
+              ...(loadingLandscape
+                ? {
+                    loadingImages: {
+                      ...(loadingPortrait ? { portrait: loadingPortrait } : {}),
+                      landscape: loadingLandscape,
+                    },
+                  }
                 : {}),
               ...(manifest.loadingMusic
                 ? {

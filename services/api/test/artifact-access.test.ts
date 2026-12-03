@@ -328,6 +328,7 @@ describe('artifact access', () => {
       version: 'test',
       workerScript: join(dir, 'unused'),
       releaseGate: true,
+      authorizationReuseMs: 0 /* revocation within the games host's 10 s reuse window: games-host server.test.ts */,
       authorize: allowed,
       resolvePreview: async (gameId, preview) => {
         const response = await post('authorize', { gameId, preview });
@@ -513,6 +514,7 @@ describe('artifact access', () => {
       version: 'test',
       workerScript: join(dir, 'unused'),
       requireGameGrants: true,
+      authorizationReuseMs: 0 /* revocation within the games host's 10 s reuse window: games-host server.test.ts */,
       authorize: allowed,
     });
     expect((await privateHost.request(`/g/${ids.game}/${buildId}/`)).status).toBe(404);
@@ -600,6 +602,7 @@ describe('artifact access', () => {
       version: 'test',
       workerScript: join(deps.config.gamesRoot, 'unused'),
       releaseGate: true,
+      authorizationReuseMs: 0 /* revocation within the games host's 10 s reuse window: games-host server.test.ts */,
       authorize: allowed,
     });
 

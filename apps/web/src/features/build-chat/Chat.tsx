@@ -422,6 +422,7 @@ async function postChatText(
   }
   return api<StreamedChatMessage>(`/jobs/${encodeURIComponent(jobId)}/chat`, {
     method: 'POST',
+    reauthenticate: true,
     json: { ...(text ? { text } : {}), ...(attachments ? { attachments } : {}) },
   });
 }

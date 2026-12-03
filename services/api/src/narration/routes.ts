@@ -1,4 +1,6 @@
 import { Hono } from 'hono';
+import { Readable } from 'node:stream';
+import { serveAuthorizedBlob, type BlobHash } from '@ogm/blob-store';
 import { z } from 'zod';
 
 import { HttpError } from '../app/errors.js';
@@ -9,27 +11,53 @@ import { requireMeteredDispatch } from '../gameplay/policy.js';
 import { findGame } from '../games/games.js';
 import { authorizedGame } from '../games/authorize.js';
 import { getNarrationRenderer, NarrationLine } from './render.js';
+import { gameHasNarrationBlob, registerNarrationBlobs } from './access.js';
+import { requireBlobSession } from '../blobs/session.js';
 
 export const prefix = '/api/v1/games';
 
 const renderBody = z.object({ lines: z.array(NarrationLine).min(1).max(25) }).strict();
 
-export default new Hono<ApiBindings>().post('/:gameId/narration/render', async (c) => {
-  const principal = requirePrincipal(c, ['user', 'service']);
-  const deps = c.get('deps');
-  const gameId = c.req.param('gameId');
+export default new Hono<ApiBindings>()
+  .post('/:gameId/narration/render', async (c) => {
+    const principal = requirePrincipal(c, ['user', 'service']);
+    const deps = c.get('deps');
+    const gameId = c.req.param('gameId');
 
-  if (principal.kind === 'user') {
-    authorizedGame(c, 'game.edit');
-  } else if (principal.service !== 'builder') {
-    throw new HttpError(403, 'forbidden');
-  } else {
-    findGame(deps.db, gameId);
-  }
+    if (principal.kind === 'user') {
+      authorizedGame(c, 'game.edit');
+    } else if (principal.service !== 'builder') {
+      throw new HttpError(403, 'forbidden');
+    } else {
+      findGame(deps.db, gameId);
+    }
 
-  requireMeteredDispatch(c);
-  const renderer = getNarrationRenderer(deps);
-  if (!renderer) throw new HttpError(503, 'narration_unavailable');
-  const { lines } = await parseBody(c, renderBody);
-  return c.json(await renderer.renderLines(lines));
-});
+    requireMeteredDispatch(c);
+    const renderer = getNarrationRenderer(deps);
+    if (!renderer) throw new HttpError(503, 'narration_unavailable');
+    const { lines } = await parseBody(c, renderBody);
+    const result = await renderer.renderLines(lines);
+    registerNarrationBlobs(
+      deps.sqlite,
+      gameId,
+      result.flatMap((item) => ('key' in item ? [item.audio_id, item.alignment_id] : [])),
+    );
+    return c.json(result);
+  })
+  .get('/:gameId/narration/blobs/:hex', async (c) => {
+    const principal = requirePrincipal(c, ['user', 'service']);
+    const deps = c.get('deps');
+    const gameId = c.req.param('gameId');
+    if (principal.kind === 'user') {
+      requireBlobSession(c);
+      authorizedGame(c, 'game.edit');
+    } else if (principal.service !== 'builder') throw new HttpError(403, 'forbidden');
+    else findGame(deps.db, gameId);
+    const hex = c.req.param('hex');
+    if (!/^[0-9a-f]{64}$/u.test(hex)) throw new HttpError(404, 'blob_not_found');
+    const hash = `sha256:${hex}` as BlobHash;
+    if (!gameHasNarrationBlob(deps.sqlite, gameId, hash)) throw new HttpError(404, 'blob_not_found');
+    const result = await serveAuthorizedBlob(deps.blobStore, hash);
+    const body = result.stream ? (Readable.toWeb(result.stream as Readable) as ReadableStream) : null;
+    return new Response(body, { status: result.status, headers: result.headers });
+  });

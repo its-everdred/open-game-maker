@@ -314,3 +314,9 @@ A game may declare `editorPanels` in its manifest to expose supported editor pic
 `GameInstance.editorAction(id)` to handle those action IDs. The host sends actions only to an editor, and the SDK
 accepts only actions declared by the running game while it is in edit mode. Actions affect the running session; use
 `applyDesign` for persisted values. Omit unsupported panels and camera controls.
+
+After restoring a save, a game can update editor panel state with `host.editor.setPanels(...)`. Pass each declared
+panel's `id` and `visible` flag; optional `values` maps declared control IDs to the values the panel should display.
+For example, `host.editor.setPanels([{ id: 'tuning', visible: true, values: { 'hero.speed': 4 } }])` shows the
+tuning panel with the restored speed. These values are session display state; persist changes through the design/save
+flow. Undeclared panel and control IDs are ignored, and hidden panels are removed from the editor rail.

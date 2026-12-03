@@ -31,6 +31,7 @@ export const scopeTransport: ScopeTransport = {
   postText: (jobId, text, attachments) =>
     api(`/jobs/${encodeURIComponent(jobId)}/chat`, {
       method: 'POST',
+      reauthenticate: true,
       json: { ...(text ? { text } : {}), ...(attachments ? { attachments } : {}) },
     }),
   subscribe: (jobId, onMessage) => subscribeChat(jobId, 0, onMessage),

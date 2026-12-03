@@ -51,6 +51,7 @@ describe('admitNewGame', () => {
 
     expect(request).toHaveBeenCalledWith('/jobs', {
       method: 'POST',
+      reauthenticate: true,
       json: {
         gameId: 'g_1',
         branchId: 'main',

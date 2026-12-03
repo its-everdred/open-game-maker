@@ -1,11 +1,21 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DesignDoc } from '@ogm/contracts';
-import { useEffect, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { mountGameFrame, type GameFrameController, type GameFrameState } from '../../features/editor/frame';
 import { api } from '../../lib/api/client';
+import { useSession } from '../../lib/api/session';
 import { PlatformHud } from '../game/PlatformHud';
+import { GlassOrb } from '../../components/glass';
+import { Icon } from '../../components/Icon';
+import { MenuRing } from '../../components/MenuCircle';
+import { bugContext, sendReport, setBugContext } from '../../features/bug-report';
+import { fileBug } from '../../features/game-menu/file-bug';
+import { admitJob } from '../../features/scope-chat/admit';
+import { JobConversationModal } from '../../features/build-chat/JobConversationModal';
+import { gameJobsQueryKey, myJobsQueryKey } from '../../features/build-chat/jobs';
+import { FreshSignIn, needsFreshSignIn } from '../admin/AdminError';
 import { useEarlyAwayHold } from '../game/away-pause';
 import { playLinkDenial } from '../play/api';
 import '../../features/commands-inbox/review-deck.css';
@@ -41,23 +51,28 @@ export function LiveScreen() {
 }
 
 function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { data: session, isPending: sessionPending } = useSession();
+  const principal = sessionPending ? undefined : session?.user.id;
+  const sessionId = sessionPending ? undefined : session?.session?.id;
   const [search] = useSearchParams();
   const scenario = search.get('scenario')?.trim();
   const game = useQuery({
-    queryKey: ['live-resolve', slug, ticket],
+    queryKey: ['live-resolve', slug, ticket, principal, sessionId],
     queryFn: async () =>
       (
-        await api<{ game: { id: string } }>(
+        await api<{ game: { id: string; owner: boolean } }>(
           `/games/live-resolve/${encodeURIComponent(slug)}/${encodeURIComponent(ticket)}`,
         )
       ).game,
-    enabled: Boolean(slug && ticket),
+    enabled: Boolean(slug && ticket && principal),
     retry: false,
   });
   const access = useQuery({
-    queryKey: ['live-access', game.data?.id, ticket],
+    queryKey: ['live-access', game.data?.id, ticket, principal, sessionId],
     queryFn: () => api<LiveAccess>(`/games/${encodeURIComponent(game.data!.id)}/live/${encodeURIComponent(ticket)}`),
-    enabled: !!game.data?.id && !!ticket,
+    enabled: !!game.data?.id && !!ticket && !!principal,
     retry: false,
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
@@ -71,8 +86,24 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
   const awayHold = useRef(paused);
   const menuResumePending = useRef(false);
   // A cached capability points at an earlier generation. Wait for the fresh lookup on each visit.
-  const live = access.isFetching || access.isError ? undefined : access.data;
+  const live = !principal || access.isFetching || access.isError ? undefined : access.data;
   const comingSoon = [game.error, access.error].some((error) => playLinkDenial(error) === 'coming_soon');
+  const captureBugStills = useCallback(async () => {
+    if (!frame) return [];
+    const requests = [
+      [0, 'Now'],
+      [5_000, '−5 s'],
+      [10_000, '−10 s'],
+    ] as const;
+    const images = await Promise.all(requests.map(([offset]) => frame.captureStill(offset)));
+    return requests.flatMap(([, label], index) => (images[index] ? [{ label, image: images[index]! }] : []));
+  }, [frame]);
+  useEffect(() => {
+    const gameId = live?.gameId;
+    return () => {
+      if (gameId && bugContext().gameId === gameId) setBugContext({});
+    };
+  }, [live?.gameId]);
   useEarlyAwayHold(Boolean(slug && ticket), '', awayHold, () => {
     storeLiveAway(awayKey, true);
     frame?.pause();
@@ -115,6 +146,24 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
   return (
     <main className="slice-screen review-deck-playable">
       <div className="review-deck-playable-frame" ref={container} />
+      {frame && live && !paused ? (
+        <div className="studio-menu-control">
+          <GlassOrb
+            className="studio-menu-button"
+            data-game-play="true"
+            aria-label="Menu"
+            onClick={() => {
+              menuResumePending.current = true;
+              awayHold.current = true;
+              frame.pause();
+              setPaused(true);
+            }}
+          >
+            <MenuRing />
+            <Icon name="menu" />
+          </GlassOrb>
+        </div>
+      ) : null}
       {frame && live ? (
         <PlatformHud
           build="draft"
@@ -122,6 +171,32 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
           gameId={live.gameId}
           saveContext={{ branch: 'main', buildId: live.accessId }}
           saves={false}
+          onLeave={() => void navigate('/all')}
+          bugLog={() => `game ${live.gameId}\nbuild live-${ticket}\nmode play\nbridge ${frame.state().bridgeState}`}
+          captureBugStills={game.data?.owner ? captureBugStills : undefined}
+          onFileBug={async (text, log, attempt, captures) => {
+            setBugContext({ gameId: live.gameId, buildHash: `live-${ticket}` });
+            if (game.data?.owner) {
+              const result = await fileBug(
+                { admit: admitJob, report: (input) => sendReport({ ...input, omitError: true }) },
+                { gameId: live.gameId, branchId: 'main', owner: true },
+                { text, log, attempt, captures },
+              );
+              if (result.jobId) {
+                void queryClient.invalidateQueries({ queryKey: gameJobsQueryKey(live.gameId) });
+                void queryClient.invalidateQueries({ queryKey: myJobsQueryKey });
+              }
+              return result;
+            }
+            await sendReport({
+              text: `${text}\n\n${log}`.slice(0, 2000),
+              requestKey: `bug-${attempt}`,
+              skipRepair: true,
+              liveTicket: ticket,
+              omitError: true,
+            });
+            return {};
+          }}
           open={paused}
           paused={paused}
           onResume={() => {
@@ -133,10 +208,17 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
           }}
         />
       ) : null}
+      {game.data?.owner ? <JobConversationModal /> : null}
       {game.isError || access.isError || state === 'error' ? (
-        <p className="review-deck-playable-state slice-screen-state" role="status">
-          {comingSoon ? <span className="game-new-badge live-coming-soon">Coming soon</span> : 'The game did not load.'}
-        </p>
+        <div className="review-deck-playable-state slice-screen-state" role="status">
+          {needsFreshSignIn(game.error) || needsFreshSignIn(access.error) ? (
+            <FreshSignIn />
+          ) : comingSoon ? (
+            <span className="game-new-badge live-coming-soon">Coming soon</span>
+          ) : (
+            'The game did not load.'
+          )}
+        </div>
       ) : null}
     </main>
   );

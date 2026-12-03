@@ -71,6 +71,7 @@ export async function uploadChatAttachment(
 ): Promise<ChatAttachment> {
   return api<ChatAttachment>(`/jobs/${encodeURIComponent(jobId)}/chat/attachments`, {
     method: 'POST',
+    reauthenticate: true,
     headers: { 'content-type': type, 'x-file-name': encodeURIComponent(file.name) },
     body: file,
     signal,

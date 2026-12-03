@@ -243,8 +243,7 @@ narrowest phone width as well: character count alone cannot guarantee a two-line
 
 `gm check images` validates creator-visible image slots against `@ogm/contracts`; `gm check` runs the same check for
 games with a manifest. It checks required viewport variants, display aspect ratios, layered safe areas, and phone text
-size and contrast. Legacy `loading.portrait` and `loading.landscape` keep their existing 9:16 and 16:9 source checks;
-when either is shipped, also declare a complete `images.loading` viewport set. Games without shipped thumbnail, logo,
+size and contrast. `loading.landscape` must be a PNG; `loading.portrait` is optional. A missing or mismatched portrait is contained over a blurred fill. When a portrait is supplied, also declare a complete `images.loading` viewport set. Games without shipped thumbnail, logo,
 loading art, or `images` slots pass without image checks.
 
 `gm images compose` renders every layered image slot into its declared viewport variants. It writes 2x PNGs under

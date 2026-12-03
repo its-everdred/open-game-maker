@@ -533,8 +533,8 @@ describe('review round previews', () => {
         {
           id,
           media: [
-            { kind: 'still', url: expect.any(String) },
-            { kind: 'still', role: 'target', url: expect.any(String) },
+            { kind: 'still', id: image.hash },
+            { kind: 'still', role: 'target', id: image.hash },
           ],
         },
       ],

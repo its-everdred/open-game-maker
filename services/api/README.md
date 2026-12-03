@@ -68,7 +68,7 @@ workspaces and lines naming another job are rejected.
 of an open scope session. Set `Content-Type` to an `image/*` media type; do not send multipart data. The compressed
 request body is limited to 10 MiB and uploads are limited to 10 per session and creator per minute. The API applies
 the source orientation, re-encodes the pixels as WebP without source metadata, appends a creator image message to the
-session's existing build-chat stream, mirrors a time-limited signed image reference to the scope worker, and returns:
+session's existing build-chat stream, mirrors the image as an authenticated attachment to the scope worker, and returns:
 
 ```json
 { "imageId": "m_…" }
@@ -94,7 +94,7 @@ returns `422 attachment_not_found` and stores nothing.
 The worker gets each file three ways: the job bundle lists it (`attachments[]`) and the after_create hook downloads it
 from `/internal/jobs/by-ticket/:ticket/attachments/:id` into `.gm/inbox/attachments/`; a message posted after the
 workspace is pinned copies its files there directly; and the aiur message inlines text files that fit within its
-8,000 characters and names every file by that path (images also carry a signed URL).
+8,000 characters and sends images as authenticated message attachments. It names workspace paths when available.
 
 Tier-3 game assets (agent-made or edited) live in the blob store, not the game repo. A game daemon puts and gets them
 by sha256 at `PUT|GET /blobs/daemon/sha256/:hex` with its hook secret as the bearer (`gm assets register`

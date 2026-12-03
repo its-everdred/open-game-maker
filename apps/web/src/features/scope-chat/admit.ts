@@ -1,6 +1,6 @@
 import type { AgreedScope, AllowanceExceeded, CreateJobAccepted, CreateJobRequest, JobPlan } from '@ogm/contracts';
 
-import { api, ApiError } from '../../lib/api/client';
+import { api, ApiError, type ApiInit } from '../../lib/api/client';
 
 export type AdmissionInput = {
   gameId: string;
@@ -17,7 +17,7 @@ export type AdmissionResult =
   | ({ kind: 'refused' } & Omit<AllowanceExceeded, 'offers'> & { offers: SupportedOffer[] });
 
 type AdmissionDeps = {
-  request<T>(path: string, init: RequestInit & { json?: unknown }): Promise<T>;
+  request<T>(path: string, init: ApiInit): Promise<T>;
   navigate(path: string): void;
 };
 
@@ -57,7 +57,7 @@ export async function admitJob(
   send: AdmissionDeps['request'] = api,
 ): Promise<AdmissionResult> {
   try {
-    const accepted = await send<CreateJobAccepted>('/jobs', { method: 'POST', json: request });
+    const accepted = await send<CreateJobAccepted>('/jobs', { method: 'POST', reauthenticate: true, json: request });
     return {
       kind: 'accepted',
       jobId: accepted.jobId,

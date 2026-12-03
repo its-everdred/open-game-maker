@@ -252,7 +252,11 @@ describe('BuildChatDock', () => {
       await Promise.resolve();
     });
     expect(screen.getByText('Hello from dock')).toBeInTheDocument();
-    expect(api).toHaveBeenCalledWith(`/jobs/${job.id}/chat`, { method: 'POST', json: { text: 'Hello from dock' } });
+    expect(api).toHaveBeenCalledWith(`/jobs/${job.id}/chat`, {
+      method: 'POST',
+      reauthenticate: true,
+      json: { text: 'Hello from dock' },
+    });
     await act(async () => {
       resolvePost({ id: 'm_sent', job_id: job.id, at: '', actor: 'creator', kind: 'text', text: 'Hello from dock' });
       await pending;
