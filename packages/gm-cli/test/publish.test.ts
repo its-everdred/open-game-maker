@@ -759,6 +759,77 @@ describe('gm publish', () => {
     }
   });
 
+  it('recovers a timed-out upload that finishes after more than 90 seconds', async () => {
+    const realFetch = globalThis.fetch;
+    const realNow = Date.now;
+    let elapsed = 0;
+    let uploads = 0;
+    let polls = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + elapsed);
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (init?.method === 'POST' && url.endsWith('/builds')) {
+        uploads += 1;
+        return Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+      }
+      if (url.includes('/builds/j_')) {
+        polls += 1;
+        elapsed = 92_000;
+        return Promise.resolve(
+          new Response(
+            JSON.stringify(
+              polls === 1
+                ? { state: 'running' }
+                : {
+                    state: 'done',
+                    buildId: 'build_long',
+                    publishResult: 'published',
+                  },
+            ),
+            { status: 200 },
+          ),
+        );
+      }
+      return realFetch(input, init);
+    });
+    try {
+      const run = await publish(['blobs', '--api', api]);
+      expect(run.code, run.err.join('\n')).toBe(0);
+      expect(run.out).toContain(`published games/blobs at ${remoteSha}: build build_long`);
+      expect(uploads).toBe(1);
+      expect(polls).toBe(2);
+    } finally {
+      fetch.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
+  it('stops recovery when the timed-out upload is not found', async () => {
+    const realFetch = globalThis.fetch;
+    let uploads = 0;
+    let polls = 0;
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (init?.method === 'POST' && url.endsWith('/builds')) {
+        uploads += 1;
+        return Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+      }
+      if (url.includes('/builds/j_')) {
+        polls += 1;
+        return Promise.resolve(new Response('', { status: 404 }));
+      }
+      return realFetch(input, init);
+    });
+    try {
+      const run = await publish(['blobs', '--api', api]);
+      expect(run.code).toBe(1);
+      expect(uploads).toBe(1);
+      expect(polls).toBe(1);
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
   it('fetches a --sha only origin has, exits 1 with the build output when the build fails, and cleans up', async () => {
     const run = await publish(['blobs', '--sha', brokenSha, '--api', api]);
 
@@ -963,7 +1034,7 @@ it('confirms a newly landed build after the upload times out', async () => {
     if (init?.method === 'POST' && String(input).endsWith('/builds'))
       throw new DOMException('timed out', 'TimeoutError');
     factsReads += 1;
-    if (factsReads === 2) return new Response('', { status: 404 });
+    if (factsReads === 2) return new Response(JSON.stringify({ state: 'queued', buildId: null }), { status: 200 });
     if (factsReads === 3) return new Response(JSON.stringify({ state: 'filed', buildId: null }), { status: 200 });
     if (factsReads === 4)
       return new Response(JSON.stringify({ state: 'done', buildId: 'build_landed' }), {
