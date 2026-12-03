@@ -89,6 +89,27 @@ describe('build chat routes', () => {
     getChatRuntime(deps).hub.publish(JOB_ID);
     await expect(stream.next()).rejects.toThrow('stream ended');
   });
+  it('keeps legacy media URLs in the messages route for deployed web builds', async () => {
+    const { app, deps } = await makeChatApp();
+    const hash = `sha256:${'a'.repeat(64)}` as const;
+    const poster = `sha256:${'b'.repeat(64)}` as const;
+    insertChatRow(deps.sqlite, {
+      jobId: JOB_ID,
+      actor: 'agent',
+      kind: 'clip',
+      media: { hash, posterHash: poster, width: 64, height: 48 },
+    });
+
+    const response = await app.request(url('/messages'), { headers: as('owner') });
+    expect(response.status).toBe(200);
+    const page = (await response.json()) as { messages: { media?: Record<string, unknown> }[] };
+    expect(page.messages[0]?.media).toMatchObject({
+      id: hash,
+      url: `https://app.example.test/blobs/sha256/${'a'.repeat(64)}`,
+      poster_id: poster,
+      poster: `https://app.example.test/blobs/sha256/${'b'.repeat(64)}`,
+    });
+  });
   it('stores a creator post and mirrors it to the job ticket through the aiur client', async () => {
     const aiur = recordingAiur();
     const { app, deps } = await makeChatApp(jobTable(chatJob()), aiur.client);

@@ -21,6 +21,9 @@ export const ChatMedia = z.object({
 
 /** Chat media is content-addressed; clients construct the authenticated blob path. */
 export const BlobChatMedia = z.object({
+  // Retained for web builds deployed before media IDs replaced URL fields.
+  url: z.string().url().optional(),
+  poster: z.string().url().optional(),
   id: z.string().regex(/^sha256:[0-9a-f]{64}$/),
   poster_id: z
     .string()

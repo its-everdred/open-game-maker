@@ -526,11 +526,15 @@ describe('games routes', () => {
       join(directory, 'manifest.json'),
       JSON.stringify({ logoInArt: true, loading: { landscape: 'media/landscape.png' } }),
     );
-    expect(await list()).toMatchObject({
+    const landscapeOnly = await list();
+    expect(landscapeOnly).toMatchObject({
       logoInArt: true,
-      loadingUrls: { landscape: expect.stringContaining('/media/landscape.png') },
+      loadingUrls: {
+        portrait: expect.stringContaining('/media/landscape.png'),
+        landscape: expect.stringContaining('/media/landscape.png'),
+      },
     });
-    expect((await list()).loadingUrls).not.toHaveProperty('portrait');
+    expect(landscapeOnly).not.toHaveProperty('loadingImages');
     writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ loadingMusic: '../secret.mp3' }));
     expect(await list()).not.toHaveProperty('loadingMusicUrl');
   });
@@ -746,6 +750,42 @@ describe('games routes', () => {
       expect(game).not.toHaveProperty('coverImage');
       expect(game.coverUrl).toEqual(draftPath(`a/${'2'.repeat(64)}.png`));
     }
+
+    writeFileSync(
+      join(directory, 'manifest.json'),
+      JSON.stringify({ loading: { landscape: 'media/loading-landscape.png' } }),
+    );
+    writeFileSync(
+      join(directory, '.ogm-display.json'),
+      JSON.stringify({
+        loading: { landscape: 'media/loading-landscape.png' },
+        sharedUrls: { 'media/loading-landscape.png': `/a/${'4'.repeat(64)}.png` },
+        images: { 'media/loading-landscape.png': { width: 640, height: 360, sources } },
+      }),
+    );
+    const landscapeOnly = await list();
+    expect(landscapeOnly.loadingUrls).toMatchObject({
+      portrait: draftPath(`a/${'4'.repeat(64)}.png`),
+      landscape: draftPath(`a/${'4'.repeat(64)}.png`),
+    });
+    const landscapeImages = landscapeOnly.loadingImages as { portrait: { sources: unknown }; landscape: unknown };
+    expect(landscapeImages.portrait).toEqual(landscapeImages.landscape);
+
+    writeFileSync(join(directory, 'media/loading-portrait.png'), 'portrait');
+    writeFileSync(
+      join(directory, 'manifest.json'),
+      JSON.stringify({ loading: { portrait: 'media/loading-portrait.png', landscape: 'media/loading-landscape.png' } }),
+    );
+    writeFileSync(
+      join(directory, '.ogm-display.json'),
+      JSON.stringify({
+        loading: { portrait: 'media/loading-portrait.png', landscape: 'media/loading-landscape.png' },
+        images: { 'media/loading-landscape.png': { width: 640, height: 360, sources } },
+      }),
+    );
+    const portraitUrlOnly = await list();
+    expect(portraitUrlOnly.loadingUrls).toMatchObject({ portrait: draftPath('media/loading-portrait.png') });
+    expect(portraitUrlOnly.loadingImages).toBeUndefined();
   });
 
   it('lists plays and the published version as detail stats', async () => {
