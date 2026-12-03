@@ -475,6 +475,10 @@ export interface HostApi {
     /** The icon the host shows for an action, for in-game prompts: draw it instead of a key or button letter. */
     glyph(action: string): { icon: TouchIcon; svg: string };
   };
+  /** Update declared editor panel visibility and current control values for this running session. */
+  editor?: {
+    setPanels(panels: readonly { id: string; visible: boolean; values?: Record<string, unknown> }[]): void;
+  };
 }
 
 export const gameSchemas = {

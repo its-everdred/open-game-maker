@@ -19,6 +19,49 @@ afterEach(() => {
 });
 
 describe('game frame adapter', () => {
+  it('publishes runtime editor panel state for declared controls only', () => {
+    const listeners = new Map<string, (payload: never) => void>();
+    const states: { editorPanels?: Record<string, { visible: boolean; values?: Record<string, unknown> }> }[] = [];
+    const frame = {
+      bridge: { dropped: 0 },
+      on: vi.fn((type: string, callback: (payload: never) => void) => {
+        listeners.set(type, callback);
+        return () => listeners.delete(type);
+      }),
+      setMode: vi.fn(),
+      setSettings: vi.fn(),
+      send: vi.fn(),
+      dispose: vi.fn(),
+    };
+    let frameOptions: GameFrameOptions | undefined;
+    const controller = mountGameFrame({
+      container: document.createElement('div'),
+      gamesOrigin: 'http://127.0.0.1:10001',
+      gameId: 'game',
+      buildId: 'build',
+      mode: 'edit',
+      design: { rev: 1, doc: {} as DesignDoc },
+      create: (options) => {
+        frameOptions = options;
+        return frame;
+      },
+      onState: (state) => states.push(state),
+    });
+    frameOptions!.onReady!(
+      { ...manifest, editorPanels: [{ id: 'tuning', controls: ['hero.speed'] }] } as GameManifest,
+      [],
+      false,
+    );
+    listeners.get('editor.panels.set')!({
+      panels: [
+        { id: 'tuning', visible: false, values: { 'hero.speed': 7, 'hero.unknown': 9 } },
+        { id: 'audio', visible: true },
+      ],
+    } as never);
+    expect(states.at(-1)?.editorPanels).toEqual({ tuning: { visible: false, values: { 'hero.speed': 7 } } });
+    controller.dispose();
+  });
+
   it('overrides only game music while editing and restores complete settings', () => {
     const frame = {
       bridge: { dropped: 0 },
