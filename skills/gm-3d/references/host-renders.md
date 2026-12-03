@@ -26,10 +26,13 @@ projects live in `~everdred/ogm-render/`. The rules (creator, 2026-11-25):
 - Every GPU job goes through `~/.local/bin/gpu-run <cmd>`. It refuses below 4 GB of free VRAM or while a game is
   running (exit 75 means retry later). A game guard kills our job when someone starts a game.
 - Nothing on the PC is deleted without the creator's OK.
-- A worker never SSHes in. It **stages** the render in the ticket: the pack id, the scene or `.blend`, the camera
-  (position, target, focal length or ortho scale), the resolution, the frame range and fps, the engine and samples, and
-  the output path. The Executor runs the job and copies the results back to
-  `assets-local/review/pack-renders/<slug>/` with a `card.json`, and the review relay cards them.
+- A worker never SSHes in. It **stages** the render as a spec (format in the docstring of
+  `scripts/assets/render_spec.py`): the pack id, the scene or `.blend`, the camera (position, target, focal length or
+  ortho scale), the resolution, the frame range and fps, the engine and samples. `render_spec.py check spec.json` must
+  pass before the spec goes in the ticket. The Executor runs `render_spec.py run spec.json`: it renders in chunks
+  through `gpu-run`, keeps finished frames on a rerun, exits 75 when `gpu-run` refuses, copies the frames back to
+  `assets-local/review/pack-renders/<id>/`, encodes a sequence to a gated MP4 and writes `card.json`. An edited spec
+  renders into a new job folder. `run` fails a missing, extra, wrong-size or truncated frame and a video off the gates.
 - Engine flags the Executor uses:
   - Blender: `blender -b <file> --python-exit-code 1 --python render.py`, with
     `cycles.device = 'GPU'` and OptiX picked in the script. `gpu_bake_rig.py` exits instead of falling back to the CPU.
