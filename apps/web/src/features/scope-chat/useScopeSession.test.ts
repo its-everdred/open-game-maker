@@ -66,6 +66,12 @@ function fakeTransport(): ScopeTransport {
 }
 
 describe('useScopeSession', () => {
+  it('offers reauthentication when a scope session needs fresh proof', async () => {
+    const transport = fakeTransport();
+    vi.mocked(transport.createSession).mockRejectedValue(new ApiError(401, { error: 'fresh_sign_in_required' }));
+    const { result } = renderHook(() => useScopeSession('g_1', choices, transport));
+    await waitFor(() => expect(result.current.status).toBe('reauthenticate'));
+  });
   it('explains a weekly Energy refusal and its reset', async () => {
     const transport = fakeTransport();
     vi.mocked(transport.createSession).mockRejectedValue(
