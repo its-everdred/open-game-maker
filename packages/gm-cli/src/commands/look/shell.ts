@@ -49,11 +49,13 @@ export function captureScratch(cwd: string, base = tmpdir()): { path: string; lo
 export const command: GmCommand = {
   name: 'look shell',
   summary: 'capture a local game in the real app shell with mocked sign-in',
-  usage: "--dist <game dist> --out <directory> [--scenario <name>] [--tap 'Play>Endless'] [--edit] [--mp4]",
+  usage:
+    "--dist <game dist> --out <directory> [--scenario <name>] [--tap 'Play>Endless'] [--input <sequence>] [--edit] [--mp4]",
   flags: {
     dist: { type: 'string', help: 'built game directory' },
     out: { type: 'string', help: 'output directory' },
     tap: { type: 'string', help: 'exact game text to tap, separated by >' },
+    input: { type: 'string', help: 'comma-separated key:<key>, wait:<ms>, tap:<x>:<y> steps in game coordinates' },
     scenario: { type: 'string', help: "start in one of the game's declared scenarios, as its review slice does" },
     edit: { type: 'boolean', default: false, help: 'capture the editor' },
     mp4: { type: 'boolean', default: false, help: 'record an MP4 per viewport (requires ffmpeg)' },
@@ -86,6 +88,12 @@ export const command: GmCommand = {
     const tap = flags.tap ?? (scenario || config === false ? undefined : config.tap);
     const taps = typeof tap === 'string' ? tap.split('>').map((text) => text.trim()) : [];
     if (taps.some((text) => !text)) throw new UsageError('empty tap target', 'gm help look shell');
+    const input = typeof flags.input === 'string' ? flags.input : '';
+    if (
+      flags.input !== undefined &&
+      (!input || input.split(',').some((step) => !/^(?:key:[A-Za-z0-9]+|wait:\d+|tap:\d+:\d+)$/.test(step)))
+    )
+      throw new UsageError('invalid input sequence', 'gm help look shell');
     const dist = resolve(ctx.cwd, flags.dist);
     const out = outputPath(resolve(ctx.cwd, flags.out));
     rejectSymlinkDirectories(out);
@@ -169,6 +177,7 @@ export const command: GmCommand = {
             '',
             JSON.stringify(limits),
             scenario,
+            input,
           ],
           localTemp ? { ...ctx.env, TMPDIR: temp } : (ctx.env ?? {}),
           remainingMs,

@@ -18,7 +18,7 @@ import { derivativeSourceIds, invalidateDerivatives } from '../../sprite/invalid
 import { inspectModel } from '../../sprite/model.js';
 import { withSpriteLock } from '../../sprite/lock.js';
 import { readLock, writeLock, writeGeneratedText } from '../../lock.js';
-import { renderCredits } from '../../credits.js';
+import { renderGameCredits } from '../../credits.js';
 import { librarySources } from '../assets/use.js';
 import { rejectSymlinkDirectories } from '../capture/shell.js';
 
@@ -27,13 +27,15 @@ const help = 'gm help sprite from-model';
 const shellArg = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 
 async function invalidate(gameDir: string, id: string, current: unknown): Promise<void> {
+  // Validate the declaration before removing any generated files.
+  renderGameCredits(gameDir, { assets: [] });
   const removed = await invalidateDerivatives(join(gameDir, 'assets/sprites'), id, current);
   if (!removed.length) return;
   const lock = await readLock(gameDir);
   if (!lock) return;
   const paths = new Set(removed.map((path) => relative(gameDir, path).replaceAll('\\', '/')));
   lock.assets = lock.assets.filter((entry) => !paths.has(entry.path));
-  await writeGeneratedText(join(gameDir, 'CREDITS.md'), renderCredits(lock));
+  await writeGeneratedText(join(gameDir, 'CREDITS.md'), renderGameCredits(gameDir, lock));
   await writeLock(gameDir, lock);
 }
 

@@ -448,6 +448,20 @@ describe('gm look shell', () => {
     expect(result.err.join('\n')).toContain('another capture owns');
   });
 
+  it('passes input steps to the runner and rejects malformed sequences', async () => {
+    const root = tempDir();
+    mkdirSync(join(root, 'dist/design'), { recursive: true });
+    writeFileSync(join(root, 'dist/index.html'), 'game');
+    writeFileSync(join(root, 'dist/design/design.json'), '{}');
+    const options = { cwd: root, env: { XDG_RUNTIME_DIR: root } };
+    const input = 'key:ArrowLeft,wait:200,tap:10:20,key:Space';
+    expect((await gm(['look', 'shell', '--dist', 'dist', '--out', 'shots', '--input', input], options)).code).toBe(0);
+    expect(capture.calls.at(-1)?.[10]).toBe(input);
+    expect((await gm(['look', 'shell', '--dist', 'dist', '--out', 'shots', '--input', 'wait:-1'], options)).code).toBe(
+      2,
+    );
+  });
+
   it('rejects empty steps in a tap sequence', async () => {
     const result = await gm(['look', 'shell', '--dist', 'dist', '--out', 'shots', '--tap', 'Play>>Endless']);
     expect(result.code).toBe(2);

@@ -35,6 +35,10 @@ recipes: gm-audio; frame budget and pools: gm-performance; generation rights: gm
 `.claude/skills/<gm-*>` entries are symlinks into `skills/`, except the Executor-only skills (`gm-asset-intake`,
 `gm-pack-scout`) and the `gm-verify` redirect.
 
+## Core updates for games
+
+Core fixes reach open-games only on request: run `executor/core-bump-request.sh <ticket> [core-sha]` on the Executor host; the default target is the stack main commit at the first pass. A skipped or unwanted pending request can be cleared with `executor/core-bump-request.sh --cancel`.
+
 ## App domains
 
 `OGM_PUBLIC_APP_ORIGIN` in `~/.config/ogm/env/web.env` is the one app origin. Any other domain the Netlify site

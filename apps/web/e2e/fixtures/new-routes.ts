@@ -68,6 +68,13 @@ export async function installNewRoutes(page: Page): Promise<NewRouteState> {
     });
   });
   await page.route('**/api/catalog/usage?*', (route) => json(route, { count: 0 }));
+  await page.route('**/blobs/sha256/*', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="#458588"/></svg>',
+    }),
+  );
   await page.route('**/e2e/*', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('.mp4'))

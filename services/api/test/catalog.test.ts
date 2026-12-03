@@ -11,6 +11,7 @@ import { createApp } from '../src/app/app.js';
 import { isPublicCatalogThumbnail } from '../src/blobs/catalog-access.js';
 import { blobRoutes } from '../src/blobs/routes.js';
 import { catalogRoutes, prefix, setRequiresPrivateRepository, type StyleFamilyApi } from '../src/catalog/routes.js';
+import { staleCache } from '../src/catalog/stale-cache.js';
 import { asUser, installUsers, makeApp, makeDeps } from './helpers.js';
 
 const FIXTURE = fileURLToPath(new URL('../../../packages/asset-cards/test/fixtures/library', import.meta.url));
@@ -226,6 +227,38 @@ describe('setRequiresPrivateRepository', () => {
 });
 
 describe('GET /api/catalog/style-families', () => {
+  it('returns the previous response while its expired cache rebuilds', async () => {
+    let finish!: (entry: { body: string; etag: string }) => void;
+    const old = { body: '["old"]', etag: '"old"' };
+    const build = vi
+      .fn()
+      .mockResolvedValueOnce(old)
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ body: string; etag: string }>((resolve) => {
+            finish = resolve;
+          }),
+      );
+    let version = 'one';
+    const cache = staleCache(build, async () => version, 43_200_000);
+    await cache.warm();
+    const now = vi.spyOn(Date, 'now');
+    try {
+      version = 'two';
+      const app = createApp(makeDeps());
+      app.route(prefix, catalogRoutes({ styleCache: () => cache }));
+      const response = await get(app);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(old.body);
+      expect(response.headers.get('etag')).toBe(old.etag);
+      expect(response.headers.get('cache-control')).toBe('public, max-age=0');
+      expect(build).toHaveBeenCalledTimes(2);
+      finish({ body: '["new"]', etag: '"new"' });
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('exposes camera and setting metadata only for eligible packs', async () => {
     const root = await library({}, [...packsOfSet('kenney-tiny'), 'kenney-castle-kit', 'kenney-mini-forest'], [], {
       'kenney-mini-dungeon': { cameras: ['isometric', 'first-person'], settings: ['dungeon'] },
@@ -382,10 +415,15 @@ describe('GET /api/catalog/style-families', () => {
       const card = Object.values(index.collections).find((item) => item.id.startsWith('t1:kenney-mini-dungeon@'))!;
       card.title = 'Revised dungeon collection';
       await writeIndex(root, index);
-      const changed = await get(app);
-      expect(changed.headers.get('etag')).not.toBe(first.headers.get('etag'));
-      expect(packOf((await changed.json()) as StyleFamilyApi[], 'kenney-mini-dungeon')?.name).toBe(
-        'Revised dungeon collection',
+      await vi.waitFor(
+        async () => {
+          const changed = await get(app);
+          expect(changed.headers.get('etag')).not.toBe(first.headers.get('etag'));
+          expect(packOf((await changed.json()) as StyleFamilyApi[], 'kenney-mini-dungeon')?.name).toBe(
+            'Revised dungeon collection',
+          );
+        },
+        { timeout: 30_000 },
       );
     } finally {
       now.mockRestore();

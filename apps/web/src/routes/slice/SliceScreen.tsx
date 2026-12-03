@@ -1,23 +1,31 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import { useLocation, useParams, useSearchParams } from 'react-router';
 
 import { Icon } from '../../components/Icon';
 import { getBuildDesign, getDesignSnapshot, requestDraftGrant } from '../../features/editor/api';
 import { mountGameFrame, type GameFrameState } from '../../features/editor/frame';
+import { playLinkDenial } from '../play/api';
 import '../../features/commands-inbox/review-deck.css';
+import '../games/games.css';
 import './slice.css';
 
 // A playable slice: the game waits behind one tap, so a card full of slices loads nothing until one is played and the
 // tap that starts it is the one that lets its sound play. The game then boots straight into the scenario.
-export function SliceScreen() {
+export function SliceScreen({ onPlay }: { onPlay?: () => void } = {}) {
   const { gameId = '' } = useParams();
+  const { search } = useLocation();
+  return <SliceGame key={`${gameId}\n${search}`} gameId={gameId} onPlay={onPlay} />;
+}
+
+function SliceGame({ gameId, onPlay }: { gameId: string; onPlay?: () => void }) {
   const [search] = useSearchParams();
   const buildId = search.get('build')?.trim() || undefined;
   const scenario = search.get('scenario')?.trim() || undefined;
   const seed = search.get('seed')?.trim() || undefined;
   const [started, setStarted] = useState(false);
   const [state, setState] = useState<GameFrameState['bridgeState']>('connecting');
+  const [grantError, setGrantError] = useState<unknown>();
   const container = useRef<HTMLDivElement>(null);
   const design = useQuery({
     queryKey: buildId ? ['build-design', gameId, buildId] : ['design', gameId, 'main'],
@@ -47,8 +55,11 @@ export function SliceScreen() {
         });
         element.querySelector('iframe')?.focus({ preventScroll: true });
       })
-      .catch(() => {
-        if (!cancelled) setState('error');
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setGrantError(error);
+          setState('error');
+        }
       });
     return () => {
       cancelled = true;
@@ -61,7 +72,11 @@ export function SliceScreen() {
       <div className="review-deck-playable-frame" ref={container} />
       {design.isError || state === 'error' ? (
         <p className="review-deck-playable-state slice-screen-state" role="status">
-          The game did not load.
+          {[design.error, grantError].some((error) => playLinkDenial(error) === 'coming_soon') ? (
+            <span className="game-new-badge live-coming-soon">Coming soon</span>
+          ) : (
+            'The game did not load.'
+          )}
         </p>
       ) : started ? null : (
         <div className="review-deck-playable-ended">
@@ -69,7 +84,7 @@ export function SliceScreen() {
             aria-label="Play"
             className="review-deck-replay tap-secondary"
             disabled={snapshot === undefined}
-            onClick={() => setStarted(true)}
+            onClick={() => (onPlay ? onPlay() : setStarted(true))}
             type="button"
           >
             <Icon name="play" />

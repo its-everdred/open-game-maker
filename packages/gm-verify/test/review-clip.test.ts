@@ -8,6 +8,43 @@ import { encodeReviewClip } from '../src/qa/media.js';
 
 describe('review clips', () => {
   it.skipIf(!hasFfmpeg())(
+    'keeps a sequence longer than 20 seconds (requires ffmpeg)',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'review-clip-long-'));
+      try {
+        const input = join(dir, 'input.mp4');
+        const output = join(dir, 'clip.mp4');
+        execFileSync('ffmpeg', [
+          '-loglevel',
+          'error',
+          '-y',
+          '-f',
+          'lavfi',
+          '-i',
+          'testsrc2=s=64x64:r=10:d=22',
+          '-c:v',
+          'libx264',
+          '-pix_fmt',
+          'yuv420p',
+          input,
+        ]);
+        encodeReviewClip(input, output, 0, 'ffmpeg', 22);
+        const duration = Number(
+          execFileSync(
+            'ffprobe',
+            ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', output],
+            { encoding: 'utf8' },
+          ),
+        );
+        expect(duration).toBeGreaterThan(21);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    120_000,
+  );
+
+  it.skipIf(!hasFfmpeg())(
     'trims ten seconds of black and rejects a flat opening (requires ffmpeg)',
     () => {
       const dir = mkdtempSync(join(tmpdir(), 'review-clip-'));

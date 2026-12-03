@@ -20,7 +20,8 @@ import { trackShadowRoots } from './capture-instrumentation';
 import { inspectHostZones, inspectHudText } from './hud-dom';
 import { hudProblems } from '../src/hud';
 
-const [dist, out, tapsJson, editArg, videoArg, softwareArg, testFastArg, limitsJson, scenario] = process.argv.slice(2);
+const [dist, out, tapsJson, editArg, videoArg, softwareArg, testFastArg, limitsJson, scenario, inputArg] =
+  process.argv.slice(2);
 if (!dist || !out || !tapsJson) throw new Error('missing capture arguments');
 const taps = JSON.parse(tapsJson) as string[];
 const design = JSON.parse(readFileSync(resolve(dist, 'design/design.json'), 'utf8')) as DesignDoc;
@@ -248,6 +249,38 @@ try {
             });
           }
         };
+        const runInput = async () => {
+          for (const step of (inputArg || '').split(',').filter(Boolean)) {
+            const [kind, value, y] = step.split(':');
+            if (kind === 'wait') await page.waitForTimeout(Number(value));
+            else if (kind === 'key') {
+              const frame = gameFrame(page);
+              if (!frame) throw new Error(`game frame missing at ${size}`);
+              await (await frame.frameElement()).focus();
+              const canvas = frame.locator('canvas:visible').first();
+              if (await canvas.count()) await canvas.focus();
+              await page.keyboard.press(value!);
+            } else if (kind === 'tap') {
+              const frame = gameFrame(page);
+              if (!frame) throw new Error(`game frame missing at ${size}`);
+              const box = await (await frame.frameElement()).boundingBox();
+              const viewport = await frame.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+              const x = Number(value),
+                gameY = Number(y);
+              if (!box || x >= viewport.width || gameY >= viewport.height)
+                throw new Error(`input tap outside game at ${size}`);
+              await page.touchscreen.tap(
+                box.x + (x * box.width) / viewport.width,
+                box.y + (gameY * box.height) / viewport.height,
+              );
+            } else throw new Error(`invalid input step: ${step}`);
+          }
+        };
+        let clipStartS = 0;
+        if (!taps.length) {
+          clipStartS = Math.max(0, (Date.now() - recordingStartedAt) / 1000);
+          await runInput();
+        }
         await measureImages('play', 'play');
         await measure('play');
         await measureHud('play');
@@ -262,8 +295,10 @@ try {
           await measureImages(`after ${text}`);
           await measureHud(`after ${text}`);
         }
-        const clipStartS = Math.max(0, (Date.now() - recordingStartedAt) / 1000);
+        if (!taps.length && !inputArg) clipStartS = Math.max(0, (Date.now() - recordingStartedAt) / 1000);
         if (taps.length) {
+          clipStartS = Math.max(0, (Date.now() - recordingStartedAt) / 1000);
+          await runInput();
           await page.waitForTimeout(fast ? 500 : 9_000);
           check();
           await measureImages('ingame', 'ingame');
@@ -297,10 +332,13 @@ try {
           await measureImages('edit', 'edit');
           await measure('edit');
         }
+        const clipDuration = inputArg
+          ? Math.max(20, Math.ceil((Date.now() - recordingStartedAt) / 1000 - clipStartS))
+          : 20;
         const video = page.video();
         await context.close();
         if (videoArg === '1' && video)
-          encodeReviewClip(await video.path(), resolve(out, `motion-${size}.mp4`), clipStartS);
+          encodeReviewClip(await video.path(), resolve(out, `motion-${size}.mp4`), clipStartS, undefined, clipDuration);
       } finally {
         await context.close();
       }

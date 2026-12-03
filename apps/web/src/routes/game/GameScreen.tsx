@@ -127,11 +127,13 @@ export function GameScreen({
   const queryClient = useQueryClient();
   const { gameId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isSlice = searchParams.get('slice') === '1';
   const navigate = useNavigate();
   const { open: menuOpen, globalOpen, setOpen: setMenuOpen, setMoreHost, setCloseLocked } = useGameMenu();
   const branch = searchParams.get('v')?.trim() || 'main';
   const roomId = searchParams.get('room')?.trim() || undefined;
   const scenario = searchParams.get('scenario');
+  const seed = searchParams.get('seed');
   /* A link to one build (a review's "Play this build") names it here; the frame plays it instead of the branch head. */
   const requestedBuild = searchParams.get('build')?.trim() || undefined;
   const isGameRoute = useMatch('/g/:gameId') !== null;
@@ -234,7 +236,7 @@ export function GameScreen({
   );
   const awayHold = useRef(false);
   const requestEarlyRoomPause = useRef<() => void>(() => {});
-  useEarlyAwayHold(mode === 'play', roomId === undefined ? gameId : '', awayHold, () => {
+  useEarlyAwayHold(mode === 'play' && !isSlice, roomId === undefined ? gameId : '', awayHold, () => {
     setMenuOpen(true);
     if (roomId !== undefined) {
       requestEarlyRoomPause.current();
@@ -286,6 +288,13 @@ export function GameScreen({
   const [watcherCamera, setWatcherCamera] = useState<'follow' | 'free'>('follow');
   const activeSnapshot =
     canEdit && adopted?.gameId === gameId && adopted.branch === branch ? adopted.snapshot : design.data;
+  // A slice link promises one build. Never silently substitute the published build for a player.
+  const unavailableSliceBuild =
+    isSlice &&
+    !canInspect &&
+    requestedBuild !== undefined &&
+    activeSnapshot !== undefined &&
+    activeSnapshot.buildId !== requestedBuild;
   const noBuild = activeSnapshot?.buildId === NO_BUILD_ID;
   const designLoadFailed = design.isError && activeSnapshot === undefined;
   const otherBuild =
@@ -658,6 +667,10 @@ export function GameScreen({
   useEffect(() => {
     const container = containerRef.current;
     if (container === null || activeSnapshot === undefined || gameId === '') return;
+    if (unavailableSliceBuild) {
+      setFrameState({ bridgeState: 'error', dropped: 0 });
+      return;
+    }
     if (otherBuild && linkedDesign.isError) {
       setFrameState({ bridgeState: 'error', dropped: 0 });
       return;
@@ -682,7 +695,7 @@ export function GameScreen({
       }
     }
     setFrameState(initialFrameState);
-    const restoreOnStart = mode === 'play' && roomId === undefined && !framePreview && !skipRestore.current;
+    const restoreOnStart = mode === 'play' && !isSlice && roomId === undefined && !framePreview && !skipRestore.current;
     const away = restoreOnStart ? readAway(gameId, snapshot.buildId) : undefined;
     if (away) {
       awayHold.current = true;
@@ -705,7 +718,9 @@ export function GameScreen({
               ...(needsGrant && !framePreview && frameGrant ? { draftGrant: frameGrant } : {}),
               mode: mode === 'edit' ? 'play' : mode,
               gateEntryAudio: holdingListRef.current || entryWasHeld.current,
-              ...(scenario === null ? {} : { params: { scenario } }),
+              ...(scenario === null && seed === null
+                ? {}
+                : { params: { ...(scenario === null ? {} : { scenario }), ...(seed === null ? {} : { seed }) } }),
               ...(restoreOnStart
                 ? saveOptions(gameId, roomIdRef, menuOpenRef, away, awayHold, reportRestoreError)
                 : {}),
@@ -739,6 +754,8 @@ export function GameScreen({
     };
   }, [
     activeSnapshot,
+    unavailableSliceBuild,
+    isSlice,
     accessPending,
     branch,
     build,
@@ -747,6 +764,7 @@ export function GameScreen({
     gameId,
     gamesOrigin,
     scenario,
+    seed,
     reportGameLoad,
     room.handleGameMessage,
     previewSource,
@@ -1174,11 +1192,11 @@ export function GameScreen({
     frameState.manifest !== undefined &&
     activeSnapshot !== undefined;
   const { onSavePersisted: onAwaySavePersisted, resetAway } = useAwayPause({
-    frame: mode === 'play' ? frameController : undefined,
-    gameId,
-    buildId: runningBuildId,
+    frame: mode === 'play' && !isSlice ? frameController : undefined,
+    gameId: isSlice ? '' : gameId,
+    buildId: isSlice ? undefined : runningBuildId,
     solo: roomId === undefined,
-    captureSaves: hudShown,
+    captureSaves: hudShown && !isSlice,
     menuOpen,
     requestRoomPause: () => requestRoomPause(true),
     openMenu: () => {
@@ -1267,7 +1285,7 @@ export function GameScreen({
         room.snapshot?.matchPause === undefined ? (
           <button
             type="button"
-            className="studio-back-button studio-menu-button"
+            className="ogm-glass-orb ogm-tone-glass ogm-size-md studio-back-button studio-menu-button"
             data-game-play="true"
             aria-label={frameState.back.label ?? 'Back'}
             onClick={() => frameRef.current?.back?.()}
@@ -1367,7 +1385,7 @@ export function GameScreen({
             resumeAt={room.snapshot?.matchPause?.resumeAt}
             serverOffsetMs={room.snapshot?.serverOffsetMs}
             saveContext={{ branch, buildId: runningBuildId ?? activeSnapshot.buildId }}
-            saves={frameState.manifest.saves}
+            saves={!isSlice && frameState.manifest.saves}
             saveWritesDisabled={frameState.startupSaveError}
             manualLoadDisabled={frameState.startupRecoveryUnavailable}
             setCloseLocked={setCloseLocked}

@@ -84,11 +84,11 @@ export function encodeMp4(webm: string, out: string, startS: number, binary = 'f
 }
 
 /** Encode a review clip and reject an opening that is mostly spatially flat. */
-export function encodeReviewClip(webm: string, out: string, startS: number, binary = 'ffmpeg'): void {
+export function encodeReviewClip(webm: string, out: string, startS: number, binary = 'ffmpeg', duration = 20): void {
   rmSync(out, { force: true });
   try {
-    ffmpeg(binary, [...mp4Args(webm, out, startS).slice(0, -1), '-t', '20', out]);
-    validateReviewClip(out, binary);
+    ffmpeg(binary, [...mp4Args(webm, out, startS).slice(0, -1), '-t', String(duration), out]);
+    validateReviewClip(out, binary, duration > 20);
   } catch (error) {
     rmSync(out, { force: true });
     throw error;

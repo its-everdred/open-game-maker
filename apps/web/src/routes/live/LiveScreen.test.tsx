@@ -31,6 +31,57 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+it.each([
+  ['resolve', true],
+  ['access', true],
+] as const)(
+  'shows the right message for a %s failure (coming soon: %s)',
+  async (stage, comingSoon) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const resolving = String(input).includes('/live-resolve/');
+        if (resolving && stage === 'access') {
+          return new Response(JSON.stringify({ game: { id: 'g1' } }), {
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(JSON.stringify({ error: comingSoon ? 'coming_soon' : 'server_error' }), {
+          status: comingSoon ? 403 : 500,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/live/demo/12']}>
+          <Routes>
+            <Route path="/live/:slug/:ticket" element={<LiveScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent(comingSoon ? 'Coming soon' : 'The game did not load.');
+    expect(mounts).toHaveLength(0);
+    cleanup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ error: 'server_error' }, { status: 500 })),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/live/demo/12']}>
+          <Routes>
+            <Route path="/live/:slug/:ticket" element={<LiveScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent('The game did not load.');
+  },
+  15000,
+);
+
 it('opens the authorized workspace generation at the linked scenario', async () => {
   vi.stubGlobal(
     'fetch',
