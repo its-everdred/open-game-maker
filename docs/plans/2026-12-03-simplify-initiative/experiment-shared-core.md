@@ -127,6 +127,7 @@ are in the Executor folder (`executor/<file>`); each was written as a new file a
 | 16:27 → 17:17 | the stack moved to `ade48ee37` meanwhile; the request kept its recorded core `6c3ec47c8` (no second bump to the new main) | request retained across passes |
 | **17:17:08** | **#1873 post-deploy check complete**: `requested core bump merged; request consumed`; `.core-bump-request` and `.core-bump-active` gone | **T0 = 2026-12-03 17:17:08Z** |
 | 15:34 | og-merge 1385 under #1874: `selection: 1` = blobs, dusk-helm, goblin-cellar, house-of-loki, restorebound (every game's pin moved) | |
+| 17:55 | publish profile filed: core #1940 (P1, publish wall time), core #1939 with PR #1941 (per-game publish asset cache). Not installed; it reaches the host gm with the next stack deploy after merge | lowers publish time per affected game (secondary 2b, bump run start → last publish) once deployed: a confounder for the post period, date it at deploy |
 | declined | core #1850 web-release gate (`ogm-auto-update-web-gate.patch`) | not installed (decision 2026-12-03 ~13:40Z); root cause moved to core #1909 |
 
 **core #1850 declined** (decision 2026-12-03: the API must stay compatible with the live web build instead; core #1909). The runbook's install rule is to compare the live `auto-update.sh` with the patch's target hash
@@ -177,6 +178,50 @@ WINDOW 2026-12-03 10:09Z -> 2026-12-03 16:10Z (6 h, 0.25 d)
 [C] vite build step house-of-loki: n=1 median=0.4 p90=0.4 min
 [C] vite build step restorebound: n=2 median=0.3 p90=0.4 min
 ```
+
+### Per-ticket before/after, cycle 2 (descriptive, 2026-12-03 ~17:50Z)
+
+Same script and definitions as the baseline (`core-bump-metrics.py --start <install> --end 2026-12-03T17:24Z`), one
+window per install. Every window is under half a day. Rows marked **n<10** are anecdotes, not a comparison. The
+confirmatory read stays at T0 + 7 d. Bump #1385's publishes were still running at the window end (1 of 5 done at
+17:47:48Z). So `[B2] start->last publish` (65 min) and `[D] bump` (no lines) understate that run. Its real figure so far
+is merged 16:31:54Z, with Blobs live 76 min later and four games still queued.
+
+**open-games #1364, per-game pins** (merged 06:38Z; window 06:38–17:24Z, 10.8 h). 18 open-games merges, 2 of them
+bumps (11 %; baseline 26 %, **n<10** bumps): #1351 was the last automatic bump and #1385 was the first requested one.
+The pins have not yet produced a partial bump. #1385 moved all five games' pins, so its selection was all five games
+(`selection: 1`), the same as a pre-#1364 bump. No game can have a pin older than 14 days yet (cost side: 0 of 5). What
+#1364 changes, bumps that leave some games on their old pin, needs a requested bump that targets fewer than five games.
+None has happened. **Verdict: no measurable effect yet; nothing to compare.**
+
+**core #1873, bumps only on request** (running in the loop 10:09:15Z; window 10:09–17:24Z, 7.25 h). Core main moved 15
+first-parent commits in the window, and the loop pushed **one** bump, which was the post-deploy check's own request
+(1 request consumed, 0 retained, 0 bumps without a request, 0 deferrals, 0 red reruns). At the baseline's 9.6 pushes a
+day this window would have had about 3 automatic pushes; it had 0. Bump share was 1 of 15 merges (7 %; baseline 26 %).
+Hours with a bump run in flight: 1.1 of 7.25 (15 %; baseline 56 %, understated because #1385 was still publishing). That
+bump's run took 65 min from start to merge (baseline median 34 min), with all five games in CI at load ~85. Guardrails:
+game PR open→merge median 138 min, n = 14 (baseline 199). Game-PR publish success 3 of 5 (60 %; baseline 68 %). One
+failure is Goblin Cellar's upload timeout (core #1929); the other is RestoreBound's release gate. Neither is a pin or
+bump cause. **Verdict: the mechanism works as designed (no unrequested bump in 7 h). Every rate is n<10.**
+
+**core #1874, rebuild and publish only affected games** (host patch 14:15:54Z; window 14:16–17:24Z, 3.1 h). One bump
+(#1385) ran under it. All five games were selected because #1385 moved every pin, so CI and publishes were the same as
+before #1874 (5 of 5; the baseline republished every game on every bump). The selection is correct for that bump and
+saved nothing on it. One game-PR batch ran in the window, holding the lock 29 min (baseline median 28). The single
+`publish-skip.txt` line counted in this window comes from batch 1276, which started at 12:05Z on the pre-install copy.
+The new code does not read that file. **Verdict: no bump has yet exercised a partial selection (n = 1, all games
+affected). The publish cost per affected game is unchanged by design. See the publish profile below.**
+
+**What does cost time per affected game.** A profile of #1385's Blobs publish (process samples every 10 s; core
+#1940, fix for the largest repeated stage in #1939 / PR #1941) shows 27.5 min of work and 43 min of queue on `.og-publish.lock`. The queue sat behind
+an automerge publish of the same main, which failed when the API ran out of heap (core #1936). The work splits into:
+- 8.8 min re-encoding every asset with an empty cache;
+- 6.9 min of game tests;
+- 3.8 min parsing the 384 MB card index;
+- 3.0 min checking out the whole 2 GB repository;
+- 2.4 min of tsc and vite.
+House of Loki (no asset prebuild) worked 4.8 min after 25 min in the queue. #1874 reduces how many games publish. The
+queue and the repeated work set how long each one takes.
 
 ## Appendix: frozen baseline output
 
