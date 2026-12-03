@@ -166,7 +166,10 @@ gm images compose
 gm images record <composite> --from <image-record.json>
 gm check boot [--dist <dir>] [--viewport both|phone|tablet-landscape] [--json]
 gm test [--inputs <script.json>] [--ticks <count>] [--deadline <seconds>] [--serve <dir>] [--out <dir>] [--json]
-gm run [--verify-source] [--frame host|app|bare] [--viewport touch|all|<one>] [--inputs <script.json>] [--frames <seconds,...>] [--out <dir>]
+gm run [--verify-source] [--frame host|app|bare] [--viewport touch|all|<one>] [--inputs <script.json>] [--frames <seconds,...>] [--scenario <name>] [--seed <n>] [--probe-trace <seconds>] [--out <dir>]
+gm sim <game dir> [--scenario <name>] [--seconds 60] [--seed <n>] [--probe <name,...>] [--inputs <script.json>] [--dist <dir>] [--out <dir>]
+gm qa playtest <game dir> [--all-modes | --mode <id> | --scenario <name>] [--probe feel] [--seconds 15] [--seed 1]
+gm qa drive --journey <file> [--app <play url> [--save-round-trip]] [--url <build>]
 gm look sheet <screen> --still <png> [--target <png>]
 gm look check [--changed [<base>] | --all] [--screen <id> ...] [--phase mock|prototype|build|polish] [--json]
 gm look readability <image>
@@ -299,6 +302,22 @@ stylesheets, at 390x844, 844x390, 820x1180 and 1180x820 with touch on (`--viewpo
 `OGM_APP_ORIGIN` (or `--app <play url>`) with the QA account's Playwright storage state (`--storage`, `OGM_QA_STORAGE`,
 default `~/.config/ogm/qa/storage.json`, minted on the host by `ops/bin/ogm-qa-signin`) and answers the app's requests
 for the game build from `./dist`. `--frame bare` captures the game page alone, as before.
+
+`--scenario <name>` starts the game in one of its declared scenarios (`?scenario=`, with `--seed`; host and bare
+frames). `--probe-trace 5s` steps the primary viewport one fixed tick at a time for that long, `--inputs` landing on
+their tick, and writes the game's `probes()` after every tick to `probe-trace.csv` (columns `tick`, `t`, `gameTick`,
+then each probe), named as `probeTrace` in `report.json`: hit-stop, attack-phase, i-frame and token windows are row
+counts. A build on an SDK that reports the scenario it started fails the run when that scenario is not declared.
+
+`gm sim <game dir>` is the pacing and economy simulator: it boots `<game>/dist` bare at phone size in the scenario and
+seed, steps it tick by tick for `--seconds` of game time as fast as the page allows, and writes `sim.csv` (probes per
+tick, with `--inputs` replayed on their ticks), `sim.svg` (each numeric probe, or the `--probe` list, over time) and `sim.json` with the pacing summary: deaths
+per attempt and seconds between rewards, read from the `deaths`, `attempt` and `rewards` counter probes (missing ones
+are listed as unchecked). `gm qa playtest <game> --probe feel` reads the same summary from real-input play, plus
+hit-stop windows in ticks and input latency (ms from a press to the first probe change); `--scenario <name>` plays
+from a declared scenario instead of a mode's taps. `gm qa drive --app <play url> --save-round-trip` reloads the app
+page after a passing journey and fails when the game's serialized state (`renderGameToText().state`) differs, naming
+the changed paths.
 
 `gm scene pull <game> <scene> [--pack <adapter>]` copies a scene's latest revision, Kevin's edits included, to
 `.gm/scenes/<game>/<scene>.json` (`doc` plus the `baseRev` it came from). The scene lives in the game at

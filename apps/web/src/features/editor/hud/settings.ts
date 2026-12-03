@@ -8,6 +8,9 @@ const defaults = (reduceMotion: boolean): PlayerSettings => ({
   haptics: true,
   textScale: 1,
   reduceMotion,
+  reduceFlash: false,
+  shakeStrength: 1,
+  effectIntensity: 1,
 });
 
 export function loadSettings(
@@ -45,6 +48,9 @@ function normalizeSettings(value: Record<string, unknown>, fallback: PlayerSetti
     haptics: typeof value.haptics === 'boolean' ? value.haptics : true,
     textScale: finiteBound(value.textScale, 0.75, 2, fallback.textScale),
     reduceMotion: typeof value.reduceMotion === 'boolean' ? value.reduceMotion : fallback.reduceMotion,
+    reduceFlash: typeof value.reduceFlash === 'boolean' ? value.reduceFlash : false,
+    shakeStrength: finiteBound(value.shakeStrength, 0, 1, 1),
+    effectIntensity: finiteBound(value.effectIntensity, 0, 1, 1),
   };
 }
 

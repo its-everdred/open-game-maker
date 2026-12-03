@@ -12,6 +12,7 @@ import type { SoloJourney } from './journey.js';
 import { clipStart, encodeGif, encodeMp4, recordSize } from './media.js';
 import { errorText, gotoBuild, hasConsoleError, watchConsole } from './open.js';
 import { Player, type StepResult } from './player.js';
+import { saveRoundTrip, type SaveRoundTrip } from './save-round-trip.js';
 
 export type DriveResult = {
   journey: string;
@@ -25,6 +26,8 @@ export type DriveResult = {
   clip: { mp4: string; gif: string | null } | null;
   /** Why there is no clip or GIF (ffmpeg missing or too slow), so the report can list it as unchecked. */
   unchecked: string[];
+  /** `--save-round-trip`: the game's serialized state before and after a normal reload of the app page. */
+  saveRoundTrip?: SaveRoundTrip;
 };
 
 export const DRIVE_RESULT = 'journey-result.json';
@@ -43,6 +46,8 @@ export async function driveJourney(
     ffmpegBinary?: string;
     app?: { url: string; storageState: string };
     readyTimeoutMs?: number;
+    /** After the journey passes, reload the app page and diff serialize() (needs `app`). */
+    saveRoundTrip?: boolean;
   },
 ): Promise<DriveResult> {
   const viewport = options.viewport ?? journey.viewport ?? 'desktop';
@@ -61,6 +66,7 @@ export async function driveJourney(
   let steps: StepResult[] = [];
   let webm: string | undefined;
   let firstInputAt: number | undefined;
+  let roundTrip: SaveRoundTrip | undefined;
   try {
     if (options.app) {
       const origin = new URL(options.app.url).origin;
@@ -103,6 +109,13 @@ export async function driveJourney(
       if (game) await player.expect({ do: 'expect', pixels: 'nonblank', timeoutMs: options.readyTimeoutMs ?? 30_000 });
       steps = await player.runAll(journey.steps);
       firstInputAt = player.firstInputAt;
+      if (options.saveRoundTrip && game) {
+        roundTrip = steps.every((step) => step.ok)
+          ? await saveRoundTrip(page, game, new URL(options.app!.url).origin, options.readyTimeoutMs ?? 30_000).catch(
+              (error: unknown) => ({ ok: false, differences: [], error: errorText(error) }),
+            )
+          : { ok: false, differences: [], error: 'the journey failed before the reload' };
+      }
     }
     webm = await page.video()?.path();
   } catch (error) {
@@ -134,7 +147,10 @@ export async function driveJourney(
     url,
     viewport,
     verdict:
-      steps.length === journey.steps.length && steps.every((s) => s.ok) && !hasConsoleError(consoleEntries)
+      steps.length === journey.steps.length &&
+      steps.every((s) => s.ok) &&
+      !hasConsoleError(consoleEntries) &&
+      roundTrip?.ok !== false
         ? 'pass'
         : 'fail',
     steps,
@@ -142,6 +158,7 @@ export async function driveJourney(
     console: consoleEntries,
     clip,
     unchecked,
+    ...(roundTrip ? { saveRoundTrip: roundTrip } : {}),
   };
   const safe = redactCapabilities(result);
   writeFileSync(join(dir, DRIVE_RESULT), `${JSON.stringify(safe, null, 2)}\n`);

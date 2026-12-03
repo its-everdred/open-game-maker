@@ -41,6 +41,7 @@ vertical slice only when the feel checklist and the frame check pass on the phon
    seed after the fix.
 3. **The scenario opens:** for each scenario the round links, `gm look shell --dist <game>/dist --scenario <name>
    --out <dir> --mp4` and look at the first frame: the stated state, player view, no title, menu or debug overlay.
+   `gm qa playtest <game dir> --scenario <name>` plays the bot from that scenario instead of a mode's taps.
 4. **Play it as a first-time player** at phone size with real input (`gm qa drive --journey` for each flow edge the
    change touches; `journey.mp4`). Write what you expected and what happened, not what the code intends:
    - within 30 s a new player can act without reading text;
@@ -50,9 +51,11 @@ vertical slice only when the feel checklist and the frame check pass on the phon
    - fairness holds on narrow and wide screens: encounters, threat cues, aiming and puzzles read at 390x844 and
      844x390, not only the menus.
 5. **Feel lens:** answer every applicable question in `references/feel-checklist.md` pass, fail or unchecked, each
-   with its evidence and measured against the threshold its owning skill gives: a frame-stepped clip (`gm run
-   --inputs <file> --record 4s --record-fps 60 --timeline <t>:<t+0.4>:0.0167`, `gm-game-feel` "Verify by frames")
-   for timing, the tunables file for values. A question that does not apply says why.
+   with its evidence and measured against the threshold its owning skill gives: `gm qa playtest <game dir>
+   --scenario <name> --probe feel` for input latency and hit-stop frames under real input, `gm run --frame bare
+   --viewport phone --scenario <name> --inputs <file> --probe-trace 4s` for exact frame windows per tick (`probe-trace.csv`), a
+   frame-stepped clip (`--record 4s --record-fps 60 --timeline <t>:<t+0.4>:0.0167`, `gm-game-feel` "Verify by
+   frames") for the picture, the tunables file for values. A question that does not apply says why.
 6. **Frame check:** `gm perf --device iphone13 --cpu 4` for load and budgets, then frame pacing on the scenario with
    `gm perf --frames --scenario <name> --cpu 4` from the game directory (exit 3 means the host stayed loaded: report
    unchecked). Headless numbers compare builds on one host; they are never iPhone numbers.

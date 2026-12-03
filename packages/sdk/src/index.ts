@@ -2,6 +2,7 @@ export * from './core/index.js';
 export * from './test/index.js';
 export * as audio from './audio/index.js';
 export * as camera from './camera/index.js';
+export * as feel from './feel/index.js';
 export * as fx from './fx/index.js';
 export * as hd2d from './hd2d/index.js';
 export * as input from './input/index.js';

@@ -771,6 +771,9 @@ describe('PlatformHud', () => {
       haptics: true,
       textScale: 1,
       reduceMotion: expect.any(Boolean),
+      reduceFlash: false,
+      shakeStrength: 1,
+      effectIntensity: 1,
     });
     test.event('achievement', { title: 'Opened the crypt' });
     expect(toast).toHaveBeenCalledWith('Opened the crypt (test)');
