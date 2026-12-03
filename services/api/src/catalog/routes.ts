@@ -353,8 +353,6 @@ async function styleFamilies(
 export function styleFamilyCache(assetsRoot: string | undefined, blobStore: BlobStore) {
   let collectionsVersion: string | undefined;
   let collections: Record<string, ResolvedCard> = {};
-  let familiesVersion: string | undefined;
-  let families: StyleFamilyApi[] | undefined;
   const fileVersion = async (path: string) => {
     try {
       const info = await stat(path);
@@ -374,10 +372,7 @@ export function styleFamilyCache(assetsRoot: string | undefined, blobStore: Blob
         collections = await readStyleCollections(assetsRoot, packs);
         collectionsVersion = key;
       }
-      if (!families || familiesVersion !== key) {
-        families = await styleFamilies(assetsRoot, blobStore, collections);
-        familiesVersion = key;
-      }
+      const families = await styleFamilies(assetsRoot, blobStore, collections);
       const body = JSON.stringify(families);
       return { body, etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"` };
     },

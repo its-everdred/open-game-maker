@@ -431,6 +431,30 @@ describe('GET /api/catalog/style-families', () => {
     }
   });
 
+  it('refreshes thumbnail availability when blobs arrive or are removed', async () => {
+    const { deps } = appWith(undefined);
+    const ref = await deps.blobStore.put(PNG, 'image/png');
+    await deps.blobStore.delete(ref.hash);
+    const root = await library({ 'kenney-mini-dungeon': { hash: ref.hash, visibility: 'library' } });
+    const app = createApp(deps);
+    app.route(prefix, catalogRoutes({ assetsRoot: root }));
+    const now = vi.spyOn(Date, 'now');
+    const initial = Date.now();
+    const thumbnail = async () =>
+      packOf((await (await get(app)).json()) as StyleFamilyApi[], 'kenney-mini-dungeon')?.thumbnailId;
+    try {
+      expect(await thumbnail()).toBeNull();
+      await deps.blobStore.put(PNG, 'image/png');
+      now.mockReturnValue(initial + 13 * 60 * 60_000);
+      await vi.waitFor(async () => expect(await thumbnail()).toBe(ref.hash), { timeout: 30_000 });
+      await deps.blobStore.delete(ref.hash);
+      now.mockReturnValue(initial + 26 * 60 * 60_000);
+      await vi.waitFor(async () => expect(await thumbnail()).toBeNull(), { timeout: 30_000 });
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('tags tabletop packs across styles so a Tabletop game can find them in any look', async () => {
     const { app } = appWith(undefined);
     const families = (await (await get(app)).json()) as StyleFamilyApi[];
