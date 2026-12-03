@@ -8,7 +8,7 @@ export async function unclaimedDirectories(
   packRoot: string,
   version: string,
   cards: readonly ResolvedCard[],
-  files: readonly string[],
+  files: AsyncIterable<string>,
 ): Promise<Set<string> | undefined> {
   try {
     await lstat(join(packRoot, 'cards', '.indexignore'));
@@ -28,7 +28,7 @@ export async function unclaimedDirectories(
     }
   }
   const owned = new Set<string>();
-  for (const file of files) {
+  for await (const file of files) {
     if (++processed % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
     const parts = file.split('/');
     for (let at = 0; at < parts.length; at++) {

@@ -1,10 +1,11 @@
+import { sharedCardIndex } from '../catalog/card-index-cache.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import { loadIndex, packOf } from '@ogm/asset-cards';
+import { packOf } from '@ogm/asset-cards';
 import { loadEnv } from '@ogm/config';
 import { creditsDocumentSchema, mergeCreditsDocuments, type CreditsDocument } from '@ogm/contracts';
 import { schema } from '@ogm/db';
@@ -78,7 +79,7 @@ export function creditsRoutes(assetsRoot?: string) {
     if (query.gameId !== undefined && rows.length === 0) throw new HttpError(404, 'credits_not_found');
     const credits = mergeCreditsDocuments(await Promise.all(rows.map(({ artifactPath }) => readCredits(artifactPath))));
     if (assetsRoot) {
-      const index = await loadIndex(assetsRoot);
+      const index = await sharedCardIndex(assetsRoot);
       const generatedPacks = new Set(
         Object.values(index.collections)
           .filter((card) => card.generation?.method === 'ai')

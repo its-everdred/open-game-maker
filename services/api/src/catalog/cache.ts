@@ -1,17 +1,38 @@
 import { createHash } from 'node:crypto';
-import { lstat, readdir, realpath, stat } from 'node:fs/promises';
+import { mkdir, realpath, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
-import { USED_IN_PATH, cardFiles, cooperativeSort, loadCatalog, type CatalogIndex } from '@ogm/asset-cards';
+import {
+  INDEX_PATH,
+  USED_IN_PATH,
+  cardFiles,
+  loadCatalog,
+  readUsedIn,
+  usedInByAsset,
+  type CardIndex,
+  type CatalogIndex,
+} from '@ogm/asset-cards';
 
-async function fingerprint(root: string, current: CatalogIndex): Promise<string> {
+import { sharedCardIndex } from './card-index-cache.js';
+import { cardState } from './card-state.js';
+import { treeFingerprinter } from './tree-fingerprint.js';
+
+async function fingerprint(
+  root: string,
+  current: CatalogIndex,
+  trees: Map<string, ReturnType<typeof treeFingerprinter>>,
+): Promise<{ value: string; usage: string; newestChange: number }> {
   const files = [
     join(root, 'catalog.json'),
-    join(root, USED_IN_PATH),
+    join(root, INDEX_PATH),
     ...(await cardFiles(root)),
     ...current.packs.map((pack) => join(root, 'packs', pack.id, 'pack.json')),
   ];
   const hash = createHash('sha256');
+  let newestChange = 0;
+  const usage = await usageState(root);
+  newestChange = Math.max(newestChange, usage.newestChange);
+  const usageKey = usage.key;
   for (let offset = 0; offset < files.length; offset += 32) {
     const slice = files.slice(offset, offset + 32);
     const info = await Promise.all(
@@ -24,62 +45,57 @@ async function fingerprint(root: string, current: CatalogIndex): Promise<string>
     );
     for (let at = 0; at < slice.length; at++) {
       const value = info[at];
-      hash.update(`${relative(root, slice[at]!)}\0${value?.mtimeMs ?? 'missing'}\0${value?.size ?? 0}\n`);
+      if (slice[at] !== join(root, INDEX_PATH)) newestChange = Math.max(newestChange, value?.ctimeMs ?? Date.now());
+      hash.update(
+        `${relative(root, slice[at]!)}\0${value?.ino ?? 'missing'}\0${value?.mtimeMs ?? 0}\0${value?.ctimeMs ?? 0}\0${value?.size ?? 0}\n`,
+      );
     }
   }
   const base = await realpath(root);
+  const roots = new Set(current.uncardedRoots);
+  for (const key of trees.keys()) if (!roots.has(key)) trees.delete(key);
   for (const directory of current.uncardedRoots) {
-    const path = join(base, directory);
-    const entries = await (async () => {
-      const [info, resolved] = await Promise.all([lstat(path), realpath(path)]);
-      if (!info.isDirectory() || info.isSymbolicLink() || resolved !== path) return [];
-      return readdir(path, { recursive: true, withFileTypes: true });
-    })().catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return [];
-      throw error;
-    });
-    const unsorted: string[] = [];
-    for (let at = 0; at < entries.length; at++) {
-      if (at % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
-      const entry = entries[at]!;
-      unsorted.push(
-        `${relative(base, join(entry.parentPath, entry.name))}\0${entry.isFile() ? 'f' : entry.isDirectory() ? 'd' : 'other'}`,
-      );
+    let tree = trees.get(directory);
+    if (!tree) {
+      tree = treeFingerprinter();
+      trees.set(directory, tree);
     }
-    const names = await cooperativeSort(unsorted, (a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    hash.update(`${directory}\0`);
-    for (let at = 0; at < names.length; at++) {
-      if (at % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
-      hash.update(`${names[at]}\n`);
-    }
-    if (!names.length) hash.update('\n');
-    // Font metadata is measured from the file itself, so replacing a file in place must invalidate it too.
-    const fontPaths: string[] = [];
-    for (let at = 0; at < entries.length; at++) {
-      if (at % 128 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
-      const entry = entries[at]!;
-      if (entry.isFile() && /\.(?:ttf|otf)$/i.test(entry.name)) fontPaths.push(join(entry.parentPath, entry.name));
-    }
-    const fonts = await cooperativeSort(fontPaths, (a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    for (let offset = 0; offset < fonts.length; offset += 32) {
-      const slice = fonts.slice(offset, offset + 32);
-      const info = await Promise.all(
-        slice.map((file) =>
-          lstat(file).catch((error: NodeJS.ErrnoException) => {
-            if (error.code === 'ENOENT') return undefined;
-            throw error;
-          }),
-        ),
-      );
-      for (let at = 0; at < slice.length; at++) {
-        const value = info[at];
-        hash.update(
-          `${relative(base, slice[at]!)}\0${value?.mtimeMs ?? 'missing'}\0${value?.ctimeMs ?? 0}\0${value?.size ?? 0}\n`,
-        );
-      }
-    }
+    const result = await tree(base, directory);
+    hash.update(result.value);
+    newestChange = Math.max(newestChange, result.newestChange);
   }
-  return hash.digest('hex');
+  return { value: hash.digest('hex'), usage: usageKey, newestChange };
+}
+
+async function usageState(root: string): Promise<{ key: string; newestChange: number }> {
+  const usage = await stat(join(root, USED_IN_PATH)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  return {
+    key: `${usage?.ino ?? 'missing'}:${usage?.mtimeMs ?? 0}:${usage?.ctimeMs ?? 0}:${usage?.size ?? 0}`,
+    newestChange: usage?.ctimeMs ?? 0,
+  };
+}
+
+async function readUsage(root: string): ReturnType<typeof readUsedIn> {
+  return readUsedIn(root).catch((error: unknown) => {
+    console.error(
+      `used-in index unreadable, serving no usage: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return { version: 1 as const, games: {} };
+  });
+}
+
+async function refreshUsage(root: string, current: CatalogIndex): Promise<void> {
+  const index = await readUsage(root);
+  const usage = usedInByAsset(index);
+  // Commit the new badges and map in one turn so readers cannot observe a
+  // mixture of two usage generations.
+  for (const asset of current.assets) {
+    asset.usedIn = usage.get(asset.id) ?? [];
+  }
+  current.usedIn = usage;
 }
 
 /** Share one projection across catalogue and media requests; a failed refresh keeps the last good index. */
@@ -87,22 +103,66 @@ export function catalogCache(
   root: string | undefined,
   now: () => number = Date.now,
 ): () => Promise<CatalogIndex | undefined> {
+  const trees = new Map<string, ReturnType<typeof treeFingerprinter>>();
   let current: CatalogIndex | undefined;
   let refreshed = 0;
   let loading: Promise<CatalogIndex> | undefined;
   let previousFingerprint: string | undefined;
+  let previousUsage: string | undefined;
   return async () => {
     if (!root) return undefined;
     if (!loading && (!current || now() - refreshed > 5000)) {
       loading = (async () => {
+        const started = Date.now();
         let before: string | undefined;
+        let usageBefore: string | undefined;
+        // loadIndex may create this directory. Do so before the snapshot so its
+        // own write does not look like a concurrent library change.
+        if (!current) await mkdir(join(root, 'index')).catch(() => undefined);
+        const cardsBefore = current ? undefined : await cardState(root, false);
+        const initialUsage = current ? undefined : await usageState(root);
+        const usageSnapshot = initialUsage
+          ? initialUsage.key.startsWith('missing:')
+            ? { version: 1 as const, games: {} }
+            : await readUsage(root)
+          : undefined;
         if (current) {
-          before = await fingerprint(root, current);
-          if (before === previousFingerprint) return current;
+          const state = await fingerprint(root, current, trees);
+          before = state.value;
+          usageBefore = state.usage;
+          if (before === previousFingerprint) {
+            if (usageBefore !== previousUsage) {
+              await refreshUsage(root, current);
+              const after = await fingerprint(root, current, trees);
+              previousUsage = usageBefore === after.usage ? after.usage : undefined;
+            }
+            return current;
+          }
         }
-        const result = await loadCatalog(root);
-        const after = await fingerprint(root, result);
-        previousFingerprint = before === after ? after : undefined;
+        let loadedIndex: CardIndex | undefined;
+        const result = await loadCatalog(
+          root,
+          undefined,
+          async (library) => {
+            loadedIndex = await sharedCardIndex(library);
+            return loadedIndex;
+          },
+          usageSnapshot ? async () => usageSnapshot : readUsedIn,
+        );
+        const after = await fingerprint(root, result, trees);
+        const cardsStable = cardsBefore === undefined || cardsBefore === (await cardState(root, false));
+        const indexStable =
+          before !== undefined || (loadedIndex !== undefined && loadedIndex === (await sharedCardIndex(root)));
+        const usageAfter = initialUsage ? await usageState(root) : undefined;
+        const usageStable = !initialUsage || initialUsage.key === usageAfter?.key;
+        // An initial load has no prior fingerprint. Only adopt its result when no
+        // observed input changed during (or immediately before) the load.
+        previousFingerprint =
+          before === after.value ||
+          (before === undefined && cardsStable && usageStable && indexStable && after.newestChange < started - 1000)
+            ? after.value
+            : undefined;
+        previousUsage = before === undefined || usageBefore === after.usage ? after.usage : undefined;
         return result;
       })()
         .then((result) => {
