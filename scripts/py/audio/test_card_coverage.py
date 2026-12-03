@@ -411,7 +411,7 @@ class PresentTests(unittest.TestCase):
             self.assertEqual(cov.missing_indexed_music_packs(packs, index, rows, accepted), [])
             self.assertEqual(len(cov.indexed_current_rows(packs, index, rows, accepted)), 2)
 
-    def test_index_check_matches_analyzers_format_preference(self):
+    def test_index_check_requires_explicit_alternate_audio_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             pack = Path(tmp) / "music-pack"
             extracted = pack / "v1" / "extracted"
@@ -420,9 +420,13 @@ class PresentTests(unittest.TestCase):
             (extracted / "song.ogg").write_bytes(b"audio")
             (extracted / "song.wav").write_bytes(b"alternate")
             card = indexed_music(pack.name)
-            self.assertEqual(cov.missing_indexed_music_packs(Path(tmp), {"cards": [card]}, [(pack.name, card, "music")]), [])
+            self.assertEqual(cov.missing_indexed_music_packs(Path(tmp), {"cards": [card]}, [(pack.name, card, "music")]), [pack.name])
             wav_card = indexed_music(pack.name, filename="song.wav", content=b"alternate")
-            self.assertEqual(cov.missing_indexed_music_packs(Path(tmp), {"cards": [wav_card]}, [(pack.name, wav_card, "music")]), [])
+            self.assertEqual(cov.missing_indexed_music_packs(Path(tmp), {"cards": [wav_card]}, [(pack.name, wav_card, "music")]), [pack.name])
+            card["source"]["files"].append({**wav_card["source"]["files"][0], "role": "companion"})
+            self.assertEqual(cov.missing_indexed_music_packs(Path(tmp), {"cards": [card]}, [(pack.name, card, "music")]), [])
+            (extracted / "Song.ogg").write_bytes(b"different")
+            self.assertEqual(cov.missing_indexed_music_packs(Path(tmp), {"cards": [card]}, [(pack.name, card, "music")]), [pack.name])
 
     def test_index_check_reports_missing_music_extraction(self):
         with tempfile.TemporaryDirectory() as tmp:

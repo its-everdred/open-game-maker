@@ -57,7 +57,9 @@ python3 -I scripts/py/audio/card_coverage.py --packs assets-local/packs
   duration, preview metadata and keywords; a loop pack also needs either a seamless whole file or valid internal loop
   points. The report does not verify that a preview file exists or that it can be heard; audition it separately.
   `--check-index assets-local/index/cards.index.json` additionally checks freshness, source identity and index coverage,
-  reports unclassified audio, and evaluates fields on current indexed music cards with verified sources. Without it the field report includes the
+  reports unclassified audio, and evaluates fields on current indexed music cards with verified sources. Each alternate
+  audio file must be explicitly recorded on a card or otherwise classified; the analyzer selects one encoding per stem,
+  so verify the other files before recording them as companions or separate cards. Without it the field report includes the
   local card inventory. Run `pnpm --filter @ogm/contracts build` first. Without either flag it only reports.
 - **Re-runs** skip a file whose sidecar still matches its sha256. `analyze.py --refresh` redoes them, which is how a new
   sidecar field (the name tags and the clip, for example) reaches files that were carded before it existed. Run it with

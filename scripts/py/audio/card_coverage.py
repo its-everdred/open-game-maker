@@ -290,7 +290,7 @@ def missing_indexed_music_packs(packs, index, rows=(), accepted=None):
             counts = {}
         hints = hint_words([data.get("title"), data.get("category"), data.get("hints")])
         music_hint = bool({"music", "soundtrack", "chiptune", "song"}.intersection(hints))
-        sources, stems = {}, set()
+        sources, source_paths = {}, set()
         for source in observed_files(extracted, pack.name, observed):
             if source.suffix.lower() in extensions and not source.name.startswith("._") and source.is_file():
                 if source.resolve() != source or not source.resolve().is_relative_to(extracted):
@@ -298,7 +298,7 @@ def missing_indexed_music_packs(packs, index, rows=(), accepted=None):
                 observed.append((pack.name, source, file_identity(source)))
                 relative = source.relative_to(extracted).as_posix()
                 sources[relative] = source
-                stems.add(str(Path(relative).with_suffix("")).lower())
+                source_paths.add(relative)
         expected = name_tags.is_music(pack.name) or (music_hint and not sources and data.get("category") in ("audio", "music"))
         expected |= any(k.startswith("audio/music") and isinstance(v, (int, float)) and v > 0 for k, v in counts.items())
         expected |= any(str(card.get("id", "")).rsplit("@", 1)[-1] == version for card in draft_music.get(pack.name, []))
@@ -319,7 +319,7 @@ def missing_indexed_music_packs(packs, index, rows=(), accepted=None):
 
         classified, music, found = set(), set(), set()
         if name_tags.is_music(pack.name):
-            music.update(stems)
+            music.update(source_paths)
         def add_cards(cards, target, music_only=False):
             nonlocal expected
             for card in cards:
@@ -348,10 +348,9 @@ def missing_indexed_music_packs(packs, index, rows=(), accepted=None):
                 for source in audio_files:
                     path = source.get("path")
                     if matches(path, source.get("sha256")):
-                        stem = str(Path(path).with_suffix("")).lower()
-                        target.add(stem)
+                        target.add(path)
                         if is_music:
-                            music.add(stem)
+                            music.add(path)
                             expected = True
 
         current_cards = local_cards.get(pack.name, [])
@@ -386,11 +385,10 @@ def missing_indexed_music_packs(packs, index, rows=(), accepted=None):
             if (info.get("music") is True and isinstance(path, str)
                     and Path(path).with_suffix("").as_posix() == sidecar_stem
                     and matches(path, info.get("sha256"))):
-                stem = str(Path(path).with_suffix("")).lower()
-                classified.add(stem)
-                music.add(stem)
+                classified.add(path)
+                music.add(path)
                 expected = True
-        if stems - classified or music - found or (expected and not found):
+        if source_paths - classified or music - found or (expected and not found):
             incomplete.add(pack.name)
     if file_identity(packs) != packs_before:
         raise ValueError("audio pack inventory changed during coverage; rerun the check")
