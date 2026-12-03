@@ -16,7 +16,10 @@ export interface HeldAdmissionStore {
 
 type HeldClient = {
   startHeldConversation(ref: string): Promise<HeldIdentity>;
-  setSpendCap(ticket: string, amount: string): Promise<unknown>;
+  setSpendCap(
+    ticket: string,
+    amount: string,
+  ): Promise<{ cap_amount: string; state: 'active' | 'unavailable' | 'budget_exhausted' }>;
   messageHeldConversation(
     id: string,
     text: string,
@@ -43,7 +46,12 @@ export async function startHeldWorker(
   }
   if (state.phase === 'creating') throw new Error('start_outcome_unknown');
   if (state.phase === 'held') {
-    await client.setSpendCap(state.held.ticket, input.capUsd);
+    const cap = await client.setSpendCap(state.held.ticket, input.capUsd);
+    if (
+      cap.state === 'budget_exhausted' ||
+      Math.round(Number(cap.cap_amount) * 1_000_000) !== Math.round(Number(input.capUsd) * 1_000_000)
+    )
+      throw new Error('spend_cap_unconfirmed');
     const result = await client.messageHeldConversation(state.held.conversation_id, input.text, input.messageId);
     if (result.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
     await store.recordSent();

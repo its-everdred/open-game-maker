@@ -40,3 +40,4 @@ export * from './telemetry.js';
 export * from './publish-checks.js';
 export * from './release-tag-reservations.js';
 export * from './game-health-events.js';
+export * from './agent-conversations.js';

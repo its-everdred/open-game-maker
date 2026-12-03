@@ -1,0 +1,75 @@
+import { Hono } from 'hono';
+import { describe, expect, it } from 'vitest';
+import { createHeldRecord } from '../../src/build-chat/held-store.js';
+import routes, { heldContextToken } from '../../src/agent-conversations/routes.js';
+import type { ApiBindings } from '../../src/app/types.js';
+import { chatJob, makeChatDeps, users } from './setup.js';
+
+function setup() {
+  const deps = makeChatDeps();
+  const record = createHeldRecord(deps.sqlite, {
+    gameId: chatJob().gameId,
+    creatorId: users.owner.userId,
+    branchId: 'main',
+    kind: 'edit',
+    idempotencyKey: 'key',
+    text: 'exact opening',
+  });
+  const app = new Hono<ApiBindings>();
+  app.use('*', async (c, next) => {
+    c.set('deps', deps);
+    await next();
+  });
+  app.route('/internal/agent-conversations', routes);
+  return { deps, record, app };
+}
+
+describe('private held conversation context', () => {
+  it('requires a scoped token and returns the exact source message', async () => {
+    const { app, deps, record } = setup();
+    const path = `/internal/agent-conversations/${record.id}`;
+    expect((await app.request(path)).status).toBe(401);
+    const token = heldContextToken(deps, record.id, record.gameId);
+    const response = await app.request(path, { headers: { authorization: `Bearer ${token}` } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      conversationId: record.id,
+      gameId: record.gameId,
+      source: { id: record.messageId, text: 'exact opening' },
+    });
+  });
+
+  it('does not let one conversation token read another', async () => {
+    const { app, deps, record } = setup();
+    const token = heldContextToken(deps, record.id, record.gameId);
+    const response = await app.request('/internal/agent-conversations/c_other', {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it('does not expose a player report until the owner approves it', async () => {
+    const { app, deps } = setup();
+    const gameId = chatJob().gameId;
+    deps.sqlite
+      .prepare(
+        `INSERT INTO reports (id, game_id, build_hash, signature, route, reproduction, reporter_id, approval, reporter_type, created_at) VALUES ('r1', ?, 'build', 'sig', 'stored', 'wrong_behaviour', 'player', 'pending', 'player', '2026-12-03T00:00:00.000Z')`,
+      )
+      .run(gameId);
+    const record = createHeldRecord(deps.sqlite, {
+      gameId,
+      creatorId: users.owner.userId,
+      branchId: 'main',
+      kind: 'repair',
+      idempotencyKey: 'repair-key',
+      reportId: 'r1',
+      text: 'fix this',
+    });
+    const token = heldContextToken(deps, record.id, gameId);
+    const path = `/internal/agent-conversations/${record.id}`;
+    const headers = { authorization: `Bearer ${token}` };
+    expect((await app.request(path, { headers })).status).toBe(404);
+    deps.sqlite.prepare("UPDATE reports SET approval = 'approved' WHERE id = 'r1'").run();
+    expect((await app.request(path, { headers })).status).toBe(200);
+  });
+});

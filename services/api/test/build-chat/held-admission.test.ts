@@ -34,6 +34,7 @@ function setup() {
     }),
     setSpendCap: vi.fn(async () => {
       calls.push('cap');
+      return { cap_amount: '1.00', state: 'active' as const };
     }),
     messageHeldConversation: vi.fn(async () => {
       calls.push('message');
@@ -71,6 +72,16 @@ describe('held worker admission', () => {
     expect(client.messageHeldConversation).not.toHaveBeenCalled();
     expect(client.releaseHeldConversation).not.toHaveBeenCalled();
     expect(state().phase).toBe('held');
+  });
+
+  it('does not release when Aiur reports a different or exhausted cap', async () => {
+    const { client, store, input } = setup();
+    client.setSpendCap.mockResolvedValueOnce({ cap_amount: '0.25', state: 'active' });
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('spend_cap_unconfirmed');
+    client.setSpendCap.mockResolvedValueOnce({ cap_amount: '1.00', state: 'budget_exhausted' } as never);
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('spend_cap_unconfirmed');
+    expect(client.messageHeldConversation).not.toHaveBeenCalled();
+    expect(client.releaseHeldConversation).not.toHaveBeenCalled();
   });
 
   it('does not repeat a start whose result was lost', async () => {
