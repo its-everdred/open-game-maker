@@ -225,14 +225,21 @@ describe('buildIndex', () => {
     const asset = JSON.parse(
       readFileSync(join(FIXTURE, 'packs/kenney-mini-dungeon/cards/character-orc.card.json'), 'utf8'),
     ) as Card;
-    asset.describe = { ...asset.describe, style_family: 'pixel-art' };
+    collection.describe = { ...collection.describe, set: 'kenney-mini-3d', pov_fit: ['iso'] };
+    asset.describe = { ...asset.describe, style_family: 'pixel-art', set: 'limezu-modern', pov_fit: ['topdown'] };
     asset.provenance['describe.style_family'] = {
       by: 'code',
       tool: 'limezu-source-cards@0.1',
       at: '2026-10-31T00:00:00Z',
       input: 'style set fallback',
     };
+    asset.provenance['describe.set'] = { ...asset.provenance['describe.style_family'] };
+    asset.provenance['describe.pov_fit'] = { ...asset.provenance['describe.style_family'] };
     expect(resolve(asset, { [collection.id]: collection }).resolved.style_family).toBe('chunky-low-poly');
+    expect(resolve(asset, { [collection.id]: collection }).resolved).toMatchObject({
+      set: 'kenney-mini-3d',
+      pov_fit: ['iso'],
+    });
     asset.provenance['describe.style_family'].locked = true;
     expect(resolve(asset, { [collection.id]: collection }).resolved.style_family).toBe('pixel-art');
   });
