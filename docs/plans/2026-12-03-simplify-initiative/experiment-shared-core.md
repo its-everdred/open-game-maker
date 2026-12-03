@@ -392,9 +392,9 @@ cache written 23:46:04Z, `exit=0` 23:55:42Z. No `asset cache not reused` / `not 
 | 22:08Z fill (#1395 bump) | 10.5 min | 17.5 min | not recorded |
 | 23:37Z reuse (#1397 automerge) | **9.0 min** | 18.7 min | ~102–110 |
 
-Reading: about 1.5 min saved on the bracket that holds install+build; the 8.8 min empty-cache re-encode measured in
-#1385's profile (19:21Z, old code) did not reappear on the fill run either, so the cache's saving at this load is
-small. n = 1 and load differs; the per-stage split needs `gm publish` stage timestamps (asked on core #1940). The
+Reading: about 1.5 min saved on the bracket that holds install+build. If the stages before install took the same time
+on both runs (2.8 min on the fill run: 10.5 − 7.7), reuse install+build is about 6.2 min against 7.7 min filling, far
+from the 8.8 min re-encode in #1385's profile, so most of install+build is not asset encoding at this load. n = 1 and load differs; the per-stage split needs `gm publish` stage timestamps (asked on core #1940). The
 waiter missed this run's workdir births (it parsed the `-am1397` log name as a slug; fixed and re-armed).
 
 ## Appendix: frozen baseline output
