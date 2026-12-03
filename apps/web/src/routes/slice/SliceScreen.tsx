@@ -15,10 +15,10 @@ import './slice.css';
 export function SliceScreen({ onPlay }: { onPlay?: () => void } = {}) {
   const { gameId = '' } = useParams();
   const { search } = useLocation();
-  return <SliceGame key={`${gameId}\n${search}`} gameId={gameId} />;
+  return <SliceGame key={`${gameId}\n${search}`} gameId={gameId} onPlay={onPlay} />;
 }
 
-function SliceGame({ gameId }: { gameId: string }) {
+function SliceGame({ gameId, onPlay }: { gameId: string; onPlay?: () => void }) {
   const [search] = useSearchParams();
   const buildId = search.get('build')?.trim() || undefined;
   const scenario = search.get('scenario')?.trim() || undefined;
