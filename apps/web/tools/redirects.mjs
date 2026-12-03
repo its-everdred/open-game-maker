@@ -18,6 +18,7 @@ export function renderRedirects(apiOrigin, publicAppOrigin, aliasOrigins = []) {
     `/auth/*  ${apiOrigin}/auth/:splat  200`,
     '/proto  /proto/  301',
     '/proto/*  /proto/:splat  200',
+    '/assets/*  /404  404',
     `/new  ${apiOrigin}/api/v1/web-shell/new  200!`,
     `/new/  ${apiOrigin}/api/v1/web-shell/new/  200!`,
     `/g/*  ${apiOrigin}/api/v1/web-shell/g/:splat  200!`,

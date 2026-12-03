@@ -105,14 +105,14 @@ describe('web shell authorization', () => {
     );
   });
 
-  it('serves the last good shell while an upstream refresh stalls', async () => {
+  it('serves the last good shell when an upstream refresh fails', async () => {
     const deps = makeDeps();
     installUsers(deps, [creator]);
     const { app } = await makeApp(deps);
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(new Response('<html>cached</html>'))
-      .mockImplementation(() => new Promise(() => {}));
+      .mockRejectedValue(new Error('upstream unavailable'));
     vi.stubGlobal('fetch', fetch);
     expect(await (await app.request('/api/v1/web-shell/join/token')).text()).toBe('<html>cached</html>');
     expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('<html>cached</html>');
@@ -121,22 +121,42 @@ describe('web shell authorization', () => {
   it('replaces the cached shell after a successful refresh', async () => {
     const deps = makeDeps();
     const { app } = await makeApp(deps);
-    let resolve!: (response: Response) => void;
-    const pending = new Promise<Response>((done) => {
-      resolve = done;
-    });
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce(new Response('old'))
-      .mockReturnValueOnce(pending)
-      .mockResolvedValue(new Response('new'));
+    const fetch = vi.fn().mockResolvedValueOnce(new Response('old')).mockResolvedValue(new Response('new'));
     vi.stubGlobal('fetch', fetch);
     expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('old');
-    expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('old');
-    resolve(new Response('new'));
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-    await pending;
-    await vi.waitFor(async () => expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('new'));
+    expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('new');
+  });
+
+  it('does not join a refresh started before a deploy', async () => {
+    const { app } = await makeApp(makeDeps());
+    let finishOld!: (response: Response) => void;
+    const old = new Promise<Response>((resolve) => {
+      finishOld = resolve;
+    });
+    const fetch = vi.fn().mockReturnValueOnce(old).mockResolvedValue(new Response('new'));
+    vi.stubGlobal('fetch', fetch);
+    const first = app.request('/api/v1/web-shell/signin');
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('new');
+    finishOld(new Response('old'));
+    expect(await (await first).text()).toBe('old');
+    fetch.mockRejectedValueOnce(new Error('unavailable'));
+    expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('new');
+  });
+
+  it('uses a shell cached while a concurrent fetch fails', async () => {
+    const { app } = await makeApp(makeDeps());
+    let fail!: (error: Error) => void;
+    const pending = new Promise<Response>((_resolve, reject) => {
+      fail = reject;
+    });
+    const fetch = vi.fn().mockReturnValueOnce(pending).mockResolvedValue(new Response('new'));
+    vi.stubGlobal('fetch', fetch);
+    const first = app.request('/api/v1/web-shell/signin');
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('new');
+    fail(new Error('unavailable'));
+    expect(await (await first).text()).toBe('new');
   });
 
   it('fails closed if the app shell cannot be fetched', async () => {
