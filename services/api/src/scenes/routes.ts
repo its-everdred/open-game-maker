@@ -18,7 +18,7 @@ export const prefix = '/api/v1';
 
 /** The game's main checkout, where scenes committed to the repository are read from on first open. */
 function checkoutOf(c: { get(key: 'deps'): ApiBindings['Variables']['deps'] }, game: GameRow) {
-  if (!game.slug || !game.githubPath) return undefined;
+  if (!game.slug || game.githubPath == null) return undefined;
   const daemon = c.get('deps').db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, game.slug)).get();
   return daemon ? { checkout: daemon.checkoutPath, path: game.githubPath } : undefined;
 }

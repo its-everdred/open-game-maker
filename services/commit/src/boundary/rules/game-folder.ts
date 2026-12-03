@@ -1,3 +1,5 @@
+import { ROOT_GAME_PATH, gameSourcePrefix } from '@ogm/contracts';
+
 import { PACKAGES_ROOT } from '../../paths.js';
 import type { BoundaryReason, BoundaryRule } from '../types.js';
 import { isGameAllowlistPath } from '../allowlist-path.js';
@@ -14,7 +16,9 @@ function reason(path: string, detail: string): BoundaryReason {
 export const gameFolderRule: BoundaryRule = (input) => {
   const gamePath = input.gamePath;
   if (gamePath === undefined) return [];
-  const prefix = gamePath.endsWith('/') ? gamePath : `${gamePath}/`;
+  // A standalone game owns its whole repository; the other rules still guard secrets, size and rights there.
+  if (gamePath === ROOT_GAME_PATH) return [];
+  const prefix = gameSourcePrefix(gamePath);
   const reasons: BoundaryReason[] = [];
   for (const file of input.files) {
     const path = file.path.replaceAll('\\', '/');

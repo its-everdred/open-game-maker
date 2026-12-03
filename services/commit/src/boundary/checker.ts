@@ -1,3 +1,5 @@
+import { ROOT_GAME_PATH, gameSourcePath } from '@ogm/contracts';
+
 import type { GitHubApp } from '../types.js';
 import { GitHubRequestError } from '../github-request.js';
 import type { BoundaryApi } from './api-client.js';
@@ -17,11 +19,14 @@ export function gameForChangedFiles(
   changed: { filename: string }[],
   games: { gameId: string; path: string }[],
 ): { gameId: string; path: string } | null {
+  // A standalone game owns its whole repository, its root lockfile included; registration keeps it alone there.
+  if (games.length === 1 && games[0]!.path === ROOT_GAME_PATH) return changed.length > 0 ? games[0]! : null;
   const gameFiles = changed.filter((file) => file.filename !== 'pnpm-lock.yaml');
   if (gameFiles.length === 0) return null;
   const owners = games.filter((game) =>
     gameFiles.every(
       (file) =>
+        game.path === ROOT_GAME_PATH ||
         file.filename === game.path ||
         file.filename.startsWith(`${game.path}/`) ||
         isGameAllowlistPath(file.filename, game.path),
@@ -81,7 +86,11 @@ export class BoundaryChecker {
       gamePath: game.path,
     });
     const lock = changed.find((file) => file.filename === 'pnpm-lock.yaml');
-    if (lock && lock.status === 'modified' && changed.some((file) => file.filename === `${game.path}/package.json`)) {
+    if (
+      lock &&
+      lock.status === 'modified' &&
+      changed.some((file) => file.filename === gameSourcePath(game.path, 'package.json'))
+    ) {
       const pull = await github.request<{ base: { sha: string }; head: { sha: string } }>(
         'GET /repos/{owner}/{repo}/pulls/{pull_number}',
         { ...request.repository, repo: request.repository.name, pull_number: request.pull.number },
@@ -99,10 +108,17 @@ export class BoundaryChecker {
             throw error;
           });
         const head = built.input.files.find((file) => file.path === 'pnpm-lock.yaml')?.content;
-        const manifest = built.input.files.find((file) => file.path === `${game.path}/package.json`)?.content;
+        const manifest = built.input.files.find(
+          (file) => file.path === gameSourcePath(game.path, 'package.json'),
+        )?.content;
         if (original?.data.encoding === 'base64' && head !== undefined && manifest !== undefined) {
           const base = Buffer.from(original.data.content.replaceAll('\n', ''), 'base64').toString('utf8');
-          built.input.scopedRootLockfile = scopedLockfile(base, head, game.path, manifest);
+          built.input.scopedRootLockfile = scopedLockfile(
+            base,
+            head,
+            game.path === ROOT_GAME_PATH ? '.' : game.path,
+            manifest,
+          );
           if (built.input.scopedRootLockfile) {
             const metadata = await verifiedLockfileMetadata(base, head, this.#registryFetch);
             if (metadata.unavailable) throw new Error('npm registry unavailable for lockfile verification');

@@ -112,7 +112,8 @@ export const RegisterGameBody = z
       .object({
         owner: z.string().trim().min(1).max(100),
         name: z.string().trim().min(1).max(100),
-        path: z.string().trim().min(1).max(200),
+        // `''` registers a standalone game: its source is the whole repository.
+        path: z.string().trim().max(200),
       })
       .strict(),
     daemon: z

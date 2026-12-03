@@ -124,3 +124,37 @@ it('takes --repo-visibility instead of asking GitHub', async () => {
   const invalid = await gm([...registerArgs, '--repo-visibility', 'secret'], { home, env });
   expect(invalid.code).toBe(2);
 });
+
+it('registers a standalone game at the repository root and publishes from that root', async () => {
+  const home = tempDir();
+  const checkout = fixtureCheckout(home);
+  writeFileSync(join(checkout, 'gm.manifest.json'), JSON.stringify({ description: 'x'.repeat(31) }));
+  const gh = fakeGh(home, 'echo public');
+  const env = { OGM_INTERNAL_TOKEN: 'fixture-token-long-enough', OGM_API_PORT: '8000', PATH: gh.PATH };
+  const args = registerArgs.map((arg) => (arg === 'games/fixture' ? '.' : arg));
+  // The root manifest is the game's, so its description is checked there.
+  expect((await gm(args, { home, env })).err.join('\n')).toContain('description must be');
+  writeFileSync(join(checkout, 'gm.manifest.json'), JSON.stringify({ description: 'A fork' }));
+  const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      expect(JSON.parse(String(init.body))).toMatchObject({ repo: { path: '' } });
+      return new Response(JSON.stringify({ id: 'g-fixture', ownerId: 'u-owner' }), { status: 201 });
+    }
+    return new Response(
+      JSON.stringify({
+        game: { id: 'g-fixture', slug: 'fixture', repo: { path: '' } },
+        daemon: { checkoutPath: checkout },
+      }),
+    );
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  expect((await gm(args, { home, env })).code).toBe(0);
+  const dry = await gm(['publish', 'fixture', '--dry-run'], { home, env });
+  expect(dry.err).toEqual([]);
+  expect(dry.code).toBe(0);
+  const wrong = await gm(
+    registerArgs.map((arg) => (arg === 'games/fixture' ? 'src' : arg)),
+    { home, env },
+  );
+  expect(wrong.code).toBe(2);
+});

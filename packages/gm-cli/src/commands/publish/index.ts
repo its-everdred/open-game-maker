@@ -111,7 +111,8 @@ function slugFromCwd(cwd: string): string {
     throw refusal;
   }
   const dir = gameDir(cwd, root);
-  if (!existsSync(join(dir, 'gm.manifest.json'))) throw refusal;
+  // A standalone game's manifest sits at the repository root, whose directory name is not its slug.
+  if (resolve(dir) === resolve(root) || !existsSync(join(dir, 'gm.manifest.json'))) throw refusal;
   return basename(dir);
 }
 
@@ -205,9 +206,11 @@ async function readFacts(api: string, token: string, slug: string): Promise<Fact
     throw new CommandError(`the API's answer for game "${slug}" is not JSON: ${body.slice(0, 200)}`);
   }
   const gameId = answer.game?.id ?? '';
-  const repoPath = answer.game?.repo?.path ?? '';
+  // `''` is a standalone game at the repository root; only a missing path means no source is registered.
+  const repoPath = answer.game?.repo?.path;
   if (!gameId) throw new CommandError(`the API's answer for "${slug}" carried no game id`);
-  if (!repoPath) throw new UsageError(`game "${slug}" has no repository folder registered`, 'register the game first');
+  if (repoPath == null)
+    throw new UsageError(`game "${slug}" has no repository folder registered`, 'register the game first');
   return {
     gameId,
     slug: answer.game?.slug || slug,
@@ -259,7 +262,7 @@ export const command: GmCommand = {
     const facts = await readFacts(api, token, slug);
     if (flags['dry-run'] === true) {
       if (ctx.json) printJson(ctx, facts);
-      else ctx.out(`registered ${facts.slug}: ${facts.repoPath} (${facts.gameId})`);
+      else ctx.out(`registered ${facts.slug}: ${facts.repoPath || '.'} (${facts.gameId})`);
       return EXIT.ok;
     }
     const checkout = typeof flags.checkout === 'string' ? flags.checkout : facts.checkout;
@@ -370,7 +373,7 @@ export const command: GmCommand = {
       commit = revParse('refs/remotes/origin/main');
       if (!commit) throw new CommandError(`origin/main does not name a commit in ${checkout}`);
     }
-    say(`building ${facts.repoPath} at ${commit}`);
+    say(`building ${facts.repoPath || '.'} at ${commit}`);
 
     const workRoot = join(home, '.local', 'state', 'ogm', 'publish');
     mkdirSync(workRoot, { recursive: true });
@@ -413,7 +416,7 @@ export const command: GmCommand = {
       if (!added.ok) throw new CommandError(`cannot check ${commit} out of ${checkout}: ${tail(added.err, 3)}`);
       const game = join(work, facts.repoPath);
       if (!existsSync(join(game, 'package.json'))) {
-        throw new CommandError(`${facts.repoPath} has no package.json in ${checkout} at ${commit}`);
+        throw new CommandError(`${facts.repoPath || '.'} has no package.json in ${checkout} at ${commit}`);
       }
       // Main's games, scanned before the build runs their code; saved as the catalogue's used-in index once built.
       // The repository names the games' source in the index; credentials in its URL never do.
@@ -480,11 +483,11 @@ export const command: GmCommand = {
       const script = pkg.scripts?.build ?? '';
       if (!script) {
         await failCheck('build script present');
-        throw new CommandError(`${facts.repoPath} has no build script`);
+        throw new CommandError(`${facts.repoPath || '.'} has no build script`);
       }
       if (!pkg.scripts?.test) {
         await failCheck('test script present');
-        throw new CommandError(`${facts.repoPath} has no game test script`);
+        throw new CommandError(`${facts.repoPath || '.'} has no game test script`);
       }
       const extra = [
         ...(script.includes('--base') ? [] : ['--base=./']),
@@ -742,7 +745,7 @@ export const command: GmCommand = {
               publishResult: outcome,
               play,
             });
-          else ctx.out(`built ${facts.repoPath} at ${commit}: build ${buildId}; automatic release ${outcome}`);
+          else ctx.out(`built ${facts.repoPath || '.'} at ${commit}: build ${buildId}; automatic release ${outcome}`);
           return EXIT.ok;
         }
         let reviewState: 'posted' | 'existing' | 'failed' | 'skipped' = 'skipped';
@@ -1039,7 +1042,7 @@ export const command: GmCommand = {
             },
           });
         } else {
-          ctx.out(`published ${facts.repoPath} at ${commit}: build ${buildId}`);
+          ctx.out(`published ${facts.repoPath || '.'} at ${commit}: build ${buildId}`);
           ctx.out(`play ${play}`);
         }
         // The build is published; an unwritable events file must not turn that into a failure and a re-run.

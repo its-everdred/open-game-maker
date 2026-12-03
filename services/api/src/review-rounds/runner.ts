@@ -117,7 +117,7 @@ export function createReviewSync(deps: {
         if (round.verdict === 'needs_work' && round.changedPerNotesSha) {
           const game = deps.db.select().from(schema.games).where(eq(schema.games.id, round.gameId)).get();
           const daemon = reviewDaemonForGame(deps.db, round.gameId);
-          if (!game?.slug || !game.githubOwner || !game.githubRepo || !game.githubPath)
+          if (!game?.slug || !game.githubOwner || !game.githubRepo || game.githubPath == null)
             throw new Error('review_game_not_configured');
           const stored = deps.db
             .select()
@@ -165,7 +165,7 @@ export function createReviewSync(deps: {
           if (shared && intent?.state !== 'delivered' && intent?.state !== 'consumed') {
             const game = deps.db.select().from(schema.games).where(eq(schema.games.id, round.gameId)).get();
             const daemon = reviewDaemonForGame(deps.db, round.gameId);
-            if (!game?.slug || !game.githubPath || !game.githubOwner || !game.githubRepo)
+            if (!game?.slug || game.githubPath == null || !game.githubOwner || !game.githubRepo)
               throw new Error('review_game_not_configured');
             const snapshot = liveTrackSnapshot(deps.db, round);
             const checkout = snapshot
@@ -201,7 +201,7 @@ export function createReviewSync(deps: {
         } else {
           const game = deps.db.select().from(schema.games).where(eq(schema.games.id, round.gameId)).get();
           const daemon = reviewDaemonForGame(deps.db, round.gameId);
-          if (!game?.slug || !game.githubOwner || !game.githubRepo || !game.githubPath)
+          if (!game?.slug || !game.githubOwner || !game.githubRepo || game.githubPath == null)
             throw new Error('review_game_not_configured');
           const snapshot = liveTrackSnapshot(deps.db, round);
           const checkout = isLiveRound(round)

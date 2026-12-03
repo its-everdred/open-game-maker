@@ -216,7 +216,7 @@ const routes = new Hono<ApiBindings>()
     const deps = c.get('deps');
     const game = gameFor(deps, c.req.param('ref'));
     const daemon = reviewDaemonForGame(deps.db, game.id);
-    if (!daemon || !game.githubPath) throw new HttpError(503, 'review_tracks_unavailable');
+    if (!daemon || game.githubPath == null) throw new HttpError(503, 'review_tracks_unavailable');
     const ticket = c.req.param('ticket');
     if (!/^[1-9][0-9]*$/u.test(ticket)) throw new HttpError(400, 'invalid_ticket');
     const sha = c.req.query('sha');
