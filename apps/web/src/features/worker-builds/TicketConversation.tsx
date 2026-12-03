@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChatAttachment } from '@ogm/contracts/browser';
 import { Dialog } from '../../components/Dialog';
 import { api } from '../../lib/api/client';
+import { blobUrl } from '../../lib/blob-url';
 import { AiurComposer } from '../build-chat/AiurComposer';
 import { ConversationReviews } from './ConversationReviews';
 import '../build-chat/conversation-modal.css';
@@ -33,7 +34,7 @@ export function TicketConversation({
     queryKey: ['ticket-conversation', creatorId, ticket.gameId, ticket.ticket],
     queryFn: () =>
       api<{
-        messages: { text: string; pending?: boolean; id?: string; images?: { name: string; url: string }[] }[];
+        messages: { text: string; pending?: boolean; id?: string; images?: { name: string; id: string }[] }[];
         workerUnavailable: boolean;
       }>(path),
     retry: false,
@@ -125,7 +126,7 @@ export function TicketConversation({
             <p key={index} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
               {message.text}
               {message.images?.map((image) => (
-                <img key={image.url} className="ticket-conversation-image" src={image.url} alt={image.name} />
+                <img key={image.id} className="ticket-conversation-image" src={blobUrl(image.id)} alt={image.name} />
               ))}
               {message.pending && (
                 <>

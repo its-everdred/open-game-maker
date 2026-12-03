@@ -123,7 +123,7 @@ it('sends an image to the ticket and shows it in the thread', async () => {
           ? { status: 'sent' }
           : {
               messages: sent
-                ? [{ text: 'Like this', images: [{ name: 'sky.png', url: '/api/v1/blobs/sha256/ab' }] }]
+                ? [{ text: 'Like this', images: [{ name: 'sky.png', id: `sha256:${'a'.repeat(64)}` }] }]
                 : [],
             },
       ),
@@ -141,7 +141,7 @@ it('sends an image to the ticket and shows it in the thread', async () => {
   await input.onSend!('Like this', [attachment]);
   expect(await screen.findByRole('img', { name: 'sky.png' }, { timeout: 30000 })).toHaveAttribute(
     'src',
-    '/api/v1/blobs/sha256/ab',
+    `/blobs/sha256/${'a'.repeat(64)}`,
   );
   const upload = fetcher.mock.calls.find(([url]) => String(url).endsWith('/uploads'));
   expect(upload?.[0]).toBe('/api/v1/games/game/tickets/12/conversation/uploads');

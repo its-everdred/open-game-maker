@@ -307,16 +307,16 @@ async function chatTicket(c: Context<ApiBindings>, game: GameRow) {
   return { ticket, key: ticketChatKey(game.id, repo, ticket), repo: { ...repo, scope, read } };
 }
 
-// The creator's own messages on a ticket, each with the images it carried, links signed for the app origin.
+// The creator's own messages on a ticket, with content IDs for its images.
 async function sentMessages(deps: AppDeps, key: string, gameId: string) {
   const sign = (hash: BlobHash) => reviewMediaUrl(deps, `game:${gameId}`, hash);
   return Promise.all(
     listSince(deps.sqlite, key, 0, 10000).map(async (row) => {
       const images = await Promise.all(
-        messageAttachments(deps.sqlite, row.id).map(async (file) => ({
-          name: file.name,
-          url: await sign(file.blobHash),
-        })),
+        messageAttachments(deps.sqlite, row.id).map(async (file) => {
+          await sign(file.blobHash);
+          return { name: file.name, id: file.blobHash };
+        }),
       );
       return {
         text: row.text ?? '',
