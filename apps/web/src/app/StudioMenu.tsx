@@ -19,7 +19,7 @@ import {
 } from '@ogm/contracts/browser';
 
 import { Icon } from '../components/Icon';
-import { GlassOrb, GlassSheet } from '../components/glass';
+import { GlassActivityBanner, GlassOrb, GlassSheet } from '../components/glass';
 import { MenuRing } from '../components/MenuCircle';
 import { BugButton, BugSheet, useBugDraft } from '../features/bug-report';
 import { EnergyButton, EnergyDetail } from '../features/energy/EnergyButton';
@@ -839,6 +839,24 @@ export function StudioMenu() {
           </span>
         ) : null}
       </GlassOrb>
+      {libraryMenu &&
+        !open &&
+        canCreate &&
+        workers.some((worker) => worker.running) &&
+        createPortal(
+          <GlassActivityBanner
+            className="studio-activity-banner"
+            endIcon="›"
+            onClick={() => {
+              setOpen(true);
+              setSheet('builds');
+            }}
+          >
+            {workers.filter((worker) => worker.running).length}{' '}
+            {workers.filter((worker) => worker.running).length === 1 ? 'agent' : 'agents'} working
+          </GlassActivityBanner>,
+          document.body,
+        )}
       {badge > 0 || menuProgress !== undefined ? (
         <span id="studio-menu-requests" className="sr">
           {[

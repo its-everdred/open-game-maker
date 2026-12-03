@@ -14,6 +14,7 @@ import * as workers from '../src/worker-progress/routes.js';
 import * as reviews from '../src/review-rounds/routes.js';
 import * as reviewLedger from '../src/reviews/routes.js';
 import * as previews from '../src/previews/routes.js';
+import * as buildOrder from '../src/build-order/routes.js';
 
 describe('agent route session boundary', () => {
   const routes = [
@@ -35,6 +36,8 @@ describe('agent route session boundary', () => {
     '/api/v1/games/g/workers',
     '/api/v1/games/g/tickets/1/conversation',
     '/api/v1/games/g/previews/1/answer',
+    '/api/v1/games/g/build-order',
+    '/api/v1/games/g/build-order/feature',
   ];
 
   it('rejects anonymous, player, QA and stale sessions but preserves ordinary play routes', async () => {
@@ -91,6 +94,7 @@ describe('agent route session boundary', () => {
       reviews,
       reviewLedger,
       previews,
+      buildOrder,
     ]) {
       for (const { method, path } of context.default.routes) {
         if (method === 'ALL' || method === 'OPTIONS') continue;
