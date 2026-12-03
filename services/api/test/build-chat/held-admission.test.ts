@@ -15,6 +15,10 @@ function setup() {
     resetRejectedClaim: async () => {
       state = { phase: 'new' };
     },
+    resetExpired: async (held) => {
+      if ((state.phase === 'held' || state.phase === 'sent') && state.held.conversation_id === held.conversation_id)
+        state = { phase: 'new' };
+    },
     recordHeld: async (held) => {
       calls.push('persist-held');
       state = { phase: 'held', held };
@@ -36,6 +40,7 @@ function setup() {
       calls.push('start');
       return held;
     }),
+    heldConversation: vi.fn(async () => ({ status: 'expired' })),
     setSpendCap: vi.fn(async () => {
       calls.push('cap');
       return { cap_amount: '1.00', state: 'active' as const };
@@ -61,6 +66,30 @@ function setup() {
 }
 
 describe('held worker admission', () => {
+  it('replaces a hold only after Aiur confirms it expired', async () => {
+    const { client, store, input, state } = setup();
+    client.releaseHeldConversation.mockRejectedValueOnce(
+      new AiurHttpError(410, 'conversation_expired', 'expired', 'daemon'),
+    );
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('expired');
+    expect(client.heldConversation).toHaveBeenCalledWith('held-1', expect.any(AbortSignal));
+    expect(state().phase).toBe('new');
+    await startHeldWorker(store, client, input);
+    expect(state().phase).toBe('released');
+    expect(client.startHeldConversation).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the hold fenced when Aiur cannot confirm expiry', async () => {
+    const { client, store, input, state } = setup();
+    client.releaseHeldConversation.mockRejectedValueOnce(
+      new AiurHttpError(410, 'conversation_expired', 'expired', 'daemon'),
+    );
+    client.heldConversation.mockResolvedValueOnce({ status: 'released' });
+    await expect(startHeldWorker(store, client, input)).rejects.toThrow('expired');
+    expect(client.heldConversation).toHaveBeenCalledWith('held-1', expect.any(AbortSignal));
+    expect(state().phase).toBe('sent');
+    expect(client.startHeldConversation).toHaveBeenCalledOnce();
+  });
   it.each([401, 403, 404, 405])('retries a start rejected before dispatch with HTTP %s', async (status) => {
     const { client, store, input, state } = setup();
     client.startHeldConversation.mockRejectedValueOnce(

@@ -39,8 +39,22 @@ describe('held conversation store', () => {
     );
     await a.recordSent();
     await a.recordReleased();
+    await b.resetExpired({ conversation_id: 'held-1', ticket: '42' });
     await b.recordSent();
     expect(await b.read()).toEqual({ phase: 'released', held: { conversation_id: 'held-1', ticket: '42' } });
+  });
+
+  it('clears only the matching expired identity before a new claim', async () => {
+    const { sqlite } = makeChatDeps();
+    const first = createHeldRecord(sqlite, input);
+    const store = heldAdmissionStore(sqlite, first.id);
+    await store.claim();
+    await store.recordHeld({ conversation_id: 'held-1', ticket: '42' });
+    await store.resetExpired({ conversation_id: 'other', ticket: '42' });
+    expect((await store.read()).phase).toBe('held');
+    await store.resetExpired({ conversation_id: 'held-1', ticket: '42' });
+    expect(await store.read()).toEqual({ phase: 'new' });
+    expect(await store.claim()).toBe(true);
   });
 
   it('preserves a voice source message id and timestamp, and rejects changed source provenance', () => {

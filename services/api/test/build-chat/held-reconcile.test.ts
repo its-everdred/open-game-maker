@@ -14,6 +14,39 @@ vi.mock('../../src/voice/access.js', () => ({
 }));
 
 describe('offline held admission recovery', () => {
+  it('replaces a confirmed expired hold without a client', async () => {
+    const deps = makeChatDeps();
+    deps.sqlite.prepare('UPDATE games SET github_path = ? WHERE id = ?').run('games/example', chatJob().gameId);
+    const client = {
+      startHeldConversation: vi
+        .fn()
+        .mockResolvedValueOnce({ conversation_id: 'held-1', ticket: '42' })
+        .mockResolvedValue({ conversation_id: 'held-2', ticket: '43' }),
+      heldConversation: vi.fn(async () => ({ status: 'expired' })),
+      setSpendCap: vi.fn(async (_ticket: string, amount: string) => ({ cap_amount: amount, state: 'active' })),
+      messageHeldConversation: vi.fn(async () => ({ request_id: '1' })),
+      releaseHeldConversation: vi
+        .fn()
+        .mockRejectedValueOnce(new AiurHttpError(410, 'conversation_expired', 'expired', 'daemon'))
+        .mockResolvedValue({}),
+    };
+    deps.aiurClientForGame = async () => client as unknown as AiurClient;
+    const input = {
+      gameId: chatJob().gameId,
+      branchId: 'main',
+      kind: 'edit' as const,
+      idempotencyKey: 'expired',
+      text: 'Original words',
+    };
+    await expect(beginHeldConversation(deps, users.owner, input)).rejects.toThrow('expired');
+    deps.sqlite.prepare("UPDATE agent_conversations SET updated_at = '2000-01-01T00:00:00.000Z'").run();
+    await createHeldReconciler(deps)();
+    expect(client.startHeldConversation).toHaveBeenCalledTimes(2);
+    expect(client.releaseHeldConversation).toHaveBeenLastCalledWith('held-2', expect.any(AbortSignal));
+    expect(
+      deps.sqlite.prepare('SELECT phase FROM agent_conversations WHERE idempotency_key = ?').get('expired'),
+    ).toEqual({ phase: 'released' });
+  }, 120_000);
   it('retries a safely rejected creation after access is restored', async () => {
     const deps = makeChatDeps();
     deps.sqlite.prepare('UPDATE games SET github_path = ? WHERE id = ?').run('games/example', chatJob().gameId);

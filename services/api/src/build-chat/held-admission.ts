@@ -12,6 +12,8 @@ export interface HeldAdmissionStore {
   claim(): Promise<boolean>;
   // Only release the claim when Aiur rejected the request before dispatch.
   resetRejectedClaim(): Promise<void>;
+  // Clear only the same upstream identity after Aiur confirms it expired.
+  resetExpired(held: HeldIdentity): Promise<void>;
   // These writes must be durable before they resolve and must not regress a later phase.
   recordHeld(held: HeldIdentity): Promise<void>;
   recordSent(): Promise<void>;
@@ -20,6 +22,7 @@ export interface HeldAdmissionStore {
 
 type HeldClient = {
   startHeldConversation(ref: string, signal?: AbortSignal): Promise<HeldIdentity>;
+  heldConversation(id: string, signal?: AbortSignal): Promise<{ status: string }>;
   setSpendCap(
     ticket: string,
     amount: string,
@@ -72,34 +75,14 @@ export async function startHeldWorker(
     state = { phase: 'held', held };
   }
   if (state.phase === 'creating') throw new Error('start_outcome_unknown');
-  if (state.phase === 'held') {
-    const cap = await client.setSpendCap(state.held.ticket, input.capUsd, AbortSignal.timeout(10_000));
-    if (
-      cap.state !== 'active' ||
-      Math.round(Number(cap.cap_amount) * 1_000_000) !== Math.round(Number(input.capUsd) * 1_000_000)
-    )
-      throw new Error('spend_cap_unconfirmed');
-    input.authorize();
-    const context = await client.messageHeldConversation(
-      state.held.conversation_id,
-      input.contextText,
-      input.contextMessageId,
-      AbortSignal.timeout(10_000),
-    );
-    if (context.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
-    input.authorize();
-    const result = await client.messageHeldConversation(
-      state.held.conversation_id,
-      input.text,
-      input.messageId,
-      AbortSignal.timeout(10_000),
-    );
-    if (result.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
-    await store.recordSent();
-    state = { phase: 'sent', held: state.held };
-  }
-  if (state.phase === 'sent') {
-    if (recoveringSent) {
+  try {
+    if (state.phase === 'held') {
+      const cap = await client.setSpendCap(state.held.ticket, input.capUsd, AbortSignal.timeout(10_000));
+      if (
+        cap.state !== 'active' ||
+        Math.round(Number(cap.cap_amount) * 1_000_000) !== Math.round(Number(input.capUsd) * 1_000_000)
+      )
+        throw new Error('spend_cap_unconfirmed');
       input.authorize();
       const context = await client.messageHeldConversation(
         state.held.conversation_id,
@@ -108,10 +91,38 @@ export async function startHeldWorker(
         AbortSignal.timeout(10_000),
       );
       if (context.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
+      input.authorize();
+      const result = await client.messageHeldConversation(
+        state.held.conversation_id,
+        input.text,
+        input.messageId,
+        AbortSignal.timeout(10_000),
+      );
+      if (result.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
+      await store.recordSent();
+      state = { phase: 'sent', held: state.held };
     }
-    input.authorize();
-    await client.releaseHeldConversation(state.held.conversation_id, AbortSignal.timeout(10_000));
-    await store.recordReleased();
+    if (state.phase === 'sent') {
+      if (recoveringSent) {
+        input.authorize();
+        const context = await client.messageHeldConversation(
+          state.held.conversation_id,
+          input.contextText,
+          input.contextMessageId,
+          AbortSignal.timeout(10_000),
+        );
+        if (context.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
+      }
+      input.authorize();
+      await client.releaseHeldConversation(state.held.conversation_id, AbortSignal.timeout(10_000));
+      await store.recordReleased();
+    }
+    return state.held;
+  } catch (error) {
+    if (error instanceof AiurHttpError && error.status === 410 && error.code === 'conversation_expired') {
+      const current = await client.heldConversation(state.held.conversation_id, AbortSignal.timeout(10_000));
+      if (current.status === 'expired') await store.resetExpired(state.held);
+    }
+    throw error;
   }
-  return state.held;
 }
