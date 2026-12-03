@@ -148,6 +148,7 @@ export type BuildOrderScope = { kind: 'feature' | 'epic'; key: string };
 
 // Kept separately until a host route can resolve a game's authoritative Aiur scope.
 export interface AiurBuildOrderClient {
+  buildOrderFeatures(signal?: AbortSignal): Promise<string[]>;
   scopedBuildOrder(principal: string, scope: BuildOrderScope, signal?: AbortSignal): Promise<unknown>;
 }
 
@@ -258,6 +259,37 @@ export function createAiurClient(
         signal,
       });
       return parseContract(AgentConversationSchema, body);
+    },
+    async buildOrderFeatures(signal) {
+      const { body } = await fetchResponse('POST', '/api/v1/control', {
+        body: {
+          contract: 'aiur.control.call',
+          contract_version: 1,
+          expression: 'feature(op: :show, json: true)',
+          max_scope: 'read',
+        },
+        write: true,
+        signal,
+      });
+      const result = parseContract(ControlResultSchema, body);
+      if (typeof result.output !== 'string') throw new Error('aiur_feature_registry_invalid');
+      const line = result.output.split('\n').find((value) => value.trimStart().startsWith('{'));
+      const listing: unknown = JSON.parse(line ?? 'null');
+      if (!listing || typeof listing !== 'object' || !('features' in listing) || !Array.isArray(listing.features))
+        throw new Error('aiur_feature_registry_invalid');
+      const keys: string[] = [];
+      for (const feature of listing.features) {
+        if (
+          !feature ||
+          typeof feature !== 'object' ||
+          !('key' in feature) ||
+          typeof feature.key !== 'string' ||
+          !/^[a-z0-9][a-z0-9_-]{0,63}$/u.test(feature.key)
+        )
+          throw new Error('aiur_feature_registry_invalid');
+        keys.push(feature.key);
+      }
+      return keys;
     },
     async scopedBuildOrder(principal, scope, signal) {
       const { body: grant } = await fetchResponse('POST', '/api/v1/build-order/scope', {

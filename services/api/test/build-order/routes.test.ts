@@ -66,7 +66,7 @@ describe('build order route', () => {
               {
                 ticket: '10',
                 title: 'Road',
-                labels: ['game:forest', 'feature:roads'],
+                labels: ['game:forest'],
                 closedAt: null,
                 updatedAt: at,
                 outcome: '',
@@ -75,8 +75,11 @@ describe('build order route', () => {
             ]
           : [],
     });
-    const read = vi.fn().mockResolvedValue({ tickets: [{ number: 10, feature: 'roads' }] });
-    deps.aiurClientForGame = async () => ({ scopedBuildOrder: read }) as never;
+    const read = vi.fn(async (_principal: string, scope: { key: string }) => ({
+      tickets: [{ number: scope.key === 'roads' ? 10 : 11, feature: scope.key }],
+    }));
+    deps.aiurClientForGame = async () =>
+      ({ buildOrderFeatures: async () => ['roads', 'other'], scopedBuildOrder: read }) as never;
     const { app } = await makeApp(deps);
     const url = `/api/v1/games/${game}/build-order`;
     expect(await (await app.request(url, { headers: asUser(user) })).json()).toEqual({ features: ['roads'] });

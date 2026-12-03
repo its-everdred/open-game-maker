@@ -6,6 +6,23 @@ const daemon = { baseUrl: 'http://127.0.0.1:4000', token: 'daemon', supervisorTo
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 describe('scoped build order', () => {
+  it('reads feature keys from the authoritative registry with a read-only control call', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      response({
+        contract: 'aiur.control.result',
+        contract_version: 1,
+        instance_id: 'test',
+        build: {},
+        elapsed_ms: 0,
+        output: '{"features":[{"key":"roads"}]}',
+      }),
+    );
+    await expect(createAiurClient(daemon, fetchImpl).buildOrderFeatures()).resolves.toEqual(['roads']);
+    expect(JSON.parse(String(fetchImpl.mock.calls[0]![1]?.body))).toMatchObject({
+      expression: 'feature(op: :show, json: true)',
+      max_scope: 'read',
+    });
+  });
   it('mints a short-lived grant and reads with that grant instead of the supervisor credential', async () => {
     const document = { contract: 'aiur.build_order', contract_version: 1, tickets: [] };
     const fetchImpl = vi
