@@ -1,10 +1,13 @@
-import { createReadStream } from 'node:fs';
-import { open } from 'node:fs/promises';
-import { join } from 'node:path';
-import { CARD_INDEX_VERSION, INDEX_PATH, loadIndex, type ResolvedCard } from '@ogm/asset-cards';
+import { Worker } from 'node:worker_threads';
+import type { ResolvedCard } from '@ogm/asset-cards';
 
-/** Read only the top-level collections object, without parsing or copying the cards array. */
-export async function readStyleCollections(root: string): Promise<Record<string, ResolvedCard>> {
+// Keep scanning and index recovery off the API event loop.
+const scanner = String.raw`
+async function scanCollections(root, assetCardsUrl) {
+  const { createReadStream } = await import('node:fs');
+  const { open } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { CARD_INDEX_VERSION, INDEX_PATH, loadIndex } = await import(assetCardsUrl);
   const path = join(root, INDEX_PATH);
   try {
     const file = await open(path, 'r');
@@ -17,7 +20,7 @@ export async function readStyleCollections(root: string): Promise<Record<string,
       await file.close();
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return (await loadIndex(root)).collections;
+    if ((error).code === 'ENOENT') return (await loadIndex(root)).collections;
     throw error;
   }
   const stream = createReadStream(path, { encoding: 'utf8' });
@@ -32,7 +35,7 @@ export async function readStyleCollections(root: string): Promise<Record<string,
   let capture = '';
   try {
     for await (const chunk of stream) {
-      for (const ch of chunk as string) {
+      for (const ch of chunk) {
         if (target) capture += ch;
         if (quoted) {
           if (readingKey) key += ch;
@@ -42,7 +45,7 @@ export async function readStyleCollections(root: string): Promise<Record<string,
             quoted = false;
             if (readingKey) {
               readingKey = false;
-              expectingValue = JSON.parse(`"${key.slice(0, -1)}"`) === 'collections';
+              expectingValue = JSON.parse('"' + key.slice(0, -1) + '"') === 'collections';
             }
           }
           continue;
@@ -70,10 +73,10 @@ export async function readStyleCollections(root: string): Promise<Record<string,
         } else if (ch === '}' || ch === ']') {
           depth--;
           if (target && depth === 1) {
-            const collections: unknown = JSON.parse(capture);
+            const collections = JSON.parse(capture);
             if (!collections || typeof collections !== 'object' || Array.isArray(collections))
               throw new Error('Invalid collections');
-            return collections as Record<string, ResolvedCard>;
+            return collections;
           }
         } else if (depth === 1 && ch === ',') {
           expectingKey = true;
@@ -84,7 +87,7 @@ export async function readStyleCollections(root: string): Promise<Record<string,
     throw new Error('Card index has no collections');
   } catch (error) {
     if (
-      (error as NodeJS.ErrnoException).code === 'ENOENT' ||
+      (error).code === 'ENOENT' ||
       error instanceof SyntaxError ||
       (error instanceof Error && ['Invalid collections', 'Card index has no collections'].includes(error.message))
     )
@@ -93,4 +96,41 @@ export async function readStyleCollections(root: string): Promise<Record<string,
   } finally {
     stream.destroy();
   }
+}
+
+`;
+
+/** Read only the collections on a worker, including any stale-index rebuild. */
+export function readStyleCollections(root: string, packs: string[]): Promise<Record<string, ResolvedCard>> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(
+      `
+      const { parentPort, workerData } = require('node:worker_threads');
+      ${scanner}
+      scanCollections(workerData.root, workerData.assetCardsUrl).then(
+        async (collections) => {
+          const { packOf } = await import(workerData.assetCardsUrl);
+          const wanted = new Set(workerData.packs);
+          const selected = Object.fromEntries(Object.entries(collections).filter(([, card]) => wanted.has(packOf(card.id))));
+          parentPort.postMessage({ collections: selected });
+        },
+        (error) => { throw error; },
+      );
+    `,
+      {
+        eval: true,
+        execArgv: process.execArgv.filter((arg) => !arg.startsWith('--input-type')),
+        workerData: { root, packs, assetCardsUrl: import.meta.resolve('@ogm/asset-cards') },
+      },
+    );
+    let finished = false;
+    worker.once('message', (message: { collections: Record<string, ResolvedCard> }) => {
+      finished = true;
+      resolve(message.collections);
+    });
+    worker.once('error', reject);
+    worker.once('exit', (code) => {
+      if (!finished) reject(new Error(`Style collections worker exited before completing (code ${code})`));
+    });
+  });
 }
