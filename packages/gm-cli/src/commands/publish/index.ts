@@ -655,7 +655,7 @@ export const command: GmCommand = {
       const uploadUrl = `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/builds`;
       const recover = async () => {
         // The request id identifies this exact publish, including a retry after a lost connection.
-        const deadline = Date.now() + 90_000;
+        const deadline = Date.now() + 20 * 60_000;
         do {
           const check = await request(`${uploadUrl}/${requestId}`, {
             headers: { 'x-ogm-internal': token },
@@ -693,7 +693,7 @@ export const command: GmCommand = {
             } catch {
               return null;
             }
-          } else if (check?.status !== 404) return null;
+          } else return null;
           if (Date.now() >= deadline) break;
           await new Promise((resolve) => setTimeout(resolve, 2_000));
         } while (Date.now() < deadline);
