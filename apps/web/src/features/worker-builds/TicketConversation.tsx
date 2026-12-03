@@ -45,7 +45,7 @@ export function TicketConversation({
   async function deliver(message: { text: string; id: string; attachments?: string[] }) {
     await queryClient.cancelQueries({ queryKey: ['ticket-conversation', creatorId, ticket.gameId, ticket.ticket] });
     try {
-      await api(path, { method: 'POST', json: message });
+      await api(path, { method: 'POST', reauthenticate: true, json: message });
     } finally {
       await conversation.refetch();
     }

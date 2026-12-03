@@ -136,6 +136,7 @@ export function CommandReviewCard({
         commandPath(command, `/${encodeURIComponent(command.decision_id)}/answer`),
         {
           method: 'POST',
+          reauthenticate: true,
           json: {
             option_id: optionId,
             version: command.version,
