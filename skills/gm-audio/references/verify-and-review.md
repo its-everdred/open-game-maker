@@ -44,8 +44,9 @@ ffmpeg -nostats -i trailer-landscape.mp4 -af ebur128=peak=true -f null - 2>&1 | 
 ffmpeg -v error -i trailer-landscape.mp4 -af highpass=f=300 -t 30 phone-check.wav                 # listen: hits still punch?
 ```
 
-Targets: -18 LUFS ±2 integrated, true peak ≤ -1 dBTP (mix-levels.md). The trailer is 16:9 only; for a phone-first
-round post the clip with phone-portrait stills of the same moments.
+Targets: -18 LUFS ±2 integrated, true peak ≤ -1 dBTP (mix-levels.md). For a phone-first round add
+`--portrait`: the same capture and mix as `trailer-portrait.mp4` (720×1280, no frame record). Keep it in the review
+directory; `gm trailer --check` fails a game's media with a second trailer beside the published one.
 
 ## 5. Creator picks
 
