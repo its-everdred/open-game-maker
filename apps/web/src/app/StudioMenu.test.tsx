@@ -514,6 +514,7 @@ describe('StudioMenu', () => {
     renderMenu('/games');
     const menu = screen.getByRole('button', { name: 'Menu' });
     expect(menu).toHaveAccessibleDescription(/50% build progress/);
+    expect(ringOf(menu)).toBe('50 100');
     fireEvent.click(menu);
     fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
     expect(screen.getByText('Forest backdrop')).toBeVisible();
@@ -892,6 +893,7 @@ describe('StudioMenu', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Building Moon Vault');
 
     expect(trigger).toHaveAccessibleDescription(/42% build progress/);
+    expect(ringOf(trigger)).toBe('42 100');
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
     expect(screen.getByRole('button', { name: /Build the moon gate.*Active.*Building rooms.*42%/ })).toBeVisible();

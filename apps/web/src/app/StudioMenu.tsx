@@ -19,7 +19,7 @@ import {
 } from '@ogm/contracts/browser';
 
 import { Icon } from '../components/Icon';
-import { GlassSheet } from '../components/glass';
+import { GlassOrb, GlassSheet } from '../components/glass';
 import { MenuRing } from '../components/MenuCircle';
 import { BugButton, BugSheet, useBugDraft } from '../features/bug-report';
 import { EnergyButton, EnergyDetail } from '../features/energy/EnergyButton';
@@ -810,7 +810,7 @@ export function StudioMenu() {
           Long press or Shift+F10 opens the menu
         </span>
       )}
-      <button
+      <GlassOrb
         ref={trigger}
         type="button"
         className="studio-menu-button"
@@ -831,14 +831,14 @@ export function StudioMenu() {
           setSheet(undefined);
         }}
       >
-        <span className="studio-menu-ring" aria-hidden="true" />
+        <MenuRing percent={menuProgress} />
         <Icon name="menu" />
         {badge > 0 && !open ? (
           <span className="studio-menu-badge" aria-hidden="true">
             {badge}
           </span>
         ) : null}
-      </button>
+      </GlassOrb>
       {badge > 0 || menuProgress !== undefined ? (
         <span id="studio-menu-requests" className="sr">
           {[
