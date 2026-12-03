@@ -21,3 +21,20 @@ export const AgentConversationSchema = z.object({
 });
 
 export type AgentConversation = z.output<typeof AgentConversationSchema>;
+
+export const HeldConversationSchema = z.object({
+  conversation_id: z.string().regex(/^held-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/),
+  private_context_ref: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/),
+  status: z.enum(['held', 'released', 'expired']),
+  expires_at_ms: z.number().int().nonnegative(),
+  ticket: z.string().regex(/^[1-9][0-9]*$/),
+  url: z.string().url(),
+  status_url: z.string(),
+  release: z.string(),
+  messages: z.string(),
+  thread: z.string(),
+  ticket_status: z.string(),
+  spend_cap: z.string(),
+});
+
+export type HeldConversation = z.output<typeof HeldConversationSchema>;

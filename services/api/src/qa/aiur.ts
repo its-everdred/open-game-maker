@@ -25,6 +25,10 @@ export function createQaAiurClient(db: Db, blobStore: () => BlobStore): AiurClie
   return {
     baseUrl: 'qa://aiur',
     startAgentConversation: unsupported,
+    startHeldConversation: unsupported,
+    heldConversation: unsupported,
+    releaseHeldConversation: unsupported,
+    messageHeldConversation: unsupported,
     async capacity() {
       return unsupported();
     },

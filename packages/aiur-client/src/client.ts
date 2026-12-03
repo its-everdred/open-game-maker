@@ -1,6 +1,12 @@
 import { randomBytes } from 'node:crypto';
 
-import { AgentConversationSchema, type AgentConversation, type AgentConversationStart } from './agent-conversation.js';
+import {
+  AgentConversationSchema,
+  HeldConversationSchema,
+  type AgentConversation,
+  type AgentConversationStart,
+  type HeldConversation,
+} from './agent-conversation.js';
 import { AiurConfigError, AiurHttpError, AiurUnavailableError } from './errors.js';
 import {
   CancelResultSchema,
@@ -96,6 +102,15 @@ export type DecisionMediaFile = { mime: string; body: ReadableStream<Uint8Array>
 export interface AiurClient {
   readonly baseUrl: string;
   startAgentConversation(request: AgentConversationStart, signal?: AbortSignal): Promise<AgentConversation>;
+  startHeldConversation(privateContextRef: string, signal?: AbortSignal): Promise<HeldConversation>;
+  heldConversation(id: string, signal?: AbortSignal): Promise<HeldConversation>;
+  releaseHeldConversation(id: string, signal?: AbortSignal): Promise<HeldConversation>;
+  messageHeldConversation(
+    id: string,
+    text: string,
+    messageId: string,
+    signal?: AbortSignal,
+  ): Promise<{ request_id: string; warning?: 'outcome_unknown' }>;
   state(signal?: AbortSignal): Promise<AiurState>;
   issue(id: string): Promise<IssueEntry>;
   usage(id: string): Promise<TicketUsage>;
@@ -251,6 +266,37 @@ export function createAiurClient(
         signal,
       });
       return parseContract(AgentConversationSchema, body);
+    },
+    async startHeldConversation(privateContextRef, signal) {
+      const { body } = await fetchResponse('POST', '/api/v1/agent-conversations/held', {
+        body: { private_context_ref: privateContextRef },
+        write: true,
+        signal,
+      });
+      return parseContract(HeldConversationSchema, body);
+    },
+    async heldConversation(id, signal) {
+      const { body } = await fetchResponse('GET', `/api/v1/agent-conversations/${encodeURIComponent(id)}`, { signal });
+      return parseContract(HeldConversationSchema, body);
+    },
+    async releaseHeldConversation(id, signal) {
+      const { body } = await fetchResponse('POST', `/api/v1/agent-conversations/${encodeURIComponent(id)}/release`, {
+        write: true,
+        signal,
+      });
+      return parseContract(HeldConversationSchema, body);
+    },
+    async messageHeldConversation(id, text, messageId, signal) {
+      const { body } = await fetchResponse('POST', `/api/v1/agent-conversations/${encodeURIComponent(id)}/messages`, {
+        body: { text, message_id: messageId },
+        write: true,
+        signal,
+      });
+      const parsed = MessageResultSchema.parse(body);
+      return {
+        request_id: parsed.request_id ?? '',
+        ...(parsed.outcome === 'unknown' ? { warning: 'outcome_unknown' as const } : {}),
+      };
     },
     async state(signal) {
       const { body } = await fetchResponse('GET', '/api/v1/state', { signal });
