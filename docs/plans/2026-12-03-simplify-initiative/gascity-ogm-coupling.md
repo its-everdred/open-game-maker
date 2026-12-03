@@ -621,3 +621,9 @@ comparison waits on the controls.
 - **No new trial tickets.** Round 1 is down to three pairs by decision (a); the trial side is finished (2 merged, 1 closed
   not reproducible) and Phase 2's entry needs the Round 1 comparison, which needs the controls. The city is idle (no
   open beads, no session).
+- **Controls at 23:36Z: still not dispatched.** In the queue they read `held` (kevin-order positions 43-45), and
+  `status` shows each `awaiting-dispatch`, `dispatch_decline=build_queue_hold` ("the build queue promotes the
+  ticket") since 22:39:54Z. kevin-order promotes one item at a time (`ready 4 / startable 1 / started 4`) with about 20
+  held items ahead and the fleet at 5/5 (`config max_concurrent_agents`), so the controls start only after those.
+  Joining the queue swapped `fleet_capacity` for `build_queue_hold`: with the fleet full it costs nothing now, but a
+  freed slot goes to the next kevin-order item, not to a control. Queue time keeps counting for them (decision (b)).
