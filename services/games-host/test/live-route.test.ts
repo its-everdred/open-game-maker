@@ -4,10 +4,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 
-import { createApp as createRawApp } from '../src/server.js';
-import { withSession } from './session-client.js';
-
-const createApp = (options: Parameters<typeof createRawApp>[0]) => withSession(createRawApp(options));
+import { createApp } from '../src/server.js';
 
 it('authorizes a live generation and pins its assets while the current build changes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'live-route-'));

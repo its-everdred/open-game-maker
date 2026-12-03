@@ -25,8 +25,6 @@ export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
   const target = new URL(`/d/${gameId}/${buildId}/${token}/${file}`, origin);
   if (target.origin !== origin) return c.notFound();
   const headers = new Headers();
-  const cookie = c.req.header('cookie');
-  if (cookie) headers.set('cookie', cookie);
   const range = c.req.header('range');
   if (range) headers.set('range', range);
   let response: Response;

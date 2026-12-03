@@ -34,9 +34,24 @@ const detail = (ticket: string, running: boolean) => ({
   pr: running ? null : { number: 66, url: 'https://github.com/owner/blobs/pull/66', state: 'merged', ci: 'passed' },
   mediaPending: 0,
   media: [
-    { id: 's', kind: 'image', url: 'https://api.example.test/blobs/sha256/still', caption: 'Forest still' },
-    { id: 'c', kind: 'video', url: 'https://api.example.test/blobs/sha256/clip', caption: 'Opening cut' },
-    { id: 'a', kind: 'audio', url: 'https://api.example.test/blobs/sha256/sound', caption: null },
+    {
+      id: 's',
+      kind: 'image',
+      blobId: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      caption: 'Forest still',
+    },
+    {
+      id: 'c',
+      kind: 'video',
+      blobId: 'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      caption: 'Opening cut',
+    },
+    {
+      id: 'a',
+      kind: 'audio',
+      blobId: 'sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+      caption: null,
+    },
   ],
   timeline: [
     { at: '2026-11-17T09:00:00Z', kind: 'round_started', label: 'Round 1 started', quote: null },
@@ -89,8 +104,14 @@ test('opens a running and a closed ticket’s detail from Activity', async ({ pa
 async function expectMedia(dialog: ReturnType<Page['getByRole']>) {
   const still = dialog.getByRole('img', { name: 'Forest still' });
   await expect.poll(() => still.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(480);
-  await expect(dialog.locator('video')).toHaveAttribute('src', 'https://api.example.test/blobs/sha256/clip');
-  await expect(dialog.locator('audio')).toHaveAttribute('src', 'https://api.example.test/blobs/sha256/sound');
+  await expect(dialog.locator('video')).toHaveAttribute(
+    'src',
+    '/blobs/sha256/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+  );
+  await expect(dialog.locator('audio')).toHaveAttribute(
+    'src',
+    '/blobs/sha256/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+  );
 }
 
 async function fits(page: Page) {
@@ -144,10 +165,12 @@ async function installApi(page: Page) {
     if (path.startsWith('/api/v1/jobs')) return json(route, { messages: [] });
     return json(route, { error: 'not_mocked', path }, 404);
   });
-  await page.route('**/api.example.test/blobs/sha256/*', (route) => {
+  await page.route('**/blobs/sha256/*', (route) => {
     const name = new URL(route.request().url()).pathname.split('/').pop();
-    if (name === 'still') return route.fulfill({ contentType: 'image/svg+xml', body: STILL });
-    if (name === 'clip') return route.fulfill({ contentType: 'video/mp4', body: MP4 });
+    if (name === 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+      return route.fulfill({ contentType: 'image/svg+xml', body: STILL });
+    if (name === 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
+      return route.fulfill({ contentType: 'video/mp4', body: MP4 });
     return route.fulfill({ contentType: 'audio/mpeg', body: Buffer.alloc(0) });
   });
 }

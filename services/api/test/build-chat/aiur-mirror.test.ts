@@ -67,6 +67,25 @@ describe('creator to aiur mirror', () => {
     expect(getChatRow(deps.sqlite, row.id)?.mirrorState).toBe('sent');
   });
 
+  it('fails a missing image and continues sending later messages', async () => {
+    const { mirror, client, deps, post } = setup();
+    const missing = insertChatRow(deps.sqlite, {
+      jobId: JOB_ID,
+      actor: 'creator',
+      kind: 'image',
+      media: { hash: `sha256:${'a'.repeat(64)}`, width: 10, height: 10 },
+      mirrorState: 'pending',
+    }).row!;
+    const next = post('next message');
+
+    await mirror.flushPending(JOB_ID);
+
+    expect(getChatRow(deps.sqlite, missing.id)?.mirrorState).toBe('failed');
+    expect(getChatRow(deps.sqlite, next.id)?.mirrorState).toBe('sent');
+    expect(client.message).toHaveBeenCalledWith('142', 'next message', next.id, expect.any(AbortSignal));
+    expect(listSince(deps.sqlite, JOB_ID, next.seq)).toMatchObject([{ text: MIRROR_FAILED_TEXT }]);
+  });
+
   it('serializes concurrent creator posts by job sequence', async () => {
     let releaseFirst!: () => void;
     const firstBlocked = new Promise<void>((resolve) => {

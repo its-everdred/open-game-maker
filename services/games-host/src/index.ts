@@ -10,9 +10,9 @@ import { checkAuthorizationApi } from './authorization-check.js';
 
 export function main(environment: NodeJS.ProcessEnv = env): ServerType {
   const config = loadGamesHostEnv(environment);
-  const check = async (request: object, cookie?: string): Promise<{ allowed: boolean; previewAccessId?: string }> => {
+  const check = async (request: object): Promise<{ allowed: boolean; previewAccessId?: string }> => {
     if (!config.apiInternalUrl) throw new Error('authorization service unavailable');
-    return checkAuthorizationApi(config.apiInternalUrl, request, fetch, cookie);
+    return checkAuthorizationApi(config.apiInternalUrl, request);
   };
   const app = createApp({
     appOrigin: config.appOrigin,
@@ -24,11 +24,11 @@ export function main(environment: NodeJS.ProcessEnv = env): ServerType {
     audioOutput: config.audioOutput,
     onAuthorizationFailure: createAuthorizationLogger((line) => console.warn(line)),
     ...(config.gamesOrigin ? { gamesOrigin: config.gamesOrigin } : {}),
-    authorize: async (request, cookie) => {
-      return (await check(request, cookie)).allowed === true;
+    authorize: async (request) => {
+      return (await check(request)).allowed === true;
     },
-    resolvePreview: async (gameId, preview, cookie) => {
-      const result = await check({ gameId, preview }, cookie);
+    resolvePreview: async (gameId, preview) => {
+      const result = await check({ gameId, preview });
       return result.allowed === true && typeof result.previewAccessId === 'string' ? result.previewAccessId : null;
     },
   });

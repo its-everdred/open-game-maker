@@ -214,17 +214,10 @@ export async function issueGrant(
   return token;
 }
 
-export async function validGrant(
-  deps: AppDeps,
-  token: string,
-  gameId: string,
-  buildId: string,
-  userId?: string,
-): Promise<boolean> {
+export async function validGrant(deps: AppDeps, token: string, gameId: string, buildId: string): Promise<boolean> {
   const sessionGrant = readSessionGrant(deps, token, gameId, buildId);
   const grant = sessionGrant ? { ...sessionGrant, gameId, buildId, expires: Infinity } : grants.get(deps)?.get(token);
   if (!grant || grant.gameId !== gameId || grant.buildId !== buildId || grant.expires <= Date.now()) return false;
-  if (userId !== undefined && (grant.userId !== userId || grant.kind === 'operator')) return false;
   const build = deps.db
     .select()
     .from(schema.builds)
@@ -245,15 +238,9 @@ export async function validGrant(
   return validOwner(deps, grant);
 }
 
-export async function validPreview(
-  deps: AppDeps,
-  gameId: string,
-  accessId: string,
-  userId?: string,
-): Promise<string | null> {
+export async function validPreview(deps: AppDeps, gameId: string, accessId: string): Promise<string | null> {
   const entries = previews.get(deps);
   const grant = entries?.get(accessId);
-  if (grant && userId !== undefined && grant.userId !== userId) return null;
   const allowed =
     grant &&
     grant.gameId === gameId &&

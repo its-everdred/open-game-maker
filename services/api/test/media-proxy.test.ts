@@ -24,9 +24,7 @@ it('streams game media through the configured host with its grant and range inta
   vi.stubGlobal('fetch', fetch);
   vi.mocked(authorizedGrant).mockResolvedValue('a'.repeat(43));
   const path = '/d/game/build/media/trailer.mp4';
-  const response = await app.request(`/api/v1/artifacts/media${path}`, {
-    headers: { range: 'bytes=0-3', cookie: 'session=example' },
-  });
+  const response = await app.request(`/api/v1/artifacts/media${path}`, { headers: { range: 'bytes=0-3' } });
   expect(response.status).toBe(206);
   expect(await response.text()).toBe('part');
   expect(response.headers.get('content-range')).toBe('bytes 0-3/8');
@@ -35,7 +33,6 @@ it('streams game media through the configured host with its grant and range inta
     `https://games.example.test/d/game/build/${'a'.repeat(43)}/media/trailer.mp4`,
   );
   expect(fetch.mock.calls[0]![1].headers.get('range')).toBe('bytes=0-3');
-  expect(fetch.mock.calls[0]![1].headers.get('cookie')).toBe('session=example');
 });
 
 it('rejects executable paths and upstream redirects', async () => {

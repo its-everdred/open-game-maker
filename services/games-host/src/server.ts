@@ -31,18 +31,15 @@ export interface GamesHostOptions {
    * build as they did before #1473; draft grants (/d/) and previews (/p/) are checked either way. */
   releaseGate?: boolean;
   requireGameGrants?: boolean;
-  authorize?: (
-    request: {
-      gameId?: string;
-      buildId?: string;
-      blob?: string;
-      grant?: string;
-      preview?: string;
-    },
-    cookie?: string,
-  ) => Promise<boolean>;
+  authorize?: (request: {
+    gameId?: string;
+    buildId?: string;
+    blob?: string;
+    grant?: string;
+    preview?: string;
+  }) => Promise<boolean>;
   onAuthorizationFailure?: (diagnostic: AuthorizationDiagnostic) => void;
-  resolvePreview?: (gameId: string, accessId: string, cookie?: string) => Promise<string | null>;
+  resolvePreview?: (gameId: string, accessId: string) => Promise<string | null>;
   /** Off only to switch the iPhone audio hand-off off without a deploy (audio-output.ts; OGM_GAMES_AUDIO_OUTPUT=false). */
   audioOutput?: boolean;
   /** This host's public origin. A sandboxed frame's policy names it beside 'self' (see secureResponse). */
@@ -64,11 +61,11 @@ export function createApp(options: GamesHostOptions): Hono {
    * a check that settles is never reused, so every later request is checked again. */
   const inFlight = new Map<string, Promise<boolean>>();
   const authorize = options.authorize
-    ? (request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0], cookie: string): Promise<boolean> => {
-        const key = JSON.stringify([request, cookie]);
+    ? (request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0]): Promise<boolean> => {
+        const key = JSON.stringify(request);
         const existing = inFlight.get(key);
         if (existing) return existing;
-        const check = options.authorize!(request, cookie).finally(() => inFlight.delete(key));
+        const check = options.authorize!(request).finally(() => inFlight.delete(key));
         inFlight.set(key, check);
         return check;
       }
@@ -76,12 +73,10 @@ export function createApp(options: GamesHostOptions): Hono {
   const checkAuthorization = async (
     context: Context,
     request: Parameters<NonNullable<GamesHostOptions['authorize']>>[0],
-  ): Promise<'allowed' | 'denied' | 'unavailable' | 'unauthenticated'> => {
-    const cookie = context.req.header('cookie');
-    if (!cookie || cookie.length > 8192) return 'unauthenticated';
+  ): Promise<'allowed' | 'denied' | 'unavailable'> => {
     let outcome: AuthorizationDiagnostic['outcome'] = 'not_allowed';
     try {
-      if (await authorize?.(request, cookie)) return 'allowed';
+      if (await authorize?.(request)) return 'allowed';
     } catch (error) {
       outcome = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'unavailable';
     }
@@ -93,12 +88,10 @@ export function createApp(options: GamesHostOptions): Hono {
     });
     return outcome === 'not_allowed' ? 'denied' : 'unavailable';
   };
-  const authFailure = (context: Context, result: 'denied' | 'unavailable' | 'unauthenticated'): Response =>
-    result === 'unauthenticated'
-      ? context.text('Unauthorized', 401, { 'Cache-Control': 'no-store' })
-      : result === 'denied'
-        ? context.text('Not Found', 404)
-        : context.text('Service Unavailable', 503, { 'Retry-After': '1' });
+  const authFailure = (context: Context, result: 'denied' | 'unavailable'): Response =>
+    result === 'denied'
+      ? context.text('Not Found', 404)
+      : context.text('Service Unavailable', 503, { 'Retry-After': '1' });
 
   app.use('*', async (context, next) => {
     await next();
@@ -181,13 +174,11 @@ export function createApp(options: GamesHostOptions): Hono {
   const serveGame: Handler = async (context) => {
     const gameId = context.req.param('gameId') ?? '';
     const buildId = context.req.param('buildId') ?? '';
-    if (new URL(context.req.url).pathname.startsWith('/p/') && !context.req.header('cookie'))
-      return context.text('Unauthorized', 401, { 'Cache-Control': 'no-store' });
     let directory: string;
     try {
       if (buildId.startsWith('preview-')) return context.text('Not Found', 404);
       const previewId = new URL(context.req.url).pathname.startsWith('/p/')
-        ? await options.resolvePreview?.(gameId, buildId, context.req.header('cookie')).catch(() => null)
+        ? await options.resolvePreview?.(gameId, buildId).catch(() => null)
         : undefined;
       directory = new URL(context.req.url).pathname.startsWith('/p/')
         ? previewId
@@ -226,7 +217,7 @@ export function createApp(options: GamesHostOptions): Hono {
       });
       return context.text('Not Found', 404);
     }
-    if (!new URL(context.req.url).pathname.startsWith('/p/')) {
+    if (!new URL(context.req.url).pathname.startsWith('/p/') && (options.releaseGate || isDraft)) {
       const result = await checkAuthorization(context, { gameId, buildId, ...(grant ? { grant } : {}) });
       if (result !== 'allowed') return authFailure(context, result);
     }
@@ -353,8 +344,10 @@ export function createApp(options: GamesHostOptions): Hono {
       throw error;
     }
 
-    const result = await checkAuthorization(context, { blob: file });
-    if (result !== 'allowed') return authFailure(context, result);
+    if (options.releaseGate) {
+      const result = await checkAuthorization(context, { blob: file });
+      if (result !== 'allowed') return authFailure(context, result);
+    }
     fileChecks.add(context.req.raw);
     return serveFile(context, path, { ETag: `"${file.slice(0, 64)}"` });
   };
@@ -370,8 +363,10 @@ export function createApp(options: GamesHostOptions): Hono {
       }
       throw error;
     }
-    const result = await checkAuthorization(context, { gameId, buildId });
-    if (result !== 'allowed') return authFailure(context, result);
+    if (options.releaseGate) {
+      const result = await checkAuthorization(context, { gameId, buildId });
+      if (result !== 'allowed') return authFailure(context, result);
+    }
     return context.redirect(`/g/${gameId}/${buildId}/`, 308);
   });
   app.on(['GET', 'HEAD'], '/g/:gameId/:buildId/*', serveGame);

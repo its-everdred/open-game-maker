@@ -9,10 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { main } from '../src/index.js';
 import { markComplete } from '../src/layout.js';
-import { createApp as createRawApp } from '../src/server.js';
-import { withSession } from './session-client.js';
-
-const createApp = (options: Parameters<typeof createRawApp>[0]) => withSession(createRawApp(options));
+import { createApp } from '../src/server.js';
 import { createAuthorizationLogger } from '../src/auth-diagnostics.js';
 
 describe('games-host server', () => {
@@ -270,7 +267,8 @@ describe('games-host server', () => {
     expect((await host.request(`/d/demo/b1/${token}/game.js`)).status).toBe(404);
   });
 
-  it('checks session authorization for every build and blob even with the release gate off', async () => {
+  // No game has a release until #1505 backfills them, so the gate stays off and private family games keep loading.
+  it('serves every complete build and blob as before #1473 while the release gate is off, still checking draft grants', async () => {
     const checked: object[] = [];
     const host = createApp({
       root,
@@ -282,18 +280,13 @@ describe('games-host server', () => {
         return false;
       },
     });
-    expect((await host.request('/g/demo/b1')).status).toBe(404);
-    expect((await host.request('/g/demo/b1/')).status).toBe(404);
-    expect((await host.request('/g/demo/b1/game.js')).status).toBe(404);
-    expect((await host.request(`/a/${blobSha}.webp`)).status).toBe(404);
+    expect((await host.request('/g/demo/b1')).status).toBe(308);
+    expect((await host.request('/g/demo/b1/')).status).toBe(200);
+    expect((await host.request('/g/demo/b1/game.js')).status).toBe(200);
+    expect((await host.request(`/a/${blobSha}.webp`)).status).toBe(200);
+    expect(checked).toEqual([]);
     expect((await host.request(`/d/demo/b1/${'a'.repeat(43)}/`)).status).toBe(404);
-    expect(checked).toEqual([
-      { gameId: 'demo', buildId: 'b1' },
-      { gameId: 'demo', buildId: 'b1' },
-      { gameId: 'demo', buildId: 'b1' },
-      { blob: `${blobSha}.webp` },
-      { gameId: 'demo', buildId: 'b1', grant: 'a'.repeat(43) },
-    ]);
+    expect(checked).toEqual([{ gameId: 'demo', buildId: 'b1', grant: 'a'.repeat(43) }]);
   });
 
   // A boot fetches hundreds of files through one grant at once; one API call per file timed out on a loaded host and
@@ -442,7 +435,6 @@ describe('games-host server', () => {
       version: 'test',
       workerScript,
       audioOutput: false,
-      authorize: async () => true,
     });
     const html = await (await off.request('/g/demo/b1/index.html?frameObserver=2')).text();
     expect(html).toContain('__ogm_frame_observer_v2.js');
@@ -457,7 +449,6 @@ describe('games-host server', () => {
       version: 'test',
       workerScript,
       audioOutput: false,
-      authorize: async () => true,
     });
     const html = await (await off.request('/g/demo/b1/index.html?frameObserver=2&entryAudio=hold')).text();
     expect(html.indexOf('__ogm_entry_audio_v1.js')).toBeGreaterThan(-1);

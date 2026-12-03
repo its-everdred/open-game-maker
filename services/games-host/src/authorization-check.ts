@@ -3,11 +3,10 @@ export async function checkAuthorizationApi(
   origin: string,
   request: object,
   fetcher: typeof fetch = fetch,
-  cookie?: string,
 ): Promise<{ allowed: boolean; previewAccessId?: string }> {
   const response = await fetcher(new URL('/api/v1/artifacts/authorize', origin), {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify(request),
     redirect: 'error',
     signal: AbortSignal.timeout(8000),
