@@ -15,14 +15,14 @@
 }
 
 .platform-pause-dialog.game-menu.is-fit {
-  border: 1px solid rgb(255 255 255 / 34%);
+  border: 1px solid color-mix(in srgb, white 34%, transparent);
   border-radius: 32px;
-  background: rgb(255 255 255 / 14%);
+  background: color-mix(in srgb, white 14%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 35%),
-    0 10px 30px rgb(0 0 0 / 25%);
+    inset 0 1px 0 color-mix(in srgb, white 35%, transparent),
+    0 10px 30px color-mix(in srgb, black 25%, transparent);
   color: white;
 }
 
@@ -42,7 +42,7 @@
     Nunito,
     system-ui,
     sans-serif;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+  text-shadow: 0 1px 3px color-mix(in srgb, black 35%, transparent);
 }
 
 .platform-pause-dialog.is-fit .game-menu-body.is-play {
@@ -61,9 +61,9 @@
 .platform-pause-dialog.is-fit .ogm-glass-button {
   min-height: 58px;
   padding: 0 16px;
-  border: 1px solid rgb(255 255 255 / 34%);
+  border: 1px solid color-mix(in srgb, white 34%, transparent);
   border-radius: 999px;
-  background: rgb(255 255 255 / 14%);
+  background: color-mix(in srgb, white 14%, transparent);
   box-shadow: none;
   color: white;
   font:
@@ -71,15 +71,15 @@
     Nunito,
     system-ui,
     sans-serif;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+  text-shadow: 0 1px 3px color-mix(in srgb, black 35%, transparent);
 }
 
 .platform-pause-dialog.is-fit .ogm-glass-button.ogm-tone-go {
   min-height: 68px;
   border: 0;
   background: var(--action-primary);
-  box-shadow: 0 10px 24px rgb(0 0 0 / 22%);
-  color: #1d1b16;
+  box-shadow: 0 10px 24px color-mix(in srgb, black 22%, transparent);
+  color: var(--action-primary-text);
   font-size: 22px;
   text-shadow: none;
 }
@@ -88,15 +88,15 @@
 .platform-pause-dialog.is-fit .pause-sound > .ogm-glass-orb {
   width: 48px;
   height: 48px;
-  border: 1px solid rgb(255 255 255 / 34%);
+  border: 1px solid color-mix(in srgb, white 34%, transparent);
   border-radius: 50%;
-  background: rgb(255 255 255 / 14%);
+  background: color-mix(in srgb, white 14%, transparent);
   box-shadow: none;
   color: white;
 }
 
 .platform-pause-dialog.is-fit .icon svg {
-  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 30%));
+  filter: drop-shadow(0 1px 2px color-mix(in srgb, black 30%, transparent));
 }
 .platform-pause-dialog.is-fit .ogm-tone-go .icon svg {
   filter: none;
