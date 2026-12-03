@@ -16,6 +16,10 @@ direction" in the scope document. It is a direction, never pack ids: pull from e
 into flags (`--genre <style> --mood <mood>`), widen one axis when results are thin, and read
 `gm assets facets --kind audio` to see the moods, genres, instruments and `game_fit` situations that exist.
 
+For each music slot, write a sound brief, then search at least five packs and sources. Label every option with its pack
+and source. Check rights and preview with `gm assets info <id> --json` and listen before offering it; matching tags alone
+do not prove fit. If playback is unavailable, record the exact audition as an unchecked post-deploy check.
+
 - Search by kind and situation: `gm assets search --kind audio/music --mood tense --genre chiptune`, effects with
   words (`gm assets search impact wood --kind audio`). Prefer a row whose `search_notes` already says what you need.
 - Read the card with `gm assets info <id>` before you use it: rights (a private-audience or no-redistribution card

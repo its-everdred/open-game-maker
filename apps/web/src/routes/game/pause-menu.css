@@ -106,6 +106,10 @@
   outline-offset: 3px;
 }
 
+.platform-pause-dialog.is-fit button[data-programmatic-focus]:focus-visible {
+  outline: none;
+}
+
 /* A two-up button's label never squeezes its icon. */
 .platform-pause-dialog .ogm-glass-button .icon {
   flex: none;

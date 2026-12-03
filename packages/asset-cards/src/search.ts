@@ -259,6 +259,14 @@ export function preparedSearchRank(prepared: PreparedSearchRank, words: string[]
 
 export function search(index: CardIndex, q: SearchQuery): ResolvedCard[] {
   const words = q.words ?? [];
+  // The local audio tagger orders moods by model lift. Other card authors do not promise an order.
+  const moodRank = (card: ResolvedCard): number => {
+    if (!q.moods?.length) return 0;
+    const provenance = card.provenance?.['describe.moods'] ?? card.provenance?.describe;
+    if (provenance?.by !== 'model' || provenance.tool !== 'build_audio_cards@0.1') return q.moods.length;
+    const moods: readonly string[] = card.describe?.moods ?? [];
+    return q.moods.reduce((rank, mood) => rank + 1 / (moods.indexOf(mood) + 1), 0);
+  };
   const animatedRigs = new Set(
     index.cards.flatMap((card) => (card.card_type === 'asset' && card.anim ? [card.anim.target_rig_id] : [])),
   );
@@ -273,6 +281,7 @@ export function search(index: CardIndex, q: SearchQuery): ResolvedCard[] {
       b.score - a.score ||
       Number(a.card.card_type === 'collection') - Number(b.card.card_type === 'collection') ||
       STATUS_RANK[b.card.status] - STATUS_RANK[a.card.status] ||
+      moodRank(b.card) - moodRank(a.card) ||
       a.card.id.localeCompare(b.card.id),
   );
   const hits = scored.map(({ card }) => card);
