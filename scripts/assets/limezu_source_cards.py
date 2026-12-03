@@ -1,5 +1,6 @@
 """Index uncurated LimeZu image sources without guessing sheet geometry."""
 import hashlib
+import copy
 import re
 from pathlib import Path
 
@@ -9,9 +10,18 @@ from smallscaleint import NOW, png_info, source
 TOOL = 'limezu-source-cards@0.1'
 
 
-def build_cards(root: Path, collection: dict) -> list[dict]:
+def build_cards(root: Path, collection: dict, compatibility: dict | None = None) -> list[dict]:
     cards = []
     pack, version = collection['id'].rsplit('@', 1)
+    describe = collection.get('describe', {})
+    compatibility = compatibility or {}
+    inherited = {}
+    if 'style_family' not in describe and compatibility.get('family'):
+        inherited['style_family'] = compatibility['family']
+    if 'set' not in describe and compatibility.get('set'):
+        inherited['set'] = compatibility['set']
+    if 'pov_fit' not in describe and compatibility.get('perspective') in ('topdown', 'iso', 'side'):
+        inherited['pov_fit'] = [compatibility['perspective']]
     for path in sorted(root.rglob('*')):
         if path.is_symlink() or not path.is_file() or path.suffix.lower() not in ('.png', '.gif'):
             continue
@@ -36,6 +46,9 @@ def build_cards(root: Path, collection: dict) -> list[dict]:
             'source': {'files': [file], 'content_hash': file['sha256']},
             'image': {'width_px': width, 'height_px': height, 'has_alpha': alpha, 'pixel_art': True},
             'sprite': {'drawn_view': 'none'},
-            'provenance': {'*': {'by': 'code', 'tool': TOOL, 'at': NOW, 'input': 'image source file'}},
+            **({'describe': copy.deepcopy(inherited)} if inherited else {}),
+            'provenance': {'*': {'by': 'code', 'tool': TOOL, 'at': NOW, 'input': 'image source file'},
+                           **{f'describe.{field}': {'by': 'code', 'tool': TOOL, 'at': NOW,
+                                                     'input': 'style set fallback'} for field in inherited}},
         })
     return cards
