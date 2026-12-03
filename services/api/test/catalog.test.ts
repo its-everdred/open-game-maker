@@ -237,11 +237,12 @@ describe('GET /api/catalog/style-families', () => {
             finish = resolve;
           }),
       );
-    const cache = staleCache(build, 300_000);
+    let version = 'one';
+    const cache = staleCache(build, async () => version, 43_200_000);
     await cache.warm();
     const now = vi.spyOn(Date, 'now');
     try {
-      now.mockReturnValue(Date.now() + 300_001);
+      version = 'two';
       const app = createApp(makeDeps());
       app.route(prefix, catalogRoutes({ styleCache: () => cache }));
       const response = await get(app);
