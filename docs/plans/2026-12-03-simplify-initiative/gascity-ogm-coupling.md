@@ -570,15 +570,20 @@ on when the session finishes #1869 (#20); release it by hand only if it is still
     its-everdred), so the Executor approved once (21:19:19Z, counted as an intervention). The state stayed BLOCKED
     while the second CI run (started by `ready_for_review`) was pending, then went CLEAN, and
     **`automerge.sh` merged #1949 at 21:31:55Z** (its log: `MERGED … #1949`). So either the approval or the pending
-    second run was the blocker. #1942 was marked ready at 21:44:03Z with **no approval** to settle it (result below).
+    second run was the blocker. #1942 settled it: marked ready at 21:44:03Z with **no approval**, BLOCKED during
+    its `ready_for_review` CI run (ship-on-green refused at 21:48 and 21:53Z), then **merged by `automerge.sh` at
+    21:54:04Z**. The approval was not needed; the wait is the second CI run. Path for gc/* PRs, verified twice:
+    worker opens a draft → `required` green → Executor `gh pr ready` → second CI run (~10 min) → automerge. Cost:
+    one Executor step per PR while workers open drafts (#23). The "merge refused" lines during the second run are
+    noise, not a fault.
 
-**Metrics at the first trial merge** (`export-activity.py`, then `baseline-metrics.py --days 7`, window
+**Metrics at the trial merges** (#1677 at 21:31Z; #1869 at 21:54Z) (`export-activity.py`, then `baseline-metrics.py --days 7`, window
 2026-11-26T21:43Z → 2026-12-03T21:43Z; per-ticket rows read from `analyse()` on the cached pull):
 
 | Ticket | Role | Created | Queue entry | First dispatch | Merge | Creation→merge | Dispatch→merge | Active (gc rollouts) | Idle/queue h | Hung ≥ 4 h |
 |---|---|---|---|---|---|---|---|---|---|---|
 | #1677 | trial | 11-30 01:31Z | sling 16:02Z | claim 17:34:52Z | 21:31:53Z (#1949) | **92.0 h** | **3.95 h** (worked from 19:35Z; #20 leak) | 124 min | 3.9 | 0 |
-| #1869 | trial | 12-03 04:32Z | sling 16:03Z | claim 17:35:01Z | open (#1942 ready, green) | - | - | 149 min | 3.5 | 0 |
+| #1869 | trial | 12-03 04:32Z | sling 16:03Z | claim 17:35:01Z | 21:54:03Z (#1942, after 1 rework) | **17.36 h** | **4.32 h** | 149 min | 3.7 | 0 |
 | #1401 | trial | 11-26 13:37Z | sling 16:02Z | claim 16:15:50Z | none: bead closed `blocked` (not reproducible on main) | - | - | 30 min | 5.7 | 1 (4.2 h, todo) |
 | #1800 | control | 12-02 17:08Z | `--todo` 16:03:54Z | not dispatched (fleet_capacity) | - | - | - | - | 5.6 | 1 (5.6 h, todo) |
 | #1666 | control | 11-30 00:12Z | `--todo` 16:03:54Z | not dispatched | - | - | - | - | 5.7 | 1 (5.7 h, todo) |
@@ -589,3 +594,14 @@ Interventions so far, trial: #1401 1 (closed blocked by hand after the loop, #19
 #1677 2 (ready, approval). Controls: 1 each (the 16:05Z `agent:parked` removal, #16). The trial-side "hung" rows are
 the baseline script reading a `factory:gascity` ticket with no Aiur label as `todo`; the beads were queued or
 in progress then (sling → claim), so these episodes are queue time, not stalls.
+
+Re-run at the #1869 merge (window 2026-11-26T21:57Z → 2026-12-03T21:57Z): `baseline-metrics.py` gives #1677 92.01 h
+and #1869 17.36 h in `completed_with_merge`; controls unchanged (not dispatched, idle 5.8-5.9 h each, one `todo`
+hung episode each); core p50 10.0 h, p90 122.3 h (n 186).
+
+**State at 22:00Z (cycle 3 end).** Trial: 2 of 3 merged (#1677, #1869) by `automerge.sh`; #1401 closed `blocked`
+in its bead (not reproducible on main; no PR; the GitHub issue stays open for the Executor's decision). Its gc
+session is idle with no ready beads. Controls #1800, #1666, #1908: `agent:todo`, never dispatched in the 6 h since
+T0 (core fleet full with Monday work, per decision (b)). Pass-bar check against section 4a so far: 0 double *work*
+(2 double *claims*, #20), 0 Gas City label writes, ≥ 3 of 4 → 2 of 3 merged at 6 h of a 5-day window. The p50
+comparison waits on the controls.
