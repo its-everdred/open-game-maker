@@ -7,7 +7,7 @@ agent:error for up to 34 h and four waited in human-review for 5-18 h while ever
 Each STUCK line needs an action in the same pass (resume, rework, merge, hold with a reason); the health audit
 repeats it as PERSISTING until it clears.
 """
-import json, subprocess, sys
+import json, os, re, subprocess, sys
 from datetime import datetime, timezone
 
 REPOS = ['its-everdred/open-game-maker', 'its-everdred/open-games']
@@ -61,8 +61,32 @@ def workpad_updated(repo, number):
     return max(r.stdout.split(), default='')
 
 
+CHECKOUT = {'its-everdred/open-game-maker': os.path.expanduser('~/games/open-game-maker-2000'),
+            'its-everdred/open-games': os.path.expanduser('~/games/open-games')}
+
+
+def kevin_waits(repo):
+    """Tickets with an open 'Needs you' Command: they wait on Kevin's review card, not on us. They print as KEVIN-WAIT, not
+    STUCK, so the audit stops escalating them every hour (core#1789 and og#1253 read PERSISTING STUCK for 6 h on 2026-12-03)."""
+    env = dict(os.environ, AIUR_CONTROL_RPC_TIMEOUT_SECONDS='90')
+    try:
+        r = subprocess.run(['aiur-main', 'commands', '--filter', 'open'], cwd=CHECKOUT[repo], env=env, stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=150)
+    except Exception:
+        return set()
+    waits = set()
+    for line in r.stdout.splitlines():
+        f = re.split(r'\s{2,}', line.strip())
+        if f[0].startswith('dec_') and len(f) > 5 and f[1] == 'Needs you':
+            t = f[5].split()[0]
+            if t.isdigit():
+                waits.add(t)
+    return waits
+
+
 for repo in REPOS:
     live = running(repo)
+    kevin = kevin_waits(repo)
     skip = skips(repo)
     prs = pr_activity(repo)
     out = subprocess.run(['gh', 'issue', 'list', '-R', repo, '--state', 'open', '--limit', '300', '--search', 'label:agent:queued',
@@ -104,6 +128,10 @@ for repo in REPOS:
                                capture_output=True, text=True, timeout=60).stdout.strip()
             if b:
                 continue
+        if age >= LIMITS[state] and state == 'agent:human-review' and str(it['number']) in kevin:
+            short = 'core' if repo.endswith('open-game-maker') else 'og'
+            print(f"KEVIN-WAIT {short}#{it['number']} {int(age)}m (open Command; must be a card on his review page): {it['title'][:60]}")
+            continue
         if age >= LIMITS[state]:
             short = 'core' if repo.endswith('open-game-maker') else 'og'
             why = f" [dispatch skips: {skip[str(it['number'])]}]" if str(it['number']) in skip else ''
