@@ -90,6 +90,7 @@ Kevin 2026-11-27: "treating symptoms is a very common problem". Every recovery (
 - **Lane agents (relay, host-steps) end a turn only on a change:** one background waiter loops internally and exits on a new pick, card, ask or alarm, never on a quiet tick (Kevin 2026-11-29: "don't have the relay wake you when there's nothing").
 
 ## Hourly pass
+- A ticket waiting on another ticket gets GitHub's native blocked-by link (cross-repo works: `gh api -X POST repos/<r>/issues/<n>/dependencies/blocked_by -f issue_id=<blocker's numeric id>`), never a `hold:blocked-*` label plus `agent:paused`: nothing lifts a label when the blocker merges (House of Loki sat 4 h after core #1766 merged, 12-03; aiur auto-release asked of PC-Aiur). For a core fix a game needs, also say in the body that it needs the core bump.
 - When a ticket other tickets depend on ships its first part, remove it as their blocker the same turn (or split the remainder into its own ticket); an open parent with a merged deliverable held 6 core tickets idle on 11-30 (core #1449).
 - A non-Monday core ticket STUCK in `agent:todo` behind the NUC cap moves to the PC that pass (strip every agent:* label, add pc:queued + pc:todo, tell PC-Aiur); 7 sat 4–6 h across two passes on 12-02 while the PC fleet had room.
 - Confirm a host-steps lane and a review relay agent are both running; start a successor for any that ended (11-29: no host-steps lane for 4 h).
