@@ -39,6 +39,7 @@ import { budgetDefaults } from '../admin/family.js';
 import { getBudgetSettings } from '../budget/settings.js';
 import { newGameDailyUsage } from '../jobs/new-game-daily-limit.js';
 import { publicCardMedia, readPublicCardImage } from './public-card.js';
+import { gameAccesses, playGrants } from './access-batch.js';
 
 export const prefix = '/api/v1';
 
@@ -243,6 +244,8 @@ const routes = new Hono<ApiBindings>()
     );
     const stats = gameStats(db, games);
     const creatorNames = gameCreatorNames(db, games);
+    const access = games.length ? gameAccesses(db, principal.userId) : new Map<string, 'hide' | 'play' | 'edit'>();
+    const granted = games.length ? playGrants(db, principal.userId, principal.capability) : new Set<string>();
     // A game with a published release is live: the menu's status shows it beside the game (#854).
     const live = new Set(
       games.length === 0
@@ -266,8 +269,8 @@ const routes = new Hono<ApiBindings>()
           ownerId: game.ownerId,
           visibility: game.visibility,
           releaseState: game.releaseState,
-          granted: hasGameAccess(db, game.id, principal.userId, principal.capability),
-          gameAccess: getGameAccess(db, game.id, principal.userId),
+          granted: granted.has(game.id),
+          gameAccess: access.get(game.id),
         }).ok;
         return {
           ...gameResponse(game),
@@ -277,7 +280,7 @@ const routes = new Hono<ApiBindings>()
           canEdit: authorize(actorFromPrincipal(principal), 'game.edit', {
             familyId: game.familyId,
             ownerId: game.ownerId,
-            gameAccess: getGameAccess(db, game.id, principal.userId),
+            gameAccess: access.get(game.id),
           }).ok,
           canManageRelease:
             principal.capability === 'creator' &&
@@ -302,6 +305,7 @@ const routes = new Hono<ApiBindings>()
     c.header('Cache-Control', 'no-store');
     const principal = requirePrincipal(c, ['user']);
     const game = findGameForPlay(c.get('deps').db, c.req.param('id'), actorFromPrincipal(principal));
+    const gameAccess = getGameAccess(c.get('deps').db, game.id, principal.userId);
     requireAuthorization(
       authorize(actorFromPrincipal(principal), 'game.play', {
         familyId: game.familyId,
@@ -309,7 +313,7 @@ const routes = new Hono<ApiBindings>()
         visibility: game.visibility,
         releaseState: game.releaseState,
         granted: hasGameAccess(c.get('deps').db, game.id, principal.userId, principal.capability),
-        gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
+        gameAccess,
       }),
     );
     const media =
@@ -323,7 +327,7 @@ const routes = new Hono<ApiBindings>()
       canEdit: authorize(actorFromPrincipal(principal), 'game.edit', {
         familyId: game.familyId,
         ownerId: game.ownerId,
-        gameAccess: getGameAccess(c.get('deps').db, game.id, principal.userId),
+        gameAccess,
       }).ok,
       canManageRelease:
         principal.capability === 'creator' &&

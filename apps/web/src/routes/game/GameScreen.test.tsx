@@ -409,9 +409,45 @@ describe('GameScreen', () => {
     await waitFor(() =>
       expect(host.mountGameFrame).toHaveBeenCalledWith(expect.objectContaining({ buildId: 'published' })),
     );
+    expect(editorApi.getOptionalPublished).toHaveBeenCalledTimes(1);
     expect(editorApi.getBuildDesign).not.toHaveBeenCalledWith('game', 'draft');
     expect(editorApi.getDesignSnapshot).not.toHaveBeenCalled();
     expect(editorApi.requestDraftGrant).not.toHaveBeenCalled();
+  });
+
+  it('does not duplicate the published lookup while stale design refreshes on a revisit', async () => {
+    session.capability = 'player';
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'other', visibility: 'listed' });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 } } });
+    client.setQueryData(['design', 'game', 'main', 'owner', undefined, false, false], {
+      snapshot: { rev: 0, buildId: 'old-build', doc: { schemaVersion: 1, globals: {}, entities: {} } },
+      release: { available: false },
+    });
+    let finish!: (value: { available: false }) => void;
+    editorApi.getOptionalPublished.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    renderGame('/g/game', client);
+    await waitFor(() => expect(editorApi.getOptionalPublished).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    expect(editorApi.getOptionalPublished).toHaveBeenCalledTimes(1);
+    await act(async () => finish({ available: false }));
+  });
+
+  it('reuses the published result with a fresh cached design on revisit', async () => {
+    session.capability = 'player';
+    editorApi.getGame.mockResolvedValue({ id: 'game', title: 'Goblin Cellar', ownerId: 'other', visibility: 'listed' });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+    client.setQueryData(['design', 'game', 'main', 'owner', undefined, false, false], {
+      snapshot: { rev: 0, buildId: 'build', doc: { schemaVersion: 1, globals: {}, entities: {} } },
+      release: { available: false },
+    });
+    renderGame('/g/game', client);
+    await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
+    expect(editorApi.getOptionalPublished).not.toHaveBeenCalled();
   });
 
   it('does not substitute a published build for an inaccessible slice build', async () => {
@@ -875,7 +911,7 @@ describe('GameScreen', () => {
       await client.invalidateQueries({ queryKey: ['design', 'game'] });
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(client.getQueryState(['design', 'game', 'main', 'owner', true, false])?.status).toBe('error');
+    expect(client.getQueryState(['design', 'game', 'main', 'owner', undefined, true, false])?.status).toBe('error');
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
     expect(host.controller.dispose).not.toHaveBeenCalled();
   });

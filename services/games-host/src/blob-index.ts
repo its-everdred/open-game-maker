@@ -2,9 +2,15 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { cachePlanSchema } from '@ogm/contracts';
 
-type BlobIndex = { names: ReadonlySet<string>; legacy: boolean; source?: { gameId: string; buildId: string } };
+type BlobIndex = {
+  names: ReadonlySet<string>;
+  privateNames: ReadonlySet<string>;
+  hashedAssets: ReadonlyMap<string, string>;
+  legacy: boolean;
+  source?: { gameId: string; buildId: string };
+};
 type Entry = BlobIndex & { fingerprint: string };
-const fallback: BlobIndex = { names: new Set(), legacy: true };
+const fallback: BlobIndex = { names: new Set(), privateNames: new Set(), hashedAssets: new Map(), legacy: true };
 const cache = new Map<string, Entry>();
 const pending = new Map<string, { fingerprint: string; result: Promise<BlobIndex> }>();
 const MAX_PLANS = 4096;
@@ -62,8 +68,40 @@ async function load(
         return /^[0-9a-f]{64}\.[a-z0-9]{1,12}$/u.test(name) && name.slice(0, 64) === entry.sha256 ? [name] : [];
       }),
     );
+    const privateNames = new Set(
+      parsed.data.entries.flatMap((entry) => {
+        const name = entry.url.startsWith('../a/') ? entry.url.slice(5) : '';
+        return /^[0-9a-f]{64}\.[a-z0-9]{1,12}$/u.test(name) && name.slice(0, 64) === entry.sha256 ? [name] : [];
+      }),
+    );
+    const hashedAssets = new Map<string, string>();
+    const conflicts = new Set<string>();
+    for (const entry of parsed.data.entries) {
+      const path = entry.sourcePath;
+      if (
+        !path ||
+        !/^assets\/[a-zA-Z0-9_-]+-[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9]+$/u.test(path) ||
+        !(
+          entry.url === path ||
+          entry.url ===
+            `/g/${encodeURIComponent(parsed.data.gameId)}/${encodeURIComponent(parsed.data.buildId)}/${path}` ||
+          (entry.url.startsWith('/a/') && names.has(entry.url.slice(3)))
+        )
+      )
+        continue;
+      if (hashedAssets.has(path) && hashedAssets.get(path) !== entry.sha256) conflicts.add(path);
+      else hashedAssets.set(path, entry.sha256);
+    }
+    for (const path of conflicts) hashedAssets.delete(path);
     const legacy = parsed.data.entries.some((entry) => entry.url.startsWith('/a/') || entry.url.startsWith('/g/'));
-    const result = { fingerprint, names, legacy, source: { gameId: parsed.data.gameId, buildId: parsed.data.buildId } };
+    const result = {
+      fingerprint,
+      names,
+      privateNames,
+      hashedAssets,
+      legacy,
+      source: { gameId: parsed.data.gameId, buildId: parsed.data.buildId },
+    };
     if (cache.size >= MAX_PLANS && !cache.has(file)) cache.delete(cache.keys().next().value!);
     cache.set(file, result);
     return result;

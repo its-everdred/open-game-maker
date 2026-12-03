@@ -1,35 +1,36 @@
 import { Hono } from 'hono';
 import { artifactBlobIndex, buildDir, isComplete } from '@ogm/games-host/layout';
 import type { ApiBindings, AppDeps } from '../app/types.js';
-import { validGrant, validPreview } from './grants.js';
+import { inspectGrant, validPreview } from './grants.js';
 import { publishedBuilds } from './published.js';
 import { mediaProxy } from './media-proxy.js';
 import { authorizedGrant } from './authorized-grant.js';
 
 export const prefix = '/api/v1/artifacts';
 
-async function allows(deps: AppDeps, body: unknown): Promise<boolean> {
-  if (!body || typeof body !== 'object') return false;
+async function allows(deps: AppDeps, body: unknown): Promise<{ allowed: boolean; cacheable?: boolean }> {
+  if (!body || typeof body !== 'object') return { allowed: false };
   const request = body as { gameId?: unknown; buildId?: unknown; blob?: unknown; grant?: unknown; preview?: unknown };
   if (typeof request.gameId === 'string' && typeof request.buildId === 'string' && typeof request.grant === 'string') {
-    return (
-      (await validGrant(deps, request.grant, request.gameId, request.buildId)) &&
-      (await isComplete(buildDir(deps.config.gamesRoot, request.gameId, request.buildId)))
-    );
+    const grant = await inspectGrant(deps, request.grant, request.gameId, request.buildId);
+    const allowed =
+      grant.allowed && (await isComplete(buildDir(deps.config.gamesRoot, request.gameId, request.buildId)));
+    return { allowed, ...(allowed && grant.sessionBound ? { cacheable: true } : {}) };
   }
   const builds = publishedBuilds(deps).filter((build) => build.visibility === 'listed');
   if (typeof request.gameId === 'string' && typeof request.buildId === 'string' && request.blob === undefined) {
-    if (!builds.some((b) => b.game_id === request.gameId && b.build_id === request.buildId)) return false;
-    return isComplete(buildDir(deps.config.gamesRoot, request.gameId, request.buildId));
+    if (!builds.some((b) => b.game_id === request.gameId && b.build_id === request.buildId)) return { allowed: false };
+    return { allowed: await isComplete(buildDir(deps.config.gamesRoot, request.gameId, request.buildId)) };
   }
-  if (typeof request.blob !== 'string' || !/^[0-9a-f]{64}\.[a-z0-9]{1,12}$/u.test(request.blob)) return false;
+  if (typeof request.blob !== 'string' || !/^[0-9a-f]{64}\.[a-z0-9]{1,12}$/u.test(request.blob))
+    return { allowed: false };
   const blob = request.blob;
   for (const build of builds) {
     const directory = buildDir(deps.config.gamesRoot, build.game_id, build.build_id);
     if (!(await isComplete(directory))) continue;
-    if ((await artifactBlobIndex(directory, build.game_id, build.build_id)).names.has(blob)) return true;
+    if ((await artifactBlobIndex(directory, build.game_id, build.build_id)).names.has(blob)) return { allowed: true };
   }
-  return false;
+  return { allowed: false };
 }
 
 export default new Hono<ApiBindings>()
@@ -42,8 +43,8 @@ export default new Hono<ApiBindings>()
         'Cache-Control': 'no-store',
       });
     }
-    const allowed = await allows(c.get('deps'), body).catch(() => false);
-    return c.json({ allowed }, 200, { 'Cache-Control': 'no-store' });
+    const result = await allows(c.get('deps'), body).catch(() => ({ allowed: false }));
+    return c.json(result, 200, { 'Cache-Control': 'no-store' });
   })
   .post('/grant', async (c) => {
     const principal = c.get('principal');

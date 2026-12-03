@@ -34,6 +34,24 @@ it('treats a forbidden menu poll as an empty successful inbox', async () => {
   expect(result.current).toMatchObject({ commands: [], sessions: [], isError: false });
 });
 
+it('does not contact a refused inbox again until the session changes', async () => {
+  const fetcher = vi.fn(async () => new Response('{"error":"forbidden"}', { status: 403 }));
+  vi.stubGlobal('fetch', fetcher);
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result, rerender } = renderHook(({ sessionId }) => useCreatorCommands('family', sessionId), {
+    wrapper,
+    initialProps: { sessionId: 'refused-session' },
+  });
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  await result.current.refetch();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  rerender({ sessionId: 'fresh-session' });
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+});
+
 it('requests missing media for hidden incomplete Commands from the creator review feed', async () => {
   vi.stubGlobal(
     'fetch',

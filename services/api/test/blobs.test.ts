@@ -24,9 +24,11 @@ describe('GET /blobs/sha256/:hex', () => {
     const anonymous = await app.request(`${pathname}${search}`);
     expect(anonymous.status).toBe(401);
     expect(anonymous.headers.get('cache-control')).toBe('private, no-store');
-    expect(
-      (await app.request(`${pathname}${search}`, { headers: { ...asUser('reader'), cookie: 'session=test' } })).status,
-    ).toBe(404);
+    const forbidden = await app.request(`${pathname}${search}`, {
+      headers: { ...asUser('reader'), cookie: 'session=test' },
+    });
+    expect(forbidden.status).toBe(404);
+    expect(forbidden.headers.get('cache-control')).toBe('private, no-store');
   });
 });
 
@@ -106,6 +108,7 @@ it('checks current job ownership for an unsigned chat blob', async () => {
   ).toBe(401);
   const response = await app.request(path, { headers: { ...asUser('owner'), cookie: 'session=test' } });
   expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
   expect(await response.text()).toBe('private chat');
   expect((await app.request(path, { headers: { ...asUser('other'), cookie: 'session=test' } })).status).not.toBe(200);
   const signed = new URL((await deps.blobStore.signedGet(ref.hash, new Date(Date.now() + 60_000))).url);

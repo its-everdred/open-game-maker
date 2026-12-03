@@ -8,7 +8,7 @@ import { nextActiveJobsPoll, useActiveJobs } from './useActiveJobs';
 const identity = vi.hoisted(() => ({
   userId: 'creator',
   capability: 'creator' as 'creator' | 'player',
-  role: 'none' as 'none' | 'admin',
+  role: 'none' as 'none' | 'admin' | 'qa',
 }));
 vi.mock('../../lib/api/session', () => ({ useSession: () => ({ data: { user: { id: identity.userId } } }) }));
 vi.mock('../admin/api', () => ({
@@ -34,6 +34,18 @@ afterEach(() => {
 });
 
 describe('useActiveJobs', () => {
+  it('does not request the owner-only jobs route for QA', async () => {
+    identity.role = 'qa';
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    renderHook(() => useActiveJobs(), { wrapper });
+    await act(async () => Promise.resolve());
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it('hides cached active jobs after the same user becomes a player', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ jobs: [activeJob] })));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -22,11 +22,15 @@ const FADE_MS = 220;
 
 export function LoadingLayer({
   game,
+  gameId,
+  buildId,
   load,
   firstFrame,
   metadataReady = true,
 }: {
   game: LoadingGame;
+  gameId?: string;
+  buildId?: string;
   load?: GameFrameState['load'];
   firstFrame?: boolean;
   metadataReady?: boolean;
@@ -82,8 +86,20 @@ export function LoadingLayer({
       </div>
       {game.loadingUrls && (
         <>
-          <ResponsiveLoadingArt urls={game.loadingUrls} images={game.loadingImages} fill />
-          <ResponsiveLoadingArt urls={game.loadingUrls} images={game.loadingImages} onStatus={setArtStatus} />
+          <ResponsiveLoadingArt
+            urls={game.loadingUrls}
+            images={game.loadingImages}
+            gameId={gameId}
+            buildId={buildId}
+            fill
+          />
+          <ResponsiveLoadingArt
+            urls={game.loadingUrls}
+            images={game.loadingImages}
+            gameId={gameId}
+            buildId={buildId}
+            onStatus={setArtStatus}
+          />
         </>
       )}
       <div className="game-loading-glass">
@@ -117,24 +133,61 @@ function prefersReducedMotion(): boolean {
   return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
 
+// Older builds can have only the original, multi-megabyte PNG. The authenticated media proxy bounds that fallback.
+function fallbackUrl(path: string, gameId?: string, buildId?: string): string | undefined {
+  try {
+    const url = new URL(path, window.location.origin);
+    if (
+      url.origin === window.location.origin &&
+      url.pathname.startsWith('/api/v1/artifacts/media/d/') &&
+      url.pathname.endsWith('.png')
+    ) {
+      url.searchParams.set('loadingPreview', '1');
+      return `${url.pathname}${url.search}`;
+    }
+    const gamesOrigin = new URL(import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000').origin;
+    if (url.origin !== gamesOrigin) return undefined;
+    const scoped =
+      /^\/(?:g\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)|d\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/[A-Za-z0-9_-]+)\/((?:media\/[A-Za-z0-9_./-]+|a\/[a-f0-9]{64})\.png)$/u.exec(
+        url.pathname,
+      );
+    const shared = /^\/a\/([a-f0-9]{64}\.png)$/u.exec(url.pathname);
+    const game = scoped?.[1] ?? scoped?.[3] ?? (shared ? gameId : undefined);
+    const build = scoped?.[2] ?? scoped?.[4] ?? (shared ? buildId : undefined);
+    const file = scoped?.[5] ?? (shared ? `a/${shared[1]}` : undefined);
+    if (!game || !build || !file || file.split('/').some((part) => part === '.' || part === '..')) return undefined;
+    return `/api/v1/artifacts/media/d/${encodeURIComponent(game)}/${encodeURIComponent(build)}/${file}?loadingPreview=1`;
+  } catch {
+    return undefined;
+  }
+}
+
+const EMPTY_ART = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+
 function ResponsiveLoadingArt({
   urls,
   images,
+  gameId,
+  buildId,
   onStatus,
   fill = false,
 }: {
   urls: NonNullable<LoadingGame['loadingUrls']>;
   images?: LoadingGame['loadingImages'];
+  gameId?: string;
+  buildId?: string;
   onStatus?: (status: 'ready' | 'error') => void;
   fill?: boolean;
 }) {
   const portrait = urls.portrait ? images?.portrait : images?.landscape;
-  const set = (image: DisplayImage, format: 'avif' | 'webp' | 'png') =>
+  const set = (image: DisplayImage, format: 'avif' | 'webp') =>
     image.sources[format].map(({ path, width }) => `${path} ${width}w`).join(', ');
+  const fallback = fallbackUrl(urls.portrait ?? urls.landscape, gameId, buildId) ?? EMPTY_ART;
+  const landscapeFallback = fallbackUrl(urls.landscape, gameId, buildId);
   return (
     <picture className={fill ? 'game-loading-art-fill' : 'game-loading-art'} aria-hidden="true">
-      {images ? (
-        (['avif', 'webp', 'png'] as const).map((format) => (
+      {images &&
+        (['avif', 'webp'] as const).map((format) => (
           <source
             key={`l-${format}`}
             media="(orientation: landscape)"
@@ -142,18 +195,14 @@ function ResponsiveLoadingArt({
             srcSet={set(images.landscape, format)}
             sizes="100vw"
           />
-        ))
-      ) : (
-        <source media="(orientation: landscape)" srcSet={urls.landscape} />
-      )}
+        ))}
+      {landscapeFallback && <source media="(orientation: landscape)" type="image/png" srcSet={landscapeFallback} />}
       {portrait &&
         (['avif', 'webp'] as const).map((format) => (
           <source key={`p-${format}`} type={`image/${format}`} srcSet={set(portrait, format)} sizes="100vw" />
         ))}
       <img
-        src={urls.portrait ?? urls.landscape}
-        srcSet={portrait ? set(portrait, 'png') : undefined}
-        sizes={portrait ? '100vw' : undefined}
+        src={fallback}
         alt=""
         fetchPriority={fill ? undefined : 'high'}
         onLoad={() => onStatus?.('ready')}

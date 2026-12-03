@@ -19,7 +19,7 @@ export function blobRoutes(catalog: typeof isPublicCatalogThumbnail = isPublicCa
   return new Hono<ApiBindings>()
     .use('/sha256/*', async (c, next) => {
       await next();
-      c.header('Cache-Control', 'private, no-store');
+      c.header('Cache-Control', c.res.status === 200 ? 'private, max-age=31536000, immutable' : 'private, no-store');
     })
     .get('/sha256/:hex', async (c) => {
       requireBlobSession(c);
@@ -29,7 +29,6 @@ export function blobRoutes(catalog: typeof isPublicCatalogThumbnail = isPublicCa
       const hash = `sha256:${hex}` as BlobHash;
       if (!(await canReadBlob(c, hash, catalog))) return c.notFound();
       const result = await serveAuthorizedBlob(blobStore, hash);
-      result.headers['Cache-Control'] = 'private, no-store';
       const body = result.stream ? (Readable.toWeb(result.stream as Readable) as ReadableStream) : null;
       return new Response(body, { status: result.status, headers: result.headers });
     })
