@@ -500,3 +500,36 @@ Found in cycle 3:
     then offered `ogm-1us` (#1677). #1401 stays open on GitHub for the Executor (bead notes: the focused test and all
     35 publish tests pass on main; latest main CI green). The Executor reads blocked outcomes from the city's `human`
     mail (`gc mail inbox human`), Gas City's escalation path, instead of an OGM-specific signal.
+
+**Cycle 4 (from 18:00Z).** State at 18:00Z: session `worker-ot-wisp-0am` (started 17:31Z) alive and working #1869;
+`ogm-cov` (#1401) closed `blocked` in cycle 3, #1401 open on GitHub for the Executor; controls #1800, #1666, #1908
+still `agent:todo` (core fleet full; the core daemon was mid-restart at 17:59Z, CLI unreachable for a minute).
+
+Found in cycle 4:
+
+20. **Two beads claimed by one session (gc flagged it `multi_claim`).** The session's first `gc hook --claim --json`
+    (17:33:19Z, retried 17:33:34Z) outlived Codex's 10 s exec yield, so the worker never saw its result. At 17:34:39Z
+    gc's idle-claim nudge asked for `gc hook --claim --drain-ack`; both calls completed: the first claimed `ogm-1us`
+    (#1677, 17:34:58Z), the second `ogm-2bk` (#1869, 17:35:08Z). The worker read only the second and heartbeats only
+    it; `ogm-1us` stays `in_progress` on the live session with its lease expired since 17:39Z. gc recorded
+    `execution_claim_hold: multi_claim 17:36:25Z` on the session bead, so it detects the case itself. Root cause:
+    slow claims under host load (#10, #13: 1-6 min) plus a nudge that starts a second claim while the first still
+    runs. Repair: none by hand, deferring to gc (Kevin: "always defer to whatever gas city does"): the live session
+    still owns `ogm-1us`, and gc's own path (the next `gc hook --claim` returns the session's assigned work, or
+    `dead_assignee_reopened` when the session stops) should hand it on. Watched in this cycle; if it is still stuck
+    after #1869 ends, release it with `bd update ogm-1us --status open --assignee ""`. Pair 3's dispatch time counts
+    from the bead's real start, not 17:34:58Z.
+
+**Cycle 4 change (18:15Z):** pair 4's trial PR opened: draft **#1942** (`gc/1869`, its-applekid) at 18:14:17Z, 39 min
+after the bead's claim (17:35:08Z) and 13.7 h after #1869 was created (04:32:32Z). The worker keeps heartbeating
+`ogm-2bk` while it finishes typecheck and tests, then marks the PR ready (automerge skips drafts). `ogm-1us` (#1677)
+still held by the same session (#20). Controls #1800, #1666, #1908 still `agent:todo` (core fleet full).
+
+| Pair | Trial | State 18:15Z | Control | State 18:15Z |
+|---|---|---|---|---|
+| 2 | #1401 | bead closed `blocked` 17:35Z (not reproducible on main); issue open for the Executor | #1800 | `agent:todo` |
+| 3 | #1677 | bead `ogm-1us` held by session `0am` beside #1869 (`multi_claim`), no work yet | #1666 | `agent:todo` |
+| 4 | #1869 | draft PR #1942 18:14Z, CI running | #1908 | `agent:todo` |
+
+Next check: #1942 ready and merged (creation→merge, first-dispatch→merge for pair 4); then whether gc hands `ogm-1us`
+on when the session finishes #1869 (#20); release it by hand only if it is still stuck then.
