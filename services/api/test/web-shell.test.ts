@@ -118,6 +118,34 @@ describe('web shell authorization', () => {
     expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('<html>cached</html>');
   });
 
+  it('falls back to the cached shell when the origin fetch times out', async () => {
+    const { app } = await makeApp(makeDeps());
+    let aborted = false;
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('cached'))
+      .mockImplementation((_input, init) => {
+        const signal = init.signal as AbortSignal;
+        return new Promise((_resolve, reject) => {
+          if (signal.aborted) reject(signal.reason);
+          else
+            signal.addEventListener(
+              'abort',
+              () => {
+                aborted = true;
+                reject(signal.reason);
+              },
+              { once: true },
+            );
+        });
+      });
+    vi.stubGlobal('fetch', fetch);
+    expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('cached');
+    expect(await (await app.request('/api/v1/web-shell/signin')).text()).toBe('cached');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(aborted).toBe(true);
+  });
+
   it('replaces the cached shell after a successful refresh', async () => {
     const deps = makeDeps();
     const { app } = await makeApp(deps);

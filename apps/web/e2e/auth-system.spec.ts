@@ -282,7 +282,12 @@ for (const viewport of [
           globalThis.fetch = async (input, init) => {
             const target = new URL(input instanceof Request ? input.url : input.toString());
             if (target.origin === new URL(page.url()).origin && target.pathname === '/') {
-              await new Promise((resolve) => setTimeout(resolve, 6_000));
+              const signal = init?.signal;
+              if (!signal) throw new Error('shell fetch must have a timeout signal');
+              await new Promise<never>((_resolve, reject) => {
+                if (signal.aborted) reject(signal.reason);
+                else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+              });
             }
             return originalFetch(input, init);
           };
