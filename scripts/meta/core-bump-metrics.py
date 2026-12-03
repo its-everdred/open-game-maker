@@ -143,6 +143,22 @@ def main():
                 au[key] += 1
         if "og-merge started for bump PR" in line:
             starts.append(t)
+    # Bump wait: the first "bump ... deferred" (merge lock held) -> the next og-merge start for a bump.
+    waits, first = [], None
+    for line in open(f"{E}/auto-update.log", errors="replace"):
+        try:
+            t = ts(line.split()[0])
+        except (ValueError, IndexError):
+            continue
+        if not in_w(t):
+            continue
+        if "open-games:" in line and "deferred" in line and first is None:
+            first = t
+        elif first is not None and ("og-merge started for bump PR" in line or ("red bump PR #" in line and "re-run" in line)):
+            waits.append((t - first).total_seconds() / 60)
+            first = None
+    pend = f"; still waiting since {first:%H:%MZ}" if first else ""
+    print(f"[B4] bump wait, first deferral -> og-merge start: {fmt(waits)}{pend}")
     print(f"[A2] auto-update in window: bump pushes {au['pushes']} ({au['pushes'] / days:.1f}/day); og-merge starts "
           f"{len(starts)}; red-bump reruns {au['reruns']}; deferrals {au['deferred']}; skipped (no vendored change) "
           f"{au['skipped-no-vendored-change']}; requests consumed {au['request-consumed']}, retained {au['request-retained']}")
