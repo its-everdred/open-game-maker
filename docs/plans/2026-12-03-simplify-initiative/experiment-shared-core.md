@@ -123,6 +123,9 @@ are in the Executor folder (`executor/<file>`); each was written as a new file a
 | **14:15:54** | **core #1874 host patch installed** (PR #1888: `og-local-ci.sh`, `og-batch.sh`, `og-merge.sh` patched with `--fuzz=0`; the og-batch lock release re-applied by hand on top; `og-affected-games.ts` beside them). Batch 1276 was in its publish phase only (lock already released). `ogm-host-steps` started again 14:16 | confounder 1: the post period splits here. `publish-skip.txt` is no longer read by the merge pipeline (left in place, not deleted) |
 | 14:16:19 | #1873 post-deploy check, step 1: `core-bump-request.sh 1873` (target main) | a requested bump |
 | 14:42–15:27 | the loop took the request after its web deploy (`.core-bump-active` = core `6c3ec47c8`), vendored set `6c3ec47c809b`, and pushed bump PR #1385 with every game's manifest (the 06:34Z fix): `core bump PR updated`, `og-merge started for bump PR` at 15:27:13 | first requested bump |
+| 16:31:54 | bump PR #1385 merged (CI green for all five games) | |
+| 16:27 → 17:17 | the stack moved to `ade48ee37` meanwhile; the request kept its recorded core `6c3ec47c8` (no second bump to the new main) | request retained across passes |
+| **17:17:08** | **#1873 post-deploy check complete**: `requested core bump merged; request consumed`; `.core-bump-request` and `.core-bump-active` gone | **T0 = 2026-12-03 17:17:08Z** |
 | 15:34 | og-merge 1385 under #1874: `selection: 1` = blobs, dusk-helm, goblin-cellar, house-of-loki, restorebound (every game's pin moved) | |
 | declined | core #1850 web-release gate (`ogm-auto-update-web-gate.patch`) | not installed (decision 2026-12-03 ~13:40Z); root cause moved to core #1909 |
 
@@ -135,8 +138,10 @@ deploys the web by hand, and web deploys are capped at one an hour and none 23:0
 (quiet hours) would freeze API releases until a manual web deploy. It needs a reviewed patch against the current file
 and a decision on who deploys the web first.
 
-T0 for the post period is set when the post-deploy check (a requested bump and its retry) is seen in `auto-update.log`;
-it is recorded here when that happens.
+**T0 = 2026-12-03 17:17:08Z**: the requested bump (#1385) was pushed, merged and its request consumed. Its CI was green, so
+the red-bump retry path did not run; the retry seen is the request being kept across loop passes while main moved and its
+og-merge ran, until the merge. Request to push took 71 min (14:16 → 15:27: the loop finished a web deploy, then vendored
+the set under load ~85). The post period runs T0 → T0 + 7 d.
 
 ### After sample 1 (descriptive, not the confirmatory read)
 
