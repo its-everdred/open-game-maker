@@ -563,3 +563,29 @@ on when the session finishes #1869 (#20); release it by hand only if it is still
     not found`, each stopped with "no work claimed". Sessions before (17:31Z) and after (19:31Z) had `gc`. Cause not
     found; the override is Codex's `shell_environment_policy.set.PATH` (#5), so this is Codex's shell snapshot under
     load, not Gas City. Cost: two empty sessions, ~15 min of the single slot.
+25. **Merge path for gc/* PRs: works, with one open question.** #1949 was marked ready by the Executor at 21:03:47Z
+    once `required` was green (rule #21). `ship-on-green.sh` tried at 21:08, 21:13, 21:18, 21:23 and 21:28Z and got
+    "merge refused" each time (`mergeStateStatus` BLOCKED). The `main` ruleset (26376924) has
+    `require_extra_approval_for_unattributed_changes: true`, and gc PRs are authored by its-applekid (Aiur's are by
+    its-everdred), so the Executor approved once (21:19:19Z, counted as an intervention). The state stayed BLOCKED
+    while the second CI run (started by `ready_for_review`) was pending, then went CLEAN, and
+    **`automerge.sh` merged #1949 at 21:31:55Z** (its log: `MERGED … #1949`). So either the approval or the pending
+    second run was the blocker. #1942 was marked ready at 21:44:03Z with **no approval** to settle it (result below).
+
+**Metrics at the first trial merge** (`export-activity.py`, then `baseline-metrics.py --days 7`, window
+2026-11-26T21:43Z → 2026-12-03T21:43Z; per-ticket rows read from `analyse()` on the cached pull):
+
+| Ticket | Role | Created | Queue entry | First dispatch | Merge | Creation→merge | Dispatch→merge | Active (gc rollouts) | Idle/queue h | Hung ≥ 4 h |
+|---|---|---|---|---|---|---|---|---|---|---|
+| #1677 | trial | 11-30 01:31Z | sling 16:02Z | claim 17:34:52Z | 21:31:53Z (#1949) | **92.0 h** | **3.95 h** (worked from 19:35Z; #20 leak) | 124 min | 3.9 | 0 |
+| #1869 | trial | 12-03 04:32Z | sling 16:03Z | claim 17:35:01Z | open (#1942 ready, green) | - | - | 149 min | 3.5 | 0 |
+| #1401 | trial | 11-26 13:37Z | sling 16:02Z | claim 16:15:50Z | none: bead closed `blocked` (not reproducible on main) | - | - | 30 min | 5.7 | 1 (4.2 h, todo) |
+| #1800 | control | 12-02 17:08Z | `--todo` 16:03:54Z | not dispatched (fleet_capacity) | - | - | - | - | 5.6 | 1 (5.6 h, todo) |
+| #1666 | control | 11-30 00:12Z | `--todo` 16:03:54Z | not dispatched | - | - | - | - | 5.7 | 1 (5.7 h, todo) |
+| #1908 | control | 12-03 13:20Z | `--todo` 16:03:54Z | not dispatched | - | - | - | - | 5.7 | 1 (5.7 h, todo) |
+
+Core context in the same window: 186 merged, creation→merge p50 10.0 h, p90 122.3 h (n 186); 185 hung episodes.
+Interventions so far, trial: #1401 1 (closed blocked by hand after the loop, #19), #1869 2 (rework sling, ready),
+#1677 2 (ready, approval). Controls: 1 each (the 16:05Z `agent:parked` removal, #16). The trial-side "hung" rows are
+the baseline script reading a `factory:gascity` ticket with no Aiur label as `todo`; the beads were queued or
+in progress then (sling → claim), so these episodes are queue time, not stalls.
