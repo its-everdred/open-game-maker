@@ -15,6 +15,10 @@ export const ReportError = z.object({
 });
 const reportFields = z.object({
   gameId: Id,
+  liveTicket: z
+    .string()
+    .regex(/^[1-9]\d{0,15}$/u)
+    .optional(),
   releaseId: Id.optional(),
   buildHash: z.string().regex(/^[A-Za-z0-9:_-]{1,200}$/),
   text: z.string().max(2000).optional(),

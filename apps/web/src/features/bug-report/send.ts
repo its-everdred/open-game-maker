@@ -11,6 +11,7 @@ export type Report = BugContext & {
   screenshot?: string;
   skipRepair?: boolean;
   requestKey?: string;
+  liveTicket?: string;
 };
 export type ReportResult =
   { reportId: string; route?: string; jobId?: string; pendingBudget?: true; resetsAt?: string } | { queued: true };
@@ -40,8 +41,11 @@ export async function sendReport(input: {
   text?: string;
   skipRepair?: boolean;
   requestKey?: string;
+  liveTicket?: string;
+  omitError?: boolean;
 }): Promise<ReportResult> {
-  const report: Report = { ...bugContext(), ...input, error: lastError };
+  const { omitError, ...fields } = input;
+  const report: Report = { ...bugContext(), ...fields, ...(omitError ? {} : { error: lastError }) };
   if (capture && capture.gameId === report.gameId) {
     try {
       report.screenshot = await capture.read();
@@ -52,7 +56,7 @@ export async function sendReport(input: {
   try {
     return await post(report);
   } catch (e) {
-    if (!unreachable(e)) throw e;
+    if (!unreachable(e) || report.liveTicket) throw e;
     const queuedReport = { ...report };
     delete queuedReport.screenshot;
     writeQueue([...readQueue(), queuedReport]);

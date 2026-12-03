@@ -69,7 +69,16 @@ export default new Hono<ApiBindings>()
       );
     if (!canEdit && !(isReviewAdmin(deps, principal) && isLiveReview)) throw new HttpError(404, 'game_not_found');
     c.header('Cache-Control', 'no-store');
-    return c.json({ game: { id: game.id } });
+    return c.json({
+      game: {
+        id: game.id,
+        owner:
+          principal.userId === game.ownerId &&
+          principal.capability === 'creator' &&
+          principal.platformRole !== 'qa' &&
+          canEdit,
+      },
+    });
   })
   .get('/games/:gameId/live/:ticket', async (c) => {
     const game = authorizedReviewGame(c);

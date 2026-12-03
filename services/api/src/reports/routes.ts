@@ -19,6 +19,8 @@ import { countDistinct, eq } from 'drizzle-orm';
 import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
 import { createRateLimiter } from '../auth/rate-limit.js';
 import { findGame, findGameForPlay, getGameAccess, hasGameAccess } from '../games/games.js';
+import { isReviewAdmin } from '../games/review-admin.js';
+import { latestRoundForTicket } from '../review-rounds/store.js';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import { readBoundedBody } from '../app/read-body.js';
@@ -186,7 +188,19 @@ const routes = new Hono<ApiBindings>()
     const actor = actorFromPrincipal(principal);
     if (!context(deps).perUser(actor.userId)) throw new HttpError(429, 'rate_limited');
     const body = await parseBody(c, CreateReport);
-    const game = findGameForPlay(deps.db, body.gameId, actor);
+    const round =
+      body.liveTicket && body.skipRepair === true && !body.error && isReviewAdmin(deps, principal)
+        ? latestRoundForTicket(deps.db, body.gameId, body.liveTicket)
+        : undefined;
+    const liveReview = Boolean(
+      round &&
+      round.verdict === null &&
+      (JSON.parse(round.media) as { kind: string; ref: string }[]).some(
+        (item) => item.kind === 'build' && item.ref === `live-${round.id}`,
+      ),
+    );
+    const game = liveReview ? findGame(deps.db, body.gameId) : findGameForPlay(deps.db, body.gameId, actor);
+    if (liveReview && game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
     const resource = {
       gameId: game.id,
       familyId: game.familyId,
@@ -196,7 +210,7 @@ const routes = new Hono<ApiBindings>()
       granted: hasGameAccess(deps.db, game.id, actor.userId, actor.capability),
       gameAccess: getGameAccess(deps.db, game.id, actor.userId),
     };
-    requireAuthorization(authorize(actor, 'game.play', resource));
+    if (!liveReview) requireAuthorization(authorize(actor, 'game.play', resource));
     requireAuthorization(authorize(actor, 'report.file'));
     const canEdit = authorize(actor, 'game.edit', resource).ok;
     if (canEdit && actor.userId === game.ownerId && !body.skipRepair) {

@@ -396,6 +396,14 @@ export const command: GmCommand = {
           observedBuild = parts[3];
           if (flags['expect-build'] && observedBuild !== buildId)
             throw new Error('the tile opened a different build than the one published');
+          const menu = page.getByRole('button', { name: 'Menu', exact: true });
+          if (!(await menu.isVisible())) throw new Error('the host menu button is missing');
+          try {
+            await menu.tap({ trial: true, timeout: 5_000 });
+          } catch {
+            throw new Error('the host menu button is covered or not actionable');
+          }
+          await page.screenshot({ path: join(out, 'menu.png'), scale: 'css', timeout: 5_000 });
           const manifest = (await frame.evaluate(async () => {
             const response = await fetch(new URL('manifest.json', location.href), {
               signal: AbortSignal.timeout(15000),
@@ -443,7 +451,7 @@ export const command: GmCommand = {
             (!Number.isSafeInteger(afterRevision) || (afterRevision as number) <= (beforeRevision as number))
           )
             throw new Error('game did not acknowledge an input-driven state change');
-          await page.getByRole('button', { name: 'Menu', exact: true }).tap({ timeout: 30_000 });
+          await menu.tap({ timeout: 30_000 });
           await page
             .getByRole('dialog', { name: /^(Paused|Game menu)$/u })
             .waitFor({ state: 'visible', timeout: 15_000 });
