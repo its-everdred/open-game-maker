@@ -107,7 +107,7 @@ Blobs' journeys (`solo-cpu`, `online-2p`, `phone-touch`, `laptop-keys`, `hud-cle
 this skill: the examples to copy, and the set to keep in `games/blobs/qa/journeys/`. `laptop-keys` and `phone-touch`
 exercise gm-input devices and `hud-clear` proves gm-ui-hud's clear corners (the lower control corners, the top-right
 Menu-orb zone, and the top-left Back zone when the game enables Back). The gamepad is injected, not a physical device.
-A local scenario in WebKit: gm-performance's `frametime.mjs --browser webkit`.
+A local scenario in WebKit: `gm perf --frames --scenario <name> --browser webkit` (gm-performance).
 
 ## Before reporting
 

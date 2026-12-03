@@ -6,6 +6,7 @@ export * from './hooks.js';
 export * from './capture.js';
 export * from './inputs.js';
 export * from './perf.js';
+export * from './frametime.js';
 export * from './semaphore.js';
 export * from './server.js';
 export * from './events.js';

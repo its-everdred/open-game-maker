@@ -45,7 +45,7 @@ rebuild GPU objects, or show the host's error state; never leave a black canvas 
 
 ## Testing without the phone
 
-- `frametime.mjs --browser webkit` and `gm qa health-check --device iphone` run Playwright's WebKit on Linux: same
+- `gm perf --frames --browser webkit` and `gm qa health-check --device iphone` run Playwright's WebKit on Linux: same
   engine, no iPhone GPU, no thermal throttling, no memory killer. They catch WebKit-only errors and relative
   regressions, not phone frame rates.
 - A memory or context-loss problem only shows on a real device. List "real iPhone" as unchecked in every report until

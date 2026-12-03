@@ -340,6 +340,8 @@ export interface GameInstance<D, S> {
   applyDesign(next: D, patches: Patch[]): 'live' | 'restart-scene';
   /** Also the `renderGameToText` source (A9 §3.1). */
   serialize(): SaveData<S>;
+  /** `false` mid-fight or mid-draft: the SDK's automatic save reuses the last safe save instead of `serialize()`. */
+  canSaveNow?(): boolean;
   restore(save: SaveData<S>): void;
   migrate?(prev: SaveData<unknown>): SaveData<S>;
   pick?(nx: number, ny: number): TargetRef[];

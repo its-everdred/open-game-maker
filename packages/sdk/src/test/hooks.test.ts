@@ -80,7 +80,7 @@ describe('runtime hooks', () => {
     expect(onFrame).not.toHaveBeenCalled();
     runtime.hooks.renderTrailer();
     expect(onFrame).toHaveBeenCalledOnce();
-    expect(onFrame).toHaveBeenCalledWith(1);
+    expect(onFrame).toHaveBeenCalledWith(1, expect.closeTo(0, 9));
   });
 
   it('consumes injected actions on only the next step', async () => {

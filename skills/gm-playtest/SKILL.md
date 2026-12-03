@@ -16,7 +16,7 @@ rest, so link them, never restate them:
 | Build and tune the feel, and its numbers: hit feedback, controls, juice | `gm-game-feel`, `gm-input` |
 | Attacks, hurtboxes, player-favoring bias, encounters | `gm-combat` |
 | Waves, pick-one-of-three drafts, last-stand grace, adaptive assist, heat meters | `gm-progression` cards |
-| Frame pacing, warm-up, pools, quality tiers | `gm-performance` (`scripts/frametime.mjs`), `gm-game-feel` "Keep the frame rate" |
+| Frame pacing, warm-up, pools, quality tiers | `gm-performance` (`gm perf --frames`), `gm-game-feel` "Keep the frame rate" |
 | Which rung a feature is on and what it is judged against | `../gm-new-game-plan/references/prototype-ladder.md` |
 
 ## What each playable rung must prove
@@ -54,8 +54,8 @@ vertical slice only when the feel checklist and the frame check pass on the phon
    --inputs <file> --record 4s --record-fps 60 --timeline <t>:<t+0.4>:0.0167`, `gm-game-feel` "Verify by frames")
    for timing, the tunables file for values. A question that does not apply says why.
 6. **Frame check:** `gm perf --device iphone13 --cpu 4` for load and budgets, then frame pacing on the scenario with
-   `node <skills>/gm-performance/scripts/frametime.mjs --dist <game>/dist --scenario <name> --cpu 4` (exit 3 means
-   the host was loaded: report unchecked). Headless numbers compare builds on one host; they are never iPhone numbers.
+   `gm perf --frames --scenario <name> --cpu 4` from the game directory (exit 3 means the host stayed loaded: report
+   unchecked). Headless numbers compare builds on one host; they are never iPhone numbers.
    Frame pacing with no measurement is `unchecked`, never pass.
 7. **Write the notes** (below) and build Works now and Known limitations from them: only what you played in this
    build; a limitation met in the first minute is always listed (`gm-design-review`).

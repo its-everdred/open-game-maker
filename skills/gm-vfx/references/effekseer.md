@@ -45,8 +45,9 @@ vfx.destroy();
   `maxSprites` (1600) cap Effekseer's particles for the scene.
 - **Governor:** slow frames step quality from high to low (half the effects; the oldest stop) to off (canvas hidden),
   on the same 30 fps budget as HD-2D (`DEFAULT_FRAME_BUDGET`), and never step back up. For stepped-clock captures
-  (gm-trailer, `gm run`) pass `budget: { frameMs: Infinity, slowFrames: 1 }` (no frame counts as slow; `createVfx` has
-  no `budget: false` yet), or a slow capture host switches effects off mid-trailer.
+  (gm-trailer, `gm run`) pass `budget: false`, or a slow capture host switches effects off mid-trailer. With HD-2D too, pass
+  `budget: false` to both and drive them from one `createQualityController` (`@gm/sdk/hd2d`, gm-performance):
+  `controller.add(vfx)`, then `controller.sample(frameMs)` once per frame; `vfx.setQuality(tier)` sets it directly.
 - **Cost:** `vfx.stats()` gives quality, effects, instances and the last frame's `updateMs` and `drawMs`. Campfire, cast
   and legendary together simulate in about 0.4 ms per frame under a 4x CPU slowdown.
 
