@@ -13,10 +13,10 @@ export const command: GmCommand = {
   name: 'games register',
   summary: 'register a game already in an instance repository',
   usage:
-    '<slug> --repo <owner/repo> --folder <games/slug> --title <title> [--owner <user-id>] [--visibility <listed|private>] [--repo-visibility <public|private>] [--checkout <path>] [--api <url>]',
+    '<slug> --repo <owner/repo> --folder <games/slug|.> --title <title> [--owner <user-id>] [--visibility <listed|private>] [--repo-visibility <public|private>] [--checkout <path>] [--api <url>]',
   flags: {
     repo: { type: 'string', help: 'GitHub repository owner/name' },
-    folder: { type: 'string', help: 'game folder in the repository' },
+    folder: { type: 'string', help: 'game folder in the repository; . for a standalone game at its root' },
     title: { type: 'string', help: 'game title' },
     owner: { type: 'string', help: 'app user id (default the instance family owner)' },
     visibility: { type: 'string', help: 'listed or private' },
@@ -28,8 +28,10 @@ export const command: GmCommand = {
     const repo = typeof flags.repo === 'string' ? /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/.exec(flags.repo) : null;
     if (args.length !== 1 || !repo || typeof flags.folder !== 'string' || typeof flags.title !== 'string')
       throw new UsageError('slug, repo, folder and title are required', 'gm help games register');
-    if (flags.folder !== `games/${args[0]}`)
-      throw new UsageError('folder must match the slug', 'use --folder games/<slug>');
+    // A standalone game (an imported fork) owns its whole repository; the API stores its path as ''.
+    const path = flags.folder === '.' ? '' : flags.folder;
+    if (path !== '' && path !== `games/${args[0]}`)
+      throw new UsageError('folder must match the slug', 'use --folder games/<slug>, or . for a standalone game');
     if (flags.visibility !== undefined && flags.visibility !== 'private' && flags.visibility !== 'listed')
       throw new UsageError('invalid visibility', 'use listed or private');
     const repoFlag = flags['repo-visibility'];
@@ -64,7 +66,7 @@ export const command: GmCommand = {
     }
     if (!Number.isInteger(port) || (port as number) < 1 || (port as number) > 65535)
       throw new UsageError('Aiur configuration has no valid server port', 'set server.port in the checkout');
-    const gameDirectory = join(checkout, flags.folder);
+    const gameDirectory = join(checkout, path);
     if (['gm.manifest.json', 'src/manifest.ts', 'src/game.ts'].some((path) => existsSync(join(gameDirectory, path)))) {
       const errors = checkDescription(gameDirectory);
       if (errors.length) throw new UsageError(errors.join('; '), 'shorten the game description');
@@ -98,7 +100,7 @@ export const command: GmCommand = {
       body: JSON.stringify({
         slug: args[0],
         title: flags.title,
-        repo: { owner: repo[1], name: repo[2], path: flags.folder },
+        repo: { owner: repo[1], name: repo[2], path },
         daemon: { port, checkoutPath: checkout },
         ...(typeof flags.owner === 'string' ? { ownerId: flags.owner } : {}),
         ...(typeof flags.visibility === 'string' ? { visibility: flags.visibility } : {}),

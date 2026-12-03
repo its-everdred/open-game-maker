@@ -31,7 +31,7 @@ export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
     const daemon = game.slug
       ? deps.db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, game.slug)).get()
       : undefined;
-    if (!daemon || !game.githubPath) throw new HttpError(404, 'scenery_source_unavailable');
+    if (!daemon || game.githubPath == null) throw new HttpError(404, 'scenery_source_unavailable');
     return { game, path: game.githubPath, checkout: daemon.checkoutPath };
   }
   async function source(
@@ -136,7 +136,7 @@ export function sceneryRoutes(assetsRoot?: string): Hono<ApiBindings> {
         ? deps.db.select().from(schema.gameDaemons).where(eq(schema.gameDaemons.slug, game.slug)).get()
         : undefined;
       let assets: AssetsLock['assets'] = [];
-      if (daemon && game.githubPath) {
+      if (daemon && game.githubPath != null) {
         try {
           assets = (await readGameLock(daemon.checkoutPath, game.githubPath)).lock.assets;
         } catch (error) {

@@ -493,6 +493,15 @@ describe('game folder rule', () => {
     expect(evaluateDiff(input({ files, gamePath, promotion: true }))).toEqual({ allowed: true, reasons: [] });
   });
 
+  it("lets a standalone game edit its own repository's root but still refuses protected paths", () => {
+    const source = [file('src/game.ts'), file('package.json'), file('levels/one.json')];
+    expect(evaluateDiff(input({ files: source, gamePath: '' }))).toEqual({ allowed: true, reasons: [] });
+    const flagged = evaluateDiff(input({ files: [file('.github/workflows/ci.yml')], gamePath: '' })).reasons;
+    expect(flagged).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'path', path: '.github/workflows/ci.yml' })]),
+    );
+  });
+
   it('leaves a change with no game folder to the repository-wide rules', () => {
     expect(evaluateDiff(input({ files: [file('docs/ops/self-host.md')] }))).toEqual({ allowed: true, reasons: [] });
   });

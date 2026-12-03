@@ -1,4 +1,4 @@
-import { AssetsLockSchema, StrictDesignDocSchema, type DesignDoc } from '@ogm/contracts';
+import { AssetsLockSchema, StrictDesignDocSchema, gameSourcePath, type DesignDoc } from '@ogm/contracts';
 import { sceneryFromDesign } from '@gm/sdk/scenery';
 import { DESIGN_DIR_NON_DOCS } from '@gm/sdk/vite';
 import type { GameRepository, GitHubRequest } from '../types.js';
@@ -54,7 +54,7 @@ export async function distributeDesign(
     if (blob.data.encoding !== 'base64') throw new Error('invalid assets lock encoding');
     const lock = AssetsLockSchema.parse(JSON.parse(Buffer.from(blob.data.content, 'base64').toString('utf8')));
     extraFiles.push({
-      path: `${repository.path}/scenery.json`,
+      path: gameSourcePath(repository.path, 'scenery.json'),
       content: `${JSON.stringify(sceneryFromDesign(effective, lock.assets), null, 2)}\n`,
     });
     for (const key of ['scenery.settings', 'scenery.lighting', 'scenery.terrain', 'scenery.backdrop'])
@@ -95,7 +95,7 @@ export async function distributeDesign(
   return [
     ...extraFiles,
     ...documents.map(({ path, doc }) => ({
-      path: `${repository.path}/${path}`,
+      path: gameSourcePath(repository.path, path),
       content: `${JSON.stringify(doc, null, 2)}\n`,
     })),
   ];

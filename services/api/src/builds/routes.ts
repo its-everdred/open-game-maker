@@ -259,7 +259,7 @@ export function buildRoutes(opts: {
       )
         return c.json({ error: { code: 'preview_not_found' } }, 422);
       const daemonRow = reviewDaemonForGame(deps.db, game.id);
-      if (!game.githubPath || (!daemonRow && !(opts.authorizedLive && opts.trackFor)))
+      if (game.githubPath == null || (!daemonRow && !(opts.authorizedLive && opts.trackFor)))
         return c.json({ error: { code: 'track_checkout_unavailable' } }, 503);
       let track: ReviewTrack;
       try {

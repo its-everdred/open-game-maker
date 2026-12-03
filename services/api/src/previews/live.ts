@@ -18,7 +18,7 @@ export async function issueLiveAccess(deps: AppDeps, game: GameRow, ticket: stri
     !game.slug ||
     !game.githubOwner ||
     !game.githubRepo ||
-    !game.githubPath ||
+    game.githubPath == null ||
     !deps.registry.trackerTicket
   )
     throw new HttpError(404, 'live_preview_not_found');

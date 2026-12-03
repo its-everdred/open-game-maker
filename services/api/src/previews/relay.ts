@@ -394,7 +394,7 @@ async function processRequest(
         const trackKey = `review:track:${id}`;
         let recoveredTrack: string | undefined;
         if (!published && !deps.db.select().from(schema.appMeta).where(eq(schema.appMeta.key, trackKey)).get()) {
-          if (!game.githubPath) throw new Error('review_track_unavailable');
+          if (game.githubPath == null) throw new Error('review_track_unavailable');
           const track = await readTrack(workspace, game.githubPath, round.sha, round.track);
           if (
             track.category !== round.category ||
@@ -466,7 +466,7 @@ async function processRequest(
             !repoGrant ||
             liveBuilds.length !== 1 ||
             liveBuilds[0]!.ref !== `live-${submission.data.id}` ||
-            !game.githubPath
+            game.githubPath == null
           )
             throw new Error('invalid_request');
           if (!(await liveWorkspaceReady(workspace, game.githubPath))) throw new Error('live_build_unavailable');
@@ -476,7 +476,7 @@ async function processRequest(
         if (published && !submission.data.sourceTickets && submission.data.ticket !== 'publish')
           submission.data.sourceTickets = [submission.data.ticket];
         const daemon = reviewDaemonForGame(deps.db, game.id);
-        if (!game.githubPath || (!published && !daemon && !authorizedLive)) throw new Error('invalid_request');
+        if (game.githubPath == null || (!published && !daemon && !authorizedLive)) throw new Error('invalid_request');
         const track = published
           ? undefined
           : await (

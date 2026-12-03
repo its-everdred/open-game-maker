@@ -235,7 +235,7 @@ export async function gameCommandsFromAiur(
                 name: mediaRepo,
                 ticket: decision.ticket.identifier,
                 ...(workspaceRoot ? { workspaceRoot } : {}),
-                ...(game.githubPath ? { gamePath: game.githubPath } : {}),
+                ...(game.githubPath != null ? { gamePath: game.githubPath } : {}),
               }
             : undefined,
         ),
