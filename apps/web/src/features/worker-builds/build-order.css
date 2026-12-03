@@ -45,17 +45,122 @@
   align-items: center;
   gap: var(--ogm-space-3);
 }
-.build-order-graph {
+.build-order-title-desktop {
   display: none;
-  overflow: auto;
+}
+.build-order .aiur-bo-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  text-align: center;
+}
+.build-order-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ogm-space-3);
+  padding: var(--ogm-space-4);
+}
+.build-order-map {
+  position: relative;
+  min-width: 0;
+}
+.build-order-connections {
+  display: none;
 }
 @media (min-width: 900px) {
-  .build-order-graph {
+  .build-order-title-phone {
+    display: none;
+  }
+  .build-order-title-desktop {
+    display: inline;
+  }
+  .build-order-connections {
     display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    fill: none;
+    stroke: var(--ogm-ink-muted);
+    stroke-width: 2px;
+    stroke-dasharray: 6 6;
+  }
+  .build-order-connections [data-state='cleared'] {
+    stroke: var(--ogm-role-go);
+    stroke-dasharray: none;
+  }
+  .build-order-connections [data-state='blocking'],
+  .build-order-connections [data-state='terminal_unsatisfied'] {
+    stroke: var(--ogm-role-danger);
+  }
+  .build-order-content:has(.build-order-detail) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 30%);
+    gap: var(--ogm-space-4);
+    align-items: start;
   }
 }
 
 /* Aiur owns the content; lay its ticket rows out as the Glass phase cards. */
+.build-order .aiur-bo-phase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ogm-space-2);
+  margin-block: var(--ogm-space-4);
+}
+.build-order .aiur-bo-phase h4 {
+  margin: 0;
+  color: var(--ogm-ink-muted);
+  font: var(--ogm-component-row-title-font);
+}
+.build-order .aiur-bo-phase-lane h5 {
+  margin: 0 0 var(--ogm-space-2);
+  color: var(--ogm-ink-muted);
+  font: var(--ogm-component-row-title-font);
+}
+@media (max-width: 899px) {
+  .build-order .aiur-bo-phase {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .build-order .aiur-bo-phase h4 {
+    grid-column: 1 / -1;
+  }
+  .build-order .aiur-bo-phase-lane,
+  .build-order .aiur-bo-phase-lane .aiur-bo-table-wrap,
+  .build-order .aiur-bo-phase-lane .aiur-bo-table,
+  .build-order .aiur-bo-phase-lane .aiur-bo-table tbody {
+    display: contents;
+  }
+  .build-order .aiur-bo-phase-lane h5 {
+    display: none;
+  }
+}
+@media (min-width: 900px) {
+  .build-order .aiur-bo-tickets {
+    display: grid;
+    grid-template-columns: repeat(var(--bo-phases), minmax(200px, 1fr));
+    grid-template-rows: auto auto repeat(var(--bo-lanes), minmax(150px, auto));
+    gap: var(--ogm-space-3);
+    align-items: start;
+    overflow-x: auto;
+  }
+  .build-order .aiur-bo-tickets > h3 {
+    grid-column: 1 / -1;
+  }
+  .build-order .aiur-bo-phase {
+    display: grid;
+    grid-row: 2 / span calc(var(--bo-lanes) + 1);
+    grid-template-rows: subgrid;
+    margin: 0;
+  }
+  .build-order .aiur-bo-phase-lane {
+    grid-row: var(--bo-lane-row);
+  }
+  .build-order .aiur-bo-phase .aiur-bo-table tbody {
+    grid-template-columns: 1fr;
+  }
+}
 .build-order .aiur-bo-table,
 .build-order .aiur-bo-table tbody {
   display: block;
@@ -82,6 +187,30 @@
   border-radius: var(--ogm-radius-md);
   background: var(--ogm-glass-fill);
 }
+.build-order .aiur-bo-table tr[data-selected='true'] {
+  outline: var(--ogm-component-focus-width) solid var(--ogm-role-agents);
+}
+.build-order .aiur-bo-table tr[data-status='done'],
+.build-order .aiur-bo-table tr[data-status='closed'] {
+  opacity: 0.72;
+}
+.build-order .aiur-bo-table td:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.build-order .aiur-bo-complexity {
+  display: grid;
+  place-items: center;
+  width: var(--ogm-space-5);
+  height: var(--ogm-space-5);
+  border: 1px solid var(--ogm-ink-muted);
+  border-radius: var(--ogm-radius-pill);
+}
+.build-order [data-compact='true'] .aiur-bo-table td:nth-child(n + 3):nth-child(-n + 7),
+.build-order [data-compact='true'] .aiur-bo-ticket-id {
+  display: none;
+}
 .build-order .aiur-bo-table td {
   display: block;
   padding: 0;
@@ -105,13 +234,4 @@
 }
 .build-order .aiur-bo-table td:nth-child(7)::before {
   content: 'Kind: ';
-}
-.build-order .aiur-bo-table td:nth-child(8)::before {
-  content: 'Status: ';
-}
-.build-order .aiur-bo-table td:nth-child(9)::before {
-  content: 'Progress: ';
-}
-.build-order .aiur-bo-table td:nth-child(10)::before {
-  content: 'Relations: ';
 }

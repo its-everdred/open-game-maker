@@ -173,7 +173,10 @@ export declare function buildOrderError(
 ): ParseResult;
 
 /** The review page as static HTML. Throws an error carrying `code` and `path` when the input does not parse. */
-export declare function renderReview(input: BuildOrderDocument | string | object): string;
+export declare function renderReview(
+  input: BuildOrderDocument | string | object,
+  options?: { compact?: boolean; selectedTicket?: string | null },
+): string;
 
 /** The graph as static SVG. Throws an error carrying `code` and `path` when the input does not parse. */
 export declare function renderGraph(input: BuildOrderDocument | string | object): string;

@@ -10,21 +10,20 @@ import { parseBuildOrder } from './parse.js';
  * edges. An unknown document renders an explicit banner and dashes, never a
  * zero-percent bar or an empty list that reads as "nothing to do".
  */
-export function renderReview(input) {
+export function renderReview(input, { compact = false, selectedTicket = null } = {}) {
   const document = asDocument(input);
   const title = document.root?.title ?? document.title;
-
-  return `<article class="aiur-bo aiur-bo--review" data-status="${document.status}" data-contract="${escapeHtml(document.contract)}">
-${header(document, title)}
+  return `<article class="aiur-bo aiur-bo--review" data-status="${document.status}" data-contract="${escapeHtml(document.contract)}"${compact ? ' data-compact="true"' : ''}>
+${compact ? '' : header(document, title)}
 ${staleBanner(document)}
 ${summary(document)}
-${epicsSection(document)}
-${lanesSection(document)}
-${wavesSection(document)}
-${criticalSection(document)}
-${gatesSection(document)}
-${ticketsSection(document)}
-${legend()}
+${compact ? '' : epicsSection(document)}
+${compact ? '' : lanesSection(document)}
+${compact ? '' : wavesSection(document)}
+${compact ? '' : criticalSection(document)}
+${compact ? '' : gatesSection(document)}
+${ticketsSection(document, selectedTicket)}
+${compact ? '' : legend()}
 </article>`;
 }
 
@@ -60,15 +59,13 @@ function summary(document) {
   const known = progress.status === 'known' && Number.isFinite(progress.percent);
   const critical = document.critical_path;
   const hours = critical.status === 'known' && Number.isFinite(critical.hours) ? `${critical.hours}h` : '—';
+  const working = progress.status === 'known' ? progress.by_status?.running : null;
   return `<section class="aiur-bo-summary" data-section="progress">
 <div class="aiur-bo-bar" role="img" aria-label="${escapeHtml(barLabel(progress))}"${known ? ` data-percent="${progress.percent}"` : ' data-unknown="true"'}>${known ? `<span style="--bo-pct:${progress.percent}%"></span>` : '<span class="aiur-bo-bar-unknown"></span>'}</div>
 <ul class="aiur-bo-counts">
-<li><b>${known ? percentText(progress.percent) : '—'}</b><span>complete</span></li>
-<li><b>${orDash(progress.done)}</b><span>done</span></li>
-<li><b>${orDash(progress.open)}</b><span>open</span></li>
-<li><b>${orDash(progress.failed)}</b><span>failed</span></li>
-<li><b>${orDash(progress.total)}</b><span>total</span></li>
-<li><b>${escapeHtml(hours)}</b><span>critical path</span></li>
+<li><b>${known ? percentText(progress.percent) : '—'}</b><span>Done</span></li>
+<li><b>${Number.isSafeInteger(working) && working >= 0 ? working : '—'}</b><span>Working</span></li>
+<li><b>${escapeHtml(hours)}</b><span>Estimate</span></li>
 </ul>
 ${progress.status === 'known' ? '' : `<p class="aiur-bo-note" data-section="progress-note">Progress unavailable: ${escapeHtml(progress.reason ?? 'the publishing source did not report it.')}</p>`}
 </section>`;
@@ -224,31 +221,73 @@ ${rows}
 </section>`;
 }
 
-function ticketsSection(document) {
+function ticketsSection(document, selectedTicket) {
   if (document.tickets.length === 0) {
     return `<section class="aiur-bo-tickets" data-section="tickets" data-status="${document.status}">
 <h3>Tickets</h3>
 <p class="aiur-bo-note">No tickets are published in this document.</p>
 </section>`;
   }
-  const rows = document.tickets.map((ticket) => ticketRow(document, ticket)).join('\n');
-  return `<section class="aiur-bo-tickets" data-section="tickets">
-<h3>Tickets <span class="aiur-bo-count">${document.tickets.length}</span></h3>
+  const phases = new Map();
+  for (const ticket of document.tickets) {
+    const phase = ticket.phase;
+    if (!phases.has(phase)) phases.set(phase, []);
+    phases.get(phase).push(ticket);
+  }
+  const laneOrder = new Map(document.lanes.map((lane, index) => [lane.key, index]));
+  const laneLabels = new Map(document.lanes.map((lane) => [lane.key, lane.title]));
+  const laneKeys = [...new Set(document.tickets.map((ticket) => ticket.lane))].sort((a, b) => {
+    if (a === null) return 1;
+    if (b === null) return -1;
+    return (laneOrder.get(a) ?? Infinity) - (laneOrder.get(b) ?? Infinity) || a.localeCompare(b);
+  });
+  const laneIndexes = new Map(laneKeys.map((lane, index) => [lane, index]));
+  const groups = [...phases.entries()]
+    .sort(([a], [b]) => (a === null ? 1 : b === null ? -1 : a - b))
+    .map(([phase, tickets]) => {
+      const lanes = new Map();
+      for (const ticket of tickets) {
+        if (!lanes.has(ticket.lane)) lanes.set(ticket.lane, []);
+        lanes.get(ticket.lane).push(ticket);
+      }
+      const laneGroups = [...lanes.entries()]
+        .sort(([a], [b]) => laneIndexes.get(a) - laneIndexes.get(b))
+        .map(([lane, members]) => {
+          const index = laneIndexes.get(lane);
+          const label = laneLabels.get(lane) ?? lane ?? 'Lane unknown';
+          const rows = members.map((ticket) => ticketRow(document, ticket, selectedTicket)).join('\n');
+          return `<div class="aiur-bo-phase-lane" data-lane="${escapeHtml(lane ?? 'unknown')}" style="--bo-lane-row:${index + 2}">
+<h5>${escapeHtml(label)}</h5>
 <div class="aiur-bo-table-wrap">
 <table class="aiur-bo-table">
 <thead><tr><th scope="col">Ticket</th><th scope="col">Title</th><th scope="col">Epic</th><th scope="col">Feature</th><th scope="col">Lane</th><th scope="col">Wave</th><th scope="col">Kind</th><th scope="col">Status</th><th scope="col">Progress</th><th scope="col">Relations</th></tr></thead>
-<tbody>
-${rows}
-</tbody>
+<tbody>${rows}</tbody>
 </table>
 </div>
+</div>`;
+        })
+        .join('\n');
+      return `<section class="aiur-bo-phase" data-phase="${phase === null ? 'unknown' : phase}">
+<h4>${phase === null ? 'Phase unknown' : `Phase ${phase}`}</h4>
+${laneGroups}
+</section>`;
+    })
+    .join('\n');
+  return `<section class="aiur-bo-tickets" data-section="tickets" style="--bo-lanes:${laneKeys.length};--bo-phases:${phases.size}">
+<h3>Tickets <span class="aiur-bo-count">${document.tickets.length}</span></h3>
+${groups}
 </section>`;
 }
 
-function ticketRow(document, ticket) {
+function ticketRow(document, ticket, selectedTicket) {
   const relations = ticket.edges.map((edge) => edgeChip(document, edge, ticket.id)).join(' ');
-  return `<tr data-ticket="${escapeHtml(ticket.id)}"${ticket.critical ? ' data-critical="true"' : ''}>
-<td>${escapeHtml(ticketLabel(ticket))}</td>
+  const percent = document.progress.status === 'known' ? ticket.progress_percent : null;
+  const complexity =
+    Number.isSafeInteger(ticket.complexity) && ticket.complexity >= 0
+      ? `<span class="aiur-bo-complexity" aria-label="Complexity ${ticket.complexity}">${ticket.complexity}</span>`
+      : '';
+  return `<tr data-ticket="${escapeHtml(ticket.id)}" data-status="${escapeHtml(ticket.status)}"${ticket.critical ? ' data-critical="true"' : ''}${ticket.number !== null && String(ticket.number) === selectedTicket ? ' data-selected="true"' : ''}>
+<td>${escapeHtml(ticketLabel(ticket))}${complexity}</td>
 <td>${ticketLink(ticket)}</td>
 <td>${escapeHtml(orDash(ticket.epic))}</td>
 <td>${escapeHtml(orDash(ticket.feature))}</td>
@@ -256,7 +295,7 @@ function ticketRow(document, ticket) {
 <td>${escapeHtml(orDash(ticket.wave))}</td>
 <td>${escapeHtml(ticket.kind)}</td>
 <td><span class="aiur-bo-state" data-status="${escapeHtml(ticket.status)}">${escapeHtml(ticket.status)}</span></td>
-<td>${Number.isFinite(ticket.progress_percent) && document.progress.status === 'known' ? escapeHtml(percentText(ticket.progress_percent)) : '—'}</td>
+<td>${Number.isFinite(percent) ? `<span class="aiur-bo-bar" role="img" aria-label="${percent}% complete"><span style="--bo-pct:${percent}%"></span></span>` : '—'}</td>
 <td>${relations || '<span class="aiur-bo-note">none</span>'}</td>
 </tr>`;
 }

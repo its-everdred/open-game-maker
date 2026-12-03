@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { renderReview } from '../../../vendor/aiur-build-order/src/index.js';
 import { api } from '../../lib/api/client';
 import { BuildOrder } from './BuildOrder';
 
@@ -23,11 +24,15 @@ vi.mock('../../lib/api/client', () => ({
             epics: [],
             features: [],
             lanes: [],
-            edges: [],
+            edges: [{ kind: 'depends_on', from: '10', to: '11' }],
             gates: [],
             waves: [],
             critical_path: { status: 'unknown' },
-            tickets: [{ id: '10', number: 10, title: 'Road ticket', url: 'https://example.com/10' }],
+            tickets: [
+              { id: '10', number: 10, title: 'Road ticket', url: 'https://example.com/10', phase: 2, lane: 'setting' },
+              { id: '11', number: 11, title: 'Other ticket' },
+              { id: '12', number: 12, title: 'Art ticket', phase: 1, lane: 'art' },
+            ],
           },
     ),
   ),
@@ -36,12 +41,31 @@ vi.mock('../../lib/api/client', () => ({
 it('loads a game feature and lets the creator return to activity', async () => {
   const back = vi.fn();
   const client = new QueryClient();
-  render(
+  const { container } = render(
     <QueryClientProvider client={client}>
       <BuildOrder gameId="game" creatorId="owner" onBack={back} />
     </QueryClientProvider>,
   );
   const link = await screen.findByRole('link', { name: /Road ticket/ }, { timeout: 30_000 });
+  expect(screen.getByRole('heading', { name: 'Phase 2' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Phase unknown' })).toBeTruthy();
+  expect(link.closest('[data-phase]')?.getAttribute('data-phase')).toBe('2');
+  expect(link.closest('[data-lane]')?.getAttribute('data-lane')).toBe('setting');
+  expect(
+    screen
+      .getByRole('link', { name: /Other ticket/ })
+      .closest('[data-phase]')
+      ?.getAttribute('data-phase'),
+  ).toBe('unknown');
+  const laneRows = [...container.querySelectorAll<HTMLElement>('.aiur-bo-phase-lane')].map((lane) => [
+    lane.getAttribute('data-lane'),
+    lane.style.getPropertyValue('--bo-lane-row'),
+  ]);
+  expect(laneRows).toEqual([
+    ['art', '2'],
+    ['setting', '3'],
+    ['unknown', '4'],
+  ]);
   expect(link.getAttribute('href')).toBe('#ticket-10');
   fireEvent.click(link);
   expect(screen.getByText('Chat: Road ticket')).toBeTruthy();
@@ -77,3 +101,119 @@ it('drops a selected feature when it is no longer in the refreshed list', async 
   });
   await waitFor(() => expect(api).toHaveBeenLastCalledWith('/games/game/build-order/roads'), { timeout: 30_000 });
 }, 45_000);
+
+it('opens desktop ticket details before chat', async () => {
+  let viewportChange: ((event: MediaQueryListEvent) => void) | undefined;
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: (_name: string, handler: (event: MediaQueryListEvent) => void) => {
+      viewportChange = handler;
+    },
+    removeEventListener: () => {},
+  }));
+  try {
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <BuildOrder gameId="game" creatorId="owner" onBack={() => {}} />
+      </QueryClientProvider>,
+    );
+    const selectedLink = await screen.findByRole('link', { name: /Road ticket/ }, { timeout: 30_000 });
+    selectedLink.focus();
+    fireEvent.click(selectedLink);
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: /Road ticket/ }));
+    expect(
+      screen
+        .getByRole('link', { name: /Road ticket/ })
+        .closest('tr')
+        ?.getAttribute('data-selected'),
+    ).toBe('true');
+    expect(screen.getByRole('heading', { name: 'Road ticket' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Waves' })).toBeNull();
+    expect(screen.getByText('#11 Other ticket')).toBeTruthy();
+    expect(screen.queryByRole('progressbar', { name: 'Progress' })).toBeNull();
+    expect(screen.queryByText('Chat: Road ticket')).toBeNull();
+    await act(async () => {
+      client.setQueryData<{ tickets: Array<{ number: number; title: string }> }>(
+        ['build-order', 'owner', 'game', 'roads'],
+        (old) =>
+          old && {
+            ...old,
+            tickets: old.tickets.map((ticket) =>
+              ticket.number === 11 ? { ...ticket, title: 'Changed ticket' } : ticket,
+            ),
+          },
+      );
+    });
+    await screen.findByRole('link', { name: /Changed ticket/ }, { timeout: 30_000 });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: /Road ticket/ })), {
+      timeout: 30_000,
+    });
+    const openChat = screen.getByRole('button', { name: 'Open chat' });
+    openChat.focus();
+    await act(async () => {
+      client.setQueryData<{ tickets: Array<{ number: number; title: string }> }>(
+        ['build-order', 'owner', 'game', 'roads'],
+        (old) =>
+          old && {
+            ...old,
+            tickets: old.tickets.map((ticket) => (ticket.number === 12 ? { ...ticket, title: 'Updated art' } : ticket)),
+          },
+      );
+    });
+    await screen.findByRole('link', { name: /Updated art/ }, { timeout: 30_000 });
+    expect(document.activeElement).toBe(openChat);
+    fireEvent.click(openChat);
+    expect(screen.getByText('Chat: Road ticket')).toBeTruthy();
+    act(() => viewportChange?.({ matches: false } as MediaQueryListEvent));
+    expect(screen.queryByRole('heading', { name: 'Road ticket' })).toBeNull();
+    act(() => viewportChange?.({ matches: true } as MediaQueryListEvent));
+    expect(screen.getByText('Chat: Road ticket')).toBeTruthy();
+    screen.getByRole('link', { name: /Road ticket/ }).focus();
+    await act(async () => {
+      client.setQueryData<{
+        tickets: Array<{ number: number; title: string }>;
+        edges: Array<{ from: string; to: string }>;
+      }>(
+        ['build-order', 'owner', 'game', 'roads'],
+        (old) =>
+          old && {
+            ...old,
+            tickets: old.tickets.filter((ticket) => ticket.number !== 10),
+            edges: old.edges.filter((edge) => edge.from !== '10' && edge.to !== '10'),
+          },
+      );
+    });
+    await waitFor(() => expect(screen.queryByRole('link', { name: /Road ticket/ })).toBeNull(), { timeout: 30_000 });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Back to activity' }));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}, 45_000);
+
+it('renders known working counts and rejects nonnumeric status counts', () => {
+  const document = {
+    contract: 'aiur.build_order',
+    contract_version: 1,
+    build_order_id: 'roads',
+    title: 'Roads',
+    generated_at: '2026-12-01T00:00:00Z',
+    sources: { pack: { status: 'known' }, tracker: { status: 'known' }, progress: { status: 'known' } },
+    progress: { status: 'known', by_status: { running: 3 } },
+    epics: [],
+    features: [],
+    lanes: [],
+    tickets: [],
+    edges: [],
+    gates: [],
+    waves: [],
+    critical_path: { status: 'unknown' },
+  };
+  expect(renderReview(document)).toContain('<b>3</b><span>Working</span>');
+  expect(
+    renderReview({
+      ...document,
+      progress: { status: 'known', by_status: { running: '<img src=x onerror=alert(1)>' } },
+    }),
+  ).not.toContain('<img');
+});
