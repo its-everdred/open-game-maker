@@ -106,6 +106,8 @@ Every game plan files three media tickets in the Build Order with native blocked
 and the **trailer** (`role:visual`, `role:audio`, `gm-trailer`, blocked on the gameplay tickets). What each must be,
 capture and the refresh rule: [`references/game-media.md`](references/game-media.md).
 
+Write the game manifest’s games-list description in at most 30 characters; check that it fits completely on two lines on a narrow phone and run `gm check`.
+
 ## Evidence and review states
 
 - **Foundation before replication.** Prove the risky base first (one assembled structure at the right scale, actors,

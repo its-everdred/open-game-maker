@@ -40,3 +40,5 @@ Run `gm trailer <game-id> --check --dir review/<ticket>/`: it fails when the tra
 To show a logo over the artwork, put a PNG, WebP, or SVG in `public/media/` and set the published game `manifest.json` field `logo` to its build-relative path, for example `media/logo.png`. The build must copy the image into `dist/media/`. Omit the field to show the game's text title. Publishing generates the responsive AVIF, WebP and PNG sizes automatically, including mobile sizes; supply one source image rather than hand-making variants.
 
 Set `genres` in the game manifest to up to four genre names, for example `["puzzle"]`, so the library and spotlight show the game's genre.
+
+Write the game manifest's `description` in at most 30 characters. Check it on the narrowest phone games-list detail: it must read completely in two lines without an ellipsis. Run `gm check` to catch an overlong description.

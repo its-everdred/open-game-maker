@@ -16,6 +16,7 @@
     "./assets": "./dist/assets.js",
     "./bridge": "./dist/bridge.js",
     "./game": "./dist/game.js",
+    "./game-source": "./dist/game-source.js",
     "./input": "./dist/input.js",
     "./transport": {
       "types": "./dist/transport.d.ts",
@@ -40,6 +41,7 @@
   "dependencies": {
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
+    "typescript": "6.0.3",
     "zod": "4.6.7"
   },
   "devDependencies": {

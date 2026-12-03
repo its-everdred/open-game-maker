@@ -37,10 +37,10 @@ const games = [
   ...game,
 }));
 
-async function openDetail(page: Page, id: string) {
+async function openDetail(page: Page, id: string, entries = games) {
   await installAuthRoutes(page, { signedIn: true });
   await mockGamesRoutes(page);
-  await page.route('**/api/v1/games', (route) => route.fulfill({ json: { games } }));
+  await page.route('**/api/v1/games', (route) => route.fulfill({ json: { games: entries } }));
   await page.route('**/api/v1/jobs?gameId=*', (route) => route.fulfill({ json: { jobs: [] } }));
   await page.route('**/api/v1/me/commands*', (route) => route.fulfill({ json: { commands: [] } }));
   await page.route('**/api/v1/me/core-commands*', (route) => route.fulfill({ json: { commands: [], targets: [] } }));
@@ -49,6 +49,25 @@ async function openDetail(page: Page, id: string) {
   await page.goto(`/all?test&spotlight=${id}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('list', { name: 'Tags' })).toBeVisible({ timeout: 90_000 });
 }
+
+test('a maximum-length wide description fits on two phone lines', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'this case sets its own viewport');
+  await page.setViewportSize({ width: 320, height: 720 });
+  await openDetail(
+    page,
+    'g_restorebound',
+    games.map((game) => (game.id === 'g_restorebound' ? { ...game, tagline: 'W'.repeat(30) } : game)),
+  );
+  const description = page.locator('.games-tagline');
+  const dimensions = await description.evaluate((element) => ({
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+  }));
+  expect(dimensions.scrollHeight, JSON.stringify(dimensions)).toBeLessThanOrEqual(dimensions.clientHeight + 1);
+  expect(dimensions.scrollWidth, JSON.stringify(dimensions)).toBeLessThanOrEqual(dimensions.clientWidth + 1);
+});
 
 /** The tags a player can see: inside the list's clipped box, with their icon markup and top edge. */
 function shownTags(page: Page) {

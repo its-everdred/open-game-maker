@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { Id, IsoTime, JobKind, JobStage, JobState, MicroUsd } from '@ogm/contracts';
+import { gameDescriptionSchema, Id, IsoTime, JobKind, JobStage, JobState, MicroUsd } from '@ogm/contracts';
 
 // Response shapes of `/api/v1/admin/*`; only the admin screens (OGM-079) read them.
 export const MemberRow = z.object({
@@ -104,6 +104,7 @@ export const FlagGameAbuseBody = z.object({ reason: AbuseFlagReason }).strict();
 export const RegisterGameBody = z
   .object({
     title: z.string().trim().min(1).max(120),
+    description: gameDescriptionSchema.optional(),
     // A user id as the app stores it (`u_<uuid>`); not `Id` because the family's own member ids are what the route
     // looks up and an unknown one must be a 404 from that lookup, not a 400 from the body.
     ownerId: z.string().trim().min(1).max(64).optional(),
