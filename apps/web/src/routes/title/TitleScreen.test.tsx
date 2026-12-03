@@ -19,7 +19,7 @@ vi.mock('../../lib/sound', () => ({
   },
 }));
 vi.mock('./TitleTown', () => ({ TitleTown: () => null }));
-vi.mock('../../app/StudioMenu', () => ({ StudioMenu: () => null }));
+vi.mock('../../app/StudioMenu', () => ({ StudioMenu: () => <button>Menu</button> }));
 vi.mock('../../lib/input', async () => {
   const actual = await vi.importActual<typeof import('../../lib/input')>('../../lib/input');
   return { ...actual, useInitialFocus: vi.fn(), useFocusable: () => ({ ref: vi.fn() }) };
@@ -62,6 +62,11 @@ afterEach(() => {
 describe('title screen', () => {
   beforeEach(() => {
     session.data = undefined;
+  });
+
+  it('does not show the studio menu', () => {
+    renderTitle();
+    expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
   });
 
   it('shows the recolored default logo', () => {

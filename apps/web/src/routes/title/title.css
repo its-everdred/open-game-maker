@@ -66,6 +66,7 @@
   display: block;
   width: min(300px, 100%);
   height: auto;
+  margin-inline: auto;
 }
 
 .title-logo img[data-instance-logo='custom'] {

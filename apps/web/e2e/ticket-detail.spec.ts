@@ -56,7 +56,7 @@ test('opens a build conversation through the voice check path', async ({ page, b
   await expect(page.locator('.ticket-detail-dialog')).toHaveCount(0);
 });
 
-test('opens a running and a closed ticket’s detail from the hammer', async ({ page }, testInfo) => {
+test('opens a running and a closed ticket’s detail from Activity', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the test sets each acceptance viewport itself');
   testInfo.setTimeout(240_000);
   await installAuthRoutes(page, { signedIn: true });
@@ -65,7 +65,7 @@ test('opens a running and a closed ticket’s detail from the hammer', async ({ 
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
     await openTicketBuilds(page);
-    const close = page.getByRole('button', { name: 'Close menu' });
+    const close = page.getByRole('button', { name: 'Close activity' });
     await expect(close).toBeInViewport();
     await openRunningTicket(page, 'Forest backdrop');
     let dialog = page.getByRole('dialog', { name: 'Forest backdrop' });
@@ -82,7 +82,7 @@ test('opens a running and a closed ticket’s detail from the hammer', async ({ 
     await fits(page);
     await dialog.getByRole('button', { name: 'Close' }).click();
     await close.click();
-    await expect(page.getByRole('region', { name: 'Builds' })).toBeHidden();
+    await expect(page.getByRole('region', { name: 'Activity' })).toBeHidden();
   }
 });
 

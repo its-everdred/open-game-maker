@@ -1,10 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { Job } from '@ogm/contracts';
-import { commandSource, targetSource, type ReviewCommand, type ReviewTarget } from './review-command';
-import { Icon } from '../../components/Icon';
-import { MenuRing } from '../../components/MenuCircle';
+import { commandSource, type ReviewCommand } from './review-command';
 import { Dialog } from '../../components/Dialog';
-import { ReviewInbox } from './ReviewInbox';
 import { openConversation } from '../build-chat/conversation';
 import { TicketConversation } from './TicketConversation';
 import { TicketDetail } from './TicketDetail';
@@ -12,7 +9,7 @@ import type { PastTicket } from './usePastTickets';
 import type { ConversationTarget } from './TicketConversation';
 import type { WorkerReview } from './useWorkerReviews';
 import type { FinishedWorker } from './useWorkerFinishes';
-import { readUpdates, useNotify, type Update } from '../../lib/notify/slice';
+import { useNotify, type Update } from '../../lib/notify/slice';
 import './build-tracker.css';
 
 const EMPTY_UPDATES: readonly Update[] = [];
@@ -38,141 +35,18 @@ export function combinedPercent(workers: readonly WorkerBuild[]): number | null 
 
 type PanelProps = {
   workers: WorkerBuild[];
-  reviews?: readonly WorkerReview[];
-  commands?: readonly ReviewCommand[];
-  readOnlyReviewGames?: readonly string[];
-  coreTargets?: readonly ReviewTarget[];
   past?: readonly PastTicket[];
   historyError?: boolean;
   historyLoading?: boolean;
-  reviewError?: boolean;
-  reviewLoading?: boolean;
-  workerError?: boolean;
   creatorId?: string;
   jobs?: readonly Job[];
   finished?: readonly FinishedWorker[];
 };
-export function BuildTracker({
-  workers,
-  finished = [],
-  reviews = [],
-  commands = [],
-  readOnlyReviewGames,
-  coreTargets = [],
-  past = [],
-  historyError,
-  historyLoading,
-  reviewError,
-  reviewLoading,
-  workerError,
-  creatorId,
-  jobs = [],
-  onDismiss,
-}: PanelProps & {
-  finished?: readonly FinishedWorker[];
-  onDismiss?(): void;
-}) {
-  const [open, setOpen] = useState(false);
-  const trackerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = (event: PointerEvent) => {
-      if (document.querySelector('[role="dialog"]')) return;
-      if (event.target instanceof Node && !trackerRef.current?.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', dismiss);
-    return () => document.removeEventListener('pointerdown', dismiss);
-  }, [open]);
-  const [acknowledged, setAcknowledged] = useState<readonly FinishedWorker[]>([]);
-  const unreadUpdates = useNotify((state) => (state.updateOwner === creatorId ? state.unreadUpdates : 0));
-  const hasUpdates = useNotify((state) => state.updateOwner === creatorId && state.updates.length > 0);
-  const id = useId();
-  if (
-    !hasUpdates &&
-    !acknowledged.length &&
-    !workers.length &&
-    !finished.length &&
-    !reviews.length &&
-    !commands.length &&
-    !coreTargets.length &&
-    !past.length &&
-    !historyError &&
-    !historyLoading &&
-    !workerError &&
-    !reviewError &&
-    !open
-  )
-    return null;
-  const missingTargets = [...missingReviewTargets(workers, reviews, commands), ...coreTargets];
-  const pending = reviews.length + commands.length;
-  const count = workers.length
-    ? `${workers.length} ${workers.length === 1 ? 'build' : 'builds'} running`
-    : pending
-      ? `${pending} builds to review`
-      : 'Completed builds';
-  return (
-    <div className="worker-tracker" ref={trackerRef}>
-      <button
-        type="button"
-        className="worker-tracker-button"
-        aria-label={
-          unreadUpdates ? `${count}, ${unreadUpdates} new ${unreadUpdates === 1 ? 'update' : 'updates'}` : count
-        }
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => {
-          if (finished.length) setAcknowledged((prior) => [...prior, ...finished]);
-          onDismiss?.();
-          readUpdates();
-          setOpen(!open);
-        }}
-      >
-        <MenuRing percent={workers.length ? (combinedPercent(workers) ?? undefined) : undefined} />
-        <Icon name="versions" />
-        <span className="worker-tracker-count" aria-hidden="true">
-          {pending +
-            missingTargets.length +
-            finished.length +
-            workers.filter((worker) => worker.state !== 'human-review').length +
-            unreadUpdates || '✓'}
-        </span>
-      </button>
-      {open && (
-        <BuildPanel
-          workers={workers}
-          reviews={reviews}
-          commands={commands}
-          readOnlyReviewGames={readOnlyReviewGames}
-          coreTargets={coreTargets}
-          past={past}
-          historyError={historyError}
-          creatorId={creatorId}
-          workerError={workerError}
-          reviewError={reviewError}
-          reviewLoading={reviewLoading}
-          historyLoading={historyLoading}
-          jobs={jobs}
-          finished={[...acknowledged, ...finished]}
-          id={id}
-          onClose={() => setOpen(false)}
-        />
-      )}
-    </div>
-  );
-}
-
 export function BuildPanel({
   workers,
-  reviews = [],
-  commands = [],
-  readOnlyReviewGames,
-  coreTargets = [],
   past = [],
   historyError,
   historyLoading,
-  reviewError,
-  reviewLoading,
-  workerError,
   creatorId,
   jobs = [],
   finished = [],
@@ -182,22 +56,16 @@ export function BuildPanel({
 }: PanelProps & { id: string; gameId?: string; onClose?(): void }) {
   const allUpdates = useNotify((state) => (state.updateOwner === creatorId ? state.updates : EMPTY_UPDATES));
   const updates = gameId === undefined ? allUpdates : allUpdates.filter((update) => update.gameId === gameId);
-  const [modal, setModal] = useState<'review' | 'completed' | undefined>();
-  const [filtered, setFiltered] = useState(false);
-  const [selectedReview, setSelectedReview] = useState<WorkerReview>();
-  const [selectedCommand, setSelectedCommand] = useState<ReviewCommand>();
-  const [selectedTarget, setSelectedTarget] = useState<ReviewTarget>();
+  const [modal, setModal] = useState<'completed' | undefined>();
   const [expandedWorker, setExpandedWorker] = useState<string>();
   const [conversation, setConversation] = useState<ConversationTarget>();
   const [detail, setDetail] = useState<DetailTarget>();
-  const missingTargets = missingReviewTargets(workers, reviews, commands);
-  const reviewCount = reviews.length + commands.length + missingTargets.length + coreTargets.length;
   return (
-    <section className="worker-tracker-panel" id={id} aria-label="Builds">
+    <section className="worker-tracker-panel" id={id} aria-label="Activity">
       <div className="worker-tracker-heading">
-        <h2>Builds</h2>
+        <h2>Activity</h2>
         {onClose && (
-          <button type="button" className="worker-tracker-close" aria-label="Close builds" onClick={onClose}>
+          <button type="button" className="worker-tracker-close" aria-label="Close activity" onClick={onClose}>
             ×
           </button>
         )}
@@ -230,99 +98,7 @@ export function BuildPanel({
           ))}
         </ul>
       )}
-      {reviewError && <p role="alert">Could not load all reviews.</p>}
-      {reviewCount > 0 && (
-        <button
-          type="button"
-          className="worker-tracker-summary"
-          aria-expanded={filtered}
-          onClick={() => setFiltered(!filtered)}
-        >
-          {reviewCount} need review
-        </button>
-      )}
       <ul className="worker-tracker-list">
-        {filtered &&
-          reviews.map((review) => {
-            const ticket = review.kind === 'standalone-preview' ? review.preview.ticket : review.round.ticket;
-            const title =
-              workers.find((worker) => worker.ticket === `${review.gameId}:${ticket}`)?.title ??
-              (review.kind === 'standalone-preview' ? `Build #${ticket}` : review.round.question || `Build #${ticket}`);
-            return (
-              <li
-                className="worker-review-group-item"
-                key={`${review.gameId}:${review.kind}:${review.kind === 'standalone-preview' ? review.preview.buildId : review.round.id}`}
-              >
-                <button
-                  type="button"
-                  aria-label={reviewRowLabel(
-                    title,
-                    workers.find((worker) => worker.ticket === `${review.gameId}:${ticket}`),
-                  )}
-                  onClick={() => {
-                    setSelectedReview(review);
-                    setSelectedCommand(undefined);
-                    setSelectedTarget(undefined);
-                    setModal('review');
-                  }}
-                >
-                  {title}
-                  <ProgressBar
-                    worker={workers.find((worker) => worker.ticket === `${review.gameId}:${ticket}`)}
-                    label="Needs review"
-                  />
-                </button>
-              </li>
-            );
-          })}
-        {filtered &&
-          commands.map((command) => (
-            <li className="worker-review-group-item" key={`${commandSource(command)}:${command.decision_id}`}>
-              <button
-                type="button"
-                aria-label={reviewRowLabel(
-                  command.summary || command.title,
-                  workers.find((worker) => worker.ticket === `${commandSource(command)}:${command.ticket}`),
-                )}
-                onClick={() => {
-                  setSelectedCommand(command);
-                  setSelectedReview(undefined);
-                  setSelectedTarget(undefined);
-                  setModal('review');
-                }}
-              >
-                {command.summary || command.title}
-                <ProgressBar
-                  worker={workers.find((worker) => worker.ticket === `${commandSource(command)}:${command.ticket}`)}
-                  label="Needs review"
-                />
-              </button>
-            </li>
-          ))}
-        {filtered &&
-          [...missingTargets, ...coreTargets].map((target) => (
-            <li className="worker-review-group-item" key={`${targetSource(target)}:${target.ticket}`}>
-              <button
-                type="button"
-                aria-label={reviewRowLabel(
-                  target.title,
-                  workers.find((worker) => worker.ticket === `${targetSource(target)}:${target.ticket}`),
-                )}
-                onClick={() => {
-                  setSelectedTarget(target);
-                  setSelectedReview(undefined);
-                  setSelectedCommand(undefined);
-                  setModal('review');
-                }}
-              >
-                {target.title}
-                <ProgressBar
-                  worker={workers.find((worker) => worker.ticket === `${targetSource(target)}:${target.ticket}`)}
-                  label="Needs review"
-                />
-              </button>
-            </li>
-          ))}
         {workers
           .filter((worker) => worker.state !== 'human-review')
           .map((worker) => (
@@ -369,28 +145,6 @@ export function BuildPanel({
           </button>
         </li>
       </ul>
-      {modal === 'review' && (
-        <ReviewInbox
-          workers={workers}
-          reviews={reviews}
-          commands={commands}
-          readOnlyReviewGames={readOnlyReviewGames}
-          initialReview={selectedReview}
-          initialCommand={selectedCommand}
-          initialTarget={selectedTarget}
-          error={reviewError}
-          incomplete={reviewLoading || workerError}
-          targets={
-            selectedTarget
-              ? [...missingTargets, ...coreTargets].filter(
-                  (target) =>
-                    targetSource(target) === targetSource(selectedTarget) && target.ticket === selectedTarget.ticket,
-                )
-              : []
-          }
-          onClose={() => setModal(undefined)}
-        />
-      )}
       {modal === 'completed' && (
         <Dialog
           title="Completed"
@@ -521,8 +275,4 @@ function ProgressBar({ worker, label }: { worker?: WorkerBuild; label: string })
       <span className="worker-tracker-bar-label">{label}</span>
     </span>
   );
-}
-
-function reviewRowLabel(title: string, worker?: WorkerBuild): string {
-  return `${title}, Needs review, ${worker?.percent == null ? 'progress unavailable' : `${worker.percent}%`}`;
 }

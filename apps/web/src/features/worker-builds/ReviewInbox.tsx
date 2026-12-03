@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import {
   commandPath,
   commandSource,
@@ -39,6 +39,8 @@ export function ReviewInbox({
   initialReview,
   initialCommand,
   initialTarget,
+  embedded = false,
+  onBusyChange,
 }: {
   reviews: readonly WorkerReview[];
   commands: readonly ReviewCommand[];
@@ -51,6 +53,8 @@ export function ReviewInbox({
   initialReview?: WorkerReview;
   initialCommand?: ReviewCommand;
   initialTarget?: ReviewTarget;
+  embedded?: boolean;
+  onBusyChange?(busy: boolean): void;
 }) {
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
   const [answeredTickets, setAnsweredTickets] = useState<ReadonlySet<string>>(() => new Set());
@@ -60,7 +64,14 @@ export function ReviewInbox({
   const [command, setCommand] = useState<ReviewCommand | undefined>(initialCommand);
   const [sessionSavedCommand, setSessionSavedCommand] = useState<SessionAnsweredCommand>();
   const [savedCommand, setSavedCommand] = useState<AnsweredCommand>();
-  const [sending, setSending] = useState(false);
+  const [sending, setSendingState] = useState(false);
+  const setSending = useCallback(
+    (value: boolean) => {
+      setSendingState(value);
+      onBusyChange?.(value);
+    },
+    [onBusyChange],
+  );
   const busy = sending;
   const [target, setTarget] = useState<ReviewTarget | undefined>(initialTarget);
   const answeredReviewData = useAnsweredReviews(reviews, commands);
@@ -275,7 +286,8 @@ export function ReviewInbox({
   });
   if (target) {
     return (
-      <Dialog
+      <ReviewDialog
+        embedded={embedded}
         title="Needs Review"
         className="job-conversation-dialog build-review-dialog"
         backdropClassName="job-conversation-backdrop"
@@ -287,12 +299,13 @@ export function ReviewInbox({
         {queueControls}
         <p>{target.title}</p>
         {missingStatus(targetPath(target))}
-      </Dialog>
+      </ReviewDialog>
     );
   }
   if (command && 'source' in command && command.options.some((option) => option.playable)) {
     return (
-      <Dialog
+      <ReviewDialog
+        embedded={embedded}
         title="Needs Review"
         className="job-conversation-dialog build-review-dialog"
         backdropClassName="job-conversation-backdrop"
@@ -308,7 +321,7 @@ export function ReviewInbox({
           </p>
         ) : null}
         <p role="alert">The playable preview is unavailable.</p>
-      </Dialog>
+      </ReviewDialog>
     );
   }
   if (
@@ -319,7 +332,8 @@ export function ReviewInbox({
       ))
   ) {
     return (
-      <Dialog
+      <ReviewDialog
+        embedded={embedded}
         title="Needs Review"
         className="job-conversation-dialog decision-deck build-review-dialog"
         backdropClassName="job-conversation-backdrop"
@@ -353,12 +367,13 @@ export function ReviewInbox({
             }}
           />
         </div>
-      </Dialog>
+      </ReviewDialog>
     );
   }
   if (command) {
     return (
-      <Dialog
+      <ReviewDialog
+        embedded={embedded}
         title="Needs Review"
         className="job-conversation-dialog build-review-dialog"
         backdropClassName="job-conversation-backdrop"
@@ -375,12 +390,13 @@ export function ReviewInbox({
           </p>
         ) : null}
         {missingStatus(commandPath(command, `/${encodeURIComponent(command.decision_id)}/missing-media`))}
-      </Dialog>
+      </ReviewDialog>
     );
   }
   if (!current) {
     return (
-      <Dialog
+      <ReviewDialog
+        embedded={embedded}
         title="Needs Review"
         className="job-conversation-dialog decision-deck build-review-dialog"
         backdropClassName="job-conversation-backdrop"
@@ -413,7 +429,7 @@ export function ReviewInbox({
           </section>
         ) : null}
         {queue.length === 0 && !error ? <p>All reviews answered.</p> : null}
-      </Dialog>
+      </ReviewDialog>
     );
   }
   const done = () => {
@@ -423,7 +439,8 @@ export function ReviewInbox({
     setAnsweredTickets((previous) => new Set(previous).add(`${current.gameId}:${ticket}`));
   };
   return (
-    <Dialog
+    <ReviewDialog
+      embedded={embedded}
       title="Needs Review"
       className="job-conversation-dialog decision-deck build-review-dialog"
       backdropClassName="job-conversation-backdrop"
@@ -483,7 +500,7 @@ export function ReviewInbox({
           </div>
         )}
       </div>
-    </Dialog>
+    </ReviewDialog>
   );
 }
 
@@ -513,4 +530,64 @@ function sentSummary(command: ReviewCommand, review: SentReview | undefined): st
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+function ReviewDialog({ embedded, ...props }: ComponentProps<typeof Dialog> & { embedded: boolean }) {
+  const detail = useRef<HTMLElement>(null);
+  const wideViewport = () => window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
+  const [wide, setWide] = useState(wideViewport);
+  useEffect(() => {
+    if (!embedded) return;
+    detail.current?.focus();
+  }, [embedded]);
+  useEffect(() => {
+    if (!embedded) return;
+    const resize = () => setWide(wideViewport());
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [embedded]);
+  if (!embedded) return <Dialog {...props} />;
+  return (
+    <section
+      ref={detail}
+      role="dialog"
+      aria-modal={!wide}
+      aria-label={typeof props.title === 'string' ? props.title : 'Review'}
+      className={`studio-review-detail ${props.className}`}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          props.onClose();
+        } else if (event.key === 'Tab' && !wide) {
+          const focusable = [
+            ...(detail.current?.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+            ) ?? []),
+          ];
+          const first = focusable[0];
+          const last = focusable.at(-1);
+          if (!first || !last) {
+            event.preventDefault();
+            detail.current?.focus();
+          } else if (
+            event.shiftKey &&
+            (document.activeElement === first || document.activeElement === detail.current)
+          ) {
+            event.preventDefault();
+            last.focus();
+          } else if (
+            !event.shiftKey &&
+            (document.activeElement === last || document.activeElement === detail.current)
+          ) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
+      }}
+    >
+      <h2>{props.title}</h2>
+      {props.children}
+    </section>
+  );
 }

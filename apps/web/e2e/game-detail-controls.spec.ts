@@ -144,8 +144,8 @@ for (const size of sizes) {
           width: top[0]!.width,
           height: top[0]!.height,
         });
-      expect(Math.abs(button.dx)).toBeLessThanOrEqual(1);
-      expect(Math.abs(button.dy)).toBeLessThanOrEqual(1);
+      expect(Math.abs(button.dx), JSON.stringify(button)).toBeLessThanOrEqual(1);
+      expect(Math.abs(button.dy), JSON.stringify(button)).toBeLessThanOrEqual(1);
     }
   });
 }

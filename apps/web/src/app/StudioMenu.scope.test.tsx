@@ -14,6 +14,7 @@ const games = [
 ];
 const workerState = vi.hoisted(() => ({
   error: false,
+  waiting: false,
   core: [] as Array<Record<string, unknown>>,
   questions: [] as Array<Record<string, unknown>>,
   sessions: [] as Array<Record<string, unknown>>,
@@ -38,6 +39,11 @@ vi.mock('../features/build-chat/jobs', () => ({
   setJobPaused: vi.fn(),
 }));
 // Each game's daemon answers for its own game only, as the real hooks do per game.
+vi.mock('../features/worker-builds/ReviewInbox', () => ({
+  ReviewInbox: ({ initialCommand }: { initialCommand?: { title: string } }) => (
+    <div role="dialog">Reviewing {initialCommand?.title}</div>
+  ),
+}));
 vi.mock('../features/worker-builds/useWorkers', () => ({
   useWorkers: (tracked: { id: string }[]) => ({
     workers: tracked.map(({ id }) => ({
@@ -45,7 +51,7 @@ vi.mock('../features/worker-builds/useWorkers', () => ({
       title: `${id} build`,
       percent: 40,
       etaSeconds: null,
-      state: 'in-progress',
+      state: workerState.waiting ? 'human-review' : 'in-progress',
     })),
     feeds: [],
     error: workerState.error,
@@ -101,6 +107,7 @@ afterEach(() => {
   cleanup();
   setUpdateOwner(undefined);
   workerState.error = false;
+  workerState.waiting = false;
   workerState.core = [];
   workerState.questions = [];
   workerState.sessions = [];
@@ -118,9 +125,13 @@ function openBuilds(path: string) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  const menu = screen.getByRole('button', { name: 'Menu' });
+  const badge = menu.querySelector('.studio-menu-badge')?.textContent;
+  fireEvent.click(menu);
+  expect(document.getElementById(menu.getAttribute('aria-controls')!)).toHaveAttribute('role', 'dialog');
+  const needsYou = screen.getByRole('region', { name: 'Reviews' });
   fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
-  return { panel: screen.getByRole('region', { name: 'Builds' }) };
+  return { badge, needsYou, panel: screen.getByRole('region', { name: 'Activity' }) };
 }
 
 function openEditor(path: string) {
@@ -144,21 +155,59 @@ function openEditor(path: string) {
 // badge counts only what is ready for review.
 it("shows only the edited game's work, reviews and badge in its editor", () => {
   const { badge, dialog } = openEditor('/g/g_helm?mode=edit');
-  const review = within(dialog).getByRole('region', { name: 'Review' });
-  expect(within(review).getByText('Helm sky')).toBeTruthy();
-  expect(within(review).queryByText('Blobs colours')).toBeNull();
-  expect(within(review).queryByText('Review the published blobs build')).toBeNull();
+  const review = within(dialog).getByRole('region', { name: 'Reviews' });
+  fireEvent.click(within(review).getByRole('button', { name: /Reviews/ }));
+  const list = screen.getByRole('dialog', { name: 'Reviews' });
+  fireEvent.pointerDown(list);
+  expect(list).toBeVisible();
+  expect(within(list).getByText('Helm sky')).toBeTruthy();
+  expect(within(list).queryByText('Blobs colours')).toBeNull();
+  expect(within(list).queryByText('Review the published blobs build')).toBeNull();
   const work = within(dialog).getByRole('region', { name: 'Work' });
   expect(within(work).getByText('g_helm build')).toBeTruthy();
   expect(within(work).queryByText('g_blobs build')).toBeNull();
-  expect(badge).toBe('2');
+  expect(badge).toBe('1');
 });
 
 it('keeps every game and the core in the app-wide view', () => {
-  const { panel } = openBuilds('/all');
+  const { panel, needsYou, badge } = openBuilds('/all');
+  expect(badge).toBe('3');
+  fireEvent.click(within(needsYou).getByRole('button', { name: /Reviews/ }));
+  const list = screen.getByRole('dialog', { name: 'Reviews' });
+  expect(within(list).getByText('Helm sky')).toBeTruthy();
+  expect(within(list).getByText('Blobs colours')).toBeTruthy();
+  expect(within(list).getByText('Review the published blobs build')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /builds? running/ })).toBeNull();
+  fireEvent.click(within(list).getByRole('button', { name: /Helm sky/ }));
+  expect(screen.getByText('Reviewing Helm sky')).toBeVisible();
   expect(within(panel).getByText('g_blobs build')).toBeTruthy();
-  fireEvent.click(within(panel).getByRole('button', { name: '3 need review' }));
-  expect(within(panel).getByText('Review the published blobs build')).toBeTruthy();
+});
+
+it('does not expose creator reviews or activity in a showcase', () => {
+  expect(openBuilds('/all').needsYou).toBeVisible();
+  cleanup();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/g/showcase/blobs']}>
+        <GameMenuProvider>
+          <StudioMenu />
+        </GameMenuProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  expect(screen.queryByRole('region', { name: 'Reviews' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Activity' })).toBeNull();
+});
+
+it('includes waiting tickets when their review media has not arrived', () => {
+  workerState.waiting = true;
+  const { needsYou, badge } = openBuilds('/all');
+  expect(badge).toBe('5');
+  fireEvent.click(within(needsYou).getByRole('button', { name: /Reviews, 5 open/ }));
+  const list = screen.getByRole('dialog', { name: 'Reviews' });
+  expect(within(list).getByText('g_helm build')).toBeVisible();
+  expect(within(list).getByText('g_blobs build')).toBeVisible();
 });
 
 // A source that failed (a daemon or tracker read) leaves the creator what did load, with no failure wording.
@@ -166,7 +215,9 @@ it('keeps what loaded in the editor menu when a source failed', () => {
   workerState.error = true;
   const { dialog } = openEditor('/g/g_helm?mode=edit');
   expect(within(within(dialog).getByRole('region', { name: 'Work' })).getByText('g_helm build')).toBeTruthy();
-  expect(within(within(dialog).getByRole('region', { name: 'Review' })).getByText('Helm sky')).toBeTruthy();
+  const review = within(dialog).getByRole('region', { name: 'Reviews' });
+  fireEvent.click(within(review).getByRole('button', { name: /Reviews/ }));
+  expect(within(screen.getByRole('dialog', { name: 'Reviews' })).getByText('Helm sky')).toBeTruthy();
   expect(dialog.textContent).not.toMatch(/fail|error|unavailable/i);
 });
 
@@ -182,7 +233,7 @@ it.each(['/all', '/g/g_helm?mode=edit'])('opens the global menu and bug composer
   );
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
   const menu = screen.getByRole('dialog', { name: 'Menu' });
-  fireEvent.click(within(menu).getByRole('button', { name: 'Report a problem' }));
+  fireEvent.click(within(menu).getByRole('button', { name: path === '/all' ? 'Report a bug' : 'Report a problem' }));
   expect(within(menu).getByRole('textbox', { name: 'What went wrong?' })).toBeTruthy();
 });
 
@@ -198,8 +249,8 @@ it('counts a review-only core command on the global menu', () => {
     </QueryClientProvider>,
   );
   const trigger = screen.getByRole('button', { name: 'Menu' });
-  // Two game reviews, one core target, one core command, and two active builds.
-  expect(trigger.querySelector('.studio-menu-badge')).toHaveTextContent('6');
+  // Two game reviews, one core target and one core command; active builds are not reviews.
+  expect(trigger.querySelector('.studio-menu-badge')).toHaveTextContent('4');
 });
 
 it('counts queued voice questions only through their grouped session', () => {
@@ -218,7 +269,7 @@ it('counts queued voice questions only through their grouped session', () => {
     </QueryClientProvider>,
   );
   const trigger = screen.getByRole('button', { name: 'Menu' });
-  expect(trigger.querySelector('.studio-menu-badge')).toHaveTextContent('6');
+  expect(trigger.querySelector('.studio-menu-badge')).toHaveTextContent('5');
   fireEvent.click(trigger);
   expect(screen.queryByText('Queued question')).toBeNull();
   expect(screen.queryByText('Below threshold')).toBeNull();
@@ -238,12 +289,63 @@ it('acknowledges finished builds when Activity is opened', () => {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  const initialCount = screen.getByRole('button', { name: 'Menu' }).querySelector('.studio-menu-badge')?.textContent;
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
   fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
   expect(workerState.dismiss).toHaveBeenCalledWith(['g_helm:42']);
-  expect(screen.getByRole('region', { name: 'Builds' })).toHaveTextContent('Finished scene');
+  expect(screen.getByRole('region', { name: 'Activity' })).toHaveTextContent('Finished scene');
   fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
-  expect(screen.getByRole('button', { name: 'Menu' }).querySelector('.studio-menu-badge')).toHaveTextContent('5');
+  expect(screen.getByRole('button', { name: 'Menu' }).querySelector('.studio-menu-badge')?.textContent).toBe(
+    initialCount,
+  );
+});
+
+it('shows a completed ticket once when its finish is acknowledged again', () => {
+  workerState.finished = [{ ticket: 'g_helm:42', title: 'Finished scene' }];
+  workerState.dismiss.mockImplementation(() => {});
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/all']}>
+        <GameMenuProvider>
+          <StudioMenu />
+        </GameMenuProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+  expect(within(screen.getByRole('region', { name: 'Activity' })).getAllByText('Finished scene is ready')).toHaveLength(
+    1,
+  );
+});
+
+it('does not carry acknowledged completions into another game', () => {
+  workerState.finished = [{ ticket: 'g_helm:42', title: 'Finished helm scene' }];
+  workerState.dismiss.mockImplementation(() => {
+    workerState.finished = [];
+  });
+  function SwitchGame() {
+    const navigate = useNavigate();
+    return <button onClick={() => navigate('/g/g_blobs')}>Switch game</button>;
+  }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/g/g_helm']}>
+        <GameMenuProvider>
+          <StudioMenu />
+          <SwitchGame />
+        </GameMenuProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+  expect(screen.getByText('Finished helm scene is ready')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Switch game' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+  expect(screen.queryByText('Finished helm scene is ready')).toBeNull();
 });
 
 function NullExtra() {

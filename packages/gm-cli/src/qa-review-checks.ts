@@ -52,20 +52,20 @@ function mediaStates(root: Element): MediaState[] {
 }
 
 export async function openTicketBuilds(page: Page, timeout = 20_000) {
-  const button = page.getByRole('button', { name: 'Menu', exact: true });
-  // The menu mounts after the signed-in creator's data loads; allow slow host navigation and hit-target readiness.
-  await reviewStep('wait for menu button', () =>
-    button.waitFor({ state: 'visible', timeout: Math.max(timeout, 60_000) }),
+  const menu = page.locator('button[aria-label="Menu"]');
+  await reviewStep('wait for Menu button', () =>
+    menu.waitFor({ state: 'visible', timeout: Math.max(timeout, 60_000) }),
   );
-  await reviewStep('open menu', () => button.click({ timeout: Math.max(timeout, SLOW_HOST_ACTION_TIMEOUT_MS) }));
+  if ((await menu.getAttribute('aria-expanded')) !== 'true')
+    await menu.click({ timeout: Math.max(timeout, SLOW_HOST_ACTION_TIMEOUT_MS) });
   await reviewStep('open Activity', () =>
     page.getByRole('button', { name: 'Activity', exact: true }).click({ timeout }),
   );
-  await reviewStep('wait for Builds panel', () => page.getByRole('region', { name: 'Builds' }).waitFor({ timeout }));
+  await reviewStep('wait for Activity', () => page.getByRole('region', { name: 'Activity' }).waitFor({ timeout }));
 }
 
 export async function openRunningTicket(page: Page, title: string, timeout = SLOW_HOST_ACTION_TIMEOUT_MS) {
-  const panel = page.getByRole('region', { name: 'Builds' });
+  const panel = page.getByRole('region', { name: 'Activity' });
   const row = panel.getByRole('button', { name: new RegExp(`^${title}`, 'u') });
   await row.click({ timeout });
   await row.locator('..').getByRole('button', { name: 'Details', exact: true }).click({ timeout });
@@ -73,7 +73,7 @@ export async function openRunningTicket(page: Page, title: string, timeout = SLO
 
 export async function openClosedTicket(page: Page, title: string, timeout = 20_000) {
   await page
-    .getByRole('region', { name: 'Builds' })
+    .getByRole('region', { name: 'Activity' })
     .getByRole('button', { name: 'Completed', exact: true })
     .click({ timeout });
   await page
@@ -83,22 +83,17 @@ export async function openClosedTicket(page: Page, title: string, timeout = 20_0
 }
 
 /**
- * Open the Builds popover, filter to reviews, and select an item. The app's PR-CI spec
+ * Open Reviews from the menu and select an item. The app's PR-CI spec
  * (apps/web/e2e/studio-menu.spec.ts) opens the deck through this same step, so a change to the path fails CI before it
  * reaches the prod E2E (#891).
  */
-function reviewItemName(title: string): RegExp {
-  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^${escaped}(?:, Needs review,.*)?$`, 'u');
-}
-
-/** Select a review row after the group has been expanded. */
+/** Select a review row in the grouped reviews list. */
 export async function openReviewItem(page: Page, title: string, timeout = 20_000): Promise<Locator> {
   await reviewStep(`select review row ${title}`, () =>
     page
-      .getByRole('region', { name: 'Builds' })
-      .locator('.worker-review-group-item')
-      .getByRole('button', { name: reviewItemName(title) })
+      .getByRole('dialog', { name: 'Reviews' })
+      .locator('.game-menu-rev')
+      .filter({ has: page.getByText(title, { exact: true }) })
       .click({ timeout }),
   );
   const dialog = page.getByRole('dialog', { name: 'Needs Review' });
@@ -113,21 +108,34 @@ export async function openReviewDeck(
   expected?: string[],
   activeTitle?: string,
 ): Promise<Locator> {
-  await reviewStep('open Builds', () => openTicketBuilds(page, timeout));
-  const panel = page.getByRole('region', { name: 'Builds' });
-  if (activeTitle)
+  if (activeTitle) {
+    await reviewStep('open Activity', () => openTicketBuilds(page, timeout));
     await reviewStep(`wait for active build ${activeTitle}`, () =>
-      panel.getByRole('button', { name: new RegExp(`^${activeTitle}`, 'u') }).waitFor({ timeout }),
+      page
+        .getByRole('region', { name: 'Activity' })
+        .getByRole('button', { name: new RegExp(`^${activeTitle}`, 'u') })
+        .waitFor({ timeout }),
     );
-  await reviewStep('expand review group', () =>
-    panel.getByRole('button', { name: /\d+ need review/i }).click({ timeout }),
-  );
-  const group = panel.locator('.worker-review-group-item');
-  const items = group.locator('button');
+    await page.getByRole('button', { name: 'Close activity' }).click({ timeout });
+  }
+  const group = page.getByRole('dialog', { name: 'Reviews' });
+  if (!(await group.isVisible())) {
+    const menu = page.locator('button[aria-label="Menu"]');
+    await reviewStep('wait for Menu button', () =>
+      menu.waitFor({ state: 'visible', timeout: Math.max(timeout, SLOW_HOST_ACTION_TIMEOUT_MS) }),
+    );
+    if ((await menu.getAttribute('aria-expanded')) !== 'true')
+      await menu.click({ timeout: Math.max(timeout, SLOW_HOST_ACTION_TIMEOUT_MS) });
+    await reviewStep('open Reviews', () => page.getByRole('button', { name: /^Reviews, \d+ open/ }).click({ timeout }));
+  }
+  const items = group.locator('.game-menu-rev');
   if (expected) {
     for (const name of expected)
       await reviewStep(`wait for review row ${name}`, () =>
-        group.getByRole('button', { name: reviewItemName(name) }).waitFor({ timeout }),
+        group
+          .locator('.game-menu-rev')
+          .filter({ has: page.getByText(name, { exact: true }) })
+          .waitFor({ timeout }),
       );
     if ((await items.count()) !== expected.length) throw new Error('filtered review list has an unexpected item count');
   }
