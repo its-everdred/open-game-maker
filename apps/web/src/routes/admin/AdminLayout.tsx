@@ -1,4 +1,4 @@
-import { AdminError } from './AdminError';
+import { AdminError, FreshSignIn } from './AdminError';
 import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
 
@@ -31,7 +31,7 @@ export function AdminLayout() {
     return () => window.removeEventListener('ogm:fresh-sign-in-required', onFreshSignIn);
   }, []);
 
-  if (needsSignIn) return <p className="admin-state">Sign in again</p>;
+  if (needsSignIn) return <FreshSignIn />;
   if (me.isPending) return <p className="admin-state">Loading admin…</p>;
   if (me.isError) return <AdminError errors={[me.error]} />;
   if (requireAdmin(me.data) === 'redirect') return <Navigate replace to="/all" />;
