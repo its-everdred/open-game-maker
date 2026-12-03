@@ -55,6 +55,7 @@ export const GameCommand = z.object({
   summary: z.string().trim().min(1).max(200).optional(),
   command_id: z.string(),
   decision_id: z.string().min(1),
+  review_round_id: z.string().min(1).optional(),
   version: z.number().int().positive(),
   question: z.string().trim().min(1).max(8000),
   play_url: z

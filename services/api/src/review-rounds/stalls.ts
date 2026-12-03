@@ -12,6 +12,12 @@ export function reviewStalls(
   now: number,
 ): { worker: ReviewRound[]; creator: ReviewRound[]; missing: unknown[] } {
   const rounds = db.select().from(schema.reviewRounds).all();
+  const answered = new Set(
+    [
+      ...db.select({ roundId: schema.reviewDismissals.roundId }).from(schema.reviewDismissals).all(),
+      ...db.select({ roundId: schema.olderReviewFeedback.roundId }).from(schema.olderReviewFeedback).all(),
+    ].map(({ roundId }) => roundId),
+  );
   const latest = new Map<string, number>();
   const latestPublished = new Map<string, ReviewRound>();
   for (const round of rounds) {
@@ -44,6 +50,7 @@ export function reviewStalls(
     creator: rounds.filter(
       (round) =>
         round.verdict === null &&
+        !answered.has(round.id) &&
         round.remindedAt === null &&
         now - Date.parse(round.postedAt) >= DAY &&
         (round.track !== 'prototype-publish' || latestPublished.get(round.gameId)?.id === round.id),

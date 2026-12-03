@@ -2,6 +2,7 @@ import { warmStyleFamilies } from './catalog/routes.js';
 import { createPlannerTerminals } from './jobs/planner-terminals.js';
 import { startPreviewRelay } from './previews/relay.js';
 import { previewTicketVerifier } from './previews/ticket.js';
+import { settlePreviewDismissal } from './previews/store.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -277,6 +278,8 @@ const syncReviewRounds = createReviewSync({
   sqlite,
   publishReminder: (notification) => getNotifyRuntime(deps).deliverStored(notification),
   clientForGame: withQaAiur(db, qaAiur, reviewClientForGame(db, fleet)),
+  settlePreviewDismissal: (gameId, ticket, buildId, at) => settlePreviewDismissal(deps, gameId, ticket, buildId, at),
+  backgroundDeliveries: true,
   issues: createReviewIssues(env.OGM_INTAKE_GITHUB_TOKEN),
   log,
 });

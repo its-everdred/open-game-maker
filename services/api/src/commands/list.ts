@@ -1,6 +1,6 @@
 import { authorize } from '@ogm/policy';
 import { schema } from '@ogm/db';
-import { isNull } from 'drizzle-orm';
+import { eq, isNull } from 'drizzle-orm';
 
 import { GameCommand, type CreatorCommandsPage, type GameCommandsPage, type Principal } from '@ogm/contracts';
 
@@ -140,6 +140,7 @@ async function resolveGameCommands(
       const local = commands[index]!;
       commands[index] = {
         ...local,
+        ...(command.review_round_id ? { review_round_id: command.review_round_id } : {}),
         ...(local.play_url === undefined && command.play_url ? { play_url: command.play_url } : {}),
         options: local.options.map((option) => {
           const remote = command.options.find((candidate) => candidate.id === option.id);
@@ -157,10 +158,31 @@ async function resolveGameCommands(
     }
   }
 
+  const hiddenRoundCommands = new Set(
+    [
+      ...deps.db
+        .select({ roundId: schema.reviewRounds.id, ticket: schema.reviewRounds.ticket })
+        .from(schema.reviewDismissals)
+        .innerJoin(schema.reviewRounds, eq(schema.reviewDismissals.roundId, schema.reviewRounds.id))
+        .where(eq(schema.reviewRounds.gameId, game.id))
+        .all(),
+      ...deps.db
+        .select({ roundId: schema.reviewRounds.id, ticket: schema.reviewRounds.ticket })
+        .from(schema.olderReviewFeedback)
+        .innerJoin(schema.reviewRounds, eq(schema.olderReviewFeedback.roundId, schema.reviewRounds.id))
+        .where(eq(schema.reviewRounds.gameId, game.id))
+        .all(),
+    ].map(({ roundId, ticket }) => `${roundId}:${ticket}`),
+  );
   return withPhases(
     deps,
     game.githubOwner && game.githubRepo ? { owner: game.githubOwner, name: game.githubRepo } : undefined,
-    commands,
+    commands.filter(
+      (command) =>
+        !command.review_round_id ||
+        !command.ticket ||
+        !hiddenRoundCommands.has(`${command.review_round_id}:${command.ticket}`),
+    ),
   );
 }
 

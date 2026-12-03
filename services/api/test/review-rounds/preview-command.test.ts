@@ -71,6 +71,35 @@ it('keeps an unanswered gameplay preview answerable until its verdict', async ()
   await expect(createPreview(deps, ids.game, '12', SHA, archive)).resolves.toMatchObject({ ticket: '12' });
 });
 
+it('allows a replacement after dismissal has been delivered but not during undo', async () => {
+  const { deps } = reviewWorld();
+  const archive = execFileSync('tar', ['--format=ustar', '-czf', '-', '-C', builtFiles(), '.']);
+  const preview = await createPreview(deps, ids.game, '12', SHA, archive);
+  postRound(deps.db, {
+    id: 'dismissed-round',
+    gameId: ids.game,
+    track: 'game',
+    phase: 'concept',
+    category: 'gameplay',
+    round: 1,
+    ticket: '12',
+    sha: SHA,
+    media: JSON.stringify([{ kind: 'build', ref: preview.buildId }]),
+    postedAt: '2026-01-01T00:00:00Z',
+  });
+  deps.db
+    .insert(schema.reviewDismissals)
+    .values({ roundId: 'dismissed-round', dismissedAt: '2026-01-01T01:00:00Z' })
+    .run();
+  await expect(createPreview(deps, ids.game, '12', SHA, archive)).rejects.toThrow('review_round_open');
+  deps.db
+    .update(schema.reviewDismissals)
+    .set({ deliveredAt: '2026-01-01T01:00:05Z' })
+    .where(eq(schema.reviewDismissals.roundId, 'dismissed-round'))
+    .run();
+  await expect(createPreview(deps, ids.game, '12', SHA, archive)).resolves.toMatchObject({ ticket: '12' });
+});
+
 it('serializes posting a round with replacement of its preview', async () => {
   const { deps } = reviewWorld();
   const archive = execFileSync('tar', ['--format=ustar', '-czf', '-', '-C', builtFiles(), '.']);

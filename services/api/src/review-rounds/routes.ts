@@ -1,3 +1,4 @@
+import { dismissalDeadline } from './dismissal-deadline.js';
 import { and, desc, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -13,6 +14,7 @@ import { bindReviewEpisode, markReviewAnswered, readReviewEpisode } from './answ
 import { captureRoundTrack } from './capture-track.js';
 import { logReviewFeedRefresh } from './feed-log.js';
 import { requireCommandOwner } from '../commands/owner.js';
+import { recordOlderFeedback } from './older-feedback.js';
 
 export const prefix = '/api/v1';
 const Answer = z
@@ -48,17 +50,10 @@ export default new Hono<ApiBindings>()
               : isNull(schema.reviewRounds.verdict),
           historyTicket || activity
             ? undefined
-            : sql`NOT EXISTS (
-            SELECT 1 FROM review_rounds AS newer
-            WHERE newer.game_id = ${schema.reviewRounds.gameId}
-              AND (
-                (${schema.reviewRounds.track} = 'prototype-publish' AND newer.track = 'prototype-publish')
-                OR (${schema.reviewRounds.track} <> 'prototype-publish' AND newer.track <> 'prototype-publish'
-                  AND newer.ticket = ${schema.reviewRounds.ticket})
-              )
-              AND (julianday(newer.posted_at) > julianday(${schema.reviewRounds.postedAt})
-                OR (julianday(newer.posted_at) = julianday(${schema.reviewRounds.postedAt}) AND newer.rowid > review_rounds.rowid))
-          )`,
+            : sql`NOT EXISTS (SELECT 1 FROM review_dismissals WHERE round_id = ${schema.reviewRounds.id})`,
+          historyTicket || activity
+            ? undefined
+            : sql`NOT EXISTS (SELECT 1 FROM older_review_feedback WHERE round_id = ${schema.reviewRounds.id})`,
           or(
             ne(schema.reviewRounds.category, 'gameplay'),
             sql`EXISTS (SELECT 1 FROM json_each(${schema.reviewRounds.media}) WHERE json_extract(value, '$.kind') = 'build')`,
@@ -72,13 +67,31 @@ export default new Hono<ApiBindings>()
               ),
         ),
       )
-      .orderBy(...(activity ? [desc(schema.reviewRounds.postedAt), desc(schema.reviewRounds.id)] : []))
+      .orderBy(
+        ...(activity
+          ? [desc(schema.reviewRounds.postedAt), desc(schema.reviewRounds.id)]
+          : [desc(sql`julianday(${schema.reviewRounds.postedAt})`), desc(sql`rowid`)]),
+      )
       .limit(activity ? 20 : -1)
       .offset(activity ? Number(offsetText) : 0)
       .all();
     const result = await Promise.all(
       rounds.map(async (round) => {
         const media = JSON.parse(round.media) as Media[];
+        const dismissal = historyTicket
+          ? deps.db.select().from(schema.reviewDismissals).where(eq(schema.reviewDismissals.roundId, round.id)).get()
+          : undefined;
+        const feedback = historyTicket
+          ? deps.db
+              .select()
+              .from(schema.olderReviewFeedback)
+              .where(eq(schema.olderReviewFeedback.roundId, round.id))
+              .get()
+          : undefined;
+        const latest =
+          round.track === 'prototype-publish'
+            ? latestPublishedPrototypeRound(deps.db, game.id)
+            : latestRoundForTicket(deps.db, game.id, round.ticket);
         const items = await Promise.all(
           media
             .filter(
@@ -111,6 +124,8 @@ export default new Hono<ApiBindings>()
         return {
           id: round.id,
           ticket: round.ticket,
+          round: round.round,
+          superseded: latest?.id !== round.id,
           track: round.track,
           category: round.category,
           ...(includeGameplay ? { buildId: media.find((item) => item.kind === 'build')?.ref ?? null } : {}),
@@ -130,9 +145,9 @@ export default new Hono<ApiBindings>()
           postedAt: round.postedAt,
           ...(historyTicket
             ? {
-                verdict: round.verdict,
-                verdictAt: round.verdictAt,
-                reReview: round.reReview,
+                verdict: dismissal ? 'dismissed' : (feedback?.verdict ?? round.verdict),
+                verdictAt: dismissal?.dismissedAt ?? feedback?.answeredAt ?? round.verdictAt,
+                reReview: feedback?.reReview ?? round.reReview,
                 changedPerNotesSha: deps.db
                   .select()
                   .from(schema.appMeta)
@@ -187,6 +202,16 @@ export default new Hono<ApiBindings>()
       .from(schema.reviewDispatchIntents)
       .where(eq(schema.reviewDispatchIntents.roundId, round.id))
       .get();
+    const dismissal = deps.db
+      .select()
+      .from(schema.reviewDismissals)
+      .where(eq(schema.reviewDismissals.roundId, round.id))
+      .get();
+    const feedback = deps.db
+      .select()
+      .from(schema.olderReviewFeedback)
+      .where(eq(schema.olderReviewFeedback.roundId, round.id))
+      .get();
     const nextPhase = deps.db
       .select()
       .from(schema.reviewPhaseOwners)
@@ -197,11 +222,19 @@ export default new Hono<ApiBindings>()
         ? latestPublishedPrototypeRound(deps.db, game.id)
         : latestRoundForTicket(deps.db, game.id, round.ticket);
     return c.json({
-      status: !round.verdict
-        ? 'open'
-        : intent?.state === 'delivered' || intent?.state === 'consumed'
+      status: dismissal
+        ? dismissal.deliveredAt
           ? 'sent'
-          : 'pending',
+          : 'pending'
+        : feedback
+          ? feedback.deliveredAt
+            ? 'sent'
+            : 'pending'
+          : !round.verdict
+            ? 'open'
+            : intent?.state === 'delivered' || intent?.state === 'consumed'
+              ? 'sent'
+              : 'pending',
       ...(nextPhase ? { nextPhase: { phase: nextPhase.phase, ticket: nextPhase.ticket } } : {}),
       ...(latest && latest.id !== round.id && latest.verdict === null ? { newRound: true } : {}),
     });
@@ -211,7 +244,12 @@ export default new Hono<ApiBindings>()
     const game = authorizedCreatorReviewGame(c);
     const deps = c.get('deps');
     const round = getRound(deps.db, game.id, c.req.param('id'));
-    if (!round || round.verdict !== null) throw new HttpError(404, 'review_round_not_found');
+    if (
+      !round ||
+      round.verdict !== null ||
+      deps.db.select().from(schema.reviewDismissals).where(eq(schema.reviewDismissals.roundId, round.id)).get()
+    )
+      throw new HttpError(404, 'review_round_not_found');
     if (
       (round.track === 'prototype-publish'
         ? latestPublishedPrototypeRound(deps.db, game.id)
@@ -267,24 +305,34 @@ export default new Hono<ApiBindings>()
     const answer = await parseBody(c, Answer);
     const deps = c.get('deps');
     const round = getRound(deps.db, game.id, c.req.param('id'));
+    const initiallyLatest =
+      round &&
+      (round.track === 'prototype-publish'
+        ? latestPublishedPrototypeRound(deps.db, game.id)
+        : latestRoundForTicket(deps.db, game.id, round.ticket)
+      )?.id === round.id;
     if (
       !round ||
-      (round.track !== 'prototype-publish' &&
+      (initiallyLatest &&
+        round.track !== 'prototype-publish' &&
         round.category === 'gameplay' &&
         (JSON.parse(round.media) as Media[]).some((item) => item.kind === 'build' && item.ref !== `live-${round.id}`))
     )
       throw new HttpError(404, 'review_round_not_found');
-    if ((answer.verdict === 'needs_work' || answer.note?.trim()) && answer.reReview === false)
+    if (initiallyLatest && (answer.verdict === 'needs_work' || answer.note?.trim()) && answer.reReview === false)
       await captureRoundTrack(deps, round);
     let guard: string | undefined;
     const ok = deps.db.transaction((tx) => {
-      if (
+      if (tx.select().from(schema.reviewDismissals).where(eq(schema.reviewDismissals.roundId, round.id)).get())
+        throw new HttpError(409, 'review_round_answered');
+      const latest =
         (round.track === 'prototype-publish'
           ? latestPublishedPrototypeRound(tx, game.id)
           : latestRoundForTicket(tx, game.id, round.ticket)
-        )?.id !== round.id
-      )
-        throw new HttpError(409, 'review_round_superseded');
+        )?.id === round.id;
+      if (!latest) {
+        return recordOlderFeedback(tx, game.id, round.id, answer);
+      }
       const answered = answerRound(tx, game.id, round.id, {
         verdict: answer.verdict,
         notes: answer.note ?? null,
@@ -296,8 +344,9 @@ export default new Hono<ApiBindings>()
       return answered;
     });
     if (!ok) throw new HttpError(409, 'review_round_answered');
-    const episode =
-      round.track === 'prototype-publish'
+    const episode = !guard
+      ? undefined
+      : round.track === 'prototype-publish'
         ? null
         : await readReviewEpisode(
             deps.registry.reviewEpisode,
@@ -307,4 +356,42 @@ export default new Hono<ApiBindings>()
           );
     if (guard) bindReviewEpisode(deps.db, game.id, round.ticket, guard, episode);
     return c.json({ status: 'answered' });
+  })
+  .post('/games/:gameId/review-rounds/:id/dismiss', async (c) => {
+    requireCommandOwner(c);
+    const game = authorizedCreatorReviewGame(c);
+    const deps = c.get('deps');
+    const dismissedAt = deps.db.transaction((tx) => {
+      const round = getRound(tx, game.id, c.req.param('id'));
+      if (!round) throw new HttpError(404, 'review_round_not_found');
+      if (round.verdict) throw new HttpError(409, 'review_round_answered');
+      if (tx.select().from(schema.olderReviewFeedback).where(eq(schema.olderReviewFeedback.roundId, round.id)).get())
+        throw new HttpError(409, 'review_round_answered');
+      tx.insert(schema.reviewDismissals)
+        .values({ roundId: round.id, dismissedAt: new Date().toISOString() })
+        .onConflictDoNothing()
+        .run();
+      return tx.select().from(schema.reviewDismissals).where(eq(schema.reviewDismissals.roundId, round.id)).get()!
+        .dismissedAt;
+    });
+    const remainingMs = Math.max(0, dismissalDeadline(dismissedAt) - Date.now());
+    return c.json({ status: 'dismissed', remainingMs });
+  })
+  .delete('/games/:gameId/review-rounds/:id/dismiss', (c) => {
+    requireCommandOwner(c);
+    const game = authorizedCreatorReviewGame(c);
+    const deps = c.get('deps');
+    deps.db.transaction((tx) => {
+      const round = getRound(tx, game.id, c.req.param('id'));
+      if (!round) throw new HttpError(404, 'review_round_not_found');
+      const dismissal = tx
+        .select()
+        .from(schema.reviewDismissals)
+        .where(eq(schema.reviewDismissals.roundId, round.id))
+        .get();
+      if (!dismissal || dismissal.deliveredAt || Date.now() >= dismissalDeadline(dismissal.dismissedAt))
+        throw new HttpError(409, 'review_dismissal_expired');
+      tx.delete(schema.reviewDismissals).where(eq(schema.reviewDismissals.roundId, round.id)).run();
+    });
+    return c.json({ status: 'restored' });
   });

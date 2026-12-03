@@ -35,3 +35,7 @@ Play: <play link>   Clip: <phone-playable MP4>
 ```
 
 The play link starts a named scenario the game declares (`GameModule.scenarios`), so the creator lands in the slice under review. `gm check` fails a play link with no scenario.
+
+When a creator dismisses a review round, the worker receives a `dismissed` verdict after the undo window. Treat it as a dismissal, not an approval or a change request.
+
+Answers to older rounds arrive as feedback on those rounds. The newest round continues to control the ticket's review workflow.

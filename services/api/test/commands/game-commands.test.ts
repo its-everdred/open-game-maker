@@ -168,6 +168,35 @@ const get = async (app: Awaited<ReturnType<typeof makeApp>>['app'], gameId: stri
 };
 
 describe('game commands inbox', () => {
+  it('does not re-show a command after its older round received feedback', async () => {
+    const item = decision({ decision_id: 'decision-1', ticket: { identifier: '42' } });
+    item.context = {
+      ...item.context,
+      long_context_markdown: `${item.context?.long_context_markdown}\n${decisionKeyMarker('reviewed-old')}`,
+    };
+    const { app, deps } = await appWithAiur([item]);
+    postRound(deps.db, {
+      id: 'reviewed-old',
+      gameId: ids.game,
+      track: 'art',
+      phase: 'mock',
+      category: 'art',
+      round: 1,
+      ticket: '42',
+      sha: 'a'.repeat(40),
+      media: '[]',
+      decisionIds: JSON.stringify(['decision-1']),
+      postedAt: '2026-01-01T00:00:00Z',
+    });
+    expect(((await (await get(app, ids.game)).json()) as { commands: unknown[] }).commands).toHaveLength(1);
+    deps.db
+      .insert(schema.olderReviewFeedback)
+      .values({ roundId: 'reviewed-old', verdict: 'approved', answeredAt: '2026-01-01T01:00:00Z' })
+      .run();
+    const body = (await (await get(app, ids.game)).json()) as { commands: Array<{ decision_id: string }> };
+    expect(body.commands.map((item) => item.decision_id)).not.toContain('decision-1');
+  });
+
   it('lists the open Commands of every job in the game, newest first', async () => {
     const { app, deps } = await appWithJobs();
     command(deps, ids.job, ULID);
@@ -468,6 +497,92 @@ async function appWithAiur(decisions: Decision[], answerAsCreator = vi.fn(async 
 }
 
 describe('a registered game’s own Commands', () => {
+  it('does not deliver a queued advance after a newer round appears', async () => {
+    const deps = seed();
+    const round = {
+      gameId: ids.game,
+      track: 'art',
+      phase: 'mock',
+      category: 'art' as const,
+      ticket: '478',
+      sha: 'a'.repeat(40),
+      media: '[]',
+    };
+    postRound(deps.db, { ...round, id: 'old', round: 1, postedAt: '2026-01-01T00:00:00Z' });
+    const input = {
+      source: { kind: 'game' as const, id: ids.game },
+      repo: { owner: 'fixture', name: 'game' },
+      ticket: '478',
+      phase: 'mock' as const,
+      key: 'answer',
+      decisionId: 'decision',
+      createdAt: AT,
+      principal: ids.user,
+      reviewRoundId: 'old',
+    };
+    const id = queueAdvance(deps, input);
+    postRound(deps.db, { ...round, id: 'new', round: 2, postedAt: '2026-01-02T00:00:00Z' });
+    const rework = vi.fn();
+    expect(await deliverQueuedAdvance(deps, id, input, { rework } as unknown as AiurClient)).toBe(false);
+    expect(rework).not.toHaveBeenCalled();
+  });
+  it('answers an older linked command without advancing the current round', async () => {
+    const item = decision({
+      context: { long_context_markdown: `${CREATOR_AUDIENCE_MARKER}\n${decisionKeyMarker('old')}` },
+    });
+    const { app, deps, answerAsCreator } = await appWithAiur([item]);
+    const round = {
+      gameId: ids.game,
+      track: 'art',
+      phase: 'mock',
+      category: 'art' as const,
+      ticket: '478',
+      sha: 'a'.repeat(40),
+      media: '[]',
+    };
+    postRound(deps.db, { ...round, id: 'old', round: 1, postedAt: '2026-01-01T00:00:00Z' });
+    postRound(deps.db, { ...round, id: 'new', round: 2, postedAt: '2026-01-02T00:00:00Z' });
+    const response = await app.request(`/api/v1/games/${ids.game}/commands/d_aiur_1/answer`, {
+      method: 'POST',
+      headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        option_id: 'round',
+        version: 2,
+        advance: 'prototype',
+        review: { likes: ['round'], dislikes: [] },
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(answerAsCreator).toHaveBeenCalledOnce();
+    expect(deps.db.select().from(schema.reviewAnswerGuards).all()).toEqual([]);
+  });
+
+  it('refuses to answer a linked command after its round was dismissed', async () => {
+    const item = decision({
+      context: { long_context_markdown: `${CREATOR_AUDIENCE_MARKER}\n${decisionKeyMarker('old')}` },
+    });
+    const { app, deps, answerAsCreator } = await appWithAiur([item]);
+    postRound(deps.db, {
+      gameId: ids.game,
+      track: 'art',
+      phase: 'mock',
+      category: 'art',
+      ticket: '478',
+      sha: 'a'.repeat(40),
+      media: '[]',
+      id: 'old',
+      round: 1,
+      postedAt: '2026-01-01T00:00:00Z',
+    });
+    deps.db.insert(schema.reviewDismissals).values({ roundId: 'old', dismissedAt: '2026-01-01T01:00:00Z' }).run();
+    const response = await app.request(`/api/v1/games/${ids.game}/commands/d_aiur_1/answer`, {
+      method: 'POST',
+      headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+      body: JSON.stringify({ option_id: 'round', version: 2 }),
+    });
+    expect(response.status).toBe(409);
+    expect(answerAsCreator).not.toHaveBeenCalled();
+  });
   it('lists the open Commands its aiur instance holds when no job owns them', async () => {
     const { app } = await appWithAiur([decision()]);
 

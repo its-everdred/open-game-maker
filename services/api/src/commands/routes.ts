@@ -2,7 +2,7 @@ import { AiurHttpError } from '@ogm/aiur-client';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { schema } from '@ogm/db';
-import { isNull } from 'drizzle-orm';
+import { eq, isNull } from 'drizzle-orm';
 
 import { CommandAnswerBody, decisionKeyFromMarker } from '@ogm/contracts';
 
@@ -28,7 +28,7 @@ import {
   discardReviewAnswer,
   readReviewEpisode,
 } from '../review-rounds/answer-guard.js';
-import { getRound } from '../review-rounds/store.js';
+import { getRound, latestPublishedPrototypeRound, latestRoundForTicket } from '../review-rounds/store.js';
 import { logReviewFeedRefresh } from '../review-rounds/feed-log.js';
 import { requireCommandOwner } from './owner.js';
 
@@ -167,7 +167,24 @@ export default new Hono<ApiBindings>()
       const problem = reviewProblem(command.options, review);
       if (problem !== null) throw new HttpError(400, 'command_review_invalid', problem);
     }
-    const advance = body.advance;
+    const key = decisionKeyFromMarker(decision.context?.long_context_markdown);
+    const round = key ? getRound(deps.db, game.id, key) : null;
+    if (
+      round &&
+      round.ticket === canonical.ticket &&
+      (deps.db.select().from(schema.reviewDismissals).where(eq(schema.reviewDismissals.roundId, round.id)).get() ||
+        deps.db.select().from(schema.olderReviewFeedback).where(eq(schema.olderReviewFeedback.roundId, round.id)).get())
+    )
+      throw new HttpError(409, 'review_round_answered');
+    const older = Boolean(
+      round &&
+      round.ticket === canonical.ticket &&
+      (round.track === 'prototype-publish'
+        ? latestPublishedPrototypeRound(deps.db, game.id)
+        : latestRoundForTicket(deps.db, game.id, round.ticket)
+      )?.id !== round.id,
+    );
+    const advance = older ? undefined : body.advance;
     if (
       advance &&
       (review?.reReview === true ||
@@ -180,8 +197,6 @@ export default new Hono<ApiBindings>()
       throw new HttpError(400, 'command_advance_with_changes');
     const repo = game.githubOwner && game.githubRepo ? { owner: game.githubOwner, name: game.githubRepo } : undefined;
     const phase = advance ? await currentRung(deps, repo, canonical.ticket, advance) : undefined;
-    const key = decisionKeyFromMarker(decision.context?.long_context_markdown);
-    const round = key ? getRound(deps.db, game.id, key) : null;
     const keyedChange =
       !advance &&
       body.change_request &&
@@ -228,12 +243,12 @@ export default new Hono<ApiBindings>()
       review.reReview === undefined;
     const selectedOption = keyedChange ? 'needs_work' : body.option_id;
     const ledgerInput =
-      review === undefined
+      review === undefined || older
         ? undefined
         : { gameId: game.id, command, optionId: selectedOption, review: decisionReview! };
     const answerOption = fields === undefined || singlePick ? body.option_id : undefined;
     const guard =
-      review === undefined
+      review === undefined || older
         ? undefined
         : beginReviewAnswer(deps.db, game.id, canonical.ticket, `command:${decisionId}:${body.version}`, {
             input: ledgerInput!,
@@ -250,6 +265,7 @@ export default new Hono<ApiBindings>()
           decisionId,
           createdAt: new Date().toISOString(),
           principal: requirePrincipal(c, ['user']).userId,
+          ...(round?.ticket === canonical.ticket ? { reviewRoundId: round.id } : {}),
           ...(answerOption ? { option: answerOption } : { response: fields!.response }),
           ...(ledgerInput ? { ledgerInput } : {}),
         }
@@ -299,14 +315,21 @@ export default new Hono<ApiBindings>()
     }
     if (ledgerInput && !tryRecordReview(deps.db, ledgerInput, deps.log))
       throw new HttpError(503, 'review_ledger_pending');
-    if (review !== undefined) {
+    if (review !== undefined && !older) {
       const episode = await readReviewEpisode(
         deps.registry.reviewEpisode,
         game.githubOwner && game.githubRepo ? { owner: game.githubOwner, name: game.githubRepo } : undefined,
         canonical.ticket,
         ['agent:human-review', ...(game.slug ? [`${game.slug}:human-review`] : [])],
       );
-      if (guard) bindReviewEpisode(deps.db, game.id, canonical.ticket, guard, episode);
+      if (guard) {
+        const latest =
+          round?.track === 'prototype-publish'
+            ? latestPublishedPrototypeRound(deps.db, game.id)
+            : latestRoundForTicket(deps.db, game.id, canonical.ticket);
+        if (round && latest?.id !== round.id) discardReviewAnswer(deps.db, game.id, canonical.ticket, guard);
+        else bindReviewEpisode(deps.db, game.id, canonical.ticket, guard, episode);
+      }
     }
     const advanced =
       pendingAdvance && pendingAdvanceId

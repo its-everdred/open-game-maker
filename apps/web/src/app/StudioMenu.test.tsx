@@ -188,6 +188,7 @@ vi.mock('../features/executor-thread/thread', () => ({
 }));
 vi.mock('../features/executor-thread/ExecutorThread', () => ({ ExecutorThread: () => null }));
 vi.mock('../lib/api/session', () => ({ useSession: () => state.session }));
+vi.mock('../routes/games/useGames', () => ({ useGames: () => ({ data: [] }) }));
 vi.mock('../lib/api/auth', () => auth);
 vi.mock('../features/bug-report/send', () => report);
 vi.mock('../lib/sound', () => sound);
@@ -201,6 +202,8 @@ type TestDecision = {
   game_id: string;
   game_title: string;
   decision_id: string;
+  review_round_id?: string;
+  ticket?: string;
   command_id: string;
   job_id: string | null;
   title: string;
@@ -1040,7 +1043,7 @@ describe('StudioMenu', () => {
     expect(document.querySelector('.studio-menu-badge')).toBeNull();
   });
 
-  it('lists the decisions first by topic, in the order given, and opens the one chosen in the deck', () => {
+  it('lists the decision questions in the order given, and opens the one chosen in the deck', () => {
     state.session = { data: { user: { id: 'user-1' } } };
     state.decisions = [decision('d1', { blocking: true }), decision('d2', { summary: undefined, title: 'Gate' })];
     renderMenu('/games');
@@ -1048,13 +1051,25 @@ describe('StudioMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: /Reviews, 2 open/ }));
 
     const list = screen.getByRole('dialog', { name: 'Reviews' });
-    expect(within(list).getByRole('button', { name: /Topic d1/ })).toBeVisible();
+    expect(within(list).getByRole('button', { name: /Which d1/ })).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: /Gate/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Which d2/ }));
 
     expect(screen.getByRole('dialog', { name: 'Gate' })).toBeVisible();
-    expect(screen.getByText('Which d2?')).toBeVisible();
+    expect(within(screen.getByRole('dialog', { name: 'Gate' })).getByText('Which d2?')).toBeVisible();
     expect(list).toBeVisible();
+  });
+
+  it('counts a round and its linked command as one review', () => {
+    state.session = { data: { user: { id: 'user-1' } } };
+    state.workerReviews = [
+      { kind: 'round', gameId: 'game-blobs', round: { id: 'r', ticket: '3', question: 'Which d1?', media: [] } },
+    ];
+    state.decisions = [decision('d1', { ticket: '3', review_round_id: 'r' })];
+    renderMenu('/games');
+    expect(screen.getByRole('button', { name: 'Menu' }).querySelector('.studio-menu-badge')).toHaveTextContent('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.getByRole('button', { name: 'Reviews, 1 open' })).toBeVisible();
   });
 
   // Kevin (#612): queued words-only questions are one entry, set apart from the decisions, and open only when tapped.
@@ -1110,9 +1125,9 @@ describe('StudioMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reviews, 3 open' }));
     expect(screen.getByRole('button', { name: /Quick voice chat.*5 questions/ })).toBeVisible();
-    expect(screen.getByRole('button', { name: /Topic review/ })).toBeVisible();
-    expect(screen.getByRole('button', { name: /Topic report:123/ })).toBeVisible();
-    expect(screen.queryByRole('button', { name: /Topic queued/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Which review/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: /Which report:123/ })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Which queued/ })).toBeNull();
   });
 
   it('counts a game ticket newly waiting for review without overlay text', () => {
@@ -1160,7 +1175,7 @@ describe('StudioMenu', () => {
     );
     expect(screen.queryByRole('dialog', { name: 'Needs Review' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Build #3/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review this round, Review, ticket 3' }));
     expect(screen.getByRole('dialog', { name: 'Needs Review' })).toBeVisible();
   });
 
@@ -1170,7 +1185,7 @@ describe('StudioMenu', () => {
     const view = renderMenu('/games');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Topic d1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Which d1/ }));
     expect(screen.getByRole('dialog', { name: /Topic d1/ })).toBeVisible();
     state.session = { data: { user: { id: 'user-2' } } };
     state.decisions = [decision('d2')];
@@ -1205,7 +1220,7 @@ describe('StudioMenu', () => {
     renderMenu('/g/game-blobs');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('button', { name: /Reviews, 2 open/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Topic d1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Which d1/ }));
     fireEvent.click(within(screen.getByRole('dialog', { name: /Topic d1/ })).getByRole('button', { name: 'A' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Next decision' }));
     expect(screen.getByRole('dialog', { name: /Topic d2/ })).toBeVisible();
@@ -1218,7 +1233,7 @@ describe('StudioMenu', () => {
     const view = renderMenu('/g/game-blobs');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Topic d1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Which d1/ }));
     expect(screen.getByRole('dialog', { name: /Topic d1/ })).toBeVisible();
     state.decisions = [];
     state.reviewLoading = true;
@@ -1237,7 +1252,7 @@ describe('StudioMenu', () => {
     const view = renderMenu('/games');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Topic d1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Which d1/ }));
     expect(screen.getByRole('dialog', { name: /Topic d1/ })).toBeVisible();
 
     state.session = { data: { user: { id: 'user-2' } } };
@@ -1483,7 +1498,7 @@ describe('StudioMenu', () => {
     const trigger = screen.getByRole('button', { name: 'Menu' });
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
-    const row = screen.getByRole('button', { name: /Topic d1/ });
+    const row = screen.getByRole('button', { name: /Which d1/ });
     row.focus();
     fireEvent.click(row);
 
