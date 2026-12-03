@@ -3,8 +3,10 @@
 
 Three primary measures per repo over a window (default: the 14 days before now):
   1. creation -> final merge (p50/p90/max), for tickets closed in the window with at least one merged PR;
+     tickets closed with no merged PR are "abandoned" and counted separately, never inside the percentiles;
   2. hung tickets (a stretch of >= HUNG_H hours with no agent activity and no state change, outside holds);
   3. no-progress time, split into real inactivity, dispatch queue, gate waits and intentional holds.
+Every percentile is printed with its n and window (definitions aligned with PC-Aiur 2026-12-03).
 Definitions and method: docs/plans/2026-12-03-simplify-initiative/baseline-metrics.md.
 
 Sources: GitHub GraphQL (issue label/close timeline, merged PRs) and the aiur daemons' per-ticket event logs
@@ -48,7 +50,7 @@ def gql(query, **vars):
     raise SystemExit('graphql failed')
 
 
-ISSUES_Q = '''query($q:String!,$after:String){search(query:$q,type:ISSUE,first:50,after:$after){pageInfo{hasNextPage endCursor}
+ISSUES_Q = '''query($q:String!,$after:String){search(query:$q,type:ISSUE,first:100,after:$after){pageInfo{hasNextPage endCursor}
 nodes{...on Issue{number title createdAt closedAt state stateReason labels(first:50){nodes{name}}}}}}'''
 PRS_Q = '''query($q:String!,$after:String){search(query:$q,type:ISSUE,first:100,after:$after){pageInfo{hasNextPage endCursor}
 nodes{...on PullRequest{number headRefName mergedAt closingIssuesReferences(first:10){nodes{number}}}}}}'''
@@ -175,7 +177,7 @@ def analyse(data, acts, w0, w1, hung_h=HUNG_H):
     for e in data['events']:
         by_issue.setdefault(e['n'], []).append(e)
     res = {'tickets': 0, 'pc_lane': 0, 'created_in_window': 0, 'closed_in_window': 0,
-           'completed_with_merge': [], 'closed_without_merge': 0, 'open_at_end_ages_h': [],
+           'completed_with_merge': [], 'abandoned': [], 'open_at_end_ages_h': [],
            'buckets': {'active': 0, 'held': 0, 'wait': 0, 'queue': 0, 'idle': 0, 'backlog': 0},
            'hung_tickets': {}, 'hung_episodes': [], 'per_ticket_idle_h': {}, 'per_ticket_wait_h': {}}
     for iss in data['issues']:
@@ -204,8 +206,9 @@ def analyse(data, acts, w0, w1, hung_h=HUNG_H):
                                                     'final_merge': max(merges).isoformat(), 'prs': len(merges),
                                                     'h': hours(max(merges) - created), 'title': iss['title'][:80]})
             else:
-                res['closed_without_merge'] += 1
-        if iss['state'] == 'OPEN' and created <= w1:
+                res['abandoned'].append({'n': num, 'created': iss['createdAt'], 'closed': iss['closedAt'],
+                                         'reason': iss.get('stateReason'), 'title': iss['title'][:80]})
+        if not closed or closed > w1:  # open at the window end, whatever its state now
             res['open_at_end_ages_h'].append(hours(w1 - created))
 
         # Labels at the window start: the current set with every later event undone, newest first.
@@ -281,24 +284,44 @@ def analyse(data, acts, w0, w1, hung_h=HUNG_H):
     return res
 
 
-def summary(name, r):
-    cyc = [c['h'] for c in r['completed_with_merge']]
+def win(a, b):
+    return f'{a:%Y-%m-%dT%H:%MZ} -> {b:%Y-%m-%dT%H:%MZ}'
+
+
+def dist(xs, window):
+    """A distribution is never printed without its n and window (PC-Aiur alignment, 2026-12-03)."""
+    return {'n': len(xs), 'window': window, 'p50': pct(xs, .5), 'p90': pct(xs, .9), 'max': max(xs, default=None)}
+
+
+def summary(name, r, w0, w1):
+    W = win(w0, w1)
+    done = r['completed_with_merge']
+    cyc = [c['h'] for c in done]
+    mid = w0 + (w1 - w0) / 2
     b = {k: round(v * hours(BUCKET)) for k, v in r['buckets'].items()}
     hung_any = len(r['hung_tickets'])
     return {
-        'repo': name, 'tickets': r['tickets'], 'pc_lane_tickets': r['pc_lane'],
+        'repo': name, 'window': W, 'tickets': r['tickets'], 'pc_lane_tickets': r['pc_lane'],
         'created_in_window': r['created_in_window'], 'closed_in_window': r['closed_in_window'],
-        'completed_with_merge': len(cyc), 'closed_without_merge': r['closed_without_merge'],
-        'multi_pr_tickets': sum(1 for c in r['completed_with_merge'] if c['prs'] > 1),
-        'cycle_h': {'p50': pct(cyc, .5), 'p90': pct(cyc, .9), 'max': max(cyc) if cyc else None,
-                    'mean': statistics.mean(cyc) if cyc else None},
+        'completed_with_merge': len(cyc),
+        'abandoned': len(r['abandoned']),  # closed with no merged PR; never inside cycle_h
+        'abandoned_by_reason': _count(a['reason'] or '-' for a in r['abandoned']),
+        'abandoned_tickets': sorted(a['n'] for a in r['abandoned']),
+        'multi_pr_tickets': sum(1 for c in done if c['prs'] > 1),
+        'cycle_h': dict(dist(cyc, W), mean=statistics.mean(cyc) if cyc else None),
+        'cycle_h_cohorts': {
+            'created_in_window': dist([c['h'] for c in done if ts(c['created']) >= w0], W),
+            'created_before_window': dist([c['h'] for c in done if ts(c['created']) < w0], W),
+            'final_merge_first_half': dist([c['h'] for c in done if ts(c['final_merge']) < mid], win(w0, mid)),
+            'final_merge_second_half': dist([c['h'] for c in done if ts(c['final_merge']) >= mid], win(mid, w1)),
+        },
         'open_at_end': len(r['open_at_end_ages_h']),
-        'open_age_h': {'p50': pct(r['open_at_end_ages_h'], .5), 'p90': pct(r['open_at_end_ages_h'], .9),
-                       'max': max(r['open_at_end_ages_h'], default=None)},
+        'open_age_h': dist(r['open_at_end_ages_h'], f'ages at {w1:%Y-%m-%dT%H:%MZ}'),
         'ticket_hours': b,
+        'per_ticket_idle_queue_h': dist(list(r['per_ticket_idle_h'].values()), W),
+        'per_ticket_wait_h': dist(list(r['per_ticket_wait_h'].values()), W),
         'hung_tickets': hung_any, 'hung_episodes': len(r['hung_episodes']),
-        'hung_episode_h': {'p50': pct([e['h'] for e in r['hung_episodes']], .5),
-                           'max': max((e['h'] for e in r['hung_episodes']), default=None)},
+        'hung_episode_h': dist([e['h'] for e in r['hung_episodes']], W),
         'hung_by_state': _count(e['state'] or '-' for e in r['hung_episodes']),
         'hung_tickets_by_kind': {k: len({e['n'] for e in r['hung_episodes'] if _kind(e['state']) == k})
                                  for k in ('idle', 'queue', 'wait')},
@@ -340,7 +363,7 @@ def main():
                 os.makedirs(a.cache, exist_ok=True)
                 json.dump(data, open(cache, 'w'))
         acts = activity(dirs, {i['number'] for i in data['issues']}, w0, w1)
-        out['repos'][key] = summary(key, analyse(data, acts, w0, w1, a.hung_hours))
+        out['repos'][key] = summary(key, analyse(data, acts, w0, w1, a.hung_hours), w0, w1)
     text = json.dumps(out, indent=1, default=str)
     if a.json:
         open(a.json, 'w').write(text)

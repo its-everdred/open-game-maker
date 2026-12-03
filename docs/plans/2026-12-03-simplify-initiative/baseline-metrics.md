@@ -3,9 +3,12 @@
 Kevin's handoff 2026-12-03, section 5: the OGM side of the Experiments baseline. Re-run with
 `scripts/meta/baseline-metrics.py` (read-only; `--end`, `--days`, `--hung-hours`, `--cache`, `--json`).
 
-**Definitions status.** PC-Aiur had not posted its definitions in the GM channel when this was computed, so these are
-NUC's **proposed** definitions. If PC-Aiur's differ, the script takes the thresholds as flags, so the numbers can be
-recomputed to match.
+**Definitions status: definitions aligned with PC-Aiur 2026-12-03.** PC-Aiur adopted NUC's definitions with two changes,
+both applied here: (a) **abandoned** tickets (closed without a merged PR) are counted on their own and never inside
+creation→final merge; (b) every percentile is shown with its **n and window**. Recomputed 2026-12-03 07:40Z from the same
+GitHub pull (taken 05:27Z core / 05:54Z games) and the same event logs, so the window and data match the first run. The only
+number that moved is core's open-at-end count (135 → 136): the script had read "open" from the issue's state at pull time, so
+core #1860, closed after 05:00Z, was missed; it now reads "not closed by the window end".
 
 ## Results (window 2026-11-19 05:00Z → 2026-12-03 05:00Z, 14 days)
 
@@ -17,22 +20,24 @@ recomputed to match.
 | Created in the window | 448 | 187 |
 | Closed in the window | 378 | 174 |
 | …with a merged PR (the cycle-time set) | 345 (17 spanned 2+ PRs) | 147 (37 spanned 2+ PRs) |
-| …closed with no merged PR | 33 | 27 |
-| Open at the window end | 135 | 84 |
+| **Abandoned** (closed with no merged PR; outside the cycle percentiles) | **33** (26 closed as completed, 7 not planned) | **27** (all closed as completed) |
+| Open at the window end | 136 | 84 |
 | Worked by the PC core daemon (`pc:` states) at some point | 138 | 1 |
 
 ### 1. Creation → final merge (hours)
 
-| Cohort | core n | p50 | p90 | max | games n | p50 | p90 | max |
-|---|---|---|---|---|---|---|---|---|
-| **All closed in the window with a merge** | 345 | **9.9** | **158** | **453** | 147 | **23.4** | **410** | **521** |
-| Created in the window | 300 | 7.2 | 67 | 301 | 110 | 11.1 | 79 | 218 |
-| Created before the window (the backlog tail) | 45 | 246 | 401 | 453 | 37 | 388 | 472 | 521 |
-| Final merge in week 1 (11-19 → 11-26) | 182 | 6.8 | 275 | 453 | 68 | 43.2 | 464 | 521 |
-| Final merge in week 2 (11-26 → 12-03) | 163 | 15.6 | 118 | 301 | 79 | 16.7 | 206 | 424 |
+Abandoned tickets are excluded from every row. Windows run 05:00Z to 05:00Z.
 
-**Still open at the window end** (censored, the hidden long tail): core 135 tickets, age p50 119 h, p90 261 h, max 729 h;
-games 84 tickets, p50 210 h, p90 695 h, max 695 h. Most of the games tail is the Dusk Helm work held for the Monday launch
+| Cohort | Window | core n | p50 | p90 | max | games n | p50 | p90 | max |
+|---|---|---|---|---|---|---|---|---|---|
+| **All closed in the window with a merge** | 11-19 → 12-03 | 345 | **9.9** | **158** | **453** | 147 | **23.4** | **410** | **521** |
+| Created in the window | 11-19 → 12-03 | 300 | 7.2 | 67 | 301 | 110 | 11.1 | 79 | 218 |
+| Created before the window (the backlog tail) | 11-19 → 12-03 | 45 | 246 | 401 | 453 | 37 | 388 | 472 | 521 |
+| Final merge in week 1 | 11-19 → 11-26 | 182 | 6.8 | 275 | 453 | 68 | 43.2 | 464 | 521 |
+| Final merge in week 2 | 11-26 → 12-03 | 163 | 15.6 | 117 | 301 | 79 | 16.7 | 206 | 424 |
+
+**Still open at the window end** (censored, the hidden long tail; ages at 12-03 05:00Z): core n = 136, age p50 116 h,
+p90 259 h, max 729 h; games n = 84, p50 210 h, p90 695 h, max 695 h. Most of the games tail is the Dusk Helm work held for the Monday launch
 (`hold:after-monday`).
 
 The long tail is mostly old tickets finally landing (core #255, #350 and #382 were flaky-test fixes created Nov 2-3 and merged
@@ -48,7 +53,7 @@ but its p50 rose in core (6.8 → 15.6 h), so it is not a clean improvement.
 | …stalled live work (`rework`, `error`, `in-progress`, `ci-red`, `retrying`) | 47 | 56 |
 | …a gate wait (`human-review`, `ci-wait`) | 45 | 94 |
 | Hung episodes | 240 | 342 |
-| Episode length p50 / max (h) | 15.3 / 176 | 8.6 / 231 |
+| Episode length, h (n = episodes, 11-19 → 12-03): p50 / p90 / max | n = 240: 15.3 / 57 / 176 | n = 342: 8.6 / 48 / 231 |
 | Hung at some point and still open at the end | 27 | 48 |
 
 A ticket can appear in more than one kind. Episodes by the state they began in: core `todo` 100, `human-review` 74,
@@ -71,8 +76,9 @@ Longest episodes: core #1362 (`todo` 176 h, never dispatched), #1532, #1519 and 
 | Backlog (filed, not released) | 5,396 | 7,255 |
 
 **No-progress = idle + queue + wait:** core **6,395 h** against 1,524 h active (4.2 : 1); games **9,148 h** against 1,854 h active
-(4.9 : 1). Per ticket, idle+queue hours p50 / p90 / max: core 3.3 / 47 / 176, games 7.7 / 61 / 231. Gate-wait hours p50 / p90:
-core 1.8 / 38, games 11.6 / 65.
+(4.9 : 1). Per ticket with any such hours (window 11-19 → 12-03), idle+queue hours p50 / p90 / max: core n = 273,
+3.3 / 47 / 176; games n = 181, 7.7 / 61 / 231. Gate-wait hours p50 / p90 / max: core n = 134, 1.8 / 38 / 144; games
+n = 176, 11.6 / 65 / 205.
 
 ### First reading: the biggest causes of delay
 
@@ -96,7 +102,7 @@ core 1.8 / 38, games 11.6 / 65.
   - p50 no worse than now: core 9.9 h, games 23.4 h;
   - hung tickets per 14 days halved: core 121 → ≤ 60; games 135 → ≤ 65;
   - no-progress : active ratio: core 4.2 → ≤ 2; games 4.9 → ≤ 2.5;
-  - none of these may be reached by relabelling to `hold:*` or closing early: held hours and closed-without-merge are
+  - none of these may be reached by relabelling to `hold:*` or closing early: held hours and abandoned tickets are
     tracked beside them (core 33, games 27 in this window).
 
 
@@ -106,9 +112,14 @@ core 1.8 / 38, games 11.6 / 65.
   Kevin's own issues without one are excluded. It is in scope if it was open at any time in the window.
 - **Creation → final merge.** For tickets **closed in the window** with at least one merged PR: the issue's `createdAt` to
   the **last** merged PR linked to it (head branch `aiur/<n>` / `aiur/<n>-slug`, or GitHub's closing references, merged no later than
-  1 h after close). A ticket that spans several PRs therefore counts once, at its final merge. Closed tickets with no
-  merged PR (cancelled, duplicate, done elsewhere) are counted separately and left out of the percentiles. Tickets still open at
+  1 h after close). A ticket that spans several PRs therefore counts once, at its final merge. Tickets still open at
   the window end are reported as **open ages** (censored), so the long tail is not hidden by only counting finishers.
+- **Abandoned.** A ticket closed in the window with no merged PR linked to it (cancelled, duplicate, done elsewhere,
+  superseded), whatever GitHub's close reason says. Counted and listed on its own (`abandoned`, `abandoned_by_reason`,
+  `abandoned_tickets` in the JSON), **never** inside creation→final merge. A rise in abandoned tickets next to a better cycle
+  time is a sign of closing work early, not an improvement.
+- **Every percentile carries its n and window** (`{n, window, p50, p90, max}` in the JSON; n and window columns in these
+  tables). Open ages are measured at the window end.
 - **Ticket-hours.** Each ticket's open time inside the window, in 5-minute buckets, classed in this order:
   1. **active:** an Aiur ticket-event log line (agent command, progress, push, lifecycle) in the bucket or the 10 minutes
      before it, or a state-label change in the bucket;
@@ -127,7 +138,7 @@ core 1.8 / 38, games 11.6 / 65.
 
 ## Method and sources
 
-- **GitHub** (GraphQL search, 50 per page): every issue open now or updated in the window, with its current labels,
+- **GitHub** (GraphQL search, 100 per page): every issue open now or updated in the window, with its current labels,
   created and closed times. Merged PRs for the window plus 30 days before it (head branch and closing references).
 - **Label history:** the repo-wide REST list `repos/<r>/issues/events`, newest first, back to the window start. The labels at the
   window start are rebuilt by undoing each later event from the current set. Not GraphQL `timelineItems`: on
@@ -153,6 +164,7 @@ core 1.8 / 38, games 11.6 / 65.
   looping without output (for example a no-op turn loop). It is an upper bound on real work.
 - **Games label history:** the repo events list stops at 300 pages, which for games reached back only to
   2026-11-19 16:26Z. Older history comes from each issue's own events list (same data, more calls).
-- **Closed with no merged PR** (core 33, games 27) are outside the cycle percentiles. Linking uses `aiur/<n>` branches and
+- **Abandoned** (core 33, games 27) are outside the cycle percentiles. 26 of core's 33 were closed as "completed" with no
+  merged PR found: done inside another ticket's PR, or a link this method misses. Linking uses `aiur/<n>` branches and
   GitHub closing references, so a PR on another branch name with no closing reference would be missed.
 

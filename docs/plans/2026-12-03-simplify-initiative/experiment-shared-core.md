@@ -1,0 +1,144 @@
+# Experiment pre-registration: shared core, request-only bumps + per-game pins
+
+Kevin's handoff 2026-12-03, sections 5 and 11. Owner: OGM Claude (NUC metrics lane). Registered 2026-12-03 ~07:50Z,
+before any post-period result was read. Format follows the `aiur-experiment` spec mode (preregistration.v1 fields); it is
+not yet in the Experiments store (see "Registration" at the end).
+
+## Treatment
+
+| Part | Change | Status at registration |
+|---|---|---|
+| T1 | **core #1873** (PR #1878): `auto-update` bumps Open-Games' core only on an explicit request, and skips a request when no vendored package changed | PR merged 2026-12-03 06:05Z. **Not yet installed** on the host: the running `executor/auto-update.sh` has no request gating (checked 07:35Z); the last automatic bump run started 02:49Z |
+| T2 | **open-games #1366** (for issue #1364): each game pins its own core version set | merged 2026-12-03 06:38Z (`ea3059886`) |
+
+**Not part of this treatment:** core #1874 (rebuild and republish only the games whose core changed, SC-3). Until it
+lands, a requested bump still runs CI for every game and republishes every game. It is a separate later experiment and a
+confounder here (below).
+
+## Hypothesis
+
+With bumps made on request only and each game on its own pin, core bumps stop being a large share of Open-Games merges
+and stop holding the merge lock most of the day, and this does not make game publishes slower or less reliable.
+
+## Baseline (frozen)
+
+Window **2026-11-19 00:00Z → 2026-12-03 05:00Z** (341 h, 14.21 d), the shared-core.md §2 window. Computed with
+`scripts/meta/core-bump-metrics.py --start 2026-11-19T00:00Z --end 2026-12-03T05:00Z` at `1e2fd92e8`; the output is
+in the appendix (sha256 prefix `8bea9c19f23f8045`). The guardrails use the ticket baseline in `baseline-metrics.md`
+(window 2026-11-19 05:00Z → 2026-12-03 05:00Z, definitions aligned with PC-Aiur).
+
+## Metrics
+
+| Role | Metric (script line) | Definition | Baseline (n, window as above) | Expected direction | Success threshold |
+|---|---|---|---|---|---|
+| **Primary** | Bump share of merges (`[A]`) | merged open-games PRs with head `executor/core-bump` ÷ all merged open-games PRs | **110 / 424 = 26 %**; 7.7 bumps/day | down | **≤ 10 %** of merges **and** ≤ 2 bumps/day |
+| Secondary 1 | Bump-lock hold % (`[B2]` in flight) | wall-clock hours with a bump run in flight (last `og-merge started for bump PR` → merge or last publish, union of intervals) ÷ window hours | **190 of 341 h = 56 %** | down | **≤ 15 %** |
+| Secondary 2 | Publish time (`[B2]` start → last publish) | (a) summed bump-run hours per day; (b) per run, start → last publish | (a) **200 h / 14.21 d = 14.1 h/day**; (b) n = 110, median 75, p90 135 min | (a) down; (b) unchanged until #1874 | (a) **≤ 4 h/day**; (b) median no more than 25 % above 75 min |
+| Secondary 3 | Bump publish success (`[D]` bump total) | `exit=0 og-publish <slug>` ÷ all `exit=<n> og-publish` lines in each bump's final og-merge log | **198 ok / 333 = 59 %** (Blobs 68 %, Dusk Helm 58 %, Goblin Cellar 60 %, RestoreBound 48 %) | up or unchanged | **≥ 59 %**, reported only when n ≥ 10 publishes; below that, descriptive |
+| Guardrail | Game-PR publish success (`[D]` game total) | same, in game-PR batch logs | 71 / 105 = 68 % | not down | ≥ 60 % |
+| Guardrail | Game PR open → merge (`[B3]`) | merged non-bump open-games PRs | n = 314, median 199 min | not up | median ≤ 240 min |
+| Guardrail | Games creation → final merge, p50 (baseline-metrics.py) | tickets closed in the window with a merged PR | n = 147, p50 23.4 h | not up | p50 ≤ 23.4 h |
+| Guardrail | Games abandoned tickets (baseline-metrics.py) | closed in the window with no merged PR | 27 per 14 d | not up | ≤ 27 per 14 d, prorated |
+
+Also reported, not tested: bump requests consumed and retained (`[A2]`); bump pushes per day (baseline 9.6/day); bumps
+with no vendored change (baseline 26 of 109 pairs; should now be 0, since T1 skips them); games with a pin older than
+14 days (the cost side of per-game pins).
+
+**Statistics.** One primary, α = 0.05, one-sided (a decrease). The test compares the two proportions of bump merges,
+run by the Experiments engine (X4) when registered; no p-values or power are computed by hand here. Secondaries use
+Benjamini-Hochberg at q = 0.10. Guardrails are pass/fail on the thresholds above. Minimum detectable effect worth
+acting on: the bump share halved (26 % → 13 %), in percentage points of merges. Planned n: copied from X4's baseline
+power plan at registration, not estimated here.
+
+## Window
+
+- **T0** = the later of (a) the #1873 patch running in the live `auto-update` loop, confirmed by its post-deploy check
+  (a requested bump and a retry seen in `auto-update.log`), and (b) T2's merge (06:38Z 2026-12-03). T0 is recorded in
+  this document when (a) happens.
+- **Post period:** T0 → T0 + 7 days, run with the same script and the same definitions. Rates are per day, so the 7-day
+  post period compares with the 14-day baseline.
+- **Minimum sample:** if fewer than 100 open-games PRs merge in the 7 days, extend to 14 days (decided now, not after
+  looking). One confirmatory read at the end; any earlier look is descriptive and does not stop the experiment.
+- **Exclusions (fixed now):** the hours between T2 and T0, when per-game pins were live but bumps were still automatic,
+  are excluded. Migration PRs that only move games onto their first pin count as normal game PRs (they are real merges)
+  and are listed by number.
+
+## Decision rule
+
+- **Retain:** the primary meets its threshold, no guardrail fails, and secondary 1 meets its threshold.
+- **Revise:** the primary passes but a guardrail fails (for example, publish success drops because games drift onto old
+  pins). Fix the cause and re-run for 7 days.
+- **Revert:** the primary fails while bumps still run automatically (T1 not working), or a guardrail fails in a way the
+  treatment caused and cannot be fixed within the revise round.
+- **Inconclusive:** a confounder below changes the workload or the publish path mid-window. Say so and re-run the
+  window; do not report it as a win.
+
+## Confounders (each gets a row in the report)
+
+1. **core #1874 (SC-3) landing in the window** changes which games are rebuilt and republished. If it lands, split the
+   post period at its install and report the part before it as this experiment.
+2. **`publish-skip.txt`** suppressed Dusk Helm and RestoreBound publishes in the baseline (24 and 23). RestoreBound left it
+   on 12-02. Any change to that file changes publish counts and success; report publish success per game.
+3. **Dusk Helm hold** (`hold:after-monday`): resuming Dusk Helm work raises game-PR volume, which lowers the bump share
+   without any bump change. Report bump counts per day beside the share.
+4. **Launch-week workload.** The baseline includes the Monday 11-30 launch push; the post period follows it. Report merged
+   game PRs per day in both periods.
+5. **og-merge lock release before publishing** (12-02) already shortens lock holds for the baseline's last day; the
+   post period has it throughout. It lowers secondary 1 a little without T1.
+6. **Host-latest `gm` and host services** (publish checks, QA hook, games host) change with every core deploy and affect
+   publish success for every game, whatever its pin.
+7. **Host faults:** the /mnt/data SSD fault (12-03), load spikes and daemon restarts can fail publishes and stretch lock
+   holds. Log them from the hourly health records.
+8. **Aiur changes** from PC-Aiur's simplification work (lifecycle, dispatch) change how fast game PRs reach the merge
+   step. Record the aiur version at T0 and at the end.
+9. **Request volume:** request-only bumps are only as rare as the requests. Count who requested each bump and why; a
+   share that stays low because nobody asked while games needed a core fix is a guardrail problem, not a win.
+10. **Log limits** (same in both periods): reruns overwrite a bump's og-merge log, so publish attempts are undercounted;
+    no PR-ready time is logged, so lock wait per game PR stays an upper bound.
+
+## Registration
+
+- Blind: written from the spec, the two baselines and the shared-core plan only. No post-T2 outcome was read.
+- Not yet in the Experiments store. When PC-Aiur confirms the shared-core experiment belongs there, register it with
+  `aiur experiments create` and `freeze` (or `import-baseline` with the appendix), then copy planned n from X4 into
+  this document. Any later change is an amendment with its reason, kept beside this original.
+
+## Appendix: frozen baseline output
+
+```
+WINDOW 2026-11-19 00:00Z -> 2026-12-03 05:00Z (341 h, 14.21 d)
+[A] merged open-games PRs: 424; core-bump PRs: 110 (26%); 7.7 bumps/day
+    bumps merged per day: {'11-19': 15, '11-21': 1, '11-22': 5, '11-23': 6, '11-24': 8, '11-25': 5, '11-26': 12, '11-27': 10, '11-28': 8, '11-29': 15, '11-30': 9, '12-01': 5, '12-02': 11}
+    bump PR open->merge: n=110 median=35 p90=113 max=2066 min
+    core main first-parent commits in window: 481
+    consecutive bump pairs: 109; no change in any vendored package: 26; no change in game-runtime packages: 60
+[B4] bump wait, first deferral -> og-merge start: n=33 median=60 p90=132 max=510 min
+[A2] auto-update in window: bump pushes 136 (9.6/day); og-merge starts 136; red-bump reruns 0; deferrals 38; skipped (no vendored change) 0; requests consumed 0, retained 0
+[B] lock hold bump: n=110 median=77 p90=153 max=2066 min; total 207.6 h
+[B] lock hold bump-batch: n=1 median=180 p90=180 max=180 min; total 3.0 h
+[B] lock hold game-batch: n=88 median=28 p90=55 max=102 min; total 43.6 h
+[B2] bump final run start->merge (lock wait + CI of every game): n=110 median=34 p90=82 max=2066 min
+[B2] bump final run start->last publish: n=110 median=75 p90=135 max=2066 min; summed 200 h
+[B2] wall-clock hours with a bump run in flight: 190 h of 341 h (56%); with a game batch in flight: 44 h
+[B3] game PR open->merge: n=314 median=199 p90=2368 max=20833 min
+[B3] game PRs with a bump run in flight while open (lock-wait upper bound): 270/314; overlap n=270 median=190 p90=2066 max=8129 min
+[D] publish bump blobs          ok=65 fail=30 (68% ok)
+[D] publish bump dusk-helm      ok=42 fail=30 (58% ok)
+[D] publish bump goblin-cellar  ok=58 fail=39 (60% ok)
+[D] publish bump restorebound   ok=33 fail=36 (48% ok)
+[D] publish game blobs          ok=25 fail=13 (66% ok)
+[D] publish game dusk-helm      ok=33 fail=10 (77% ok)
+[D] publish game goblin-cellar  ok=12 fail=4 (75% ok)
+[D] publish game restorebound   ok=1 fail=7 (12% ok)
+[D] publish bump total ok=198 fail=135 (59% ok); attempts 23.4/day
+[D] publish game total ok=71 fail=34 (68% ok); attempts 7.4/day
+[D] publishes skipped by publish-skip.txt: {'dusk-helm': 24, 'restorebound': 23}
+[C] standalone og-publish blobs: n=3 median=33 p90=367 max=367 min
+[C] standalone og-publish dusk-helm: n=4 median=173 p90=12911 max=12911 min
+[C] standalone og-publish goblin-cellar: n=7 median=31 p90=7589 max=11285 min
+[C] standalone og-publish restorebound: n=9 median=31 p90=68 max=10415 min
+[C] vite build step blobs: n=131 median=0.6 p90=1.1 min
+[C] vite build step dusk-helm: n=137 median=1.0 p90=2.3 min
+[C] vite build step goblin-cellar: n=115 median=0.5 p90=1.3 min
+[C] vite build step restorebound: n=106 median=0.2 p90=0.5 min
+```

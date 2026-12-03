@@ -198,6 +198,40 @@ fixes, not a cutover.
 **Out of scope for the trial:** in-app Commands, chat, spend caps, the Energy meter, New Game, and production deploys of
 game builds beyond the normal post-merge publish.
 
+### 4a. Round 1: one worker type, one repo
+
+The 8-ticket set above spans two repos and four roles. Round 1 narrows it so the first result is cheap and attributable;
+the full set is round 2, run only if round 1 passes.
+
+- **Repo:** core (`its-everdred/open-game-maker`) only. Its merge gate is the hosted `required` check, so no host step
+  (`og-merge`, publish, shell stills) has to learn about `gc/<n>` branches.
+- **Worker type:** one code worker (Codex, the gamebuilder model and effort Aiur workers use now), with the core worker
+  prompt and the `aiur-agent`-equivalent skills ported to a pack. No visual, asset, review-media or Command work.
+- **Tickets:** 4 from the core backlog, of the kinds in items 1-4 above (gm CLI fix, API bug, flaky test, skill/doc fix),
+  each sized to merge in a day. **Control:** 4 matched core tickets worked by the NUC Aiur fleet in the same days.
+- **Window:** 5 calendar days from the first trial dispatch.
+- **Measures:** the list above, reported per ticket with n and window (the aligned baseline definitions).
+- **Pass (go to round 2):** 0 double claims; no Gas City write to any `agent:*`/`pc:*` label; at least 3 of 4 merged in the
+  window; p50 creation→merge no worse than the control's; no hung episode of 8 h or more; interventions per ticket at or
+  below the control's; no defect found within 48 h of a trial merge that the control set does not also show; at most
+  2 h of upkeep per day after day 1; the host stays inside its memory and CPU caps with the trial running.
+- **Fail:** any double claim or label write, a trial process taking memory from the game servers, or 2 or fewer of 4
+  merged. **Inconclusive** (3 of 4 with a worse p50, or more interventions): one more 4-ticket round with the fixes.
+
+**Rollback** (any fail trigger, or Kevin's call; minutes, no data loss):
+1. Stop the Gas City supervisor, its agents and Dolt, and disable their units so nothing restarts at boot. They run under
+   their own capped systemd slice, so stopping them touches no Aiur, stack or game-server process.
+2. For each trial ticket not yet merged: leave its `gc/<n>` branch and PR in place (nothing is deleted), mark the PR
+   draft, and comment the hand-back on the issue. The Executor then releases the issue to Aiur in the normal way (an Aiur
+   state label plus `--todo`); the Aiur worker starts from main and may reuse the branch's commits.
+3. Trial PRs already merged stay: they passed the same `required` gate. A defect found later is fixed by a normal ticket
+   and PR, never by a force-push.
+4. Record the result, the trigger and the upkeep hours in this document and in the spike's report to PC-Aiur.
+
+**Open for Kevin (on his review page, not decided here):** which machine runs the city, which GitHub identity it pushes
+as, and whether full parity (scope C) gets funded. Round 1 needs the first two; its plan does not depend on which answer
+he picks.
+
 ## 5. Open points for PC-Aiur (capability checks this map depends on)
 
 1. `bd github sync`: direction, conflict rules and label mapping. Can it write status back, or must the bridge do it?
