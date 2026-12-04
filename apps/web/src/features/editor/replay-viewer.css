@@ -16,11 +16,11 @@
   max-height: min(55vh, 420px);
   overflow: auto;
   padding: 14px;
-  color: var(--glass-ink, #f5f1e7);
-  background: var(--glass-panel, rgb(18 22 28 / 94%));
-  border: 1px solid var(--glass-border, rgb(255 255 255 / 18%));
+  color: var(--ink);
+  background: var(--surface-card);
+  border: 1px solid var(--surface-raised);
   border-radius: 14px;
-  box-shadow: 0 12px 36px rgb(0 0 0 / 35%);
+  box-shadow: var(--pop);
 }
 
 .replay-viewer-header,
