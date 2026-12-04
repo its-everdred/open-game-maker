@@ -151,12 +151,23 @@ describe('outbox relay', () => {
     expect(rejected()).toEqual([expect.objectContaining({ reason: 'job_mismatch' })]);
   });
 
-  it('rejects a known job from a workspace the trusted launcher did not register', async () => {
+  // Only launcher-registered workspaces are read, so the relay never walks the whole fleet tree looking for outboxes.
+  it('does not read a workspace the trusted launcher did not register', async () => {
     const { deps, relay, append, rejected } = await setup({ registered: false });
     await append(line({}, { kind: 'text', text: 'claim another workspace' }));
     await relay().scan();
     expect(listSince(deps.sqlite, JOB_ID, 0)).toEqual([]);
-    expect(rejected()).toEqual([expect.objectContaining({ reason: 'workspace_unregistered' })]);
+    expect(rejected()).toEqual([]);
+  });
+
+  it('ignores a registered workspace outside the relay root', async () => {
+    const { deps, relay } = await setup({ registered: false });
+    const outside = await mkdtemp(join(tmpdir(), 'ogm-chat-outside-'));
+    await mkdir(join(outside, '.gm', 'outbox'), { recursive: true });
+    await appendFile(join(outside, '.gm/outbox/chat.jsonl'), line({}, { kind: 'text', text: 'outside' }));
+    registerWorkspace(deps.sqlite, JOB_ID, outside);
+    await relay().scan();
+    expect(listSince(deps.sqlite, JOB_ID, 0)).toEqual([]);
   });
 
   it('rejects a line for a job the directory does not know', async () => {
