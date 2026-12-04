@@ -13,6 +13,7 @@ description: Run Open Game Maker's agent fleet as its Executor. The OGM layer ov
    - not the meta-improve pass: `ogm-meta-pass.timer` types it into this session hourly. Check `systemctl --user is-active ogm-meta-pass.timer ogm-health-audit.timer`;
    - the Khala watch (the 0.4.17 binary);
    - the review-page relay agent (`Agent` with `subagent_type: review-relay`, defined in `.claude/agents/review-relay.md`). It must ALWAYS be running (Kevin 2026-11-26: "always keep it on"). The moment its completion notification arrives, start the next one in the same turn, with no other work first; also restart it after any interrupt.
+   - Before respawning any lane after a compaction, read its last notification: "waiting on its own background work" means it is still alive and resumes by itself; respawning it makes a duplicate (12-04 09:00Z: two ops and two metrics lanes).
 3. Attach this session to both daemons: `aiur-main executor-attach --harness claude`, run from each checkout (wrap it in `executor/retry.sh` under load). Then drain the wake backlog with `executor-wait --as nuc-ogm-executor`, because a tail-only monitor never moves the cursor (8,132 wakes were pending on 2026-11-28). Kevin, 2026-11-28: "whenever running /aiur-run agent should attach session". He later said "stop linking dashboard urls", so never put dashboard links in replies.
 4. Run `executor/quick-check.sh`. Then run `aiur-main queue show` in **both** repos.
 
