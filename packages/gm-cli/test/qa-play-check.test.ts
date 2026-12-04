@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bootDeadlineFailure,
   changedShare,
+  drawnArea,
   expectsHostStick,
   firstTapPath,
   hasTapPath,
@@ -299,5 +300,70 @@ describe('qa play-check frames', () => {
     const before = await split('#000000', '#000000');
     expect(await changedShare(before, before)).toBe(0);
     expect(await changedShare(before, await split('#000000', '#ffffff'))).toBeCloseTo(0.5, 1);
+  });
+
+  /* RestoreBound on a 390x844 phone: the game draws a 390x290 band, the rest is black letterbox (#1966). */
+  describe('a letterboxed portrait game', () => {
+    const band = { top: 277, height: 290 };
+    const stick = { left: 40, top: 680, size: 120 };
+    const frame = (heroLeft: number, knobLeft: number) =>
+      sharp({ create: { width: 390, height: 844, channels: 3, background: '#000000' } })
+        .composite([
+          // The bedroom: a striped floor, so the band is not flat.
+          ...Array.from({ length: 10 }, (_, row) => ({
+            input: {
+              create: { width: 390, height: 29, channels: 3 as const, background: row % 2 ? '#6b4f3a' : '#7d5f47' },
+            },
+            left: 0,
+            top: band.top + row * 29,
+          })),
+          {
+            input: { create: { width: 48, height: 48, channels: 3 as const, background: '#e8c170' } },
+            left: heroLeft,
+            top: 400,
+          },
+          {
+            input: { create: { width: stick.size, height: stick.size, channels: 3 as const, background: '#3a3a3a' } },
+            left: stick.left,
+            top: stick.top,
+          },
+          {
+            input: { create: { width: 40, height: 40, channels: 3 as const, background: '#d0d0d0' } },
+            left: knobLeft,
+            top: stick.top + 40,
+          },
+        ])
+        .png()
+        .toBuffer();
+    const exclude = [
+      { left: stick.left / 390, top: stick.top / 844, width: stick.size / 390, height: stick.size / 844 },
+    ];
+
+    it('finds the band the game draws in, ignoring the stick', async () => {
+      const area = await drawnArea(await frame(100, stick.left + 40), exclude);
+      // A band edge partly covers one thumbnail cell (844 / 96 px) at each end.
+      expect(Math.abs(area.top * 844 - band.top)).toBeLessThanOrEqual(844 / 96);
+      expect(Math.abs(area.height * 844 - band.height)).toBeLessThanOrEqual((2 * 844) / 96);
+      expect(area.width).toBe(1);
+    });
+
+    it('passes a small hero step and still fails an unchanged frame', async () => {
+      const idle = await frame(100, stick.left + 40);
+      const moved = await frame(132, stick.left + 70);
+      const idleChange = await changedShare(idle, idle, exclude);
+      // Over the whole viewport the hero's step alone stays under the bar.
+      expect(await changedShare(idle, await frame(132, stick.left + 40))).toBeLessThan(0.02);
+      expect(judgePlay(played({ idleChange, inputChange: await changedShare(idle, moved, exclude) })).failures).toEqual(
+        [],
+      );
+      expect(judgePlay(played({ idleChange, inputChange: await changedShare(idle, idle, exclude) })).failures).toEqual([
+        'one stick did not change the frame (idle 0%, input 0%)',
+      ]);
+    });
+
+    it('does not count the stick moving on its own', async () => {
+      const idle = await frame(100, stick.left + 40);
+      expect(await changedShare(idle, await frame(100, stick.left + 70), exclude)).toBe(0);
+    });
   });
 });
