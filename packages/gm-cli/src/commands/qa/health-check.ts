@@ -31,6 +31,7 @@ import { readEnvFile } from '../publish/index.js';
 import { tapGameStep } from '../../qa-tap-path.js';
 import { healthChromiumDns } from '../../qa-health-dns.js';
 import { measureBlankFrameRate, measureRenderedFrameRate } from '../../qa-frame-control.js';
+import { measureScopedConcurrentFrames, sampleCanvasFrames } from '../../qa-concurrent-frame-control.js';
 
 const USER_AGENTS = {
   iphone:
@@ -95,6 +96,9 @@ export const command: GmCommand = {
     let missingQaInvite = false;
     let hostInconclusive = false;
     const frameControl: { blank?: number; rendered?: number; postBlank?: number; postRendered?: number } = {};
+    let concurrentFrames: Awaited<ReturnType<typeof measureScopedConcurrentFrames>> | undefined;
+    let concurrentProbe: Promise<NonNullable<typeof concurrentFrames>> | undefined;
+    const captureIntervals: { startedAtMs: number; endedAtMs: number; error: 'timeout' | 'other' | null }[] = [];
     let frameReadiness:
       | {
           iframeVisible: boolean | null;
@@ -154,7 +158,7 @@ export const command: GmCommand = {
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, gamesHostMapping, frameControl, frameReadiness, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, gamesHostMapping, frameControl, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
@@ -399,8 +403,23 @@ export const command: GmCommand = {
                 frameReadiness.spreads = [];
                 frameReadiness.captureErrors = [];
                 for (const canvas of canvases.slice(0, 8)) {
+                  const startedAtMs = Date.now();
                   const { image, error } = await healthCaptureFrame(() => canvas.screenshot({ timeout: 5_000 }));
+                  captureIntervals.push({ startedAtMs, endedAtMs: Date.now(), error });
+                  if (captureIntervals.length > 16) captureIntervals.shift();
                   frameReadiness.captureErrors.push(error);
+                  if (error === 'timeout' && !concurrentProbe) {
+                    concurrentProbe = measureScopedConcurrentFrames(
+                      verify,
+                      {
+                        runtimeDir: ctx.config.runtimeDir,
+                        device,
+                        software: ctx.config.verifySoftwareGl,
+                        dnsArgs: dns?.args,
+                      },
+                      () => canvas.evaluate(sampleCanvasFrames),
+                    );
+                  }
                   const spread = image ? await frameStddev(image) : null;
                   frameReadiness.spreads.push(spread);
                   if (spread !== null && healthFrameReady(trace, spread, BLANK_STDDEV, loadingVisible !== false)) {
@@ -513,6 +532,7 @@ export const command: GmCommand = {
           failures.push(clean(error instanceof Error ? error.message.split('\n')[0]! : String(error)));
         } finally {
           clearTimeout(deadline);
+          if (concurrentProbe) concurrentFrames = await concurrentProbe;
           if (resourceConsoleErrors > httpErrors.length)
             failures.push('an HTTP resource error had no attributable response');
           if (
