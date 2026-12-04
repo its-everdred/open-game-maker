@@ -388,7 +388,7 @@ describe('GET /api/catalog/style-families', () => {
     expect((await app.request(path)).status).toBe(401);
     const image = await app.request(path, { headers: { ...asUser(CREATOR.userId), cookie: 'session=test' } });
     expect(image.status).toBe(200);
-    expect(image.headers.get('cache-control')).toBe('private, no-store');
+    expect(image.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
     expect(new Uint8Array(await image.arrayBuffer())).toEqual(PNG);
   });
 
