@@ -24,6 +24,8 @@ awk -v c="$(date -u -d '24 hours ago' +%FT%TZ)" '/^20[0-9][0-9]-[0-9][0-9]-[0-9]
 
 # 3. Loops whose log went quiet (a dead loop stops everything downstream).
 systemctl --user is-active -q ogm-automerge.service || echo "LOOP-DEAD ogm-automerge.service not active (systemctl --user start ogm-automerge)"
+# Core main CI red blocks every core PR (12-04: red 18:35Z, found 21:15Z through a STUCK PR).
+mr=$(timeout 60 gh run list -R its-everdred/open-game-maker --branch main --workflow ci.yml -L 1 --json conclusion,headSha -q '.[0]|select(.conclusion=="failure")|.headSha[0:9]' 2>/dev/null); [ -n "$mr" ] && echo "MAIN-RED core main CI failed at $mr: find the breaking PR, file or rework its owner, mark blocked PRs natively"
 # A built aiur release waits for the Executor to write its sha to executor/.aiur-safe (PC soak). 12-02: f3aa8d58b sat staged 1 h unmarked.
 # A sha already asked of PC-Aiur goes in executor/.aiur-safe-awaiting (one per line) so the wait isn't re-flagged P0 each hour (12-04: 7f5c0f95b flagged 4 passes).
 st=$(sed -n 's/^source_sha=//p' ~/.aiur/ogm-release-next/AIUR_BUILD_STAMP 2>/dev/null); run=$(sed -n 's/^source_sha=//p' ~/.aiur/ogm-release/AIUR_BUILD_STAMP 2>/dev/null)
