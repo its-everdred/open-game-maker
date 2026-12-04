@@ -36,6 +36,7 @@ describe('agent route session boundary', () => {
     '/api/v1/games/g/question-session/dismiss',
     '/api/v1/games/g/inbox-dismissals/x',
     '/api/v1/games/g/review-rounds/r/answer',
+    '/api/v1/games/g/review-play-check',
     '/api/v1/games/g/workers',
     '/api/v1/games/g/tickets/1/conversation',
     '/api/v1/games/g/previews/1/answer',
