@@ -117,231 +117,240 @@ export const command: GmCommand = {
       samples = (
         await Promise.all(
           VIEWPORTS.map(async ({ name, width, height }): Promise<ResumeSample[]> => {
-            let context: Awaited<ReturnType<typeof browser.newContext>>;
-            try {
-              context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
-            } catch (error) {
-              viewportErrors.push(error);
-              return [];
-            }
-            let operationFailed = false;
-            let operationError: unknown;
-            let closeFailed = false;
-            let closeError: unknown;
             const results: ResumeSample[] = [];
-            try {
-              await context.addCookies([
-                { name: qa.OGM_QA_SESSION_COOKIE_NAME!, value: qa.OGM_QA_SESSION_COOKIE!, url: app },
-              ]);
-              const page = await context.newPage();
-              const requests = new Map<object, { kind: string; started: number; ended?: number; failed: boolean }>();
-              page.on('request', (request) => {
-                const url = new URL(request.url());
-                const kind = url.searchParams.has('ogm-version')
-                  ? 'deploy-check'
-                  : url.pathname === '/api/v1/games'
-                    ? 'games-fetch'
-                    : request.resourceType() === 'image'
-                      ? 'image'
-                      : '';
-                if (kind) requests.set(request, { kind, started: Date.now(), failed: false });
-              });
-              page.on('requestfinished', (request) => {
-                const item = requests.get(request);
-                if (item) item.ended = Date.now();
-              });
-              page.on('requestfailed', (request) => {
-                const item = requests.get(request);
-                if (item) {
-                  item.ended = Date.now();
-                  item.failed = true;
-                }
-              });
-              await page.goto(`${app}/all`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
-              const selected = page
-                .locator('.games-screen [role="gridcell"][data-game-id]')
-                .filter({ has: page.locator('.games-spotlight') });
-              const cell = page.locator('.games-screen [role="gridcell"][data-game-id]').first();
-              await cell.waitFor({ state: 'visible', timeout: 60_000 });
-              if (!(await selected.count())) {
-                try {
-                  const tile = cell.locator('.game-tile');
-                  const point = await boundedResume(
-                    tile.evaluate(async (element) => {
-                      const button = element as HTMLButtonElement;
-                      const deadline = performance.now() + 10_000;
-                      do {
-                        const rect = button.getBoundingClientRect();
-                        const x = rect.left + rect.width / 2;
-                        const y = rect.top + rect.height / 2;
-                        const hit = document.elementFromPoint(x, y);
-                        const style = getComputedStyle(button);
-                        if (
-                          button.isConnected &&
-                          !button.disabled &&
-                          rect.width > 0 &&
-                          rect.height > 0 &&
-                          style.visibility === 'visible' &&
-                          hit &&
-                          button.contains(hit)
-                        )
-                          return { x, y };
-                        await new Promise((done) => setTimeout(done, 100));
-                      } while (performance.now() < deadline);
-                      throw new Error('first game tile is not tappable');
-                    }),
-                    15_000,
-                  );
-                  await page.touchscreen.tap(point.x, point.y);
-                } catch (error) {
-                  // A one-row library can select itself while the click is pending.
-                  if (!(await selected.count())) throw error;
-                }
-              }
-              await selected.waitFor({ state: 'visible', timeout: 30_000 });
-              const id = await selected.getAttribute('data-game-id');
-              if (!id) throw new Error(`${name}: no game available`);
-              for (const backgroundMs of [30_000, 300_000]) {
-                await page.evaluate(() => {
-                  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-                  Object.defineProperty(document, 'hidden', { configurable: true, value: true });
-                  document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
-                  window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
-                });
-                const actualBackgroundMs = await waitForBackground(
-                  (ms) => page.waitForTimeout(ms),
-                  () => checkFrameControl({ width, height }),
-                  backgroundMs,
-                );
-                await page.evaluate(() => {
-                  document.documentElement.dataset.qaResumeDocument = 'original';
-                });
-                const requestStart = Date.now();
-                const resourceStart = await page.evaluate(() => performance.now());
-                let elapsedMs: number | null = null;
-                try {
-                  elapsedMs = await boundedResume(
-                    page.evaluate(async (gameId) => {
-                      const start = performance.now();
-                      let visibleSince: number | null = null;
-                      Reflect.deleteProperty(document, 'visibilityState');
-                      Reflect.deleteProperty(document, 'hidden');
-                      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
-                      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-                      do {
-                        await new Promise<void>((done) => requestAnimationFrame(() => done()));
-                        const cell = [
-                          ...document.querySelectorAll<HTMLElement>('.games-screen [role="gridcell"][data-game-id]'),
-                        ].find((item) => item.dataset.gameId === gameId);
-                        const spotlight = cell?.querySelector<HTMLElement>('.games-spotlight');
-                        if (spotlight && spotlight.getBoundingClientRect().height > 0) {
-                          visibleSince ??= performance.now() - start;
-                        } else {
-                          visibleSince = null;
-                        }
-                      } while (performance.now() - start < 1_000);
-                      return visibleSince;
-                    }, id),
-                    5_000,
-                  );
-                } catch {
-                  /* Recorded as a missing selection. */
-                }
-                if (elapsedMs === null) {
-                  await checkRenderedControl({ width, height });
-                  results.push({ viewport: name, backgroundMs, actualBackgroundMs, elapsedMs });
-                  break;
-                }
-                if (
-                  !(await selected.isVisible()) ||
-                  (await page.evaluate(() => document.documentElement.dataset.qaResumeDocument)) !== 'original'
-                )
-                  elapsedMs = null;
-                if (elapsedMs === null || elapsedMs >= 1_000) await checkRenderedControl({ width, height });
-                const observation = await page.evaluate(
-                  async (since) => ({
-                    serviceWorkerControlled: Boolean(navigator.serviceWorker?.controller),
-                    imagesPending: [...document.images].filter((image) => !image.complete).length,
-                    imageDecodeMs: await Promise.all(
-                      [...document.images]
-                        .filter((image) => {
-                          const box = image.getBoundingClientRect();
-                          return image.complete && image.naturalWidth > 0 && box.bottom > 0 && box.top < innerHeight;
-                        })
-                        .slice(0, 12)
-                        .map(async (image) => {
-                          const start = performance.now();
-                          try {
-                            await Promise.race([
-                              image.decode(),
-                              new Promise<never>((_, reject) =>
-                                setTimeout(() => reject(new Error('decode timeout')), 2_000),
-                              ),
-                            ]);
-                            return Math.round(performance.now() - start);
-                          } catch {
-                            return null;
-                          }
-                        }),
-                    ),
-                    resources: performance
-                      .getEntriesByType('resource')
-                      .filter((entry) => entry.startTime >= since)
-                      .map((entry) => ({
-                        kind: entry.name.includes('ogm-version=1')
-                          ? 'deploy-check'
-                          : entry.name.includes('/api/v1/games')
-                            ? 'games-fetch'
-                            : (entry as PerformanceResourceTiming).initiatorType === 'img'
-                              ? 'image'
-                              : 'other',
-                        durationMs: Math.round(entry.duration),
-                      })),
-                  }),
-                  resourceStart,
-                );
-                const requestSamples = [...requests.values()]
-                  .filter((item) => item.started >= requestStart || item.ended === undefined)
-                  .map((item) => ({
-                    kind: item.kind,
-                    state:
-                      item.ended === undefined
-                        ? ('pending' as const)
-                        : item.failed
-                          ? ('failed' as const)
-                          : ('finished' as const),
-                    durationMs: (item.ended ?? Date.now()) - item.started,
-                  }));
-                results.push({
-                  viewport: name,
-                  backgroundMs,
-                  actualBackgroundMs,
-                  elapsedMs,
-                  ...observation,
-                  requests: requestSamples,
-                });
-                await page.screenshot({ path: join(out, `${name}-${backgroundMs}.png`), timeout: 60_000 });
-              }
-            } catch (error) {
-              operationFailed = true;
-              operationError = error;
-            } finally {
+            const runViewport = async (): Promise<ResumeSample[]> => {
+              let context: Awaited<ReturnType<typeof browser.newContext>>;
               try {
-                await boundedResume(context.close(), 8_000);
+                context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
               } catch (error) {
-                closeFailed = true;
-                closeError = error;
+                viewportErrors.push(error);
+                return [];
               }
+              let operationFailed = false;
+              let operationError: unknown;
+              let closeFailed = false;
+              let closeError: unknown;
+              try {
+                await context.addCookies([
+                  { name: qa.OGM_QA_SESSION_COOKIE_NAME!, value: qa.OGM_QA_SESSION_COOKIE!, url: app },
+                ]);
+                const page = await context.newPage();
+                const requests = new Map<object, { kind: string; started: number; ended?: number; failed: boolean }>();
+                page.on('request', (request) => {
+                  const url = new URL(request.url());
+                  const kind = url.searchParams.has('ogm-version')
+                    ? 'deploy-check'
+                    : url.pathname === '/api/v1/games'
+                      ? 'games-fetch'
+                      : request.resourceType() === 'image'
+                        ? 'image'
+                        : '';
+                  if (kind) requests.set(request, { kind, started: Date.now(), failed: false });
+                });
+                page.on('requestfinished', (request) => {
+                  const item = requests.get(request);
+                  if (item) item.ended = Date.now();
+                });
+                page.on('requestfailed', (request) => {
+                  const item = requests.get(request);
+                  if (item) {
+                    item.ended = Date.now();
+                    item.failed = true;
+                  }
+                });
+                await page.goto(`${app}/all`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+                const selected = page
+                  .locator('.games-screen [role="gridcell"][data-game-id]')
+                  .filter({ has: page.locator('.games-spotlight') });
+                const cell = page.locator('.games-screen [role="gridcell"][data-game-id]').first();
+                await cell.waitFor({ state: 'visible', timeout: 60_000 });
+                if (!(await selected.count())) {
+                  try {
+                    const tile = cell.locator('.game-tile');
+                    const point = await boundedResume(
+                      tile.evaluate(async (element) => {
+                        const button = element as HTMLButtonElement;
+                        const deadline = performance.now() + 10_000;
+                        do {
+                          const rect = button.getBoundingClientRect();
+                          const x = rect.left + rect.width / 2;
+                          const y = rect.top + rect.height / 2;
+                          const hit = document.elementFromPoint(x, y);
+                          const style = getComputedStyle(button);
+                          if (
+                            button.isConnected &&
+                            !button.disabled &&
+                            rect.width > 0 &&
+                            rect.height > 0 &&
+                            style.visibility === 'visible' &&
+                            hit &&
+                            button.contains(hit)
+                          )
+                            return { x, y };
+                          await new Promise((done) => setTimeout(done, 100));
+                        } while (performance.now() < deadline);
+                        throw new Error('first game tile is not tappable');
+                      }),
+                      15_000,
+                    );
+                    await page.touchscreen.tap(point.x, point.y);
+                  } catch (error) {
+                    // A one-row library can select itself while the click is pending.
+                    if (!(await selected.count())) throw error;
+                  }
+                }
+                await selected.waitFor({ state: 'visible', timeout: 30_000 });
+                const id = await selected.getAttribute('data-game-id');
+                if (!id) throw new Error(`${name}: no game available`);
+                for (const backgroundMs of [30_000, 300_000]) {
+                  await page.evaluate(() => {
+                    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+                    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+                    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+                    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+                  });
+                  await waitForBackground(
+                    (ms) => page.waitForTimeout(ms),
+                    () => checkFrameControl({ width, height }),
+                    backgroundMs,
+                  );
+                  await page.evaluate(() => {
+                    document.documentElement.dataset.qaResumeDocument = 'original';
+                  });
+                  const requestStart = Date.now();
+                  const resourceStart = await page.evaluate(() => performance.now());
+                  let elapsedMs: number | null = null;
+                  try {
+                    elapsedMs = await boundedResume(
+                      page.evaluate(async (gameId) => {
+                        const start = performance.now();
+                        let visibleSince: number | null = null;
+                        Reflect.deleteProperty(document, 'visibilityState');
+                        Reflect.deleteProperty(document, 'hidden');
+                        document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+                        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+                        do {
+                          await new Promise<void>((done) => requestAnimationFrame(() => done()));
+                          const cell = [
+                            ...document.querySelectorAll<HTMLElement>('.games-screen [role="gridcell"][data-game-id]'),
+                          ].find((item) => item.dataset.gameId === gameId);
+                          const spotlight = cell?.querySelector<HTMLElement>('.games-spotlight');
+                          if (spotlight && spotlight.getBoundingClientRect().height > 0) {
+                            visibleSince ??= performance.now() - start;
+                          } else {
+                            visibleSince = null;
+                          }
+                        } while (performance.now() - start < 1_000);
+                        return visibleSince;
+                      }, id),
+                      5_000,
+                    );
+                  } catch {
+                    /* Recorded as a missing selection. */
+                  }
+                  if (elapsedMs === null) {
+                    await checkRenderedControl({ width, height });
+                    results.push({ viewport: name, backgroundMs, elapsedMs });
+                    break;
+                  }
+                  if (
+                    !(await selected.isVisible()) ||
+                    (await page.evaluate(() => document.documentElement.dataset.qaResumeDocument)) !== 'original'
+                  )
+                    elapsedMs = null;
+                  if (elapsedMs === null || elapsedMs >= 1_000) await checkRenderedControl({ width, height });
+                  const observation = await page.evaluate(
+                    async (since) => ({
+                      serviceWorkerControlled: Boolean(navigator.serviceWorker?.controller),
+                      imagesPending: [...document.images].filter((image) => !image.complete).length,
+                      imageDecodeMs: await Promise.all(
+                        [...document.images]
+                          .filter((image) => {
+                            const box = image.getBoundingClientRect();
+                            return image.complete && image.naturalWidth > 0 && box.bottom > 0 && box.top < innerHeight;
+                          })
+                          .slice(0, 12)
+                          .map(async (image) => {
+                            const start = performance.now();
+                            try {
+                              await Promise.race([
+                                image.decode(),
+                                new Promise<never>((_, reject) =>
+                                  setTimeout(() => reject(new Error('decode timeout')), 2_000),
+                                ),
+                              ]);
+                              return Math.round(performance.now() - start);
+                            } catch {
+                              return null;
+                            }
+                          }),
+                      ),
+                      resources: performance
+                        .getEntriesByType('resource')
+                        .filter((entry) => entry.startTime >= since)
+                        .map((entry) => ({
+                          kind: entry.name.includes('ogm-version=1')
+                            ? 'deploy-check'
+                            : entry.name.includes('/api/v1/games')
+                              ? 'games-fetch'
+                              : (entry as PerformanceResourceTiming).initiatorType === 'img'
+                                ? 'image'
+                                : 'other',
+                          durationMs: Math.round(entry.duration),
+                        })),
+                    }),
+                    resourceStart,
+                  );
+                  const requestSamples = [...requests.values()]
+                    .filter((item) => item.started >= requestStart || item.ended === undefined)
+                    .map((item) => ({
+                      kind: item.kind,
+                      state:
+                        item.ended === undefined
+                          ? ('pending' as const)
+                          : item.failed
+                            ? ('failed' as const)
+                            : ('finished' as const),
+                      durationMs: (item.ended ?? Date.now()) - item.started,
+                    }));
+                  results.push({
+                    viewport: name,
+                    backgroundMs,
+                    elapsedMs,
+                    ...observation,
+                    requests: requestSamples,
+                  });
+                  await page.screenshot({ path: join(out, `${name}-${backgroundMs}.png`), timeout: 60_000 });
+                }
+              } catch (error) {
+                operationFailed = true;
+                operationError = error;
+              } finally {
+                try {
+                  await boundedResume(context.close(), 8_000);
+                } catch (error) {
+                  closeFailed = true;
+                  closeError = error;
+                }
+              }
+              if (closeFailed) {
+                const prefix = operationFailed ? `${describe(operationError)}; ` : '';
+                const message = `${prefix}context close failed: ${describe(closeError)}`;
+                if (operationError instanceof FrameControlError) viewportErrors.push(new FrameControlError(message));
+                else if (!operationFailed && closeError instanceof BrowserStoppedError)
+                  viewportErrors.push(new FrameControlError(`inconclusive: host ${message}`));
+                else viewportErrors.push(new Error(message));
+              } else if (operationFailed) viewportErrors.push(operationError);
+              return results;
+            };
+            try {
+              return await boundedResume(runViewport(), 480_000);
+            } catch (error) {
+              viewportErrors.push(
+                new FrameControlError(`inconclusive: host ${name} viewport stopped responding: ${describe(error)}`),
+              );
+              return results;
             }
-            if (closeFailed) {
-              const prefix = operationFailed ? `${describe(operationError)}; ` : '';
-              const message = `${prefix}context close failed: ${describe(closeError)}`;
-              if (operationError instanceof FrameControlError) viewportErrors.push(new FrameControlError(message));
-              else if (!operationFailed && closeError instanceof BrowserStoppedError)
-                viewportErrors.push(new FrameControlError(`inconclusive: host ${message}`));
-              else viewportErrors.push(new Error(message));
-            } else if (operationFailed) viewportErrors.push(operationError);
-            return results;
           }),
         )
       ).flat();

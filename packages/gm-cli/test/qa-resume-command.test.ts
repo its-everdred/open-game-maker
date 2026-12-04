@@ -681,3 +681,61 @@ it('opens the first tile with a touchscreen tap without waiting for animation fr
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+it('reports host starvation when another viewport stops responding', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'resume-viewport-timeout-'));
+  vi.useFakeTimers();
+  try {
+    const env = join(home, '.config/ogm/env');
+    mkdirSync(env, { recursive: true });
+    writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
+    writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
+    measureBlankFrameRate.mockResolvedValueOnce(60).mockResolvedValueOnce(60).mockResolvedValueOnce(19);
+    const selected = {
+      count: vi.fn().mockResolvedValue(1),
+      waitFor: vi.fn(),
+      getAttribute: vi.fn().mockResolvedValue('g_1'),
+    };
+    const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
+    const page = { on() {}, goto: vi.fn(), locator: () => cell, evaluate: vi.fn(), waitForTimeout: vi.fn() };
+    launchWebkit.mockResolvedValueOnce({
+      newContext: vi
+        .fn()
+        .mockResolvedValueOnce({ addCookies: vi.fn(), newPage: () => page, close: vi.fn() })
+        .mockImplementationOnce(() => new Promise(() => {})),
+      close: vi.fn(),
+    });
+    const out = vi.fn();
+    const result = command.run(
+      {
+        cwd: home,
+        home,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: true,
+        limit: 10,
+        fields: null,
+        out,
+        err() {},
+        emit() {},
+        blobRoot: null,
+        blocklistFile: null,
+        env: {},
+      },
+      [],
+      { app: 'https://app.example.test', out: 'out' },
+    );
+    await vi.advanceTimersByTimeAsync(480_000);
+    expect(await result).toBe(75);
+    expect(JSON.parse(out.mock.calls[0]![0]).failures).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('frame starvation'),
+        expect.stringContaining('viewport stopped responding'),
+      ]),
+    );
+  } finally {
+    vi.useRealTimers();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

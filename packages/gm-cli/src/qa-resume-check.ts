@@ -1,7 +1,6 @@
 export type ResumeSample = {
   viewport: string;
   backgroundMs: number;
-  actualBackgroundMs?: number;
   elapsedMs: number | null;
   serviceWorkerControlled?: boolean;
   resources?: { kind: string; durationMs: number }[];
