@@ -139,7 +139,10 @@ play-check and playtest also accept `host:confirm` and `host:cancel` for the she
 `gm qa drive`, use the same values as the `text` of a tap step. Health-check's JSON output and saved report include
 `missingQaInvite` when an authenticated session receives an explicit missing-grant denial;
 the matrix verifies the session's role before treating that diagnosis as a skip. The saved report also records
-`frameControl` measurements. A failed blank or rendered control, or one below 20 fps, returns exit 75 for an
+`frameControl` measurements and, after a load signal, the last `frameReadiness` sample: iframe visibility,
+visible canvas count, loading-layer visibility, and luminance spreads for up to eight canvases. A null visibility
+value means it could not be checked; a null spread means the canvas measurement was unavailable. A missing sample
+means no readiness sample was taken. A failed blank or rendered control, or one below 20 fps, returns exit 75 for an
 inconclusive host check; an independently observed game failure still returns exit 1. See the ops
 runbook for session provisioning and the hourly matrix.
 `gm qa catalogue-check [--app <origin>]` checks each catalogue tab and samples audio playback in WebKit, including items changed since the last successful audit,

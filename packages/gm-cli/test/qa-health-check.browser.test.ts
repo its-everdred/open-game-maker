@@ -26,6 +26,7 @@ let omitFrame = false;
 let missingMenu = false;
 let coveredMenu = false;
 let playerMenu = false;
+let stuckLoading = false;
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'health-browser-'));
   server = createServer((req, res) => {
@@ -99,6 +100,7 @@ beforeAll(async () => {
           window.__playTrace.push({ms: 1, dir: 'in', t: 'ready', n: 1});
           ${omitFrame ? '' : "window.__playTrace.push({ms: 1, dir: 'in', t: 'load.done', n: 1});"}
           ${omitFrame ? '' : delayedFrame ? "document.body.insertAdjacentHTML('beforeend', '<div class=game-loading-layer>Loading</div>'); setTimeout(() => { window.__playTrace.push({ms: 2500, dir: 'in', t: 'load.frame', n: 1}); document.querySelector('.game-loading-layer').remove(); }, 2500);" : "window.__playTrace.push({ms: 1, dir: 'in', t: 'load.frame', n: 1});"}
+          ${stuckLoading ? "document.body.insertAdjacentHTML('beforeend', '<div class=game-loading-layer>Loading</div>');" : ''}
           document.body.insertAdjacentHTML('beforeend', '<div class="game-frame"><iframe sandbox="allow-scripts" src="/g/g1/b1/index.html"></iframe></div>${missingMenu ? '' : '<button id="menu" aria-label="Menu">Menu</button>'}');
           ${coveredMenu ? "document.body.insertAdjacentHTML('beforeend', '<div style=\"position:fixed;inset:0;z-index:100\"></div>');" : ''}
           const menu = document.querySelector('#menu'); if (menu) menu.onclick = () => { ${triggerSave ? "fetch('/api/v1/games/g1/saves/auto',{method:'PUT'}).catch(()=>{}); fetch('/api/v1/saves/g1/lease',{method:'POST'}).catch(()=>{});" : ''} document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-label="${playerMenu ? 'Menu' : 'Paused'}">Menu</div>'); };`
@@ -163,10 +165,25 @@ describe('real tile-to-pause check', () => {
     playerMenu = true;
     try {
       expect(await check('android', 'player-menu')).toBe(0);
+      const report = JSON.parse(readFileSync(join(root, 'player-menu', 'health-check.json'), 'utf8'));
+      expect(report.frameReadiness).toMatchObject({ iframeVisible: true, canvasCount: 1, loadingVisible: false });
+      expect(report.frameReadiness.spreads[0]).toBeGreaterThanOrEqual(4);
     } finally {
       playerMenu = false;
     }
   }, 120_000);
+  it('records the last readiness sample when loading never clears', async () => {
+    stuckLoading = true;
+    try {
+      expect(await check('android', 'stuck-loading')).toBe(1);
+      const report = JSON.parse(readFileSync(join(root, 'stuck-loading', 'health-check.json'), 'utf8'));
+      expect(report.failures).toContain('game did not reach a ready first frame');
+      expect(report.frameReadiness).toMatchObject({ iframeVisible: true, canvasCount: 1, loadingVisible: true });
+      expect(report.frameReadiness.spreads[0]).toBeGreaterThanOrEqual(4);
+    } finally {
+      stuckLoading = false;
+    }
+  }, 240_000);
   it('rechecks a first-frame timeout with expected denials while the game is open', async () => {
     playerSession = true;
     omitFrame = true;
