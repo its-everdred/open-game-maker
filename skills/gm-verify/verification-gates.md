@@ -85,3 +85,5 @@ Run `gm look score` and `gm look judge` on your changed screens against their ta
 **Seeing your own output.** Numeric checks (luminance, colour counts, magenta) never prove a frame looks right. If you cannot view images yourself, run the `gm-image-mock` look request on each still beside its target mock and put its answers in the evidence; fix every defect it names and look again until it answers `VERDICT: pass`. Creator preferences are in `preferences/`; use `gm prefs list` for applicable entries and `gm prefs check` for conflicts.
 
 For a review card Play link, run `gm qa review-play <exact-play-url> --storage-state <qa-state> --json`: WebKit at 390×844, 3× with touch is the gate. A missing or failed WebKit result is not a pass; Chromium is supplemental. The reported DOM image bytes estimate excludes canvas, CSS images and GPU textures.
+
+Pixel-art canvases: `gm look shell` reports the device-pixel scale at each captured screen, including 390×844 at DPR 3, tablet and desktop. A fractional scale fails the capture; use `fitIntegerPixels` and redraw at its reported scale. A canvas absent from the capture is unchecked.

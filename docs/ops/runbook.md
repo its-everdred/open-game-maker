@@ -669,8 +669,10 @@ deadline timeouts report an incomplete check (exit 2) rather than a game failure
 in play declares `"playArea": { "tap": "" }`; an absent tap path is a failure.
 The report records every HTTP error URL with grants and query strings redacted. Expected read-only denials for
 player and family sessions remain in the report without failing the check; unexpected errors still fail it.
-An explicit missing game grant for an authenticated, verified player or family session is reported as `skipped (no QA
-invite)`; unrelated failures and unverified identities are still reported. A 404 alone does not establish a missing invite.
+An explicit missing game grant for an authenticated, verified player or family session is reported once per game as
+`skipped (no QA invite)` and leaves the matrix incomplete (exit 3), without repeatedly alerting or holding the queue.
+The notice rearms after all player and family legs pass. Unrelated failures and unverified identities are still reported;
+a 404 alone does not establish a missing invite.
 Canvas-only title controls can use `@x,y` in the tap path, where each coordinate is a fraction from 0 to 1 of the
 visible canvas (for example, `@0.5,0.8`).
 Signed-in game-list media uses the app's API origin, which forwards media to the games host with its existing grant.
@@ -718,11 +720,11 @@ only an instance with no tested build skips it. WebKit comes from the setup's
 after every upload.
 
 `gm qa catalogue-check [--app <app origin>]` opens each catalogue tab with the QA session in WebKit and checks that it
-lists assets. It walks every page of each audio category and checks that each item's playback advances. A failure appends a
+lists assets. It reads every audio listing page and checks playback for 20 evenly spaced items per category plus items changed since the last successful audit. A final failure appends one
 `qa-catalogue-check triggered by ... failed or needs retry` line to the attention file. After catalogue changes, the post-deploy review hook queues a
 durable `ogm-qa-catalogue.service` request after the time-sensitive checks; the web upload also queues an audit after the
 new payload is live. Neither waits for the audit. The retry
-timer restarts retained infrastructure failures, refreshing the QA session on each attempt. The full audio walk can take hours; it has no overall deadline by default.
+timer restarts retained infrastructure failures, refreshing the QA session on each attempt, up to three attempts per deployment event. An exhausted event is reported once and is not retried; a later API deployment or web upload has its own event. The audit has no overall deadline by default.
 An inactivity watchdog stops a silent worker after 15 minutes; set `OGM_QA_CATALOGUE_IDLE_SEC` or
 `OGM_QA_CATALOGUE_TIMEOUT_SEC` to change the idle or overall limit. The audit reads the deployed build marker before,
 during, and after the walk, along with the API process and catalogue generation; a changed or unavailable identity makes it incomplete and keeps the request for retry. Install
@@ -743,6 +745,7 @@ The full play check and web-deploy `--frames-only` check also run `gm qa resume-
 with the QA session and real network; targeted game-publish checks skip its long wait.
 Phone and tablet WebKit simulate visibility changes after 30 seconds and five minutes and record selected-game timings,
 request categories, service-worker control, image decode samples and stills. This does not simulate physical iOS suspension; check that on a device.
+Before each sample, a blank-page WebKit control below 20 fps reports an inconclusive check/host problem (exit 75); retry on a host with capacity. After a failed sample, a neutral rendered-page control also checks for browser starvation that a blank page may miss. Neither control waives the one-second resume threshold; a healthy control cannot rule out starvation affecting the loaded page alone.
 
 `ops/bin/ogm-qa-game-play` is a diagnostic replay of each published game's latest tested build
 (#1272). For each game it runs `gm qa play-check <game id> <build id>`: production's app shell at 390×844 and 844×390, signed in as

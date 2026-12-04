@@ -113,6 +113,8 @@ set -e
 assert_eq 1 "$rc" 'a failed game-health check fails the deploy hook'
 assert_grep 'Game health run incomplete or failed' "$attention"
 rm -f "$attention"
+OGM_TEST_RC=0 OGM_TEST_RC_HEALTH=3 "$hook" "$base" "$other" --repo "$stack" --attention "$attention" > "$scratch/out"
+[[ ! -e $attention ]] || fail 'no-access status must not raise a repeated health alert'
 # A game's paid call that is no longer refused fails the deploy and wakes the Executor.
 set +e
 OGM_TEST_RC=0 OGM_TEST_RC_PAID=1 "$hook" "$base" "$other" --repo "$stack" --attention "$attention" > "$scratch/out"

@@ -130,13 +130,13 @@ runbook), after `gm qa frame-check <frame url> --app <origin>...` frames that bu
 `gm qa cards-check [<cards.json>] --app <origin> --out <dir>` checks every games-list card's thumbnail and logo load
 and stay visible for 5 s (`--hold`; `--load` caps the wait for each, 30 s) in WebKit. The play report marks synthetic touch drags and mouse-swipe fallbacks as unchecked. Use
 `gm qa resume-check --app <origin> --out <dir>` to measure the selected game after simulated 30-second and five-minute
-background periods on phone and tablet WebKit. It uses the QA session and real network; physical iOS suspension remains unchecked.
+background periods on phone and tablet WebKit. A blank-page control below 20 fps, or a slow neutral rendered-page control after a failed sample, reports an inconclusive host problem (exit 75), not a pass or game failure. It uses the QA session and real network; physical iOS suspension remains unchecked.
 Use `gm qa health-check <game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir>` to
 exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates. Its JSON
 output and saved report include `missingQaInvite` when an authenticated session receives an explicit missing-grant denial;
 the matrix verifies the session's role before treating that diagnosis as a skip. See the ops
 runbook for session provisioning and the hourly matrix.
-`gm qa catalogue-check [--app <origin>]` checks each catalogue tab and plays every listed audio item in WebKit
+`gm qa catalogue-check [--app <origin>]` checks each catalogue tab and samples audio playback in WebKit, including items changed since the last successful audit,
 using the QA session. The post-deploy review hook queues it after catalogue changes on the configured app origin.
 For review reconciliation, use
 `gm qa publish-review-check <slug> <build-id>`; `gm qa publish-review-check --all` lists any published builds still

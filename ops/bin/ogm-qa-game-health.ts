@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -30,6 +30,51 @@ function alert(path: string | undefined, message: string): void {
   const line = `P0 game health failed: ${message.replace(/[\x00-\x1f\x7f]+/gu, ' ')}`;
   process.stdout.write(`${line}\n`);
   if (path) appendFileSync(path, `${new Date().toISOString()} ${line}\n`, { mode: 0o600 });
+}
+function backgroundAccessDenied(item: unknown, origin: string): boolean {
+  if (typeof item !== 'string') return false;
+  const match = /^HTTP (401|403) (\S+)$/u.exec(item);
+  if (!match) return false;
+  try {
+    const url = new URL(match[2]!);
+    return (
+      url.origin === origin &&
+      ['/api/v1/me/commands', '/api/v1/me/core-commands', '/api/v1/me/executor/thread', '/api/v1/jobs'].includes(
+        url.pathname,
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+function reportMissingInvite(markerDir: string, gameId: string, slug: string, attention: string): void {
+  mkdirSync(markerDir, { recursive: true, mode: 0o700 });
+  const marker = join(markerDir, gameId);
+  const script = `const fs = require('node:fs');
+    const [marker, attention, notice] = process.argv.slice(1);
+    if (!fs.existsSync(marker)) {
+      fs.appendFileSync(attention, new Date().toISOString() + ' Game health no access: ' + notice + '\\n', {mode: 0o600});
+      fs.writeFileSync(marker, 'no QA invite\\n', {mode: 0o600});
+      process.stdout.write(notice + '\\n');
+    }`;
+  const result = spawnSync(
+    'flock',
+    [
+      '-x',
+      '-w',
+      '10',
+      `${marker}.lock`,
+      process.execPath,
+      '-e',
+      script,
+      marker,
+      attention,
+      `${slug}: skipped (no QA invite)`,
+    ],
+    { encoding: 'utf8' },
+  );
+  if (result.error || result.status !== 0) throw new Error('could not report missing QA invite');
+  process.stdout.write(result.stdout);
 }
 function argsOf(argv: string[]): Record<string, string> {
   const args: Record<string, string> = {};
@@ -129,8 +174,12 @@ async function main(): Promise<number> {
     const gm = (process.env.OGM_QA_GM || `node ${join(repo, 'packages/gm-cli/dist/index.js')}`).trim().split(/\s+/u);
     let failed = false;
     let incomplete = false;
+    let noAccess = false;
     for (const row of rows) {
       const identities = new Map<string, string>();
+      let missingInviteReported = false;
+      let passedNonOwnerLegs = 0;
+      const markerDir = join(process.env.OGM_QA_ROOT || join(homedir(), '.local/state/ogm/qa'), 'missing-invites');
       const slug = row.slug || row.id,
         build = args['--build'] || row.build;
       if (![row.id, slug, build || ''].every((value) => /^[A-Za-z0-9_-]+$/u.test(value))) {
@@ -213,16 +262,28 @@ async function main(): Promise<number> {
               return false;
             }
           };
+          const gameDenial = failures.find(deniedGameResponse);
+          const denialOrigin = typeof gameDenial === 'string' ? new URL(gameDenial.slice(9)).origin : '';
           if (
             missingQaInvite &&
             result.status === 1 &&
             !result.error &&
             role !== 'owner' &&
-            failures.length === 2 &&
-            failures.includes(`session is not the requested ${role} for this game`) &&
-            failures.some(deniedGameResponse)
+            failures.filter((item) => item === `session is not the requested ${role} for this game`).length === 1 &&
+            failures.some(deniedGameResponse) &&
+            failures.every(
+              (item) =>
+                item === `session is not the requested ${role} for this game` ||
+                deniedGameResponse(item) ||
+                backgroundAccessDenied(item, denialOrigin),
+            )
           ) {
-            process.stdout.write(`${slug} ${role}/${device}: skipped (no QA invite)\n`);
+            noAccess = true;
+            if (!missingInviteReported) {
+              reportMissingInvite(markerDir, row.id, slug, attention);
+              process.stdout.write(`${slug}: health matrix incomplete (no QA invite)\n`);
+              missingInviteReported = true;
+            }
             continue;
           }
           const browserDeadline = failures.includes('health check exceeded its browser deadline');
@@ -259,10 +320,14 @@ async function main(): Promise<number> {
               attention,
               `${slug} ${role}/${device}: ${details}; session role: ${actualRole ?? 'unknown'}; evidence ${out}`,
             );
-          } else process.stdout.write(`${slug} ${role}/${device}: ok (session role: ${actualRole ?? 'unknown'})\n`);
+          } else {
+            if (role !== 'owner') passedNonOwnerLegs++;
+            process.stdout.write(`${slug} ${role}/${device}: ok (session role: ${actualRole ?? 'unknown'})\n`);
+          }
         }
+      if (passedNonOwnerLegs === 4) rmSync(join(markerDir, row.id), { force: true });
     }
-    const exit = failed ? 1 : incomplete ? 2 : 0;
+    const exit = failed ? 1 : incomplete ? 2 : noAccess ? 3 : 0;
     process.stdout.write(`exit=${exit} qa-game-health\n`);
     return exit;
   } catch (error) {

@@ -1,5 +1,26 @@
 import { expect, it, vi } from 'vitest';
-import { boundedResume, resumeFailures } from '../src/qa-resume-check.js';
+import { boundedResume, resumeFailures, waitForBackground } from '../src/qa-resume-check.js';
+
+it.each([
+  [30_000, 3_000, 30_000],
+  [300_000, 3_000, 300_000],
+  [30_000, 10_000, 32_000],
+])('keeps a %i ms background interval around a %i ms control', async (target, controlMs, expected) => {
+  let time = 0;
+  const wait = vi.fn(async (ms: number) => {
+    time += ms;
+  });
+  const actual = await waitForBackground(
+    wait,
+    async () => {
+      time += controlMs;
+    },
+    target,
+    () => time,
+  );
+  expect(actual).toBe(expected);
+  expect(time).toBe(expected);
+});
 
 it('reports a missing or slow selected game after resume', () => {
   expect(
