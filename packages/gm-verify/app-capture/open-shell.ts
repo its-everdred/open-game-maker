@@ -22,6 +22,7 @@ export interface ShellOptions {
   width: number;
   height: number;
   deviceScaleFactor: number;
+  desktop?: boolean;
   /** Record the page into this directory. */
   videoDir?: string;
   /** Also collect the game frame's console errors, from its first script on. */
@@ -71,8 +72,8 @@ export async function openShell(browser: Browser, options: ShellOptions): Promis
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: options.deviceScaleFactor,
-    isMobile: true,
-    hasTouch: true,
+    isMobile: !options.desktop,
+    hasTouch: !options.desktop,
     serviceWorkers: 'block',
     ...(options.videoDir ? { recordVideo: { dir: options.videoDir, size: { width, height } } } : {}),
   });

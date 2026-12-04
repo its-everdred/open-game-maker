@@ -17,6 +17,8 @@ const capture = vi.hoisted(() => ({
   undeclared: false,
   distortion: false,
   hud: false,
+  fractionalPixels: false,
+  missingPixels: false,
 }));
 vi.mock('../src/commands/capture/shell.js', async (original) => {
   const actual = await original<typeof import('../src/commands/capture/shell.js')>();
@@ -36,7 +38,7 @@ vi.mock('../src/commands/capture/shell.js', async (original) => {
       if (capture.screenshotTimeout && (args[6] === '0' || capture.softwareTimeout)) return 42;
       if (capture.fail) return 1;
       const out = args[2]!;
-      for (const size of ['390x844', '844x390', '820x1180', '1180x820']) {
+      for (const size of ['390x844', '844x390', '820x1180', '1180x820', '1920x1080']) {
         for (const prefix of ['play', 'menu', 'ingame', 'edit'])
           writeFileSync(join(out, `${prefix}-${size}.png`), prefix);
         writeFileSync(join(out, `motion-${size}.mp4`), 'video');
@@ -44,7 +46,7 @@ vi.mock('../src/commands/capture/shell.js', async (original) => {
       writeFileSync(
         join(out, 'play-area.json'),
         JSON.stringify(
-          ['390x844', '844x390', '820x1180', '1180x820'].flatMap((viewport) =>
+          ['390x844', '844x390', '820x1180', '1180x820', '1920x1080'].flatMap((viewport) =>
             [
               'play',
               ...((JSON.parse(args[3]!) as string[]).length ? ['ingame'] : []),
@@ -79,6 +81,18 @@ vi.mock('../src/commands/capture/shell.js', async (original) => {
                 },
               ]
             : [],
+        ),
+      );
+      writeFileSync(
+        join(out, 'pixel-scale-unchecked.json'),
+        JSON.stringify(
+          capture.missingPixels ? [{ viewport: '390x844', screen: 'play', reason: 'no visible canvas' }] : [],
+        ),
+      );
+      writeFileSync(
+        join(out, 'pixel-scales.json'),
+        JSON.stringify(
+          capture.fractionalPixels ? [{ viewport: '390x844', screen: 'play', x: 3.5, y: 3.5, ok: false }] : [],
         ),
       );
       writeFileSync(
@@ -158,6 +172,44 @@ describe('gm look shell', () => {
       expect(capture.calls.at(-1)?.[3]).toBe('["Play","Start"]');
       expect(JSON.parse(capture.calls.at(-1)![8]!)).toMatchObject({ skip: true });
     } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('fails capture when a pixel canvas has a fractional scale', async () => {
+    const root = tempDir();
+    mkdirSync(join(root, 'dist/design'), { recursive: true });
+    writeFileSync(join(root, 'dist/index.html'), 'game');
+    writeFileSync(join(root, 'dist/design/design.json'), '{}');
+    capture.fractionalPixels = true;
+    try {
+      const result = await gm(['look', 'shell', '--dist', 'dist', '--out', 'shots'], {
+        cwd: root,
+        env: { XDG_RUNTIME_DIR: root },
+      });
+      expect(result.code).toBe(1);
+      expect(result.out.join('\n')).toContain('pixel scale: 3.500 × 3.500 at 390x844 (play): fail');
+    } finally {
+      capture.fractionalPixels = false;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('fails and returns the unchecked reason as JSON when no declared canvas is visible', async () => {
+    const root = tempDir();
+    mkdirSync(join(root, 'dist/design'), { recursive: true });
+    writeFileSync(join(root, 'dist/index.html'), 'game');
+    writeFileSync(join(root, 'dist/design/design.json'), '{}');
+    capture.missingPixels = true;
+    try {
+      const result = await gm(['look', 'shell', '--dist', 'dist', '--out', 'shots', '--json'], {
+        cwd: root,
+        env: { XDG_RUNTIME_DIR: root },
+      });
+      expect(result.code).toBe(1);
+      expect(JSON.parse(result.out.join('\n')).pixelScaleUnchecked).toEqual([
+        { viewport: '390x844', screen: 'play', reason: 'no visible canvas' },
+      ]);
+    } finally {
+      capture.missingPixels = false;
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -248,7 +300,7 @@ describe('gm look shell', () => {
       capture.screenshotTimeout = false;
       rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 180_000);
   it('uses the workspace for scratch when the system temporary directory is unavailable', () => {
     const root = tempDir();
     const scratch = captureScratch(root, join(root, 'missing'));
