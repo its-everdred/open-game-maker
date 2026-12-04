@@ -187,7 +187,7 @@ export const command: GmCommand = {
                   if (item) {
                     item.ended = Date.now();
                     item.failed = true;
-                    item.cancelled = /^(net::ERR_ABORTED|cancelled|canceled)$/i.test(
+                    item.cancelled = /^(net::ERR_ABORTED|Load request cancelled|cancelled|canceled)$/i.test(
                       request.failure()?.errorText ?? '',
                     );
                     item.failedAt = Date.now();

@@ -274,6 +274,7 @@ it.each([
   ['network', 1],
   ['http', 1],
   ['cancelled', 75],
+  ['webkit-cancelled', 75],
   ['connection-aborted', 1],
   ['late', 1],
   ['pending', 1],
@@ -300,9 +301,11 @@ it.each([
         errorText:
           kind === 'cancelled'
             ? 'net::ERR_ABORTED'
-            : kind === 'connection-aborted'
-              ? 'net::ERR_CONNECTION_ABORTED'
-              : 'connection reset',
+            : kind === 'webkit-cancelled'
+              ? 'Load request cancelled'
+              : kind === 'connection-aborted'
+                ? 'net::ERR_CONNECTION_ABORTED'
+                : 'connection reset',
       }),
     };
     const page = {
