@@ -21,6 +21,8 @@ import { findJob, findJobRow, listJobs } from './repo.js';
 import { raiseCap } from './spend-cap.js';
 import { isTerminal } from './state.js';
 import { allowJobCreate } from './rate-limit.js';
+import { prepareOwnerCaptures } from '../reports/owner-captures.js';
+import { scheduleReportCaptures } from '../reports/capture-delivery.js';
 
 export const prefix = '/api/v1';
 
@@ -58,22 +60,26 @@ const routes = new Hono<ApiBindings>()
     if (body.kind === 'scope') throw new HttpError(403, 'scope_job_not_allowed');
     const deps = c.get('deps');
     try {
-      return c.json(
-        await admit(
-          {
-            db: deps.db,
-            sqlite: deps.sqlite,
-            events: deps.events,
-            defaults: defaults(deps),
-            newGameDailyLimit: deps.config.testerNewGamesPerDay,
-            qaEnergyProbe: isEnergyProbe(c, principal.userId),
-            recordTypedOpening: true,
-          },
-          body,
-          actorFromPrincipal(principal),
-        ),
-        202,
+      const bindReportCaptures =
+        body.kind === 'feature' && body.branchId === 'main'
+          ? await prepareOwnerCaptures(deps, body.gameId, principal.userId, body.idempotencyKey)
+          : undefined;
+      const accepted = await admit(
+        {
+          db: deps.db,
+          sqlite: deps.sqlite,
+          events: deps.events,
+          defaults: defaults(deps),
+          newGameDailyLimit: deps.config.testerNewGamesPerDay,
+          qaEnergyProbe: isEnergyProbe(c, principal.userId),
+          recordTypedOpening: true,
+          ...(bindReportCaptures ? { bindReportCaptures: bindReportCaptures.bind } : {}),
+        },
+        body,
+        actorFromPrincipal(principal),
       );
+      if (bindReportCaptures) scheduleReportCaptures(deps, bindReportCaptures.reportId);
+      return c.json(accepted, 202);
     } catch (error) {
       if (error instanceof AdmissionRefused) return c.json(error.body, 402);
       throw error;

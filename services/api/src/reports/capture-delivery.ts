@@ -1,4 +1,4 @@
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { schema } from '@ogm/db';
 import sharp, { type Metadata } from 'sharp';
 
@@ -23,12 +23,31 @@ function messageId(reportId: string): string {
 
 export async function deliverReportCaptures(deps: AppDeps, reportId: string): Promise<void> {
   const report = findReport(deps.db, reportId);
-  if (report.approval !== 'approved' || !report.jobId || !report.capturesJson) return;
+  if (!report.jobId || !report.capturesJson) return;
+  if (report.approval !== 'approved') {
+    const game = deps.db.select().from(schema.games).where(eq(schema.games.id, report.gameId)).get();
+    const job = deps.db.select().from(schema.jobs).where(eq(schema.jobs.id, report.jobId)).get();
+    if (
+      report.approval !== null ||
+      !game ||
+      !job ||
+      game.ownerId !== report.reporterId ||
+      job.creatorId !== game.ownerId ||
+      job.gameId !== game.id ||
+      job.familyId !== game.familyId ||
+      job.kind !== 'feature' ||
+      job.branchId !== 'main' ||
+      !report.requestKey?.startsWith('bug-') ||
+      job.idempotencyKey !== `edit:${report.requestKey}`
+    )
+      return;
+  }
   const jobId = report.jobId;
   const id = messageId(report.id);
   const existing = getChatRow(deps.sqlite, id);
   if (existing) {
     if (existing.jobId !== jobId) throw new Error('report_capture_message_conflict');
+    await writeAttachmentInbox(deps, jobId, messageAttachments(deps.sqlite, id));
     if (existing.mirrorState === 'failed') markMirror(deps.sqlite, id, 'pending');
     await getChatRuntime(deps).mirror.mirror(id);
     if (getChatRow(deps.sqlite, id)?.mirrorState !== 'sent') throw new Error('report_capture_mirror_pending');
@@ -118,7 +137,7 @@ export function recoverReportCaptures(deps: AppDeps): void {
     .from(schema.reports)
     .where(
       and(
-        eq(schema.reports.approval, 'approved'),
+        or(eq(schema.reports.approval, 'approved'), isNull(schema.reports.approval)),
         isNotNull(schema.reports.jobId),
         isNotNull(schema.reports.capturesJson),
       ),

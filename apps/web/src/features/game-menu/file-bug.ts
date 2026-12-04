@@ -29,6 +29,13 @@ export async function fileBug(
   target: { gameId: string; branchId: string; owner: boolean },
   bug: { text: string; log: string; attempt: string; captures?: BugCapture[]; replay?: BugReplay },
 ): Promise<{ jobId?: string }> {
+  const report = await deps.report({
+    text: `${bug.text}\n\n${bug.log}`.slice(0, REPORT_TEXT_MAX),
+    skipRepair: true,
+    requestKey: `bug-${bug.attempt}`,
+    ...(bug.captures?.length ? { captures: bug.captures.slice(0, 3) } : {}),
+  });
+  await attachReportReplay(report, bug.replay);
   if (target.owner) {
     const request = editJobRequest(target, `Bug: ${bug.text}\n\nLog:\n${bug.log}`, 'now', `edit:bug-${bug.attempt}`);
     const line = `Bug: ${bug.text.replace(/\s+/g, ' ').trim()}`;
@@ -37,29 +44,15 @@ export async function fileBug(
       plan: { ...request.plan, title: line.length > 120 ? `${line.slice(0, 119)}…` : line },
     });
     if (result.kind !== 'accepted' || !('jobId' in result)) throw new Error('bug_not_admitted');
-    const report = await deps.report({
-      text: `${bug.text}\n\n${bug.log}`.slice(0, REPORT_TEXT_MAX),
-      skipRepair: true,
-      requestKey: `bug-${bug.attempt}`,
-      ...(bug.captures?.length ? { captures: bug.captures.slice(0, 3) } : {}),
-    });
-    await attachReportReplay(report, bug.replay);
-    if (bug.captures?.length || bug.replay) {
+    if (bug.replay) {
       try {
-        await attachCaptures(result.jobId, bug.captures ?? [], bug.replay);
+        await attachReplay(result.jobId, bug.replay);
       } catch {
         // Keep the admitted bug conversation available when attachment storage is temporarily unavailable.
       }
     }
     return { jobId: result.jobId };
   }
-  const report = await deps.report({
-    text: `${bug.text}\n\n${bug.log}`.slice(0, REPORT_TEXT_MAX),
-    skipRepair: true,
-    requestKey: `bug-${bug.attempt}`,
-    ...(bug.captures?.length ? { captures: bug.captures.slice(0, 3) } : {}),
-  });
-  await attachReportReplay(report, bug.replay);
   return {};
 }
 
@@ -86,20 +79,10 @@ async function attachReportReplay(report: unknown, replay: BugReplay | undefined
   }
 }
 
-async function attachCaptures(jobId: string, captures: BugCapture[], replay?: BugReplay): Promise<void> {
+async function attachReplay(jobId: string, replay: BugReplay): Promise<void> {
   const requestDeadline = AbortSignal.timeout(10_000);
   const uploadDeadline = AbortSignal.any([requestDeadline, AbortSignal.timeout(7_000)]);
-  const uploads = captures.slice(0, 3).map(async ({ label, image }) => {
-    const encoded = image.slice(image.indexOf(',') + 1);
-    const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
-    const slug = label
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/gu, '-')
-      .replace(/^-|-$/gu, '');
-    const name = `game-${slug}.webp`;
-    const file = new File([bytes], name, { type: 'image/webp' });
-    return uploadChatAttachment(jobId, file, 'image/webp', uploadDeadline);
-  });
+  const uploads: ReturnType<typeof uploadChatAttachment>[] = [];
   let replayIncluded = false;
   if (replay) {
     const file = new File([JSON.stringify(replay)], 'game-session.replay.json', { type: 'application/json' });
