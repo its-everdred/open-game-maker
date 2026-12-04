@@ -270,7 +270,14 @@ it.each([
   }
 });
 
-it('preserves an independent games request failure when the sample control is starved', async () => {
+it.each([
+  ['network', 1],
+  ['http', 1],
+  ['cancelled', 75],
+  ['connection-aborted', 1],
+  ['late', 1],
+  ['pending', 1],
+])('classifies %s request evidence when the sample control is starved', async (kind, expected) => {
   const home = mkdtempSync(join(tmpdir(), 'resume-render-control-'));
   try {
     const env = join(home, '.config/ogm/env');
@@ -282,21 +289,44 @@ it('preserves an independent games request failure when the sample control is st
       count: vi.fn().mockResolvedValue(1),
       waitFor: vi.fn(),
       getAttribute: vi.fn().mockResolvedValue('g_1'),
+      isVisible: vi.fn().mockResolvedValue(true),
     };
     const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
     const listeners = new Map<string, (request: { url(): string }) => void>();
-    const request = { url: () => 'https://app.example.test/api/v1/games', resourceType: () => 'fetch' };
+    const request = {
+      url: () => 'https://app.example.test/api/v1/games',
+      resourceType: () => 'fetch',
+      failure: () => ({
+        errorText:
+          kind === 'cancelled'
+            ? 'net::ERR_ABORTED'
+            : kind === 'connection-aborted'
+              ? 'net::ERR_CONNECTION_ABORTED'
+              : 'connection reset',
+      }),
+    };
     const page = {
       on(event: string, handler: (request: { url(): string }) => void) {
         listeners.set(event, handler);
       },
-      goto: vi.fn(),
+      goto: vi.fn(() => {
+        if (kind === 'pending') {
+          const beforeResume = Date.now() - 10_000;
+          const clock = vi.spyOn(Date, 'now').mockReturnValueOnce(beforeResume);
+          listeners.get('request')?.(request);
+          clock.mockRestore();
+        }
+      }),
       locator: () => cell,
       evaluate: vi.fn(async (fn: () => unknown) => {
         if (String(fn).includes('visibleSince')) {
-          listeners.get('request')?.(request);
-          listeners.get('requestfailed')?.(request);
+          if (kind !== 'pending') listeners.get('request')?.(request);
+          if (kind === 'http') listeners.get('response')?.({ ...request, request: () => request, status: () => 503 });
+          else listeners.get('requestfailed')?.(request);
+          return kind === 'late' ? 1_000 : null;
         }
+        if (kind === 'late' && String(fn).includes('dataset.qaResumeDocument') && !String(fn).includes('='))
+          return 'original';
         return null;
       }),
       waitForTimeout: vi.fn(),
@@ -326,15 +356,16 @@ it('preserves an independent games request failure when the sample control is st
       [],
       { app: 'https://app.example.test', out: 'out' },
     );
-    expect(code).toBe(1);
+    expect(code).toBe(expected);
     expect(measureRenderedFrameRate).toHaveBeenCalled();
     const report = JSON.parse(out.mock.calls[0]![0]);
-    expect(report.verdict).toBe('fail');
-    expect(report.failures).toEqual(
-      expect.arrayContaining([
-        expect.stringMatching(/resume check failed: (phone|tablet): request failed during resume/),
-      ]),
-    );
+    expect(report.verdict).toBe(expected === 1 ? 'fail' : 'inconclusive');
+    if (expected === 1)
+      expect(report.failures).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/resume check failed: (phone|tablet): request failed during resume/),
+        ]),
+      );
     expect(report.failures).toContain('inconclusive: host frame starvation (rendered control 4 fps)');
   } finally {
     rmSync(home, { recursive: true, force: true });

@@ -147,7 +147,18 @@ export const command: GmCommand = {
                   { name: qa.OGM_QA_SESSION_COOKIE_NAME!, value: qa.OGM_QA_SESSION_COOKIE!, url: app },
                 ]);
                 const page = await context.newPage();
-                const requests = new Map<object, { kind: string; started: number; ended?: number; failed: boolean }>();
+                const requests = new Map<
+                  object,
+                  {
+                    kind: string;
+                    started: number;
+                    ended?: number;
+                    failed: boolean;
+                    cancelled?: boolean;
+                    httpFailed?: boolean;
+                    failedAt?: number;
+                  }
+                >();
                 page.on('request', (request) => {
                   const url = new URL(request.url());
                   const kind = url.searchParams.has('ogm-version')
@@ -159,6 +170,14 @@ export const command: GmCommand = {
                         : '';
                   if (kind) requests.set(request, { kind, started: Date.now(), failed: false });
                 });
+                page.on('response', (response) => {
+                  const item = requests.get(response.request());
+                  if (item && response.status() >= 400) {
+                    item.failed = true;
+                    item.httpFailed = true;
+                    item.failedAt = Date.now();
+                  }
+                });
                 page.on('requestfinished', (request) => {
                   const item = requests.get(request);
                   if (item) item.ended = Date.now();
@@ -168,6 +187,10 @@ export const command: GmCommand = {
                   if (item) {
                     item.ended = Date.now();
                     item.failed = true;
+                    item.cancelled = /^(net::ERR_ABORTED|cancelled|canceled)$/i.test(
+                      request.failure()?.errorText ?? '',
+                    );
+                    item.failedAt = Date.now();
                   }
                 });
                 await page.goto(`${app}/all`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -238,8 +261,8 @@ export const command: GmCommand = {
                       if (
                         [...requests.values()].some(
                           (item) =>
-                            item.started >= requestStart &&
-                            item.failed &&
+                            (item.failedAt ?? 0) >= requestStart &&
+                            (item.httpFailed || (item.failed && !item.cancelled)) &&
                             (item.kind === 'games-fetch' || item.kind === 'deploy-check'),
                         )
                       ) {
@@ -287,8 +310,7 @@ export const command: GmCommand = {
                     (await page.evaluate(() => document.documentElement.dataset.qaResumeDocument)) !== 'original'
                   )
                     elapsedMs = null;
-                  if (elapsedMs === null || elapsedMs >= 1_000)
-                    await checkRenderedControl({ width, height }, name, backgroundMs);
+                  if (elapsedMs === null || elapsedMs >= 1_000) await checkSampleControl();
                   const sample: ResumeSample = { viewport: name, backgroundMs, elapsedMs };
                   results.push(sample);
                   const observation = await page.evaluate(
