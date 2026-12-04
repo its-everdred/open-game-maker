@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AiurClient } from '@ogm/aiur-client';
 import { makeDeps } from '../helpers.js';
+import { ids, world } from '../builds/fixtures.js';
+import { postRound } from '../../src/review-rounds/store.js';
 import {
   deliverReview,
   queueReviewDelivery,
@@ -46,6 +48,39 @@ describe('review delivery', () => {
       expect.stringContaining(input.text),
       expect.stringMatching(/^review-/),
     );
+  });
+  it.each(['before lookup', 'during lookup'])('messages an older round when superseded %s', async (timing) => {
+    const { deps } = world();
+    deps.registry.reviewHold = vi.fn().mockResolvedValue(false);
+    deps.registry.reviewLabels = vi.fn().mockResolvedValue(['agent:human-review']);
+    const base = {
+      gameId: ids.game,
+      track: 'art',
+      phase: 'mock',
+      category: 'art' as const,
+      ticket: '12',
+      sha: 'a'.repeat(40),
+      media: '[]',
+    };
+    postRound(deps.db, { ...base, id: 'old', round: 1, postedAt: '2026-01-01T00:00:00Z' });
+    const delivery = { ...input, source: { kind: 'game' as const, id: ids.game }, reviewRoundId: 'old' };
+    const rework = vi.fn().mockRejectedValue(new Error('offline'));
+    const message = vi.fn().mockResolvedValue({});
+    const decision = vi
+      .fn()
+      .mockResolvedValue({ answer: { actor: { kind: 'operator', id: 'creator' }, custom_response: 'answer' } });
+    const addNew = () => postRound(deps.db, { ...base, id: 'new', round: 2, postedAt: '2026-01-02T00:00:00Z' });
+    const ticketTranscript = vi.fn().mockImplementation(async () => {
+      if (timing === 'during lookup') addNew();
+      return { events: [], nextCursor: null };
+    });
+    const client = { rework, message, decision, ticketTranscript } as unknown as AiurClient;
+    deps.aiurClientForGame = vi.fn().mockResolvedValue(client);
+    await expect(deliverReview(deps, queueReviewDelivery(deps, delivery), delivery, client)).rejects.toThrow('offline');
+    if (timing === 'before lookup') addNew();
+    await reconcileReviewDeliveries(deps);
+    expect(rework).toHaveBeenCalledOnce();
+    expect(message).toHaveBeenCalledOnce();
   });
   it('retains incomplete answer projections and rejects a confirmed competing answer', async () => {
     const deps = makeDeps();

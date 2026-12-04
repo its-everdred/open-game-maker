@@ -351,6 +351,7 @@ export default new Hono<ApiBindings>()
             source: { kind: 'game', id: game.id },
             repo,
             ticket: canonical.ticket,
+            ...(round?.ticket === canonical.ticket ? { reviewRoundId: round.id } : {}),
             decisionId,
             version: body.version,
             principal: requirePrincipal(c, ['user']).userId,
