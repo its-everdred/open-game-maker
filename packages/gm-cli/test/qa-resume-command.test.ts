@@ -270,6 +270,77 @@ it.each([
   }
 });
 
+it('preserves an independent games request failure when the sample control is starved', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'resume-render-control-'));
+  try {
+    const env = join(home, '.config/ogm/env');
+    mkdirSync(env, { recursive: true });
+    writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
+    writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
+    measureRenderedFrameRate.mockResolvedValue(4);
+    const selected = {
+      count: vi.fn().mockResolvedValue(1),
+      waitFor: vi.fn(),
+      getAttribute: vi.fn().mockResolvedValue('g_1'),
+    };
+    const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
+    const listeners = new Map<string, (request: { url(): string }) => void>();
+    const request = { url: () => 'https://app.example.test/api/v1/games', resourceType: () => 'fetch' };
+    const page = {
+      on(event: string, handler: (request: { url(): string }) => void) {
+        listeners.set(event, handler);
+      },
+      goto: vi.fn(),
+      locator: () => cell,
+      evaluate: vi.fn(async (fn: () => unknown) => {
+        if (String(fn).includes('visibleSince')) {
+          listeners.get('request')?.(request);
+          listeners.get('requestfailed')?.(request);
+        }
+        return null;
+      }),
+      waitForTimeout: vi.fn(),
+    };
+    launchWebkit.mockResolvedValueOnce({
+      newContext: vi.fn().mockResolvedValue({ addCookies: vi.fn(), newPage: () => page, close: vi.fn() }),
+      close: vi.fn(),
+    });
+    const out = vi.fn();
+    const code = await command.run(
+      {
+        cwd: home,
+        home,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: true,
+        limit: 10,
+        fields: null,
+        out,
+        err() {},
+        emit() {},
+        blobRoot: null,
+        blocklistFile: null,
+        env: {},
+      },
+      [],
+      { app: 'https://app.example.test', out: 'out' },
+    );
+    expect(code).toBe(1);
+    expect(measureRenderedFrameRate).toHaveBeenCalled();
+    const report = JSON.parse(out.mock.calls[0]![0]);
+    expect(report.verdict).toBe('fail');
+    expect(report.failures).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/resume check failed: (phone|tablet): request failed during resume/),
+      ]),
+    );
+    expect(report.failures).toContain('inconclusive: host frame starvation (rendered control 4 fps)');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 it('keeps a confirmed phone failure when the tablet control is inconclusive', async () => {
   const home = mkdtempSync(join(tmpdir(), 'resume-mixed-control-'));
   try {
@@ -324,6 +395,12 @@ it('keeps a confirmed phone failure when the tablet control is inconclusive', as
     const report = JSON.parse(out.mock.calls[0]![0]);
     expect(code).toBe(1);
     expect(report.verdict).toBe('fail');
+    expect(report.controls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ viewport: 'phone', backgroundMs: 30_000, kind: 'rendered', fps: 60 }),
+        expect.objectContaining({ viewport: 'tablet', backgroundMs: 30_000, kind: 'blank', fps: 19 }),
+      ]),
+    );
     expect(report.failures).toContain('phone: selected game did not return within 1 s after 30 s');
     expect(report.failures).toContain('inconclusive: host frame starvation (control 19 fps)');
     expect(report.samples).toEqual(
