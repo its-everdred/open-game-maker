@@ -25,8 +25,9 @@ awk -v c="$(date -u -d '24 hours ago' +%FT%TZ)" '/^20[0-9][0-9]-[0-9][0-9]-[0-9]
 # 3. Loops whose log went quiet (a dead loop stops everything downstream).
 systemctl --user is-active -q ogm-automerge.service || echo "LOOP-DEAD ogm-automerge.service not active (systemctl --user start ogm-automerge)"
 # A built aiur release waits for the Executor to write its sha to executor/.aiur-safe (PC soak). 12-02: f3aa8d58b sat staged 1 h unmarked.
+# A sha already asked of PC-Aiur goes in executor/.aiur-safe-awaiting (one per line) so the wait isn't re-flagged P0 each hour (12-04: 7f5c0f95b flagged 4 passes).
 st=$(sed -n 's/^source_sha=//p' ~/.aiur/ogm-release-next/AIUR_BUILD_STAMP 2>/dev/null); run=$(sed -n 's/^source_sha=//p' ~/.aiur/ogm-release/AIUR_BUILD_STAMP 2>/dev/null)
-[ -n "$st" ] && [ "$st" != "$run" ] && [ "$st" != "$(cat /home/orangekid/.aiur/repo/its-everdred/open-game-maker-2000/executor/.aiur-safe 2>/dev/null)" ] && [ -n "$(find ~/.aiur/ogm-release-next/AIUR_BUILD_STAMP -mmin +60)" ] && echo "AIUR-SWAP-UNMARKED staged ${st:0:9} (running ${run:0:9}) not in executor/.aiur-safe: if PC-Aiur merged it, write the sha there"
+[ -n "$st" ] && [ "$st" != "$run" ] && [ "$st" != "$(cat /home/orangekid/.aiur/repo/its-everdred/open-game-maker-2000/executor/.aiur-safe 2>/dev/null)" ] && ! grep -qx "$st" /home/orangekid/.aiur/repo/its-everdred/open-game-maker-2000/executor/.aiur-safe-awaiting 2>/dev/null && [ -n "$(find ~/.aiur/ogm-release-next/AIUR_BUILD_STAMP -mmin +60)" ] && echo "AIUR-SWAP-UNMARKED staged ${st:0:9} (running ${run:0:9}) not in executor/.aiur-safe: if PC-Aiur merged it, write the sha there"
 for l in host-steps.log auto-update.log; do  # automerge.log only logs events; check its pid instead
  f="$E/$l"; [ -f "$f" ] && [ $(( ($(date +%s) - $(stat -c %Y "$f")) / 60 )) -gt 45 ] && echo "LOOP-QUIET $l last write $(( ($(date +%s) - $(stat -c %Y "$f")) / 60 )) min ago"; done
 
