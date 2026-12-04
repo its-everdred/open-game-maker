@@ -151,29 +151,6 @@ describe('BuildChatDock', () => {
     expect(useDock.getState().openJobId).toBe(conversationId);
   });
 
-  it('reopens a previous private bug conversation from the editor', async () => {
-    const conversationId = 'c_00000000-0000-4000-8000-000000000004';
-    api.mockImplementation(async (path: string) => {
-      if (path === '/games/g_1/conversations')
-        return {
-          conversations: [{ id: conversationId, kind: 'repair', branchId: 'main', createdAt: '2026-12-03T12:00:00Z' }],
-        };
-      if (path.includes('/messages'))
-        return {
-          messages: [
-            { seq: 1, id: 'm_1', at: '2026-12-03T12:00:00Z', actor: 'agent', kind: 'text', text: 'I found the bug' },
-          ],
-          nextSince: 1,
-        };
-      throw new Error('unexpected request');
-    });
-    renderDock();
-    act(() => useDock.getState().startEdit({ gameId: 'g_1', branchId: 'main', title: 'Goblin Cellar' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Bug report/ }));
-    expect(await screen.findByText('I found the bug')).toBeInTheDocument();
-    expect(useDock.getState().openJobId).toBe(conversationId);
-  });
-
   it('waits for history before sending so a slow reopen cannot start another agent', async () => {
     let finishHistory: (value: unknown) => void = () => undefined;
     const conversationId = 'c_00000000-0000-4000-8000-000000000003';

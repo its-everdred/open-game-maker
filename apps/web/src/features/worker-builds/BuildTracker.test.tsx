@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Job } from '@ogm/contracts';
 import { BuildPanel } from './BuildTracker';
@@ -41,6 +42,44 @@ afterEach(() => {
 });
 
 describe('build tracker', () => {
+  it('reopens an existing bug conversation from game activity', async () => {
+    openConversation.mockClear();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ conversations: [{ id: 'c_1', kind: 'repair', branchId: 'main', phase: 'released' }] }),
+      ),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BuildPanel id="builds" gameId="game" creatorId="creator" workers={[]} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Bug report' }, { timeout: 15_000 }));
+    expect(openConversation).toHaveBeenCalledWith('c_1', { gameId: 'game', branchId: 'main', title: 'Bug report' });
+  });
+  it('resumes a held conversation before opening it from activity', async () => {
+    openConversation.mockClear();
+    const request = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith('/resume')
+        ? Response.json({})
+        : Response.json({ conversations: [{ id: 'c_1', kind: 'edit', branchId: 'main', phase: 'held' }] }),
+    );
+    vi.stubGlobal('fetch', request);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BuildPanel id="builds" gameId="game" creatorId="creator" workers={[]} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Editor chat' }, { timeout: 15_000 }));
+    await waitFor(() =>
+      expect(openConversation).toHaveBeenCalledWith('c_1', { gameId: 'game', branchId: 'main', title: 'Editor chat' }),
+    );
+    expect(request).toHaveBeenCalledWith(
+      '/api/v1/games/game/conversations/c_1/resume',
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
   it('opens the build order for a selected game', () => {
     render(<BuildPanel id="builds" gameId="game" workers={[]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Build order' }));

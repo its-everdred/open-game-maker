@@ -55,13 +55,11 @@ export function Chat({
     : (draft ?? { gameId: '', branchId: 'main', title: '' });
   const canPost = streamId !== undefined && !(job && job.id === streamId && isTerminal(job.state));
   const [messages, setMessages] = useState<StreamedChatMessage[]>([]);
-  const [history, setHistory] = useState<ConversationSummary[]>([]);
   const [tab, setTab] = useState<'chat' | 'reviews'>('chat');
   const [pendingText, setPendingText] = useState('');
   const [refusal, setRefusal] = useState<Refusal>();
   const [waitingForAdmin, setWaitingForAdmin] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [composerEpoch, setComposerEpoch] = useState(0);
   const [admissionError, setAdmissionError] = useState('');
   const since = useRef(0);
   const previousStream = useRef<string | undefined>(undefined);
@@ -103,7 +101,6 @@ export function Chat({
     ).then(async ({ conversations }) => {
       if (!Array.isArray(conversations)) throw new Error('conversation_history_unavailable');
       const matching = conversations.filter((item) => item.branchId === draft.branchId);
-      if (current) setHistory(matching);
       const existing = matching.find((item) => item.kind === 'edit');
       if (existing?.phase && existing.phase !== 'released') {
         await api(
@@ -307,46 +304,6 @@ export function Chat({
           <h3>{job?.plan.title ?? target.title}</h3>
         </header>
       ) : null}
-      {history.length > 0 ? (
-        <nav className="build-chat-history" aria-label="Past conversations">
-          {history.map((item) => (
-            <button
-              className="tap-secondary"
-              key={item.id}
-              type="button"
-              disabled={item.id === streamId || submitting}
-              onClick={() => {
-                if (item.phase && item.phase !== 'released') {
-                  setSubmitting(true);
-                  void api(
-                    `/games/${encodeURIComponent(target.gameId)}/conversations/${encodeURIComponent(item.id)}/resume`,
-                    { method: 'POST' },
-                  )
-                    .then(() => {
-                      if (!mountedRef.current) return;
-                      setMessages([]);
-                      setComposerEpoch((value) => value + 1);
-                      onAdmitted?.(item.id, target);
-                    })
-                    .catch(() => {
-                      if (mountedRef.current) setAdmissionError('The conversation could not be resumed. Try again.');
-                    })
-                    .finally(() => {
-                      if (mountedRef.current) setSubmitting(false);
-                    });
-                } else {
-                  setMessages([]);
-                  setComposerEpoch((value) => value + 1);
-                  onAdmitted?.(item.id, target);
-                }
-              }}
-            >
-              {item.kind === 'repair' ? 'Bug report' : 'Editor chat'}
-              {item.createdAt ? ` · ${item.createdAt.slice(0, 10)}` : ''}
-            </button>
-          ))}
-        </nav>
-      ) : null}
       {job?.aiurIssueNumber != null && (
         <div className="conversation-tabs" role="tablist" aria-label="Conversation">
           <button
@@ -406,7 +363,6 @@ export function Chat({
         ) : null}
         {useAiurComposer ? (
           <AiurComposer
-            key={composerEpoch}
             reading={composerReading}
             dictationTarget={dictationTarget}
             jobId={streamId ?? `edit-${target.gameId}-${target.branchId}`}

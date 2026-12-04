@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { Job } from '@ogm/contracts';
+import { api } from '../../lib/api/client';
 import { commandSource, type ReviewCommand } from './review-command';
 import { Dialog } from '../../components/Dialog';
 import { openConversation } from '../build-chat/conversation';
@@ -11,7 +13,7 @@ import type { PastTicket } from './usePastTickets';
 import type { ConversationTarget } from './TicketConversation';
 import type { WorkerReview } from './useWorkerReviews';
 import type { FinishedWorker } from './useWorkerFinishes';
-import { useNotify, type Update } from '../../lib/notify/slice';
+import { pushToast, useNotify, type Update } from '../../lib/notify/slice';
 import './build-tracker.css';
 
 const EMPTY_UPDATES: readonly Update[] = [];
@@ -131,6 +133,7 @@ export function BuildPanel({
         </ul>
       )}
       <ul className="worker-tracker-list">
+        {gameId && creatorId ? <ConversationActivity gameId={gameId} creatorId={creatorId} onClose={onClose} /> : null}
         {workers
           .filter((worker) => worker.state !== 'human-review')
           .map((worker) => (
@@ -231,6 +234,39 @@ export function BuildPanel({
       )}
     </section>
   );
+}
+
+function ConversationActivity({ gameId, creatorId, onClose }: { gameId: string; creatorId: string; onClose?(): void }) {
+  const { data } = useQuery({
+    queryKey: ['game-conversations', creatorId, gameId],
+    queryFn: () =>
+      api<{ conversations: Array<{ id: string; branchId: string; kind: string; phase?: string }> }>(
+        `/games/${encodeURIComponent(gameId)}/conversations`,
+      ),
+    retry: false,
+  });
+  return (data?.conversations ?? []).map((item) => {
+    const title = item.kind === 'repair' ? 'Bug report' : 'Editor chat';
+    return (
+      <li key={item.id}>
+        <button
+          type="button"
+          onClick={() => {
+            void (async () => {
+              if (item.phase && item.phase !== 'released')
+                await api(`/games/${encodeURIComponent(gameId)}/conversations/${encodeURIComponent(item.id)}/resume`, {
+                  method: 'POST',
+                });
+              onClose?.();
+              openConversation(item.id, { gameId, branchId: item.branchId, title });
+            })().catch(() => pushToast('The conversation could not be resumed. Try again.'));
+          }}
+        >
+          {title}
+        </button>
+      </li>
+    );
+  });
 }
 
 type DetailTarget = { gameId: string; ticket: string; title: string } | PastTicket;
