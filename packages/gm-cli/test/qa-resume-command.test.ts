@@ -325,7 +325,11 @@ it.each([
           else listeners.get('requestfailed')?.(request);
           return kind === 'late' ? 1_000 : null;
         }
-        if (kind === 'late' && String(fn).includes('dataset.qaResumeDocument') && !String(fn).includes('='))
+        if (
+          kind === 'late' &&
+          String(fn).includes('dataset.qaResumeDocument') &&
+          !/dataset\.qaResumeDocument\s*=/.test(String(fn))
+        )
           return 'original';
         return null;
       }),
@@ -360,6 +364,9 @@ it.each([
     expect(measureRenderedFrameRate).toHaveBeenCalled();
     const report = JSON.parse(out.mock.calls[0]![0]);
     expect(report.verdict).toBe(expected === 1 ? 'fail' : 'inconclusive');
+    expect(report.controls).toEqual(
+      expect.arrayContaining([expect.objectContaining({ backgroundMs: 30_000, kind: 'rendered', fps: 4 })]),
+    );
     if (expected === 1)
       expect(report.failures).toEqual(
         expect.arrayContaining([
