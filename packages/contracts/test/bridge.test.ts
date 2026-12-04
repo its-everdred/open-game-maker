@@ -38,6 +38,22 @@ describe('bridge contract', () => {
     );
   });
 
+  it('reports host input at the simulation tick where the game applies it', () => {
+    const message = {
+      v: 1,
+      id: 'input-1',
+      t: 'replay.input',
+      payload: {
+        tick: 12,
+        frame: { playerIndex: 0, tick: 12, source: 'touch', actions: { jump: true } },
+        applied: true,
+      },
+    };
+    expect(gameToHostSchema.safeParse(message).success).toBe(true);
+    expect(bridgeJson(message)).toBe(true);
+    expect(gameToHostSchema.safeParse({ ...message, payload: { ...message.payload, tick: -1 } }).success).toBe(false);
+  });
+
   it('carries normalized editor projection requests and world-space results', () => {
     const request = { v: 1, id: 'project-1', t: 'editor.project', payload: { x: 0.25, y: 0.75 } };
     const response = {

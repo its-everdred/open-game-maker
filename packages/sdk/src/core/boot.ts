@@ -196,6 +196,12 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     );
     if (replayMode) runtime.clock.pause();
     runtime.attachSender(send);
+    if (replayEnabled && !replayMode)
+      runtime.addCleanup(
+        runtime.onHostInputConsumed((frames, tick, applied) => {
+          for (const frame of frames) send('replay.input', { tick, frame: { ...frame, tick }, applied });
+        }),
+      );
     runtime.addCleanup(stopFaults);
     runtime.addCleanup(installQa(instance));
     runtime.setLocalPlayerIndex(hello.payload.playerIndex);
@@ -334,15 +340,11 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     if (envelope.t.startsWith('test.')) {
       const replayHook =
         replayEnabled &&
-        [
-          'test.advanceTime',
-          'test.renderAt',
-          'test.renderGameToText',
-          'test.restore',
-          'test.setSeed',
-          'test.seed',
-          'test.inject',
-        ].includes(envelope.t);
+        (envelope.t === 'test.renderGameToText' ||
+          (replayMode &&
+            ['test.advanceTime', 'test.renderAt', 'test.restore', 'test.setSeed', 'test.seed', 'test.inject'].includes(
+              envelope.t,
+            )));
       if (build === 'published' && !replayHook) {
         send('test.result', { ok: false, error: 'published builds refuse test requests' }, envelope.id);
         return;
@@ -493,6 +495,12 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         case 'input.frame':
           // Paused means the host's own dialog has the controls: game menus only note what is held.
           deliverMenuFrame(envelope.payload as ActionFrame, !active.clock.paused);
+          if (replayEnabled && !replayMode && active.clock.paused)
+            send('replay.input', {
+              tick: active.clock.tick,
+              frame: { ...(envelope.payload as ActionFrame), tick: active.clock.tick },
+              applied: false,
+            });
           active.acceptHostFrame(envelope.payload as ActionFrame);
           return;
         case 'viewport':

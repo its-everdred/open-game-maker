@@ -21,3 +21,5 @@ Every approved change becomes a new version. Try ideas on a copy without touchin
 ## Replay a run
 
 In the editor, open a session replay file to scrub through a run or jump to an event marker. Replays work for games that use the host's seeded random source and provide state snapshots.
+
+Bug reports may include a private, bounded replay attachment retained with the report. A replay marked `truncated: true` starts at a newer keyframe because older input history was removed. Event markers keep their category without the event payload; keyframes still contain the game's serialized state.

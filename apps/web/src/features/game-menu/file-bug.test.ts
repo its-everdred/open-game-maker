@@ -77,7 +77,7 @@ describe('filing a bug from the play menu (#1326)', () => {
         seed: 11,
         mode: 'play',
         device: { w: 390, h: 844, dpr: 2 },
-        replayable: false,
+        replayable: true,
       },
       inputs: [],
       keyframes: [],
@@ -93,6 +93,33 @@ describe('filing a bug from the play menu (#1326)', () => {
       body: JSON.stringify(replay),
       signal: expect.any(AbortSignal),
     });
+  });
+
+  it('warns without report data when replay storage fails', async () => {
+    const replay = {
+      version: 1 as const,
+      meta: {
+        game: 'g1',
+        buildId: 'b1',
+        seed: 11,
+        mode: 'play',
+        device: { w: 390, h: 844, dpr: 2 },
+        replayable: true,
+      },
+      inputs: [],
+      keyframes: [{ tick: 0, state: {}, fingerprint: '0'.repeat(64) }],
+      events: [],
+    };
+    const report = vi.fn().mockResolvedValue({ reportId: 'report-1' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    post.mockRejectedValueOnce(new Error('storage unavailable'));
+
+    await expect(fileBug({ admit: vi.fn(), report }, { ...target, owner: false }, { ...bug, replay })).resolves.toEqual(
+      {},
+    );
+
+    expect(warn).toHaveBeenCalledWith('Game replay attachment could not be stored with the report.');
+    warn.mockRestore();
   });
 
   it('keeps the admitted bug conversation when screenshot attachment fails', async () => {

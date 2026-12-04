@@ -6,6 +6,79 @@ import { createGameFrame, HostError } from './frame.js';
 afterEach(() => document.body.replaceChildren());
 
 describe('createGameFrame', () => {
+  it('records the SDK applied tick instead of host elapsed time', async () => {
+    let now = 1_000_000;
+    const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const on = vi.spyOn(HostBridge.prototype, 'on');
+    const request = vi.spyOn(HostBridge.prototype, 'request').mockResolvedValue({
+      tick: 60,
+      state: { score: 0 },
+      rngState: { seed: 7, state: 11 },
+    } as never);
+    const container = document.createElement('div');
+    const frame = createGameFrame({
+      container,
+      gamesOrigin: 'https://games.test',
+      appOrigin: 'https://app.test',
+      gameId: 'g1',
+      buildId: 'b1',
+      build: 'published',
+      mode: 'play',
+      playerIndex: 0,
+      capabilities: [],
+      role: () => 'player',
+      replay: { seed: 7 },
+    });
+    try {
+      const ready = on.mock.calls.find(([type]) => type === 'ready')?.[1] as (payload: unknown) => void;
+      ready({ manifest: { deterministic: true, inputs: { actions: { jump: 'button' } } }, marks: [] });
+      await vi.waitFor(() => expect(request).toHaveBeenCalledWith('test.renderGameToText', {}));
+      await Promise.resolve();
+      (frame.bridge as unknown as { receive(message: unknown): void }).receive({
+        v: 1,
+        id: 'load-frame',
+        t: 'load.frame',
+        payload: {},
+      });
+      (container.querySelector('[aria-hidden]') as HTMLElement).hidden = false;
+
+      const receive = (message: unknown) =>
+        (frame.bridge as unknown as { receive(message: unknown): void }).receive(message);
+      now += 120_000;
+      const pointer = new MouseEvent('pointerdown', { bubbles: true });
+      Object.defineProperty(pointer, 'pointerId', { value: 1 });
+      container.querySelector('[data-action="jump"]')!.dispatchEvent(pointer);
+      const capture = frame.captureReplay();
+      let captureFinished = false;
+      void capture.then(() => {
+        captureFinished = true;
+      });
+      await Promise.resolve();
+      expect(captureFinished).toBe(false);
+      receive({
+        v: 1,
+        id: 'replay-input',
+        t: 'replay.input',
+        payload: {
+          tick: 720,
+          frame: { playerIndex: 0, tick: 720, source: 'touch', actions: { jump: true } },
+          applied: true,
+        },
+      });
+      const replay = await capture;
+
+      expect(replay?.inputs[0]).toMatchObject({
+        tick: 720,
+        frame: { tick: 720, actions: { jump: true } },
+      });
+    } finally {
+      frame.dispose();
+      nowSpy.mockRestore();
+      on.mockRestore();
+      request.mockRestore();
+    }
+  });
+
   it('passes the opted-in replay seed to the game and exposes capture', async () => {
     const frame = createGameFrame({
       container: document.createElement('div'),

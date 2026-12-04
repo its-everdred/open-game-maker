@@ -27,7 +27,7 @@ describe('ReplayRecorder', () => {
     expect(replay.inputs[0]?.frame).toMatchObject({ actions: { jump: true } });
     expect(replay.keyframes[0]?.fingerprint).toBe(replayFingerprint({ player: { x: 1, y: 2 }, score: 4 }));
     expect(replay.keyframes[0]?.rngState).toEqual({ seed: 17, state: 0x1234 });
-    expect(replay.events).toEqual([{ tick: 11, kind: 'checkpoint', payload: { id: 'start' } }]);
+    expect(replay.events).toEqual([{ tick: 11, kind: 'checkpoint', payload: null }]);
     expect(parseReplay(replay)).toEqual(replay);
   });
 
@@ -87,5 +87,52 @@ describe('ReplayRecorder', () => {
     recorder.keyframe(10, { score: 1 });
 
     expect(recorder.capture().keyframes.map(({ tick }) => tick)).toEqual([20]);
+  });
+
+  it('starts after an evicted input gap and marks the shortened capture', () => {
+    const recorder = new ReplayRecorder(
+      { game: 'g', buildId: 'b', seed: 0, mode: 'play', device: { w: 1, h: 1, dpr: 1 }, replayable: true },
+      { w: 1, h: 1, dpr: 1 },
+      2,
+    );
+    recorder.declareDeterministic();
+    recorder.keyframe(0, { score: 0 });
+    for (let tick = 1; tick <= 3; tick += 1)
+      recorder.input({ playerIndex: 0, tick, source: 'keyboard', actions: { go: true } });
+    recorder.keyframe(4, { score: 4 });
+
+    const replay = recorder.capture();
+    expect(replay.meta).toMatchObject({ replayable: true, truncated: true });
+    expect(replay.keyframes.map(({ tick }) => tick)).toEqual([4]);
+    expect(replay.inputs).toEqual([]);
+  });
+
+  it('trims old keyframes to the attachment byte limit and marks truncation', () => {
+    const recorder = new ReplayRecorder(
+      { game: 'g', buildId: 'b', seed: 0, mode: 'play', device: { w: 1, h: 1, dpr: 1 }, replayable: true },
+      { w: 1, h: 1, dpr: 1 },
+    );
+    recorder.declareDeterministic();
+    recorder.keyframe(0, { blob: 'a'.repeat(35_000) });
+    recorder.keyframe(60, { blob: 'b'.repeat(35_000) });
+
+    const replay = recorder.capture();
+    expect(replay.meta).toMatchObject({ replayable: true, truncated: true });
+    expect(replay.keyframes.map(({ tick }) => tick)).toEqual([60]);
+    expect(new TextEncoder().encode(JSON.stringify(replay)).byteLength).toBeLessThanOrEqual(48 * 1024);
+  });
+
+  it('returns a small non-replayable record when one keyframe exceeds the attachment limit', () => {
+    const recorder = new ReplayRecorder(
+      { game: 'g', buildId: 'b', seed: 0, mode: 'play', device: { w: 1, h: 1, dpr: 1 }, replayable: true },
+      { w: 1, h: 1, dpr: 1 },
+    );
+    recorder.declareDeterministic();
+    recorder.keyframe(0, { blob: 'x'.repeat(50_000) });
+
+    const replay = recorder.capture();
+    expect(replay.meta).toMatchObject({ replayable: false, truncated: true });
+    expect(replay.keyframes).toEqual([]);
+    expect(new TextEncoder().encode(JSON.stringify(replay)).byteLength).toBeLessThan(48 * 1024);
   });
 });

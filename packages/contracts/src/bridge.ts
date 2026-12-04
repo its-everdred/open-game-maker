@@ -328,6 +328,10 @@ export const gameToHostSchema = z
     ),
     envelope('load.frame', z.looseObject({})),
     envelope(
+      'replay.input',
+      z.strictObject({ tick: z.number().int().nonnegative(), frame: actionFrameSchema, applied: z.boolean() }),
+    ),
+    envelope(
       'load.progress',
       z.looseObject({
         phase: loadPhaseSchema,

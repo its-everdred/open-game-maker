@@ -117,6 +117,23 @@ async function sample(frame: Frame) {
   return judgeSample({ ...(await frame.evaluate(inspectPlaytest)), ...(playArea ? { playArea } : {}) }, plan);
 }
 
+async function gameProgressMetrics(frame: Frame): Promise<Record<string, number> | undefined> {
+  return frame.evaluate(() => {
+    const probes = (window as unknown as { __gm?: { probes?(): Record<string, unknown> } }).__gm?.probes?.();
+    if (!probes) return undefined;
+    const metrics: Record<string, number> = {};
+    for (const [name, value] of Object.entries(probes)) {
+      if (
+        /score|progress|level|stage|wave|distance|points/i.test(name) &&
+        typeof value === 'number' &&
+        Number.isFinite(value)
+      )
+        metrics[name] = value;
+    }
+    return Object.keys(metrics).length ? metrics : undefined;
+  });
+}
+
 async function playOne(
   mode: Plan['modes'][number],
   width: number,
@@ -190,8 +207,12 @@ async function playOne(
           const found = await sample(frame);
           addOnce(run.failures, found.failures);
           addOnce(run.unchecked, found.unchecked);
+          const currentMetrics = await gameProgressMetrics(frame);
+          if (currentMetrics) run.metrics = currentMetrics;
         }
       }
+      if (bot === 'candidate' && plan.compareBaseline && !run.metrics)
+        run.unchecked.push('baseline: game exposes no numeric score or progress probes');
       if (plan.probe === 'feel') {
         const samples = await frame.evaluate(() => (window as unknown as { __gmFeel?: FeelSample[] }).__gmFeel ?? []);
         if (!samples.length) run.unchecked.push('feel: the game reports no probes()');
@@ -258,6 +279,8 @@ try {
       if (plan.compareBaseline) {
         const baseline = await playOne(mode, width, height, false, 'baseline', PLAYTEST_BASELINE_SEED);
         candidate.baselineComparison = comparePlaytestBaseline(candidate, baseline);
+        if (candidate.metrics && !baseline.metrics)
+          candidate.unchecked.push('baseline: fixed bot did not expose matching score or progress probes');
         runs.push(baseline);
       }
     }

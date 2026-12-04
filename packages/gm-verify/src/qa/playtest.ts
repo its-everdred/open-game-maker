@@ -62,6 +62,8 @@ export type PlaytestRun = {
   baselineComparison?: { seed: number; verdict: 'same' | 'improved' | 'regressed'; differences: string[] };
   /** Each a reason the run fails, first seen first. */
   failures: string[];
+  /** Highest game-declared score/progress probes observed during play, when exposed. */
+  metrics?: Record<string, number>;
   /** What the run could not check, reported but not failed. */
   unchecked: string[];
   still?: string;
@@ -74,8 +76,8 @@ export type PlaytestRun = {
 
 /** Compare a selected deterministic run with the fixed seed-1 reference bot for the same mode and viewport. */
 export function comparePlaytestBaseline(
-  candidate: Pick<PlaytestRun, 'failures'>,
-  baseline: Pick<PlaytestRun, 'failures'>,
+  candidate: Pick<PlaytestRun, 'failures' | 'metrics'>,
+  baseline: Pick<PlaytestRun, 'failures' | 'metrics'>,
 ): NonNullable<PlaytestRun['baselineComparison']> {
   const candidateFailures = new Set(candidate.failures);
   const baselineFailures = new Set(baseline.failures);
@@ -85,9 +87,14 @@ export function comparePlaytestBaseline(
       .filter((failure) => !candidateFailures.has(failure))
       .map((failure) => `cleared: ${failure}`),
   ];
+  for (const [name, value] of Object.entries(candidate.metrics ?? {})) {
+    const baselineValue = baseline.metrics?.[name];
+    if (baselineValue !== undefined && value < baselineValue)
+      differences.push(`lower ${name}: ${value} vs baseline ${baselineValue}`);
+  }
   return {
     seed: PLAYTEST_BASELINE_SEED,
-    verdict: differences.some((difference) => difference.startsWith('new:'))
+    verdict: differences.some((difference) => difference.startsWith('new:') || difference.startsWith('lower '))
       ? 'regressed'
       : differences.length
         ? 'improved'

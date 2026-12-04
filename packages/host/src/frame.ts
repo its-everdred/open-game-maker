@@ -227,6 +227,27 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
         options.replay.maxEntries,
       )
     : undefined;
+  let pendingReplayInputs = 0;
+  const replayInputWaiters = new Set<() => void>();
+  const sendInputFrame = (frame: ActionFrame) => {
+    if (recorder) pendingReplayInputs += 1;
+    bridge.send('input.frame', frame);
+  };
+  const waitForReplayInputs = async (): Promise<boolean> => {
+    if (!pendingReplayInputs) return true;
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        replayInputWaiters.delete(waiter);
+        resolve(false);
+      }, 2_000);
+      const waiter = () => {
+        replayInputWaiters.delete(waiter);
+        clearTimeout(timer);
+        resolve(true);
+      };
+      replayInputWaiters.add(waiter);
+    });
+  };
   const recordKeyframe = async () => {
     if (!recorder) return;
     try {
@@ -254,6 +275,11 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     });
   }
   bridge.onError((failure) => options.onError?.(failure));
+  bridge.on('replay.input', ({ frame, applied }) => {
+    pendingReplayInputs = Math.max(0, pendingReplayInputs - 1);
+    if (applied) recorder?.input(frame);
+    if (!pendingReplayInputs) for (const waiter of replayInputWaiters) waiter();
+  });
 
   const overlay = new TouchOverlay({
     layer,
@@ -261,8 +287,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     touch: 'tap',
     playerIndex: options.playerIndex,
     onFrame: (frame) => {
-      recorder?.input(frame);
-      bridge.send('input.frame', frame);
+      sendInputFrame(frame);
     },
   });
   overlay.setLoading(true);
@@ -309,8 +334,7 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     }
     gamepads.setMapping({ ...bindings, ...explicit }, actions, contextChanged);
   };
-  gamepads.onFrame((frame) => bridge.send('input.frame', frame));
-  gamepads.onFrame((frame) => recorder?.input(frame));
+  gamepads.onFrame(sendInputFrame);
   const viewport = new ViewportTracker({
     container: options.container,
     send: (value) => {
@@ -385,12 +409,17 @@ export function createGameFrame(options: GameFrameOptions): GameFrame {
     captureReport: bridge.captureReport.bind(bridge),
     captureReplay: async () => {
       if (!recorder) return undefined;
+      while (pendingReplayInputs) {
+        if (!(await waitForReplayInputs())) {
+          recorder.markNonReplayable();
+          break;
+        }
+      }
       await recordKeyframe();
       return recorder.capture();
     },
     replayInput: (frame) => {
-      recorder?.input(frame);
-      bridge.send('input.frame', frame);
+      sendInputFrame(frame);
     },
     project: bridge.project.bind(bridge),
     pick: bridge.pick.bind(bridge),

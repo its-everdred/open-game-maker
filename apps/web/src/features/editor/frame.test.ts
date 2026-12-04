@@ -56,13 +56,14 @@ describe('game frame adapter', () => {
     expect(request.mock.calls.map(([type]) => type)).toEqual([
       'test.restore',
       'test.setSeed',
-      'test.inject',
       'test.renderAt',
+      'test.inject',
       'test.renderAt',
     ]);
     expect(request.mock.calls[0]?.[1]).toMatchObject({ tick: 20, save: { data: { score: 1 } } });
     expect(request.mock.calls[1]?.[1]).toMatchObject({ seed: 7, state: { seed: 7, state: 20 } });
-    expect(request.mock.calls[3]?.[1]).toEqual({ ms: (25 * 1000) / 60 });
+    expect(request.mock.calls[2]?.[1]).toEqual({ ms: (24 * 1000) / 60 });
+    expect(request.mock.calls[4]?.[1]).toEqual({ ms: (25 * 1000) / 60 });
     controller.dispose();
   });
 

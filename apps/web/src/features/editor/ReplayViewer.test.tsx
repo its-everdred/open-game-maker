@@ -33,4 +33,26 @@ describe('ReplayViewer', () => {
       expect(seekReplay).toHaveBeenCalledWith(expect.objectContaining({ meta: expect.any(Object) }), 10),
     );
   });
+
+  it('keeps seeks serialized and resumes only after a pending seek settles on unmount', async () => {
+    let finishSeek!: () => void;
+    const pendingSeek = new Promise<void>((resolve) => {
+      finishSeek = resolve;
+    });
+    const seekReplay = vi.fn(() => pendingSeek);
+    const frame = { seekReplay, pause: vi.fn(), resume: vi.fn() } as unknown as GameFrameController;
+    const view = render(<ReplayViewer frame={frame} onClose={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText('Open replay'), { target: { files: [replayFile()] } });
+    const marker = await screen.findByRole('button', { name: 'score · 10' });
+    fireEvent.click(marker);
+    await waitFor(() => expect(seekReplay).toHaveBeenCalledOnce());
+    fireEvent.click(marker);
+    expect(seekReplay).toHaveBeenCalledOnce();
+
+    view.unmount();
+    expect(frame.resume).not.toHaveBeenCalled();
+    finishSeek();
+    await waitFor(() => expect(frame.resume).toHaveBeenCalledOnce());
+  });
 });

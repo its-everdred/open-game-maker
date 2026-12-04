@@ -8,7 +8,12 @@ export {
   type ReplayMeta,
   type ReplayRecord,
 } from './replay.js';
-export { replaySession, type ReplayRunnerHooks, type ReplayRunnerResult } from './replay-runner.js';
+export {
+  replayInputsThrough,
+  replaySession,
+  type ReplayRunnerHooks,
+  type ReplayRunnerResult,
+} from './replay-runner.js';
 export {
   GamepadPoller,
   defaultGamepadMapping,

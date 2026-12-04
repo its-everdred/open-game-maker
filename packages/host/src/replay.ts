@@ -22,6 +22,7 @@ export const replaySchema = z
         dpr: z.number().positive(),
       }),
       replayable: z.boolean(),
+      truncated: z.boolean().optional().default(false),
     }),
     inputs: z.array(recordedInputSchema).max(100_000),
     keyframes: z
@@ -53,7 +54,7 @@ export const replaySchema = z
       context.addIssue({ code: 'custom', path: ['keyframes'], message: 'keyframes must be ordered by tick' });
   });
 
-export type ReplayRecord = z.infer<typeof replaySchema>;
+export type ReplayRecord = z.input<typeof replaySchema>;
 export type ReplayMeta = ReplayRecord['meta'];
 
 export function replayFingerprint(state: unknown): string {
@@ -87,6 +88,8 @@ export class ReplayRecorder {
   private size: { w: number; h: number; dpr: number };
   private currentTick = 0;
   private deterministic: boolean;
+  private truncated = false;
+  private evictedInputThrough = -1;
 
   constructor(
     private readonly meta: ReplayMeta,
@@ -113,12 +116,23 @@ export class ReplayRecorder {
 
   input(frame: ActionFrame): void {
     this.currentTick = Math.max(this.currentTick, frame.tick);
-    this.push(this.inputs, { tick: frame.tick, frame: structuredClone(frame) });
+    this.inputs.push({ tick: frame.tick, frame: structuredClone(frame) });
+    if (this.inputs.length > this.maxEntries) {
+      this.evictedInputThrough = Math.max(this.evictedInputThrough, this.inputs.shift()!.tick);
+      this.truncated = true;
+    }
   }
 
   event(tick: number, kind: string, payload: unknown): void {
     this.currentTick = Math.max(this.currentTick, tick);
-    this.push(this.events, { tick, kind, payload: structuredClone(payload) }, 10_000);
+    // Event markers leave the device with a replay. Keep only the event category; payloads can
+    // contain player supplied text or game state that is not safe to upload.
+    void payload;
+    this.push(this.events, { tick, kind, payload: null }, 10_000);
+  }
+
+  markNonReplayable(): void {
+    this.deterministic = false;
   }
 
   keyframe(tick: number, state: unknown, rngState?: { seed: number; state: number }): void {
@@ -138,18 +152,67 @@ export class ReplayRecorder {
   }
 
   capture(): ReplayRecord {
+    const inputs = [...this.inputs];
+    const keyframes = [...this.keyframes];
+    const events = [...this.events];
+    let truncated = this.truncated;
+    const size = () => new TextEncoder().encode(JSON.stringify({ inputs, keyframes, events })).byteLength;
+    while (keyframes.length > 1 && keyframes[0]!.tick < this.evictedInputThrough) {
+      keyframes.shift();
+      const start = keyframes[0]!.tick;
+      while (inputs[0] && inputs[0].tick <= start) inputs.shift();
+      while (events[0] && events[0].tick < start) events.shift();
+    }
+    if (keyframes[0] && keyframes[0].tick < this.evictedInputThrough) keyframes.length = 0;
+    // Bug report attachments are capped at 64 KiB. Leave headroom for the JSON envelope and
+    // transport metadata, and move the starting point to a retained keyframe whenever history
+    // has to be cut so that no missing input can sit between the first state and its replay.
+    while (size() > 48 * 1024 && keyframes.length > 1) {
+      keyframes.shift();
+      const start = keyframes[0]!.tick;
+      inputs.splice(
+        0,
+        inputs.findIndex((entry) => entry.tick > start) === -1
+          ? inputs.length
+          : inputs.findIndex((entry) => entry.tick > start),
+      );
+      events.splice(
+        0,
+        events.findIndex((entry) => entry.tick >= start) === -1
+          ? events.length
+          : events.findIndex((entry) => entry.tick >= start),
+      );
+      truncated = true;
+    }
+    while (size() > 48 * 1024 && events.length) {
+      events.shift();
+      truncated = true;
+    }
+    if (size() > 48 * 1024) {
+      truncated = true;
+      return replaySchema.parse({
+        version: 1,
+        meta: { ...this.meta, device: this.size, replayable: false, truncated },
+        inputs: [],
+        keyframes: [],
+        events: [],
+      });
+    }
     return replaySchema.parse({
       version: 1,
-      meta: { ...this.meta, device: this.size, replayable: this.deterministic && this.keyframes.length > 0 },
-      inputs: this.inputs,
-      keyframes: this.keyframes,
-      events: this.events,
+      meta: { ...this.meta, device: this.size, replayable: this.deterministic && keyframes.length > 0, truncated },
+      inputs,
+      keyframes,
+      events,
     });
   }
 
   private push<T>(entries: T[], entry: T, limit = this.maxEntries): void {
     entries.push(entry);
-    if (entries.length > limit) entries.shift();
+    if (entries.length > limit) {
+      entries.shift();
+      this.truncated = true;
+    }
   }
 }
 

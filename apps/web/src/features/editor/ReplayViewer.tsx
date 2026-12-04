@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { parseReplay, type ReplayRecord } from '@gm/host';
 
@@ -11,39 +11,55 @@ export function ReplayViewer({ frame, onClose }: { frame: GameFrameController; o
   const [tick, setTick] = useState(0);
   const [error, setError] = useState('');
   const [seeking, setSeeking] = useState(false);
+  const activeSeek = useRef(false);
+  const mounted = useRef(true);
+  const resumeAfterSeek = useRef(false);
   const lastTick = replay?.keyframes.at(-1)?.tick ?? replay?.inputs.at(-1)?.tick ?? 0;
   const markers = useMemo(() => replay?.events ?? [], [replay]);
 
   useEffect(() => {
+    mounted.current = true;
     frame.pause();
-    return () => frame.resume();
+    return () => {
+      mounted.current = false;
+      if (activeSeek.current) resumeAfterSeek.current = true;
+      else frame.resume();
+    };
   }, [frame]);
 
   const load = async (file?: File) => {
-    if (!file) return;
+    if (!file || activeSeek.current) return;
     try {
-      const next = parseReplay(JSON.parse(await file.text()));
+      const content = await file.text();
+      if (activeSeek.current) return;
+      const next = parseReplay(JSON.parse(content));
       if (!next.meta.replayable) throw new Error('This replay cannot be played deterministically.');
       if (!frame.seekReplay) throw new Error('This game build does not support replay playback.');
+      if (!mounted.current) return;
       setReplay(next);
       setTick(next.keyframes[0]?.tick ?? 0);
       setError('');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not read replay.');
+      if (mounted.current) setError(cause instanceof Error ? cause.message : 'Could not read replay.');
     }
   };
 
   const seek = async (target: number) => {
+    if (activeSeek.current || !replay || !frame.seekReplay) return;
+    activeSeek.current = true;
     setTick(target);
-    if (!replay || !frame.seekReplay) return;
     setSeeking(true);
     setError('');
     try {
       await frame.seekReplay(replay, target);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not seek replay.');
+      if (mounted.current) setError(cause instanceof Error ? cause.message : 'Could not seek replay.');
     } finally {
-      setSeeking(false);
+      activeSeek.current = false;
+      if (resumeAfterSeek.current) {
+        resumeAfterSeek.current = false;
+        frame.resume();
+      } else if (mounted.current) setSeeking(false);
     }
   };
 
@@ -51,7 +67,7 @@ export function ReplayViewer({ frame, onClose }: { frame: GameFrameController; o
     <section className="replay-viewer" aria-label="Replay viewer">
       <header className="replay-viewer-header">
         <h2>Replay</h2>
-        <button type="button" aria-label="Close replay viewer" onClick={onClose}>
+        <button type="button" aria-label="Close replay viewer" disabled={seeking} onClick={onClose}>
           ×
         </button>
       </header>
@@ -60,6 +76,7 @@ export function ReplayViewer({ frame, onClose }: { frame: GameFrameController; o
         <input
           type="file"
           accept="application/json,.json"
+          disabled={seeking}
           onChange={(event) => void load(event.currentTarget.files?.[0])}
         />
       </label>
@@ -78,7 +95,12 @@ export function ReplayViewer({ frame, onClose }: { frame: GameFrameController; o
           <output>{tick}</output>
           <nav className="replay-viewer-events" aria-label="Replay events">
             {markers.map((event, index) => (
-              <button key={`${event.tick}-${event.kind}-${index}`} type="button" onClick={() => void seek(event.tick)}>
+              <button
+                key={`${event.tick}-${event.kind}-${index}`}
+                type="button"
+                disabled={seeking}
+                onClick={() => void seek(event.tick)}
+              >
                 {event.kind} · {event.tick}
               </button>
             ))}

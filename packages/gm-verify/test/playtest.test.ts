@@ -79,6 +79,13 @@ describe('playtest verdict', () => {
       verdict: 'same',
       differences: [],
     });
+    expect(
+      comparePlaytestBaseline({ failures: [], metrics: { score: 2 } }, { failures: [], metrics: { score: 8 } }),
+    ).toEqual({
+      seed: 1,
+      verdict: 'regressed',
+      differences: ['lower score: 2 vs baseline 8'],
+    });
   });
 
   it('passes a clean sample', () => {

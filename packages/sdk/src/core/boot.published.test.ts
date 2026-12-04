@@ -74,7 +74,7 @@ describe('published boot', () => {
     expect(window.render_game_to_text).toBeUndefined();
   });
 
-  it('allows only replay hooks in an explicitly enabled published replay session', async () => {
+  it('allows read-only recording hooks without enabling published replay controls', async () => {
     await start('published', '?replay=1');
     bridge.send.mockClear();
 
@@ -106,23 +106,63 @@ describe('published boot', () => {
       expect.objectContaining({
         t: 'test.result',
         replyTo: 'replay-3',
-        payload: expect.objectContaining({ ok: true }),
+        payload: expect.objectContaining({ ok: false }),
       }),
     );
     expect(bridge.send).toHaveBeenCalledWith(
       expect.objectContaining({
         t: 'test.result',
         replyTo: 'replay-render',
-        payload: expect.objectContaining({ ok: true }),
+        payload: expect.objectContaining({ ok: false }),
       }),
     );
     expect(window.__gm).toBeUndefined();
+  });
+
+  it('allows state-changing hooks only in replay mode', async () => {
+    await start('published', '?replay=1&replayMode=1');
+    bridge.send.mockClear();
+
+    bridge.onMessage!({ v: 1, id: 'replay-render', t: 'test.renderAt', payload: { ms: 17 } });
+    bridge.onMessage!({
+      v: 1,
+      id: 'replay-restore',
+      t: 'test.restore',
+      payload: { save: { saveSchemaVersion: 1, data: { counter: 4 } }, tick: 40 },
+    });
+
+    for (const replyTo of ['replay-render', 'replay-restore'])
+      expect(bridge.send).toHaveBeenCalledWith(
+        expect.objectContaining({ t: 'test.result', replyTo, payload: expect.objectContaining({ ok: true }) }),
+      );
   });
 
   it('uses the host-provided session seed for game code and the runtime', async () => {
     const runtime = await start('published', '?seed=17&replay=1');
     expect(runtime.host.rng.seed()).toBe(17);
     expect(runtime.host.rng).toBe(runtime.rng);
+  });
+
+  it('reports replay input at the SDK tick when it is applied after a capped frame advance', async () => {
+    const runtime = await start('published', '?replay=1');
+    bridge.send.mockClear();
+    bridge.onMessage!({
+      v: 1,
+      id: 'input-frame',
+      t: 'input.frame',
+      payload: { playerIndex: 0, tick: 1_000_000, source: 'touch', actions: { jump: true } },
+    });
+    runtime.clock.advance(100);
+    expect(bridge.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        t: 'replay.input',
+        payload: {
+          tick: 1,
+          frame: { playerIndex: 0, tick: 1, source: 'touch', actions: { jump: true } },
+          applied: true,
+        },
+      }),
+    );
   });
 
   it('keeps replay-mode simulation paused between absolute-time steps', async () => {

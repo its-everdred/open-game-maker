@@ -58,9 +58,16 @@ export async function fileBug(
 
 async function attachReportReplay(report: unknown, replay: BugReplay | undefined): Promise<void> {
   if (!replay || !report || typeof report !== 'object' || !('reportId' in report)) return;
+  if (!replay.meta.replayable || new TextEncoder().encode(JSON.stringify(replay)).byteLength > 64 * 1024) {
+    console.warn('Game replay was not attached because it is not replayable or exceeds the report attachment limit.');
+    return;
+  }
   const reportId = report.reportId;
   if (typeof reportId !== 'string') return;
   try {
+    // These reports were filed with skipRepair: the API changes game_repair to stored, and
+    // claimTriage only serves game_repair/editor_hint rows to the RepairBundle parser. The
+    // private report bundle route therefore stores this versioned replay without repair parsing.
     await api(`/reports/${encodeURIComponent(reportId)}/bundle`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -68,7 +75,7 @@ async function attachReportReplay(report: unknown, replay: BugReplay | undefined
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
-    // Keep the bug report even if its optional replay bundle could not be stored.
+    console.warn('Game replay attachment could not be stored with the report.');
   }
 }
 
@@ -89,10 +96,11 @@ async function attachCaptures(jobId: string, captures: BugCapture[], replay?: Bu
   let replayIncluded = false;
   if (replay) {
     const file = new File([JSON.stringify(replay)], 'game-session.replay.json', { type: 'application/json' });
-    if (file.size <= 64 * 1024) {
+    if (replay.meta.replayable && file.size <= 64 * 1024) {
       replayIncluded = true;
       uploads.push(uploadChatAttachment(jobId, file, 'application/json', uploadDeadline));
-    }
+    } else
+      console.warn('Game replay was not attached because it is not replayable or exceeds the report attachment limit.');
   }
   const results = await Promise.allSettled(uploads);
   const replayUploaded = replayIncluded && results.at(-1)?.status === 'fulfilled';

@@ -6,6 +6,7 @@ import {
   type GameLoadEvent,
   type ReplayRecord,
   replaySession,
+  replayInputsThrough,
   type ReplayRunnerResult,
 } from '@gm/host';
 import type {
@@ -566,17 +567,10 @@ export function mountGameFrame(options: MountGameFrameOptions): GameFrameControl
         seed: record.meta.seed,
         ...(keyframe.rngState ? { state: keyframe.rngState } : {}),
       });
-      const inputs = record.inputs.filter((entry) => entry.tick > keyframe.tick && entry.tick <= targetTick);
-      let index = 0;
-      while (index < inputs.length) {
-        const tick = inputs[index]!.tick;
-        while (index < inputs.length && inputs[index]!.tick === tick) {
-          await frame.request('test.inject', inputs[index]!.frame);
-          index += 1;
-        }
-        await frame.request('test.renderAt', { ms: (tick * 1000) / 60 });
-      }
-      await frame.request('test.renderAt', { ms: (targetTick * 1000) / 60 });
+      await replayInputsThrough(record.inputs, keyframe.tick, targetTick, {
+        renderAt: async (ms) => void (await frame.request!('test.renderAt', { ms })),
+        inject: async (action) => void (await frame.request!('test.inject', action)),
+      });
     },
     verifyReplay: async (replay) => {
       if (!frame.request) throw new Error('game frame does not support replay');
