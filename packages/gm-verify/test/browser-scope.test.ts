@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Browser, BrowserType, LaunchOptions } from 'playwright';
@@ -74,6 +74,30 @@ it('records cgroup OOM kills but not ordinary browser exits', () => {
     expect(existsSync(marker)).toBe(false);
     execFileSync(wrapper, { env: { ...env, TEST_EVENTS: 'oom 1\noom_kill 1' } });
     expect(existsSync(marker)).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('falls back only when the scope fails before starting the command', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gm-scope-fallback-'));
+  try {
+    const systemd = join(dir, 'systemd-run');
+    const browser = join(dir, 'fake-browser');
+    const calls = join(dir, 'calls');
+    const wrapper = join(dir, 'wrapper');
+    writeFileSync(browser, '#!/bin/sh\nprintf "run\\n" >> "$CALLS"\nexit "$BROWSER_EXIT"\n', { mode: 0o700 });
+    writeFileSync(wrapper, scopedBrowserCommand(browser, join(dir, 'oom')), { mode: 0o700 });
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH ?? ''}`, CALLS: calls, BROWSER_EXIT: '0' };
+    writeFileSync(systemd, '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+    execFileSync(wrapper, { env });
+    expect(readFileSync(calls, 'utf8')).toBe('run\n');
+
+    writeFileSync(systemd, '#!/bin/sh\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n', {
+      mode: 0o700,
+    });
+    expect(() => execFileSync(wrapper, { env: { ...env, BROWSER_EXIT: '7' } })).toThrow();
+    expect(readFileSync(calls, 'utf8')).toBe('run\nrun\n');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
