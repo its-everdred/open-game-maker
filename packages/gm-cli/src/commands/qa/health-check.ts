@@ -131,6 +131,13 @@ export const command: GmCommand = {
         }
       }
       const safeFailures = failures.map(safeText);
+      const inconclusive =
+        hostInconclusive &&
+        failures.every((failure) =>
+          /^(?:inconclusive: host frame control failed or fell below 20 fps|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
+            failure,
+          ),
+        );
       const safeConsole = consoleLog.map(safeText);
       const safeNetwork = network.map(safeText);
       const safeHttpErrors = httpErrors.map(safeText);
@@ -141,7 +148,7 @@ export const command: GmCommand = {
       );
       if (ctx.json)
         printJson(ctx, {
-          verdict: hostInconclusive ? 'inconclusive' : failures.length ? 'fail' : 'pass',
+          verdict: inconclusive ? 'inconclusive' : failures.length ? 'fail' : 'pass',
           out,
           gameId,
           buildId,
@@ -155,10 +162,10 @@ export const command: GmCommand = {
       else {
         for (const failure of safeFailures) ctx.out(`fail: ${failure}`);
         ctx.out(
-          `${hostInconclusive ? 'inconclusive' : failures.length ? 'fail' : 'pass'}: health check ${role}/${device}; evidence in ${out}`,
+          `${inconclusive ? 'inconclusive' : failures.length ? 'fail' : 'pass'}: health check ${role}/${device}; evidence in ${out}`,
         );
       }
-      return hostInconclusive ? EXIT.host : failures.length ? EXIT.failed : EXIT.ok;
+      return inconclusive ? EXIT.host : failures.length ? EXIT.failed : EXIT.ok;
     };
     if (
       !app ||
