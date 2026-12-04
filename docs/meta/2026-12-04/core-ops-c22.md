@@ -34,11 +34,11 @@
 - #1450: the worker parked it in human-review ("incomplete: held-conversation reservations still have the settlement gap; PR #1958 on aiur/1908 covers filed jobs only"). Reworked to cover that case or name its owner.
 - #1914 / PR #1953: draft with a new head be348c7de; workspace fails. The worker is on it (rework).
 - #1946 in progress. #1772 todo (`agent:body-fix`).
-- Prod: 4f484ab1a (contains #1945, #1951, #1957) began deploying at 01:15:37Z. The #1945 check is that `/assets/<missing>.js` returns 404 (200 text/html before).
+- Prod: services went live on 4f484ab1a (contains #1945, #1951, #1957) at 01:26:33Z. The web deploy was deferred by the Netlify one-per-hour cap and goes out with cf227d701 on the next loop. At 02:10Z `/assets/<missing>.js` still returns 200 text/html, so #1945's `/assets/* /404` redirect is not live yet. Re-check after the next web deploy: it should be 404. #1944's play-check fix shows at the next post-deploy QA run.
 
 ## 4. QA access (g_79a1a0d6)
 - g_79a1a0d6 is the QA account's own game "QA Review" (qa-review, private). Its owner is the QA user (family "Weaver QA", member/creator), so this is not the expected private-game-without-invite case.
 - At 00:00Z the same storage-state cookie gets 200 from /workers, /previews and /review-rounds?includeGameplay=1 (empty lists), so the 23:19Z 403s were transient, probably the 23:10–23:19Z deploy window. The API log does not record game paths, so this can't be confirmed. No ticket filed.
 
 ## 5. API inspector
-- 127.0.0.1:9229 was still open at 00:00Z (api pid 2470799). I did not close it in-process: inspector.close() blocks the main thread while a session is attached. It goes away at the API restart from the 4f484ab1a deploy.
+- 127.0.0.1:9229 was still open at 00:00Z (api pid 2470799). I did not close it in-process: inspector.close() blocks the main thread while a session is attached. It went away at the API restart from the 4f484ab1a deploy (01:26Z): nothing listens on 9229 at 02:10Z.
