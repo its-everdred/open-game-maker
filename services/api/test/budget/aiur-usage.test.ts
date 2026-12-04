@@ -12,6 +12,7 @@ import { reserve } from '../../src/budget/ledger.js';
 import { netCharges } from '../../src/budget/allowance.js';
 import { activeJobsForSlug } from '../../src/jobs/repo.js';
 import { markTerminal } from '../../src/jobs/spend-cap.js';
+import { markJobTerminal } from '../../src/jobs/terminal.js';
 import { makeDeps } from '../helpers.js';
 
 const NOW = new Date('2026-11-01T22:00:00.000Z');
@@ -232,6 +233,30 @@ describe('aiur usage reconciliation', () => {
     ).toEqual(recorded ? [4_000_000 - recorded] : []);
     expect(usageCall).toHaveBeenCalledTimes(1);
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it('defers a real cancellation until unavailable usage is pessimistically reconciled', async () => {
+    const usageCall = vi.fn().mockRejectedValue(new AiurHttpError(503, 'usage_unavailable', 'offline', 'daemon'));
+    const { base, deps } = setup({ usage: usageCall });
+    markJobTerminal({ ...deps, events: base.events }, 'j_1', 'cancelled');
+    expect(base.db.select().from(schema.jobs).get()?.releasedAt).toBeNull();
+
+    const reconciler = startUsageReconciler(deps);
+    await reconciler.idle();
+    reconciler.stop();
+
+    expect(base.db.select().from(schema.jobs).get()).toMatchObject({ state: 'cancelled', releasedAt: null });
+    expect(netCharges(base.db.select().from(schema.budgetLedger).all())).toBe(4_000_000);
+    expect(usageCall).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases a terminal job that was never filed', async () => {
+    const { base, deps } = setup();
+    base.db.update(schema.jobs).set({ aiurRepo: null, aiurIssueNumber: null }).run();
+    markJobTerminal({ ...deps, events: base.events }, 'j_1', 'failed');
+
+    expect(base.db.select().from(schema.jobs).get()).toMatchObject({ state: 'failed', releasedAt: NOW.toISOString() });
+    expect(netCharges(base.db.select().from(schema.budgetLedger).all())).toBe(0);
   });
 
   it('logs HTTP error code and status for unexpected failures', async () => {
