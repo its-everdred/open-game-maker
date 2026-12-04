@@ -36,6 +36,7 @@ cat > "$scratch/gm" << 'GM'
 #!/usr/bin/env bash
 if [[ $2 == resume-check ]]; then
   printf '%s\n' "$*" >> "$OGM_TEST_CALLS.resume"
+  [[ -n ${OGM_TEST_RESUME_HOST:-} ]] && { printf 'inconclusive: host frame starvation (control 19 fps)\n'; exit 75; }
   [[ -n ${OGM_TEST_RESUME_FAIL:-} ]] && { printf 'fail: selected game did not return\n'; exit 1; }
   exit 0
 fi
@@ -276,6 +277,15 @@ set -e
 assert_eq 1 "$rc" 'a slow resume fails'
 assert_grep "qa resume-check --app https://app.example --out $stack/assets-local/review/app/resume-check" "$scratch/calls.resume"
 assert_grep 'qa-resume-check failed: resume: fail: selected game did not return' "$attention"
+: > "$attention"
+set +e
+OGM_TEST_RESUME_HOST=1 "$check" --db "$db" --repo "$stack" --frames-only --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 75 "$rc" 'a starved frame control is a host problem'
+assert_grep 'inconclusive: host frame starvation (control 19 fps)' "$scratch/out"
+assert_grep 'qa-resume-check incomplete: check/host problem' "$attention"
+if grep -q 'qa-resume-check failed:' "$attention"; then fail 'host starvation was reported as a product failure'; fi
 : > "$scratch/calls.cards"
 : > "$attention"
 set +e
