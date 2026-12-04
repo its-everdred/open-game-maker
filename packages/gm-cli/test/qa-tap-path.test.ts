@@ -2,6 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { tapGameStep } from '../src/qa-tap-path.js';
 
 describe('game title tap path', () => {
+  it('taps a host control through the shell page', async () => {
+    const tap = vi.fn();
+    const button = { and: () => button, filter: () => button, first: () => button, tap };
+    const page = { getByRole: () => button, locator: () => button } as unknown as Parameters<typeof tapGameStep>[0];
+    await tapGameStep(page, {} as Parameters<typeof tapGameStep>[1], 'host:confirm', 3000);
+    expect(tap).toHaveBeenCalledWith({ timeout: 3000 });
+  });
+
   it('taps canvas coordinates using the displayed canvas size', async () => {
     const tap = vi.fn();
     const locator = {
