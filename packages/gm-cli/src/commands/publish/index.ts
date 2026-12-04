@@ -33,6 +33,7 @@ import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js
 import { publishBuildHash } from '../../publish-build-hash.js';
 import { legacyBlobGrants, readPublishLock, stagePublishAssets } from '../../publish-assets.js';
 import { safePublishTestScript } from '../../publish-test-script.js';
+import { publishSparsePaths } from '../../publish-worktree.js';
 
 /*
  * The operator's publish for a game registered against a repository whose own tickets are not Game Maker jobs: no
@@ -407,6 +408,13 @@ export const command: GmCommand = {
       );
     }
     mkdirSync(join(storePath, 'projects'), { recursive: true });
+    let publishIndexCache: string | null = join(home, '.cache', 'ogm', 'assets', 'publish-index');
+    try {
+      // The sandbox must be able to deny this trusted cache before game code runs.
+      mkdirSync(publishIndexCache, { recursive: true, mode: 0o700 });
+    } catch {
+      publishIndexCache = null;
+    }
     writePublishSandbox(sandbox.profile, home, workRoot, work, protectedRoots, [stagedAssets], storePath);
     childEnv.npm_config_store_dir = storePath;
     const archive = join(workRoot, `${facts.slug}-${commit}.tgz`);
@@ -414,8 +422,20 @@ export const command: GmCommand = {
     let testArtifactSha256: string | undefined;
     let checkedSizes: string[] = [];
     try {
-      const added = git(['worktree', 'add', '--quiet', '--detach', work, commit]);
+      const rootPackage = git(['show', `${commit}:package.json`]);
+      const games = git(['ls-tree', '-d', '-z', '--name-only', `${commit}:games`]);
+      const sparse =
+        rootPackage.ok && games.ok
+          ? publishSparsePaths(facts.repoPath, facts.slug, rootPackage.out, games.out.split('\0').filter(Boolean))
+          : null;
+      const added = git(['worktree', 'add', '--quiet', '--detach', ...(sparse ? ['--no-checkout'] : []), work, commit]);
       if (!added.ok) throw new CommandError(`cannot check ${commit} out of ${checkout}: ${tail(added.err, 3)}`);
+      if (sparse) {
+        const configured = exec('git', ['-C', work, 'sparse-checkout', 'set', '--cone', '--', ...sparse], work);
+        if (!configured.ok) throw new CommandError(`cannot configure sparse checkout: ${tail(configured.err, 3)}`);
+        const populated = exec('git', ['-C', work, 'reset', '--hard', commit], work);
+        if (!populated.ok) throw new CommandError(`cannot populate sparse checkout: ${tail(populated.err, 3)}`);
+      }
       const game = join(work, facts.repoPath);
       if (!existsSync(join(game, 'package.json'))) {
         throw new CommandError(`${facts.repoPath || '.'} has no package.json in ${checkout} at ${commit}`);
@@ -504,6 +524,7 @@ export const command: GmCommand = {
           blobRoot ?? null,
           facts.repoVisibility,
           await legacyBlobGrants(game),
+          publishIndexCache,
         );
         checks.push({ name: 'asset rights and files', result: 'passed' });
       } catch (error) {
