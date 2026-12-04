@@ -90,6 +90,10 @@ describe('GET /api/catalog/style-families v6 showcase', () => {
     const app = appWith(await libraryWithV6Showcase());
     const response = await app.request('/api/catalog/style-families');
     const families = (await response.json()) as StyleFamilyApi[];
+    const selected = families
+      .find((family) => family.id === 'isometric-2d')
+      ?.sets.find((set) => set.id === 'smallscaleint');
+    expect(selected?.showcasePack).toBe('smallscaleint-fantasy-tileset-2d-isometric');
     const showcase = styleShowcaseSchema.parse(
       families.find((family) => family.id === 'isometric-2d')?.sets.find((set) => set.id === 'smallscaleint')?.showcase,
     );

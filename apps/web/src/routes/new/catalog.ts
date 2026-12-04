@@ -22,12 +22,14 @@ export type CatalogSet = {
   traits: Record<string, string | undefined>;
   packs: CatalogPack[];
   showcase?: CatalogShowcase;
+  showcasePack?: string;
 };
 
 export type CatalogShowcase = StyleShowcase;
 
 export type CatalogFamily = {
   id: string;
+  dimension?: '2d' | '3d';
   label: string;
   views: string[];
   creationChoice: boolean;
@@ -42,6 +44,8 @@ export type StyleChoice = {
   views: string[];
   packs: CatalogPack[];
   showcase?: CatalogShowcase;
+  showcasePack?: string;
+  perspective?: string;
 };
 
 export type PickerFamily = Pick<CatalogFamily, 'id' | 'label'> & { suggested: boolean };
@@ -151,6 +155,7 @@ function choiceForFamily(family: CatalogFamily): StyleChoice {
     familyId: family.id,
     views: family.views,
     packs: family.packs,
+    ...(family.dimension === '3d' ? { perspective: '3d' } : {}),
   };
 }
 
@@ -161,7 +166,10 @@ function choiceFor(family: CatalogFamily, set: CatalogSet): StyleChoice {
     familyId: family.id,
     views: family.views,
     packs: set.packs,
-    ...(set.showcase ? { showcase: set.showcase } : {}),
+    ...(set.showcase
+      ? { showcase: set.showcase, ...(set.showcasePack ? { showcasePack: set.showcasePack } : {}) }
+      : {}),
+    ...(set.traits.perspective ? { perspective: set.traits.perspective } : {}),
   };
 }
 

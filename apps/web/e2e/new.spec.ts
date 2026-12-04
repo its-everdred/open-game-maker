@@ -115,8 +115,8 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
   await activate(page, 'Select SmallScaleInt');
   await expect.poll(() => newGameState(page).then((state) => state?.picks.family?.picks)).toContain('smallscaleint');
   await activate(page, 'Next');
-  await selectOption(page, page.getByRole('button', { name: 'Isometric' }), 'view', 'iso');
-  await activate(page, 'Next');
+  await expect(page.getByRole('heading', { name: 'World' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Camera' })).toHaveCount(0);
   await selectOption(page, page.getByRole('button', { name: 'Fantasy' }), 'world', 'fantasy');
   await activate(page, 'Next');
   await selectOption(page, page.getByRole('button', { name: 'Solo' }), 'players', 'single');
@@ -133,7 +133,7 @@ test('phone creation flow reaches scope admission and queues at reset', async ({
 
   await expect(page.getByText('“Moonlit”')).toBeVisible();
   await expect(page.getByText('Three small islands will make a good first version.')).toBeVisible();
-  expect(routes.scopeRequests[0]).toMatchObject({ choices: { family: 'smallscaleint', pov: 'iso' } });
+  expect(routes.scopeRequests[0]).toMatchObject({ choices: { family: 'smallscaleint', pov: 'isometric' } });
   expect(routes.gameCreations).toBe(0);
   await page.getByRole('textbox', { name: 'Message the builder' }).fill('Keep the first version small.');
   await activate(page, 'Send');

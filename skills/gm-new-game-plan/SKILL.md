@@ -13,7 +13,7 @@ existing game are single tickets and never use this skill.
 
 The parent issue's public summary, its private context (the New Game form choices, spec from `gm-new-game-design`,
 chat, voice transcript, attachments), the instance repo (`games/`, `packages/`), `gm-core`, the set skill for the chosen style, and
-`../gm-new-game-design/references/resources.md`. Open questions still pending stay pending; plan around them.
+`../gm-new-game-design/references/resources.md`. Open questions still pending stay pending; plan around them. The New Game scope records the camera derived from the selected style card’s source pack; carry that value into the game plan. Pass it to `gm new --pov` for the game lock; descriptive camera names map to SDK IDs, with a generic 3D tag defaulting to follow. An undetermined camera stays unset until the pack has a usable tag. Do not ask a separate camera question.
 
 ## Automated tester planning
 

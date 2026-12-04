@@ -344,7 +344,7 @@ async function styleFamilies(
                 compatibleWith: pack.compatible_with ?? [],
               })),
             ),
-            ...(showcase ? { showcase } : {}),
+            ...(showcase ? { showcase, ...(set.showcase_pack ? { showcasePack: set.showcase_pack } : {}) } : {}),
           };
         }),
       ),

@@ -160,6 +160,7 @@ describe('style-families.json', () => {
       .sets.find((candidate) => candidate.id === 'smallscaleint');
     expect(set?.packs.map((pack) => pack.id).sort()).toEqual(SMALLSCALEINT_PACKS);
     expect(set?.picker_families).toEqual(['pixel-art']);
+    expect(set?.showcase_pack).toBe('smallscaleint-fantasy-tileset-2d-isometric');
     expect(set?.traits).toMatchObject({ perspective: 'isometric 2:1' });
     expect(set?.previews).toEqual({
       specimen: 'sets/smallscaleint/specimen.png',

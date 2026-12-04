@@ -589,6 +589,7 @@
       {
         "id": "smallscaleint",
         "label": "SmallScaleInt",
+        "showcase_pack": "smallscaleint-fantasy-tileset-2d-isometric",
         "picker_families": ["pixel-art"],
         "vendors": ["smallscaleint"],
         "traits": { "pixel_size": "64/128/256 px and HD", "tile_grid": "64/128/256 px", "palette": "pack-defined pixel palettes", "outline_style": "outlined and shadowless variants", "perspective": "isometric 2:1", "judgment": "Kevin identified the imported packs as one seamless set; cross-vendor visual review remains a post-deploy check." },

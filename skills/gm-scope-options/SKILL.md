@@ -32,7 +32,7 @@ A creation brief is vague when it names no playable mechanic or has fewer than t
 edit stays narrow: use the existing acceptance list plus the requested delta, and do not reopen the whole game.
 
 Ask only when the answer materially changes code, assets, tests, player count, point of view, or the core loop. Keep
-working when a sensible reversible default does not change those things.
+working when a sensible reversible default does not change those things. For New Game, do not ask a camera or point-of-view question: carry the selected style pack’s camera into the plan, or leave it undetermined until its pack is tagged.
 
 ## List the feature's decisions
 
