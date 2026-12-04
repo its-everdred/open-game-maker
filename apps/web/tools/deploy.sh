@@ -322,7 +322,7 @@ else
 fi
 # The review hook can run before this upload. Queue again after the web payload is live so
 # the audit observes the deployed build; the worker records its actual web and API identities.
-if "$ROOT/ops/bin/ogm-qa-catalogue-queue" --repo "$ROOT" --sha "$BUILD_GIT_SHA"; then
+if "$ROOT/ops/bin/ogm-qa-catalogue-queue" --repo "$ROOT" --sha "$BUILD_GIT_SHA" --event web; then
   record_check catalogue-queued passed
 else
   record_check catalogue-queued failed

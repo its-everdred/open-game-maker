@@ -718,11 +718,11 @@ only an instance with no tested build skips it. WebKit comes from the setup's
 after every upload.
 
 `gm qa catalogue-check [--app <app origin>]` opens each catalogue tab with the QA session in WebKit and checks that it
-lists assets. It walks every page of each audio category and checks that each item's playback advances. A failure appends a
+lists assets. It reads every audio listing page and checks playback for 20 evenly spaced items per category plus items changed since the last successful audit. A final failure appends one
 `qa-catalogue-check triggered by ... failed or needs retry` line to the attention file. After catalogue changes, the post-deploy review hook queues a
 durable `ogm-qa-catalogue.service` request after the time-sensitive checks; the web upload also queues an audit after the
 new payload is live. Neither waits for the audit. The retry
-timer restarts retained infrastructure failures, refreshing the QA session on each attempt. The full audio walk can take hours; it has no overall deadline by default.
+timer restarts retained infrastructure failures, refreshing the QA session on each attempt, up to three attempts per deployment event. An exhausted event is reported once and is not retried; a later API deployment or web upload has its own event. The audit has no overall deadline by default.
 An inactivity watchdog stops a silent worker after 15 minutes; set `OGM_QA_CATALOGUE_IDLE_SEC` or
 `OGM_QA_CATALOGUE_TIMEOUT_SEC` to change the idle or overall limit. The audit reads the deployed build marker before,
 during, and after the walk, along with the API process and catalogue generation; a changed or unavailable identity makes it incomplete and keeps the request for retry. Install
