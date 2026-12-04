@@ -140,7 +140,10 @@
   width: var(--tap-primary);
   height: var(--tap-primary);
   padding: 0;
+  border: 0;
   border-radius: 50%;
+  background: var(--green-b);
+  color: black;
 }
 
 .review-deck-replay .icon svg {
