@@ -158,6 +158,10 @@
       "format": "uri",
       "pattern": "^https?:\\/\\/[^/?#@]+$"
     },
+    "deterministic": {
+      "type": "boolean",
+      "const": true
+    },
     "inputs": {
       "type": "object",
       "properties": {

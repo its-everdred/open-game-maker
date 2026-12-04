@@ -4,6 +4,8 @@ import { join, relative, resolve, sep } from 'node:path';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
+import { parseReplay } from '@gm/host';
+import type { ReplayRunnerResult } from '@gm/host';
 import {
   bootDeadlineFailure,
   changedShare,
@@ -14,6 +16,7 @@ import {
   installPlayTrace,
   judgePlay,
   moveKey,
+  requiredReplayFailure,
   sawFirstFrame,
   startsInPlay,
   updatePlayState,
@@ -41,10 +44,13 @@ const BOOT_MS = 110_000;
 export const command: GmCommand = {
   name: 'qa play-check',
   summary: 'play a published build in the production app shell on phone portrait and landscape',
-  usage: '<game id> <build id> --out <dir> [--web-dist <dir>] [--stall <seconds>] [--timeout 170]',
+  usage:
+    '<game id> <build id> --out <dir> [--mode <id>] [--require-replay] [--web-dist <dir>] [--stall <seconds>] [--timeout 170]',
   example: 'qa play-check g_123 build_456 --out assets-local/review/app/play-check/blobs',
   flags: {
     out: { type: 'string', help: 'stills and play-check.json' },
+    mode: { type: 'string', help: 'play the named manifest mode (repeat the check once per mode)' },
+    'require-replay': { type: 'boolean', help: 'fail unless the captured replay verifies at least one keyframe' },
     'web-dist': { type: 'string', help: "serve the shell from this web build instead of production's (replays)" },
     stall: { type: 'number', default: 0, help: "hold the game's load reports this long, as a busy phone (replays)" },
     timeout: {
@@ -121,6 +127,8 @@ function validateArgs(ctx: Parameters<GmCommand['run']>[0], args: string[], flag
   if (![gameId, buildId].every((id) => /^[A-Za-z0-9_-]+$/u.test(id)))
     throw new UsageError('invalid game or build id', 'gm help qa play-check');
   if (typeof flags.out !== 'string') throw new UsageError('--out is required', 'gm help qa play-check');
+  if (typeof flags.mode === 'string' && !/^[a-z][a-z0-9_-]{0,63}$/u.test(flags.mode))
+    throw new UsageError('--mode must be a manifest mode id', 'gm help qa play-check');
   const timeout = flags.timeout as number;
   if (!Number.isFinite(timeout) || timeout <= 0) throw new UsageError('invalid timeout', 'gm help qa play-check');
   const stall = flags.stall as number;
@@ -195,6 +203,8 @@ async function runViewport(
   const doc = docResult?.value;
   const out = resolve(ctx.cwd, flags.out as string);
   mkdirSync(out, { recursive: true });
+  let replayPath: string | undefined;
+  let replayVerification: ReplayRunnerResult | { skipped: string } | undefined;
   const report = (observation: PlayObservation, errors: string[]) => {
     const redact = (value: string) =>
       value.replace(/(\/(?:d\/[^/\s"?]+\/[^/\s"?]+|p\/[^/\s"?]+)\/)[^/\s"?]+/gu, '$1<redacted>');
@@ -209,14 +219,41 @@ async function runViewport(
     );
     writeFileSync(
       join(out, 'play-check.json'),
-      `${JSON.stringify({ gameId, buildId, viewport: viewport.name, ...verdict, observation: safeObservation, errors: safeErrors }, null, 2)}\n`,
+      `${JSON.stringify(
+        {
+          gameId,
+          buildId,
+          ...(typeof flags.mode === 'string' ? { mode: flags.mode } : {}),
+          viewport: viewport.name,
+          ...(replayPath ? { replay: relative(out, replayPath) } : {}),
+          ...(replayVerification ? { replayVerification } : {}),
+          ...verdict,
+          observation: safeObservation,
+          errors: safeErrors,
+        },
+        null,
+        2,
+      )}\n`,
     );
     const shown = relative(ctx.cwd, out) || '.';
-    if (ctx.json) printJson(ctx, { verdict: verdict.failures.length ? 'fail' : 'pass', out: shown, ...verdict });
+    if (ctx.json)
+      printJson(ctx, {
+        verdict: verdict.failures.length ? 'fail' : 'pass',
+        out: shown,
+        ...(typeof flags.mode === 'string' ? { mode: flags.mode } : {}),
+        ...(replayPath ? { replay: relative(out, replayPath) } : {}),
+        ...(replayVerification ? { replayVerification } : {}),
+        ...verdict,
+      });
     else {
       for (const line of verdict.failures) ctx.out(`fail: ${line}`);
       for (const line of verdict.unchecked) ctx.out(`unchecked: ${line}`);
-      ctx.out(`${verdict.failures.length ? 'fail' : 'pass'}: stills and trace in ${shown}`);
+      if (replayVerification && 'matched' in replayVerification)
+        ctx.out(`replay fingerprints: ${replayVerification.matched}/${replayVerification.checked} matched`);
+      else if (replayVerification) ctx.out(`replay unchecked: ${replayVerification.skipped}`);
+      ctx.out(
+        `${verdict.failures.length ? 'fail' : 'pass'}: stills, trace${replayPath ? ', and replay' : ''} in ${shown}`,
+      );
     }
     return verdict.failures.length ? EXIT.failed : EXIT.ok;
   };
@@ -225,8 +262,12 @@ async function runViewport(
     trace: [],
     bootMs: null,
     tryAgain: false,
-    tapPath: manifest ? firstTapPath(manifest) : [],
-    tapPathDeclared: manifest ? startsInPlay(manifest) : false,
+    tapPath: manifest ? firstTapPath(manifest, flags.mode as string | undefined) : [],
+    tapPathDeclared: manifest
+      ? typeof flags.mode === 'string'
+        ? manifest.modes?.some((mode) => mode.id === flags.mode) === true
+        : startsInPlay(manifest)
+      : false,
     frameStddev: null,
     idleChange: null,
     inputChange: null,
@@ -242,6 +283,10 @@ async function runViewport(
           : [],
     );
     observation.stopped = `check/host problem: published build fetch failed: ${failures.join('; ')}`;
+    return report(observation, []);
+  }
+  if (typeof flags.mode === 'string' && !manifest.modes?.some((mode) => mode.id === flags.mode)) {
+    observation.stopped = `check/host problem: published build has no mode "${flags.mode}"`;
     return report(observation, []);
   }
 
@@ -434,6 +479,34 @@ async function runViewport(
     const final = await state();
     if (!updatePlayState(observation, final))
       observation.stopped ??= 'check/host problem: could not read final browser bridge state';
+    const replay = await page
+      .evaluate(async () => {
+        const host = window as unknown as {
+          __ogmHost?: { game?: { captureReplay?: () => Promise<unknown> } };
+        };
+        return host.__ogmHost?.game?.captureReplay ? host.__ogmHost.game.captureReplay() : undefined;
+      })
+      .catch(() => undefined);
+    if (replay !== undefined) {
+      const parsedReplay = parseReplay(replay);
+      replayPath = join(out, 'session.replay.json');
+      writeFileSync(replayPath, `${JSON.stringify(replay, null, 2)}\n`);
+      if (!parsedReplay.meta.replayable) {
+        replayVerification = { skipped: 'game did not declare deterministic replay support' };
+      } else {
+        replayVerification = await page.evaluate(async (record) => {
+          const host = window as unknown as {
+            __ogmHost?: { game?: { verifyReplay?: (replay: unknown) => Promise<ReplayRunnerResult> } };
+          };
+          if (!host.__ogmHost?.game?.verifyReplay) throw new Error('game frame has no replay verifier');
+          return host.__ogmHost.game.verifyReplay(record);
+        }, replay);
+        if (replayVerification.mismatch)
+          observation.stopped = `replay fingerprint mismatch at tick ${replayVerification.mismatch.tick}`;
+      }
+    }
+    const replayFailure = requiredReplayFailure(replayVerification, flags['require-replay'] === true);
+    if (replayFailure) observation.stopped ??= replayFailure;
     observation.tryAgain = await tryAgain.isVisible().catch(() => false);
     await page.screenshot({ path: join(out, 'end.png'), scale: 'css' }).catch(() => undefined);
     await context.close();

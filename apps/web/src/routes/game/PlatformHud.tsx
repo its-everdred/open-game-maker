@@ -36,7 +36,7 @@ import { getCredits } from '../settings/credits';
 import { SharedSettings } from './SharedSettings';
 import { assignableKey } from './control-keys';
 import { PauseMenu } from './PauseMenu';
-import { BugComposer, type BugCapture, type FileBug } from '../../features/game-menu/BugComposer';
+import { BugComposer, type BugCapture, type BugReplay, type FileBug } from '../../features/game-menu/BugComposer';
 
 export type PlatformSaveApi = {
   list(gameId: string, query?: SaveListQuery): Promise<OptionalCapability<{ slots: SaveSlot[] }>>;
@@ -85,6 +85,7 @@ type PlatformHudProps = {
   /** Files a bug from the play menu; without it the menu offers none. */
   onFileBug?: FileBug;
   captureBugStills?(): Promise<BugCapture[]>;
+  captureBugReplay?(): Promise<BugReplay | undefined>;
   /** The host's log that rides along with a bug. */
   bugLog?(): string;
   onResume(): void;
@@ -183,6 +184,7 @@ export function PlatformHud({
   onMoreHost,
   onFileBug,
   captureBugStills,
+  captureBugReplay,
   bugLog,
   onResume,
 }: PlatformHudProps) {
@@ -545,6 +547,7 @@ export function PlatformHud({
                 log={log}
                 fileBug={onFileBug}
                 captureStills={captureBugStills}
+                captureReplay={captureBugReplay}
                 onBack={() => setPage('pause')}
               />
             ) : visiblePage === 'more' ? (

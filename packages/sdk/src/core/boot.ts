@@ -8,6 +8,7 @@ import { installFaultRelay } from './faults.js';
 import { linkedHd2d, watchHd2d } from './hd2d-link.js';
 import { SdkHostApi, type SendEnvelope } from './host-api.js';
 import { RuntimeImpl, type BuildKind, type Runtime } from './runtime.js';
+import { SeededRng } from './rng.js';
 import { GM_PAUSED_FLAG, GM_PAUSE_EVENT } from '../audio/unlock.js';
 import { deliverMenuFrame, setMenuControlInputs } from '../menu/host-frames.js';
 import { createNetController } from '../net/index.js';
@@ -44,6 +45,12 @@ function announcePause(paused: boolean): void {
 
 function markNow(): number {
   return performance.now();
+}
+
+function runtimeRng(): SeededRng {
+  const raw = typeof location === 'undefined' ? '' : (new URLSearchParams(location.search).get('seed') ?? '');
+  const seed = /^\d{1,10}$/u.test(raw) && Number(raw) <= 0xffff_ffff ? Number(raw) : 1;
+  return new SeededRng(seed);
 }
 
 function compiledBuild(): BuildKind {
@@ -153,7 +160,9 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   }
 
   const build: BuildKind = compiledBuild() === 'published' ? 'published' : (options.build ?? compiledBuild());
-  if (build === 'published' && new URLSearchParams(location.search).get('build') === 'test') {
+  const replayEnabled = new URLSearchParams(location.search).get('replay') === '1';
+  const replayMode = replayEnabled && new URLSearchParams(location.search).get('replayMode') === '1';
+  if (build === 'published' && new URLSearchParams(location.search).get('build') === 'test' && !replayEnabled) {
     send('error', { code: 'published_test_mode', message: 'published build cannot enable test mode' });
     bridge.close();
     throw new Error('published build cannot enable test mode');
@@ -163,7 +172,8 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     typeof window !== 'undefined' && !options.headless
       ? installFaultRelay(window, (fault) => send('fault', fault))
       : () => undefined;
-  const host = new SdkHostApi(send, (kind, payload) => events.push(++eventCursor, kind, payload));
+  const rng = runtimeRng();
+  const host = new SdkHostApi(send, (kind, payload) => events.push(++eventCursor, kind, payload), rng);
   const designState: { current?: D } = {};
   try {
     host.setCapabilities(hello.payload.capabilities);
@@ -181,8 +191,17 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       hello.payload.mode === 'edit' ? 'edit' : 'play',
       events,
       () => bridge.close(),
+      undefined,
+      rng,
     );
+    if (replayMode) runtime.clock.pause();
     runtime.attachSender(send);
+    if (replayEnabled && !replayMode)
+      runtime.addCleanup(
+        runtime.onHostInputConsumed((frames, tick, applied) => {
+          for (const frame of frames) send('replay.input', { tick, frame: { ...frame, tick }, applied });
+        }),
+      );
     runtime.addCleanup(stopFaults);
     runtime.addCleanup(installQa(instance));
     runtime.setLocalPlayerIndex(hello.payload.playerIndex);
@@ -319,7 +338,14 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     const active = runtimeState.current;
     if (!active) return;
     if (envelope.t.startsWith('test.')) {
-      if (build === 'published') {
+      const replayHook =
+        replayEnabled &&
+        (envelope.t === 'test.renderGameToText' ||
+          (replayMode &&
+            ['test.advanceTime', 'test.renderAt', 'test.restore', 'test.setSeed', 'test.seed', 'test.inject'].includes(
+              envelope.t,
+            )));
+      if (build === 'published' && !replayHook) {
         send('test.result', { ok: false, error: 'published builds refuse test requests' }, envelope.id);
         return;
       }
@@ -469,6 +495,12 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         case 'input.frame':
           // Paused means the host's own dialog has the controls: game menus only note what is held.
           deliverMenuFrame(envelope.payload as ActionFrame, !active.clock.paused);
+          if (replayEnabled && !replayMode && active.clock.paused)
+            send('replay.input', {
+              tick: active.clock.tick,
+              frame: { ...(envelope.payload as ActionFrame), tick: active.clock.tick },
+              applied: false,
+            });
           active.acceptHostFrame(envelope.payload as ActionFrame);
           return;
         case 'viewport':

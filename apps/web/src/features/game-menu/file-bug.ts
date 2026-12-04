@@ -1,6 +1,6 @@
 import type { CreateJobRequest } from '@ogm/contracts';
 
-import type { BugCapture } from './BugComposer';
+import type { BugCapture, BugReplay } from './BugComposer';
 import { editJobRequest } from '../build-chat/edit';
 import { uploadChatAttachment } from '../build-chat/attachments';
 import { api } from '../../lib/api/client';
@@ -22,7 +22,7 @@ export const REPORT_TEXT_MAX = 2000;
 export async function fileBug(
   deps: { admit: Admit; report: Report },
   target: { gameId: string; branchId: string; owner: boolean },
-  bug: { text: string; log: string; attempt: string; captures?: BugCapture[] },
+  bug: { text: string; log: string; attempt: string; captures?: BugCapture[]; replay?: BugReplay },
 ): Promise<{ jobId?: string }> {
   if (target.owner) {
     const request = editJobRequest(target, `Bug: ${bug.text}\n\nLog:\n${bug.log}`, 'now', `edit:bug-${bug.attempt}`);
@@ -32,49 +32,86 @@ export async function fileBug(
       plan: { ...request.plan, title: line.length > 120 ? `${line.slice(0, 119)}…` : line },
     });
     if (result.kind !== 'accepted' || !('jobId' in result)) throw new Error('bug_not_admitted');
-    if (bug.captures?.length) {
+    if (bug.captures?.length || bug.replay) {
       try {
-        await attachCaptures(result.jobId, bug.captures);
+        await attachCaptures(result.jobId, bug.captures ?? [], bug.replay);
       } catch {
         // Keep the admitted bug conversation available when attachment storage is temporarily unavailable.
       }
     }
-    await deps.report({
+    const report = await deps.report({
       text: `${bug.text}\n\n${bug.log}`.slice(0, REPORT_TEXT_MAX),
       skipRepair: true,
       requestKey: `bug-${bug.attempt}`,
     });
+    await attachReportReplay(report, bug.replay);
     return { jobId: result.jobId };
   }
-  await deps.report({
+  const report = await deps.report({
     text: `${bug.text}\n\n${bug.log}`.slice(0, REPORT_TEXT_MAX),
     skipRepair: true,
     requestKey: `bug-${bug.attempt}`,
   });
+  await attachReportReplay(report, bug.replay);
   return {};
 }
 
-async function attachCaptures(jobId: string, captures: BugCapture[]): Promise<void> {
+async function attachReportReplay(report: unknown, replay: BugReplay | undefined): Promise<void> {
+  if (!replay || !report || typeof report !== 'object' || !('reportId' in report)) return;
+  if (!replay.meta.replayable || new TextEncoder().encode(JSON.stringify(replay)).byteLength > 64 * 1024) {
+    console.warn('Game replay was not attached because it is not replayable or exceeds the report attachment limit.');
+    return;
+  }
+  const reportId = report.reportId;
+  if (typeof reportId !== 'string') return;
+  try {
+    // These reports were filed with skipRepair: the API changes game_repair to stored, and
+    // claimTriage only serves game_repair/editor_hint rows to the RepairBundle parser. The
+    // private report bundle route therefore stores this versioned replay without repair parsing.
+    await api(`/reports/${encodeURIComponent(reportId)}/bundle`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(replay),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    console.warn('Game replay attachment could not be stored with the report.');
+  }
+}
+
+async function attachCaptures(jobId: string, captures: BugCapture[], replay?: BugReplay): Promise<void> {
   const requestDeadline = AbortSignal.timeout(10_000);
   const uploadDeadline = AbortSignal.any([requestDeadline, AbortSignal.timeout(7_000)]);
-  const results = await Promise.allSettled(
-    captures.slice(0, 3).map(async ({ label, image }) => {
-      const encoded = image.slice(image.indexOf(',') + 1);
-      const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
-      const slug = label
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/gu, '-')
-        .replace(/^-|-$/gu, '');
-      const name = `game-${slug}.webp`;
-      const file = new File([bytes], name, { type: 'image/webp' });
-      return uploadChatAttachment(jobId, file, 'image/webp', uploadDeadline);
-    }),
-  );
+  const uploads = captures.slice(0, 3).map(async ({ label, image }) => {
+    const encoded = image.slice(image.indexOf(',') + 1);
+    const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+    const slug = label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gu, '-')
+      .replace(/^-|-$/gu, '');
+    const name = `game-${slug}.webp`;
+    const file = new File([bytes], name, { type: 'image/webp' });
+    return uploadChatAttachment(jobId, file, 'image/webp', uploadDeadline);
+  });
+  let replayIncluded = false;
+  if (replay) {
+    const file = new File([JSON.stringify(replay)], 'game-session.replay.json', { type: 'application/json' });
+    if (replay.meta.replayable && file.size <= 64 * 1024) {
+      replayIncluded = true;
+      uploads.push(uploadChatAttachment(jobId, file, 'application/json', uploadDeadline));
+    } else
+      console.warn('Game replay was not attached because it is not replayable or exceeds the report attachment limit.');
+  }
+  const results = await Promise.allSettled(uploads);
+  const replayUploaded = replayIncluded && results.at(-1)?.status === 'fulfilled';
   const attachments = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
   if (attachments.length === 0) throw new Error('bug_capture_upload_failed');
   await api(`/jobs/${encodeURIComponent(jobId)}/chat`, {
     method: 'POST',
-    json: { text: 'Recent game screenshots', attachments: attachments.map(({ id }) => id) },
+    json: {
+      text: replayUploaded ? 'Recent game screenshots and replay' : 'Recent game screenshots',
+      attachments: attachments.map(({ id }) => id),
+    },
     signal: requestDeadline,
   });
 }

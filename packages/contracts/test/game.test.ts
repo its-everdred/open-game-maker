@@ -23,6 +23,11 @@ const control = {
 };
 
 describe('game contract', () => {
+  it('accepts only explicit true for deterministic replay declaration', () => {
+    expect(gameManifestSchema.safeParse({ ...manifest(), deterministic: true }).success).toBe(true);
+    expect(gameManifestSchema.safeParse({ ...manifest(), deterministic: false }).success).toBe(false);
+  });
+
   it('rejects descriptions longer than the games list limit', () => {
     expect(gameDescriptionSchema.safeParse('a'.repeat(GAME_DESCRIPTION_MAX_LENGTH)).success).toBe(true);
     expect(gameDescriptionSchema.safeParse('a'.repeat(GAME_DESCRIPTION_MAX_LENGTH + 1)).success).toBe(false);

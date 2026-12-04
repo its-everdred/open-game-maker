@@ -175,12 +175,13 @@ describe('qa play-check published build', () => {
     }
   });
   it.each([
-    { declared: true, failLandscape: false },
-    { declared: false, failLandscape: false },
-    { declared: true, failLandscape: true },
+    { declared: true, failLandscape: false, requireReplay: false },
+    { declared: false, failLandscape: false, requireReplay: false },
+    { declared: true, failLandscape: true, requireReplay: false },
+    { declared: true, failLandscape: false, requireReplay: true },
   ])(
-    'checks direct play after capture ($declared, landscape failure $failLandscape)',
-    async ({ declared, failLandscape }) => {
+    'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay)',
+    async ({ declared, failLandscape, requireReplay }) => {
       const root = tempDir();
       try {
         const env = join(root, 'env');
@@ -242,13 +243,17 @@ describe('qa play-check published build', () => {
             on: vi.fn(),
             goto: vi.fn(),
             waitForTimeout: vi.fn(),
-            evaluate: vi.fn(async () => ({
-              bridge: 'ready',
-              trace: [
-                { dir: 'in', t: 'load.frame', ms: 1, n: 1 },
-                { dir: 'in', t: 'load.done', ms: 2, n: 1 },
-              ],
-            })),
+            evaluate: vi.fn(async (evaluate: () => unknown) =>
+              evaluate.toString().includes('captureReplay')
+                ? undefined
+                : {
+                    bridge: 'ready',
+                    trace: [
+                      { dir: 'in', t: 'load.frame', ms: 1, n: 1 },
+                      { dir: 'in', t: 'load.done', ms: 2, n: 1 },
+                    ],
+                  },
+            ),
             getByRole: () => ({ isVisible: async () => false }),
             frameLocator: vi.fn(),
             locator: (selector: string) =>
@@ -281,11 +286,21 @@ describe('qa play-check published build', () => {
           blobRoot: null,
           env: { OGM_ENV_DIR: env },
         };
-        expect(await command.run(ctx, ['game', 'build'], { out: 'out', timeout: 170, stall: 0 })).toBe(
-          failLandscape ? 1 : 0,
-        );
+        expect(
+          await command.run(ctx, ['game', 'build'], {
+            out: 'out',
+            timeout: 170,
+            stall: 0,
+            'require-replay': requireReplay,
+          }),
+        ).toBe(failLandscape || requireReplay ? 1 : 0);
         const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
-        if (failLandscape)
+        if (requireReplay)
+          expect(report.failures).toEqual([
+            expect.stringContaining('phone: the check stopped: required replay capture is unavailable'),
+            expect.stringContaining('phone-landscape: the check stopped: required replay capture is unavailable'),
+          ]);
+        else if (failLandscape)
           expect(report.failures).toEqual([
             expect.stringContaining('phone-landscape: the check stopped: check/host problem: landscape unavailable'),
           ]);

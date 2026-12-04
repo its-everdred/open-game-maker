@@ -30,6 +30,7 @@ type MockMountOptions = {
   onLoadStalled?(measurement: { ms: number; fetchedBytes: number; cachedBytes: number }): void;
   onAudioStart?(): void;
   params?: Record<string, string>;
+  replay?: { seed: number; maxEntries?: number };
 };
 
 const editorApi = vi.hoisted(() => ({
@@ -70,6 +71,7 @@ const host = vi.hoisted(() => {
     editorAction: vi.fn(),
     back: vi.fn(),
     camera: vi.fn(),
+    captureReplay: vi.fn().mockResolvedValue(undefined),
     dispose: vi.fn(),
     onEvent: vi.fn(() => vi.fn()),
     onPicked: vi.fn(() => vi.fn()),
@@ -679,7 +681,8 @@ describe('GameScreen', () => {
     host.mountGameFrame.mockClear();
     renderGame('/g/game?mode=edit');
     await waitFor(() => expect(host.mountGameFrame).toHaveBeenCalled());
-    expect(host.mountGameFrame.mock.calls.at(-1)?.[0]).not.toHaveProperty('params');
+    expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.params).toMatchObject({ seed: expect.any(String) });
+    expect(host.mountGameFrame.mock.calls.at(-1)?.[0]?.replay).toMatchObject({ seed: expect.any(Number) });
   });
   it("plays a linked build with that build's own design, not the branch head, and keeps its scenario", async () => {
     const reviewed = { rev: 0, buildId: 'build_reviewed', doc: { schemaVersion: 1, globals: { g: 1 }, entities: {} } };
@@ -760,10 +763,13 @@ describe('GameScreen', () => {
           gameId: 'game',
           buildId: 'build',
           mode: 'play',
+          replay: { seed: expect.any(Number) },
           gamesOrigin: 'http://127.0.0.1:10000',
         }),
       ),
     );
+    const mount = host.mountGameFrame.mock.calls.at(-1)?.[0];
+    expect(mount?.params?.seed).toBe(String(mount?.replay?.seed));
   }, 10_000);
 
   it('shares mode in the query and acquires an edit lease', async () => {
@@ -1204,6 +1210,9 @@ describe('GameScreen', () => {
         mode: 'play',
       }),
     );
+    const game = (window.__ogmHost as OgmHost & { game?: { captureReplay?: () => Promise<unknown> } }).game;
+    expect(game?.captureReplay).toBeTypeOf('function');
+    expect(await game?.captureReplay?.()).toBeUndefined();
   });
 
   it('does not let a room watcher ask for a change', async () => {

@@ -11,6 +11,7 @@ import {
   gameApiAnswer,
   judgePlay,
   moveKey,
+  requiredReplayFailure,
   startsInPlay,
   updatePlayState,
   type PlayObservation,
@@ -43,6 +44,17 @@ function played(overrides: Partial<PlayObservation> = {}): PlayObservation {
 }
 
 describe('qa play-check verdict', () => {
+  it('requires a matching keyframe when replay verification is requested', () => {
+    expect(requiredReplayFailure(undefined, true)).toBe('required replay capture is unavailable');
+    expect(requiredReplayFailure({ skipped: 'game did not declare deterministic replay support' }, true)).toBe(
+      'required replay was skipped: game did not declare deterministic replay support',
+    );
+    expect(requiredReplayFailure({ matched: 0, checked: 0 }, true)).toBe('required replay checked no keyframes');
+    expect(requiredReplayFailure({ matched: 1, checked: 2 }, true)).toBe('required replay matched 1/2 keyframes');
+    expect(requiredReplayFailure({ matched: 1, checked: 1 }, true)).toBeUndefined();
+    expect(requiredReplayFailure({ skipped: 'unsupported' }, false)).toBeUndefined();
+  });
+
   it('preserves observed bridge errors if the browser stops answering', () => {
     const observation = played({ bridgeState: 'error', trace: booted });
     expect(updatePlayState(observation, null)).toBe(false);
@@ -184,11 +196,9 @@ describe('qa play-check verdict', () => {
 
 describe('qa play-check manifest', () => {
   it("takes the first mode's tap path, then the play area's", () => {
-    expect(firstTapPath({ modes: [{ tap: 'Play > Continue>Start' }], playArea: { tap: 'Play' } })).toEqual([
-      'Play',
-      'Continue',
-      'Start',
-    ]);
+    expect(firstTapPath({ modes: [{ id: 'first', tap: 'Play > Continue>Start' }], playArea: { tap: 'Play' } })).toEqual(
+      ['Play', 'Continue', 'Start'],
+    );
     expect(firstTapPath({ playArea: { tap: 'Play>Endless>Blobs>Play' } })).toEqual([
       'Play',
       'Endless',
@@ -196,6 +206,21 @@ describe('qa play-check manifest', () => {
       'Play',
     ]);
     expect(firstTapPath({ playArea: false })).toEqual([]);
+  });
+
+  it('selects a requested mode tap path rather than the first mode', () => {
+    expect(
+      firstTapPath(
+        {
+          modes: [
+            { id: 'endless', tap: 'Play>Endless' },
+            { id: 'versus', tap: 'Play>Versus CPU' },
+          ],
+        },
+        'versus',
+      ),
+    ).toEqual(['Play', 'Versus CPU']);
+    expect(firstTapPath({ modes: [{ id: 'endless', tap: 'Play>Endless' }] }, 'missing')).toEqual([]);
   });
 
   /* Restorebound declares a move stick but draws its own touch controls: no host stick is owed to it. */

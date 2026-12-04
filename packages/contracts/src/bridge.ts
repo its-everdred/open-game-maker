@@ -80,6 +80,7 @@ const save = z.looseObject({
   data: z.unknown(),
   thumbnail: webpData.optional(),
 });
+const testRestore = z.looseObject({ save, tick: z.number().int().nonnegative().optional() });
 const playMode = z.enum(['play', 'edit']);
 const testMs = z.looseObject({ ms: z.number().min(0) });
 const cameraCommand = z.looseObject({ mode: z.enum(['follow', 'free']), target: z.string().min(1).optional() });
@@ -271,7 +272,14 @@ export const hostToGameSchema = z
     envelope('test.renderGameToText', empty),
     envelope('test.renderInfo', empty),
     envelope('test.hitTest', z.looseObject({ nx: z.number(), ny: z.number() })),
-    envelope('test.setSeed', z.looseObject({ seed: z.number().int() })),
+    envelope('test.restore', testRestore),
+    envelope(
+      'test.setSeed',
+      z.looseObject({
+        seed: z.number().int(),
+        state: z.strictObject({ seed: z.number().int().min(0).max(0xffff_ffff), state: z.number().int() }).optional(),
+      }),
+    ),
     envelope('test.seed', empty),
     envelope('test.inject', actionFrameSchema),
     envelope('test.probes', empty),
@@ -320,6 +328,10 @@ export const gameToHostSchema = z
       }),
     ),
     envelope('load.frame', z.looseObject({})),
+    envelope(
+      'replay.input',
+      z.strictObject({ tick: z.number().int().nonnegative(), frame: actionFrameSchema, applied: z.boolean() }),
+    ),
     envelope(
       'load.progress',
       z.looseObject({

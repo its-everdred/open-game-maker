@@ -33,6 +33,7 @@
     "@gltf-transform/functions": "4.5.1",
     "@gm/pack-smallscaleint": "workspace:*",
     "@gm/sdk": "workspace:*",
+    "@gm/host": "workspace:*",
     "@ogm/aiur-client": "workspace:*",
     "@ogm/asset-cards": "workspace:*",
     "@ogm/asset-measure": "workspace:*",

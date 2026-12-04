@@ -554,6 +554,7 @@ export function StudioMenu() {
         fileBug={controls.bug.file}
         log={controls.bug.readLog()}
         captureStills={controls.bug.captureStills}
+        captureReplay={controls.bug.captureReplay}
         onBack={() => setSheet(undefined)}
       />
     ) : (

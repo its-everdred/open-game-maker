@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 
 import { Icon } from '../../components/Icon';
+import type { ReplayRecord } from '@gm/host';
 import { openConversation } from '../build-chat/conversation';
 import './game-menu.css';
 
 export type BugCapture = { label: string; image: string };
+export type BugReplay = ReplayRecord;
 /** `attempt` names one bug: a retry sends the same one, so it never files twice. */
 export type FileBug = (
   text: string,
   log: string,
   attempt: string,
   captures?: BugCapture[],
+  replay?: BugReplay,
 ) => Promise<{ jobId?: string }>;
 
 type Sent = { text: string; jobId?: string };
@@ -24,12 +27,14 @@ export function BugComposer({
   log,
   fileBug,
   captureStills,
+  captureReplay,
   onBack,
 }: {
   backRef?: Ref<HTMLButtonElement>;
   log: string;
   fileBug: FileBug;
   captureStills?(): Promise<BugCapture[]>;
+  captureReplay?(): Promise<BugReplay | undefined>;
   onBack(): void;
 }) {
   const [draft, setDraft] = useState('');
@@ -38,27 +43,30 @@ export function BugComposer({
   const attempt = useRef<string>('');
   const [bugId] = useState(() => crypto.randomUUID());
   const [captures, setCaptures] = useState<BugCapture[]>([]);
-  const captureRequest = useRef<Promise<BugCapture[]> | undefined>(undefined);
+  const captureRequest = useRef<Promise<[BugCapture[], BugReplay | undefined]> | undefined>(undefined);
 
   useEffect(() => {
     let current = true;
-    const request = captureStills ? captureStills().catch(() => []) : Promise.resolve([]);
+    const request = Promise.all([
+      captureStills ? captureStills().catch(() => []) : Promise.resolve([]),
+      captureReplay ? captureReplay().catch(() => undefined) : Promise.resolve(undefined),
+    ]);
     captureRequest.current = request;
-    void request.then((result) => {
+    void request.then(([result]) => {
       if (current && captureRequest.current === request) setCaptures(result);
     });
     return () => {
       current = false;
     };
-  }, [captureStills]);
+  }, [captureReplay, captureStills]);
 
   const send = async (text: string) => {
     attempt.current = text;
     setSent({ text });
     setState('sending');
     try {
-      const stills = (await captureRequest.current) ?? captures;
-      const result = await fileBug(text, log, bugId, stills);
+      const [stills, replay] = (await captureRequest.current) ?? [captures, undefined];
+      const result = replay ? await fileBug(text, log, bugId, stills, replay) : await fileBug(text, log, bugId, stills);
       if (attempt.current !== text) return;
       setSent({ text, jobId: result.jobId });
       setState('sent');
