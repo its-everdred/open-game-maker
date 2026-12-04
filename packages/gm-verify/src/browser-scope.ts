@@ -18,6 +18,7 @@ function quote(value: string): string {
 function monitor(eventsPath?: string): string {
   return `marker=$1
 shift
+: > "$marker.started"
 cgroup=$(awk -F: '$1 == "0" { print $3 }' /proc/self/cgroup)
 events=${eventsPath ? quote(eventsPath) : '"/sys/fs/cgroup$cgroup/memory.events"'}
 printf '%s' "$events" > "$marker.events"
@@ -39,7 +40,7 @@ exit "$status"`;
 
 /** Build a Playwright executable wrapper; positional arguments and browser pipes stay intact. */
 export function scopedBrowserCommand(executable: string, marker: string, eventsPath?: string): string {
-  return `#!/bin/sh\nexec systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -- /bin/sh -c ${quote(monitor(eventsPath))} -- ${quote(marker)} ${quote(executable)} "$@"\n`;
+  return `#!/bin/sh\nsystemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -- /bin/sh -c ${quote(monitor(eventsPath))} -- ${quote(marker)} ${quote(executable)} "$@"\nstatus=$?\nif [ "$status" -ne 0 ] && [ ! -e ${quote(`${marker}.started`)} ]; then\n  echo 'warning: browser memory scope unavailable; running without a scope' >&2\n  exec ${quote(executable)} "$@"\nfi\nexit "$status"\n`;
 }
 
 export async function launchScoped(type: BrowserType, options: LaunchOptions): Promise<Browser> {

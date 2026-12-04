@@ -838,6 +838,33 @@ ops/bin/ogm-proof --repo <clone> --slug <slug> --expect-rollback [--out <dir>]
 user journal. `~/.aiur` grows with agent workspaces and their `.claude/worktrees`; `git worktree prune` in a checkout
 drops worktree entries whose directories are gone. A permanent journal cap (`SystemMaxUse`) is a sudo hand step.
 
+### Storage retention
+
+`ops/bin/ogm-retention` reports what it would remove (path, size, rule, reason) and changes nothing; `--apply` moves the
+selections to `~/.local/state/ogm/purge/quarantine/<UTC stamp>/` and removes quarantine batches older than 48 hours.
+Each run appends to `~/.local/state/ogm/purge/retention-<date>.log`.
+
+- **Review media:** `assets-local/review/<ticket>[-…]/` for tickets closed 14+ days (`gh issue view`, repo from
+  `OGM_RETENTION_GH_REPO`, default `its-everdred/open-game-maker`). Game folders such as `review/blobs/`, date-named
+  folders and symlinked folders are never selected. Kept: open tickets, tickets labelled `keep`, `.keep` subtrees,
+  tickets and `<n>-auto/` folders whose number is on a `judged:<n>@<sha>` or `judgedskip:<n>@<sha>` line of
+  `OGM_HOST_STEPS_DONE` (default `ops/executor/host-steps.done`), and paths printed by `OGM_RETENTION_PROTECT_CMD` (one
+  path per line, absolute or repo-relative, for open review cards). An unreadable judged list, a `judged` line in
+  another format, a failed protect command or an unknown ticket state keeps everything it covers. Without
+  `OGM_RETENTION_PROTECT_CMD`, `--apply` skips review media; set it to `true` to protect no card paths.
+- **Package caches, at most monthly:** `npm cache verify`, `pnpm store prune`, and Playwright browser directories older
+  than 30 days that no package's `playwright install --dry-run` lists. A failed listing keeps every browser and retries
+  next run. The low-space run cleans caches every time: quarantined files free space only when the batch expires.
+- Never selected: pack originals, `sets`, published builds, logs and analytics. No rule reaches them, and a selection
+  that resolves outside `assets-local/review` or the Playwright cache, or into `packs` or `sets`, is refused.
+
+Install on the NUC only. Run `ops/bin/ogm-host-setup.sh` to render the units, put any overrides in
+`~/.config/ogm/env/retention.env`, review one dry run, then run `systemctl --user enable --now ogm-retention.timer
+ogm-retention-low-space.timer`. The units run dry: the creator allows no deletions yet, quarantine moves included. Add
+`--apply` to both `ExecStart` lines only when he says so. The nightly timer runs at 03:30 Pacific. The hourly timer runs
+only when free space on the repo's filesystem is below 150 GB. Both run in `ogm-heavy.slice` at idle IO priority. Host
+setup renders the units but does not enable them.
+
 ### Set the initial creator names
 
 After deploying the display-name migration, an operator can set the requested initial names. Stop the API first, take a database backup, and identify the target owner account ID and game IDs for RestoreBound and House of Loki from the production database. With `OGM_DATA_DIR` set to the API data directory, run `node services/api/dist/operator/set-creators.js <owner-user-id> <restorebound-game-id> <house-of-loki-game-id>` and retain its JSON output in the operator log. The command checks both game titles and applies all three updates in one transaction. Restart the API afterward. Other games owned by that account use its current display name unless they have an explicit override.
