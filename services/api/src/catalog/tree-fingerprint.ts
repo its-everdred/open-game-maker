@@ -4,10 +4,11 @@ import { join, relative } from 'node:path';
 
 type Directory = { key: string; digest: string; children: string[]; fonts: string[]; seen: number };
 
-/** Cache a bounded number of directory listings, while checking metadata on every pass. */
-export function treeFingerprinter(
-  cacheLimit = 256,
-): (base: string, directory: string) => Promise<{ value: string; newestChange: number }> {
+/** Cache directory listings, while checking directory and font metadata on every pass. */
+export function treeFingerprinter(): (
+  base: string,
+  directory: string,
+) => Promise<{ value: string; newestChange: number }> {
   const cached = new Map<string, Directory>();
   let generation = 0;
   return async (base, directory) => {
@@ -44,9 +45,7 @@ export function treeFingerprinter(
           fonts: fonts.sort(),
           seen: currentGeneration,
         };
-        // Keep the first listings hot. Evicting them on every scan would make
-        // a tree larger than the limit miss the cache on every directory.
-        if (cached.has(directoryPath) || cached.size < cacheLimit) cached.set(directoryPath, item);
+        cached.set(directoryPath, item);
       }
       item.seen = currentGeneration;
       hash.update(`${relative(base, path)}\0${item.digest}\n`);
