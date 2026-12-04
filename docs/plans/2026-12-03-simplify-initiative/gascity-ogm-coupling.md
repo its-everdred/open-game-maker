@@ -7,6 +7,14 @@ research and is marked **unverified** wherever PC-Aiur still has to confirm it.
 Read at: OGM `main` d0f8a02ef, Open-Games `main` a940f184, aiur-team/aiur `main` (Yegge research merged in #8604),
 `docs/research/2026-12-03-yegge-factory/{gascity,beads,aiur-mapping}.md`. Line numbers are on those commits.
 
+## Gas City Round 1: trial vs control (morning report)
+
+<!-- gascity-round1-summary -->
+State at 00:35Z on 2026-12-04. Trial: 2 of 3 merged (#1677, #1869), #1401 closed as not reproducible. Controls
+(#1800, #1666, #1908) moved to PC-Aiur's fleet at 00:27Z after 8.4 h unclaimed in the NUC queue; claimed at once,
+none merged yet. Controls run on different hardware from the trial (section 4a). Table and pass bar: section 8.
+<!-- /gascity-round1-summary -->
+
 ## The short answer
 
 - **Agents' tools are portable.** The gm CLI, the 48 gm-* skills, the worker prompt and the workspace hooks touch Aiur
@@ -644,3 +652,37 @@ comparison waits on the controls.
   (positions 0-42, last #1946) and none of #1800, #1666, #1908, so no `queue remove` was needed: they were already out
   when the Executor moved them. NUC `status` still lists each as `QUEUE … candidate listing unavailable`; with no
   `agent:*` state label the NUC daemon cannot claim them.
+
+#### Trial vs control (Round 1)
+
+<!-- gascity-round1-table -->
+Measured with `baseline-metrics.py --days 7` (core, window 2026-11-27T01:30Z → 2026-12-04T01:30Z; per-ticket rows from
+`analyse()` on the cached pull). Dispatch: trial = first bead claim on the NUC (1 core / 2 GB session cap); control =
+first `pc:in-progress` label on the PC (section 4a confound). Idle/queue h counts the NUC queue time before the move.
+
+| Pair | Ticket | Side | Created | First dispatch | PR | Merge | Creation→merge | Dispatch→merge | Idle/queue h | Hung ≥ 4 h | Interventions |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2 | #1401 | trial | 11-26 13:37Z | 12-03 16:15:50Z | none | closed not reproducible | - | - | 6.2 | 1 (queue) | 1 |
+| 2 | #1800 | control | 12-02 17:08Z | 12-04 00:27:43Z | #1960 (01:29:53Z) | pending | - | - | 8.2 | 1 (6.0 h NUC queue) | 2 |
+| 3 | #1677 | trial | 11-30 01:31Z | 12-03 17:34:52Z | #1949 | 12-03 21:31:53Z | 92.01 h | 3.95 h | 3.9 | 0 | 2 |
+| 3 | #1666 | control | 11-30 00:12Z | 12-04 00:27:42Z | #1959 (01:17:17Z) | pending | - | - | 8.3 | 1 (6.0 h NUC queue) | 2 |
+| 4 | #1869 | trial | 12-03 04:32Z | 12-03 17:35:01Z | #1942 | 12-03 21:54:03Z (1 rework) | 17.36 h | 4.32 h | 3.7 | 0 | 2 |
+| 4 | #1908 | control | 12-03 13:20Z | 12-04 00:27:45Z | #1958 (00:46:03Z) | 12-04 01:29:05Z (no rework) | 12.14 h | 1.02 h | 8.3 | 1 (6.1 h NUC queue) | 2 |
+
+Control interventions: the 16:05Z `agent:parked` removal and the 00:27Z move to PC. Core context in the same window:
+189 merged, creation→merge p50 9.4 h, p90 121.1 h; 185 hung episodes.
+
+**Pass bar (section 4a), at 01:30Z:**
+
+| Criterion | Status |
+|---|---|
+| 0 double claims | met for work; 2 claim leaks (#20, 66 and 75 min), no double work |
+| No Gas City write to `agent:*`/`pc:*` | met (0) |
+| ≥ 3 of 4 merged in the window | 2 of 3 pairs merged, 1 closed not reproducible (no PR needed) |
+| p50 creation→merge no worse than control | pending (trial p50 54.7 h, n 2; control n 1 so far: 12.14 h) |
+| No hung episode ≥ 8 h | met (trial 0 stalls; the hung rows are queue time) |
+| Interventions ≤ control | met so far (2 vs 2 per merged ticket) |
+| No defect within 48 h of a trial merge | open until 12-05 21:54Z |
+| Upkeep ≤ 2 h/day after day 1 | open (day 2 starts 12-04 16:01Z) |
+| Host inside memory/CPU caps | met (city 1 core / 2 GB) |
+<!-- /gascity-round1-table -->
