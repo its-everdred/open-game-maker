@@ -15,14 +15,14 @@ export async function measureBlankFrameRate(
   browser: BlankBrowser,
   viewport: { width: number; height: number },
 ): Promise<number> {
-  return measureFrameRate(browser, viewport, false);
+  return boundedResume(measureFrameRate(browser, viewport, false), 12_000);
 }
 
 export async function measureRenderedFrameRate(
   browser: BlankBrowser,
   viewport: { width: number; height: number },
 ): Promise<number> {
-  return measureFrameRate(browser, viewport, true);
+  return boundedResume(measureFrameRate(browser, viewport, true), 12_000);
 }
 
 async function measureFrameRate(

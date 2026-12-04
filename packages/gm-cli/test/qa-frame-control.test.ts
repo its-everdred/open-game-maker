@@ -31,3 +31,27 @@ it.each([
     vi.useRealTimers();
   }
 });
+
+it.each(['context creation', 'context close'])('bounds a stalled %s', async (stage) => {
+  vi.useFakeTimers();
+  const never = () => new Promise<never>(() => {});
+  const browser = {
+    newContext: vi.fn().mockImplementation(() =>
+      stage === 'context creation'
+        ? never()
+        : Promise.resolve({
+            newPage: async () => ({ evaluate: async () => 60, goto: async () => undefined }),
+            close: never,
+          }),
+    ),
+  };
+  try {
+    const rejection = expect(measureBlankFrameRate(browser, { width: 390, height: 844 })).rejects.toThrow(
+      'Browser stopped responding',
+    );
+    await vi.advanceTimersByTimeAsync(12_000);
+    await rejection;
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -6,7 +6,13 @@ import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
 import { matchesConfiguredOrigin } from '../../qa-games-cache.js';
 import { measureBlankFrameRate, measureRenderedFrameRate } from '../../qa-frame-control.js';
-import { boundedResume, resumeFailures, type ResumeSample } from '../../qa-resume-check.js';
+import {
+  boundedResume,
+  BrowserStoppedError,
+  resumeFailures,
+  waitForBackground,
+  type ResumeSample,
+} from '../../qa-resume-check.js';
 import { readEnvFile } from '../publish/index.js';
 
 class FrameControlError extends Error {}
@@ -63,7 +69,7 @@ export const command: GmCommand = {
           unchecked: ['physical iOS suspension'],
         });
       else {
-        for (const failure of failures) ctx.err(inconclusive ? failure : `fail: ${failure}`);
+        for (const failure of failures) ctx.err(failure.startsWith('inconclusive:') ? failure : `fail: ${failure}`);
         ctx.out(
           `${inconclusive ? 'inconclusive' : failures.length ? 'fail' : 'pass'}: simulated WebKit resume; ${reportWritten ? `report in ${out}` : 'report unavailable'}`,
         );
@@ -91,6 +97,7 @@ export const command: GmCommand = {
     }
     let samples: ResumeSample[] = [];
     const failures: string[] = [];
+    const viewportErrors: unknown[] = [];
     const checkFrameControl = async (viewport: { width: number; height: number }) => {
       const fps = await measureBlankFrameRate(browser, viewport).catch((error: unknown) => {
         throw new FrameControlError(`inconclusive: host frame control failed: ${describe(error)}`);
@@ -110,7 +117,13 @@ export const command: GmCommand = {
       samples = (
         await Promise.all(
           VIEWPORTS.map(async ({ name, width, height }): Promise<ResumeSample[]> => {
-            const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
+            let context: Awaited<ReturnType<typeof browser.newContext>>;
+            try {
+              context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
+            } catch (error) {
+              viewportErrors.push(error);
+              return [];
+            }
             let operationFailed = false;
             let operationError: unknown;
             let closeFailed = false;
@@ -195,8 +208,11 @@ export const command: GmCommand = {
                   document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
                   window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
                 });
-                await page.waitForTimeout(backgroundMs);
-                await checkFrameControl({ width, height });
+                const actualBackgroundMs = await waitForBackground(
+                  (ms) => page.waitForTimeout(ms),
+                  () => checkFrameControl({ width, height }),
+                  backgroundMs,
+                );
                 await page.evaluate(() => {
                   document.documentElement.dataset.qaResumeDocument = 'original';
                 });
@@ -233,7 +249,7 @@ export const command: GmCommand = {
                 }
                 if (elapsedMs === null) {
                   await checkRenderedControl({ width, height });
-                  results.push({ viewport: name, backgroundMs, elapsedMs });
+                  results.push({ viewport: name, backgroundMs, actualBackgroundMs, elapsedMs });
                   break;
                 }
                 if (
@@ -296,7 +312,14 @@ export const command: GmCommand = {
                           : ('finished' as const),
                     durationMs: (item.ended ?? Date.now()) - item.started,
                   }));
-                results.push({ viewport: name, backgroundMs, elapsedMs, ...observation, requests: requestSamples });
+                results.push({
+                  viewport: name,
+                  backgroundMs,
+                  actualBackgroundMs,
+                  elapsedMs,
+                  ...observation,
+                  requests: requestSamples,
+                });
                 await page.screenshot({ path: join(out, `${name}-${backgroundMs}.png`), timeout: 60_000 });
               }
             } catch (error) {
@@ -304,7 +327,7 @@ export const command: GmCommand = {
               operationError = error;
             } finally {
               try {
-                await context.close();
+                await boundedResume(context.close(), 8_000);
               } catch (error) {
                 closeFailed = true;
                 closeError = error;
@@ -313,15 +336,25 @@ export const command: GmCommand = {
             if (closeFailed) {
               const prefix = operationFailed ? `${describe(operationError)}; ` : '';
               const message = `${prefix}context close failed: ${describe(closeError)}`;
-              if (operationError instanceof FrameControlError) throw new FrameControlError(message);
-              throw new Error(message);
-            }
-            if (operationFailed) throw operationError;
+              if (operationError instanceof FrameControlError) viewportErrors.push(new FrameControlError(message));
+              else if (!operationFailed && closeError instanceof BrowserStoppedError)
+                viewportErrors.push(new FrameControlError(`inconclusive: host ${message}`));
+              else viewportErrors.push(new Error(message));
+            } else if (operationFailed) viewportErrors.push(operationError);
             return results;
           }),
         )
       ).flat();
       failures.push(...resumeFailures(samples));
+      const controlFailures: string[] = [];
+      for (const reason of viewportErrors) {
+        const target = reason instanceof FrameControlError ? controlFailures : failures;
+        const message =
+          reason instanceof FrameControlError ? reason.message : `resume check failed: ${describe(reason)}`;
+        if (!target.includes(message)) target.push(message);
+      }
+      inconclusive = failures.length === 0 && controlFailures.length > 0;
+      failures.push(...controlFailures);
     } catch (error) {
       if (error instanceof FrameControlError) {
         inconclusive = true;
@@ -329,9 +362,11 @@ export const command: GmCommand = {
       } else failures.push(`resume check failed: ${describe(error)}`);
     } finally {
       try {
-        await browser.close();
+        await boundedResume(browser.close(), 8_000);
       } catch (error) {
+        if (failures.length === 0) inconclusive = true;
         failures.push(`browser close failed: ${describe(error)}`);
+        if (error instanceof BrowserStoppedError) ctx.onTestTimeout?.(inconclusive ? EXIT.host : EXIT.failed);
       }
     }
     return report(samples, failures);

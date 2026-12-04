@@ -286,6 +286,14 @@ assert_eq 75 "$rc" 'a starved frame control is a host problem'
 assert_grep 'inconclusive: host frame starvation (control 19 fps)' "$scratch/out"
 assert_grep 'qa-resume-check incomplete: check/host problem' "$attention"
 if grep -q 'qa-resume-check failed:' "$attention"; then fail 'host starvation was reported as a product failure'; fi
+: > "$attention"
+set +e
+OGM_TEST_RESUME_HOST=1 OGM_TEST_CARDS_FAIL=1 "$check" --db "$db" --repo "$stack" --frames-only --attention "$attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'a real card failure takes precedence over resume host starvation'
+assert_grep 'qa-resume-check incomplete: check/host problem' "$attention"
+assert_grep 'qa-cards-check failed:' "$attention"
 : > "$scratch/calls.cards"
 : > "$attention"
 set +e

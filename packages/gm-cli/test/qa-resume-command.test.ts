@@ -60,6 +60,47 @@ it('reports host starvation as inconclusive without running resume samples', asy
   }
 });
 
+it('arms the executable host backstop if the starved browser will not close', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'resume-close-timeout-'));
+  vi.useFakeTimers();
+  try {
+    const env = join(home, '.config/ogm/env');
+    mkdirSync(env, { recursive: true });
+    writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
+    writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
+    measureBlankFrameRate.mockResolvedValueOnce(19);
+    launchWebkit.mockResolvedValueOnce({ close: () => new Promise(() => {}) });
+    const onTestTimeout = vi.fn();
+    const result = command.run(
+      {
+        cwd: home,
+        home,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: true,
+        limit: 10,
+        fields: null,
+        out() {},
+        err() {},
+        emit() {},
+        blobRoot: null,
+        blocklistFile: null,
+        onTestTimeout,
+        env: {},
+      },
+      [],
+      { app: 'https://app.example.test', out: 'out' },
+    );
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(await result).toBe(75);
+    expect(onTestTimeout).toHaveBeenCalledWith(75);
+  } finally {
+    vi.useRealTimers();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 it('rechecks the host after the background wait before sampling resume', async () => {
   const home = mkdtempSync(join(tmpdir(), 'resume-control-later-'));
   try {
@@ -106,9 +147,65 @@ it('rechecks the host after the background wait before sampling resume', async (
       { app: 'https://app.example.test', out: 'out' },
     );
     expect(code).toBe(75);
-    expect(waitForTimeout).toHaveBeenCalledWith(30_000);
+    expect(waitForTimeout).toHaveBeenCalledWith(22_000);
     expect(JSON.parse(out.mock.calls[0]![0]).verdict).toBe('inconclusive');
   } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+it('keeps a host verdict when viewport cleanup stalls after a low control', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'resume-context-timeout-'));
+  vi.useFakeTimers();
+  try {
+    const env = join(home, '.config/ogm/env');
+    mkdirSync(env, { recursive: true });
+    writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
+    writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
+    measureBlankFrameRate
+      .mockResolvedValueOnce(60)
+      .mockResolvedValueOnce(60)
+      .mockResolvedValueOnce(19)
+      .mockResolvedValueOnce(19);
+    const selected = {
+      count: vi.fn().mockResolvedValue(1),
+      waitFor: vi.fn(),
+      getAttribute: vi.fn().mockResolvedValue('g_1'),
+    };
+    const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
+    const page = { on() {}, goto: vi.fn(), locator: () => cell, evaluate: vi.fn(), waitForTimeout: vi.fn() };
+    launchWebkit.mockResolvedValueOnce({
+      newContext: vi
+        .fn()
+        .mockResolvedValue({ addCookies: vi.fn(), newPage: () => page, close: () => new Promise(() => {}) }),
+      close: vi.fn(),
+    });
+    const out = vi.fn();
+    const result = command.run(
+      {
+        cwd: home,
+        home,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: true,
+        limit: 10,
+        fields: null,
+        out,
+        err() {},
+        emit() {},
+        blobRoot: null,
+        blocklistFile: null,
+        env: {},
+      },
+      [],
+      { app: 'https://app.example.test', out: 'out' },
+    );
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(await result).toBe(75);
+    expect(JSON.parse(out.mock.calls[0]![0]).failures[0]).toContain('context close failed: Browser stopped responding');
+  } finally {
+    vi.useRealTimers();
     rmSync(home, { recursive: true, force: true });
   }
 });
@@ -168,6 +265,170 @@ it.each([
     if (fps < 20)
       expect(report.failures).toContain(`inconclusive: host frame starvation (rendered control ${fps} fps)`);
     else expect(report.failures).toContain('phone: selected game did not return within 1 s after 30 s');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+it('keeps a confirmed phone failure when the tablet control is inconclusive', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'resume-mixed-control-'));
+  try {
+    const env = join(home, '.config/ogm/env');
+    mkdirSync(env, { recursive: true });
+    writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
+    writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
+    const counts = new Map<number, number>();
+    measureBlankFrameRate.mockImplementation(async (_browser, viewport: { width: number }) => {
+      const count = (counts.get(viewport.width) ?? 0) + 1;
+      counts.set(viewport.width, count);
+      return viewport.width === 820 && count > 1 ? 19 : 60;
+    });
+    const selected = {
+      count: vi.fn().mockResolvedValue(1),
+      waitFor: vi.fn(),
+      getAttribute: vi.fn().mockResolvedValue('g_1'),
+    };
+    const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
+    const page = {
+      on() {},
+      goto: vi.fn(),
+      locator: () => cell,
+      evaluate: vi.fn().mockResolvedValue(null),
+      waitForTimeout: vi.fn(),
+    };
+    launchWebkit.mockResolvedValueOnce({
+      newContext: vi.fn().mockResolvedValue({ addCookies: vi.fn(), newPage: () => page, close: vi.fn() }),
+      close: vi.fn(),
+    });
+    const out = vi.fn();
+    const code = await command.run(
+      {
+        cwd: home,
+        home,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: true,
+        limit: 10,
+        fields: null,
+        out,
+        err() {},
+        emit() {},
+        blobRoot: null,
+        blocklistFile: null,
+        env: {},
+      },
+      [],
+      { app: 'https://app.example.test', out: 'out' },
+    );
+    const report = JSON.parse(out.mock.calls[0]![0]);
+    expect(code).toBe(1);
+    expect(report.verdict).toBe('fail');
+    expect(report.failures).toContain('phone: selected game did not return within 1 s after 30 s');
+    expect(report.failures).toContain('inconclusive: host frame starvation (control 19 fps)');
+    expect(report.samples).toEqual(
+      expect.arrayContaining([expect.objectContaining({ viewport: 'phone', elapsedMs: null })]),
+    );
+    counts.clear();
+    launchWebkit.mockResolvedValueOnce({
+      newContext: vi.fn().mockResolvedValue({ addCookies: vi.fn(), newPage: () => page, close: vi.fn() }),
+      close: vi.fn(),
+    });
+    const err = vi.fn();
+    expect(
+      await command.run(
+        {
+          cwd: home,
+          home,
+          assetsRoot: null,
+          skillsDir: null,
+          config: { verifySoftwareGl: true, verifyQueue: true },
+          json: false,
+          limit: 10,
+          fields: null,
+          out() {},
+          err,
+          emit() {},
+          blobRoot: null,
+          blocklistFile: null,
+          env: {},
+        },
+        [],
+        { app: 'https://app.example.test', out: 'out' },
+      ),
+    ).toBe(1);
+    expect(err).toHaveBeenCalledWith('inconclusive: host frame starvation (control 19 fps)');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+it.each([
+  [4, 75],
+  [60, 1],
+])('classifies a late resume with rendered control %i fps', async (fps, expected) => {
+  const home = mkdtempSync(join(tmpdir(), 'resume-late-control-'));
+  try {
+    const env = join(home, '.config/ogm/env');
+    mkdirSync(env, { recursive: true });
+    writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
+    writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
+    measureRenderedFrameRate.mockResolvedValue(fps);
+    const selected = {
+      count: vi.fn().mockResolvedValue(1),
+      waitFor: vi.fn(),
+      getAttribute: vi.fn().mockResolvedValue('g_1'),
+      isVisible: vi.fn().mockResolvedValue(true),
+    };
+    const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
+    const evaluate = vi.fn(async (fn: () => unknown) => {
+      const source = String(fn);
+      if (source.includes('visibleSince')) return 1_000;
+      if (source.includes('serviceWorkerControlled'))
+        return { serviceWorkerControlled: false, imagesPending: 0, imageDecodeMs: [], resources: [] };
+      if (source.includes('dataset.qaResumeDocument') && !/dataset\.qaResumeDocument\s*=/.test(source))
+        return 'original';
+      if (source.includes('performance.now()')) return 0;
+      return undefined;
+    });
+    const page = {
+      on() {},
+      goto: vi.fn(),
+      locator: () => cell,
+      evaluate,
+      waitForTimeout: vi.fn(),
+      screenshot: vi.fn(),
+    };
+    launchWebkit.mockResolvedValueOnce({
+      newContext: vi.fn().mockResolvedValue({ addCookies: vi.fn(), newPage: () => page, close: vi.fn() }),
+      close: vi.fn(),
+    });
+    const out = vi.fn();
+    const code = await command.run(
+      {
+        cwd: home,
+        home,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: true,
+        limit: 10,
+        fields: null,
+        out,
+        err() {},
+        emit() {},
+        blobRoot: null,
+        blocklistFile: null,
+        env: {},
+      },
+      [],
+      { app: 'https://app.example.test', out: 'out' },
+    );
+    const report = JSON.parse(out.mock.calls[0]![0]);
+    expect(code).toBe(expected);
+    expect(measureRenderedFrameRate).toHaveBeenCalled();
+    if (fps >= 20)
+      expect(report.samples).toEqual(expect.arrayContaining([expect.objectContaining({ elapsedMs: 1_000 })]));
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
