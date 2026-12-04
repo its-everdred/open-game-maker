@@ -99,6 +99,13 @@ cat "$CALLS.identity"
 SH
 chmod +x "$scratch/identity"
 export OGM_QA_IDENTITY_CMD=$scratch/identity
+# CI checks out a shallow merge commit, so supply the history these cases need.
+fixture_repo=$scratch/fixture-repo
+git init -q "$fixture_repo"
+git -C "$fixture_repo" -c user.name=Test -c user.email=test@example.invalid commit -q --allow-empty -m first
+git -C "$fixture_repo" -c user.name=Test -c user.email=test@example.invalid commit -q --allow-empty -m second
+ln -s "$repo/ops" "$fixture_repo/ops"
+repo=$fixture_repo
 head_sha=$(git -C "$repo" rev-parse HEAD)
 parent_sha=$(git -C "$repo" rev-parse HEAD^)
 : > "$CALLS.gm"
