@@ -7,8 +7,11 @@ defect, and so is a playable build the creator was never shown.
 
 ## The inventory
 
-One per game, in the instance repo: `docs/<slug>/decisions.json` (an array) and `docs/<slug>/decisions.md`, rendered
-from it in the same commit (grouped by area; one row per decision, including its rationale, sources and answer date).
+One per game: `games/<slug>/docs/decisions.json` (an array) and its `decisions.md`, rendered from it in the same
+commit. Every reader (the `gm decisions` commands, `gm context`, `gm check` and `gm publish` review filtering) resolves
+it by one rule: the game-local file first, then the instance root's `docs/<slug>/decisions.json`. A games PR may only
+touch `games/<slug>/**`, so a games PR writes the game-local file; the root file is read only when the game has none. The `.md` is
+grouped by area, one row per decision, including its rationale, sources and answer date.
 Never edit the `.md` by hand. `gm decisions render` warns with the ID of each invalid entry and renders the valid
 entries; fix the warnings before relying on the page as a complete inventory.
 

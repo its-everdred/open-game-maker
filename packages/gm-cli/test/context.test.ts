@@ -144,11 +144,15 @@ const decisions = [
   },
 ];
 
-function fixture() {
+function fixture(inventory: 'root' | 'game' = 'root') {
   const root = tempDir('gm-context-');
   execFileSync('git', ['init', '-q'], { cwd: root });
   mkdirSync(join(root, 'docs', 'dusk'), { recursive: true });
-  writeFileSync(join(root, 'docs', 'dusk', 'decisions.json'), JSON.stringify(decisions));
+  mkdirSync(join(root, 'games', 'dusk', 'docs'), { recursive: true });
+  /* #1964: a game-local inventory wins over a stale root one. */
+  writeFileSync(join(root, 'docs', 'dusk', 'decisions.json'), inventory === 'root' ? JSON.stringify(decisions) : '[]');
+  if (inventory === 'game')
+    writeFileSync(join(root, 'games', 'dusk', 'docs', 'decisions.json'), JSON.stringify(decisions));
   mkdirSync(join(root, 'games', 'dusk', 'review', '40', 'kit'), { recursive: true });
   writeFileSync(join(root, 'games', 'dusk', 'review', '40', 'kit', 'compose.py'), '');
   writeFileSync(join(root, 'games', 'dusk', 'review', '40', 'kit', 'ground.png'), '');
@@ -225,6 +229,13 @@ describe('gm context', () => {
     expect(text).toContain('Media: assets-local/review/dusk/16/swatch-b.png, games/dusk/src/ui/journal-kit.ts');
     expect(text).toContain('Generator: games/dusk/scripts/journal-kit.py');
     expect(text).not.toContain('swatch-a.png');
+  });
+
+  it('reads an answered decision from the game-local inventory before the root one', async () => {
+    const { root, env } = fixture('game');
+    const result = await gm(['context', '60'], { cwd: root, env });
+    expect(result.code).toBe(0);
+    expect(result.out.join('\n')).toContain('Decision `ui-kit` (#16): Which UI kit? → "Leather journal"');
   });
 
   it('writes the block into the workspace gm-core skill once, so the dispatched prompt inlines it', async () => {
