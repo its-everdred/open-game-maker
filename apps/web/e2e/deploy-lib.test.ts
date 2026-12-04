@@ -30,6 +30,26 @@ afterEach(async () => {
   await Promise.all(scratch.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
+it('distinguishes a frame check host problem from a product failure', () => {
+  const script = readFileSync(deploy, 'utf8');
+  const start = script.indexOf('if timed frame-check ');
+  const end = script.indexOf('\n# Run the real role/device matrix', start);
+  expect(start).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(start);
+  const section = script.slice(start, end);
+  for (const [code, record, message] of [
+    [75, 'frame-check-host-incomplete:failed', 'check/host problem'],
+    [1, 'frame-check:failed', 'the frame check on the app domains failed'],
+  ]) {
+    const result = bash(
+      `ROOT=/unused; timed(){ return ${code}; }; record_check(){ printf 'record:%s:%s\\n' "$1" "$2"; }; report_attention(){ printf 'attention:%s\\n' "$1"; }; ${section}`,
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(`record:${record}`);
+    expect(result.stdout).toContain(message);
+  }
+});
+
 it('writes a validated build identity into the staged payload', async () => {
   const root = await dir();
   const sha = 'a'.repeat(40);

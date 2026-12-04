@@ -305,8 +305,14 @@ fi
 if timed frame-check env OGM_QA_ATTENTION= "$ROOT/ops/bin/ogm-qa-game-play" --frames-only --repo "$ROOT"; then
   record_check frame-check passed
 else
-  record_check frame-check failed
-  report_attention 'the frame check on the app domains failed (see the deploy log)'
+  frame_rc=$?
+  if ((frame_rc == 75)); then
+    record_check frame-check-host-incomplete failed
+    report_attention 'the frame check was inconclusive because of a check/host problem (see the deploy log)'
+  else
+    record_check frame-check failed
+    report_attention 'the frame check on the app domains failed (see the deploy log)'
+  fi
 fi
 # Run the real role/device matrix after the uploaded app is live.
 if timed game-health "$ROOT/ops/bin/ogm-qa-game-health" --repo "$ROOT"; then

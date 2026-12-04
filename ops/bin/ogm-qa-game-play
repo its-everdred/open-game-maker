@@ -308,6 +308,13 @@ def main(argv):
             code, output, out = resume_check(gm, repo, apps[0])
             if code == 0:
                 print('resume: ok (simulated WebKit visibility)')
+            elif code == HOST_PROBLEM:
+                host = HOST_PROBLEM
+                line = f'resume: {clean(output, 600)}; report {out}'
+                print(line)
+                if attention:
+                    with open(attention, 'a') as handle:
+                        handle.write(f'{stamp()} qa-resume-check incomplete: check/host problem: {line}\n')
             else:
                 failed = 1
                 line = f'resume: {clean(output, 600)}; report {out}'
