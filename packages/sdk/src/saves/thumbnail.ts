@@ -35,6 +35,13 @@ function visibleOpacity(element: Element, allowClipped = false): number {
       return -1;
     if (!allowClipped && node instanceof HTMLCanvasElement) {
       if (style.objectFit && style.objectFit !== 'fill') return -1;
+      if (
+        (style.backgroundColor &&
+          style.backgroundColor !== 'transparent' &&
+          style.backgroundColor !== 'rgba(0, 0, 0, 0)') ||
+        (style.backgroundImage && style.backgroundImage !== 'none')
+      )
+        return -1;
       if ((style.outlineStyle && style.outlineStyle !== 'none') || (style.boxShadow && style.boxShadow !== 'none'))
         return -1;
       if (
@@ -190,6 +197,10 @@ function pseudoCovers(): Bounds[] | undefined {
     if (/^(SCRIPT|STYLE|LINK|META|TEMPLATE)$/u.test(node.tagName) || visibleOpacity(node, true) <= 0) continue;
     if (node.shadowRoot || node.tagName.includes('-')) return undefined;
     const owner = getComputedStyle(node);
+    if (owner.display === 'list-item' || (owner.textDecorationLine && owner.textDecorationLine !== 'none'))
+      return undefined;
+    if ((owner.borderImageOutset || '').split(/\s+/u).some((value) => Number.parseFloat(value) > 0)) return undefined;
+    if (node instanceof SVGSVGElement && !/^(hidden|clip)$/u.test(owner.overflow)) return undefined;
     if (owner.filter && owner.filter !== 'none') return undefined;
     for (const pseudo of ['::before', '::after']) {
       const style = getComputedStyle(node, pseudo);
@@ -273,7 +284,7 @@ function domCovers(canvases: HTMLCanvasElement[]): Bounds[] | undefined {
     const color = style.backgroundColor;
     const painted =
       text ||
-      /^(IMG|VIDEO|IFRAME|SVG|INPUT|TEXTAREA|SELECT|BUTTON)$/u.test(node.tagName) ||
+      !/^(DIV|SPAN)$/u.test(node.tagName.toUpperCase()) ||
       (color && color !== 'transparent' && color !== 'rgba(0, 0, 0, 0)') ||
       (style.backgroundImage && style.backgroundImage !== 'none') ||
       (style.boxShadow && style.boxShadow !== 'none') ||
@@ -281,6 +292,25 @@ function domCovers(canvases: HTMLCanvasElement[]): Bounds[] | undefined {
       Number.parseFloat(style.borderRightWidth) > 0 ||
       Number.parseFloat(style.borderBottomWidth) > 0 ||
       Number.parseFloat(style.borderLeftWidth) > 0;
+    if (text) {
+      for (const child of Array.from(node.childNodes)) {
+        if (child.nodeType !== Node.TEXT_NODE || !child.textContent?.trim()) continue;
+        const range = document.createRange();
+        range.selectNode(child);
+        if (typeof range.getBoundingClientRect !== 'function') return undefined;
+        const rect = range.getBoundingClientRect();
+        const textScale = paintScale(node);
+        if (textScale === undefined) return undefined;
+        const stroke = Number.parseFloat(style.getPropertyValue('-webkit-text-stroke-width')) || 0;
+        const textMargin = margin + textScale * ((Number.parseFloat(style.fontSize) || 0) + Math.max(0, stroke));
+        covers.push({
+          left: rect.left - textMargin,
+          top: rect.top - textMargin,
+          right: rect.right + textMargin,
+          bottom: rect.bottom + textMargin,
+        });
+      }
+    }
     if (painted || margin > 0) {
       const rect = node.getBoundingClientRect();
       covers.push({

@@ -774,3 +774,274 @@ test('declines canvases with outlines that can hide another layer', async ({ pag
   });
   expect(data).toBeUndefined();
 });
+
+test('masks embedded content covering a canvas', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const pixel = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'blue';
+    context.fillRect(0, 0, 320, 180);
+    document.body.append(canvas);
+    const object = document.createElement('object');
+    object.type = 'image/svg+xml';
+    object.data =
+      'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="50" height="50"%3E%3Crect width="50" height="50" fill="black"/%3E%3C/svg%3E';
+    Object.assign(object.style, { position: 'absolute', left: '0', top: '0', width: '50px', height: '50px' });
+    await new Promise<void>((resolve) => {
+      object.onload = () => resolve();
+      document.body.append(object);
+    });
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const output = document.createElement('canvas');
+    output.width = image.width;
+    output.height = image.height;
+    const out = output.getContext('2d')!;
+    out.drawImage(image, 0, 0);
+    return Array.from(out.getImageData(5, 5, 1, 1).data);
+  });
+  expect(pixel[2]).toBeLessThan(40);
+});
+
+test('masks inline SVG covering a canvas', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const pixel = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'blue';
+    context.fillRect(0, 0, 320, 180);
+    document.body.append(canvas);
+    const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    overlay.setAttribute('width', '50');
+    overlay.setAttribute('height', '50');
+    Object.assign(overlay.style, { position: 'absolute', left: '0', top: '0' });
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    rect.setAttribute('width', '50');
+    rect.setAttribute('height', '50');
+    rect.setAttribute('fill', 'black');
+    overlay.append(rect);
+    document.body.append(overlay);
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const output = document.createElement('canvas');
+    output.width = image.width;
+    output.height = image.height;
+    const out = output.getContext('2d')!;
+    out.drawImage(image, 0, 0);
+    return Array.from(out.getImageData(5, 5, 1, 1).data);
+  });
+  expect(pixel[2]).toBeLessThan(40);
+});
+
+test('declines CSS-painted canvas backgrounds that can hide other layers', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const background = document.createElement('canvas');
+    background.width = 200;
+    background.height = 100;
+    const ctx = background.getContext('2d')!;
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 100, 100);
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(100, 0, 100, 100);
+    document.body.append(background);
+    const overlay = document.createElement('canvas');
+    overlay.width = 100;
+    overlay.height = 100;
+    Object.assign(overlay.style, { position: 'absolute', left: '0', top: '0', background: 'black' });
+    document.body.append(overlay);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
+
+test('declines SVG overlays that can paint outside their bounds', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'red';
+    context.fillRect(0, 0, 100, 100);
+    context.fillStyle = 'blue';
+    context.fillRect(100, 0, 100, 100);
+    document.body.append(canvas);
+    const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    overlay.setAttribute('width', '10');
+    overlay.setAttribute('height', '10');
+    Object.assign(overlay.style, { position: 'absolute', left: '50px', top: '30px', overflow: 'visible' });
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M0 5 H10');
+    path.setAttribute('stroke', 'black');
+    path.setAttribute('stroke-width', '40');
+    overlay.append(path);
+    document.body.append(overlay);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
+
+test('declines border images that paint outside element bounds', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'red';
+    context.fillRect(0, 0, 100, 100);
+    context.fillStyle = 'blue';
+    context.fillRect(100, 0, 100, 100);
+    document.body.append(canvas);
+    const cover = document.createElement('div');
+    Object.assign(cover.style, {
+      position: 'absolute',
+      left: '100px',
+      top: '20px',
+      width: '10px',
+      height: '10px',
+      border: '10px solid transparent',
+      borderImage: 'linear-gradient(black,black) 1 / 10px / 4',
+    });
+    document.body.append(cover);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
+
+test('masks text that paints beyond its element bounds', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const pixel = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'blue';
+    context.fillRect(0, 0, 320, 180);
+    document.body.append(canvas);
+    const cover = document.createElement('div');
+    Object.assign(cover.style, {
+      position: 'absolute',
+      left: '50px',
+      top: '20px',
+      width: '10px',
+      font: '40px sans-serif',
+      whiteSpace: 'nowrap',
+      color: 'black',
+    });
+    cover.textContent = 'MMMM';
+    document.body.append(cover);
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const output = document.createElement('canvas');
+    output.width = image.width;
+    output.height = image.height;
+    const out = output.getContext('2d')!;
+    out.drawImage(image, 0, 0);
+    return Array.from(out.getImageData(40, 20, 1, 1).data);
+  });
+  expect(pixel[2]).toBeLessThan(40);
+});
+
+test('masks text strokes that extend beyond the text bounds', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const pixel = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(0, 0, 320, 180);
+    document.body.append(canvas);
+    const text = document.createElement('div');
+    Object.assign(text.style, {
+      position: 'absolute',
+      left: '100px',
+      top: '40px',
+      font: '10px sans-serif',
+      color: 'transparent',
+      webkitTextStroke: '60px black',
+    });
+    text.textContent = 'A';
+    document.body.append(text);
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const output = document.createElement('canvas');
+    output.width = image.width;
+    output.height = image.height;
+    const out = output.getContext('2d')!;
+    out.drawImage(image, 0, 0);
+    return Array.from(out.getImageData(40, 25, 1, 1).data);
+  });
+  expect(pixel[2]).toBeLessThan(40);
+});
+
+test('declines text decoration that can paint outside its bounds', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 100, 100);
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(100, 0, 100, 100);
+    document.body.append(canvas);
+    const text = document.createElement('div');
+    Object.assign(text.style, {
+      position: 'absolute',
+      left: '50px',
+      top: '20px',
+      font: '10px sans-serif',
+      textDecoration: 'underline solid black 20px',
+      textUnderlineOffset: '50px',
+    });
+    text.textContent = 'label';
+    document.body.append(text);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
