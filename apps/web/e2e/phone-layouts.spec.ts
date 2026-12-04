@@ -129,7 +129,7 @@ for (const [device, viewport] of Object.entries(landscapes)) {
     // With the game closed the menu and its decisions are back.
     await page.locator('.studio-library-volume button').press('Shift+F10');
     await page.getByRole('button', { name: 'Reviews, 3 open' }).click();
-    await expect(page.getByRole('button', { name: /Blobs character voices/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Which Blobs character voices/ })).toBeVisible();
   });
 }
 

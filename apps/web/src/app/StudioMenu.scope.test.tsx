@@ -25,6 +25,7 @@ const command = (game_id: string, title: string) => ({
   game_id,
   game_title: game_id,
   title,
+  question: title,
   decision_id: `d_${game_id}`,
   ticket: '7',
   options: [
@@ -178,7 +179,7 @@ it('keeps every game and the core in the app-wide view', () => {
   expect(within(list).getByText('Blobs colours')).toBeTruthy();
   expect(within(list).getByText('Review the published blobs build')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /builds? running/ })).toBeNull();
-  fireEvent.click(within(list).getByRole('button', { name: /Helm sky/ }));
+  fireEvent.click(within(list).getByRole('button', { name: /^Helm sky/ }));
   expect(screen.getByText('Reviewing Helm sky')).toBeVisible();
   expect(within(panel).getByText('g_blobs build')).toBeTruthy();
 });

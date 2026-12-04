@@ -78,11 +78,11 @@
   width: 48px;
   height: 48px;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.38);
+  border: 1px solid var(--reviews-art-1);
   border-radius: 50%;
   color: var(--ink);
-  background: var(--button-sheen), rgba(55, 51, 64, 0.5);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  background: var(--button-sheen), var(--reviews-art-2);
+  box-shadow: inset 0 1px 0 var(--reviews-art-3);
 }
 
 .studio-reviews-page header > span {
@@ -121,7 +121,7 @@
   min-width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: rgba(57, 54, 67, 0.8);
+  background: var(--reviews-art-4);
   letter-spacing: 0;
 }
 
@@ -137,9 +137,9 @@
   overflow: hidden;
   display: flex;
   touch-action: pan-y;
-  border: 1px solid rgba(242, 234, 214, 0.08);
+  border: 1px solid var(--reviews-art-5);
   border-radius: 18px;
-  background: rgba(57, 54, 67, 0.5);
+  background: var(--reviews-art-6);
 }
 
 .studio-review-row[data-swipe]::before {
@@ -148,7 +148,7 @@
   inset: 0 0 0 auto;
   width: 120px;
   content: '';
-  background: rgba(15, 14, 22, 0.7);
+  background: var(--reviews-art-7);
 }
 
 .studio-review-row[data-swipe]::after {
@@ -160,9 +160,9 @@
   width: 48px;
   height: 48px;
   place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.38);
+  border: 1px solid var(--reviews-art-1);
   border-radius: 50%;
-  background: var(--button-sheen), rgba(55, 51, 64, 0.5);
+  background: var(--button-sheen), var(--reviews-art-2);
   color: var(--ink);
   content: '×';
   font-size: 24px;
@@ -170,7 +170,7 @@
 }
 
 .studio-reviews-page .studio-review-row[data-swipe] .game-menu-rev {
-  background: rgba(57, 54, 67, 0.96);
+  background: var(--reviews-art-8);
 }
 
 .studio-review-row[data-swipe] .studio-review-dismiss {
@@ -266,7 +266,7 @@
   height: 42px;
   overflow: hidden;
   border-radius: 50%;
-  background: rgba(15, 14, 22, 0.6);
+  background: var(--reviews-art-9);
 }
 .studio-review-toast-thumb img,
 .studio-review-toast-thumb video {
@@ -280,7 +280,7 @@
   left: 24px;
   right: 24px;
   height: 3px;
-  background: rgba(15, 14, 22, 0.6);
+  background: var(--reviews-art-9);
 }
 .studio-review-toast-progress span {
   display: block;
@@ -314,7 +314,7 @@
   height: 72px;
   flex: none;
   border-radius: 14px;
-  background: rgba(15, 14, 22, 0.6);
+  background: var(--reviews-art-9);
 }
 
 .studio-reviews-page .studio-review-thumb img,
@@ -345,9 +345,9 @@
   place-items: center;
   width: 40px;
   height: 40px;
-  border: 1px solid rgba(255, 255, 255, 0.32);
+  border: 1px solid var(--reviews-art-10);
   border-radius: 50%;
-  background: rgba(55, 51, 64, 0.55);
+  background: var(--reviews-art-11);
 }
 
 .studio-review-play {
@@ -359,7 +359,7 @@
   height: 22px;
   place-items: center;
   border-radius: 50%;
-  background: rgba(15, 14, 22, 0.7);
+  background: var(--reviews-art-7);
 }
 
 .studio-review-age {
@@ -371,7 +371,7 @@
   padding: 0 9px;
   border-radius: 12px;
   color: var(--ink);
-  background: rgba(15, 14, 22, 0.55);
+  background: var(--reviews-art-12);
   font-variant-numeric: tabular-nums;
 }
 

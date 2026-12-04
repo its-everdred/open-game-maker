@@ -475,7 +475,7 @@ test('counts the open decisions and walks through each one from the menu', async
   await expect(topics).toContainText('How long should a level be?');
   await capturePhone(page, testInfo, 'decisions-menu');
 
-  await page.getByRole('button', { name: /Blob colours/ }).click();
+  await page.getByRole('button', { name: /^Which colours should the blobs be/ }).click();
   await expect(page.getByRole('dialog', { name: 'Blob colours' })).toBeVisible();
   await capturePhone(page, testInfo, 'decisions-deck-1');
   await page.getByRole('button', { name: 'Pastel' }).click();

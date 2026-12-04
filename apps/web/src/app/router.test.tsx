@@ -1,3 +1,5 @@
+vi.mock('../routes/games/useGames', () => ({ useGames: () => ({ data: [] }) }));
+
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, matchRoutes, RouterProvider, useLocation } from 'react-router';
