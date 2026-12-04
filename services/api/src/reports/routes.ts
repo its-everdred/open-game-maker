@@ -16,7 +16,7 @@ import {
 import { schema } from '@ogm/db';
 import { authorize, type Actor } from '@ogm/policy';
 import { serveAuthorizedBlob, type BlobHash } from '@ogm/blob-store';
-import { countDistinct, eq } from 'drizzle-orm';
+import { and, countDistinct, eq } from 'drizzle-orm';
 
 import { actorFromPrincipal, requireAuthorization } from '../accounts/families.js';
 import { createRateLimiter } from '../auth/rate-limit.js';
@@ -374,8 +374,30 @@ const routes = new Hono<ApiBindings>()
   })
   .get('/:id', (c) => {
     const principal = requirePrincipal(c, ['user']);
-    requireAuthorization(authorize(actorFromPrincipal(principal), 'report.view'));
-    const report = findReport(c.get('deps').db, c.req.param('id'));
+    const deps = c.get('deps');
+    const admin = authorize(actorFromPrincipal(principal), 'report.view');
+    const own = deps.db
+      .select()
+      .from(schema.reports)
+      .where(and(eq(schema.reports.id, c.req.param('id')), eq(schema.reports.reporterId, principal.userId)))
+      .get();
+    if (!own) requireAuthorization(admin);
+    const report = own ?? findReport(deps.db, c.req.param('id'));
+    if (!admin.ok) {
+      const actor = actorFromPrincipal(principal);
+      const game = findGameForPlay(deps.db, report.gameId, actor);
+      requireAuthorization(
+        authorize(actor, 'game.play', {
+          gameId: game.id,
+          familyId: game.familyId,
+          ownerId: game.ownerId,
+          visibility: game.visibility,
+          releaseState: game.releaseState,
+          granted: hasGameAccess(deps.db, game.id, actor.userId, actor.capability),
+          gameAccess: getGameAccess(deps.db, game.id, actor.userId),
+        }),
+      );
+    }
     c.header('Cache-Control', 'private, no-store');
     return c.json({
       reportId: report.id,

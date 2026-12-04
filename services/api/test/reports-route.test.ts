@@ -6,12 +6,13 @@ import { StoredIssueWriter } from '../src/reports/issue-writer.js';
 import { asUser } from './helpers.js';
 import { crash, ids, reportsApp } from './reports-helpers.js';
 import { allowJobCreate } from '../src/jobs/rate-limit.js';
+import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 
 type Created = { reportId: string; signature: string; route: string; jobId?: string; pendingBudget?: true };
 
 describe('POST /api/v1/reports', () => {
   it('stores recent screenshots privately for report readback', async () => {
-    const { app, post } = await reportsApp();
+    const { app, deps, post } = await reportsApp();
     const captures = [
       { label: 'Now', image: 'data:image/webp;base64,YWJj' },
       { label: '−5 s', image: 'data:image/webp;base64,ZGVm' },
@@ -22,10 +23,26 @@ describe('POST /api/v1/reports', () => {
     const { reportId } = (await response.json()) as Created;
     const read = (user: string) =>
       app.request(`/api/v1/reports/${reportId}`, { headers: { ...asUser(user), cookie: 'session=test' } });
-    expect((await read(ids.player)).status).toBe(403);
+    const reporter = await read(ids.player);
+    expect(reporter.status).toBe(200);
+    expect(await reporter.json()).toMatchObject({ captures });
+    expect((await read(ids.outsider)).status).toBe(403);
     const admin = await read(ids.admin);
     expect(admin.status).toBe(200);
     expect(await admin.json()).toMatchObject({ captures });
+    const otherFamily = 'f_70000000-0000-4000-8000-000000000099';
+    deps.db
+      .insert(schema.families)
+      .values({ id: otherFamily, name: 'Other', ownerUserId: ids.outsider, createdAt: new Date().toISOString() })
+      .run();
+    deps.db
+      .update(schema.games)
+      .set({ visibility: 'private', familyId: otherFamily })
+      .where(eq(schema.games.id, ids.game))
+      .run();
+    deps.db.delete(schema.gameEarlyAccess).where(eq(schema.gameEarlyAccess.gameId, ids.game)).run();
+    setPlayerCatalogue(deps.db, [ids.otherGame]);
+    expect((await read(ids.player)).status).not.toBe(200);
   });
 
   it('creates a fresh reviewable report for a pending legacy retry', async () => {
@@ -381,13 +398,21 @@ describe('report bundles and reads', () => {
     return { ...harness, reportId, upload, read };
   }
 
-  it('limits individual report details to admins without exposing the reporter', async () => {
+  it('limits individual report details to the reporter and admins without exposing the reporter', async () => {
     const { app, post } = await reportsApp();
     const created = (await (await post({ gameId: ids.game, buildHash: 'b_1', text: 'door stuck' })).json()) as Created;
     const read = (user: string) =>
       app.request(`/api/v1/reports/${created.reportId}`, { headers: { ...asUser(user), cookie: 'session=test' } });
-    expect((await read(ids.player)).status).toBe(403);
+    expect((await read(ids.player)).status).toBe(200);
     expect((await read(ids.owner)).status).toBe(403);
+    expect((await read(ids.outsider)).status).toBe(403);
+    expect(
+      (
+        await app.request('/api/v1/reports/r_00000000-0000-4000-8000-000000000000', {
+          headers: { ...asUser(ids.outsider), cookie: 'session=test' },
+        })
+      ).status,
+    ).toBe(403);
     const response = await read(ids.admin);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
