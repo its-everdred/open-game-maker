@@ -452,6 +452,14 @@ now 11.4 min; wall 17.5, 18.7, 25.5, now 18.8 min. This one was a **cold** #1957
 cache 1.75 min after the dir appeared; the #1385 profile had 3.8 min for the parse), so #1957's warm path is read on the
 next publish of any game. No lock contention (0 wait), so no #1940 queue reading.
 
+**Second publish after #1957: RestoreBound, og-batch `20261204T031052Z` (open-games #1403 "Declare RestoreBound play
+path", one file `gm.manifest.json`).** PR 02:46:17Z → merged 03:17:12Z (31 min; `selection: publish games=[restorebound]`,
+so one game, #1874). Publish queued 03:17:59Z, 0 lock wait, its own index cache file written 03:27:40Z, `exit=0`
+03:43:23Z: wall **25.4 min** (cycle 8 RestoreBound: 11.9 min), of which the post-publish review, boot and play checks
+are part (fallback review posted: no `docs/restorebound/decisions.json`). Load ~90 at CI start. The #1957 cache key is
+`sha256([root, scope])` (`publish-index-cache.ts` `cacheFile`), one file per game scope, so this was a **cold fill
+too**, not a warm read; a warm #1957 read needs a second publish of the same game (Blobs or RestoreBound next).
+
 ## Appendix: frozen baseline output
 
 ```
