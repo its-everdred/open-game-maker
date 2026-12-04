@@ -25,6 +25,7 @@ let delayedFrame = false;
 let omitFrame = false;
 let missingMenu = false;
 let coveredMenu = false;
+let playerMenu = false;
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'health-browser-'));
   server = createServer((req, res) => {
@@ -100,7 +101,7 @@ beforeAll(async () => {
           ${omitFrame ? '' : delayedFrame ? "document.body.insertAdjacentHTML('beforeend', '<div class=game-loading-layer>Loading</div>'); setTimeout(() => { window.__playTrace.push({ms: 2500, dir: 'in', t: 'load.frame', n: 1}); document.querySelector('.game-loading-layer').remove(); }, 2500);" : "window.__playTrace.push({ms: 1, dir: 'in', t: 'load.frame', n: 1});"}
           document.body.insertAdjacentHTML('beforeend', '<div class="game-frame"><iframe sandbox="allow-scripts" src="/g/g1/b1/index.html"></iframe></div>${missingMenu ? '' : '<button id="menu" aria-label="Menu">Menu</button>'}');
           ${coveredMenu ? "document.body.insertAdjacentHTML('beforeend', '<div style=\"position:fixed;inset:0;z-index:100\"></div>');" : ''}
-          const menu = document.querySelector('#menu'); if (menu) menu.onclick = () => { ${triggerSave ? "fetch('/api/v1/games/g1/saves/auto',{method:'PUT'}).catch(()=>{}); fetch('/api/v1/saves/g1/lease',{method:'POST'}).catch(()=>{});" : ''} document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-label="Paused">Paused</div>'); };`
+          const menu = document.querySelector('#menu'); if (menu) menu.onclick = () => { ${triggerSave ? "fetch('/api/v1/games/g1/saves/auto',{method:'PUT'}).catch(()=>{}); fetch('/api/v1/saves/g1/lease',{method:'POST'}).catch(()=>{});" : ''} document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-label="${playerMenu ? 'Menu' : 'Paused'}">Menu</div>'); };`
           }
         };
       };
@@ -158,6 +159,14 @@ describe('real tile-to-pause check', () => {
     vi.spyOn(frameControl, 'measureRenderedFrameRate').mockResolvedValue(60);
   });
   afterEach(() => vi.restoreAllMocks());
+  it('accepts the player menu after opening it', async () => {
+    playerMenu = true;
+    try {
+      expect(await check('android', 'player-menu')).toBe(0);
+    } finally {
+      playerMenu = false;
+    }
+  }, 120_000);
   it('rechecks a first-frame timeout with expected denials while the game is open', async () => {
     playerSession = true;
     omitFrame = true;
