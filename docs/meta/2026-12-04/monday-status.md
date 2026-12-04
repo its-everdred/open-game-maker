@@ -1,10 +1,10 @@
 # Monday (kevin-order) status, 2026-12-04
 
-Written by core-ops c23. Core table first refreshed 03:40Z by `monday-status.py` (GitHub GraphQL + `git merge-base --is-ancestor` against the deployed SHAs in auto-update.log). Games table by hand.
+Written by core-ops c23. Core table refreshed 04:12Z by `monday-status.py` (GitHub GraphQL + `git merge-base --is-ancestor` against the deployed SHAs in auto-update.log). Games table by hand.
 
-- **Prod (core):** services on **cd4632bdf** (03:15:28Z). Web on **cf227d701** (02:32:18Z). Netlify allows at most one deploy an hour and none 07:00–13:00Z, so the next web deploy can go out from ~03:32Z to 07:00Z.
+- **Prod (core):** services and web both on **92909adf9** (03:52Z / 03:57Z web). Next web deploy no earlier than ~04:57Z, and none 07:00–13:00Z.
 - **"On prod: yes"** means every merged PR of the ticket is an ancestor of both deployed SHAs. Where a row says "verified", someone exercised the change on prod; otherwise it is deploy-level only.
-- **Done (closed and fully live): 26 of 45** core rows.
+- **Done (closed and fully live): 28 of 45** core rows.
 
 ## What changed since the brief
 - **#1931 verified:** `GET https://weaver.makeopen.games/assets/zzz-missing-123.js` returns 404 at 03:08Z (it was 200 text/html at 02:10Z).
@@ -24,24 +24,24 @@ Written by core-ops c23. Core table first refreshed 03:40Z by `monday-status.py`
 | #1876 New Game style choices time out when the catalog cache is cold | closed | yes: #1880 #1889 | yes | — |
 | #1883 Games fail to load while the API rebuilds the style catalog (event loo | closed | yes: #1889 #1901 | yes | — |
 | #1936 Prod API runs out of heap within an hour; GC pauses stall publishes an | closed | yes: #1948 #1957 (open: #1954) | yes | Closed. Follow-up PR #1957 is live on services and web (cf227d701). |
-| #1421 Build the approved menus: settings, Minerals/Gas and admin users | human-review | yes: #1486 #1688 #1735 #1803 #1807 #1817 #1830 #1891 #1899 #1900 #1927 #1950 #1961 | partly: not yet in web: #1961 | Human-review: Kevin's review card for the round is open. #1961 (review notes) is live on services (cd4632bdf, 03:15Z); web gets it at the next deploy. |
+| #1421 Build the approved menus: settings, Minerals/Gas and admin users | human-review | yes: #1486 #1688 #1735 #1803 #1807 #1817 #1830 #1891 #1899 #1900 #1927 #1950 #1961 | yes | Human-review: Kevin's review card for the round is open. #1961 (review notes) live on services and web 92909adf9. |
 | #1450 Editor and bug-report chats start an individual aiur agent conversatio | human-review | yes: #1484 #1688 #1735 #1756 #1899 #1903 #1904 #1907 #1927 #1958 (open: #1954) | yes | Human-review after no-op turns: the settlement gap needs an aiur fence (asked PC-Aiur 03:33Z to own it). Other OGM parts are still owed: wake, two-way voice, budget lifecycle. |
-| #1914 Reviews list: design cleanup, waiting-time pill and dismiss | rework | yes: #1923 #1958 (open: #1953) | yes | Running. PR #1953 is green at 8b787f90b but conflicts with main after #1961. Rework reason sent 03:21Z: rebase. ship-on-green merges it after. |
-| #1734 Intake: Humble Game Audio Collection (69 GB, 49 packs, downloaded) | in-progress | yes: #1743 #1746 #1776 | yes | Running (worker). The host extraction unit ogm-intake-1734-c23 finished 02:53Z (7.6 GB peak). Next: cards and the shared-search check. |
+| #1914 Reviews list: design cleanup, waiting-time pill and dismiss | rework | yes: #1923 #1958 (open: #1953) | yes | Rework, waiting for a slot: PR #1953 must be rebased on main (conflict after #1961). |
+| #1734 Intake: Humble Game Audio Collection (69 GB, 49 packs, downloaded) | human-review | yes: #1743 #1746 #1776 | yes | Human-review: the worker waits on Executor host steps. Overflow extraction (Ultimate Game Music Loops) started 04:00Z as ogm-intake-1734-overflow-c23; card script after it. |
 | #1772 Music library: catalogue the missing Abstraction packs, tag every trac | todo | yes: #1818 #1838 #1839 #1871 #1889 #1957 | yes | Waits for a core slot (dispatch_decline=fleet_capacity). Retired agent:body-fix removed 03:24Z; it was not the blocker. |
 | #1931 Game links can open a blank app right after a web deploy (API web shel | closed | yes: #1945 | yes | Closed. Verified 03:08Z: prod /assets/<missing>.js returns 404 (was 200 text/html). |
-| #1930 Game page is slow on prod: API calls on the frame path take 2-20 s, ga | in-progress | yes: #1935 #1945 (open: #1954) | yes | Running (rework): PR #1954 at 3965fb1fa red on its own GamesScreen.test.tsx change. |
-| #1940 Game publish takes 45-75 min wall time: 27 min of repeated work plus t | rework | yes: #1941 #1957 | yes | Rework queued (fleet_capacity). It was in no build queue; added to kevin-order after #1930 at 03:23Z. |
+| #1930 Game page is slow on prod: API calls on the frame path take 2-20 s, ga | ci-wait | yes: #1935 #1945 (open: #1954) | yes | ci-wait: PR #1954 has a new run after the rework turn. |
+| #1940 Game publish takes 45-75 min wall time: 27 min of repeated work plus t | human-review | yes: #1941 #1957 | yes | Human-review. Measured publish walls after #1957: Blobs 18.7 min, RestoreBound 25.4 min incl. QA (was 45-75). Per-stage table and 5-pin bump time still owed (comment 04:10Z). |
 | #1944 Post-deploy play check fails every deploy: resume step can't click the | closed | yes: #1951 | yes | Closed, but not done: the tile click is fixed (#1951 live), yet the resume check fails on resume itself (03:10Z manual run, phone + tablet: selected game did not return within 1 s). Follow-up #1955 owns it (queued priority:1, kevin-order pos 11). |
 | #1926 Release boundary flags game asset ids as high-entropy secrets (Restore | closed | yes: #1932 | yes | — |
-| #1890 API answers slowly under load after the style fix (authorize and style | todo | yes: #1901 #1917 | yes | Waits for a core slot; gates #1782. |
+| #1890 API answers slowly under load after the style fix (authorize and style | human-review | yes: #1901 #1917 | yes | Human-review: waits on an Executor host step (a 2-min prod API CPU profile into assets-local/research/1890/). Not run by core-ops: it needs the inspector on the prod API (see c23 note). |
 | #1898 Review posts from a workspace root are refused: gm review post sends t | closed | yes: #1900 | yes | — |
 | #1887 Family members are sent to sign in from the games list (owner-only rou | closed | yes: #1891 #1899 #1904 | yes | — |
 | #1879 Assets: permanent ID-based URLs, every asset requires login | closed | yes: #1891 #1899 #1900 #1903 #1904 #1935 | yes | — |
-| #1351 New Game form: separate look, camera and setting questions, filtered b | closed | yes: #1801 #1804 #1817 #1862 #1863 #1925 (open: #1770, #1963) | yes | — |
+| #1351 New Game form: separate look, camera and setting questions, filtered b | closed | yes: #1801 #1804 #1817 #1862 #1863 #1925 #1963 (open: #1770) | yes | — |
 | #1918 Game art with the logo painted in: a manifest setting instead of cutti | closed | yes: #1924 #1927 | yes | — |
 | #1906 Usage reconciler retries a cancelled job forever on aiur's usage_unres | closed | yes: #1911 | yes | — |
-| #1334 Bug-report capture: game/build, errors, logs and recent screenshots (n | in-progress | yes: #1443 #1484 #1486 #1512 #1725 #1743 #1759 #1882 #1899 (open: #1962 (draft)) | yes | Running. Draft PR #1962 is green. |
+| #1334 Bug-report capture: game/build, errors, logs and recent screenshots (n | ci-wait | yes: #1443 #1484 #1486 #1512 #1725 #1743 #1759 #1882 #1899 (open: #1962) | yes | ci-wait: PR #1962. |
 | #1781 Games list: pills overlay a static centred logo, plays pill beside tit | closed | yes: #1807 #1812 #1815 #1817 #1830 #1864 | yes | — |
 | #1780 App stuck on loading bar after switching away and back on the games li | closed | yes: #1801 #1812 #1816 #1817 #1951 | yes | — |
 | #1779 Display name at sign-up (editable in Settings) and per-game creator na | closed | yes: #1803 #1819 | yes | — |
@@ -56,16 +56,16 @@ Written by core-ops c23. Core table first refreshed 03:40Z by `monday-status.py`
 | #1706 Versions: finish the approved Publish-inside-Versions design | parked | yes: #1643 | yes | Parked, priority 4. |
 | #1717 Remove every AI-generated asset button, toggle and badge from the UI ( | closed | yes: #1486 #1742 #1743 | yes | — |
 | #1409 Phone performance gate: load and frame time for the app shell and Blob | closed | yes: #1739 #1769 | yes | — |
-| #340 Device proof: second load fast on Kevin's iPad and Android | todo | yes: #1750 #1769 | yes | Waits for a core slot, then needs Kevin's iPad and Android. |
+| #340 Device proof: second load fast on Kevin's iPad and Android | in-progress | yes: #1750 #1769 | yes | In progress (dispatched ~03:50Z); then needs Kevin's iPad and Android. |
 | #1747 Restore revocation-safe client asset caching | parked | yes: #1750 #1769 | yes | Parked. |
 | #1414 Minerals/Gas actual usage: charge each user from aiur's per-user usage | parked | yes: #1688 | yes | Parked on purpose: actual-usage charging comes after launch (Kevin D3). |
 | #1532 Gas shows percentages in OGM, per-API breakdown; dollar toggle only fo | todo | yes: #1688 | yes | Blocked by #1414 (parked). |
 | #1894 Every game shows the OGM menu button (Goblin Cellar has none) | closed | yes: #1891 #1899 | yes | — |
 | #1896 gm assets use/search/register parse the 333 MB card index on every cal | todo | yes: #1901 #1935 | yes | Waits for a core slot. |
 | #1897 Per-file source cards from the LimeZu backfill have no style family, s | closed | yes: #1913 | yes | — |
-| #1915 Review sheet: notes field; Send opens the ticket's conversation and th | closed | yes: #1923 #1961 | partly: not yet in web: #1961 | Closed. #1961 is live on services 03:15Z; web gets it at the next deploy (Netlify max 1/h). |
-| #1946 New Game form: centre the titles on every step | ci-wait | no (open: #1963) | no (nothing merged) | ci-wait: PR #1963 is re-running required (the first run was cancelled). |
-| #1955 Investigate WebKit resume frame starvation under load | todo | yes: #1951 | yes | New 03:17Z: owns #1944's unmet done-when. Waits for a slot. |
+| #1915 Review sheet: notes field; Send opens the ticket's conversation and th | closed | yes: #1923 #1961 | yes | Closed. #1961 live on services and web (92909adf9, 03:57Z). |
+| #1946 New Game form: centre the titles on every step | closed | yes: #1963 | yes | Closed. PR #1963 merged; live on services and web 92909adf9 (03:57Z). Deploy-level. |
+| #1955 Investigate WebKit resume frame starvation under load | in-progress | yes: #1951 | yes | In progress (dispatched ~03:50Z). |
 
 ## Games (its-everdred/open-games), kevin-order
 Prod for games = the game's last good publish (`scripts/meta/prod-freshness.py` at 03:20Z: every game `ok`, 0 failed publishes since; RestoreBound last good publish 12-03 23:32Z, Goblin Cellar 23:32Z, Blobs 12-04 00:50Z).
