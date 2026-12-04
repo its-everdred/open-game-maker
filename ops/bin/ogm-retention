@@ -109,13 +109,16 @@ def review_rule():
         out(f'# review: {review} missing, skipped')
         return
     try:
-        lines = [l.strip() for l in open(done_file) if l.startswith('judged')]
+        lines = [l for l in map(str.strip, open(done_file)) if l.startswith('judged')]
     except OSError as e:
         out(f'# review: cannot read judged list {done_file} ({e.strerror}), skipped')
         return
     bad = [l for l in lines if not JUDGED.match(l)]
     if bad:
         out(f'# review: unknown judged line {bad[0]!r}, skipped')
+        return
+    if not lines:  # a truncated or wrong file would drop every judged-still protection
+        out(f'# review: no judged lines in {done_file}, skipped')
         return
     judged = {JUDGED.match(l).group(1) for l in lines}
     protected = set()
@@ -161,6 +164,12 @@ def review_rule():
             continue
         why = f'#{ticket} closed {issue["closedAt"][:10]}'
         files = [os.path.join(d, f) for d, _, fs in os.walk(top) for f in fs]
+        # An <n>-auto dir no judged line names may be a key mismatch, not an unjudged still: keep the folder.
+        unmatched = {m.group(1) for d, _, _ in os.walk(top) for part in os.path.relpath(d, top).split(os.sep)
+                     if (m := AUTO_DIR.match(part)) and m.group(1) not in judged}
+        if unmatched:
+            out(f'# review: #{ticket} has unjudged {", ".join(sorted(unmatched))}-auto stills, kept')
+            continue
         keep = [f for f in files if kept(f)
                 or any(os.path.exists(os.path.join(d, '.keep')) for d in ancestors(f, top))]
         if not keep and not kept(top):

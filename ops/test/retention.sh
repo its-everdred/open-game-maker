@@ -8,10 +8,10 @@ tool=$here/../bin/ogm-retention
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 repo=$tmp/repo state=$tmp/state bin=$tmp/bin pw=$tmp/pw
-mkdir -p "$repo/assets-local/review/101" "$repo/assets-local/review/202-intro/sub" "$repo/assets-local/review/202-intro/673-auto/78fbb8f3e" "$repo/assets-local/review/1052" "$repo/assets-local/review/2026-11-30" "$repo/assets-local/review/303" \
+mkdir -p "$repo/assets-local/review/101" "$repo/assets-local/review/202-intro/sub" "$repo/assets-local/review/202-intro/673-auto/78fbb8f3e" "$repo/assets-local/review/1052" "$repo/assets-local/review/2026-11-30" "$repo/assets-local/review/303" "$repo/assets-local/review/2022/999-auto/aaaaaaaaa" \
   "$repo/assets-local/review/404" "$repo/assets-local/review/606" "$repo/assets-local/review/707" "$repo/assets-local/review/808" "$repo/assets-local/review/blobs/505" "$repo/assets-local/review/202-intro/kept/deep" "$repo/assets-local/review/app/qa-e2e/abc" "$repo/assets-local/packs/kenney" \
   "$repo/ops/executor" "$repo/apps/web" "$bin" "$pw/chromium-1" "$pw/chromium-2"
-for f in 101/a.png 202-intro/673-auto/78fbb8f3e/final.png 1052/s.png 2026-11-30/d.png 202-intro/sub/draft.png 202-intro/raw.mp4 303/a.png 404/s.png 606/a.png 707/a.png 808/a.png blobs/505/s.png 202-intro/kept/deep/k.png app/qa-e2e/abc/s.png; do
+for f in 101/a.png 202-intro/673-auto/78fbb8f3e/final.png 1052/s.png 2026-11-30/d.png 202-intro/sub/draft.png 202-intro/raw.mp4 303/a.png 404/s.png 606/a.png 707/a.png 808/a.png blobs/505/s.png 202-intro/kept/deep/k.png app/qa-e2e/abc/s.png 2022/999-auto/aaaaaaaaa/s.png 2022/raw.mp4; do
   echo x > "$repo/assets-local/review/$f"
 done
 touch "$repo/assets-local/review/303/.keep" "$repo/assets-local/review/202-intro/kept/.keep" "$repo/assets-local/packs/kenney/orig.glb"
@@ -48,11 +48,20 @@ assert_grep "WOULD	$r/202-intro/sub/draft.png" "$tmp/dry"
 assert_grep "WOULD	$pw/chromium-1" "$tmp/dry"
 assert_grep '#404 state unknown, kept' "$tmp/dry"
 assert_grep "WOULD	$r/606	" "$tmp/dry"
-for kept in 101 202-intro/673-auto 202-intro/kept 303 404 707 808 909 1052 2026-11-30 blobs/ app/ packs/; do assert_not_grep "$r/$kept" "$tmp/dry"; done
+assert_grep '#2022 has unjudged 999-auto stills, kept' "$tmp/dry"
+for kept in 2022 101 202-intro/673-auto 202-intro/kept 303 404 707 808 909 1052 2026-11-30 blobs/ app/ packs/; do assert_not_grep "$r/$kept" "$tmp/dry"; done
 assert_not_grep "$pw/chromium-2" "$tmp/dry"
 assert_not_grep packs "$tmp/dry"
 assert_grep "REFUSED	$r/202-intro/link.glb" "$tmp/dry"
 [[ -f $r/202-intro/raw.mp4 ]] || fail 'dry run moved a file'
+
+# A done file with no judged lines (truncated, wrong file) keeps all review media.
+cp "$repo/ops/executor/host-steps.done" "$tmp/done"
+printf 'other:1\n' > "$repo/ops/executor/host-steps.done"
+"$tool" > "$tmp/dry-empty"
+assert_grep 'no judged lines in' "$tmp/dry-empty"
+assert_not_grep "$r/" "$tmp/dry-empty"
+cp "$tmp/done" "$repo/ops/executor/host-steps.done"
 
 # Without the open-review-card hook, apply keeps all review media.
 "$tool" --apply > "$tmp/apply0"
@@ -84,7 +93,7 @@ ls "$state"/retention-*.log > /dev/null || fail 'no run log'
 
 # An unknown judged line keeps all review media.
 cp "$repo/ops/executor/host-steps.done" "$tmp/done"
-echo 'judged:what' >> "$repo/ops/executor/host-steps.done"
+echo ' judged:what' >> "$repo/ops/executor/host-steps.done"
 mkdir -p "$r/2021"; echo x > "$r/2021/a.png"
 "$tool" --apply > "$tmp/apply-bad"
 assert_grep "unknown judged line 'judged:what'" "$tmp/apply-bad"
