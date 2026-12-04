@@ -9,21 +9,23 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 repo=$tmp/repo state=$tmp/state bin=$tmp/bin pw=$tmp/pw
 mkdir -p "$repo/assets-local/review/101" "$repo/assets-local/review/202-intro/sub" "$repo/assets-local/review/303" \
-  "$repo/assets-local/review/404" "$repo/assets-local/review/blobs/505" "$repo/assets-local/review/202-intro/kept/deep" "$repo/assets-local/review/app/qa-e2e/abc" "$repo/assets-local/packs/kenney" \
+  "$repo/assets-local/review/404" "$repo/assets-local/review/606" "$repo/assets-local/review/707" "$repo/assets-local/review/808" "$repo/assets-local/review/blobs/505" "$repo/assets-local/review/202-intro/kept/deep" "$repo/assets-local/review/app/qa-e2e/abc" "$repo/assets-local/packs/kenney" \
   "$repo/ops/executor" "$repo/apps/web" "$bin" "$pw/chromium-1" "$pw/chromium-2"
-for f in 101/a.png 202-intro/final.png 202-intro/sub/draft.png 202-intro/raw.mp4 303/a.png 404/s.png blobs/505/s.png 202-intro/kept/deep/k.png app/qa-e2e/abc/s.png; do
+for f in 101/a.png 202-intro/final.png 202-intro/sub/draft.png 202-intro/raw.mp4 303/a.png 404/s.png 606/a.png 707/a.png 808/a.png blobs/505/s.png 202-intro/kept/deep/k.png app/qa-e2e/abc/s.png; do
   echo x > "$repo/assets-local/review/$f"
 done
 touch "$repo/assets-local/review/303/.keep" "$repo/assets-local/review/202-intro/kept/.keep" "$repo/assets-local/packs/kenney/orig.glb"
 echo 'judged:202 assets-local/review/202-intro/final.png' > "$repo/ops/executor/host-steps.done"
 echo '{"devDependencies":{"@playwright/test":"1"}}' > "$repo/apps/web/package.json"
 touch -d '60 days ago' "$pw/chromium-1" "$pw/chromium-2"
-old=$(date -u -d '30 days ago' +%FT%TZ)
+old=$(date -u -d '30 days ago' +%FT%TZ) recent=$(date -u -d '5 days ago' +%FT%TZ)
 cat > "$bin/gh" <<EOF
 #!/usr/bin/env bash
 case \$3 in
   101) echo '{"state":"OPEN","closedAt":null,"labels":[]}' ;;
   404) exit 1 ;;
+  707) echo '{"state":"CLOSED","closedAt":"$recent","labels":[]}' ;;
+  808) echo '{"state":"CLOSED","closedAt":"$old","labels":[{"name":"keep"}]}' ;;
   *) echo '{"state":"CLOSED","closedAt":"$old","labels":[]}' ;;
 esac
 EOF
@@ -42,7 +44,8 @@ assert_grep "WOULD	$r/202-intro/raw.mp4" "$tmp/dry"
 assert_grep "WOULD	$r/202-intro/sub/draft.png" "$tmp/dry"
 assert_grep "WOULD	$pw/chromium-1" "$tmp/dry"
 assert_grep '#404 state unknown, kept' "$tmp/dry"
-for kept in 101 202-intro/final.png 202-intro/kept 303 404 blobs/ app/ packs/; do assert_not_grep "$r/$kept" "$tmp/dry"; done
+assert_grep "WOULD	$r/606	" "$tmp/dry"
+for kept in 101 202-intro/final.png 202-intro/kept 303 404 707 808 blobs/ app/ packs/; do assert_not_grep "$r/$kept" "$tmp/dry"; done
 assert_not_grep "$pw/chromium-2" "$tmp/dry"
 assert_not_grep packs "$tmp/dry"
 [[ -f $r/202-intro/raw.mp4 ]] || fail 'dry run moved a file'
@@ -53,10 +56,18 @@ assert_grep 'open review cards unknown, skipped' "$tmp/apply0"
 [[ -f $r/202-intro/raw.mp4 ]] || fail 'apply without protect hook moved review media'
 rm -f "$state/caches.last"
 
+# A failing hook keeps all review media.
+OGM_RETENTION_PROTECT_CMD=false "$tool" --apply > "$tmp/apply1"
+assert_grep 'protect command failed' "$tmp/apply1"
+[[ -f $r/606/a.png ]] || fail 'apply with a failing protect hook moved review media'
+rm -f "$state/caches.last"
+
 # The hook's paths are kept even on a closed ticket past the age.
 export OGM_RETENTION_PROTECT_CMD="echo assets-local/review/202-intro/sub/draft.png"
 "$tool" --apply > "$tmp/apply"
 [[ -f $r/202-intro/sub/draft.png ]] || fail 'open review card path (repo-relative) quarantined'
+[[ ! -e $r/606 && -n $(find "$state/quarantine" -path '*/606/a.png') ]] || fail 'closed ticket dir not quarantined'
+[[ -f $r/707/a.png && -f $r/808/a.png ]] || fail 'recent or keep-labelled ticket quarantined'
 [[ -f $r/202-intro/kept/deep/k.png && -f $r/blobs/505/s.png ]] || fail 'nested .keep or game blobs dir quarantined'
 [[ ! -e $r/202-intro/raw.mp4 && -f $r/202-intro/final.png && -f $r/101/a.png && -f $r/303/a.png ]] || fail 'apply selection'
 [[ -f $repo/assets-local/packs/kenney/orig.glb && -d $pw/chromium-2 && ! -e $pw/chromium-1 ]] || fail 'apply protections'
