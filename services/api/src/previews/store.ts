@@ -371,7 +371,7 @@ export async function answerPreview(
     } catch (error) {
       deps.log({ event: 'preview_review_delivery_failed', error: (error as Error).name });
       if (error instanceof Error && error.message === 'review_message_unconfirmed')
-        throw new Error('preview_delivery_unknown');
+        throw new Error('preview_delivery_unknown', { cause: error });
       throw error;
     }
     await writePreview(file, { ...preview, ...access(), pendingMessage: message, answered: true });
