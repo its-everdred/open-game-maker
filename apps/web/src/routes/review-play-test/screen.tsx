@@ -21,7 +21,9 @@ export function ReviewPlayTestScreen() {
   const safe =
     [...search].every(
       ([key, value]) =>
-        /^[A-Za-z0-9_.-]{1,34}$/u.test(key) && value.length <= 512 && !/[\u0000-\u001f\u007f]/u.test(value),
+        /^[A-Za-z0-9_.-]{1,34}$/u.test(key) &&
+        value.length <= 512 &&
+        [...value].every((character) => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127),
     ) && (preview ? !branch && rev === null : Boolean(branch) === (rev !== null));
   const design = useQuery({
     queryKey: ['review-play-test', gameId, buildId, preview, branch, rev],
