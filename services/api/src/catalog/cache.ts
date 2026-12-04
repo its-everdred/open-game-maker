@@ -142,6 +142,11 @@ export function catalogCache(
           // before building again. The current projection remains available.
           if (unstableFingerprint !== undefined && before !== unstableFingerprint) {
             unstableFingerprint = before;
+            if (usageBefore !== previousUsage) {
+              await refreshUsage(root, current);
+              const usageAfter = await usageState(root);
+              previousUsage = usageBefore === usageAfter.key ? usageAfter.key : undefined;
+            }
             return current;
           }
         }

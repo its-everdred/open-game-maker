@@ -27,14 +27,15 @@ it('waits for changing inputs to settle before rebuilding an unstable catalog', 
     mocks.cardFileGroups.mockImplementation(async function* () {
       yield [];
     });
-    const projection = { packs: [], assets: [], uncardedRoots: [] };
+    const projection = { packs: [], assets: [{ id: 'asset', usedIn: [] }], uncardedRoots: [] };
     mocks.loads.mockImplementation(async (_root, _index, loadIndex) => {
       await loadIndex(root);
       if (mocks.loads.mock.calls.length === 2) writeFileSync(catalog, 'changed during rebuild');
       return projection;
     });
     let clock = 0;
-    const load = catalogCache(root, () => clock);
+    const now = vi.fn(() => clock);
+    const load = catalogCache(root, now);
     await load();
     expect(mocks.loads).toHaveBeenCalledTimes(1);
 
@@ -42,15 +43,23 @@ it('waits for changing inputs to settle before rebuilding an unstable catalog', 
     clock = 6000;
     await load();
     await vi.waitFor(() => expect(mocks.loads).toHaveBeenCalledTimes(2));
-    // Allow the background fingerprint to finish before advancing the clock.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // The cache records its refresh time after the background load completes.
+    await vi.waitFor(() => expect(now).toHaveBeenCalledTimes(3));
 
     writeFileSync(catalog, 'changed again during intake');
+    writeFileSync(
+      join(root, 'index', 'used-in.json'),
+      JSON.stringify({
+        version: 1,
+        games: { demo: { sha: null, builtAt: '', assets: { asset: [{ file: 'game.ts', line: 1 }] } } },
+      }),
+    );
     clock = 12000;
     await load();
     await vi.waitFor(() => expect(mocks.cardFileGroups).toHaveBeenCalledTimes(4));
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await vi.waitFor(() => expect(now).toHaveBeenCalledTimes(5));
     expect(mocks.loads).toHaveBeenCalledTimes(2);
+    expect(projection.assets[0]?.usedIn).toEqual([{ game: 'demo', file: 'game.ts', line: 1 }]);
 
     clock = 18000;
     await load();
