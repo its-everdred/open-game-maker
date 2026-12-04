@@ -58,7 +58,8 @@ describe('New Game decision inventory QA', () => {
   });
 
   it('does not mask errors reading the local inventory', async () => {
-    const request = vi.fn(async () => {
+    const request = vi.fn(async (_method: string, path: string) => {
+      expect(path).toBe('/repos/example/games/contents/games/qa/docs/decisions.json?ref=game%2Fqa');
       throw new QaGitHubError(403);
     });
     await expect(readNewGameDecisionInventory('example/games', 'qa', request)).rejects.toThrow(
