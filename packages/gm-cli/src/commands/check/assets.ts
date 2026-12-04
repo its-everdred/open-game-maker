@@ -8,6 +8,7 @@ import { cachePlanSchema, type BoundaryVerdict } from '@ogm/contracts';
 import { EXIT, type GmCommand } from '../../command.js';
 import { repoVisibility, requireAssetsRoot } from '../../context.js';
 import { readLock } from '../../lock.js';
+import { checkPublishManifests } from '../../publish-assets.js';
 import { scanReferences, unlisted, type References } from '../../references.js';
 import { repoPaths, resolveEntry } from '../../resolve.js';
 import { refusalsForCheck, rightsForCard, type Refusal } from '../../rules.js';
@@ -123,6 +124,11 @@ export const command: GmCommand = {
       ctx.emit('assets.check', { publish: flags.publish === true, violations: refusals.length });
       return EXIT.failed;
     }
+    /* Publish stages loading-assets.json and host-media beside the lock; one bad id there blocked Blobs (#2028). */
+    const staging = artifact ? null : await checkPublishManifests(ctx.cwd);
+    const stagingRefusals: Refusal[] = staging
+      ? [{ code: 'rights', rule: 'stale-rights', id: 'staged manifests', detail: staging }]
+      : [];
     if (lock === null) {
       const refusals = files.map<Refusal>((path) => ({
         code: 'rights',
@@ -132,6 +138,7 @@ export const command: GmCommand = {
         detail: 'file is not represented in assets.lock.json',
       }));
       refusals.push(...unlistedRefusals([], references));
+      refusals.push(...stagingRefusals);
       if (artifact) refusals.push(...(await shippedRefusals(ctx.cwd, new Set())));
       if (refusals.length === 0 && !ctx.json) ctx.out('no assets');
       printRefusals(ctx, refusals, ctx.json);
@@ -148,7 +155,7 @@ export const command: GmCommand = {
     /* `gm build assets` resolves files itself so a missing one fails only that asset; it passes `skipFiles`. */
     /* A built release holds the processed files under a/, not the lock's sources; shippedRefusals covers them. */
     const checkFiles = flags.skipFiles !== true && !artifact;
-    const refusals: Refusal[] = [];
+    const refusals: Refusal[] = [...stagingRefusals];
     for (const entry of lock.assets) {
       const card = byId.get(entry.id) ?? (assetsRoot && index ? cardById(assetsRoot, index, entry.id) : undefined);
       if (card) byId.set(card.id, card);
