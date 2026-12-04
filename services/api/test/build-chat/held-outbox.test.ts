@@ -25,8 +25,8 @@ describe('held conversation outbox', () => {
     const store = heldAdmissionStore(deps.sqlite, record.id);
     await store.claim();
     await store.recordHeld({ conversation_id: 'held-1', ticket: '42' });
-    await store.recordSent();
-    await store.recordReleased();
+    await store.recordSent({ conversation_id: 'held-1', ticket: '42' });
+    await store.recordReleased({ conversation_id: 'held-1', ticket: '42' });
     insertChatRow(deps.sqlite, {
       id: 'm_revoked',
       jobId: record.id,
@@ -62,8 +62,8 @@ describe('held conversation outbox', () => {
     const store = heldAdmissionStore(deps.sqlite, record.id);
     await store.claim();
     await store.recordHeld({ conversation_id: 'held-1', ticket: '42' });
-    await store.recordSent();
-    await store.recordReleased();
+    await store.recordSent({ conversation_id: 'held-1', ticket: '42' });
+    await store.recordReleased({ conversation_id: 'held-1', ticket: '42' });
     await sendHeldMessage(deps, { messageHeldConversation: send } as unknown as AiurClient, {
       id: 'm_refresh',
       conversationId: record.id,
@@ -89,8 +89,8 @@ describe('held conversation outbox', () => {
     const store = heldAdmissionStore(deps.sqlite, record.id);
     await store.claim();
     await store.recordHeld({ conversation_id: 'held-1', ticket: '42' });
-    await store.recordSent();
-    await store.recordReleased();
+    await store.recordSent({ conversation_id: 'held-1', ticket: '42' });
+    await store.recordReleased({ conversation_id: 'held-1', ticket: '42' });
     insertChatRow(deps.sqlite, {
       id: 'm_followup',
       jobId: record.id,
@@ -144,8 +144,8 @@ describe('held conversation outbox', () => {
       const store = heldAdmissionStore(deps.sqlite, record.id);
       await store.claim();
       await store.recordHeld({ conversation_id: `held-${key}`, ticket: '42' });
-      await store.recordSent();
-      await store.recordReleased();
+      await store.recordSent({ conversation_id: `held-${key}`, ticket: '42' });
+      await store.recordReleased({ conversation_id: `held-${key}`, ticket: '42' });
       return record;
     };
     const blocked = await create(users.owner.userId, 'blocked');

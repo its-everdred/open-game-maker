@@ -16,8 +16,8 @@ export interface HeldAdmissionStore {
   resetExpired(held: HeldIdentity): Promise<void>;
   // These writes must be durable before they resolve and must not regress a later phase.
   recordHeld(held: HeldIdentity): Promise<void>;
-  recordSent(): Promise<void>;
-  recordReleased(): Promise<void>;
+  recordSent(held: HeldIdentity): Promise<void>;
+  recordReleased(held: HeldIdentity): Promise<void>;
 }
 
 type HeldClient = {
@@ -99,7 +99,7 @@ export async function startHeldWorker(
         AbortSignal.timeout(10_000),
       );
       if (result.warning === 'outcome_unknown') throw new Error('message_delivery_unknown');
-      await store.recordSent();
+      await store.recordSent(state.held);
       state = { phase: 'sent', held: state.held };
     }
     if (state.phase === 'sent') {
@@ -115,7 +115,7 @@ export async function startHeldWorker(
       }
       input.authorize();
       await client.releaseHeldConversation(state.held.conversation_id, AbortSignal.timeout(10_000));
-      await store.recordReleased();
+      await store.recordReleased(state.held);
     }
     return state.held;
   } catch (error) {

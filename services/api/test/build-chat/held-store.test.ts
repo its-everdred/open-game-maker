@@ -37,10 +37,10 @@ describe('held conversation store', () => {
     await expect(b.recordHeld({ conversation_id: 'held-2', ticket: '99' })).rejects.toThrow(
       'conversation_identity_conflict',
     );
-    await a.recordSent();
-    await a.recordReleased();
+    await a.recordSent({ conversation_id: 'held-1', ticket: '42' });
+    await a.recordReleased({ conversation_id: 'held-1', ticket: '42' });
     await b.resetExpired({ conversation_id: 'held-1', ticket: '42' });
-    await b.recordSent();
+    await b.recordSent({ conversation_id: 'held-1', ticket: '42' });
     expect(await b.read()).toEqual({ phase: 'released', held: { conversation_id: 'held-1', ticket: '42' } });
   });
 
@@ -55,6 +55,25 @@ describe('held conversation store', () => {
     await store.resetExpired({ conversation_id: 'held-1', ticket: '42' });
     expect(await store.read()).toEqual({ phase: 'new' });
     expect(await store.claim()).toBe(true);
+  });
+
+  it('rejects delayed state advances from an expired hold after its replacement starts', async () => {
+    const { sqlite } = makeChatDeps();
+    const first = createHeldRecord(sqlite, input);
+    const store = heldAdmissionStore(sqlite, first.id);
+    const old = { conversation_id: 'held-1', ticket: '42' };
+    const replacement = { conversation_id: 'held-2', ticket: '43' };
+    await store.claim();
+    await store.recordHeld(old);
+    await store.resetExpired(old);
+    await store.claim();
+    await store.recordHeld(replacement);
+    await expect(store.recordSent(old)).rejects.toThrow('conversation_phase_conflict');
+    expect(await store.read()).toEqual({ phase: 'held', held: replacement });
+    await store.recordSent(replacement);
+    await expect(store.recordReleased(old)).rejects.toThrow('conversation_phase_conflict');
+    expect(await store.read()).toEqual({ phase: 'sent', held: replacement });
+    await store.recordReleased(replacement);
   });
 
   it('preserves a voice source message id and timestamp, and rejects changed source provenance', () => {

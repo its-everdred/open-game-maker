@@ -41,8 +41,8 @@ it('authorizes voice only for the creator of a private editor conversation', asy
   const store = heldAdmissionStore(deps.sqlite, record.id);
   await store.claim();
   await store.recordHeld({ conversation_id: 'held-1', ticket: '42' });
-  await store.recordSent();
-  await store.recordReleased();
+  await store.recordSent({ conversation_id: 'held-1', ticket: '42' });
+  await store.recordReleased({ conversation_id: 'held-1', ticket: '42' });
   const target = {
     kind: 'edit',
     game_id: gameId,

@@ -118,6 +118,22 @@ export function heldAdmissionStore(sqlite: Sqlite, id: string): HeldAdmissionSto
       if (current !== to && !(to === 'sent' && current === 'released')) throw new Error('conversation_phase_conflict');
     }
   }
+  function advanceHeld(from: string, to: string, held: HeldIdentity): void {
+    const changes = sqlite
+      .prepare(
+        'UPDATE agent_conversations SET phase = ?, updated_at = ? WHERE id = ? AND phase = ? AND aiur_conversation_id = ? AND aiur_ticket = ?',
+      )
+      .run(to, new Date().toISOString(), id, from, held.conversation_id, held.ticket).changes;
+    if (!changes) {
+      const current = row();
+      if (
+        current.aiurConversationId !== held.conversation_id ||
+        current.aiurTicket !== held.ticket ||
+        (current.phase !== to && !(to === 'sent' && current.phase === 'released'))
+      )
+        throw new Error('conversation_phase_conflict');
+    }
+  }
   return {
     read: async () => state(),
     claim: async () =>
@@ -144,7 +160,7 @@ export function heldAdmissionStore(sqlite: Sqlite, id: string): HeldAdmissionSto
           throw new Error('conversation_identity_conflict');
       }
     },
-    recordSent: async () => advance('held', 'sent'),
-    recordReleased: async () => advance('sent', 'released'),
+    recordSent: async (held) => advanceHeld('held', 'sent', held),
+    recordReleased: async (held) => advanceHeld('sent', 'released', held),
   };
 }

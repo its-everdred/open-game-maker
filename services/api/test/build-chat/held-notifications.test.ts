@@ -23,8 +23,8 @@ describe('offline conversation replies', () => {
     const store = heldAdmissionStore(deps.sqlite, record.id);
     await store.claim();
     await store.recordHeld({ conversation_id: 'held-1', ticket: '42' });
-    await store.recordSent();
-    await store.recordReleased();
+    await store.recordSent({ conversation_id: 'held-1', ticket: '42' });
+    await store.recordReleased({ conversation_id: 'held-1', ticket: '42' });
     const workerThread = vi.fn(async (_ticket: string, after: number) => ({
       issue_identifier: '42',
       conversation_id: 'worker',
