@@ -88,6 +88,7 @@ describe('runPass', () => {
     expect(created[0]?.title).toBe(`Bump Game Maker core to ${NEW.slice(0, 12)}`);
     expect(created[0]?.body).toContain('vendor/core.json');
     expect(created[0]?.body).toContain(CORE);
+    expect(created[0]?.body).toContain('## Prototype review\nnone: core bump');
   });
 
   it('does not stack a second pull request on an open core bump', async () => {

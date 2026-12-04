@@ -814,9 +814,22 @@ export const command: GmCommand = {
               const number = subject?.match(/(?:Merge pull request #|\(#)(\d+)\)?/u)?.[1];
               if (!number || !sha) continue;
               mergedPrCount += 1;
+              const gameChanges = git(['diff', '--name-only', `${sha}^`, sha, '--', facts.repoPath || '.']);
+              if (gameChanges.ok && !gameChanges.out.trim()) {
+                changedPrCount += 1;
+                continue;
+              }
               const pr = exec(
                 'gh',
-                ['pr', 'view', number, '--repo', `${facts.repo.owner}/${facts.repo.name}`, '--json', 'body,headRefOid'],
+                [
+                  'pr',
+                  'view',
+                  number,
+                  '--repo',
+                  `${facts.repo.owner}/${facts.repo.name}`,
+                  '--json',
+                  'body,headRefOid,headRefName',
+                ],
                 checkout,
               );
               if (!pr.ok) {
@@ -827,9 +840,17 @@ export const command: GmCommand = {
               let body = '';
               let head = '';
               try {
-                const metadata = JSON.parse(pr.out) as { body?: unknown; headRefOid?: unknown };
+                const metadata = JSON.parse(pr.out) as { body?: unknown; headRefOid?: unknown; headRefName?: unknown };
                 body = typeof metadata.body === 'string' ? metadata.body : '';
                 head = typeof metadata.headRefOid === 'string' ? metadata.headRefOid : '';
+                if (
+                  typeof metadata.headRefName === 'string' &&
+                  (/^core-bump\/[a-f0-9]{12}$/u.test(metadata.headRefName) ||
+                    (metadata.headRefName === 'executor/core-bump' && /^Automatic core bump to /u.test(body)))
+                ) {
+                  changedPrCount += 1;
+                  continue;
+                }
               } catch {
                 missingReviewPrs.push(`#${number} (invalid PR metadata)`);
                 reviewBodies.push('');
@@ -887,12 +908,15 @@ export const command: GmCommand = {
             `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/builds/${encodeURIComponent(buildId)}/prototype-review-check`,
             { method: 'POST', headers: { 'x-ogm-internal': token }, signal: AbortSignal.timeout(20_000) },
           ).catch((error: unknown) => ({ status: 0, body: error instanceof Error ? error.message : String(error) }));
-          if (checked.status < 200 || checked.status >= 300)
-            publishAttention ||= `Published build ${buildId}, but its no-review disposition could not be recorded (HTTP ${checked.status}).`;
+          if (checked.status < 200 || checked.status >= 300) {
+            const failure = `Published build ${buildId}, but its no-review disposition could not be recorded (HTTP ${checked.status}).`;
+            publishAttention = [publishAttention, failure].filter(Boolean).join(' ');
+            ctx.err(`attention: ${publishAttention}`);
+          }
         } else if (mergedPrCount > 0 || publishAttention) {
           if (review.disposition === 'missing') {
             const prs = missingReviewPrs.length ? missingReviewPrs.join(', ') : 'one or more merged PRs';
-            publishAttention ||= `${prs} lack a ## Prototype review section; posted the fallback review.`;
+            publishAttention ||= `${prs} lack a ## Prototype review section; a fallback review is needed.`;
           }
           const inventory =
             base && inventoryPath ? git(['show', `${commit}:${inventoryPath}`]) : { ok: false, out: '' };
@@ -909,7 +933,7 @@ export const command: GmCommand = {
               const ordered = [...preferred, ...remaining];
               decisionIds = ordered.slice(0, 6);
             } catch {
-              publishAttention ||= 'The decision inventory could not be read; posted without weigh-in ids.';
+              publishAttention ||= 'The decision inventory could not be read; weigh-in ids are unavailable.';
             }
           }
           const media: { kind: 'build' | 'clip' | 'still'; ref: string; hasAudio?: boolean; scenario?: string }[] = [
@@ -967,7 +991,7 @@ export const command: GmCommand = {
                     ];
               const capture = exec(qaExecutable, qaArgs, work, {}, 600_000);
               if (!capture.ok)
-                publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; posted with fallback media.`;
+                publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; fallback media will be used.`;
               let clipPath: string | null = null;
               if (existsSync(join(captureDir, 'playtest.json'))) {
                 try {
@@ -1004,7 +1028,7 @@ export const command: GmCommand = {
                 }
               }
             } catch {
-              publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; posted with fallback media.`;
+              publishAttention ||= `Prototype playtest capture failed for ${facts.slug}; fallback media will be used.`;
             }
           } else publishAttention ||= 'The games origin is unavailable; published prototype capture was skipped.';
           if (media.length === 1 && ctx.env?.OGM_QA_GM !== 'true')
@@ -1041,15 +1065,28 @@ export const command: GmCommand = {
               signal: AbortSignal.timeout(30_000),
             },
           ).catch((error: unknown) => ({ status: 0, body: error instanceof Error ? error.message : String(error) }));
-          if (posted.status < 200 || posted.status >= 300)
-            publishAttention ||= `Published build ${buildId}, but prototype review posting failed (HTTP ${posted.status}): ${posted.body}`;
-          else {
+          if (posted.status < 200 || posted.status >= 300) {
+            reviewState = 'failed';
+            publishAttention = [
+              publishAttention,
+              `Published build ${buildId}, but prototype review posting failed (HTTP ${posted.status}): ${posted.body}`,
+            ]
+              .filter(Boolean)
+              .join(' ');
+          } else {
             try {
               const result = JSON.parse(posted.body) as { id?: string; state?: string };
+              if (typeof result.id !== 'string' || !result.id.trim()) throw new Error('missing round id');
               reviewState = result.state === 'existing' ? 'existing' : 'posted';
               reviewRoundId = result.id;
             } catch {
               reviewState = 'failed';
+              publishAttention = [
+                publishAttention,
+                `Published build ${buildId}, but prototype review posting failed: response contained no round id.`,
+              ]
+                .filter(Boolean)
+                .join(' ');
             }
           }
           const coreRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');

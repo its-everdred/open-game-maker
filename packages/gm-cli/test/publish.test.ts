@@ -30,6 +30,8 @@ let requests: Logged[] = [];
 let changedPrs = new Set<string>();
 let checkRecords: unknown[] = [];
 let uploadAnswer: { status: number; body: string } = { status: 201, body: '' };
+let reviewAnswer = { status: 201, body: '{"id":"review-1","round":1,"state":"posted"}' };
+let dispositionStatus = 200;
 // Uploads still to drop by closing the connection without an answer, as a reset keep-alive socket does.
 let dropUploads = 0;
 // Uploads to answer with headers and then cut off mid-body, after the API has acted on them.
@@ -55,6 +57,11 @@ let mutatingSmokeSha: string;
 let mutationSha: string;
 let sourceMutationSha: string;
 let untrackedMutationSha: string;
+
+function gameCommit(message: string): void {
+  appendFileSync(join(origin, 'games', 'blobs', 'build.sh'), `\n# ${message}\n`);
+  git(origin, 'commit', '-qam', message);
+}
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8' }).trim();
@@ -249,7 +256,7 @@ beforeAll(async () => {
     join(bin, 'gh'),
     `#!/usr/bin/env bash
 if [[ \${GH_FAIL_PR:-} == "\${3:-}" ]]; then exit 1; fi
-node -e 'const body = process.env.GH_NONE_PR === process.argv[1] ? "Prototype review: none" : "Closes #42\\nChanged per notes: fake-round\\n## Prototype review\\n**Works now:** walk around\\n**Known limitations:** no attack yet\\n**Weigh in on:** enemies-first, loot-drop, town-shop" + (process.env.GH_PLAY ? "\\nPlay: " + process.env.GH_PLAY : "") + (process.env.GH_EXTRA_TICKET ? "\\nRefs #99" : ""); process.stdout.write(JSON.stringify({body,headRefOid:"a".repeat(40)}));' "$3"
+node -e 'const body = process.env.GH_EXECUTOR_PR === process.argv[1] ? "Automatic core bump to open-game-maker bd3aa15dd." : process.env.GH_NONE_PR === process.argv[1] ? "Prototype review: none" : "Closes #42\\nChanged per notes: fake-round\\n## Prototype review\\n**Works now:** walk around\\n**Known limitations:** no attack yet\\n**Weigh in on:** enemies-first, loot-drop, town-shop" + (process.env.GH_PLAY ? "\\nPlay: " + process.env.GH_PLAY : "") + (process.env.GH_EXTRA_TICKET ? "\\nRefs #99" : ""); process.stdout.write(JSON.stringify({body,headRefOid:"a".repeat(40),headRefName: process.env.GH_EXECUTOR_PR === process.argv[1] ? "executor/core-bump" : process.env.GH_CORE_PR === process.argv[1] ? "core-bump/abcdef123456" : "feature"}));' "$3"
 `,
   );
   chmodSync(join(bin, 'gh'), 0o755);
@@ -337,7 +344,9 @@ node -e 'const body = process.env.GH_NONE_PR === process.argv[1] ? "Prototype re
       )
         return json(200, JSON.stringify({ url: 'https://games.example/d/g_blobs/build/secret/' }));
       if (request.method === 'POST' && request.url === '/internal/operator/games/blobs/prototype-reviews')
-        return json(201, '{"id":"review-1","round":1,"state":"posted"}');
+        return json(reviewAnswer.status, reviewAnswer.body);
+      if (request.method === 'POST' && request.url?.endsWith('/prototype-review-check'))
+        return json(dispositionStatus, '{}');
       if (request.method === 'GET' && request.url?.includes('/prototype-review'))
         return json(200, '{"recorded":true,"roundId":"review-1","round":1}');
       return json(404, '{"error":{"code":"game_not_found"}}');
@@ -550,7 +559,7 @@ describe('gm publish', () => {
   /* #1281: the published review card plays the slice the merged PR reviewed, so its scenario rides on the build. */
   it('does not create a prototype review when all merged work is changed per notes', async () => {
     git(origin, 'switch', '-q', 'main');
-    git(origin, 'commit', '--allow-empty', '-qm', 'apply clear notes (#803)');
+    gameCommit('apply clear notes (#803)');
     remoteSha = git(origin, 'rev-parse', 'HEAD');
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_clear","buildId":"build_clear"}' };
     changedPrs = new Set(['803']);
@@ -567,7 +576,7 @@ describe('gm publish', () => {
 
   it('keeps a review when a changed-notes PR also references other work', async () => {
     git(origin, 'switch', '-q', 'main');
-    git(origin, 'commit', '--allow-empty', '-qm', 'notes and other work (#804)');
+    gameCommit('notes and other work (#804)');
     remoteSha = git(origin, 'rev-parse', 'HEAD');
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_extra","buildId":"build_extra"}' };
     changedPrs = new Set(['804']);
@@ -582,8 +591,8 @@ describe('gm publish', () => {
 
   it('skips clear changes while retaining a review for unrelated merged PRs', async () => {
     git(origin, 'switch', '-q', 'main');
-    git(origin, 'commit', '--allow-empty', '-qm', 'apply notes (#801)');
-    git(origin, 'commit', '--allow-empty', '-qm', 'new work (#802)');
+    gameCommit('apply notes (#801)');
+    gameCommit('new work (#802)');
     remoteSha = git(origin, 'rev-parse', 'HEAD');
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_mixed","buildId":"build_mixed"}' };
     changedPrs = new Set(['801']);
@@ -600,7 +609,7 @@ describe('gm publish', () => {
 
   it('carries the merged review Play link scenario onto the published build', async () => {
     git(origin, 'switch', '-q', 'main');
-    git(origin, 'commit', '--allow-empty', '-qm', 'wave three slice (#44)');
+    gameCommit('wave three slice (#44)');
     remoteSha = git(origin, 'rev-parse', 'HEAD');
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_slice","buildId":"build_slice"}' };
     const play = 'https://app.example/g/g_blobs?mode=edit&build=build_pr&scenario=endless%2Fwave-3';
@@ -613,8 +622,8 @@ describe('gm publish', () => {
 
   it('posts fallback content and reports an attention when a merged PR body cannot be read', async () => {
     git(origin, 'switch', '-q', 'main');
-    git(origin, 'commit', '--allow-empty', '-qm', 'prototype review: none (#42)');
-    git(origin, 'commit', '--allow-empty', '-qm', 'follow-up (#43)');
+    gameCommit('prototype review: none (#42)');
+    gameCommit('follow-up (#43)');
     remoteSha = git(origin, 'rev-parse', 'HEAD');
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_missing_pr","buildId":"build_missing_pr"}' };
     const run = await publish(['blobs', '--api', api], {
@@ -1083,6 +1092,93 @@ describe('gm publish', () => {
       env: { OGM_ENV_DIR: envDir },
     });
     expect(fromEnvDir.err[0]).toContain('game "nope" is not registered');
+  });
+  it('records no review for an infrastructure-only merged PR', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    writeFileSync(join(origin, 'infra.txt'), 'change');
+    git(origin, 'add', 'infra.txt');
+    git(origin, 'commit', '-qm', 'infra change (#999)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_infra","buildId":"build_infra"}' };
+    const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN, GH_FAIL_PR: '999' } });
+    expect(run.code).toBe(0);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
+  });
+
+  it('does not request a review for a core bump that changes the game directory', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    gameCommit('core bump (#997)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_core","buildId":"build_core"}' };
+    const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN, GH_CORE_PR: '997' } });
+    expect(run.code).toBe(0);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
+  });
+
+  it('recognizes the executor core bump used by earlier publishes', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    gameCommit('executor core bump (#994)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_executor","buildId":"build_executor"}' };
+    const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN, GH_EXECUTOR_PR: '994' } });
+    expect(run.code).toBe(0);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
+    expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
+  });
+
+  it('reports a failure to record the no-review disposition', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    writeFileSync(join(origin, 'infra.txt'), 'another change');
+    git(origin, 'add', 'infra.txt');
+    git(origin, 'commit', '-qm', 'infra change (#996)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_check","buildId":"build_check"}' };
+    dispositionStatus = 503;
+    try {
+      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN } });
+      expect(run.err.join('\n')).toContain('no-review disposition could not be recorded (HTTP 503)');
+    } finally {
+      dispositionStatus = 200;
+    }
+  });
+
+  it('reports a failed fallback post alongside the missing review section', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    appendFileSync(join(origin, 'games', 'blobs', 'build.sh'), '\n# change\n');
+    git(origin, 'commit', '-qam', 'game change (#998)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_failure","buildId":"build_failure"}' };
+    reviewAnswer = { status: 503, body: 'unavailable' };
+    try {
+      const run = await publish(['blobs', '--api', api, '--json'], {
+        env: { OGM_INTERNAL_TOKEN: TOKEN, GH_FAIL_PR: '998' },
+      });
+      expect(run.err.join('\n')).toContain('could not read PR body');
+      expect(run.err.join('\n')).toContain('prototype review posting failed (HTTP 503)');
+      expect(run.err.join('\n')).not.toContain('posted the fallback review');
+      expect(JSON.parse(run.out.at(-1)!).prototypeReview).toEqual({ state: 'failed' });
+    } finally {
+      reviewAnswer = { status: 201, body: '{"id":"review-1","round":1,"state":"posted"}' };
+    }
+  });
+
+  it('reports a successful response without a review round id as failed', async () => {
+    git(origin, 'switch', '-q', 'main');
+    git(checkout, 'fetch', '-q', 'origin', 'main:refs/remotes/origin/main');
+    gameCommit('game change (#995)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_no_id","buildId":"build_no_id"}' };
+    reviewAnswer = { status: 201, body: '{}' };
+    try {
+      const run = await publish(['blobs', '--api', api, '--json'], {
+        env: { OGM_INTERNAL_TOKEN: TOKEN, GH_FAIL_PR: '995' },
+      });
+      expect(run.err.join('\n')).toContain('response contained no round id');
+      expect(JSON.parse(run.out.at(-1)!).prototypeReview).toEqual({ state: 'failed' });
+    } finally {
+      reviewAnswer = { status: 201, body: '{"id":"review-1","round":1,"state":"posted"}' };
+    }
   });
 });
 
