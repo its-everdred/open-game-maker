@@ -349,10 +349,10 @@ describe('qa play-check frames', () => {
 
     it('passes a small hero step and still fails an unchanged frame', async () => {
       const idle = await frame(100, stick.left + 40);
-      const moved = await frame(132, stick.left + 70);
+      const moved = await frame(132, stick.left + 40);
       const idleChange = await changedShare(idle, idle, exclude);
       // Over the whole viewport the hero's step alone stays under the bar.
-      expect(await changedShare(idle, await frame(132, stick.left + 40))).toBeLessThan(0.02);
+      expect(await changedShare(idle, moved)).toBeLessThan(0.02);
       expect(judgePlay(played({ idleChange, inputChange: await changedShare(idle, moved, exclude) })).failures).toEqual(
         [],
       );
