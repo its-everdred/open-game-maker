@@ -304,7 +304,8 @@ for kind in "${runs[@]}"; do
   ((session_rc == 0)) || break
 done
 if [[ $catalogue_changed == true ]]; then
-  if OGM_QA_ATTENTION="$attention" "${OGM_QA_CATALOGUE_QUEUE:-$repo/ops/bin/ogm-qa-catalogue-queue}" --repo "$repo" --sha "$sha"; then
+  from_sha=$(git -C "$repo" rev-parse "$have")
+  if OGM_QA_ATTENTION="$attention" "${OGM_QA_CATALOGUE_QUEUE:-$repo/ops/bin/ogm-qa-catalogue-queue}" --repo "$repo" --sha "$sha" --event "api-$from_sha-$sha"; then
     printf 'exit=0 qa-catalogue-queued\n'
   else
     printf 'exit=1 qa-catalogue-queued\n'

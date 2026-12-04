@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /** Validate the filtered response before treating a visible tile as evidence for a tab. */
 export function cataloguePageProblem(body: unknown, kind: string): string | undefined {
   if (!body || typeof body !== 'object' || !('assets' in body) || !Array.isArray(body.assets) || !body.assets.length)
@@ -12,7 +14,19 @@ export function cataloguePageProblem(body: unknown, kind: string): string | unde
   return undefined;
 }
 
-type AudioTile = { id: string; title: string };
+type AudioTile = { id: string; title: string; fingerprint?: string };
+
+/** Spread playback checks through the listing and include assets changed since the last pass. */
+export function sampleCatalogueAudio(tiles: AudioTile[], previous: Record<string, string> | undefined): AudioTile[] {
+  const selected = new Set<number>();
+  const count = Math.min(20, tiles.length);
+  for (let i = 0; i < count; i++) selected.add(count === 1 ? 0 : Math.round((i * (tiles.length - 1)) / (count - 1)));
+  if (previous)
+    tiles.forEach((tile, i) => {
+      if (previous[tile.id] !== tile.fingerprint) selected.add(i);
+    });
+  return tiles.filter((_, i) => selected.has(i));
+}
 
 export function catalogueBrowserInterrupted(error: unknown, pageClosed: boolean, browserConnected: boolean): boolean {
   return (
@@ -113,7 +127,11 @@ export async function catalogueAudioTiles(
     const parsed = page as { assets: { id?: unknown; title: string }[]; nextCursor?: unknown };
     for (const asset of parsed.assets) {
       if (typeof asset.id !== 'string' || !asset.id) throw new Error('audio asset has no id');
-      result.push({ id: asset.id, title: asset.title });
+      result.push({
+        id: asset.id,
+        title: asset.title,
+        fingerprint: createHash('sha256').update(JSON.stringify(asset)).digest('hex'),
+      });
     }
     if (parsed.nextCursor === null) return result;
     if (typeof parsed.nextCursor !== 'string' || !parsed.nextCursor || seen.has(parsed.nextCursor))

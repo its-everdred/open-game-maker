@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import {
   catalogueAudioTiles,
@@ -9,6 +10,7 @@ import {
   cataloguePageProblem,
   requireCatalogueDeployment,
   requireCatalogueIdentity,
+  sampleCatalogueAudio,
 } from '../../qa-catalogue-check.js';
 import { matchesConfiguredOrigin } from '../../qa-games-cache.js';
 import { readEnvFile } from '../publish/index.js';
@@ -69,6 +71,18 @@ export const command: GmCommand = {
       return EXIT.timeout;
     }
     const failures: string[] = [];
+    const snapshotPath = join(
+      ctx.env?.OGM_QA_ROOT || join(ctx.home ?? homedir(), '.local/state/ogm/qa'),
+      'catalogue',
+      'audio-snapshot.json',
+    );
+    let previous: Record<string, Record<string, string>> = {};
+    try {
+      previous = JSON.parse(await readFile(snapshotPath, 'utf8')) as typeof previous;
+    } catch {
+      /* No completed baseline yet. */
+    }
+    const snapshot: typeof previous = {};
     try {
       const context = await browser.newContext({
         viewport: { width: 390, height: 844 },
@@ -123,7 +137,7 @@ export const command: GmCommand = {
           if (['Music', 'SFX', 'Voices'].includes(kind)) {
             stage = 'enumerating audio pages';
             let pageNumber = 1;
-            const tiles = await catalogueAudioTiles(body, filter, async (cursor) => {
+            const allTiles = await catalogueAudioTiles(body, filter, async (cursor) => {
               ctx.out(`${kind}: loading page ${++pageNumber}`);
               if (pageNumber % 10 === 0) await requireSameDeployment();
               const params = new URLSearchParams({ use: 'all', limit: '100', kind: filter, cursor });
@@ -135,6 +149,8 @@ export const command: GmCommand = {
               }
               return next.json() as Promise<unknown>;
             });
+            snapshot[filter] = Object.fromEntries(allTiles.map((audio) => [audio.id, audio.fingerprint ?? '']));
+            const tiles = sampleCatalogueAudio(allTiles, previous?.[filter]);
             // Every detail screen asks for the same alternatives page. Reuse the verified
             // production response so a large audit does not repeat that expensive query per tile.
             const isListing = (url: URL) =>
@@ -169,8 +185,14 @@ export const command: GmCommand = {
                       : page.goto(`${app}/all/catalogue/asset/${encoded}`, { timeout: 60_000 }),
                   ]);
                   if (!detail.ok()) {
-                    if ([401, 403, 429].includes(detail.status()) || detail.status() >= 500)
-                      throw new AuditIncomplete(`asset request returned ${detail.status()}`);
+                    if ([401, 403, 429].includes(detail.status()) || detail.status() >= 500) {
+                      const body: unknown = await detail.json().catch(() => undefined);
+                      const code =
+                        body && typeof body === 'object' && 'error' in body && body.error === 'catalog_unavailable'
+                          ? 'catalogue index unavailable'
+                          : 'cause not reported by API';
+                      throw new AuditIncomplete(`asset request for ${audio.id} returned ${detail.status()}: ${code}`);
+                    }
                     throw new Error(`asset request returned ${detail.status()}`);
                   }
                   const asset: unknown = await detail.json();
@@ -184,6 +206,7 @@ export const command: GmCommand = {
                     .waitFor({ timeout: 60_000 });
                   const play = page.getByRole('button', { name: 'Play', exact: true });
                   await play.waitFor({ state: 'visible', timeout: 60_000 });
+                  if (await play.isDisabled()) throw new Error(`Play is disabled for ${audio.id}`);
                   stage = `starting audio ${position + 1} of ${tiles.length}`;
                   await play.click({ timeout: 60_000 });
                   await page.getByRole('button', { name: 'Pause', exact: true }).waitFor({ timeout: 60_000 });
@@ -233,6 +256,11 @@ export const command: GmCommand = {
     } finally {
       await browser.close().catch(() => undefined);
     }
-    return failures.length ? EXIT.failed : EXIT.ok;
+    if (failures.length) return EXIT.failed;
+    await mkdir(join(snapshotPath, '..'), { recursive: true });
+    const temporary = `${snapshotPath}.${process.pid}.tmp`;
+    await writeFile(temporary, JSON.stringify(snapshot), { mode: 0o600 });
+    await rename(temporary, snapshotPath);
+    return EXIT.ok;
   },
 };
