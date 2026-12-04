@@ -103,11 +103,11 @@ def review_rule():
         return
     protected = set()
     if protect_cmd:
-        r = run(shlex.split(protect_cmd))
+        r = run(shlex.split(protect_cmd), cwd=repo)
         if r.returncode:
             out(f'# review: protect command failed (exit {r.returncode}), skipped')
             return
-        protected = {os.path.realpath(l.strip()) for l in r.stdout.splitlines() if l.strip()}
+        protected = {os.path.realpath(os.path.join(repo, l.strip())) for l in r.stdout.splitlines() if l.strip()}
     elif args.apply:
         # Open review cards can't be listed without the hook; set it to `true` to protect none.
         out('# review: OGM_RETENTION_PROTECT_CMD unset, open review cards unknown, skipped')
@@ -121,9 +121,12 @@ def review_rule():
                 or any(real == p or real.startswith(p + os.sep) or p.startswith(real + os.sep) for p in protected))
 
     dirs = [(m.group(1), e) for e in sorted(os.listdir(review)) if (m := TICKET_DIR.match(e))]
-    blobs = os.path.join(review, 'blobs')
-    if os.path.isdir(blobs):
-        dirs += [(m.group(1), os.path.join('blobs', e)) for e in sorted(os.listdir(blobs)) if (m := TICKET_DIR.match(e))]
+
+    def ancestors(f, top):
+        d = os.path.dirname(f)
+        while d != top:
+            yield d
+            d = os.path.dirname(d)
 
     for ticket, rel_dir in dirs:
         top = os.path.join(review, rel_dir)
@@ -142,7 +145,7 @@ def review_rule():
         why = f'#{ticket} closed {issue["closedAt"][:10]}'
         files = [os.path.join(d, f) for d, _, fs in os.walk(top) for f in fs]
         keep = [f for f in files if kept(f, os.path.relpath(f, repo))
-                or os.path.exists(os.path.join(os.path.dirname(f), '.keep'))]
+                or any(os.path.exists(os.path.join(d, '.keep')) for d in ancestors(f, top))]
         if not keep and not kept(top, os.path.relpath(top, repo)):
             select(top, 'review-closed-14d', why)
             continue
@@ -170,13 +173,15 @@ else:
             if os.path.isdir(path) and path not in wanted and not e.startswith('.') \
                     and now - os.path.getmtime(path) > CACHE_DAYS * DAY:
                 select(path, 'playwright-unreferenced', 'not in the lockfile playwright install set')
+    ok = True
     for cmd in (['npm', 'cache', 'verify'], ['pnpm', 'store', 'prune']):
         if not args.apply:
             out(f'WOULD\t{" ".join(cmd)}\t-\tcache-monthly\ttool-managed garbage collection')
             continue
         r = run(cmd, cwd=repo)
+        ok = ok and not r.returncode
         out(f'RAN\t{" ".join(cmd)}\texit {r.returncode}\tcache-monthly\t{(r.stdout + r.stderr).strip().splitlines()[-1:]}')
-    if args.apply:
+    if args.apply and ok:  # a failed cache command retries next run
         open(cache_stamp, 'w').close()
 
 # --- expire quarantine ----------------------------------------------------------------------

@@ -9,12 +9,12 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 repo=$tmp/repo state=$tmp/state bin=$tmp/bin pw=$tmp/pw
 mkdir -p "$repo/assets-local/review/101" "$repo/assets-local/review/202-intro/sub" "$repo/assets-local/review/303" \
-  "$repo/assets-local/review/blobs/404" "$repo/assets-local/review/app/qa-e2e/abc" "$repo/assets-local/packs/kenney" \
+  "$repo/assets-local/review/404" "$repo/assets-local/review/blobs/505" "$repo/assets-local/review/202-intro/kept/deep" "$repo/assets-local/review/app/qa-e2e/abc" "$repo/assets-local/packs/kenney" \
   "$repo/ops/executor" "$repo/apps/web" "$bin" "$pw/chromium-1" "$pw/chromium-2"
-for f in 101/a.png 202-intro/final.png 202-intro/sub/draft.png 202-intro/raw.mp4 303/a.png blobs/404/s.png app/qa-e2e/abc/s.png; do
+for f in 101/a.png 202-intro/final.png 202-intro/sub/draft.png 202-intro/raw.mp4 303/a.png 404/s.png blobs/505/s.png 202-intro/kept/deep/k.png app/qa-e2e/abc/s.png; do
   echo x > "$repo/assets-local/review/$f"
 done
-touch "$repo/assets-local/review/303/.keep" "$repo/assets-local/packs/kenney/orig.glb"
+touch "$repo/assets-local/review/303/.keep" "$repo/assets-local/review/202-intro/kept/.keep" "$repo/assets-local/packs/kenney/orig.glb"
 echo 'judged:202 assets-local/review/202-intro/final.png' > "$repo/ops/executor/host-steps.done"
 echo '{"devDependencies":{"@playwright/test":"1"}}' > "$repo/apps/web/package.json"
 touch -d '60 days ago' "$pw/chromium-1" "$pw/chromium-2"
@@ -42,7 +42,7 @@ assert_grep "WOULD	$r/202-intro/raw.mp4" "$tmp/dry"
 assert_grep "WOULD	$r/202-intro/sub/draft.png" "$tmp/dry"
 assert_grep "WOULD	$pw/chromium-1" "$tmp/dry"
 assert_grep '#404 state unknown, kept' "$tmp/dry"
-for kept in 101 202-intro/final.png 303 blobs/404 app/ packs/; do assert_not_grep "$r/$kept" "$tmp/dry"; done
+for kept in 101 202-intro/final.png 202-intro/kept 303 404 blobs/ app/ packs/; do assert_not_grep "$r/$kept" "$tmp/dry"; done
 assert_not_grep "$pw/chromium-2" "$tmp/dry"
 assert_not_grep packs "$tmp/dry"
 [[ -f $r/202-intro/raw.mp4 ]] || fail 'dry run moved a file'
@@ -54,9 +54,10 @@ assert_grep 'open review cards unknown, skipped' "$tmp/apply0"
 rm -f "$state/caches.last"
 
 # The hook's paths are kept even on a closed ticket past the age.
-export OGM_RETENTION_PROTECT_CMD="echo $r/202-intro/sub/draft.png"
+export OGM_RETENTION_PROTECT_CMD="echo assets-local/review/202-intro/sub/draft.png"
 "$tool" --apply > "$tmp/apply"
-[[ -f $r/202-intro/sub/draft.png ]] || fail 'open review card path quarantined'
+[[ -f $r/202-intro/sub/draft.png ]] || fail 'open review card path (repo-relative) quarantined'
+[[ -f $r/202-intro/kept/deep/k.png && -f $r/blobs/505/s.png ]] || fail 'nested .keep or game blobs dir quarantined'
 [[ ! -e $r/202-intro/raw.mp4 && -f $r/202-intro/final.png && -f $r/101/a.png && -f $r/303/a.png ]] || fail 'apply selection'
 [[ -f $repo/assets-local/packs/kenney/orig.glb && -d $pw/chromium-2 && ! -e $pw/chromium-1 ]] || fail 'apply protections'
 q=$(find "$state/quarantine" -name raw.mp4)
