@@ -20,9 +20,10 @@ import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js
 import { printJson, resolveContainedPath } from '../../context.js';
 import { rejectSymlinkDirectories, runChild } from '../capture/shell.js';
 import { findPlayAreaConfig } from '../../play-area-config.js';
+import { findControlsGame } from '../../controls-manifest.js';
 import { REVIEW_VIEWPORTS, VIEWPORTS } from '@ogm/contracts';
 
-const sizes = REVIEW_VIEWPORTS.map((id) => `${VIEWPORTS[id].width}x${VIEWPORTS[id].height}`);
+const sizes = [...REVIEW_VIEWPORTS, 'desktop' as const].map((id) => `${VIEWPORTS[id].width}x${VIEWPORTS[id].height}`);
 
 /** Honor explicitly selected symlinked roots (such as assets-local) while checking the resolved path. */
 function outputPath(path: string): string {
@@ -161,6 +162,15 @@ export const command: GmCommand = {
         ctx.err('shell capture timed out while waiting for a capture slot');
         return EXIT.timeout;
       }
+      let pixelArt = false;
+      const lock = resolve(findControlsGame(dist) ?? dirname(dist), 'gm.lock.json');
+      if (existsSync(lock)) {
+        try {
+          pixelArt = (JSON.parse(readFileSync(lock, 'utf8')) as { family?: string }).family === 'pixel-art';
+        } catch {
+          /* The manifest check handles invalid lockfiles. */
+        }
+      }
       const runner = fileURLToPath(import.meta.resolve('@ogm/gm-verify/app-capture'));
       stage = 'running the browser';
       const runCapture = (software: boolean, remainingMs: number) =>
@@ -178,6 +188,7 @@ export const command: GmCommand = {
             JSON.stringify(limits),
             scenario,
             input,
+            pixelArt ? 'pixel-art' : '',
           ],
           localTemp ? { ...ctx.env, TMPDIR: temp } : (ctx.env ?? {}),
           remainingMs,
@@ -220,6 +231,18 @@ export const command: GmCommand = {
         viewport: string;
         screen: string;
         error?: string;
+      }[];
+      const pixelScales = JSON.parse(readFileSync(resolve(temp, 'pixel-scales.json'), 'utf8')) as {
+        viewport: string;
+        screen: string;
+        x: number;
+        y: number;
+        ok: boolean;
+      }[];
+      const pixelScaleUnchecked = JSON.parse(readFileSync(resolve(temp, 'pixel-scale-unchecked.json'), 'utf8')) as {
+        viewport: string;
+        screen: string;
+        reason: string;
       }[];
       const hud = JSON.parse(readFileSync(resolve(temp, 'hud.json'), 'utf8')) as {
         viewport: string;
@@ -292,7 +315,15 @@ export const command: GmCommand = {
         if (!preserveBackup) rmSync(publish, { recursive: true, force: true });
       }
       if (ctx.json)
-        printJson(ctx, { out: relative(ctx.cwd, out) || '.', files: names, playArea: measurements, distortions, hud });
+        printJson(ctx, {
+          out: relative(ctx.cwd, out) || '.',
+          files: names,
+          playArea: measurements,
+          distortions,
+          pixelScales,
+          pixelScaleUnchecked,
+          hud,
+        });
       else {
         ctx.out('App-shell captures complete (mocked sign-in; not production or Safari).');
         for (const item of measurements)
@@ -307,9 +338,21 @@ export const command: GmCommand = {
           ctx.out(
             `image distortion: ${item.element} ${item.file} ${item.error ?? `natural ${item.natural.toFixed(3)} drawn ${item.drawn.toFixed(3)}`} at ${item.viewport} (${item.screen}): fail`,
           );
+        for (const item of pixelScales)
+          ctx.out(
+            `pixel scale: ${item.x.toFixed(3)} × ${item.y.toFixed(3)} at ${item.viewport} (${item.screen}): ${item.ok ? 'pass' : 'fail'}`,
+          );
+        for (const item of pixelScaleUnchecked)
+          ctx.out(`pixel scale: ${item.reason} at ${item.viewport} (${item.screen}): unchecked`);
         for (const item of hud) ctx.out(`hud: ${item.problem} at ${item.viewport} (${item.screen}): fail`);
       }
-      return EXIT.ok;
+      const gameScreen = taps.length ? 'ingame' : 'play';
+      const missingViewport = pixelScaleUnchecked.some(
+        (item) =>
+          item.screen === gameScreen &&
+          !pixelScales.some((scale) => scale.viewport === item.viewport && scale.screen === gameScreen),
+      );
+      return missingViewport || pixelScales.some((item) => !item.ok) ? EXIT.failed : EXIT.ok;
     } catch (error) {
       if (abort.signal.aborted) return 130;
       if (Date.now() >= deadline) {

@@ -83,3 +83,6 @@ Run `gm look score` and `gm look judge` on your changed screens against their ta
 - Never install software or add a paid visual judge to verify a game. Always list `iPhone Safari` and `sound` as unchecked unless an operator actually checked them.
 
 **Seeing your own output.** Numeric checks (luminance, colour counts, magenta) never prove a frame looks right. If you cannot view images yourself, run the `gm-image-mock` look request on each still beside its target mock and put its answers in the evidence; fix every defect it names and look again until it answers `VERDICT: pass`. Creator preferences are in `preferences/`; use `gm prefs list` for applicable entries and `gm prefs check` for conflicts.
+
+
+Pixel-art canvases: `gm look shell` reports the device-pixel scale at each captured screen, including 390×844 at DPR 3, tablet and desktop. A fractional scale fails the capture; use `fitIntegerPixels` and redraw at its reported scale. A canvas absent from the capture is unchecked.
