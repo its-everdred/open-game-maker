@@ -6,7 +6,7 @@ import { NeedsYou } from './NeedsYou';
 vi.mock('../../lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/api/client')>()),
   api: vi.fn(async (_path: string, options: { method: string }) =>
-    options.method === 'POST' ? { remainingMs: 5000 } : { status: 'restored' },
+    options.method === 'POST' ? { id: 'dismissal', remainingMs: 5000 } : { status: 'restored' },
   ),
 }));
 
@@ -59,6 +59,104 @@ it('shows the age of a round beside its question', () => {
   expect(screen.getByRole('button', { name: /^Does this work\?/ })).toHaveTextContent('3h');
 });
 
+it('dismisses and restores a voice session', async () => {
+  render(
+    <NeedsYou
+      workers={[]}
+      reviews={[]}
+      commands={[]}
+      targets={[]}
+      decisions={[]}
+      directCommands={[]}
+      sessions={[
+        {
+          game_id: 'g1',
+          game_title: 'Blobs',
+          count: 5,
+          snapshot: 'snapshot',
+          opened_at: new Date(Date.now() - 3600000).toISOString(),
+        },
+      ]}
+      gameTitles={new Map([['g1', 'Blobs']])}
+      readOnlyReviewGames={[]}
+      error={false}
+      incomplete={false}
+      onDecision={vi.fn()}
+      onQuestions={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
+  expect(screen.getByRole('button', { name: /Quick voice chat.*questions/ })).toHaveTextContent('1h');
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss: Quick voice chat' }));
+  expect(screen.queryByRole('button', { name: /Quick voice chat.*questions/ })).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  expect(await screen.findByRole('button', { name: /Quick voice chat.*questions/ })).toBeVisible();
+});
+
+it('shows a new voice session when its question snapshot changes', async () => {
+  const session = { game_id: 'g1', game_title: 'Blobs', count: 5, snapshot: 'old' };
+  const props = {
+    workers: [],
+    reviews: [],
+    commands: [],
+    targets: [],
+    decisions: [],
+    directCommands: [],
+    sessions: [session],
+    gameTitles: new Map([['g1', 'Blobs']]),
+    readOnlyReviewGames: [],
+    error: false,
+    incomplete: false,
+    onDecision: vi.fn(),
+    onQuestions: vi.fn(),
+  };
+  const view = render(<NeedsYou {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss: Quick voice chat' }));
+  await screen.findByRole('button', { name: 'Undo' });
+  view.rerender(<NeedsYou {...props} sessions={[{ ...session, count: 6, snapshot: 'new' }]} />);
+  expect(screen.getByRole('button', { name: /Quick voice chat.*6 questions/ })).toBeVisible();
+});
+
+it('dismisses and restores a standalone command', async () => {
+  const command = {
+    game_id: 'g1',
+    game_title: 'Blobs',
+    decision_id: 'd1',
+    command_id: 'd1',
+    job_id: null,
+    version: 2,
+    title: 'Question',
+    question: 'Ready?',
+    ticket: '42',
+    options: [{ id: 'a', label: 'A' }],
+    blocking: false,
+    opened_at: '2026-01-01T00:00:00Z',
+  } as CreatorCommand;
+  render(
+    <NeedsYou
+      workers={[]}
+      reviews={[]}
+      commands={[]}
+      targets={[]}
+      decisions={[command]}
+      directCommands={[]}
+      sessions={[]}
+      gameTitles={new Map([['g1', 'Blobs']])}
+      readOnlyReviewGames={[]}
+      error={false}
+      incomplete={false}
+      onDecision={vi.fn()}
+      onQuestions={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss: Ready?' }));
+  expect(screen.queryByRole('button', { name: /^Ready\?/ })).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  expect(await screen.findByRole('button', { name: /^Ready\?/ })).toBeVisible();
+});
+
 it('dismisses a round by swiping and restores it on undo', async () => {
   render(
     <NeedsYou
@@ -99,7 +197,7 @@ it('opens grouped reviews from the counted menu entry', () => {
       targets={[{ source: 'core', ticket: '42', title: 'Menu prototype' }]}
       decisions={[]}
       directCommands={[]}
-      sessions={[{ game_id: 'g1', game_title: 'Blobs', count: 4 }]}
+      sessions={[{ game_id: 'g1', game_title: 'Blobs', count: 4, snapshot: 'snapshot' }]}
       gameTitles={new Map([['g1', 'Blobs']])}
       readOnlyReviewGames={[]}
       error={false}
@@ -115,7 +213,7 @@ it('opens grouped reviews from the counted menu entry', () => {
   expect(list).toHaveAttribute('data-gm-overlay-allowed');
   expect(within(list).getByRole('button', { name: 'Back to menu' })).toHaveFocus();
   fireEvent.keyDown(within(list).getByRole('button', { name: 'Back to menu' }), { key: 'Tab', shiftKey: true });
-  expect(within(list).getByRole('button', { name: /Quick voice chat/ })).toHaveFocus();
+  expect(within(list).getByRole('button', { name: 'Dismiss: Quick voice chat' })).toHaveFocus();
   expect(within(list).getByRole('region', { name: 'Blobs' })).toHaveTextContent('4 questions');
   fireEvent.click(within(list).getByRole('button', { name: /Menu prototype/ }));
   expect(screen.getByText('Opened Menu prototype')).toBeVisible();
@@ -124,7 +222,7 @@ it('opens grouped reviews from the counted menu entry', () => {
   fireEvent.click(within(list).getByRole('button', { name: /Menu prototype/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   expect(within(list).getByRole('button', { name: 'Back to menu' })).toBeDisabled();
-  expect(within(list).getByRole('button', { name: /Quick voice chat/ })).toBeDisabled();
+  expect(within(list).getByRole('button', { name: /Quick voice chat.*questions/ })).toBeDisabled();
 });
 
 it('returns focus to Back if the selected review disappears', () => {
@@ -179,7 +277,7 @@ it('opens audio-only choices in the review player', () => {
     />,
   );
   fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
-  fireEvent.click(screen.getByRole('button', { name: /Voice choices/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Voice choices/ }));
   expect(screen.getByText('Opened Voice choices')).toBeVisible();
   expect(onDecision).not.toHaveBeenCalled();
 });
@@ -213,7 +311,7 @@ it('opens ordinary creator questions in their decision deck', () => {
     />,
   );
   fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
-  fireEvent.click(screen.getByRole('button', { name: /Question/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Question/ }));
   expect(onDecision).toHaveBeenCalledWith(command);
 });
 
@@ -245,10 +343,10 @@ it('opens a text question omitted from the direct feed while keeping other games
   };
   const view = render(<NeedsYou {...props} readOnlyReviewGames={[]} />);
   fireEvent.click(screen.getByRole('button', { name: /Reviews, 1 open/ }));
-  fireEvent.click(screen.getByRole('button', { name: /Queued question/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Queued question/ }));
   expect(onDecision).toHaveBeenCalledWith(command);
   onDecision.mockClear();
   view.rerender(<NeedsYou {...props} readOnlyReviewGames={['g1']} />);
-  fireEvent.click(screen.getByRole('button', { name: /Queued question/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Queued question/ }));
   expect(onDecision).not.toHaveBeenCalled();
 });

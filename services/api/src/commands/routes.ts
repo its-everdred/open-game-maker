@@ -20,7 +20,7 @@ import { currentRung, deliverQueuedAdvance, discardAdvance, queueAdvance } from 
 import coreRoutes, { hasMissingDeclaredMedia } from './core.js';
 import { findCommand, parseCommand } from '../build-chat/store.js';
 import { isForCreator } from '../job-commands/correlate.js';
-import { findGameCommand, listCreatorCommands, listGameCommandPage } from './list.js';
+import { findGameCommand, listCreatorCommands, listGameCommandPage, listProductQuestions } from './list.js';
 import { gameTicketFilter } from './scope.js';
 import {
   beginReviewAnswer,
@@ -31,6 +31,8 @@ import {
 import { getRound, latestPublishedPrototypeRound, latestRoundForTicket } from '../review-rounds/store.js';
 import { logReviewFeedRefresh } from '../review-rounds/feed-log.js';
 import { requireCommandOwner } from './owner.js';
+import { dismissInbox, inboxHidden, questionSnapshot, undoInbox } from './dismissals.js';
+import { dismissalDeadline } from '../review-rounds/dismissal-deadline.js';
 
 export const prefix = '/api/v1';
 
@@ -46,6 +48,57 @@ const AnswerCommandBody = CommandAnswerBody.extend({
 
 export default new Hono<ApiBindings>()
   .route('/', coreRoutes)
+  .post('/games/:gameId/commands/:decisionId/dismiss', async (c) => {
+    requireCommandOwner(c);
+    const game = authorizedCreatorReviewGame(c);
+    const deps = c.get('deps');
+    const { version } = await parseBody(c, z.object({ version: z.number().int().positive() }));
+    const command = await findGameCommand(deps, game, c.req.param('decisionId'));
+    if (!command) throw new HttpError(404, 'command_not_found');
+    if (command.version !== version) throw new HttpError(409, 'command_changed');
+    const remote = command.ticket
+      ? undefined
+      : await (await deps.aiurClientForGame(game.id)).decision(command.decision_id);
+    const resolved = remote && isForCreator(remote) ? toGameCommand(remote) : undefined;
+    const ticket = command.ticket ?? (resolved?.version === command.version ? resolved.ticket : null);
+    if (!ticket || !(await gameTicketFilter(deps, game, true))(ticket))
+      throw new HttpError(409, 'command_worker_unavailable');
+    const record = dismissInbox(deps.db, `game:${game.id}`, [
+      { id: command.decision_id, version: command.version, ticket },
+    ]);
+    if (!record) throw new HttpError(409, 'command_dismissed');
+    return c.json({ id: record.id, remainingMs: Math.max(0, dismissalDeadline(record.dismissedAt) - Date.now()) });
+  })
+  .post('/games/:gameId/question-session/dismiss', async (c) => {
+    requireCommandOwner(c);
+    const game = authorizedCreatorReviewGame(c);
+    const deps = c.get('deps');
+    const { snapshot } = await parseBody(c, z.object({ snapshot: z.string().regex(/^[a-f0-9]{64}$/) }));
+    const questions = await listProductQuestions(deps, game);
+    if (questionSnapshot(questions) !== snapshot) throw new HttpError(409, 'question_session_changed');
+    const allowedTicket = await gameTicketFilter(deps, game, true);
+    const commands = await Promise.all(
+      questions.map(async (command) => {
+        const remote = command.ticket
+          ? undefined
+          : await (await deps.aiurClientForGame(game.id)).decision(command.decision_id);
+        const resolved = remote && isForCreator(remote) ? toGameCommand(remote) : undefined;
+        const ticket = command.ticket ?? (resolved?.version === command.version ? resolved.ticket : null);
+        if (!ticket || !allowedTicket(ticket)) throw new HttpError(409, 'question_worker_unavailable');
+        return { id: command.decision_id, version: command.version, ticket };
+      }),
+    );
+    const record = dismissInbox(deps.db, `game:${game.id}`, commands);
+    if (!record) throw new HttpError(409, 'question_session_empty');
+    return c.json({ id: record.id, remainingMs: Math.max(0, dismissalDeadline(record.dismissedAt) - Date.now()) });
+  })
+  .delete('/games/:gameId/inbox-dismissals/:id', (c) => {
+    requireCommandOwner(c);
+    const game = authorizedCreatorReviewGame(c);
+    if (!undoInbox(c.get('deps').db, `game:${game.id}`, c.req.param('id')))
+      throw new HttpError(409, 'dismissal_expired');
+    return c.json({ status: 'restored' });
+  })
   .get('/me/review-games', (c) => {
     const principal = requirePrincipal(c, ['user']);
     if (!isReviewAdmin(c.get('deps'), principal)) throw new HttpError(403, 'forbidden');
@@ -154,6 +207,8 @@ export default new Hono<ApiBindings>()
     const decision = await client.decision(decisionId);
     const canonical = isForCreator(decision) ? toGameCommand(decision) : null;
     if (canonical === null || canonical.ticket === null) throw new HttpError(404, 'command_not_found');
+    if (inboxHidden(deps.db, `game:${game.id}`, decisionId, canonical.version))
+      throw new HttpError(409, 'command_dismissed');
     if (!(await gameTicketFilter(deps, game, true))(canonical.ticket)) throw new HttpError(404, 'command_not_found');
     if (!canonical.options.some((option) => option.id === body.option_id))
       throw new HttpError(400, 'command_option_invalid');

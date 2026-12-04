@@ -6,9 +6,9 @@ const AGENT_ROUTES = [
   /^\/api\/v1\/admin\/(?:settings|allowances|budget|users|members|invites)(?:\/|$)/u,
   /^\/api\/v1\/admin\/games\/import$/u,
   /^\/api\/v1\/me\/(?:executor\/thread|commands|core-commands)(?:\/|$)/u,
-  /^\/api\/v1\/core\/(?:commands|tickets)(?:\/|$)/u,
+  /^\/api\/v1\/core\/(?:commands|tickets|inbox-dismissals)(?:\/|$)/u,
   /^\/api\/v1\/voice\/(?:token|dictation-token)$/u,
-  /^\/api\/v1\/games\/[^/]+\/(?:scope|commands|reviews|review-drafts|review-rounds|workers|tickets|previews|live|build-order)(?:\/|$)/u,
+  /^\/api\/v1\/games\/[^/]+\/(?:scope|commands|question-session|inbox-dismissals|reviews|review-drafts|review-rounds|workers|tickets|previews|live|build-order)(?:\/|$)/u,
   /^\/api\/v1\/games\/[^/]+\/editor\/(?:previews|preview-history)(?:\/|$)/u,
   /^\/api\/v1\/games\/live-resolve(?:\/|$)/u,
 ];

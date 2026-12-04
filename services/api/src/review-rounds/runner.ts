@@ -23,6 +23,7 @@ import { grantedLiveWorkspace } from '../previews/live-workspace.js';
 import { isQaGame, QA_TICKET } from '../qa/state.js';
 import { markReviewAnswered } from './answer-guard.js';
 import { latestRoundForTicket } from './store.js';
+import { inboxDismissals, inboxMessageKey, settleInbox } from '../commands/dismissals.js';
 
 function isLiveRound(round: { id: string; media: string }): boolean {
   try {
@@ -56,6 +57,7 @@ export function createReviewSync(deps: {
   settlePreviewDismissal?: (gameId: string, ticket: string, buildId: string, at: string) => Promise<void>;
   publishReminder?: (notification: Notification) => Promise<void>;
   backgroundDeliveries?: boolean;
+  clientForInboxSource?: (source: string) => Promise<AiurClient>;
 }) {
   const now = deps.now ?? Date.now;
   let delivering: Promise<void> | undefined;
@@ -207,6 +209,30 @@ export function createReviewSync(deps: {
             .run();
         } catch (error) {
           deps.log({ event: 'older_review_feedback_delivery_error', roundId: round.id, error: (error as Error).name });
+        }
+      }
+      for (const record of inboxDismissals(deps.db)) {
+        if (record.deliveredAt || now() < dismissalDeadline(record.dismissedAt)) continue;
+        if (deps.backgroundDeliveries && attempted >= 10) break;
+        if (!shouldAttempt(`inbox:${record.id}`)) continue;
+        attempted++;
+        try {
+          const client = record.source.startsWith('game:')
+            ? await deps.clientForGame(record.source.slice(5))
+            : await deps.clientForInboxSource?.(record.source);
+          if (!client) throw new Error('inbox_daemon_unavailable');
+          for (const command of record.commands) {
+            const receipt = await client.message(
+              command.ticket,
+              `The creator dismissed review question ${command.id}. Verdict: dismissed.`,
+              inboxMessageKey(record, command),
+              AbortSignal.timeout(15000),
+            );
+            if (receipt.warning) throw new Error('message_unconfirmed');
+          }
+          settleInbox(deps.db, record, new Date(now()).toISOString());
+        } catch (error) {
+          deps.log({ event: 'inbox_dismissal_delivery_error', id: record.id, error: (error as Error).name });
         }
       }
     };

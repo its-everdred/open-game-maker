@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { HttpError } from '../../src/app/errors.js';
 import { deliverQueuedAdvance, queueAdvance, reconcileAdvances } from '../../src/commands/advance.js';
+import { inboxDismissals, questionSnapshot } from '../../src/commands/dismissals.js';
 import { insertChatRow } from '../../src/build-chat/store.js';
 import { postRound, getRound } from '../../src/review-rounds/store.js';
 import { syncCommandVerdicts } from '../../src/review-rounds/command-verdicts.js';
@@ -497,6 +498,97 @@ async function appWithAiur(decisions: Decision[], answerAsCreator = vi.fn(async 
 }
 
 describe('a registered game’s own Commands', () => {
+  it('resolves the worker ticket for a job command with no local ticket', async () => {
+    const { app, deps } = await appWithAiur([
+      decision({ context: { long_context_markdown: CREATOR_AUDIENCE_MARKER } }),
+    ]);
+    job(deps, ids.job, ids.game, AT);
+    command(deps, ids.job, ULID, {
+      decision_id: 'd_aiur_1',
+      version: 2,
+      options: [
+        { id: 'round', label: 'Round' },
+        { id: 'square', label: 'Square' },
+      ],
+    });
+    const response = await app.request(`/api/v1/games/${ids.game}/commands/d_aiur_1/dismiss`, {
+      method: 'POST',
+      headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+      body: JSON.stringify({ version: 2 }),
+    });
+    expect(response.status).toBe(200);
+    expect(inboxDismissals(deps.db)[0]?.commands[0]?.ticket).toBe('478');
+  });
+
+  it('refuses a job command dismissal when no authorized worker ticket exists', async () => {
+    const { app, deps } = await appWithAiur([
+      decision({ ticket: { identifier: '' }, context: { long_context_markdown: CREATOR_AUDIENCE_MARKER } }),
+    ]);
+    job(deps, ids.job, ids.game, AT);
+    command(deps, ids.job, ULID, { decision_id: 'd_aiur_1', version: 2, options: [{ id: 'round', label: 'Round' }] });
+    const response = await app.request(`/api/v1/games/${ids.game}/commands/d_aiur_1/dismiss`, {
+      method: 'POST',
+      headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+      body: JSON.stringify({ version: 2 }),
+    });
+    expect(response.status).toBe(409);
+    expect(inboxDismissals(deps.db)).toEqual([]);
+  });
+  it('dismisses the current voice questions as a group and restores them on undo', async () => {
+    const question = (id: string) =>
+      decision({
+        decision_id: id,
+        context: { long_context_markdown: `${CREATOR_AUDIENCE_MARKER}\n<!-- gm-question:text-only -->` },
+      });
+    const { app } = await appWithAiur([question('one'), question('two')]);
+    const path = `/api/v1/games/${ids.game}/question-session/dismiss`;
+    const post = (snapshot: string) =>
+      app.request(path, {
+        method: 'POST',
+        headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+        body: JSON.stringify({ snapshot }),
+      });
+    const original = [
+      { decision_id: 'one', version: 2, ticket: '478' },
+      { decision_id: 'two', version: 2, ticket: '478' },
+    ];
+    expect((await post(questionSnapshot(original.slice(0, 1)))).status).toBe(409);
+    const response = await post(questionSnapshot(original));
+    expect(response.status).toBe(200);
+    const { id } = (await response.json()) as { id: string };
+    expect(
+      (
+        await app.request(`/api/v1/games/${ids.game}/inbox-dismissals/${id}`, {
+          method: 'DELETE',
+          headers: asUser(ids.user),
+        })
+      ).status,
+    ).toBe(200);
+  });
+  it('hides a dismissed command until undo and refuses a stale version', async () => {
+    const { app } = await appWithAiur([decision()]);
+    const path = `/api/v1/games/${ids.game}/commands/d_aiur_1/dismiss`;
+    const post = (version: number) =>
+      app.request(path, {
+        method: 'POST',
+        headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+        body: JSON.stringify({ version }),
+      });
+    expect((await post(1)).status).toBe(409);
+    const response = await post(2);
+    expect(response.status).toBe(200);
+    const { id } = (await response.json()) as { id: string };
+    expect(((await (await get(app, ids.game)).json()) as { commands: unknown[] }).commands).toHaveLength(0);
+    expect(
+      (
+        await app.request(`/api/v1/games/${ids.game}/inbox-dismissals/${id}`, {
+          method: 'DELETE',
+          headers: asUser(ids.user),
+        })
+      ).status,
+    ).toBe(200);
+    expect(((await (await get(app, ids.game)).json()) as { commands: unknown[] }).commands).toHaveLength(1);
+  });
   it('does not deliver a queued advance after a newer round appears', async () => {
     const deps = seed();
     const round = {

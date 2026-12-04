@@ -36,6 +36,51 @@ export function useReviewDismissal(onExpire?: () => void) {
       for (const key of keys) next.delete(key);
       return next;
     });
+  const dismissInbox = (
+    key: string,
+    title: string,
+    path: string,
+    undoBase: string,
+    gameId: string,
+    query = '',
+    version?: number,
+    snapshot?: string,
+  ) => {
+    const keys = [key];
+    setError(undefined);
+    setPending(true);
+    setHidden((current) => new Set([...current, ...keys]));
+    void api<{ id: string; remainingMs: number }>(path, {
+      method: 'POST',
+      reauthenticate: true,
+      ...(version !== undefined ? { json: { version } } : snapshot !== undefined ? { json: { snapshot } } : {}),
+    }).then(
+      ({ id, remainingMs }) => {
+        setPending(false);
+        void refresh(gameId);
+        if (remainingMs > 0) {
+          setToast({
+            keys,
+            title,
+            clip: false,
+            path: `${undoBase}/${encodeURIComponent(id)}${query}`,
+            gameId,
+            remaining: remainingMs,
+          });
+          timer.current = window.setTimeout(() => {
+            onExpire?.();
+            setToast(undefined);
+            void refresh(gameId);
+          }, remainingMs);
+        } else void refresh(gameId);
+      },
+      () => {
+        setPending(false);
+        restore(keys);
+        setError('dismiss');
+      },
+    );
+  };
   const dismiss = (key: string, title: string, image: string | undefined, review: WorkerReview) => {
     const keys = [key];
     if (review.kind !== 'standalone-preview') {
@@ -93,5 +138,5 @@ export function useReviewDismissal(onExpire?: () => void) {
       },
     );
   };
-  return { hidden, toast, pending, error, dismiss, undo };
+  return { hidden, toast, pending, error, dismiss, dismissInbox, undo };
 }
