@@ -76,7 +76,7 @@ async function cachePlanHost(game: string): Promise<{ url: string; close(): Prom
 
 async function playFixture(
   via: 'dist' | 'url' | 'cache-plan',
-  extra: { script?: string; probe?: 'feel'; baseline?: boolean } = {},
+  extra: { script?: string; probe?: 'feel'; baseline?: boolean; hostConfirm?: boolean } = {},
 ) {
   expect(existsSync(runner)).toBe(true);
   const root = mkdtempSync(join(tmpdir(), 'gm-playtest-test-'));
@@ -85,6 +85,12 @@ async function playFixture(
   let server: { url: string; close(): Promise<void> } | undefined;
   try {
     cpSync(fixture, game, { recursive: true });
+    if (extra.hostConfirm) {
+      const manifestPath = join(game, 'manifest.json');
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      manifest.inputs = { actions: { confirm: 'button' } };
+      writeFileSync(manifestPath, JSON.stringify(manifest));
+    }
     const html = join(game, 'index.html');
     const source = readFileSync(html, 'utf8');
     const script = source.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1];
@@ -94,7 +100,10 @@ async function playFixture(
     if (!script.includes(ready)) throw new Error('bridge fixture ready message changed');
     // The shell keeps its loading layer over a game until it reports a first frame and the end of loading.
     const loaded = `${ready} send('load.frame', {}); send('load.done', { ms: 0, fetchedBytes: 0, cachedBytes: 0, fetchedFiles: 0, cachedFiles: 0, persisted: null });`;
-    const code = `${script.replace(ready, loaded)}\n${modes}\n${extra.script ?? ''}`;
+    const hostInput = extra.hostConfirm
+      ? "if (message.t === 'input.frame' && message.payload.actions.confirm) document.getElementById('good')?.click();"
+      : '';
+    const code = `${script.replace(ready, loaded).replace('fixture.messages.push(message);', `fixture.messages.push(message); ${hostInput}`)}\n${modes}\n${extra.script ?? ''}`;
     let src = 'fixture.js';
     if (via === 'cache-plan') {
       src = `/a/${createHash('sha256').update(code).digest('hex')}.js`;
@@ -114,10 +123,12 @@ async function playFixture(
     if (via === 'cache-plan') server = await cachePlanHost(game);
     const plan = {
       game: server ? { url: server.url } : { dist: game },
-      modes: [
-        { id: 'good', taps: ['Good'] },
-        { id: 'bad', taps: ['Bad'] },
-      ],
+      modes: extra.hostConfirm
+        ? [{ id: 'good', taps: ['host:confirm'] }]
+        : [
+            { id: 'good', taps: ['Good'] },
+            { id: 'bad', taps: ['Bad'] },
+          ],
       seconds: 1,
       seed: 1,
       ...(extra.baseline ? { compareBaseline: true } : {}),
@@ -135,6 +146,12 @@ async function playFixture(
     rmSync(root, { recursive: true, force: true });
   }
 }
+
+it('presses the shell confirm control while playing a mode', async () => {
+  const { runs } = await playFixture('dist', { hostConfirm: true });
+  expect(runs[0]?.failures).toEqual([]);
+  expect(runs[0]?.unchecked.filter((line) => !line.startsWith('clip:'))).toEqual([]);
+}, 220_000);
 
 function expectVerdicts(runs: PlaytestRun[]) {
   expect(runs.map((run) => [run.mode, run.viewport])).toEqual([
