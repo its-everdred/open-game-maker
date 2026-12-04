@@ -26,6 +26,10 @@ cat > "$scratch/gm" <<'GM'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$CALLS"
 role=$6 device=$8 out=${10}
+if [[ $role == player && $device == android && ${STARVED:-} == 1 ]]; then
+  printf '{"failures":["inconclusive: host frame control failed or fell below 20 fps"]}\n' > "$out/health-check.json"
+  exit 75
+fi
 if [[ $role == player && $device == android && ${DNS_FAIL:-} == 1 ]]; then
   printf '{"failures":["public games host DNS unavailable"]}\n' > "$out/health-check.json"
   exit 1
@@ -91,6 +95,20 @@ assert_eq 12 "$(wc -l < "$scratch/calls")" 'every role and browser is checked, i
 assert_grep 'blobs owner/iphone: ok (session role: qa)' "$scratch/out"
 assert_grep 'blobs family/android: ok (session role: family)' "$scratch/out"
 assert_grep 'g2 family/android: ok' "$scratch/out"
+set +e
+STARVED=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 75 "$rc" 'host starvation makes the matrix inconclusive'
+assert_grep 'player/android: inconclusive: inconclusive: host frame control' "$scratch/out"
+if [[ -f $scratch/attention ]] && grep -Fq 'P0 game health failed:' "$scratch/attention"; then fail 'host starvation must not produce a P0'; fi
+set +e
+STARVED=1 FAIL=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'a game failure remains a P0 alongside host starvation'
+assert_grep 'P0 game health failed: blobs player/iphone: bridge error' "$scratch/out"
+: > "$scratch/attention"
 assert_grep 'qa health-check g1 b1' "$scratch/calls"
 MISSING_OWNER=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"
 assert_grep 'owner/iphone: skipped (owner QA session is not provisioned)' "$scratch/out"

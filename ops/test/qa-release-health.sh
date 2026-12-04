@@ -44,6 +44,12 @@ PY
 HEALTH_RC=2 "$repo/ops/bin/ogm-qa-release-health" --repo "$scratch/checkout" && fail 'an infrastructure failure must fail the sweep'
 assert_eq 4 "$(cursor release)" 'ineligible release is skipped, superseded release alerted, and infrastructure failure leaves the next release pending'
 assert_grep 'P0 game health: g1 release 4 was superseded before it could be checked' "$scratch/attention"
+: > "$scratch/attention"
+rc=0
+HEALTH_RC=75 "$repo/ops/bin/ogm-qa-release-health" --repo "$scratch/checkout" || rc=$?
+assert_eq 75 "$rc" 'host starvation is inconclusive'
+assert_eq 4 "$(cursor release)" 'host starvation retains the release cursor'
+[[ ! -s "$scratch/attention" ]] || fail 'host starvation must not generate a P0'
 : > "$CALLS"
 HEALTH_RC=3 "$repo/ops/bin/ogm-qa-release-health" --repo "$scratch/checkout"
 assert_eq 2 "$(wc -l < "$CALLS")" 'all appended publish and rollback rows are checked'
@@ -56,6 +62,12 @@ c = sqlite3.connect(sys.argv[1]); c.execute("insert into game_health_events valu
 PY
 HEALTH_RC=2 "$repo/ops/bin/ogm-qa-release-health" --repo "$scratch/checkout" && fail 'an activation infrastructure failure must be retried'
 assert_eq '' "$(cursor activation)" 'failed activation must remain pending'
+: > "$scratch/attention"
+rc=0
+HEALTH_RC=75 "$repo/ops/bin/ogm-qa-release-health" --repo "$scratch/checkout" || rc=$?
+assert_eq 75 "$rc" 'host starvation is inconclusive for activation'
+assert_eq '' "$(cursor activation)" 'host starvation retains the activation cursor'
+[[ ! -s "$scratch/attention" ]] || fail 'host starvation must not generate a P0'
 : > "$CALLS"
 HEALTH_RC=3 "$repo/ops/bin/ogm-qa-release-health" --repo "$scratch/checkout"
 assert_eq 1 "$(wc -l < "$CALLS")" 'activation runs once after retry'

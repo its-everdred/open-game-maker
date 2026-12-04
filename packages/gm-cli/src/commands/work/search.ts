@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { loadIndex, search } from '@ogm/asset-cards';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
+import { inventoryFile } from '../../decision-inventory.js';
 import { workspaceRoot } from '../../outbox.js';
 import { readPreferences, validatePreferences, type Preference } from '../../preferences.js';
 import { terms } from '../../related-work.js';
@@ -41,12 +42,16 @@ export function matchesFeature(feature: Feature, query: string): boolean {
 }
 
 function readDecisions(root: string, words: Set<string>): unknown[] {
-  const docs = join(root, 'docs');
-  if (!existsSync(docs)) return [];
+  const slugs = new Set<string>();
+  for (const directory of [join(root, 'docs'), join(root, 'games')]) {
+    if (!existsSync(directory)) continue;
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.isDirectory()) slugs.add(entry.name);
+    }
+  }
   const found: unknown[] = [];
-  for (const entry of readdirSync(docs, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const path = join(docs, entry.name, 'decisions.json');
+  for (const slug of slugs) {
+    const path = inventoryFile(root, slug);
     if (!existsSync(path)) continue;
     let data: unknown;
     try {

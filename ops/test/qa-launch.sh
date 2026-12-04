@@ -110,6 +110,10 @@ rc=0
 OGM_TEST_RC_HEALTH=3 "$repo/ops/bin/ogm-qa-launch" --out "$scratch/no-access" > /dev/null || rc=$?
 assert_eq 1 "$rc" 'a no-access health matrix must not be green'
 assert_grep 'real mobile role matrix through pause | prod | skip |' "$scratch/no-access/launch.md"
+rc=0
+OGM_TEST_RC_HEALTH=75 "$repo/ops/bin/ogm-qa-launch" --out "$scratch/starved" > /dev/null || rc=$?
+assert_eq 1 "$rc" 'a host-starved health matrix must not be green'
+assert_grep 'real mobile role matrix through pause | prod | skip |' "$scratch/starved/launch.md"
 attention=$scratch/attention
 rc=0
 OGM_TEST_SKIP_BLOBS=1 "$repo/ops/bin/ogm-qa-launch" --out "$scratch/skip" --attention "$attention" > /dev/null || rc=$?

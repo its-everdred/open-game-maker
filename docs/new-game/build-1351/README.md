@@ -1,5 +1,7 @@
 # New Game build review (#1351)
 
+Historical review: the Camera step was later removed by #1975; the selected style pack now supplies the camera.
+
 Captures of the merged build (PR #1804) at phone size (390 × 844), with the real installed pack catalog served as
 `/api/catalog/style-families` and the other API calls mocked by the web e2e fixture.
 

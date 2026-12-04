@@ -29,6 +29,7 @@ import {
 import { readEnvFile } from '../publish/index.js';
 import { tapGameStep } from '../../qa-tap-path.js';
 import { healthChromiumDns } from '../../qa-health-dns.js';
+import { measureBlankFrameRate, measureRenderedFrameRate } from '../../qa-frame-control.js';
 
 const USER_AGENTS = {
   iphone:
@@ -91,6 +92,8 @@ export const command: GmCommand = {
     let actualRole: string | undefined;
     let sessionUserHash: string | undefined;
     let missingQaInvite = false;
+    let hostInconclusive = false;
+    const frameControl: { blank?: number; rendered?: number; postBlank?: number; postRendered?: number } = {};
     let sessionFamilyHash: string | undefined;
     let gamesHostMapping: { hostname: string; address: string } | undefined;
     const envDir = ctx.env?.OGM_ENV_DIR || join(ctx.home ?? homedir(), '.config', 'ogm', 'env');
@@ -128,17 +131,24 @@ export const command: GmCommand = {
         }
       }
       const safeFailures = failures.map(safeText);
+      const inconclusive =
+        hostInconclusive &&
+        failures.every((failure) =>
+          /^(?:inconclusive: host frame control failed or fell below 20 fps|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
+            failure,
+          ),
+        );
       const safeConsole = consoleLog.map(safeText);
       const safeNetwork = network.map(safeText);
       const safeHttpErrors = httpErrors.map(safeText);
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, gamesHostMapping, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, gamesHostMapping, frameControl, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
-          verdict: failures.length ? 'fail' : 'pass',
+          verdict: inconclusive ? 'inconclusive' : failures.length ? 'fail' : 'pass',
           out,
           gameId,
           buildId,
@@ -151,9 +161,11 @@ export const command: GmCommand = {
         });
       else {
         for (const failure of safeFailures) ctx.out(`fail: ${failure}`);
-        ctx.out(`${failures.length ? 'fail' : 'pass'}: health check ${role}/${device}; evidence in ${out}`);
+        ctx.out(
+          `${inconclusive ? 'inconclusive' : failures.length ? 'fail' : 'pass'}: health check ${role}/${device}; evidence in ${out}`,
+        );
       }
-      return failures.length ? EXIT.failed : EXIT.ok;
+      return inconclusive ? EXIT.host : failures.length ? EXIT.failed : EXIT.ok;
     };
     if (
       !app ||
@@ -207,6 +219,16 @@ export const command: GmCommand = {
         } catch (error) {
           void launch.then((late) => late.close()).catch(() => undefined);
           throw error;
+        }
+        try {
+          const viewport = { width: 390, height: 844 };
+          frameControl.blank = await measureBlankFrameRate(browser, viewport);
+          frameControl.rendered = await measureRenderedFrameRate(browser, viewport);
+          if (![frameControl.blank, frameControl.rendered].every((fps) => Number.isFinite(fps) && fps >= 20))
+            throw new Error('host frame starvation');
+        } catch {
+          hostInconclusive = true;
+          throw new Error('inconclusive: host frame control failed or fell below 20 fps');
         }
         const context = await bounded(
           browser.newContext({
@@ -474,6 +496,39 @@ export const command: GmCommand = {
           clearTimeout(deadline);
           if (resourceConsoleErrors > httpErrors.length)
             failures.push('an HTTP resource error had no attributable response');
+          if (
+            failures.length > 0 &&
+            failures.every((failure) =>
+              /^(?:game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?)$/u.test(failure),
+            ) &&
+            httpResponses.every((response) =>
+              expectedHealthHttpError(
+                role,
+                response.method,
+                response.url,
+                app,
+                response.status,
+                gameId,
+                api.OGM_ARTIFACT_RELEASE_GATE === 'true' || api.OGM_ARTIFACT_RELEASE_GATE === '1',
+                actualRole,
+              ),
+            )
+          ) {
+            try {
+              const viewport = { width: 390, height: 844 };
+              frameControl.postBlank = await measureBlankFrameRate(browser, viewport);
+              frameControl.postRendered = await measureRenderedFrameRate(browser, viewport);
+              if (
+                ![frameControl.postBlank, frameControl.postRendered].every((fps) => Number.isFinite(fps) && fps >= 20)
+              )
+                hostInconclusive = true;
+            } catch {
+              hostInconclusive = true;
+            }
+            if (hostInconclusive) {
+              failures.push('inconclusive: host frame control failed or fell below 20 fps');
+            }
+          }
           await page.screenshot({ path: join(out, 'end.png'), scale: 'css', timeout: 5_000 }).catch(() => undefined);
           await bounded(context.close(), 5_000, 'browser context close').catch(() => {
             failures.push('browser context did not close');

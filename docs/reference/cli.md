@@ -18,6 +18,8 @@ asset-reference-only ignore rules, and CI that typechecks, tests, and builds the
 gm new <game-2d|game-3d|game-multiplayer> <slug> [--family <id>] [--set <id>] [--pov <id>]
 ```
 
+`gm new --pov` accepts pack camera names (`isometric`, `top-down`, `third-person`, `first-person`) and writes the matching SDK point-of-view ID to the game lock. A generic `3d` tag defaults to `follow`; `undetermined` leaves the point of view unset.
+
 Run the command inside an initialized instance repository. It creates `games/<slug>/`, gives the game a unique
 `@game/<slug>` workspace package name, copies the scaffold-only engine template, records the creation choices in
 `gm.lock.json` and writes `AGENTS.md`. Skills are supplied by the platform to workers. It does not install
@@ -132,7 +134,9 @@ background periods on phone and tablet WebKit. A blank-page control below 20 fps
 Use `gm qa health-check <game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir>` to
 exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates. Its JSON
 output and saved report include `missingQaInvite` when an authenticated session receives an explicit missing-grant denial;
-the matrix verifies the session's role before treating that diagnosis as a skip. See the ops
+the matrix verifies the session's role before treating that diagnosis as a skip. The saved report also records
+`frameControl` measurements. A failed blank or rendered control, or one below 20 fps, returns exit 75 for an
+inconclusive host check; an independently observed game failure still returns exit 1. See the ops
 runbook for session provisioning and the hourly matrix.
 `gm qa catalogue-check [--app <origin>]` checks each catalogue tab and samples audio playback in WebKit, including items changed since the last successful audit,
 using the QA session. The post-deploy review hook queues it after catalogue changes on the configured app origin.

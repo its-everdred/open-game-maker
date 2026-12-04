@@ -29,6 +29,7 @@ export {
   INDEX_PATH,
   buildIndex,
   buildPackIndex,
+  cardFileGroups,
   cardFiles,
   isStale,
   loadIndex,

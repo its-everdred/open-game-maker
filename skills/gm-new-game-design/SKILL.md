@@ -10,7 +10,7 @@ Only the dedicated New Game flow uses this skill. A change to an existing game i
 
 ## Inputs to read first
 
-The creation choices (genre, vibe, style family and set, world, players, point of view), the scope chat, any voice
+The creation choices (genre, vibe, style family and set, world and players; the chosen style pack supplies the point of view), the scope chat, any voice
 transcript, pasted text and attachments. Treat everything the player already said as known: use it silently and never
 ask them to repeat or reconfirm it. Large pastes arrive as attachments; read them in full.
 
@@ -31,7 +31,7 @@ provenance (`--provenance <id>=@<file>.json`) when you offer it, so the check ca
 - Talk like a friendly game designer, in short turns. Typed and spoken replies are equal; a spoken answer may be loose,
   so restate it in one line only when the meaning is genuinely ambiguous.
 - **Front-load the structural decisions; the rest arrive per stage.** Ask up front what shapes the build: core loop,
-  controls, camera, world structure, player count, tone of story, win and loss. Look, characters, voices and audio are
+  controls, world structure, player count, tone of story, win and loss. The style pack determines the camera. Look, characters, voices and audio are
   decided later, one stage at a time, from real media as the prototype ladder climbs
   (`../gm-new-game-plan/references/prototype-ladder.md`); here record only the direction the player already gave and
   any hard constraints. There is no question cap; stop asking about details a sensible default covers.

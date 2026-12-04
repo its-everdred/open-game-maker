@@ -174,6 +174,7 @@ async function main(): Promise<number> {
     const gm = (process.env.OGM_QA_GM || `node ${join(repo, 'packages/gm-cli/dist/index.js')}`).trim().split(/\s+/u);
     let failed = false;
     let incomplete = false;
+    let hostInconclusive = false;
     let noAccess = false;
     for (const row of rows) {
       const identities = new Map<string, string>();
@@ -287,6 +288,20 @@ async function main(): Promise<number> {
             continue;
           }
           const browserDeadline = failures.includes('health check exceeded its browser deadline');
+          if (
+            result.status === 75 &&
+            !result.error &&
+            failures.includes('inconclusive: host frame control failed or fell below 20 fps') &&
+            failures.every((failure) =>
+              /^(?:inconclusive: host frame control failed or fell below 20 fps|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
+                String(failure),
+              ),
+            )
+          ) {
+            hostInconclusive = true;
+            process.stdout.write(`${slug} ${role}/${device}: inconclusive: ${failures.join('; ')}; evidence ${out}\n`);
+            continue;
+          }
           const infrastructure =
             failures.length > 0 &&
             failures.every(
@@ -327,7 +342,7 @@ async function main(): Promise<number> {
         }
       if (passedNonOwnerLegs === 4) rmSync(join(markerDir, row.id), { force: true });
     }
-    const exit = failed ? 1 : incomplete ? 2 : noAccess ? 3 : 0;
+    const exit = failed ? 1 : incomplete ? 2 : hostInconclusive ? 75 : noAccess ? 3 : 0;
     process.stdout.write(`exit=${exit} qa-game-health\n`);
     return exit;
   } catch (error) {

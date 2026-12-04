@@ -218,7 +218,7 @@ prod() {
   (cd "$repo" && timeout --kill-after=30 "$check_limit" "$@") > "$log" 2>&1
   rc=$?
   ((rc == 0)) && result=pass
-  [[ $name != game-health || $rc != 3 ]] || result=skip
+  [[ $name != game-health || ( $rc != 3 && $rc != 75 ) ]] || result=skip
   detail=$(summary "$log")
   record "$table" "$scope" "$surface" "$check" prod "$result" "${detail:-exit $rc}" "$writes"
 }
