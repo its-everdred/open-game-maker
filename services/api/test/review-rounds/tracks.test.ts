@@ -99,3 +99,29 @@ it("reads a standalone game's tracks from its repository root", async () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// The review loop asks for the same commit's tracks every few seconds; each git call forks the whole API process.
+it('answers a repeat read of a commit without running git again', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ogm-track-cache-'));
+  try {
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', root, '-c', 'user.name=test', '-c', 'user.email=test@example.test', ...args], {
+        encoding: 'utf8',
+      }).trim();
+    git('init', '-q');
+    mkdirSync(join(root, 'games', 'sample', 'review', 'tracks'), { recursive: true });
+    writeFileSync(
+      join(root, 'games', 'sample', 'review', 'tracks', 'art.json'),
+      JSON.stringify({ id: 'art', category: 'art', phases: [{ id: 'mock', ticket: '42', template: 'mock' }] }),
+    );
+    git('add', 'games');
+    git('commit', '-qm', 'track');
+    const sha = git('rev-parse', 'HEAD');
+    const first = await listTracks(root, 'games/sample', sha);
+    first[0]!.phases.length = 0;
+    rmSync(join(root, '.git'), { recursive: true, force: true });
+    expect((await listTracks(root, 'games/sample', sha))[0]?.phases[0]?.id).toBe('mock');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
