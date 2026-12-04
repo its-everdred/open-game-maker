@@ -75,7 +75,8 @@ async function main(): Promise<void> {
         stdio: 'inherit',
       });
       // A failed game check writes a P0 itself; retain the cursor on startup/crash failures so a later sweep retries.
-      if (result.error || result.status === null || result.status > 1) throw new Error('health run did not finish');
+      if (result.error || result.status === null || (result.status > 1 && result.status !== 3))
+        throw new Error('health run did not finish');
       save(db, 'release', row.n);
     }
     const activationCursor =
@@ -110,7 +111,7 @@ async function main(): Promise<void> {
       } else {
         const health = process.env.OGM_QA_GAME_HEALTH || join(repo, 'ops/bin/ogm-qa-game-health');
         const result = spawnSync(health, ['--repo', repo, '--game', activation.gameId], { stdio: 'inherit' });
-        if (result.error || result.status === null || result.status > 1)
+        if (result.error || result.status === null || (result.status > 1 && result.status !== 3))
           throw new Error('activation health run did not finish');
       }
       save(db, 'activation', activation.n);

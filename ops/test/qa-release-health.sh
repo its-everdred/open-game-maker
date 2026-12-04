@@ -45,7 +45,7 @@ HEALTH_RC=2 "$repo/ops/bin/ogm-qa-release-health" --repo "$scratch/checkout" && 
 assert_eq 4 "$(cursor release)" 'ineligible release is skipped, superseded release alerted, and infrastructure failure leaves the next release pending'
 assert_grep 'P0 game health: g1 release 4 was superseded before it could be checked' "$scratch/attention"
 : > "$CALLS"
-"$repo/ops/bin/ogm-qa-release-health" --repo "$scratch/checkout"
+HEALTH_RC=3 "$repo/ops/bin/ogm-qa-release-health" --repo "$scratch/checkout"
 assert_eq 2 "$(wc -l < "$CALLS")" 'all appended publish and rollback rows are checked'
 assert_grep '--game g1 --build b1' "$CALLS"
 assert_grep '--game g2 --build b2' "$CALLS"
@@ -57,7 +57,7 @@ PY
 HEALTH_RC=2 "$repo/ops/bin/ogm-qa-release-health" --repo "$scratch/checkout" && fail 'an activation infrastructure failure must be retried'
 assert_eq '' "$(cursor activation)" 'failed activation must remain pending'
 : > "$CALLS"
-"$repo/ops/bin/ogm-qa-release-health" --repo "$scratch/checkout"
+HEALTH_RC=3 "$repo/ops/bin/ogm-qa-release-health" --repo "$scratch/checkout"
 assert_eq 1 "$(wc -l < "$CALLS")" 'activation runs once after retry'
 assert_grep '--game g2' "$CALLS"
 assert_eq 1 "$(cursor activation)" 'activation cursor advances after a check'

@@ -31,6 +31,11 @@ rc=$?
 set -e
 assert_eq 2 "$rc" 'infrastructure failure stops the drain'
 assert_eq 3 "$(find "$OGM_QA_ROOT/game-health-requests" -type f | wc -l)" 'failed work remains queued'
+HEALTH_RC=3 "$repo/ops/bin/ogm-qa-game-health-drain" --repo "$repo"
+assert_eq 0 "$(find "$OGM_QA_ROOT/game-health-requests" -type f | wc -l)" 'no-access work does not pin the queue'
+"$repo/ops/bin/ogm-qa-game-health-queue" --repo "$repo"
+"$repo/ops/bin/ogm-qa-game-health-queue" --repo "$repo"
+"$repo/ops/bin/ogm-qa-game-health-queue" --repo "$repo"
 : > "$CALLS"
 "$repo/ops/bin/ogm-qa-game-health-drain" --repo "$repo"
 assert_eq 3 "$(wc -l < "$CALLS")" 'each retained tick runs a matrix'

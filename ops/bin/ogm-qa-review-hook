@@ -114,7 +114,7 @@ game_health() {
   mkdir -p "$qa_root"
   timeout --kill-after=30 "${OGM_QA_HEALTH_TIMEOUT_SEC:-0}" "${check[@]}" > "$log" 2>&1
   rc=$?
-  if ((rc != 0)); then
+  if ((rc != 0 && rc != 3)); then
     worst=1
     # The runner writes per-game P0s. Crashes and capacity timeouts are incomplete checks.
     [[ -n $attention ]] && printf '%s Game health run incomplete or failed (exit %s): %s\n' "$(date -u +%FT%TZ)" "$rc" "$log" >> "$attention"
