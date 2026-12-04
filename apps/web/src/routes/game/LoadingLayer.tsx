@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { VIEWPORTS, type ViewportId } from '@ogm/contracts';
+import { VIEWPORTS, type ViewportId } from '@ogm/contracts/browser';
 
 import type { GameFrameState } from '../../features/editor/frame';
 import { Cover } from '../games/Cover';
