@@ -28,6 +28,49 @@ describe('POST /api/v1/reports', () => {
     expect(await admin.json()).toMatchObject({ captures });
   });
 
+  it('creates a fresh reviewable report for a pending legacy retry', async () => {
+    const { app, post } = await reportsApp();
+    const body = { gameId: ids.game, buildHash: 'b_1', text: 'stuck', requestKey: 'bug-legacy', skipRepair: true };
+    const first = (await (await post(body, ids.player)).json()) as Created;
+    const captures = [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }];
+    const retried = await post({ ...body, captures }, ids.player);
+    const result = (await retried.json()) as Created & { capturesStored: number };
+    expect(result).toMatchObject({ capturesStored: 1 });
+    expect(result.reportId).not.toBe(first.reportId);
+    const read = await app.request(`/api/v1/reports/${result.reportId}`, {
+      headers: { ...asUser(ids.admin), cookie: 'session=test' },
+    });
+    expect(await read.json()).toMatchObject({ captures });
+    const original = await app.request(`/api/v1/reports/${first.reportId}`, {
+      headers: { ...asUser(ids.admin), cookie: 'session=test' },
+    });
+    expect(await original.json()).not.toHaveProperty('captures');
+    expect(await (await post({ ...body, captures }, ids.player)).json()).toMatchObject({ reportId: result.reportId });
+    const changed = [{ label: 'Now', image: 'data:image/webp;base64,ZGVm' }];
+    expect(await (await post({ ...body, captures: changed }, ids.player)).json()).not.toHaveProperty('capturesStored');
+    const unchanged = await app.request(`/api/v1/reports/${result.reportId}`, {
+      headers: { ...asUser(ids.admin), cookie: 'session=test' },
+    });
+    expect(await unchanged.json()).toMatchObject({ captures });
+  });
+
+  it('does not change captures after a player report is approved', async () => {
+    const { deps, post } = await reportsApp();
+    const body = { gameId: ids.game, buildHash: 'b_1', text: 'stuck', requestKey: 'bug-approved', skipRepair: true };
+    const first = (await (await post(body, ids.player)).json()) as Created;
+    deps.db.update(schema.reports).set({ approval: 'approved' }).where(eq(schema.reports.id, first.reportId)).run();
+    const retried = await post(
+      { ...body, captures: [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }] },
+      ids.player,
+    );
+    const result = (await retried.json()) as Created & { capturesStored: number };
+    expect(result).toMatchObject({ capturesStored: 1 });
+    expect(result.reportId).not.toBe(first.reportId);
+    expect(
+      deps.db.select().from(schema.reports).where(eq(schema.reports.id, first.reportId)).get()?.capturesJson,
+    ).toBeNull();
+  });
+
   it('keeps a player report out of the Executor notification queue', async () => {
     const { deps, post } = await reportsApp();
     expect((await post(crash(), ids.player)).status).toBe(201);

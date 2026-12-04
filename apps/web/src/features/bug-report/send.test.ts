@@ -81,6 +81,16 @@ describe('sendReport', () => {
     expect(queued()).toEqual([{ text: 'the door is stuck' }]);
   });
 
+  it('rejects an old API response that did not acknowledge captures', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => created()),
+    );
+    const captures = [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }];
+    await expect(bug.sendReport({ text: 'stuck', captures })).rejects.toThrow('report_captures_not_stored');
+    expect(queued()).toEqual([]);
+  });
+
   it('fails for retry instead of dropping recent captures when offline', async () => {
     vi.stubGlobal(
       'fetch',

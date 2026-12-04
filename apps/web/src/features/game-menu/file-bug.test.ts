@@ -26,6 +26,19 @@ describe('filing a bug from the play menu (#1326)', () => {
     expect(report).toHaveBeenCalledWith(expect.objectContaining({ captures }));
   });
 
+  it('does not upload duplicate images when an owner retries a failed report', async () => {
+    const report = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce({ reportId: 'r1' });
+    const admit = vi.fn().mockResolvedValue({ kind: 'accepted', jobId: 'job-7' });
+    upload.mockResolvedValue({ id: 'image-1' });
+    const captures = [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }];
+    await expect(fileBug({ admit, report }, { ...target, owner: true }, { ...bug, captures })).rejects.toThrow(
+      'offline',
+    );
+    expect(upload).not.toHaveBeenCalled();
+    await fileBug({ admit, report }, { ...target, owner: true }, { ...bug, captures });
+    expect(upload).toHaveBeenCalledOnce();
+  });
+
   it('attaches captured stills to the admitted repair conversation', async () => {
     upload.mockImplementation(async (_jobId: string, file: File) => ({ id: file.name }));
     const admit = vi.fn().mockResolvedValue({ kind: 'accepted', jobId: 'job-7' });

@@ -15,7 +15,15 @@ export type Report = BugContext & {
   liveTicket?: string;
 };
 export type ReportResult =
-  { reportId: string; route?: string; jobId?: string; pendingBudget?: true; resetsAt?: string } | { queued: true };
+  | {
+      reportId: string;
+      route?: string;
+      jobId?: string;
+      pendingBudget?: true;
+      resetsAt?: string;
+      capturesStored?: number;
+    }
+  | { queued: true };
 
 const QUEUE_KEY = 'ogm.reports.queue';
 const FRAMES = 5;
@@ -56,7 +64,11 @@ export async function sendReport(input: {
     }
   }
   try {
-    return await post(report);
+    const result = await post(report);
+    if (report.captures?.length && result.capturesStored !== report.captures.length) {
+      throw new Error('report_captures_not_stored');
+    }
+    return result;
   } catch (e) {
     if (!unreachable(e) || report.liveTicket || report.captures?.length) throw e;
     const queuedReport = { ...report };
@@ -113,10 +125,14 @@ function post(report: Report) {
       return [{ file: match[1].slice(0, 300), line, ...(col !== undefined ? { col } : {}) }];
     }),
   };
-  return api<{ reportId: string; route?: string; jobId?: string; pendingBudget?: true; resetsAt?: string }>(
-    '/reports',
-    { method: 'POST', json: { ...report, ...(error ? { error } : {}) } },
-  );
+  return api<{
+    reportId: string;
+    route?: string;
+    jobId?: string;
+    pendingBudget?: true;
+    resetsAt?: string;
+    capturesStored?: number;
+  }>('/reports', { method: 'POST', json: { ...report, ...(error ? { error } : {}) } });
 }
 
 function unreachable(e: unknown): boolean {

@@ -37,13 +37,6 @@ export async function fileBug(
       plan: { ...request.plan, title: line.length > 120 ? `${line.slice(0, 119)}…` : line },
     });
     if (result.kind !== 'accepted' || !('jobId' in result)) throw new Error('bug_not_admitted');
-    if (bug.captures?.length || bug.replay) {
-      try {
-        await attachCaptures(result.jobId, bug.captures ?? [], bug.replay);
-      } catch {
-        // Keep the admitted bug conversation available when attachment storage is temporarily unavailable.
-      }
-    }
     const report = await deps.report({
       text: `${bug.text}\n\n${bug.log}`.slice(0, REPORT_TEXT_MAX),
       skipRepair: true,
@@ -51,6 +44,13 @@ export async function fileBug(
       ...(bug.captures?.length ? { captures: bug.captures.slice(0, 3) } : {}),
     });
     await attachReportReplay(report, bug.replay);
+    if (bug.captures?.length || bug.replay) {
+      try {
+        await attachCaptures(result.jobId, bug.captures ?? [], bug.replay);
+      } catch {
+        // Keep the admitted bug conversation available when attachment storage is temporarily unavailable.
+      }
+    }
     return { jobId: result.jobId };
   }
   const report = await deps.report({

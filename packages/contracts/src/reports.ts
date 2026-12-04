@@ -49,6 +49,7 @@ export const CreateReport = z.union([
 export const ReportRoute = z.enum(['game_repair', 'platform', 'editor_hint', 'stored']);
 export const CreateReportResponse = z.object({
   reportId: Id,
+  capturesStored: z.number().int().min(0).max(3).optional(),
   signature: z.string().length(64),
   route: ReportRoute,
   jobId: Id.optional(),
