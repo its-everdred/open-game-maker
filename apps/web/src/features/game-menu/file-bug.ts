@@ -8,7 +8,12 @@ import { api } from '../../lib/api/client';
 type Admit = (
   request: CreateJobRequest,
 ) => Promise<{ kind: 'accepted'; jobId: string } | { kind: 'refused' } | { kind: string }>;
-type Report = (input: { text: string; skipRepair?: boolean; requestKey?: string }) => Promise<unknown>;
+type Report = (input: {
+  text: string;
+  skipRepair?: boolean;
+  requestKey?: string;
+  captures?: BugCapture[];
+}) => Promise<unknown>;
 
 /** The report route caps a report's text; the description comes first so the log is what gets cut. */
 export const REPORT_TEXT_MAX = 2000;
@@ -43,6 +48,7 @@ export async function fileBug(
       text: `${bug.text}\n\n${bug.log}`.slice(0, REPORT_TEXT_MAX),
       skipRepair: true,
       requestKey: `bug-${bug.attempt}`,
+      ...(bug.captures?.length ? { captures: bug.captures.slice(0, 3) } : {}),
     });
     await attachReportReplay(report, bug.replay);
     return { jobId: result.jobId };
@@ -51,6 +57,7 @@ export async function fileBug(
     text: `${bug.text}\n\n${bug.log}`.slice(0, REPORT_TEXT_MAX),
     skipRepair: true,
     requestKey: `bug-${bug.attempt}`,
+    ...(bug.captures?.length ? { captures: bug.captures.slice(0, 3) } : {}),
   });
   await attachReportReplay(report, bug.replay);
   return {};

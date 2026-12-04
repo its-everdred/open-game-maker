@@ -101,6 +101,7 @@ export function recordReport(
         text: body.text ?? null,
         errorJson: body.error ? JSON.stringify(body.error) : null,
         screenshot: body.screenshot ?? null,
+        capturesJson: body.captures?.length ? JSON.stringify(body.captures) : null,
         requestKey: body.requestKey ?? null,
         signature: sig,
         platformSignature: platformSig,

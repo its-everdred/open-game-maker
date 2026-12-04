@@ -81,6 +81,18 @@ describe('sendReport', () => {
     expect(queued()).toEqual([{ text: 'the door is stuck' }]);
   });
 
+  it('fails for retry instead of dropping recent captures when offline', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('offline');
+      }),
+    );
+    const captures = [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }];
+    await expect(bug.sendReport({ text: 'stuck', captures })).rejects.toThrow('offline');
+    expect(queued()).toEqual([]);
+  });
+
   it('does not persist a screenshot in the shared offline queue', async () => {
     vi.stubGlobal(
       'fetch',

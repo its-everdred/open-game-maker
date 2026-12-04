@@ -15,6 +15,17 @@ describe('filing a bug from the play menu (#1326)', () => {
     post.mockReset();
   });
 
+  it('includes all recent captures in a player report', async () => {
+    const report = vi.fn().mockResolvedValue({ reportId: 'report-1' });
+    const captures = [
+      { label: 'Now', image: 'data:image/webp;base64,YWJj' },
+      { label: '−5 s', image: 'data:image/webp;base64,ZGVm' },
+      { label: '−10 s', image: 'data:image/webp;base64,Z2hp' },
+    ];
+    await fileBug({ admit: vi.fn(), report }, { ...target, owner: false }, { ...bug, captures });
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ captures }));
+  });
+
   it('attaches captured stills to the admitted repair conversation', async () => {
     upload.mockImplementation(async (_jobId: string, file: File) => ({ id: file.name }));
     const admit = vi.fn().mockResolvedValue({ kind: 'accepted', jobId: 'job-7' });

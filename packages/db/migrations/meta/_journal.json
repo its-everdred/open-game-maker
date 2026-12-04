@@ -470,6 +470,13 @@
       "when": 1796331491365,
       "tag": "20261203205811_parallel_the_phantom",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "6",
+      "when": 1796380876700,
+      "tag": "20261204104116_report_captures",
+      "breakpoints": true
     }
   ]
 }

@@ -376,6 +376,7 @@ const routes = new Hono<ApiBindings>()
       ...(report.text ? { text: report.text } : {}),
       ...(report.errorJson ? { error: JSON.parse(report.errorJson) as ReportError } : {}),
       ...(report.screenshot ? { screenshot: report.screenshot } : {}),
+      ...(report.capturesJson ? { captures: JSON.parse(report.capturesJson) } : {}),
       hasBundle: report.bundleKey !== null,
       createdAt: report.createdAt,
     });

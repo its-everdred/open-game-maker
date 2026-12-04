@@ -9,6 +9,7 @@ export type Report = BugContext & {
   text?: string;
   error?: ReportError;
   screenshot?: string;
+  captures?: { label: string; image: string }[];
   skipRepair?: boolean;
   requestKey?: string;
   liveTicket?: string;
@@ -43,6 +44,7 @@ export async function sendReport(input: {
   requestKey?: string;
   liveTicket?: string;
   omitError?: boolean;
+  captures?: { label: string; image: string }[];
 }): Promise<ReportResult> {
   const { omitError, ...fields } = input;
   const report: Report = { ...bugContext(), ...fields, ...(omitError ? {} : { error: lastError }) };
@@ -56,7 +58,7 @@ export async function sendReport(input: {
   try {
     return await post(report);
   } catch (e) {
-    if (!unreachable(e) || report.liveTicket) throw e;
+    if (!unreachable(e) || report.liveTicket || report.captures?.length) throw e;
     const queuedReport = { ...report };
     delete queuedReport.screenshot;
     writeQueue([...readQueue(), queuedReport]);

@@ -15,6 +15,7 @@ export const reports = sqliteTable(
     text: text('text'),
     errorJson: text('error_json'),
     screenshot: text('screenshot'),
+    capturesJson: text('captures_json'),
     requestKey: text('request_key'),
     signature: text('signature').notNull(),
     platformSignature: text('platform_signature'),

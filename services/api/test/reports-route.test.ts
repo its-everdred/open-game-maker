@@ -10,6 +10,24 @@ import { allowJobCreate } from '../src/jobs/rate-limit.js';
 type Created = { reportId: string; signature: string; route: string; jobId?: string; pendingBudget?: true };
 
 describe('POST /api/v1/reports', () => {
+  it('stores recent screenshots privately for report readback', async () => {
+    const { app, post } = await reportsApp();
+    const captures = [
+      { label: 'Now', image: 'data:image/webp;base64,YWJj' },
+      { label: '−5 s', image: 'data:image/webp;base64,ZGVm' },
+      { label: '−10 s', image: 'data:image/webp;base64,Z2hp' },
+    ];
+    const response = await post({ gameId: ids.game, buildHash: 'b_1', text: 'door stuck', captures });
+    expect(response.status).toBe(201);
+    const { reportId } = (await response.json()) as Created;
+    const read = (user: string) =>
+      app.request(`/api/v1/reports/${reportId}`, { headers: { ...asUser(user), cookie: 'session=test' } });
+    expect((await read(ids.player)).status).toBe(403);
+    const admin = await read(ids.admin);
+    expect(admin.status).toBe(200);
+    expect(await admin.json()).toMatchObject({ captures });
+  });
+
   it('keeps a player report out of the Executor notification queue', async () => {
     const { deps, post } = await reportsApp();
     expect((await post(crash(), ids.player)).status).toBe(201);
