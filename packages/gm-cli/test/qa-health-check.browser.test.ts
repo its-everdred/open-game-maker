@@ -2,7 +2,8 @@ import { createServer, type Server } from 'node:http';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as frameControl from '../src/qa-frame-control.js';
 import { command } from '../src/commands/qa/health-check.js';
 import type { GmContext } from '../src/command.js';
 
@@ -151,6 +152,29 @@ async function check(
 }
 
 describe('real tile-to-pause check', () => {
+  it('reports host starvation as inconclusive before attributing a game failure', async () => {
+    const blank = vi.spyOn(frameControl, 'measureBlankFrameRate').mockResolvedValue(60);
+    const rendered = vi.spyOn(frameControl, 'measureRenderedFrameRate').mockResolvedValue(4);
+    try {
+      expect(await check('iphone', 'starved')).toBe(75);
+      const report = JSON.parse(readFileSync(join(root, 'starved', 'health-check.json'), 'utf8'));
+      expect(report.frameControl).toEqual({ blank: 60, rendered: 4 });
+      expect(report.failures).toEqual(['inconclusive: host frame control failed or fell below 20 fps']);
+    } finally {
+      blank.mockRestore();
+      rendered.mockRestore();
+    }
+  }, 120_000);
+  it('reports an unavailable frame control as inconclusive', async () => {
+    const blank = vi.spyOn(frameControl, 'measureBlankFrameRate').mockRejectedValue(new Error('control timed out'));
+    try {
+      expect(await check('iphone', 'control-error')).toBe(75);
+      const report = JSON.parse(readFileSync(join(root, 'control-error', 'health-check.json'), 'utf8'));
+      expect(report.failures).toEqual(['inconclusive: host frame control failed or fell below 20 fps']);
+    } finally {
+      blank.mockRestore();
+    }
+  }, 120_000);
   it('waits for a delayed first-frame signal after loading completes', async () => {
     delayedFrame = true;
     try {
