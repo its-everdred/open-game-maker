@@ -4,13 +4,13 @@ import { join } from 'node:path';
 
 import { expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ loads: vi.fn(), cardFiles: vi.fn(), index: {} }));
+const mocks = vi.hoisted(() => ({ loads: vi.fn(), cardFileGroups: vi.fn(), index: {} }));
 
 vi.mock('@ogm/asset-cards', async (importOriginal) => {
   const original = await importOriginal<typeof import('@ogm/asset-cards')>();
   return {
     ...original,
-    cardFiles: mocks.cardFiles,
+    cardFileGroups: mocks.cardFileGroups,
     loadCatalog: mocks.loads,
   };
 });
@@ -24,7 +24,9 @@ it('waits for changing inputs to settle before rebuilding an unstable catalog', 
   try {
     const catalog = join(root, 'catalog.json');
     writeFileSync(catalog, 'initial');
-    mocks.cardFiles.mockResolvedValue([]);
+    mocks.cardFileGroups.mockImplementation(async function* () {
+      yield [];
+    });
     const projection = { packs: [], assets: [], uncardedRoots: [] };
     mocks.loads.mockImplementation(async (_root, _index, loadIndex) => {
       await loadIndex(root);
@@ -46,7 +48,7 @@ it('waits for changing inputs to settle before rebuilding an unstable catalog', 
     writeFileSync(catalog, 'changed again during intake');
     clock = 12000;
     await load();
-    await vi.waitFor(() => expect(mocks.cardFiles).toHaveBeenCalledTimes(4));
+    await vi.waitFor(() => expect(mocks.cardFileGroups).toHaveBeenCalledTimes(4));
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(mocks.loads).toHaveBeenCalledTimes(2);
 

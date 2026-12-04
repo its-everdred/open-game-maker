@@ -5,7 +5,7 @@ import { join, relative } from 'node:path';
 import {
   INDEX_PATH,
   USED_IN_PATH,
-  cardFiles,
+  cardFileGroups,
   loadCatalog,
   readUsedIn,
   usedInByAsset,
@@ -22,35 +22,34 @@ async function fingerprint(
   current: CatalogIndex,
   trees: Map<string, ReturnType<typeof treeFingerprinter>>,
 ): Promise<{ value: string; usage: string; newestChange: number }> {
-  const files = [
-    join(root, 'catalog.json'),
-    join(root, INDEX_PATH),
-    ...(await cardFiles(root)),
-    ...current.packs.map((pack) => join(root, 'packs', pack.id, 'pack.json')),
-  ];
   const hash = createHash('sha256');
   let newestChange = 0;
   const usage = await usageState(root);
   newestChange = Math.max(newestChange, usage.newestChange);
   const usageKey = usage.key;
-  for (let offset = 0; offset < files.length; offset += 32) {
-    const slice = files.slice(offset, offset + 32);
-    const info = await Promise.all(
-      slice.map((file) =>
-        stat(file).catch((error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT') return undefined;
-          throw error;
-        }),
-      ),
-    );
-    for (let at = 0; at < slice.length; at++) {
-      const value = info[at];
-      if (slice[at] !== join(root, INDEX_PATH)) newestChange = Math.max(newestChange, value?.ctimeMs ?? Date.now());
-      hash.update(
-        `${relative(root, slice[at]!)}\0${value?.ino ?? 'missing'}\0${value?.mtimeMs ?? 0}\0${value?.ctimeMs ?? 0}\0${value?.size ?? 0}\n`,
+  const hashFiles = async (files: readonly string[]) => {
+    for (let offset = 0; offset < files.length; offset += 32) {
+      const slice = files.slice(offset, offset + 32);
+      const info = await Promise.all(
+        slice.map((file) =>
+          stat(file).catch((error: NodeJS.ErrnoException) => {
+            if (error.code === 'ENOENT') return undefined;
+            throw error;
+          }),
+        ),
       );
+      for (let at = 0; at < slice.length; at++) {
+        const value = info[at];
+        if (slice[at] !== join(root, INDEX_PATH)) newestChange = Math.max(newestChange, value?.ctimeMs ?? Date.now());
+        hash.update(
+          `${relative(root, slice[at]!)}\0${value?.ino ?? 'missing'}\0${value?.mtimeMs ?? 0}\0${value?.ctimeMs ?? 0}\0${value?.size ?? 0}\n`,
+        );
+      }
     }
-  }
+  };
+  await hashFiles([join(root, 'catalog.json'), join(root, INDEX_PATH)]);
+  for await (const group of cardFileGroups(root)) await hashFiles(group);
+  await hashFiles(current.packs.map((pack) => join(root, 'packs', pack.id, 'pack.json')));
   const base = await realpath(root);
   const roots = new Set(current.uncardedRoots);
   for (const key of trees.keys()) if (!roots.has(key)) trees.delete(key);
