@@ -19,6 +19,7 @@ import {
   HEALTH_DEVICES,
   HEALTH_ROLES,
   expectedHealthHttpError,
+  healthCaptureFrame,
   healthFrameReady,
   healthMenuError,
   healthAssetFailure,
@@ -100,6 +101,7 @@ export const command: GmCommand = {
           canvasCount?: number;
           loadingVisible?: boolean | null;
           spreads?: (number | null)[];
+          captureErrors?: ('timeout' | 'other' | null)[];
         }
       | undefined;
     let sessionFamilyHash: string | undefined;
@@ -395,8 +397,10 @@ export const command: GmCommand = {
                 frameReadiness.canvasCount = canvases.length;
                 frameReadiness.loadingVisible = loadingVisible;
                 frameReadiness.spreads = [];
+                frameReadiness.captureErrors = [];
                 for (const canvas of canvases.slice(0, 8)) {
-                  const image = await canvas.screenshot({ timeout: 5_000 }).catch(() => undefined);
+                  const { image, error } = await healthCaptureFrame(() => canvas.screenshot({ timeout: 5_000 }));
+                  frameReadiness.captureErrors.push(error);
                   const spread = image ? await frameStddev(image) : null;
                   frameReadiness.spreads.push(spread);
                   if (spread !== null && healthFrameReady(trace, spread, BLANK_STDDEV, loadingVisible !== false)) {
@@ -550,6 +554,7 @@ export const command: GmCommand = {
           });
         }
       } finally {
+        if (browser && (await verify.pageExceededMemory(browser))) failures.push('page exceeded 4 GB');
         if (browser)
           await bounded(browser.close(), 5_000, 'browser close').catch(() => {
             failures.push('browser did not close');

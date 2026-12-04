@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { launch, openGame } from './browser.js';
+import { pageExceededMemory } from './browser-scope.js';
 import type { InputScript } from './inputs.js';
 import type { Browser } from 'playwright';
 
@@ -84,11 +85,13 @@ export async function simulate(options: SimOptions): Promise<SimResult> {
         unchecked,
       };
       writeFileSync(join(options.outDir, SIM_RESULT), `${JSON.stringify(result, null, 2)}\n`);
+      if (browser && (await pageExceededMemory(browser))) throw new Error('page exceeded 4 GB');
       return result;
     } finally {
       await game.close().catch(() => {});
     }
   } catch (error) {
+    if (browser && (await pageExceededMemory(browser))) throw new Error('page exceeded 4 GB', { cause: error });
     throw timedOut ? new Error(`gm sim timed out after ${timeoutMs} ms`) : error;
   } finally {
     clearTimeout(timer);

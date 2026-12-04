@@ -50,6 +50,18 @@ function library(): string {
   const packs = readdirSync(join(FIXTURE, 'packs')).map((id) => ({ id, title: id }));
   packs.push({ id: 'loose-music', title: 'Loose Music', version: 'v1', card: null } as never);
   writeFileSync(join(root, 'catalog.json'), JSON.stringify({ packs }));
+  // Filesystem mtimes can have finer precision than Date.now(). Keep every input
+  // safely before the build start, including directories used as dependencies.
+  const fixtureTime = new Date('2020-01-01T00:00:00Z');
+  function backdate(path: string): void {
+    for (const entry of readdirSync(path, { withFileTypes: true })) {
+      const child = join(path, entry.name);
+      if (entry.isDirectory()) backdate(child);
+      else utimesSync(child, fixtureTime, fixtureTime);
+    }
+    utimesSync(path, fixtureTime, fixtureTime);
+  }
+  backdate(root);
   return root;
 }
 
@@ -92,8 +104,10 @@ describe('persisted catalogue search snapshot', () => {
   it('answers from the snapshot without walking pack files again', async () => {
     const root = library();
     await searchCatalogue(root, { words: 'zanzibar' }, 10);
-    // An unreadable tree would drop the file from a fresh projection; the snapshot still has it.
-    chmodSync(join(root, 'packs', 'loose-music', 'v1', 'extracted'), 0o000);
+    expect(existsSync(join(root, CATALOG_SNAPSHOT_PATH))).toBe(true);
+    // Only the versioned extracted root is tracked, so removing a nested file
+    // makes a fresh walk differ without invalidating the snapshot.
+    rmSync(join(root, 'packs', 'loose-music', 'v1', 'extracted', 'Music', 'zanzibar theme.ogg'));
     const hits = await searchCatalogue(root, { words: 'zanzibar' }, 10);
     expect(hits.map((hit) => hit.asset.title)).toEqual(['zanzibar theme']);
   });

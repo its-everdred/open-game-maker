@@ -2,6 +2,7 @@ export * from './report.js';
 export * from './budgets.js';
 export * from './console.js';
 export * from './browser.js';
+export * from './browser-scope.js';
 export * from './hooks.js';
 export * from './capture.js';
 export * from './inputs.js';

@@ -88,4 +88,23 @@ rc=0
 SCOPE_FAIL=1 "$tmp/scope-wrapper" alpha > "$tmp/scope-output" || rc=$?
 [[ $rc == 55 && ! -e $SCOPE_RESULT ]]
 grep -qx "exit=55 og-publish alpha" "$tmp/scope-output"
+# Apply the publisher hunk to a failing fixture and exercise the real scope wrapper.
+mkdir -p "$tmp/publisher"
+cat > "$tmp/publisher/og-publish.sh" <<'STUB'
+#!/usr/bin/env bash
+D=$(dirname "$0")
+S=$1
+exec 8>"$D/.og-publish.lock"; flock 8
+r=1
+echo "exit=$r og-publish $S"
+STUB
+sed '/^--- og-merge.sh/,$d' "$patch_dir/og-parallel-publish.patch" > "$tmp/publisher.patch"
+patch -s -d "$tmp/publisher" -p0 < "$tmp/publisher.patch"
+cp "$patch_dir/og-publish-scope.sh" "$tmp/publisher/"
+printf '#!/usr/bin/env bash\n' > "$tmp/publisher/og-publish-slots.sh"
+chmod +x "$tmp/publisher/og-publish.sh"
+rc=0
+"$tmp/publisher/og-publish.sh" alpha > "$tmp/publisher-output" || rc=$?
+[[ $rc == 1 && $(grep -c '^exit=.* og-publish alpha$' "$tmp/publisher-output") == 1 ]]
+grep -qx 'exit=1 og-publish alpha' "$tmp/publisher-output"
 echo 'parallel publish tests passed'

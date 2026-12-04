@@ -2,6 +2,17 @@
 export const HEALTH_ROLES = ['owner', 'player', 'family'] as const;
 export const HEALTH_DEVICES = ['iphone', 'android'] as const;
 
+/** Retain a bounded failure category without recording Playwright error text or URLs. */
+export async function healthCaptureFrame(
+  screenshot: () => Promise<Buffer>,
+): Promise<{ image?: Buffer; error: 'timeout' | 'other' | null }> {
+  try {
+    return { image: await screenshot(), error: null };
+  } catch (error) {
+    return { error: error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'other' };
+  }
+}
+
 /** Preserve infrastructure errors so the health runner can classify them as incomplete. */
 export function healthMenuError(error: unknown, browserDeadline: boolean): unknown {
   if (browserDeadline || !(error instanceof Error) || error.name !== 'TimeoutError') return error;

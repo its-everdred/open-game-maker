@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { launch, VIEWPORTS } from './browser.js';
+import { pageExceededMemory } from './browser-scope.js';
 import { watchCspViolations } from './csp.js';
 import { acquireSlot } from './semaphore.js';
 import type { GateResult } from './gates/index.js';
@@ -147,6 +148,8 @@ export async function runBoot(options: {
     checks.push({ id: 'boot', ok: false, detail: error instanceof Error ? error.message : String(error) });
   } finally {
     try {
+      if (browser && (await pageExceededMemory(browser)))
+        checks.push({ id: 'boot', ok: false, detail: 'page exceeded 4 GB' });
       if (browser) await closeBounded(browser.close());
     } finally {
       slot?.release();

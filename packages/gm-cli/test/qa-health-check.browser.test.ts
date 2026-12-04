@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as frameControl from '../src/qa-frame-control.js';
+import * as healthCheck from '../src/qa-health-check.js';
 import { command } from '../src/commands/qa/health-check.js';
 import type { GmContext } from '../src/command.js';
 
@@ -168,6 +169,7 @@ describe('real tile-to-pause check', () => {
       const report = JSON.parse(readFileSync(join(root, 'player-menu', 'health-check.json'), 'utf8'));
       expect(report.frameReadiness).toMatchObject({ iframeVisible: true, canvasCount: 1, loadingVisible: false });
       expect(report.frameReadiness.spreads[0]).toBeGreaterThanOrEqual(4);
+      expect(report.frameReadiness.captureErrors).toEqual([null]);
     } finally {
       playerMenu = false;
     }
@@ -183,6 +185,14 @@ describe('real tile-to-pause check', () => {
     } finally {
       stuckLoading = false;
     }
+  }, 240_000);
+  it('records a capture timeout without passing readiness', async () => {
+    vi.spyOn(healthCheck, 'healthCaptureFrame').mockResolvedValue({ error: 'timeout' });
+    expect(await check('android', 'capture-timeout')).toBe(1);
+    const report = JSON.parse(readFileSync(join(root, 'capture-timeout', 'health-check.json'), 'utf8'));
+    expect(report.failures).toContain('game did not reach a ready first frame');
+    expect(report.frameReadiness.spreads).toEqual([null]);
+    expect(report.frameReadiness.captureErrors).toEqual(['timeout']);
   }, 240_000);
   it('rechecks a first-frame timeout with expected denials while the game is open', async () => {
     playerSession = true;

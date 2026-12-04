@@ -3,7 +3,11 @@ import type { GmContext } from '../src/context.js';
 
 const checkReviewPlay = vi.hoisted(() => vi.fn());
 const release = vi.hoisted(() => vi.fn());
-vi.mock('@ogm/gm-verify', () => ({ checkReviewPlay, acquireSlot: async () => ({ release }) }));
+vi.mock('@ogm/gm-verify', () => ({
+  checkReviewPlay,
+  acquireSlot: async () => ({ release }),
+  pageExceededMemory: async () => false,
+}));
 import { command } from '../src/commands/qa/review-play.js';
 
 it('passes the exact scenario and storage state to the WebKit checker and reports its failure', async () => {

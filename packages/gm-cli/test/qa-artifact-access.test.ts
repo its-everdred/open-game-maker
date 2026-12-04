@@ -7,7 +7,7 @@ import { operatorArtifactUrl } from '../src/qa-artifact-access.js';
 import { tempDir } from './helpers.js';
 
 const { acquireSlot, launch } = vi.hoisted(() => ({ acquireSlot: vi.fn(), launch: vi.fn() }));
-vi.mock('@ogm/gm-verify', () => ({ acquireSlot, launch }));
+vi.mock('@ogm/gm-verify', () => ({ acquireSlot, launch, pageExceededMemory: async () => false }));
 
 afterEach(() => {
   vi.useRealTimers();
