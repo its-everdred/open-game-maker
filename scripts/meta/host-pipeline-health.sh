@@ -66,6 +66,12 @@ for R in its-everdred/open-game-maker its-everdred/open-games; do n=$(gh issue l
 b=$(gh pr list -R its-everdred/open-games --state open --head executor/core-bump --json number -q '.[0].number' 2>/dev/null); [ -n "$b" ] && [ -f "$E/og-merge-$b.log" ] && tail -1 "$E/og-merge-$b.log" | grep -q '^exit=[1-9]' && echo "BUMP-RED core bump PR #$b failed og-merge: $(grep -m1 -E 'build FAILED|test FAILED|typecheck FAILED' "$E/og-merge-$b.log") (fix the game it names, then re-run)"
 # 16. Disk use (12-02: NVMe at 79%; cold data moves to the SATA SSD at /mnt/data, ogm-purge.timer prunes daily).
 df -P / /mnt/data 2>/dev/null | awk 'NR>1 && $5+0>85 {print "DISK-HIGH "$6" at "$5" (run ~/.local/bin/ogm-purge.sh dry, then move cold data to /mnt/data)"}'
+# 12-04: a remounted SSD can list folders from cache while every file read fails (EIO), and a restore owed after
+# Kevin's remount went unnoticed for 3 h. Read one small file even when ssd-paused is set; flag an owed restore.
+if mountpoint -q /mnt/data; then
+  if ! timeout 10 head -c 1 /mnt/data/README.md >/dev/null 2>&1; then echo "SSD-UNREADABLE /mnt/data mounted but file reads fail (EIO): Kevin re-seats cable/port and remounts; then run ~/.local/bin/ogm-ssd-restore.sh"
+  elif tail -1 ~/.cache/ogm-ssd-restore.log 2>/dev/null | grep -q 'exit=1 ssd-restore'; then echo "SSD-RESTORE-OWED /mnt/data is readable and the last ogm-ssd-restore.sh failed: run it now (heavy slice; copies to NVMe, deletes nothing)"; fi
+fi
 mountpoint -q /mnt/data || echo "SSD-UNMOUNTED /mnt/data is not mounted: assets-local/packs and the archive point there"
 # Read-only check without writing (12-03: the failing SSD must get no writes); the ssd-paused marker means Kevin knows (drive being returned).
 [ -f ~/.local/state/ogm/ssd-paused ] || { mountpoint -q /mnt/data && findmnt -no OPTIONS /mnt/data | grep -qE '(^|,)ro(,|$)' && echo "SSD-READONLY /mnt/data is mounted read-only (disk fault: journalctl -k | grep ata); stop writers, Kevin checks the cable/SMART"; }
