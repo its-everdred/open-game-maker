@@ -855,6 +855,37 @@ describe('changed look checks', { timeout: 60_000 }, () => {
 describe('gm look check with approved targets', { timeout: 60_000 }, () => {
   const SHEET = 'look/select.sheet.png';
 
+  it('still requires non-pending scope for a shared visual change', async () => {
+    const root = game();
+    const base = git(root, 'rev-parse', 'HEAD').trim();
+    mkdirSync(join(root, 'review'));
+    mkdirSync(join(root, 'src'), { recursive: true });
+    writeFileSync(join(root, 'review/decisions.json'), JSON.stringify({ screens: { select: { target: null } } }));
+    writeFileSync(join(root, 'src/game.ts'), 'export const game = 1;');
+    const blob = git(root, 'hash-object', 'src/game.ts').trim();
+    writeFileSync(
+      join(root, 'design/look-scope.json'),
+      JSON.stringify({ source: base, inputs: { 'src/game.ts': blob }, screens: { select: {} } }),
+    );
+    commit(root);
+    const result = await gm(['look', 'check', '--changed', base], { cwd: root });
+    expect(result.code).toBe(1);
+    expect(result.err.join('\n')).toContain('visual changes need a ticket scope');
+  });
+
+  it('does not require a visual scope for changes to a pending screen', async () => {
+    const root = game();
+    const base = git(root, 'rev-parse', 'HEAD').trim();
+    mkdirSync(join(root, 'review'));
+    mkdirSync(join(root, 'src/screens'), { recursive: true });
+    writeFileSync(join(root, 'review/decisions.json'), JSON.stringify({ screens: { select: { target: null } } }));
+    writeFileSync(join(root, 'src/screens/select.ts'), 'export const select = 1;');
+    commit(root);
+    const result = await gm(['look', 'check', '--changed', base], { cwd: root });
+    expect(result.code).toBe(0);
+    expect(result.err.join('\n')).toContain('pending look target for "select"');
+  });
+
   it('skips old scope evidence for a pending screen in changed checks', async () => {
     const root = game();
     const base = git(root, 'rev-parse', 'HEAD').trim();

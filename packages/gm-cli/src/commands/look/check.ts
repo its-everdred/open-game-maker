@@ -348,10 +348,17 @@ export const command: GmCommand = {
         }
       }
       const inputs = visualInputs(root, game, ancestor);
+      const inputScreen = (path: string) =>
+        /(?:^|\/)screens\/(?:target\/)?([a-z0-9][a-z0-9-]*)(?:\.(?:png|tsx?|jsx?)|\/)/.exec(path)?.[1];
+      const pendingInput = (path: string) => {
+        const name = inputScreen(path);
+        return name !== undefined && screens.some((screen) => screen.name === name && screen.pending);
+      };
       const captures = committed.length === 0 ? stills.filter((still) => ticketCapture(root, still, ancestor)) : [];
       if (
-        (Object.keys(inputs).length > 0 || captures.length > 0) &&
-        (!scope || Object.keys(scope.screens).length === 0)
+        (Object.keys(inputs).some((path) => !pendingInput(path)) || captures.length > 0) &&
+        (!scope ||
+          !Object.keys(scope.screens).some((name) => !screens.some((screen) => screen.name === name && screen.pending)))
       )
         results.push({
           path: scopePath,
@@ -361,9 +368,8 @@ export const command: GmCommand = {
         });
       if (scope) {
         for (const path of Object.keys(inputs)) {
-          const match = /(?:^|\/)screens\/(?:target\/)?([a-z0-9][a-z0-9-]*)(?:\.(?:png|tsx?|jsx?)|\/)/.exec(path);
-          const name = match?.[1];
-          if (name && screens.some((screen) => screen.name === name) && !scope.screens[name])
+          const name = inputScreen(path);
+          if (name && !pendingInput(path) && screens.some((screen) => screen.name === name) && !scope.screens[name])
             results.push({ path: scopePath, status: 'missing', detail: `visual scope is missing screen "${name}"` });
         }
       }
