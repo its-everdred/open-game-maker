@@ -112,6 +112,7 @@ export async function deliverReview(
       dispatch.mode === 'rework' && retry
         ? await aiurReworkDelivery(client, key, dispatch.at).findMarker(input.ticket, marker)
         : null;
+    if (found?.pending) throw new Error('review_rework_pending');
     if (isOlderRound()) dispatch.mode = 'message';
     if (found?.runId) {
       // The previous rework already delivered this feedback.
