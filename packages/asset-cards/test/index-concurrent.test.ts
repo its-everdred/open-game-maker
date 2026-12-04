@@ -32,3 +32,19 @@ it('keeps one concurrent replacement but rewrites after a later card touch', asy
   expect((await stat(path)).ino).not.toBe(before.ino);
   expect(await isStale(root)).toBe(false);
 }, 60_000);
+
+it('preserves an equivalent newer index written independently, but replaces an older one', async () => {
+  const { buildIndex, writeIndex, INDEX_PATH } = await import('../src/build.js');
+  const root = libraryCopy();
+  const index = await buildIndex(root);
+  await writeIndex(root, index);
+  const path = join(root, INDEX_PATH);
+  const before = await stat(path);
+  await writeIndex(root, { ...index, built: 'a different build time' }, Date.now() - 10_000);
+  expect((await stat(path)).ino).toBe(before.ino);
+  await writeIndex(root, { ...index, vocab: 'different' }, Date.now() - 10_000);
+  const different = await stat(path);
+  expect(different.ino).not.toBe(before.ino);
+  await writeIndex(root, index, Date.now() + 10_000);
+  expect((await stat(path)).ino).not.toBe(different.ino);
+}, 60_000);
