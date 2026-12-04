@@ -16,7 +16,7 @@ import { checkImageSlots } from '../../image-slots-check.js';
 import { checkPlayArea } from '../../play-area-check.js';
 import { findPlayAreaGame } from '../../play-area-config.js';
 import { checkPrReview } from '../../pr-review-check.js';
-import { entriesForTicket, readInventory } from '../../decision-inventory.js';
+import { entriesForTicket, inventoryFile, readInventory } from '../../decision-inventory.js';
 import { reviewScreens } from '../../look/screens.js';
 import { recipeSchema } from '../../sprite-forge.js';
 import {
@@ -151,7 +151,7 @@ function ticketGate(cwd: string, body: string, base: string, lane?: string, phas
     let hasTicketDecision = false;
     if (ticketNumber) {
       try {
-        const inventory = readInventory(join(root, 'docs', slug, 'decisions.json'));
+        const inventory = readInventory(inventoryFile(root, slug));
         hasTicketDecision = entriesForTicket(inventory, ticketNumber).some(
           (decision) =>
             decision.status === 'answered' &&
@@ -167,7 +167,7 @@ function ticketGate(cwd: string, body: string, base: string, lane?: string, phas
     const recorded = hasApprovedScreen || hasTicketDecision;
     if (!recorded)
       problems.push(
-        `lane:creative ${effectiveLabels.has('phase:build') ? 'phase:build needs an approved prototype' : 'phase:prototype needs an approved mock'} recorded in review/decisions.json or docs/<slug>/decisions.json`,
+        `lane:creative ${effectiveLabels.has('phase:build') ? 'phase:build needs an approved prototype' : 'phase:prototype needs an approved mock'} recorded in review/decisions.json or the decision inventory`,
       );
   }
   if (effectiveLabels.has('lane:clone')) {

@@ -650,6 +650,28 @@ describe('gm publish', () => {
     expect(JSON.parse(review.body.toString())).toMatchObject({ sha });
   });
 
+  it('filters weigh-in ids by the game-local inventory before the root one (#1964)', async () => {
+    git(origin, 'switch', '-qc', 'game-inventory', 'main');
+    mkdirSync(join(origin, 'games', 'blobs', 'docs'), { recursive: true });
+    writeFileSync(
+      join(origin, 'games', 'blobs', 'docs', 'decisions.json'),
+      JSON.stringify([
+        { id: 'enemies-first', status: 'answered', command_id: 'cp_01ARZ3NDEKTSV4RRFFQ69G5FAV' },
+        { id: 'loot-drop', status: 'answered' },
+        { id: 'town-shop', status: 'asked' },
+      ]),
+    );
+    git(origin, 'add', '-A');
+    git(origin, 'commit', '-qm', 'answer in the game-local inventory (#42)');
+    uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_local","buildId":"build_local"}' };
+
+    const run = await publish(['blobs', '--sha', git(origin, 'rev-parse', 'HEAD'), '--api', api]);
+
+    expect(run.code).toBe(0);
+    const review = requests.find(({ url }) => url.endsWith('/prototype-reviews'))!;
+    expect(JSON.parse(review.body.toString())).toMatchObject({ decisionIds: ['town-shop'] });
+  });
+
   it('defaults the slug to the game folder it runs in and builds an explicit --sha', async () => {
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_2","buildId":"build_2"}' };
 

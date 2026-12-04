@@ -26,6 +26,7 @@ import { checkPublishDist } from '../../dist-validation.js';
 import { CommandError, EXIT, UsageError, type GmCommand, type GmContext } from '../../command.js';
 import { printJson } from '../../context.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
+import { inventoryCandidates } from '../../decision-inventory.js';
 import { scanReferences, unlisted } from '../../references.js';
 import { saveMain, scanMain } from '../../used-in.js';
 import { mergePrototypeReviews, parsePrototypeReview } from '../../prototype-review.js';
@@ -448,8 +449,11 @@ export const command: GmCommand = {
           .replace(/\/\/[^/@]*@/, '//') || realpathSync(checkout);
       const usedIn =
         assetsRoot && typeof flags.sha !== 'string' ? await scanMain(work, commit, repoSource, ctx.err) : null;
-      if (!existsSync(join(work, 'docs', facts.slug, 'decisions.json')))
-        say(`review gate: no docs/${facts.slug}/decisions.json; prototype review is not configured`);
+      const inventoryPath = inventoryCandidates(facts.slug).find(
+        (path) => git(['cat-file', '-e', `${commit}:${path}`]).ok,
+      );
+      if (!inventoryPath)
+        say(`review gate: no decision inventory for ${facts.slug}; prototype review is not configured`);
       // The game's own build script is its production build; a script that already names a base or a mode keeps it.
       // The base stays relative because the games host serves every build under /g/<gameId>/<buildId>/.
       // The asset list is what ships: refuse before building when the code names an asset the list lacks.
@@ -890,9 +894,8 @@ export const command: GmCommand = {
             const prs = missingReviewPrs.length ? missingReviewPrs.join(', ') : 'one or more merged PRs';
             publishAttention ||= `${prs} lack a ## Prototype review section; posted the fallback review.`;
           }
-          const inventory = base
-            ? git(['show', `${commit}:docs/${facts.slug}/decisions.json`])
-            : { ok: false, out: '' };
+          const inventory =
+            base && inventoryPath ? git(['show', `${commit}:${inventoryPath}`]) : { ok: false, out: '' };
           let decisionIds: string[] = [];
           if (inventory.ok) {
             try {
