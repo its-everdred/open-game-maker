@@ -748,7 +748,7 @@ The full play check and web-deploy `--frames-only` check also run `gm qa resume-
 with the QA session and real network; targeted game-publish checks skip its long wait.
 Phone and tablet WebKit simulate visibility changes after 30 seconds and five minutes and record selected-game timings,
 request categories, service-worker control, image decode samples and stills. This does not simulate physical iOS suspension; check that on a device.
-Before each sample, a blank-page WebKit control below 20 fps reports an inconclusive check/host problem (exit 75); retry on a host with capacity. After a failed sample, a neutral rendered-page control also checks for browser starvation that a blank page may miss. Neither control waives the one-second resume threshold; a healthy control cannot rule out starvation affecting the loaded page alone.
+Before each sample, a blank-page WebKit control below 20 fps reports an inconclusive check/host problem (exit 75); retry on a host with capacity. After a failed sample, a neutral rendered-page control also checks for browser starvation that a blank page may miss. The report identifies each control by viewport, background interval and kind. If a games or deploy request fails during resume, a slow rendered control does not mask that independent failure. Neither control waives the one-second resume threshold; a healthy control cannot rule out starvation affecting the loaded page alone.
 
 `ops/bin/ogm-qa-game-play` is a diagnostic replay of each published game's latest tested build
 (#1272). For each game it runs `gm qa play-check <game id> <build id>`: production's app shell at 390×844 and 844×390, signed in as

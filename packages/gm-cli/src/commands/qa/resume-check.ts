@@ -47,13 +47,14 @@ export const command: GmCommand = {
     const out = resolve(ctx.cwd, flags.out);
     const describe = (error: unknown) => (error instanceof Error ? error.message.split('\n')[0] : String(error));
     let inconclusive = false;
+    const controls: { viewport: string; backgroundMs: number | null; kind: 'blank' | 'rendered'; fps: number }[] = [];
     const report = (samples: ResumeSample[], failures: string[], writeReport = true) => {
       let reportWritten = false;
       if (writeReport) {
         try {
           writeFileSync(
             join(out, 'resume-check.json'),
-            `${JSON.stringify({ verdict: inconclusive ? 'inconclusive' : failures.length ? 'fail' : 'pass', samples, failures, note: 'Simulated visibility events; physical iOS backgrounding is unchecked.' }, null, 2)}\n`,
+            `${JSON.stringify({ verdict: inconclusive ? 'inconclusive' : failures.length ? 'fail' : 'pass', samples, failures, controls, note: 'Simulated visibility events; physical iOS backgrounding is unchecked.' }, null, 2)}\n`,
           );
           reportWritten = true;
         } catch (error) {
@@ -66,6 +67,7 @@ export const command: GmCommand = {
           out,
           samples,
           failures,
+          controls,
           unchecked: ['physical iOS suspension'],
         });
       else {
@@ -98,22 +100,32 @@ export const command: GmCommand = {
     let samples: ResumeSample[] = [];
     const failures: string[] = [];
     const viewportErrors: unknown[] = [];
-    const checkFrameControl = async (viewport: { width: number; height: number }) => {
+    const checkFrameControl = async (
+      viewport: { width: number; height: number },
+      name: string,
+      backgroundMs: number | null,
+    ) => {
       const fps = await measureBlankFrameRate(browser, viewport).catch((error: unknown) => {
         throw new FrameControlError(`inconclusive: host frame control failed: ${describe(error)}`);
       });
+      controls.push({ viewport: name, backgroundMs, kind: 'blank', fps });
       if (!Number.isFinite(fps) || fps < 20)
         throw new FrameControlError(`inconclusive: host frame starvation (control ${fps} fps)`);
     };
-    const checkRenderedControl = async (viewport: { width: number; height: number }) => {
+    const checkRenderedControl = async (
+      viewport: { width: number; height: number },
+      name: string,
+      backgroundMs: number,
+    ) => {
       const fps = await measureRenderedFrameRate(browser, viewport).catch((error: unknown) => {
         throw new FrameControlError(`inconclusive: host frame control failed: ${describe(error)}`);
       });
+      controls.push({ viewport: name, backgroundMs, kind: 'rendered', fps });
       if (!Number.isFinite(fps) || fps < 20)
         throw new FrameControlError(`inconclusive: host frame starvation (rendered control ${fps} fps)`);
     };
     try {
-      for (const { width, height } of VIEWPORTS) await checkFrameControl({ width, height });
+      for (const { name, width, height } of VIEWPORTS) await checkFrameControl({ width, height }, name, null);
       samples = (
         await Promise.all(
           VIEWPORTS.map(async ({ name, width, height }): Promise<ResumeSample[]> => {
@@ -135,7 +147,18 @@ export const command: GmCommand = {
                   { name: qa.OGM_QA_SESSION_COOKIE_NAME!, value: qa.OGM_QA_SESSION_COOKIE!, url: app },
                 ]);
                 const page = await context.newPage();
-                const requests = new Map<object, { kind: string; started: number; ended?: number; failed: boolean }>();
+                const requests = new Map<
+                  object,
+                  {
+                    kind: string;
+                    started: number;
+                    ended?: number;
+                    failed: boolean;
+                    cancelled?: boolean;
+                    httpFailed?: boolean;
+                    failedAt?: number;
+                  }
+                >();
                 page.on('request', (request) => {
                   const url = new URL(request.url());
                   const kind = url.searchParams.has('ogm-version')
@@ -147,6 +170,14 @@ export const command: GmCommand = {
                         : '';
                   if (kind) requests.set(request, { kind, started: Date.now(), failed: false });
                 });
+                page.on('response', (response) => {
+                  const item = requests.get(response.request());
+                  if (item && response.status() >= 400) {
+                    item.failed = true;
+                    item.httpFailed = true;
+                    item.failedAt = Date.now();
+                  }
+                });
                 page.on('requestfinished', (request) => {
                   const item = requests.get(request);
                   if (item) item.ended = Date.now();
@@ -156,6 +187,10 @@ export const command: GmCommand = {
                   if (item) {
                     item.ended = Date.now();
                     item.failed = true;
+                    item.cancelled = /^(net::ERR_ABORTED|Load request cancelled|cancelled|canceled)$/i.test(
+                      request.failure()?.errorText ?? '',
+                    );
+                    item.failedAt = Date.now();
                   }
                 });
                 await page.goto(`${app}/all`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -211,7 +246,7 @@ export const command: GmCommand = {
                   });
                   await waitForBackground(
                     (ms) => page.waitForTimeout(ms),
-                    () => checkFrameControl({ width, height }),
+                    () => checkFrameControl({ width, height }, name, backgroundMs),
                     backgroundMs,
                   );
                   await page.evaluate(() => {
@@ -219,6 +254,23 @@ export const command: GmCommand = {
                   });
                   const requestStart = Date.now();
                   const resourceStart = await page.evaluate(() => performance.now());
+                  const checkSampleControl = async () => {
+                    try {
+                      await checkRenderedControl({ width, height }, name, backgroundMs);
+                    } catch (error) {
+                      if (
+                        [...requests.values()].some(
+                          (item) =>
+                            (item.failedAt ?? 0) >= requestStart &&
+                            (item.httpFailed || (item.failed && !item.cancelled)) &&
+                            (item.kind === 'games-fetch' || item.kind === 'deploy-check'),
+                        )
+                      ) {
+                        viewportErrors.push(new Error(`${name}: request failed during resume`));
+                      }
+                      throw error;
+                    }
+                  };
                   let elapsedMs: number | null = null;
                   try {
                     elapsedMs = await boundedResume(
@@ -249,7 +301,7 @@ export const command: GmCommand = {
                     /* Recorded as a missing selection. */
                   }
                   if (elapsedMs === null) {
-                    await checkRenderedControl({ width, height });
+                    await checkSampleControl();
                     results.push({ viewport: name, backgroundMs, elapsedMs });
                     break;
                   }
@@ -258,7 +310,7 @@ export const command: GmCommand = {
                     (await page.evaluate(() => document.documentElement.dataset.qaResumeDocument)) !== 'original'
                   )
                     elapsedMs = null;
-                  if (elapsedMs === null || elapsedMs >= 1_000) await checkRenderedControl({ width, height });
+                  if (elapsedMs === null || elapsedMs >= 1_000) await checkSampleControl();
                   const sample: ResumeSample = { viewport: name, backgroundMs, elapsedMs };
                   results.push(sample);
                   const observation = await page.evaluate(
