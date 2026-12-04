@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import type { CompleteTriage, CreateReport, ReportRoute, TriageResult } from '@ogm/contracts';
 import { schema, type Db, type Sqlite } from '@ogm/db';
@@ -32,29 +32,48 @@ export function recordReport(
   },
 ): Intake {
   const { db } = deps;
-  const { body } = input;
+  let { body } = input;
   const at = input.now.toISOString();
   return deps.sqlite
     .transaction(() => {
       if (body.requestKey) {
-        const existing = db
-          .select()
-          .from(schema.reports)
-          .where(
-            and(
-              eq(schema.reports.gameId, body.gameId),
-              eq(schema.reports.reporterId, input.reporterId),
-              eq(schema.reports.requestKey, body.requestKey),
-            ),
-          )
-          .get();
-        if (existing)
+        const findByKey = (key: string) =>
+          db
+            .select()
+            .from(schema.reports)
+            .where(
+              and(
+                eq(schema.reports.gameId, body.gameId),
+                eq(schema.reports.reporterId, input.reporterId),
+                eq(schema.reports.requestKey, key),
+              ),
+            )
+            .get();
+        let existing = findByKey(body.requestKey);
+        // A player approval card is immutable once shown. If an older API dropped the captures,
+        // create a separate reviewable report using a deterministic retry key instead of changing it.
+        if (existing && existing.approval !== null && !existing.capturesJson && body.captures?.length) {
+          const key = `capture:${createHash('sha256').update(body.requestKey).digest('hex')}`;
+          body = { ...body, requestKey: key };
+          existing = findByKey(key);
+        }
+        if (existing) {
+          // Owner reports need no approval card, so their legacy retry can safely fill missing captures.
+          if (!existing.capturesJson && body.captures?.length && existing.approval === null) {
+            existing.capturesJson = JSON.stringify(body.captures);
+            existing.screenshot ??= body.captures[0]!.image;
+            db.update(schema.reports)
+              .set({ capturesJson: existing.capturesJson, screenshot: existing.screenshot })
+              .where(eq(schema.reports.id, existing.id))
+              .run();
+          }
           return {
             report: existing,
             signature: signatureRow(db, existing.signature)!,
             classification: { route: existing.route, reproduction: existing.reproduction, reason: 'duplicate' },
             duplicate: true,
           };
+        }
       }
       const platformSig = body.error ? signature({ error: body.error, gameId: body.gameId, scope: 'platform' }) : null;
       const seenInOtherGame =
@@ -100,7 +119,8 @@ export function recordReport(
         buildHash: body.buildHash,
         text: body.text ?? null,
         errorJson: body.error ? JSON.stringify(body.error) : null,
-        screenshot: body.screenshot ?? null,
+        screenshot: body.screenshot ?? body.captures?.[0]?.image ?? null,
+        capturesJson: body.captures?.length ? JSON.stringify(body.captures) : null,
         requestKey: body.requestKey ?? null,
         signature: sig,
         platformSignature: platformSig,

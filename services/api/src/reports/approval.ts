@@ -7,6 +7,7 @@ import type { AppDeps } from '../app/types.js';
 import type { GameRow } from '../games/games.js';
 import { reviewNumbers } from '../reviews/numbers.js';
 import { routeRepair } from './routes.js';
+import { scheduleReportCaptures } from './capture-delivery.js';
 import { findReport, setReportRoute, signatureRow } from './store.js';
 
 // A report from someone without Edit on its game reaches no agent until the game's owner approves it (#1530). The
@@ -145,6 +146,7 @@ export async function answerReportApproval(
       });
     }
     jobId = outcome.jobId;
+    scheduleReportCaptures(deps, report.id);
   }
   return {
     status: 'answered' as const,

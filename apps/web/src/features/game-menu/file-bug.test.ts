@@ -15,26 +15,29 @@ describe('filing a bug from the play menu (#1326)', () => {
     post.mockReset();
   });
 
-  it('attaches captured stills to the admitted repair conversation', async () => {
-    upload.mockImplementation(async (_jobId: string, file: File) => ({ id: file.name }));
-    const admit = vi.fn().mockResolvedValue({ kind: 'accepted', jobId: 'job-7' });
+  it('includes all recent captures in a player report', async () => {
+    const report = vi.fn().mockResolvedValue({ reportId: 'report-1' });
     const captures = [
       { label: 'Now', image: 'data:image/webp;base64,YWJj' },
       { label: '−5 s', image: 'data:image/webp;base64,ZGVm' },
+      { label: '−10 s', image: 'data:image/webp;base64,Z2hp' },
     ];
+    await fileBug({ admit: vi.fn(), report }, { ...target, owner: false }, { ...bug, captures });
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ captures }));
+  });
 
-    await fileBug({ admit, report: vi.fn() }, { ...target, owner: true }, { ...bug, captures });
-
-    expect(upload).toHaveBeenCalledTimes(2);
-    expect(upload.mock.calls.map((call) => [call[0], call[1].name, call[2]])).toEqual([
-      ['job-7', 'game-now.webp', 'image/webp'],
-      ['job-7', 'game-5-s.webp', 'image/webp'],
-    ]);
-    expect(post).toHaveBeenCalledWith('/jobs/job-7/chat', {
-      method: 'POST',
-      json: { text: 'Recent game screenshots', attachments: ['game-now.webp', 'game-5-s.webp'] },
-      signal: expect.any(AbortSignal),
-    });
+  it('does not upload duplicate images when an owner retries a failed report', async () => {
+    const report = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce({ reportId: 'r1' });
+    const admit = vi.fn().mockResolvedValue({ kind: 'accepted', jobId: 'job-7' });
+    upload.mockResolvedValue({ id: 'image-1' });
+    const captures = [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }];
+    await expect(fileBug({ admit, report }, { ...target, owner: true }, { ...bug, captures })).rejects.toThrow(
+      'offline',
+    );
+    expect(upload).not.toHaveBeenCalled();
+    expect(admit).not.toHaveBeenCalled();
+    await fileBug({ admit, report }, { ...target, owner: true }, { ...bug, captures });
+    expect(upload).not.toHaveBeenCalled();
   });
 
   it('attaches a bounded replay record to the admitted repair conversation', async () => {
@@ -120,43 +123,6 @@ describe('filing a bug from the play menu (#1326)', () => {
 
     expect(warn).toHaveBeenCalledWith('Game replay attachment could not be stored with the report.');
     warn.mockRestore();
-  });
-
-  it('keeps the admitted bug conversation when screenshot attachment fails', async () => {
-    upload.mockRejectedValue(new Error('attachment_unavailable'));
-    const admit = vi.fn().mockResolvedValue({ kind: 'accepted', jobId: 'job-7' });
-    const captures = [{ label: 'Now', image: 'data:image/webp;base64,YWJj' }];
-
-    await expect(
-      fileBug({ admit, report: vi.fn() }, { ...target, owner: true }, { ...bug, captures }),
-    ).resolves.toEqual({
-      jobId: 'job-7',
-    });
-    expect(upload).toHaveBeenCalledOnce();
-    expect(post).not.toHaveBeenCalled();
-  });
-
-  it('posts screenshots whose uploads succeeded when another upload fails', async () => {
-    upload
-      .mockRejectedValueOnce(new DOMException('Upload timed out', 'AbortError'))
-      .mockResolvedValueOnce({ id: 'game-5-s.webp' });
-    const admit = vi.fn().mockResolvedValue({ kind: 'accepted', jobId: 'job-7' });
-    const captures = [
-      { label: 'Now', image: 'data:image/webp;base64,YWJj' },
-      { label: '−5 s', image: 'data:image/webp;base64,ZGVm' },
-    ];
-
-    await expect(
-      fileBug({ admit, report: vi.fn() }, { ...target, owner: true }, { ...bug, captures }),
-    ).resolves.toEqual({
-      jobId: 'job-7',
-    });
-    expect(post).toHaveBeenCalledWith('/jobs/job-7/chat', {
-      method: 'POST',
-      json: { text: 'Recent game screenshots', attachments: ['game-5-s.webp'] },
-      signal: expect.any(AbortSignal),
-    });
-    expect(post.mock.calls[0]?.[1].signal.aborted).toBe(false);
   });
 
   it('gives the owner an agent: a fix job whose chat opens with the bug and its log', async () => {

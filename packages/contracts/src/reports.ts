@@ -28,6 +28,18 @@ const reportFields = z.object({
     .max(32768)
     .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/u)
     .optional(),
+  captures: z
+    .array(
+      z.object({
+        label: z.string().min(1).max(32),
+        image: z
+          .string()
+          .max(32768)
+          .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/u),
+      }),
+    )
+    .max(3)
+    .optional(),
   bundleKey: z.string().max(200).optional(),
 });
 export const CreateReport = z.union([
@@ -37,6 +49,7 @@ export const CreateReport = z.union([
 export const ReportRoute = z.enum(['game_repair', 'platform', 'editor_hint', 'stored']);
 export const CreateReportResponse = z.object({
   reportId: Id,
+  capturesStored: z.number().int().min(0).max(3).optional(),
   signature: z.string().length(64),
   route: ReportRoute,
   jobId: Id.optional(),

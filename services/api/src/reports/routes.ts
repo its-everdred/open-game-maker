@@ -29,6 +29,7 @@ import { readBoundedBody } from '../app/read-body.js';
 import type { ApiBindings, AppDeps } from '../app/types.js';
 import { parseBody, parseQuery } from '../app/validate.js';
 import { StoredIssueWriter } from './issue-writer.js';
+import { recoverReportCaptures } from './capture-delivery.js';
 import { PLATFORM_ISSUE_LABELS, REPORTS_PER_USER_PER_HOUR } from './policy.js';
 import { admitRepair } from './repair.js';
 import { frameKey, normaliseMessage } from './signature.js';
@@ -63,6 +64,7 @@ export function setup(deps: AppDeps): void {
     perUser: createRateLimiter(REPORTS_PER_USER_PER_HOUR),
     issueWriter: new StoredIssueWriter(deps.db),
   });
+  recoverReportCaptures(deps);
 }
 
 function context(deps: AppDeps): ReportsContext {
@@ -253,7 +255,14 @@ const routes = new Hono<ApiBindings>()
       });
       const { report, signature: sig } = intake;
       if (probe && report.route !== 'game_repair') throw new HttpError(409, 'qa_energy_probe_wrong_route');
-      const response: CreateReportResponse = { reportId: report.id, signature: sig.signature, route: report.route };
+      const response: CreateReportResponse = {
+        reportId: report.id,
+        signature: sig.signature,
+        route: report.route,
+        ...(report.capturesJson && body.captures && report.capturesJson === JSON.stringify(body.captures)
+          ? { capturesStored: body.captures.length }
+          : {}),
+      };
       if (intake.duplicate) {
         if (report.jobId) response.jobId = report.jobId;
         return c.json(response, 201);
@@ -376,6 +385,7 @@ const routes = new Hono<ApiBindings>()
       ...(report.text ? { text: report.text } : {}),
       ...(report.errorJson ? { error: JSON.parse(report.errorJson) as ReportError } : {}),
       ...(report.screenshot ? { screenshot: report.screenshot } : {}),
+      ...(report.capturesJson ? { captures: JSON.parse(report.capturesJson) } : {}),
       hasBundle: report.bundleKey !== null,
       createdAt: report.createdAt,
     });
