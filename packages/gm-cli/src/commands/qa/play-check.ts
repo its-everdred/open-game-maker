@@ -9,6 +9,7 @@ import type { ReplayRunnerResult } from '@gm/host';
 import {
   bootDeadlineFailure,
   changedShare,
+  drawnArea,
   expectsHostStick,
   firstTapPath,
   frameStddev,
@@ -441,17 +442,21 @@ async function runViewport(
           .boundingBox()
           .catch(() => null);
         // The stick moves with the input: measure the game's drawn area only.
+        // Its nub travels up to 22 px past the stick's box (packages/host/src/overlay.ts).
+        const nub = 22;
         const exclude = stick
           ? [
               {
-                left: (stick.x - frame.x) / frame.width,
-                top: (stick.y - frame.y) / frame.height,
-                width: stick.width / frame.width,
-                height: stick.height / frame.height,
+                left: (stick.x - nub - frame.x) / frame.width,
+                top: (stick.y - nub - frame.y) / frame.height,
+                width: (stick.width + 2 * nub) / frame.width,
+                height: (stick.height + 2 * nub) / frame.height,
               },
             ]
           : [];
-        observation.idleChange = await changedShare(before, idle, exclude);
+        // One crop for both comparisons, so the idle and input shares are comparable.
+        const area = await drawnArea(before, exclude);
+        observation.idleChange = await changedShare(before, idle, exclude, area);
         const dpad = await page
           .locator('[data-stick="move"][data-dpad] [data-direction="right"]')
           .first()
@@ -483,7 +488,7 @@ async function runViewport(
         else await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         writeFileSync(join(out, 'input.png'), moved);
         observation.input = input;
-        observation.inputChange = await changedShare(idle, moved, exclude);
+        observation.inputChange = await changedShare(idle, moved, exclude, area);
         progress(`${input}: idle ${observation.idleChange.toFixed(3)}, input ${observation.inputChange.toFixed(3)}`);
       }
     }

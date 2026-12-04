@@ -264,10 +264,16 @@ export async function drawnArea(png: Buffer, exclude: readonly FrameRect[] = [])
 
 /**
  * Share of the game's drawn area (see `drawnArea`, taken from `before`) whose colour moved by more than a little
- * between two shots. Pixels inside `exclude` (the host's stick, which moves with the input) are left out.
+ * between two shots, or over `area` when given. Pixels inside `exclude` (the host's stick, which moves with the
+ * input) are left out.
  */
-export async function changedShare(before: Buffer, after: Buffer, exclude: readonly FrameRect[] = []): Promise<number> {
-  const area = await drawnArea(before, exclude);
+export async function changedShare(
+  before: Buffer,
+  after: Buffer,
+  exclude: readonly FrameRect[] = [],
+  area?: FrameRect,
+): Promise<number> {
+  area ??= await drawnArea(before, exclude);
   const [a, b] = await Promise.all([thumbnail(before, area), thumbnail(after, area)]);
   let changed = 0;
   let counted = 0;
