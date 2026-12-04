@@ -15,7 +15,9 @@ og_publish_parallel() {
       fi
       if [[ -z ${finished:-} ]]; then
         # Bash may have already reaped all children; collect every known status.
-        for pid in "${running[@]}"; do wait "$pid" || :; done
+        for pid in "${running[@]}"; do
+          wait "$pid" || { status=$?; echo "og-publish: worker failed for pid $pid (exit $status)" >&2; }
+        done
         running=()
       else
         remaining=()

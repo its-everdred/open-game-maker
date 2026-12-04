@@ -47,13 +47,14 @@ pids=()
 [[ -e $tmp/done-next ]]
 # wait -n can unset the completion variable when no child is waitable.
 (
-  og_publish_one() { :; }
+  og_publish_one() { [[ $1 != one ]] || return 7; }
   wait() {
     if [[ ${1:-} == -n ]]; then unset -v "$3"; return 127; fi
     builtin wait "$@"
   }
   og_publish_parallel one two three
-)
+) 2> "$tmp/failed-worker"
+grep -q "worker failed for pid .* (exit 7)" "$tmp/failed-worker"
 # The scope wrapper must enter the capped slice and preserve the child exit code.
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/systemd-run" <<'STUB'
