@@ -7,7 +7,7 @@
 | **og#1364** per-game pins (+ og#1393 selective `bump-core.sh`, merged 23:24:22Z) | every bump moves all 5 pins and republishes all 5 games | 3 bumps since (#1351, #1385, #1395): each moved 5 of 5 pins, 5 of 5 games published | **pending:** a requested bump after 23:24Z whose core diff touches fewer than 5 games |
 | **core#1873** bumps only on request (live 10:09:15Z) | 26 % of merges are bumps; 9.6 bump pushes/day; bump run in flight 56 % of hours | `core-bump-metrics.py` 10:09–23:40Z (13.5 h): 2 bump pushes, both requested (#1385, #1395), 0 unrequested; bump share 2 of 20 merges (10 %); bump run in flight 7 of 14 h (51 %); bump start → last publish n=2, median 209 min (the script counts #1395 from its killed 21:03Z start; from the 21:18Z restart it is 135 min); bump publishes 10 ok / 0 fail; game PR publishes 4 / 6 (67 %); game PR open→merge median 184 min (n=18) | **measured (mechanism)**; rates n<10 until 12-10 |
 | **core#1874** rebuild/publish only affected games (host 14:15:54Z) | every bump and game batch republished every game | 2 bumps selected 5 of 5 (all pins moved, correct); scripts-only batch #1396 published 0 games | **measured** for non-game PRs (0 publishes); **pending** for a partial bump |
-| core#1941 publish asset cache (merged 18:42:59Z, host 19:27Z) | Blobs `gm build assets` 8.8 min empty cache; fill runs: Blobs install+build 7.7 min, Dusk Helm 14.4 min | first Blobs reuse (automerge #1397, 23:36:54–23:55:42Z): lock → kept cache written 9.0 min vs 10.5 min on the 22:08Z fill run; wall 18.7 vs 17.5 min at load ~105 | **measured (Blobs, n=1): ~1.5 min saved, not the 8.8 min hoped**; Dusk Helm reuse pending |
+| core#1941 publish asset cache (merged 18:42:59Z, host 19:27Z) | Blobs `gm build assets` 8.8 min empty cache; fill runs: Blobs install+build 7.7 min, Dusk Helm 14.4 min | Blobs reuses (no asset change in either): lock → kept cache written 9.0 min (#1397, load ~105) and 15.0 min (batch #1372+#1399, load ~75) vs 10.5 min on the 22:08Z fill run; wall 18.7 and 25.5 vs 17.5 min | **measured (Blobs, n=2): no consistent saving** (−1.5 and +4.5 min); Dusk Helm reuse pending |
 | core#1940 publish lock wait / wall time | Blobs 43 min queue + 27.5 min work (#1385) | #1395's five publishes waited 0 | **pending:** not merged (worker in progress, no PR at 23:35Z) |
 
 Kevin's handoff 2026-12-03, sections 5 and 11. Owner: OGM Claude (NUC metrics lane). Registered 2026-12-03 ~07:50Z,
@@ -396,6 +396,22 @@ Reading: about 1.5 min saved on the bracket that holds install+build. If the sta
 on both runs (2.8 min on the fill run: 10.5 − 7.7), reuse install+build is about 6.2 min against 7.7 min filling, far
 from the 8.8 min re-encode in #1385's profile, so most of install+build is not asset encoding at this load. n = 1 and load differs; the per-stage split needs `gm publish` stage timestamps (asked on core #1940). The
 waiter missed this run's workdir births (it parsed the `-am1397` log name as a slug; fixed and re-armed).
+
+**Second Blobs reuse: og-batch `20261203T235504Z`** (#1372, #1399; `selection: publish games=[blobs]`). Blobs changed
+11 source/test files from `cb1f6bbf7` to `ea380971c` (host pause, board frame), no asset files. Merge lock released
+00:25:05Z, publish lock 00:25:15Z (0 wait), kept cache written 00:40:17Z, `exit=0` 00:50:35Z. The automerge publish for
+#1398 (queued 00:25:09Z) coalesced: `already published at ea380971c ... skipping`.
+
+| Blobs publish | lock → kept cache | publish wall | load |
+|---|---|---|---|
+| 22:08Z fill (#1395 bump) | 10.5 min | 17.5 min | not recorded |
+| 23:37Z reuse (#1397 automerge) | 9.0 min | 18.7 min | ~102–110 |
+| 00:25Z reuse (batch #1372+#1399) | **15.0 min** | **25.5 min** | ~70–80 |
+
+Reading after n = 2: the kept cache gives no consistent saving on the install+build bracket (−1.5 and +4.5 min); run
+to run variation (load, tests, card index parse) is larger than whatever asset re-encoding it saves on Blobs. Not a
+verdict on #1941 until stage timestamps exist (core #1940). The waiter matched a leftover 12-02 workdir for this run's
+cache-dir birth, so that number is not used; it now takes only dirs newer than the publish log.
 
 ## Appendix: frozen baseline output
 
