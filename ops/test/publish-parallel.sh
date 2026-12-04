@@ -45,4 +45,13 @@ printf 'go\n' > "$tmp/release-slow"
 wait "${pids[0]}"
 pids=()
 [[ -e $tmp/done-next ]]
+# wait -n can unset the completion variable when no child is waitable.
+(
+  og_publish_one() { :; }
+  wait() {
+    if [[ ${1:-} == -n ]]; then unset -v "$3"; return 127; fi
+    builtin wait "$@"
+  }
+  og_publish_parallel one two three
+)
 echo 'parallel publish tests passed'

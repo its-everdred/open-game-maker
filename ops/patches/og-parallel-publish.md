@@ -15,8 +15,7 @@ existing slice and memory/CPU settings.
 
 From a copy of the executor directory, apply `og-parallel-publish.patch` with
 `patch --batch --fuzz=0 -p0`, copy `og-publish-slots.sh` and
-`og-publish-parallel.sh` beside the scripts, and run `bash -n` on all five
-files. Install only if the patch applies cleanly to the current scripts. Stage
+`og-publish-parallel.sh` beside the scripts, and run `for file in og-publish.sh og-merge.sh og-batch.sh og-publish-slots.sh og-publish-parallel.sh; do bash -n "$file" || exit; done` from the copy. Install only if the patch applies cleanly to the current scripts. Stage
 the files beside their destinations and rename them into place before
 restarting the stopped launchers. Do not remove lock files while processes may
 still hold them.
