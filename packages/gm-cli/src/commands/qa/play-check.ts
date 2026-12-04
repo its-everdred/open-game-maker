@@ -414,7 +414,7 @@ async function runViewport(
       for (const text of observation.tapPath) {
         progress(`tap ${text}`);
         try {
-          await tapGameStep(game, text, left(30_000 * factor));
+          await tapGameStep(page, game, text, left(30_000 * factor));
           await page.waitForTimeout(1_200);
         } catch (error) {
           if (!observation.stopped) {
