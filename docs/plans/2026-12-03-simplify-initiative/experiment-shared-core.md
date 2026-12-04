@@ -424,6 +424,34 @@ stack a2fdb4645` and began deploying. Every publish after that deploy has #1941 
 "cache reuse" readings are no longer #1941 alone (confounder; dated here). Lock wait readings so far: 0 on all seven
 publishes since 22:08Z (no contention).
 
+### Cycle 10 (descriptive, 03:06Z →; c9 died in a login switch ~03:00Z)
+
+Method: one background waiter (15 s polls) exits on the first `og-publish-*.log` newer than the #1957 deploy, a bump or
+request line in `auto-update.log`, or `executor/.core-bump-request`; a sampler (10 s) then stamps the publish log lines
+and the births in `~/.cache/ogm/publish-assets/` and `~/.cache/ogm/assets/publish-index/` (#1957's per-game index
+cache) until `exit=`. Note on event 1: `og-local-ci.sh` keeps no cache of its own (`~/.cache/og-ci` holds only the
+per-run worktrees), so the "Dusk Helm cache reuse" read is the #1941 kept cache `publish-assets/dusk-helm`.
+
+**#1957 on the host:** `services on 4f484ab1a` at 01:26:33Z (`dist/publish-index-cache.js` built 01:24:50Z); the
+stack has been on `cf227d701` since 02:26:36Z and began moving to `cd4632bdf` at 03:02:43Z.
+
+**First publish after #1957: Blobs, og-batch `20261204T024538Z` (open-games #1400 "Replace Blobs roster with Tiny
+Swords", 39 files incl. `assets.lock.json`, so assets changed and #1941 reuse is partial).** PR opened 01:41:19Z,
+merged 03:07:12Z (86 min; the first batch at 02:21Z ran green but was refused `head moved`, exit 5). Merge lock released
+03:07:16Z, publish queued 03:07:17Z, `gm publish` started 03:07:24Z (0 lock wait).
+
+| step | time | from lock |
+|---|---|---|
+| index cache dir created (empty, cold) | 03:07:53Z | 0.5 min |
+| index cache written (16.2 MB JSON, full parse) | 03:09:38Z | 2.2 min |
+| kept cache rewritten (after `pnpm run build`) | 03:18:49Z | **11.4 min** |
+| `exit=0 og-publish blobs` | 03:26:07Z | **18.7 min** (wall from queue 18.8 min) |
+
+Load ~64–86 during the run. Against earlier Blobs publishes on the lock → kept cache bracket: 10.5 (fill), 9.0, 15.0,
+now 11.4 min; wall 17.5, 18.7, 25.5, now 18.8 min. This one was a **cold** #1957 index cache (the parse wrote the
+cache 1.75 min after the dir appeared; the #1385 profile had 3.8 min for the parse), so #1957's warm path is read on the
+next publish of any game. No lock contention (0 wait), so no #1940 queue reading.
+
 ## Appendix: frozen baseline output
 
 ```
