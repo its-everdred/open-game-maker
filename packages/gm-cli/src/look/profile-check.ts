@@ -67,7 +67,16 @@ export async function profileChecks(
           };
           const reference = image(e.reference),
             render = image(e.render);
+          const refBox = box(e.refBox),
+            candBox = box(e.candBox);
           const approved = reviewScreens(game).find((screen) => screen.name === e.screen);
+          if (approved?.pending)
+            return {
+              screen: e.screen,
+              path,
+              status: 'warning' as const,
+              detail: `${e.screen}: control profile pending an approved target`,
+            };
           if (!approved?.target || resolve(game, approved.target) !== reference)
             throw new Error('reference is not the approved target');
           const sheet = resolve(game, sheetPath(e.screen));
@@ -99,7 +108,7 @@ export async function profileChecks(
             referenceInput = Buffer.from(entry.targetImage, 'base64');
             renderInput = Buffer.from(still.image, 'base64');
           }
-          const result = await profile(referenceInput, renderInput, e.shape as Shape, box(e.refBox), box(e.candBox));
+          const result = await profile(referenceInput, renderInput, e.shape as Shape, refBox, candBox);
           return {
             screen: e.screen,
             path,
