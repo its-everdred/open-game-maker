@@ -139,6 +139,13 @@ export function listSince(sqlite: Sqlite, jobId: string, since: number, limit = 
     .all(jobId, since, limit) as ChatRow[];
 }
 
+export function latestSequence(sqlite: Sqlite, jobId: string): number {
+  const row = sqlite.prepare('SELECT MAX(seq) AS seq FROM build_chat_messages WHERE job_id = ?').get(jobId) as {
+    seq: number | null;
+  };
+  return row.seq ?? 0;
+}
+
 export function markMirror(sqlite: Sqlite, id: string, state: MirrorState): void {
   sqlite.prepare('UPDATE build_chat_messages SET mirror_state = ? WHERE id = ?').run(state, id);
 }
@@ -173,13 +180,19 @@ export function updateCommand(sqlite: Sqlite, id: string, patch: Partial<StoredC
   })();
 }
 
-export async function toMessage(row: ChatRow, attachments: ChatAttachment[] = []): Promise<BuildChatMessage> {
+export async function toMessage(
+  row: ChatRow,
+  appOrigin: string,
+  attachments: ChatAttachment[] = [],
+): Promise<BuildChatMessage> {
+  const blobUrl = (hash: string) => `${appOrigin.replace(/\/$/u, '')}/blobs/sha256/${hash.slice(7)}`;
   const media =
     row.mediaHash === null || row.width === null || row.height === null
       ? undefined
       : {
           id: row.mediaHash,
-          ...(row.posterHash === null ? {} : { poster_id: row.posterHash }),
+          url: blobUrl(row.mediaHash),
+          ...(row.posterHash === null ? {} : { poster_id: row.posterHash, poster: blobUrl(row.posterHash) }),
           width: row.width,
           height: row.height,
           ...(row.durationMs === null ? {} : { duration_ms: row.durationMs }),

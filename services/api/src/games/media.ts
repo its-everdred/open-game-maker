@@ -270,6 +270,12 @@ export async function gameMedia(
           const logoImage = image(manifest.logo);
           const loadingPortrait = image(manifest.loading?.portrait);
           const loadingLandscape = image(manifest.loading?.landscape);
+          const loadingLandscapeUrl = manifest.loading?.landscape
+            ? assetUrl(manifest.sharedUrls?.[manifest.loading.landscape] ?? manifest.loading.landscape)
+            : undefined;
+          const loadingPortraitUrl = manifest.loading?.portrait
+            ? assetUrl(manifest.sharedUrls?.[manifest.loading.portrait] ?? manifest.loading.portrait)
+            : loadingLandscapeUrl;
           const slots = ImageSlots.safeParse(manifest.slotImages);
           const slotImages = slots.success
             ? (Object.fromEntries(
@@ -302,23 +308,15 @@ export async function gameMedia(
               ...(manifest.loading
                 ? {
                     loadingUrls: {
-                      ...(manifest.loading.portrait
-                        ? {
-                            portrait: assetUrl(
-                              manifest.sharedUrls?.[manifest.loading.portrait] ?? manifest.loading.portrait,
-                            ),
-                          }
-                        : {}),
-                      landscape: manifest.sharedUrls?.[manifest.loading.landscape]
-                        ? assetUrl(manifest.sharedUrls[manifest.loading.landscape]!)
-                        : assetUrl(manifest.loading.landscape),
+                      ...(loadingPortraitUrl ? { portrait: loadingPortraitUrl } : {}),
+                      landscape: loadingLandscapeUrl!,
                     },
                   }
                 : {}),
-              ...(loadingLandscape
+              ...(loadingLandscape && (loadingPortrait || !manifest.loading?.portrait)
                 ? {
                     loadingImages: {
-                      ...(loadingPortrait ? { portrait: loadingPortrait } : {}),
+                      portrait: loadingPortrait ?? loadingLandscape!,
                       landscape: loadingLandscape,
                     },
                   }

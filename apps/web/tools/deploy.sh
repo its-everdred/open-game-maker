@@ -155,9 +155,9 @@ else
     exit 1
   fi
 fi
-# VITE_APP_VERSION tags every telemetry event with the commit that is live (#1318).
+# The short version tags telemetry; API calls identify the same build with the full marker SHA.
 if timed web-build env VITE_GAMES_ORIGIN="$GAMES_ORIGIN" VITE_INSTANCE_LOGO_URL="$INSTANCE_LOGO_URL" \
-  VITE_APP_VERSION="$BUILD_GIT_SHORT" \
+  VITE_APP_VERSION="$BUILD_GIT_SHORT" VITE_WEB_BUILD_SHA="$BUILD_GIT_SHA" \
   pnpm --dir "$ROOT/apps/web" exec vite build; then
   record_check web-build passed
 else

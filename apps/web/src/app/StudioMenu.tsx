@@ -509,6 +509,7 @@ export function StudioMenu() {
               : []),
           ];
   if (session) {
+    circles.push(<MenuLink key="settings" label="Settings" icon="settings" to="/settings" close={close} />);
     circles.push(<MenuLink key="catalogue" label="Catalogue" icon="games" to="/all/catalogue" close={close} />);
     circles.push(<MenuLink key="credits" label="Credits" icon="credits" to="/settings/credits" close={close} />);
     if (requireAdmin(admin.data ?? null) === 'ok') {

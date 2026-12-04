@@ -22,7 +22,7 @@ import { dispatchPublishedPrototypeVerdict } from './publish-verdict.js';
 import { grantedLiveWorkspace } from '../previews/live-workspace.js';
 import { isQaGame, QA_TICKET } from '../qa/state.js';
 import { markReviewAnswered } from './answer-guard.js';
-import { latestRoundForTicket } from './store.js';
+import { latestRoundForTicket, type ReviewRound } from './store.js';
 import { inboxDismissals, inboxMessageKey, settleInbox } from '../commands/dismissals.js';
 
 function isLiveRound(round: { id: string; media: string }): boolean {
@@ -73,16 +73,15 @@ export function createReviewSync(deps: {
     const delivery = aiurReworkDelivery(client, roundId, verdictAt);
     return {
       ...delivery,
-      async rework(ticket: string, reason: string) {
+      async rework(ticket: string, reason: string, round: ReviewRound) {
         if (ticket === QA_TICKET && isQaGame(deps.db, gameId)) {
-          await delivery.rework(ticket, reason);
-          return;
+          return delivery.rework(ticket, reason, round);
         }
         const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
         if (!game?.githubOwner || !game.githubRepo) throw new Error('review_game_not_configured');
         if (await deps.issues.held(`${game.githubOwner}/${game.githubRepo}`, ticket))
           throw new Error('review_ticket_held');
-        await delivery.rework(ticket, reason);
+        return delivery.rework(ticket, reason, round);
       },
     };
   };

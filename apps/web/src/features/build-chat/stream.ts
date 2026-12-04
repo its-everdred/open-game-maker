@@ -30,7 +30,7 @@ export function chatStreamUrl(jobId: string, since: number): string {
 export function subscribeChat(
   jobId: string,
   initialSince: number,
-  onMessage: (message: StreamedChatMessage, sequence: number) => void,
+  onMessage: (message: StreamedChatMessage, sequence: number, live: boolean) => void,
   makeEventSource: EventSourceFactory = (url) => new EventSource(url),
 ): () => void {
   let since = initialSince;
@@ -38,6 +38,7 @@ export function subscribeChat(
   let retry: ReturnType<typeof setTimeout> | undefined;
   let retryAttempt = 0;
   let stopped = false;
+  let replayBoundary: number | undefined;
 
   const open = () => {
     if (stopped) return;
@@ -46,6 +47,10 @@ export function subscribeChat(
     current.onopen = () => {
       retryAttempt = 0;
     };
+    current.addEventListener('replay-boundary', (event) => {
+      const boundary = Number((event as MessageEvent<string>).data);
+      if (replayBoundary === undefined && Number.isSafeInteger(boundary) && boundary >= 0) replayBoundary = boundary;
+    });
     current.addEventListener('message', (event) => {
       if (stopped) return;
       const message = event as MessageEvent<string>;
@@ -53,7 +58,7 @@ export function subscribeChat(
         const parsed = JSON.parse(message.data) as StreamedChatMessage;
         const sequence = Number(message.lastEventId);
         if (Number.isSafeInteger(sequence) && sequence >= 0) since = Math.max(since, sequence);
-        onMessage(parsed, since);
+        onMessage(parsed, since, replayBoundary !== undefined && sequence > replayBoundary);
       } catch {
         // A malformed row is isolated to this event; the next valid row can still advance the chat.
       }

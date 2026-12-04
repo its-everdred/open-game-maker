@@ -447,6 +447,7 @@ export type PlayerSettings = {
   volume: number;
   musicVolume?: number;
   haptics?: boolean;
+  touchSide?: 'left' | 'right';
   textScale: number;
   reduceMotion: boolean;
   /** No full-screen flashes (photosensitivity); the SDK feel module reads it. */

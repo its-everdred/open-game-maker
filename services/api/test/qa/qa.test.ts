@@ -247,7 +247,7 @@ describe('QA review fixtures (#859)', () => {
       expect.objectContaining({ kind: 'answer', decisionId, option: 'b' }),
       expect.objectContaining({
         kind: 'rework',
-        key: `review-round:${roundId}`,
+        key: expect.stringMatching(/^review-round:[a-f0-9]{64}$/u),
         reason: expect.stringContaining('QA note'),
       }),
     ]);

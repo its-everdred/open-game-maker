@@ -66,6 +66,19 @@ afterEach(() => {
 });
 
 describe('executor thread', () => {
+  it('marks the first history load complete only after all pages arrive', async () => {
+    pages = [
+      { messages: Array.from({ length: 100 }, (_, index) => reply(index + 1, 'History')), next_after: 100, queued: [] },
+      { messages: [reply(101, 'More history')], next_after: 101, queued: [] },
+    ];
+    const observed: boolean[] = [];
+    const unsubscribe = useThreadStore.subscribe((state) => observed.push(state.loaded));
+    await pull(OWNER);
+    unsubscribe();
+    expect(observed.slice(-2)).toEqual([false, true]);
+    expect(useThreadStore.getState().journal).toHaveLength(101);
+  });
+
   it('shows a reply’s pictures, clip and sound inline', async () => {
     pages = [
       {
