@@ -10,9 +10,15 @@ Read at: OGM `main` d0f8a02ef, Open-Games `main` a940f184, aiur-team/aiur `main`
 ## Gas City Round 1: trial vs control (morning report)
 
 <!-- gascity-round1-summary -->
-State at 00:35Z on 2026-12-04. Trial: 2 of 3 merged (#1677, #1869), #1401 closed as not reproducible. Controls
-(#1800, #1666, #1908) moved to PC-Aiur's fleet at 00:27Z after 8.4 h unclaimed in the NUC queue; claimed at once,
-none merged yet. Controls run on different hardware from the trial (section 4a). Table and pass bar: section 8.
+State at 02:00Z on 2026-12-04, all controls merged. **Trial (Gas City, NUC):** #1677 and #1869 merged (92.01 h and
+17.36 h creation→merge, 3.95 h and 4.32 h dispatch→merge); #1401 closed as not reproducible (no code needed).
+**Control (Aiur):** #1908, #1666 and #1800 merged (12.14 h, 97.71 h and 32.85 h creation→merge; 1.02 h, 1.45 h and 1.53 h
+dispatch→merge). They waited 8.4 h behind Monday work in the NUC queue, then ran on PC-Aiur's fleet from 00:27Z, so
+they ran on different hardware from the trial (section 4a). p50 creation→merge: matched pairs 54.69 vs 54.93 h (even),
+all merged 54.69 vs 32.85 h. Dispatch→merge: control faster (1.45 vs 4.14 h p50), with the trial capped at 1 core.
+Interventions: trial 1, 2, 2; control 2, 2, 2. **Pass bar:** no safety fail (0 double work, 0 label writes, host
+inside caps). Not a pass yet: whether 2 merges + 1 no-code close meets "≥ 3 of 4 merged", and which p50 basis
+counts, are Executor calls; the 48 h defect and upkeep checks run until 12-05. Full table: section 8.
 <!-- /gascity-round1-summary -->
 
 ## The short answer
@@ -656,33 +662,48 @@ comparison waits on the controls.
 #### Trial vs control (Round 1)
 
 <!-- gascity-round1-table -->
-Measured with `baseline-metrics.py --days 7` (core, window 2026-11-27T01:30Z → 2026-12-04T01:30Z; per-ticket rows from
-`analyse()` on the cached pull). Dispatch: trial = first bead claim on the NUC (1 core / 2 GB session cap); control =
-first `pc:in-progress` label on the PC (section 4a confound). Idle/queue h counts the NUC queue time before the move.
+Measured with `baseline-metrics.py --days 7` (core, window 2026-11-27T02:00Z → 2026-12-04T02:00Z; per-ticket rows from
+`analyse()` on the cached pull, re-run after the last control merge). Dispatch: trial = first bead claim on the NUC
+(1 core / 2 GB session cap, one session at a time); control = first `pc:in-progress` label on the PC (section 4a
+confound). Idle/queue h is time spent waiting for a slot; for the controls it is all NUC queue time before the move.
 
 | Pair | Ticket | Side | Created | First dispatch | PR | Merge | Creation→merge | Dispatch→merge | Idle/queue h | Hung ≥ 4 h | Interventions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 2 | #1401 | trial | 11-26 13:37Z | 12-03 16:15:50Z | none | closed not reproducible | - | - | 6.2 | 1 (queue) | 1 |
-| 2 | #1800 | control | 12-02 17:08Z | 12-04 00:27:43Z | #1960 (01:29:53Z) | pending | - | - | 8.2 | 1 (6.0 h NUC queue) | 2 |
+| 2 | #1800 | control | 12-02 17:08Z | 12-04 00:27:43Z | #1960 | 12-04 01:59:43Z (1 PC `pc:retrying` + CI round, no human) | 32.85 h | 1.53 h | 8.2 | 1 (6.0 h NUC queue) | 2 |
 | 3 | #1677 | trial | 11-30 01:31Z | 12-03 17:34:52Z | #1949 | 12-03 21:31:53Z | 92.01 h | 3.95 h | 3.9 | 0 | 2 |
-| 3 | #1666 | control | 11-30 00:12Z | 12-04 00:27:42Z | #1959 (01:17:17Z) | pending | - | - | 8.3 | 1 (6.0 h NUC queue) | 2 |
+| 3 | #1666 | control | 11-30 00:12Z | 12-04 00:27:42Z | #1959 | 12-04 01:54:44Z (no rework) | 97.71 h | 1.45 h | 8.3 | 1 (6.0 h NUC queue) | 2 |
 | 4 | #1869 | trial | 12-03 04:32Z | 12-03 17:35:01Z | #1942 | 12-03 21:54:03Z (1 rework) | 17.36 h | 4.32 h | 3.7 | 0 | 2 |
-| 4 | #1908 | control | 12-03 13:20Z | 12-04 00:27:45Z | #1958 (00:46:03Z) | 12-04 01:29:05Z (no rework) | 12.14 h | 1.02 h | 8.3 | 1 (6.1 h NUC queue) | 2 |
+| 4 | #1908 | control | 12-03 13:20Z | 12-04 00:27:45Z | #1958 | 12-04 01:29:05Z (no rework) | 12.14 h | 1.02 h | 8.3 | 1 (6.1 h NUC queue) | 2 |
 
-Control interventions: the 16:05Z `agent:parked` removal and the 00:27Z move to PC. Core context in the same window:
-189 merged, creation→merge p50 9.4 h, p90 121.1 h; 185 hung episodes.
+| Aggregate | Trial | Control |
+|---|---|---|
+| Merged | 2 of 3 (+1 closed, no code needed) | 3 of 3 |
+| Creation→merge p50, all merged | 54.69 h (n 2) | 32.85 h (n 3) |
+| Creation→merge p50, matched pairs 3-4 | 54.69 h | 54.93 h |
+| Dispatch→merge p50 | 4.14 h (n 2) | 1.45 h (n 3) |
+| Interventions per ticket | 1, 2, 2 | 2, 2, 2 |
 
-**Pass bar (section 4a), at 01:30Z:**
+Control interventions: the 16:05Z `agent:parked` removal and the 00:27Z move to PC; the PC fleet itself needed no
+human step (all three merged by `its-everdred` automerge within 1.5 h of claim). Trial interventions: section 8 #19-25.
+Dispatch→merge favours the controls by ~2.7 h, but it compares a capped NUC session against uncapped PC workers on a
+second machine (section 4a) and the trial's ready→second-CI-run step (#25). Core context in the same window:
+192 merged, creation→merge p50 9.6 h, p90 118.9 h; 185 hung episodes.
+
+**Pass bar (section 4a), at 02:00Z, all controls merged:**
 
 | Criterion | Status |
 |---|---|
 | 0 double claims | met for work; 2 claim leaks (#20, 66 and 75 min), no double work |
 | No Gas City write to `agent:*`/`pc:*` | met (0) |
-| ≥ 3 of 4 merged in the window | 2 of 3 pairs merged, 1 closed not reproducible (no PR needed) |
-| p50 creation→merge no worse than control | pending (trial p50 54.7 h, n 2; control n 1 so far: 12.14 h) |
+| ≥ 3 of 4 merged in the window | needs the Executor's reading: 2 merged + 1 closed not reproducible, of 3 pairs (pair 1 void). Read literally ("2 or fewer merged") it is the fail trigger; read per decision (a) and the #1401 note (a no-code close is not a failure to merge) it is 3 of 3 resolved |
+| p50 creation→merge no worse than control | met on matched pairs (54.69 vs 54.93 h); not met against all controls (54.69 vs 32.85 h, since pair 2 has no trial merge) |
 | No hung episode ≥ 8 h | met (trial 0 stalls; the hung rows are queue time) |
-| Interventions ≤ control | met so far (2 vs 2 per merged ticket) |
+| Interventions ≤ control | met (1, 2, 2 vs 2, 2, 2) |
 | No defect within 48 h of a trial merge | open until 12-05 21:54Z |
 | Upkeep ≤ 2 h/day after day 1 | open (day 2 starts 12-04 16:01Z) |
 | Host inside memory/CPU caps | met (city 1 core / 2 GB) |
+
+**Status: no fail trigger hit on safety (claims, labels, host). Not yet a pass:** the merge-count reading and the
+p50 basis are the Executor's call, and the 48 h defect and upkeep checks stay open until 12-05.
 <!-- /gascity-round1-table -->
