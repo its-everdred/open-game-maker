@@ -667,6 +667,9 @@ session, bridge error, Try again, game asset 403/404 or browser error prevents a
 unprovisioned owner session is reported as a skipped owner leg. Session setup errors, capture-slot timeouts and browser
 deadline timeouts report an incomplete check (exit 2) rather than a game failure (exit 1). A game that starts directly
 in play declares `"playArea": { "tap": "" }`; an absent tap path is a failure.
+Blank-page and rendered-page frame controls check the host before each leg and again after a first-frame or tap
+timeout. A failed control or a rate below 20 fps reports host starvation as inconclusive (exit 75); other observed
+game failures remain failures. The report retains the measured frame rates and any original timeout.
 The report records every HTTP error URL with grants and query strings redacted. Expected read-only denials for
 player and family sessions remain in the report without failing the check; unexpected errors still fail it.
 An explicit missing game grant for an authenticated, verified player or family session is reported once per game as

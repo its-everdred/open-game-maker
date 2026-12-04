@@ -75,6 +75,7 @@ async function main(): Promise<void> {
         stdio: 'inherit',
       });
       // A failed game check writes a P0 itself; retain the cursor on startup/crash failures so a later sweep retries.
+      if (result.status === 75 && !result.error) throw new HostStarvation();
       if (result.error || result.status === null || (result.status > 1 && result.status !== 3))
         throw new Error('health run did not finish');
       save(db, 'release', row.n);
@@ -111,6 +112,7 @@ async function main(): Promise<void> {
       } else {
         const health = process.env.OGM_QA_GAME_HEALTH || join(repo, 'ops/bin/ogm-qa-game-health');
         const result = spawnSync(health, ['--repo', repo, '--game', activation.gameId], { stdio: 'inherit' });
+        if (result.status === 75 && !result.error) throw new HostStarvation();
         if (result.error || result.status === null || (result.status > 1 && result.status !== 3))
           throw new Error('activation health run did not finish');
       }
@@ -138,7 +140,13 @@ async function reportFailure(message = 'P0 release health sweep failed; retrying
     return false;
   }
 }
-main().catch(async () => {
+class HostStarvation extends Error {}
+main().catch(async (error: unknown) => {
+  if (error instanceof HostStarvation) {
+    process.stderr.write('Game health inconclusive: host frame starvation; retrying next minute\n');
+    process.exitCode = 75;
+    return;
+  }
   await reportFailure();
   process.exitCode = 1;
 });
