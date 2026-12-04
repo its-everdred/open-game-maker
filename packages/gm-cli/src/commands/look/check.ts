@@ -317,7 +317,41 @@ export const command: GmCommand = {
           encoding: 'utf8',
         }) !== '';
       removedProfileManifest = trackedAt(ancestor) && !trackedAt('HEAD');
-      if (selectAllProfiles && !changed.includes(scopePath) && existsSync(join(game, SCOPE)))
+      let pendingOnlyProfileChanges = false;
+      if (selectAllProfiles && !removedProfileManifest) {
+        try {
+          const profilesAt = (ref: string): Map<string, string[]> => {
+            const entries: unknown = trackedAt(ref)
+              ? JSON.parse(execFileSync('git', ['show', `${ref}:${profilePath}`], { cwd: root, encoding: 'utf8' }))
+              : [];
+            if (!Array.isArray(entries)) throw new Error('invalid profile manifest');
+            const grouped = new Map<string, string[]>();
+            for (const entry of entries) {
+              if (!entry || typeof entry !== 'object' || typeof entry.screen !== 'string' || !SCREEN.test(entry.screen))
+                throw new Error('invalid profile screen');
+              grouped.set(entry.screen, [...(grouped.get(entry.screen) ?? []), JSON.stringify(entry)]);
+            }
+            return grouped;
+          };
+          const before = profilesAt(ancestor),
+            after = profilesAt('HEAD');
+          const names = new Set([...before.keys(), ...after.keys()]);
+          const changedNames = [...names].filter(
+            (name) => JSON.stringify(before.get(name)) !== JSON.stringify(after.get(name)),
+          );
+          pendingOnlyProfileChanges =
+            changedNames.length > 0 &&
+            changedNames.every((name) => screens.some((screen) => screen.name === name && screen.pending));
+        } catch {
+          // Unidentifiable changes still require refreshed evidence.
+        }
+      }
+      if (
+        selectAllProfiles &&
+        !pendingOnlyProfileChanges &&
+        !changed.includes(scopePath) &&
+        existsSync(join(game, SCOPE))
+      )
         results.push({
           path: scopePath,
           status: 'fail',

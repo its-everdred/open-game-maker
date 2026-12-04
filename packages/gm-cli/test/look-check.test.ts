@@ -855,6 +855,35 @@ describe('changed look checks', { timeout: 60_000 }, () => {
 describe('gm look check with approved targets', { timeout: 60_000 }, () => {
   const SHEET = 'look/select.sheet.png';
 
+  it('does not require refreshed scope for pending-only profile changes', async () => {
+    const root = game();
+    mkdirSync(join(root, 'review'));
+    writeFileSync(join(root, 'review/decisions.json'), JSON.stringify({ screens: { select: { target: null } } }));
+    writeFileSync(
+      join(root, 'design/look-scope.json'),
+      JSON.stringify({ source: git(root, 'rev-parse', 'HEAD').trim(), inputs: {}, screens: {} }),
+    );
+    commit(root);
+    const base = git(root, 'rev-parse', 'HEAD').trim();
+    writeFileSync(
+      join(root, 'design/look-profiles.json'),
+      JSON.stringify([
+        {
+          screen: 'select',
+          shape: 'circle',
+          reference: 'old.png',
+          render: STILL,
+          refBox: [0, 0, 10, 10],
+          candBox: [0, 0, 10, 10],
+        },
+      ]),
+    );
+    commit(root);
+    const result = await gm(['look', 'check', '--changed', base], { cwd: root });
+    expect(result.code).toBe(0);
+    expect(result.err.join('\n')).not.toContain('profile changes need refreshed evidence');
+  });
+
   it('still requires non-pending scope for a shared visual change', async () => {
     const root = game();
     const base = git(root, 'rev-parse', 'HEAD').trim();
