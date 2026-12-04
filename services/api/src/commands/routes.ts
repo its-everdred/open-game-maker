@@ -12,11 +12,12 @@ import { parseBody } from '../app/validate.js';
 import type { ApiBindings } from '../app/types.js';
 import { authorizedCreatorReviewGame, authorizedReviewGame } from '../games/authorize.js';
 import { isReviewAdmin } from '../games/review-admin.js';
-import { reviewDecisionFields, reviewProblem } from '../reviews/review-answer.js';
+import { reviewDecisionFields, reviewMessage, reviewProblem } from '../reviews/review-answer.js';
 import { tryRecordReview } from '../reviews/store.js';
 import { answerReportApproval, isReportDecision } from '../reports/approval.js';
 import { toGameCommand } from './aiur.js';
 import { currentRung, deliverQueuedAdvance, discardAdvance, queueAdvance } from './advance.js';
+import { queueReviewDelivery, discardReviewDelivery, deliverReview, type ReviewDelivery } from './review-delivery.js';
 import coreRoutes, { hasMissingDeclaredMedia } from './core.js';
 import { findCommand, parseCommand } from '../build-chat/store.js';
 import { isForCreator } from '../job-commands/correlate.js';
@@ -29,6 +30,7 @@ import {
   readReviewEpisode,
 } from '../review-rounds/answer-guard.js';
 import { getRound, latestPublishedPrototypeRound, latestRoundForTicket } from '../review-rounds/store.js';
+import { verdictOf } from '../review-rounds/command-verdicts.js';
 import { logReviewFeedRefresh } from '../review-rounds/feed-log.js';
 import { requireCommandOwner } from './owner.js';
 import { dismissInbox, inboxHidden, questionSnapshot, undoInbox } from './dismissals.js';
@@ -326,6 +328,37 @@ export default new Hono<ApiBindings>()
         }
       : undefined;
     const pendingAdvanceId = pendingAdvance ? queueAdvance(deps, pendingAdvance) : undefined;
+    const principalId = requirePrincipal(c, ['user']).userId;
+    const roundHandlesAnswer = Boolean(
+      round &&
+      round.track !== 'prototype-publish' &&
+      round.ticket === canonical.ticket &&
+      verdictOf(
+        {
+          ...decision,
+          active_answer: null,
+          answer: {
+            actor: { kind: 'operator', id: principalId },
+            ...(answerOption ? { option_id: answerOption } : { custom_response: fields?.response }),
+          },
+        },
+        game.ownerId,
+      ),
+    );
+    const delivery: ReviewDelivery | undefined =
+      review && !advance && !roundHandlesAnswer && repo
+        ? {
+            source: { kind: 'game', id: game.id },
+            repo,
+            ticket: canonical.ticket,
+            decisionId,
+            version: body.version,
+            principal: requirePrincipal(c, ['user']).userId,
+            ...(answerOption ? { option: answerOption } : { response: fields!.response }),
+            text: `Creator review:\n${reviewMessage(command.options, review)}`,
+          }
+        : undefined;
+    const deliveryId = delivery ? queueReviewDelivery(deps, delivery) : undefined;
     try {
       // The creator's own answer (#631): aiur refuses the supervisor's `decide` on a decision only a human may take.
       // A review's answer is its like/dislike map; aiur takes one of an option or a response, never both.
@@ -345,6 +378,8 @@ export default new Hono<ApiBindings>()
         discardAdvance(deps, pendingAdvanceId);
       if (guard && error instanceof AiurHttpError && [400, 403, 404, 422].includes(error.status))
         discardReviewAnswer(deps.db, game.id, canonical.ticket, guard);
+      if (deliveryId && error instanceof AiurHttpError && [400, 403, 404, 422].includes(error.status))
+        discardReviewDelivery(deps, deliveryId);
       // Another writer answered first: aiur's status is final and the inbox refetches.
       if (error instanceof AiurHttpError && error.status === 409) {
         if (guard) {
@@ -370,6 +405,10 @@ export default new Hono<ApiBindings>()
     }
     if (ledgerInput && !tryRecordReview(deps.db, ledgerInput, deps.log))
       throw new HttpError(503, 'review_ledger_pending');
+    if (delivery && deliveryId)
+      await deliverReview(deps, deliveryId, delivery, client).catch((error: unknown) =>
+        deps.log({ event: 'command_review_delivery_failed', error: (error as Error).name }),
+      );
     if (review !== undefined && !older) {
       const episode = await readReviewEpisode(
         deps.registry.reviewEpisode,

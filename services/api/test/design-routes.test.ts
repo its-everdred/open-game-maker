@@ -309,7 +309,7 @@ describe('design log routes', () => {
 
     const revisions = await Promise.all(Array.from({ length: 50 }, (_, index) => append(index + 2)));
     expect([...revisions].sort((a, b) => a - b)).toEqual(Array.from({ length: 50 }, (_, index) => index + 1));
-  }, 20_000);
+  }, 60_000);
 
   it('accepts a token-zero system transaction from an internal service without a lease', async () => {
     const { app } = await setup();

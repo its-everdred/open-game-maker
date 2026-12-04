@@ -314,7 +314,9 @@ test('reviews a queue with swipe, undo, notes and an option pick', async ({ page
   await expect
     .poll(() => roundAnswer, { timeout: 10_000 })
     .toEqual({ verdict: 'needs_work', note: 'More contrast', reReview: false });
-  await expect(dialog.getByRole('status').filter({ hasText: 'sent to agent' })).toBeVisible();
+  const conversation = page.getByRole('dialog', { name: 'Ticket 41' });
+  await expect(conversation).toBeVisible();
+  await conversation.getByRole('button', { name: 'Close' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await expect(dialog.getByText('Asked the agent for media in the next round.')).toBeVisible();
   await dialog.getByRole('button', { name: 'Close' }).click();
@@ -346,7 +348,7 @@ test('reviews a queue with swipe, undo, notes and an option pick', async ({ page
   await dialog.getByRole('button', { name: 'View option B' }).click();
   await dialog.getByRole('button', { name: 'Pick B: B' }).click();
   const choiceNote = page.getByRole('dialog', { name: 'Pick B: B' });
-  await choiceNote.getByLabel('Note (optional)').fill('Keep blue');
+  await choiceNote.getByRole('textbox').fill('Keep blue');
   await choiceNote.getByRole('button', { name: 'Send choice' }).click();
   await expect.poll(() => choiceAnswer).toMatchObject({ option_id: 'b', review: { notes: 'Keep blue' } });
 });

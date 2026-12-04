@@ -6,7 +6,7 @@ import { captureRoundTrack } from './capture-track.js';
 import { answerRound, latestRoundForTicket } from './store.js';
 import { recordOlderFeedback } from './older-feedback.js';
 
-function verdictOf(
+export function verdictOf(
   decision: Decision,
   ownerId: string,
 ): { verdict: 'approved' | 'needs_work' | 'kill'; notes: string | null; reReview?: boolean } | null {

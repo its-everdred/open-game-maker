@@ -43,9 +43,11 @@ import { applyAiurEvent, applyIssueSnapshot, applyProgress, reconcileFiledTicket
 import { createTicketRecovery, resetTicketSequences } from './jobs/ticket-recovery.js';
 import { startScheduler } from './jobs/scheduler.js';
 import { ticketJobResolver } from './internal/ticket-job.js';
-import { markPaused, markRunning, markTerminal } from './jobs/spend-cap.js';
+import { markPaused, markRunning } from './jobs/spend-cap.js';
+import { markJobTerminal } from './jobs/terminal.js';
 import { createDecisionWaitPoller } from './decision-waits/poller.js';
 import { createReviewSync } from './review-rounds/runner.js';
+import { reconcileReviewDeliveries } from './commands/review-delivery.js';
 import { reconcileAdvances } from './commands/advance.js';
 import { recordReconcileHeartbeat } from './review-rounds/heartbeat.js';
 import { createReadyReviewNotifier, startReadyReviewNotifier } from './review-rounds/ready-notifications.js';
@@ -239,8 +241,8 @@ const intake = createIntake({
   shippedSkills: skillPack().discovery.map(({ name }) => name),
   plannerTicketLimit: env.OGM_NEW_GAME_PLAN_TICKET_LIMIT,
   coreRepo: env.OGM_CORE_BUMP_CORE_REPO || undefined,
-  failJob: (jobId) => void markTerminal(lifecycleDeps, jobId, 'failed'),
-  cancelJob: (jobId) => void markTerminal(lifecycleDeps, jobId, 'cancelled'),
+  failJob: (jobId) => markJobTerminal(lifecycleDeps, jobId, 'failed'),
+  cancelJob: (jobId) => markJobTerminal(lifecycleDeps, jobId, 'cancelled'),
   subscribeAdmitted(listener) {
     return deps.events.on('job.changed', ({ jobId, state }) => {
       if (state === 'admitted' || state === 'queued') listener(jobId);
@@ -307,6 +309,16 @@ const decisionWaits = createDecisionWaitPoller({
   },
   log,
 });
+let reviewDeliveryRunning = false;
+const reviewDeliveryTimer = setInterval(() => {
+  if (reviewDeliveryRunning) return;
+  reviewDeliveryRunning = true;
+  void reconcileReviewDeliveries(deps)
+    .catch((error: unknown) => log({ event: 'command_review_reconcile_failed', error: (error as Error).name }))
+    .finally(() => {
+      reviewDeliveryRunning = false;
+    });
+}, env.OGM_COMMAND_POLL_MS);
 const stopBriefingPush =
   env.OGM_VOICE_HOST_INTERNAL_URL && env.OGM_VOICE_INTERNAL_SECRET
     ? startBriefingPush({
@@ -425,6 +437,7 @@ process.once('SIGTERM', () => {
   qaReportDelivery.stop();
   const appCheckQueueDone = stopAppCheckQueue();
   decisionWaits.stop();
+  clearInterval(reviewDeliveryTimer);
   reviewNotifications.stop();
   firstPlayableNotifications.stop();
   stopBriefingPush();

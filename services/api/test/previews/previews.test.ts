@@ -34,6 +34,7 @@ function setup(authorizedLive = false) {
   const { deps } = world();
   deps.config.instanceOwnerId = ids.user;
   deps.registry.reviewHold = async () => false;
+  deps.registry.reviewLabels = async () => ['agent:in-progress'];
   deps.registry.principalResolvers.push(async (c) => {
     if (c.req.header('cookie') === 'session=test') {
       c.set('agentAuthenticated', true);
@@ -1469,6 +1470,17 @@ describe('preview builds', () => {
       answerPreview(deps, ids.game, '12', preview.buildId, modern, 'needs work', 'Fix it', false),
     ).resolves.toBe(true);
     expect(message.mock.calls[1]?.[1]).toBe(legacy);
+  });
+  it('reworks a waiting ticket with a standalone preview verdict', async () => {
+    const { deps, upload } = setup();
+    const preview = (await (await upload()).json()) as { buildId: string };
+    const rework = vi.fn().mockResolvedValue(undefined);
+    deps.registry.reviewLabels = async () => ['agent:human-review'];
+    deps.aiurClientForGame = vi.fn(async () => ({ rework }) as never);
+    await expect(
+      answerPreview(deps, ids.game, '12', preview.buildId, 'Needs work: soften edges', 'needs work', 'soften edges'),
+    ).resolves.toBe(true);
+    expect(rework).toHaveBeenCalledWith('12', expect.stringContaining('soften edges'), `preview:${preview.buildId}`);
   });
   it('backfills older previews and refuses a conflicting verdict after an interrupted write', async () => {
     const { deps, upload, message } = setup();

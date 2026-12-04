@@ -80,6 +80,13 @@ describe('boot scenarios', () => {
     expect(bridge.send).toHaveBeenCalledWith(expect.objectContaining({ t: 'save.write' }));
     runtime.dispose();
   });
+
+  it('seeds the runtime RNG from the host query seed even without a named scenario', async () => {
+    const { runtime } = await bootAt('?seed=42');
+
+    expect(runtime.hooks.seed()).toBe(42);
+    runtime.dispose();
+  });
 });
 
 /* A key the host's manifest schema rejects would fail the whole ready message, and the game would never connect. */

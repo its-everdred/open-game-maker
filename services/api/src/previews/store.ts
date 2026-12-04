@@ -16,6 +16,7 @@ import { scanBuild } from '../gameplay/paid-integrations.js';
 import { paidApisDuringGameplay } from '../gameplay/policy.js';
 import { answerRound, getRound, latestRoundForTicket, roundForBuild, submitRound } from '../review-rounds/store.js';
 import { markReviewAnswered } from '../review-rounds/answer-guard.js';
+import { queueReviewDelivery, deliverReview, type ReviewDelivery } from '../commands/review-delivery.js';
 
 export type Preview = {
   gameId: string;
@@ -458,9 +459,34 @@ export async function answerPreview(
         .run();
     });
     if (preview.pendingMessage === undefined) await writePreview(file, { ...preview, pendingMessage: message });
-    const client = await deps.aiurClientForGame(gameId);
-    const receipt = await client.message(ticket, message, `preview:${buildId}`, AbortSignal.timeout(20_000));
-    if (receipt.warning === 'outcome_unknown') throw new Error('preview_delivery_unknown');
+    const game = deps.db.select().from(schema.games).where(eq(schema.games.id, gameId)).get();
+    if (!game?.githubOwner || !game.githubRepo) {
+      const receipt = await (
+        await deps.aiurClientForGame(gameId)
+      ).message(ticket, message, `preview:${buildId}`, AbortSignal.timeout(20_000));
+      if (receipt.warning === 'outcome_unknown') throw new Error('preview_delivery_unknown');
+      await writePreview(file, { ...preview, ...access(), pendingMessage: message, answered: true });
+      return true;
+    }
+    const delivery: ReviewDelivery = {
+      source: { kind: 'game', id: gameId },
+      repo: { owner: game.githubOwner, name: game.githubRepo },
+      ticket,
+      decisionId: '',
+      version: 1,
+      principal: '',
+      text: message,
+      idempotencyKey: `preview:${buildId}`,
+    };
+    const deliveryId = queueReviewDelivery(deps, delivery);
+    try {
+      await deliverReview(deps, deliveryId, delivery, await deps.aiurClientForGame(gameId));
+    } catch (error) {
+      deps.log({ event: 'preview_review_delivery_failed', error: (error as Error).name });
+      if (error instanceof Error && error.message === 'review_message_unconfirmed')
+        throw new Error('preview_delivery_unknown', { cause: error });
+      throw error;
+    }
     await writePreview(file, { ...preview, ...access(), pendingMessage: message, answered: true });
     return true;
   });

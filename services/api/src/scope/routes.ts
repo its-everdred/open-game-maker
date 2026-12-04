@@ -20,7 +20,7 @@ import { getChatRuntime } from '../build-chat/routes.js';
 import { insertChatRow } from '../build-chat/store.js';
 import { AdmissionRefused, admit } from '../jobs/admission.js';
 import { findJobRow } from '../jobs/repo.js';
-import { markTerminal } from '../jobs/spend-cap.js';
+import { markJobTerminal } from '../jobs/terminal.js';
 import { cancelBeforeFiling } from '../jobs/unfiled-cancellation.js';
 import { scopeSessions } from './store.js';
 import { allowScopeStart } from './rate-limit.js';
@@ -237,7 +237,7 @@ const routes = new Hono<ApiBindings>()
       const result = cancelBeforeFiling(deps, before.id, (job) => {
         const closed = retrying ? session : scopeSessions.abandon(deps.db, session.id);
         if (!closed) throw new HttpError(409, 'scope_session_not_open');
-        markTerminal(
+        markJobTerminal(
           { db: deps.db, sqlite: deps.sqlite, events: deps.events, defaults: defaults(deps) },
           job.id,
           'cancelled',
@@ -267,7 +267,7 @@ const routes = new Hono<ApiBindings>()
       }
       const current = findJobRow(deps.db, job.id);
       if (!['done', 'failed', 'cancelled'].includes(current.state)) {
-        markTerminal(
+        markJobTerminal(
           { db: deps.db, sqlite: deps.sqlite, events: deps.events, defaults: defaults(deps) },
           job.id,
           'cancelled',

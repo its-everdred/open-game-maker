@@ -53,6 +53,37 @@ describe('File a bug (#1326)', () => {
     expect(fileBug).toHaveBeenCalledWith('The door is stuck', 'game g1', expect.any(String), [capture]);
   });
 
+  it('includes an available replay with the bug submission', async () => {
+    const replay = {
+      version: 1 as const,
+      meta: {
+        game: 'g1',
+        buildId: 'b1',
+        seed: 11,
+        mode: 'play',
+        device: { w: 390, h: 844, dpr: 2 },
+        replayable: true,
+      },
+      inputs: [],
+      keyframes: [{ tick: 0, state: {}, fingerprint: '0'.repeat(64) }],
+      events: [],
+    };
+    const fileBug = vi.fn().mockResolvedValue({});
+    render(
+      <BugComposer
+        log="game g1"
+        fileBug={fileBug}
+        captureReplay={vi.fn().mockResolvedValue(replay)}
+        onBack={vi.fn()}
+      />,
+    );
+
+    await act(async () => Promise.resolve());
+    await act(async () => describeIssue('The door is stuck'));
+
+    expect(fileBug).toHaveBeenCalledWith('The door is stuck', 'game g1', expect.any(String), [], replay);
+  });
+
   it('waits for the current screenshot request when the player submits immediately', async () => {
     let finishCapture!: (captures: { label: string; image: string }[]) => void;
     const capture = { label: 'Now', image: 'data:image/webp;base64,YWJj' };

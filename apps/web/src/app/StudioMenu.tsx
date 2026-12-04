@@ -552,6 +552,7 @@ export function StudioMenu() {
         fileBug={controls.bug.file}
         log={controls.bug.readLog()}
         captureStills={controls.bug.captureStills}
+        captureReplay={controls.bug.captureReplay}
         onBack={() => setSheet(undefined)}
       />
     ) : (
@@ -664,6 +665,7 @@ export function StudioMenu() {
   const reviewEntry = (
     <NeedsYou
       key={reviewPrincipal ? `${reviewViewKey}:${gameId ?? 'all'}` : 'no-review'}
+      creatorId={reviewPrincipal}
       gameTitles={gameTitles}
       gameCovers={new Map((gamesForCovers.data ?? []).map((item) => [item.id, item.coverUrl]))}
       workers={workers}

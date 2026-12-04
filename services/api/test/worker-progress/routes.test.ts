@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { HttpError } from '../../src/app/errors.js';
 import { insertChatRow } from '../../src/build-chat/store.js';
 import { postRound } from '../../src/review-rounds/store.js';
+import { recordReview } from '../../src/reviews/store.js';
 import { markReviewAnswered, observeReviewState } from '../../src/review-rounds/answer-guard.js';
 import { describe, expect, it, vi } from 'vitest';
 import { asUser, installUsers, makeApp, makeDeps } from '../helpers.js';
@@ -276,6 +277,53 @@ describe('worker progress route', () => {
     });
     expect(runningConversation.status).toBe(200);
     expect(conversation).toHaveBeenLastCalledWith({ owner: 'owner', name: 'shared' }, '12', ['test-game'], false);
+    recordReview(deps.db, {
+      gameId: game,
+      command: {
+        game_id: game,
+        job_id: null,
+        ticket: '12',
+        command_id: 'review-1',
+        decision_id: 'decision-1',
+        title: 'Forest',
+        question: 'Which?',
+        version: 1,
+        blocking: false,
+        opened_at: at,
+        options: [{ id: 'a', label: 'Option A' }],
+      },
+      optionId: 'a',
+      review: {
+        likes: ['a'],
+        dislikes: [],
+        liked_notes: [{ option_id: 'a', reason: 'Favorite' }],
+        notes: 'More contrast',
+      },
+      at,
+    });
+    const reviewedConversation = await app.request(`/api/v1/games/${game}/tickets/12/conversation`, {
+      headers: asUser(user),
+    });
+    expect((await reviewedConversation.json()).messages).toContainEqual({
+      text: 'Liked Option A: Favorite\nMore contrast',
+      actor: 'creator',
+    });
+    deps.db.delete(schema.commandReviews).where(eq(schema.commandReviews.gameId, game)).run();
+    deps.db
+      .insert(schema.appMeta)
+      .values({
+        key: 'review:preview-verdict:preview-test',
+        value: JSON.stringify({ gameId: game, ticket: '12', message: 'Preview: soften edges', at }),
+      })
+      .run();
+    const previewConversation = await app.request(`/api/v1/games/${game}/tickets/12/conversation`, {
+      headers: asUser(user),
+    });
+    expect((await previewConversation.json()).messages).toContainEqual({
+      actor: 'creator',
+      text: 'Preview: soften edges',
+    });
+    deps.db.delete(schema.appMeta).where(eq(schema.appMeta.key, 'review:preview-verdict:preview-test')).run();
     const send = (ticket: string, userId: string, id = 'message-1') =>
       app.request(`/api/v1/games/${game}/tickets/${ticket}/conversation`, {
         method: 'POST',

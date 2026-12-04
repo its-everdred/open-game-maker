@@ -41,6 +41,7 @@ const sdkExports = {
   HostApi: {
     capabilities: 1,
     input: 1,
+    rng: 1,
     viewport: { current: 1, onChange: 1 } satisfies Record<keyof HostApi['viewport'], 1>,
     events: 1,
     settings: { onChange: 1 } satisfies Record<keyof HostApi['settings'], 1>,

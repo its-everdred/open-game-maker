@@ -74,7 +74,10 @@ async function cachePlanHost(game: string): Promise<{ url: string; close(): Prom
   };
 }
 
-async function playFixture(via: 'dist' | 'url' | 'cache-plan', extra: { script?: string; probe?: 'feel' } = {}) {
+async function playFixture(
+  via: 'dist' | 'url' | 'cache-plan',
+  extra: { script?: string; probe?: 'feel'; baseline?: boolean } = {},
+) {
   expect(existsSync(runner)).toBe(true);
   const root = mkdtempSync(join(tmpdir(), 'gm-playtest-test-'));
   const game = join(root, 'game');
@@ -117,6 +120,7 @@ async function playFixture(via: 'dist' | 'url' | 'cache-plan', extra: { script?:
       ],
       seconds: 1,
       seed: 1,
+      ...(extra.baseline ? { compareBaseline: true } : {}),
       keys: [{ key: 'Space', action: 'hardDrop', drop: true }],
       software: process.env.GM_VERIFY_SOFTWARE_GL === '1',
       board: true,
@@ -153,6 +157,18 @@ it('fails only the broken mode, naming each defect, and leaves a still per mode'
   const { runs, stills } = await playFixture('dist');
   expectVerdicts(runs);
   expect(stills).toEqual([true, true]);
+}, 220_000);
+
+it('runs every mode beside the fixed-seed baseline and attaches candidate comparisons', async () => {
+  const { runs } = await playFixture('dist', { baseline: true });
+  expect(runs.map(({ mode, bot, seed }) => [mode, bot, seed])).toEqual([
+    ['good', 'candidate', 1],
+    ['good', 'baseline', 1],
+    ['bad', 'candidate', 1],
+    ['bad', 'baseline', 1],
+  ]);
+  expect(runs[0]?.baselineComparison).toEqual({ seed: 1, verdict: 'same', differences: [] });
+  expect(runs[2]?.baselineComparison?.verdict).toBe('same');
 }, 220_000);
 
 /* The post-publish run plays the hosted build (ogm-qa passes --url), not a local dist. */

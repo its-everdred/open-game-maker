@@ -96,6 +96,7 @@ export function NeedsYou({
   onQuestions,
   gameTitles,
   gameCovers = new Map(),
+  creatorId,
 }: {
   workers: WorkerBuild[];
   reviews: readonly WorkerReview[];
@@ -109,6 +110,7 @@ export function NeedsYou({
   incomplete: boolean;
   gameTitles: ReadonlyMap<string, string | undefined>;
   gameCovers?: ReadonlyMap<string, string | null | undefined>;
+  creatorId?: string;
   onDecision(command: CreatorCommand): void;
   onQuestions(session: QuestionSession): void;
 }) {
@@ -650,6 +652,7 @@ export function NeedsYou({
             {selected && (
               <ReviewInbox
                 embedded
+                creatorId={creatorId}
                 onBusyChange={setBusy}
                 key={selected.key}
                 workers={workers}
