@@ -2,11 +2,12 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Frame, type Page } from 'playwright';
+import { type Frame, type Page } from 'playwright';
 import type { DesignDoc } from '@ogm/contracts/browser';
 import { captureFile } from '../../../apps/web/e2e/support/shell-capture-files';
 import { serveStatic } from '../src/server';
-import { GPU_ARGS, SOFTWARE_ARGS } from '../src/browser';
+import { launch } from '../src/browser';
+import { pageExceededMemory } from '../src/browser-scope';
 import { hasFfmpeg } from '../src/capture';
 import { hostControl } from '../src/qa/host-control';
 import { encodeReviewClip } from '../src/qa/media';
@@ -148,10 +149,7 @@ async function playOne(
   const videoDir = resolve(dir, '.video');
   if (record) rmSync(resolve(dir, 'clip.mp4'), { force: true });
   const run: PlaytestRun = { mode: mode.id, viewport: size, bot, seed, failures: [], unchecked: [] };
-  const browser = await chromium.launch({
-    headless: true,
-    args: plan.software ? [...SOFTWARE_ARGS, '--disable-gpu-compositing'] : GPU_ARGS,
-  });
+  const browser = await launch(plan.software, true);
   let video: string | undefined;
   let clipStartS: number | undefined;
   try {
@@ -248,9 +246,15 @@ async function playOne(
       video = await recording?.path();
     }
   } catch (error) {
-    if (error instanceof ScreenshotTimeout) throw error;
-    run.failures.push(`could not play: ${firstLine(error)}`);
+    if (await pageExceededMemory(browser)) {
+      run.failures.push('page exceeded 4 GB');
+    } else {
+      if (error instanceof ScreenshotTimeout) throw error;
+      run.failures.push(`could not play: ${firstLine(error)}`);
+    }
   } finally {
+    if ((await pageExceededMemory(browser)) && !run.failures.includes('page exceeded 4 GB'))
+      run.failures.push('page exceeded 4 GB');
     await browser.close();
   }
   if (record) {

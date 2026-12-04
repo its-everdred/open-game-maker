@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import { launch, openGame } from './browser.js';
+import { pageExceededMemory } from './browser-scope.js';
 import { ffmpeg } from './capture.js';
 import { trailerAudioArgs as trailerAudioArgsFor } from './trailer-audio.js';
 import { trailerInputSchema } from './trailer-script.js';
@@ -129,11 +130,13 @@ export async function captureTrailer(options: {
     ffmpeg('ffmpeg', ['-f', 'concat', '-safe', '1', '-i', list, '-c', 'copy', '-movflags', '+faststart', assembled]);
     const video = join(options.outDir, portrait ? PORTRAIT_FILE : TRAILER_FILE);
     renameSync(assembled, video);
+    if (browser && (await pageExceededMemory(browser))) throw new Error('page exceeded 4 GB');
     if (portrait) return [video];
     const record = join(options.outDir, TRAILER_RECORD);
     writeFileSync(record, JSON.stringify(trailerRecord(readFileSync(video), fps, menus, script), null, 2) + '\n');
     return [video, record];
   } catch (error) {
+    if (browser && (await pageExceededMemory(browser))) throw new Error('page exceeded 4 GB', { cause: error });
     if (timedOut) throw new Error(`trailer timed out after ${timeoutMs} ms`, { cause: error });
     throw error;
   } finally {
