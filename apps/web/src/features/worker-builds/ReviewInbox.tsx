@@ -289,7 +289,9 @@ export function ReviewInbox({
     }
   });
   if (conversation) {
-    return <TicketConversation ticket={conversation} creatorId={creatorId} onClose={onClose} />;
+    return (
+      <TicketConversation ticket={conversation} creatorId={creatorId} onClose={() => setConversation(undefined)} />
+    );
   }
   if (target) {
     return (
