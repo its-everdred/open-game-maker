@@ -76,9 +76,11 @@ export async function prepareOwnerCaptures(deps: AppDeps, gameId: string, ownerI
     const id = `m_${report.id.slice(2)}`;
     const existing = getChatRow(deps.sqlite, id);
     if (!created) {
-      if (!existing || existing.jobId !== jobId || current.jobId !== jobId)
-        throw new HttpError(409, 'report_capture_conflict');
-      return;
+      if (existing) {
+        if (existing.jobId !== jobId || current.jobId !== jobId) throw new HttpError(409, 'report_capture_conflict');
+        return;
+      }
+      if (current.jobId !== null && current.jobId !== jobId) throw new HttpError(409, 'report_capture_conflict');
     }
     if (existing) throw new HttpError(409, 'report_capture_conflict');
     deps.db.update(schema.reports).set({ jobId }).where(eq(schema.reports.id, report.id)).run();

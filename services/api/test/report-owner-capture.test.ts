@@ -15,6 +15,50 @@ const plan = {
 };
 
 describe('owner bug capture admission', () => {
+  it('binds captures added on a retry of a legacy admitted job', async () => {
+    const { app, deps, post } = await reportsApp();
+    const report = {
+      gameId: ids.game,
+      buildHash: BUILD_HASH,
+      text: 'stuck',
+      requestKey: 'bug-legacy',
+      skipRepair: true,
+    };
+    expect((await post(report, ids.owner)).status).toBe(201);
+    const admit = () =>
+      app.request('/api/v1/jobs', {
+        method: 'POST',
+        headers: { ...asUser(ids.owner), 'content-type': 'application/json' },
+        body: JSON.stringify({
+          gameId: ids.game,
+          branchId: 'main',
+          kind: 'feature',
+          complexity: 1,
+          plan,
+          start: 'now',
+          idempotencyKey: 'edit:bug-legacy',
+        }),
+      });
+    const first = await admit();
+    expect(first.status).toBe(202);
+    const { jobId } = (await first.json()) as { jobId: string };
+    const image = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#345678' } })
+      .webp()
+      .toBuffer();
+    const retried = await post(
+      { ...report, captures: [{ label: 'Now', image: `data:image/webp;base64,${image.toString('base64')}` }] },
+      ids.owner,
+    );
+    expect(retried.ok).toBe(true);
+    expect((await admit()).status).toBe(202);
+    expect(
+      deps.db
+        .select()
+        .from(schema.buildChatAttachments)
+        .all()
+        .filter((row) => row.jobId === jobId && row.messageId),
+    ).toHaveLength(1);
+  });
   it('makes report images available before the job dispatch event', async () => {
     const { app, deps, post } = await reportsApp();
     const image = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#345678' } })
