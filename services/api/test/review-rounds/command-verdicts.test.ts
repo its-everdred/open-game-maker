@@ -1,10 +1,46 @@
 import { expect, it, vi } from 'vitest';
 import type { AiurClient, Decision } from '@ogm/aiur-client';
+import { schema } from '@ogm/db';
 import { decisionKeyMarker } from '@ogm/contracts';
 import { syncCommandVerdicts } from '../../src/review-rounds/command-verdicts.js';
 import { getRound, postRound } from '../../src/review-rounds/store.js';
 import { GAME, OWNER, seedDesignGame } from '../design-decisions/fixtures.js';
 import { makeDeps } from '../helpers.js';
+
+it('records a keyed older-round command as feedback without changing either round', async () => {
+  const deps = makeDeps();
+  seedDesignGame(deps);
+  const row = {
+    gameId: GAME,
+    track: 'art',
+    phase: 'concept',
+    category: 'art' as const,
+    ticket: '42',
+    sha: 'a'.repeat(40),
+    media: '[]',
+  };
+  postRound(deps.db, { ...row, id: 'old', round: 1, postedAt: '2026-01-01T00:00:00Z' });
+  postRound(deps.db, { ...row, id: 'new', round: 2, postedAt: '2026-01-02T00:00:00Z' });
+  const client = {
+    decisions: async () => [
+      {
+        ticket: { identifier: '42' },
+        created_at: '2026-01-01T00:01:00Z',
+        context: { long_context_markdown: decisionKeyMarker('old') },
+        answer: { selected_option_id: 'kill', actor: { kind: 'operator', id: OWNER } },
+      },
+    ],
+  } as unknown as AiurClient;
+  await syncCommandVerdicts(
+    deps.db,
+    async () => client,
+    () => '2026-01-03T00:00:00Z',
+    () => {},
+  );
+  expect(getRound(deps.db, GAME, 'old')?.verdict).toBeNull();
+  expect(getRound(deps.db, GAME, 'new')?.verdict).toBeNull();
+  expect(deps.db.select().from(schema.olderReviewFeedback).get()).toMatchObject({ roundId: 'old', verdict: 'kill' });
+});
 
 it('accepts only the game owner’s keyed verdict and preserves their notes', async () => {
   const deps = makeDeps();

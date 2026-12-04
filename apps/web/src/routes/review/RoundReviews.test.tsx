@@ -87,6 +87,35 @@ it('marks a replacement review round as new while the screen is open', async () 
   expect(await screen.findByText('New round')).toBeVisible();
 });
 
+it('marks only the newly added round when older rounds remain visible', async () => {
+  const first = { id: 'first', ticket: '42', question: 'Older?', media: [] };
+  const second = { id: 'second', ticket: '42', question: 'Newer?', media: [] };
+  const third = { id: 'third', ticket: '42', question: 'Newest?', media: [] };
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <RoundReviews gameId="game" rounds={[second, first]} />
+    </QueryClientProvider>,
+  );
+  view.rerender(
+    <QueryClientProvider client={queryClient}>
+      <RoundReviews gameId="game" rounds={[second, first]} />
+    </QueryClientProvider>,
+  );
+  expect(screen.queryByText('New round')).toBeNull();
+  view.rerender(
+    <QueryClientProvider client={queryClient}>
+      <RoundReviews gameId="game" rounds={[third, second, first]} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findAllByText('New round')).toHaveLength(1);
+  view.rerender(
+    <QueryClientProvider client={queryClient}>
+      <RoundReviews gameId="game" rounds={[third, second, first]} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getAllByText('New round')).toHaveLength(1);
+});
+
 it('shows a named concept target beside the submitted image', () => {
   render(
     <QueryClientProvider client={queryClient}>

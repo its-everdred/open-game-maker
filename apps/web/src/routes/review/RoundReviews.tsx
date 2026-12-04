@@ -22,8 +22,10 @@ export type Round = {
   /** The reviewed build started in its scenario, which the card plays in place (#1281). */
   sliceUrl?: string | null;
   id: string;
+  round?: number;
+  superseded?: boolean;
   postedAt?: string;
-  verdict?: 'approved' | 'needs_work' | 'kill' | null;
+  verdict?: 'approved' | 'needs_work' | 'kill' | 'dismissed' | null;
   verdictAt?: string | null;
   reReview?: boolean | null;
   changedPerNotesSha?: string | null;
@@ -43,12 +45,17 @@ export function useReviewRounds(gameId: string) {
 }
 
 export function RoundReviews({ gameId, rounds }: { gameId: string; rounds: Round[] }) {
-  const previous = useRef(new Map<string, string>());
+  const previous = useRef(new Map<string, Set<string>>());
   const [newRounds, setNewRounds] = useState<Set<string>>(() => new Set());
   useEffect(() => {
-    const next = new Map(rounds.map((round) => [round.ticket, round.id]));
+    const next = new Map<string, Set<string>>();
+    for (const round of rounds) {
+      const ids = next.get(round.ticket) ?? new Set<string>();
+      ids.add(round.id);
+      next.set(round.ticket, ids);
+    }
     const replaced = rounds
-      .filter((round) => previous.current.has(round.ticket) && previous.current.get(round.ticket) !== round.id)
+      .filter((round) => previous.current.has(round.ticket) && !previous.current.get(round.ticket)?.has(round.id))
       .map((round) => round.id);
     if (replaced.length) setNewRounds((current) => new Set([...current, ...replaced]));
     previous.current = next;
@@ -105,6 +112,10 @@ export function RoundCard({
         },
       }),
     onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['game-commands', gameId] }),
+        queryClient.invalidateQueries({ queryKey: ['creator-commands'] }),
+      ]);
       await queryClient.invalidateQueries({ queryKey: key(gameId) });
       onAnswered?.();
     },

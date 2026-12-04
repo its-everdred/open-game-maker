@@ -4,6 +4,7 @@ import { schema } from '@ogm/db';
 import type { AiurClient } from '@ogm/aiur-client';
 import type { AppDeps } from '../app/types.js';
 import { aiurReworkDelivery } from '../review-rounds/aiur-delivery.js';
+import { getRound, latestPublishedPrototypeRound, latestRoundForTicket } from '../review-rounds/store.js';
 
 export type ReviewDelivery = {
   source: { kind: 'game' | 'core'; id: string };
@@ -16,6 +17,7 @@ export type ReviewDelivery = {
   response?: string;
   text: string;
   idempotencyKey?: string;
+  reviewRoundId?: string;
 };
 const prefix = 'command:review-delivery:';
 const historyPrefix = 'command:review-history:';
@@ -96,9 +98,26 @@ export async function deliverReview(
         .onConflictDoNothing()
         .run();
     }
-    if (dispatch.mode === 'rework') {
-      const found = retry ? await aiurReworkDelivery(client, key, dispatch.at).findMarker(input.ticket, marker) : null;
-      if (!found?.runId) await client.rework(input.ticket, `${marker}\n${input.text}`, key);
+    // Recheck after every awaited lookup: a newer round may arrive while delivery is pending.
+    const isOlderRound = () => {
+      if (!input.reviewRoundId || input.source.kind !== 'game') return false;
+      const round = getRound(deps.db, input.source.id, input.reviewRoundId);
+      const latest =
+        round?.track === 'prototype-publish'
+          ? latestPublishedPrototypeRound(deps.db, input.source.id)
+          : latestRoundForTicket(deps.db, input.source.id, input.ticket);
+      return !round || round.ticket !== input.ticket || latest?.id !== round.id;
+    };
+    const found =
+      dispatch.mode === 'rework' && retry
+        ? await aiurReworkDelivery(client, key, dispatch.at).findMarker(input.ticket, marker)
+        : null;
+    if (found?.pending) throw new Error('review_rework_pending');
+    if (isOlderRound()) dispatch.mode = 'message';
+    if (found?.runId) {
+      // The previous rework already delivered this feedback.
+    } else if (dispatch.mode === 'rework') {
+      await client.rework(input.ticket, `${marker}\n${input.text}`, key);
     } else {
       const receipt = await client.message(input.ticket, input.text, key, AbortSignal.timeout(30000));
       if (receipt.warning) throw new Error('review_message_unconfirmed');

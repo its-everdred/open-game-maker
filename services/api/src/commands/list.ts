@@ -1,6 +1,6 @@
 import { authorize } from '@ogm/policy';
 import { schema } from '@ogm/db';
-import { isNull } from 'drizzle-orm';
+import { eq, isNull } from 'drizzle-orm';
 
 import { GameCommand, type CreatorCommandsPage, type GameCommandsPage, type Principal } from '@ogm/contracts';
 
@@ -16,6 +16,7 @@ import { reviewMediaUrl } from '../blobs/review-url.js';
 import { isCreatorCommand } from './audience.js';
 import { isReviewAdmin } from '../games/review-admin.js';
 import { hasCreatorMembership } from '../artifacts/grants.js';
+import { inboxDismissals, questionSnapshot } from './dismissals.js';
 import { reportApprovalCommands } from '../reports/approval.js';
 
 type UserPrincipal = Extract<Principal, { kind: 'user' }>;
@@ -140,6 +141,7 @@ async function resolveGameCommands(
       const local = commands[index]!;
       commands[index] = {
         ...local,
+        ...(command.review_round_id ? { review_round_id: command.review_round_id } : {}),
         ...(local.play_url === undefined && command.play_url ? { play_url: command.play_url } : {}),
         options: local.options.map((option) => {
           const remote = command.options.find((candidate) => candidate.id === option.id);
@@ -157,10 +159,37 @@ async function resolveGameCommands(
     }
   }
 
+  const hiddenRoundCommands = new Set(
+    [
+      ...deps.db
+        .select({ roundId: schema.reviewRounds.id, ticket: schema.reviewRounds.ticket })
+        .from(schema.reviewDismissals)
+        .innerJoin(schema.reviewRounds, eq(schema.reviewDismissals.roundId, schema.reviewRounds.id))
+        .where(eq(schema.reviewRounds.gameId, game.id))
+        .all(),
+      ...deps.db
+        .select({ roundId: schema.reviewRounds.id, ticket: schema.reviewRounds.ticket })
+        .from(schema.olderReviewFeedback)
+        .innerJoin(schema.reviewRounds, eq(schema.olderReviewFeedback.roundId, schema.reviewRounds.id))
+        .where(eq(schema.reviewRounds.gameId, game.id))
+        .all(),
+    ].map(({ roundId, ticket }) => `${roundId}:${ticket}`),
+  );
+  const hiddenInbox = new Set(
+    inboxDismissals(deps.db)
+      .filter((item) => item.source === `game:${game.id}`)
+      .flatMap((item) => item.commands.map((command) => JSON.stringify([command.id, command.version]))),
+  );
   return withPhases(
     deps,
     game.githubOwner && game.githubRepo ? { owner: game.githubOwner, name: game.githubRepo } : undefined,
-    commands,
+    commands.filter(
+      (command) =>
+        !hiddenInbox.has(JSON.stringify([command.decision_id, command.version])) &&
+        (!command.review_round_id ||
+          !command.ticket ||
+          !hiddenRoundCommands.has(`${command.review_round_id}:${command.ticket}`)),
+    ),
   );
 }
 
@@ -333,8 +362,20 @@ export async function listCreatorCommands(
   const questionSessions = !voiceConfigured(deps)
     ? []
     : games.flatMap((game, index) => {
-        const count = perGame[index]!.commands.filter((command) => command.text_only === true).length;
-        return count >= threshold ? [{ game_id: game.id, game_title: game.title.slice(0, 200), count }] : [];
+        const questions = perGame[index]!.commands.filter((command) => command.text_only === true);
+        const count = questions.length;
+        const opened_at = questions.map((command) => command.opened_at).sort()[0];
+        return count >= threshold
+          ? [
+              {
+                game_id: game.id,
+                game_title: game.title.slice(0, 200),
+                count,
+                snapshot: questionSnapshot(questions),
+                ...(opened_at ? { opened_at } : {}),
+              },
+            ]
+          : [];
       });
   const allCommands = perGame.flatMap(({ commands: items }) => items);
   const commands = [

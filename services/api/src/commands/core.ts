@@ -21,6 +21,8 @@ import { toGameCommand } from './aiur.js';
 import { coreTicketFilter } from './core-scope.js';
 import { belongsToGame, ticketScope } from '../worker-progress/scope.js';
 import { currentRung, deliverQueuedAdvance, discardAdvance, queueAdvance, withPhases } from './advance.js';
+import { dismissInbox, inboxDismissals, inboxHidden, undoInbox } from './dismissals.js';
+import { dismissalDeadline } from '../review-rounds/dismissal-deadline.js';
 import {
   queueReviewDelivery,
   discardReviewDelivery,
@@ -167,7 +169,16 @@ export default new Hono<ApiBindings>()
     )
       .flat()
       .filter((command) => command !== null);
-    const visible = commands.filter((command) => command !== null);
+    const hidden = new Set(
+      inboxDismissals(deps.db).flatMap((item) =>
+        item.commands.map((command) => JSON.stringify([item.source, command.id, command.version])),
+      ),
+    );
+    const visible = commands.filter(
+      (command) =>
+        command !== null &&
+        !hidden.has(JSON.stringify([`core:${command.daemon}`, command.decision_id, command.version])),
+    );
     await logReviewFeedRefresh(
       'core_commands',
       'core',
@@ -186,7 +197,7 @@ export default new Hono<ApiBindings>()
         .filter(
           (worker) =>
             worker.state === 'human-review' &&
-            !visible.some((command) => command.daemon === id && command.ticket === worker.ticket),
+            !commands.some((command) => command.daemon === id && command.ticket === worker.ticket),
         )
         .map((worker) => ({ source: 'core' as const, daemon: id, ticket: worker.ticket, title: worker.title })),
     );
@@ -195,6 +206,26 @@ export default new Hono<ApiBindings>()
       targets,
       targetsUnavailable: workerResults.some(({ workers }) => workers === null) || daemonUnavailable,
     });
+  })
+  .post('/core/commands/:id/dismiss', async (c) => {
+    const { client, daemon, repo } = owner(c);
+    const deps = c.get('deps');
+    const { version } = await parseBody(c, z.object({ version: z.number().int().positive() }));
+    const command = validated(await coreCall(() => client.decision(c.req.param('id'))));
+    if (command.version !== version) throw new HttpError(409, 'command_changed');
+    if (!command.ticket || !(await coreTicketFilter(deps, repo, true))(command.ticket))
+      throw new HttpError(404, 'command_not_found');
+    const record = dismissInbox(deps.db, `core:${daemon}`, [
+      { id: command.decision_id, version: command.version, ticket: command.ticket },
+    ]);
+    if (!record) throw new HttpError(409, 'command_dismissed');
+    return c.json({ id: record.id, remainingMs: Math.max(0, dismissalDeadline(record.dismissedAt) - Date.now()) });
+  })
+  .delete('/core/inbox-dismissals/:id', (c) => {
+    const { daemon } = owner(c);
+    if (!undoInbox(c.get('deps').db, `core:${daemon}`, c.req.param('id')))
+      throw new HttpError(409, 'dismissal_expired');
+    return c.json({ status: 'restored' });
   })
   .get('/core/tickets/:ticket/state', async (c) => {
     const { client, repo } = owner(c);
@@ -277,6 +308,8 @@ export default new Hono<ApiBindings>()
     const decision = await coreCall(() => client.decision(id));
     const command = isForCreator(decision) ? toGameCommand(decision) : null;
     if (!command || !command.ticket) throw new HttpError(404, 'command_not_found');
+    if (inboxHidden(c.get('deps').db, `core:${daemon}`, command.decision_id, command.version))
+      throw new HttpError(409, 'command_dismissed');
     if (!(await coreTicketFilter(c.get('deps'), repo, true))(command.ticket))
       throw new HttpError(404, 'command_not_found');
     if (!command.options.some((option) => option.id === body.option_id))

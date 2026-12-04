@@ -49,6 +49,7 @@ import { useSession } from '../lib/api/session';
 import { getVolume, onChange, setMuted, setVolume, status } from '../lib/sound';
 import { useAdminMe } from '../routes/admin/api';
 import { requireAdmin } from '../routes/admin/guard';
+import { useGames } from '../routes/games/useGames';
 import { useGameMenu, type GameMenuAction } from './GameMenu';
 import { VolumeCircle } from './VolumeCircle';
 import { BuildPanel, combinedPercent, missingReviewTargets } from '../features/worker-builds/BuildTracker';
@@ -117,6 +118,7 @@ export function StudioMenu() {
   );
   const reviewViewKey = `${creatorId ?? 'signed-out'}:${adminReviewGames.data ? 'all' : 'own'}:${admin.data?.capability ?? 'unknown'}`;
   const reviewPrincipal = fullMenu && session ? creatorId : undefined;
+  const gamesForCovers = useGames(reviewPrincipal ? 'creator' : undefined);
   const canCreate = reviewPrincipal !== undefined;
   const actionPrincipal = admin.data?.platformRole === 'qa' ? undefined : reviewPrincipal;
   const builds = useMyJobs(Boolean(actionPrincipal));
@@ -238,12 +240,8 @@ export function StudioMenu() {
   const threadAccess = useThreadAccess(isShowcase ? undefined : actionPrincipal, session?.session?.id);
   useThreadPolling(actionPrincipal, threadAccess, session?.session?.id);
   const unreadReplies = useUnreadReplies(threadAccess ? reviewPrincipal : undefined);
-  const pendingReviews =
-    reviews.length +
-    reviewCommands.length +
-    coreReview.targets.length +
-    missingReviewTargets(workers, reviews, reviewCommandsAll).length;
   const menuTargets = [...missingReviewTargets(workers, reviews, reviewCommandsAll), ...coreReview.targets];
+  const pendingReviews = reviewCards(reviews, reviewCommands, menuTargets).length;
   const menuDecisions = decisions.commands.filter(
     (command) =>
       (gameId === undefined || commandSource(command) === gameId) &&
@@ -268,7 +266,7 @@ export function StudioMenu() {
     if (isEdit) return () => setGameMenuOpen(false);
   }, [isEdit, setGameMenuOpen]);
   const editTargets = [...missingReviewTargets(workers, reviews, reviewCommandsAll), ...coreReview.targets];
-  const editCards = reviewCards(reviews, reviewCommands, editTargets, workers);
+  const editCards = reviewCards(reviews, reviewCommands, editTargets);
   const editSessions = gameId ? decisions.sessions.filter((item) => item.game_id === gameId) : decisions.sessions;
   const editDecisions = decisions.commands.filter(
     (command) =>
@@ -669,6 +667,7 @@ export function StudioMenu() {
       key={reviewPrincipal ? `${reviewViewKey}:${gameId ?? 'all'}` : 'no-review'}
       creatorId={reviewPrincipal}
       gameTitles={gameTitles}
+      gameCovers={new Map((gamesForCovers.data ?? []).map((item) => [item.id, item.coverUrl]))}
       workers={workers}
       reviews={reviews}
       commands={reviewCommands}

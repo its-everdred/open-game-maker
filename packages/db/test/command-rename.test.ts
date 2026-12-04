@@ -72,6 +72,9 @@ describe('command rename migration', () => {
       '20261202054416_draft_budget.sql',
       '20261202224900_job_failure_reasons.sql',
       '20261202234455_display_names.sql',
+      '20261203182410_illegal_unicorn.sql',
+      '20261203194051_complete_moira_mactaggert.sql',
+      '20261203205811_parallel_the_phantom.sql',
     ]);
 
     expect(sqlite.prepare('SELECT decision_id, version, status FROM commands').all()).toEqual([

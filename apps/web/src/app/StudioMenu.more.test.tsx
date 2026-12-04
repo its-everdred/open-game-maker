@@ -1,3 +1,5 @@
+vi.mock('../routes/games/useGames', () => ({ useGames: () => ({ data: [] }) }));
+
 import { useEffect, useMemo, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';

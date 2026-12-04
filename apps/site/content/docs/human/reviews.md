@@ -10,6 +10,8 @@ pair: reviews
 
 Every question comes with pictures or a clip. Tap the one you like, or say what to change.
 
+The Reviews list shows how long each item has been waiting. To dismiss a round, question, or quick voice chat, swipe it left or tap its X. You have five seconds to tap Undo; after that, the worker receives the dismissal. A dismissed question is hidden from the list without choosing an answer for you.
+
 ## Three steps
 
 1. **Mock:** pictures of what the player will see.

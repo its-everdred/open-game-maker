@@ -2,7 +2,7 @@ import { AiurHttpError } from '@ogm/aiur-client';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { schema } from '@ogm/db';
-import { isNull } from 'drizzle-orm';
+import { eq, isNull } from 'drizzle-orm';
 
 import { CommandAnswerBody, decisionKeyFromMarker } from '@ogm/contracts';
 
@@ -21,7 +21,7 @@ import { queueReviewDelivery, discardReviewDelivery, deliverReview, type ReviewD
 import coreRoutes, { hasMissingDeclaredMedia } from './core.js';
 import { findCommand, parseCommand } from '../build-chat/store.js';
 import { isForCreator } from '../job-commands/correlate.js';
-import { findGameCommand, listCreatorCommands, listGameCommandPage } from './list.js';
+import { findGameCommand, listCreatorCommands, listGameCommandPage, listProductQuestions } from './list.js';
 import { gameTicketFilter } from './scope.js';
 import {
   beginReviewAnswer,
@@ -29,10 +29,12 @@ import {
   discardReviewAnswer,
   readReviewEpisode,
 } from '../review-rounds/answer-guard.js';
-import { getRound } from '../review-rounds/store.js';
+import { getRound, latestPublishedPrototypeRound, latestRoundForTicket } from '../review-rounds/store.js';
 import { verdictOf } from '../review-rounds/command-verdicts.js';
 import { logReviewFeedRefresh } from '../review-rounds/feed-log.js';
 import { requireCommandOwner } from './owner.js';
+import { dismissInbox, inboxHidden, questionSnapshot, undoInbox } from './dismissals.js';
+import { dismissalDeadline } from '../review-rounds/dismissal-deadline.js';
 
 export const prefix = '/api/v1';
 
@@ -48,6 +50,57 @@ const AnswerCommandBody = CommandAnswerBody.extend({
 
 export default new Hono<ApiBindings>()
   .route('/', coreRoutes)
+  .post('/games/:gameId/commands/:decisionId/dismiss', async (c) => {
+    requireCommandOwner(c);
+    const game = authorizedCreatorReviewGame(c);
+    const deps = c.get('deps');
+    const { version } = await parseBody(c, z.object({ version: z.number().int().positive() }));
+    const command = await findGameCommand(deps, game, c.req.param('decisionId'));
+    if (!command) throw new HttpError(404, 'command_not_found');
+    if (command.version !== version) throw new HttpError(409, 'command_changed');
+    const remote = command.ticket
+      ? undefined
+      : await (await deps.aiurClientForGame(game.id)).decision(command.decision_id);
+    const resolved = remote && isForCreator(remote) ? toGameCommand(remote) : undefined;
+    const ticket = command.ticket ?? (resolved?.version === command.version ? resolved.ticket : null);
+    if (!ticket || !(await gameTicketFilter(deps, game, true))(ticket))
+      throw new HttpError(409, 'command_worker_unavailable');
+    const record = dismissInbox(deps.db, `game:${game.id}`, [
+      { id: command.decision_id, version: command.version, ticket },
+    ]);
+    if (!record) throw new HttpError(409, 'command_dismissed');
+    return c.json({ id: record.id, remainingMs: Math.max(0, dismissalDeadline(record.dismissedAt) - Date.now()) });
+  })
+  .post('/games/:gameId/question-session/dismiss', async (c) => {
+    requireCommandOwner(c);
+    const game = authorizedCreatorReviewGame(c);
+    const deps = c.get('deps');
+    const { snapshot } = await parseBody(c, z.object({ snapshot: z.string().regex(/^[a-f0-9]{64}$/) }));
+    const questions = await listProductQuestions(deps, game);
+    if (questionSnapshot(questions) !== snapshot) throw new HttpError(409, 'question_session_changed');
+    const allowedTicket = await gameTicketFilter(deps, game, true);
+    const commands = await Promise.all(
+      questions.map(async (command) => {
+        const remote = command.ticket
+          ? undefined
+          : await (await deps.aiurClientForGame(game.id)).decision(command.decision_id);
+        const resolved = remote && isForCreator(remote) ? toGameCommand(remote) : undefined;
+        const ticket = command.ticket ?? (resolved?.version === command.version ? resolved.ticket : null);
+        if (!ticket || !allowedTicket(ticket)) throw new HttpError(409, 'question_worker_unavailable');
+        return { id: command.decision_id, version: command.version, ticket };
+      }),
+    );
+    const record = dismissInbox(deps.db, `game:${game.id}`, commands);
+    if (!record) throw new HttpError(409, 'question_session_empty');
+    return c.json({ id: record.id, remainingMs: Math.max(0, dismissalDeadline(record.dismissedAt) - Date.now()) });
+  })
+  .delete('/games/:gameId/inbox-dismissals/:id', (c) => {
+    requireCommandOwner(c);
+    const game = authorizedCreatorReviewGame(c);
+    if (!undoInbox(c.get('deps').db, `game:${game.id}`, c.req.param('id')))
+      throw new HttpError(409, 'dismissal_expired');
+    return c.json({ status: 'restored' });
+  })
   .get('/me/review-games', (c) => {
     const principal = requirePrincipal(c, ['user']);
     if (!isReviewAdmin(c.get('deps'), principal)) throw new HttpError(403, 'forbidden');
@@ -156,6 +209,8 @@ export default new Hono<ApiBindings>()
     const decision = await client.decision(decisionId);
     const canonical = isForCreator(decision) ? toGameCommand(decision) : null;
     if (canonical === null || canonical.ticket === null) throw new HttpError(404, 'command_not_found');
+    if (inboxHidden(deps.db, `game:${game.id}`, decisionId, canonical.version))
+      throw new HttpError(409, 'command_dismissed');
     if (!(await gameTicketFilter(deps, game, true))(canonical.ticket)) throw new HttpError(404, 'command_not_found');
     if (!canonical.options.some((option) => option.id === body.option_id))
       throw new HttpError(400, 'command_option_invalid');
@@ -169,7 +224,24 @@ export default new Hono<ApiBindings>()
       const problem = reviewProblem(command.options, review);
       if (problem !== null) throw new HttpError(400, 'command_review_invalid', problem);
     }
-    const advance = body.advance;
+    const key = decisionKeyFromMarker(decision.context?.long_context_markdown);
+    const round = key ? getRound(deps.db, game.id, key) : null;
+    if (
+      round &&
+      round.ticket === canonical.ticket &&
+      (deps.db.select().from(schema.reviewDismissals).where(eq(schema.reviewDismissals.roundId, round.id)).get() ||
+        deps.db.select().from(schema.olderReviewFeedback).where(eq(schema.olderReviewFeedback.roundId, round.id)).get())
+    )
+      throw new HttpError(409, 'review_round_answered');
+    const older = Boolean(
+      round &&
+      round.ticket === canonical.ticket &&
+      (round.track === 'prototype-publish'
+        ? latestPublishedPrototypeRound(deps.db, game.id)
+        : latestRoundForTicket(deps.db, game.id, round.ticket)
+      )?.id !== round.id,
+    );
+    const advance = older ? undefined : body.advance;
     if (
       advance &&
       (review?.reReview === true ||
@@ -182,8 +254,6 @@ export default new Hono<ApiBindings>()
       throw new HttpError(400, 'command_advance_with_changes');
     const repo = game.githubOwner && game.githubRepo ? { owner: game.githubOwner, name: game.githubRepo } : undefined;
     const phase = advance ? await currentRung(deps, repo, canonical.ticket, advance) : undefined;
-    const key = decisionKeyFromMarker(decision.context?.long_context_markdown);
-    const round = key ? getRound(deps.db, game.id, key) : null;
     const keyedChange =
       !advance &&
       body.change_request &&
@@ -230,12 +300,12 @@ export default new Hono<ApiBindings>()
       review.reReview === undefined;
     const selectedOption = keyedChange ? 'needs_work' : body.option_id;
     const ledgerInput =
-      review === undefined
+      review === undefined || older
         ? undefined
         : { gameId: game.id, command, optionId: selectedOption, review: decisionReview! };
     const answerOption = fields === undefined || singlePick ? body.option_id : undefined;
     const guard =
-      review === undefined
+      review === undefined || older
         ? undefined
         : beginReviewAnswer(deps.db, game.id, canonical.ticket, `command:${decisionId}:${body.version}`, {
             input: ledgerInput!,
@@ -252,6 +322,7 @@ export default new Hono<ApiBindings>()
           decisionId,
           createdAt: new Date().toISOString(),
           principal: requirePrincipal(c, ['user']).userId,
+          ...(round?.ticket === canonical.ticket ? { reviewRoundId: round.id } : {}),
           ...(answerOption ? { option: answerOption } : { response: fields!.response }),
           ...(ledgerInput ? { ledgerInput } : {}),
         }
@@ -280,6 +351,7 @@ export default new Hono<ApiBindings>()
             source: { kind: 'game', id: game.id },
             repo,
             ticket: canonical.ticket,
+            ...(round?.ticket === canonical.ticket ? { reviewRoundId: round.id } : {}),
             decisionId,
             version: body.version,
             principal: requirePrincipal(c, ['user']).userId,
@@ -338,14 +410,21 @@ export default new Hono<ApiBindings>()
       await deliverReview(deps, deliveryId, delivery, client).catch((error: unknown) =>
         deps.log({ event: 'command_review_delivery_failed', error: (error as Error).name }),
       );
-    if (review !== undefined) {
+    if (review !== undefined && !older) {
       const episode = await readReviewEpisode(
         deps.registry.reviewEpisode,
         game.githubOwner && game.githubRepo ? { owner: game.githubOwner, name: game.githubRepo } : undefined,
         canonical.ticket,
         ['agent:human-review', ...(game.slug ? [`${game.slug}:human-review`] : [])],
       );
-      if (guard) bindReviewEpisode(deps.db, game.id, canonical.ticket, guard, episode);
+      if (guard) {
+        const latest =
+          round?.track === 'prototype-publish'
+            ? latestPublishedPrototypeRound(deps.db, game.id)
+            : latestRoundForTicket(deps.db, game.id, canonical.ticket);
+        if (round && latest?.id !== round.id) discardReviewAnswer(deps.db, game.id, canonical.ticket, guard);
+        else bindReviewEpisode(deps.db, game.id, canonical.ticket, guard, episode);
+      }
     }
     const advanced =
       pendingAdvance && pendingAdvanceId

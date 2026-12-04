@@ -156,7 +156,9 @@ export function ConversationReviews({
                       : 'Needs work'
                     : entry.item.verdict === 'kill'
                       ? 'Stopped'
-                      : 'Superseded'
+                      : entry.item.verdict === 'dismissed'
+                        ? 'Dismissed'
+                        : 'Superseded'
               }
             />
           );

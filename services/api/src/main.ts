@@ -2,6 +2,7 @@ import { warmStyleFamilies } from './catalog/routes.js';
 import { createPlannerTerminals } from './jobs/planner-terminals.js';
 import { startPreviewRelay } from './previews/relay.js';
 import { previewTicketVerifier } from './previews/ticket.js';
+import { settlePreviewDismissal } from './previews/store.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -279,6 +280,16 @@ const syncReviewRounds = createReviewSync({
   sqlite,
   publishReminder: (notification) => getNotifyRuntime(deps).deliverStored(notification),
   clientForGame: withQaAiur(db, qaAiur, reviewClientForGame(db, fleet)),
+  clientForInboxSource: async (source) => {
+    const daemon = source.slice('core:'.length);
+    const client =
+      deps.registry.coreAiurClients.find((entry) => entry.id === daemon)?.client ??
+      (daemon === 'core' ? deps.registry.coreAiurClient : null);
+    if (!client) throw new Error('inbox_daemon_unavailable');
+    return client;
+  },
+  settlePreviewDismissal: (gameId, ticket, buildId, at) => settlePreviewDismissal(deps, gameId, ticket, buildId, at),
+  backgroundDeliveries: true,
   issues: createReviewIssues(env.OGM_INTAKE_GITHUB_TOKEN),
   log,
 });

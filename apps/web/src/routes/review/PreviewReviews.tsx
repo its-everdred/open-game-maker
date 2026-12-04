@@ -113,7 +113,14 @@ export function PreviewCard({
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: key(gameId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['game-commands', gameId] }),
+        queryClient.invalidateQueries({ queryKey: ['creator-commands'] }),
+      ]);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: key(gameId) }),
+        queryClient.invalidateQueries({ queryKey: ['game-review-rounds', gameId] }),
+      ]);
       onAnswered?.();
     },
     onError: () => queryClient.invalidateQueries({ queryKey: key(gameId) }),

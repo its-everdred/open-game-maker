@@ -89,6 +89,89 @@ const energyView = {
 
 test.use({ serviceWorkers: 'block' });
 
+test('shows review ages and restores a dismissed card', async ({ page }, testInfo) => {
+  test.setTimeout(600_000);
+  await page.clock.install();
+  await installAuthRoutes(page, { signedIn: true });
+  await stubBrandArt(page);
+  await installGamesMenuApi(page);
+  const still = resolve(import.meta.dirname, '../../../packages/gm-cli/qa/review-e2e/still.png');
+  await page.route('**/qa-media/still.png', (route) => route.fulfill({ path: still, contentType: 'image/png' }));
+  await page.route(/\/api\/v1\/games$/, (route) =>
+    json(route, {
+      games: [
+        {
+          id: gameId,
+          familyId: 'family-1',
+          ownerId: 'u1',
+          title: 'Moon Vault',
+          coverUrl: '/qa-media/still.png',
+          createdAt: '2026-11-03T17:00:00.000Z',
+        },
+      ],
+    }),
+  );
+  let dismissed = false;
+  const question =
+    'Where should the character stand beside the board, and does the stump placement look right next to it?';
+  const rounds = [
+    {
+      id: 'r1',
+      ticket: '41',
+      round: 2,
+      question,
+      postedAt: new Date(Date.now() - 3 * 3600_000).toISOString(),
+      media: [{ kind: 'still', url: '/qa-media/still.png' }],
+    },
+    {
+      id: 'r2',
+      ticket: '41',
+      round: 1,
+      question: 'Does the gate look right?',
+      postedAt: new Date(Date.now() - 48 * 3600_000).toISOString(),
+      media: [],
+    },
+  ];
+  await page.route(/\/api\/v1\/games\/[^/]+\/review-rounds\?/, (route) =>
+    json(route, { rounds: dismissed ? rounds.slice(1) : rounds }),
+  );
+  await page.route(/\/api\/v1\/games\/[^/]+\/previews$/, (route) => json(route, { previews: [] }));
+  await page.route(/\/review-rounds\/r1\/dismiss$/, (route) => {
+    dismissed = route.request().method() === 'POST';
+    return json(route, dismissed ? { status: 'dismissed', remainingMs: 5000 } : { status: 'restored' });
+  });
+  await page.goto('/all');
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: 'Reviews, 2 open' }).click();
+  const list = page.getByRole('dialog', { name: 'Reviews' });
+  await expect(list).toContainText('3h');
+  await expect(list).toContainText('2d');
+  await expect(list).not.toContainText('#41');
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 844, height: 390 },
+    { width: 820, height: 1180 },
+    { width: 1180, height: 820 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    if (viewport.width === 1440) await list.getByRole('button', { name: /^Where should/ }).click();
+    await capturePhone(page, testInfo, `reviews-${viewport.width}x${viewport.height}`);
+    if (viewport.width === 1440)
+      await page
+        .getByRole('dialog', { name: 'Needs Review' })
+        .getByRole('button', { name: 'Close', exact: true })
+        .click();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await list.getByRole('button', { name: `Dismiss: ${question}` }).click();
+  await expect(list.getByText('Dismissed', { exact: true })).toBeVisible();
+  await capturePhone(page, testInfo, 'reviews-undo');
+  await list.getByRole('button', { name: 'Undo' }).click();
+  await expect(list.getByText(question, { exact: true })).toBeVisible();
+});
+
 test('reviews a queue with swipe, undo, notes and an option pick', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   await installAuthRoutes(page, { signedIn: true });
@@ -170,7 +253,7 @@ test('reviews a queue with swipe, undo, notes and an option pick', async ({ page
   });
   await page.goto('/all');
   // The prod review E2E's own step (#891): if this path changes, the prod run would break, so CI fails here first.
-  const dialog = await openReviewDeck(page, 20_000, 'Review?', ['Review?', 'Missing?', 'Choose']);
+  const dialog = await openReviewDeck(page, 20_000, 'Review?', ['Review?', 'Missing?', 'Which?']);
   await expect(dialog.getByText('3 left')).toBeVisible();
   await expect(dialog.getByLabel('Concept target and review')).toBeVisible();
   for (const viewport of [
@@ -237,7 +320,7 @@ test('reviews a queue with swipe, undo, notes and an option pick', async ({ page
   await dialog.getByRole('button', { name: 'Next' }).click();
   await expect(dialog.getByText('Asked the agent for media in the next round.')).toBeVisible();
   await dialog.getByRole('button', { name: 'Close' }).click();
-  await openReviewItem(page, 'Choose');
+  await openReviewItem(page, 'Which?');
   expect(await optionFailures(dialog, 3)).toEqual([]);
   for (const viewport of [
     { width: 390, height: 844 },
@@ -389,12 +472,12 @@ test('counts the open decisions and walks through each one from the menu', async
   await trigger.click();
   await page.getByRole('button', { name: 'Reviews, 3 open' }).click();
   const topics = page.getByRole('dialog', { name: 'Reviews' });
-  await expect(topics).toContainText('Blob colours');
-  await expect(topics).toContainText('Jump feel');
-  await expect(topics).toContainText('Level length');
+  await expect(topics).toContainText('Which colours should the blobs be?');
+  await expect(topics).toContainText('How should a jump feel?');
+  await expect(topics).toContainText('How long should a level be?');
   await capturePhone(page, testInfo, 'decisions-menu');
 
-  await page.getByRole('button', { name: /Blob colours/ }).click();
+  await page.getByRole('button', { name: /^Which colours should the blobs be/ }).click();
   await expect(page.getByRole('dialog', { name: 'Blob colours' })).toBeVisible();
   await capturePhone(page, testInfo, 'decisions-deck-1');
   await page.getByRole('button', { name: 'Pastel' }).click();

@@ -1,4 +1,18 @@
 :root {
+  /* Reviews list artboard colours. */
+  --reviews-art-1: rgba(255, 255, 255, 0.38);
+  --reviews-art-2: rgba(55, 51, 64, 0.5);
+  --reviews-art-3: rgba(255, 255, 255, 0.5);
+  --reviews-art-4: rgba(57, 54, 67, 0.8);
+  --reviews-art-5: rgba(242, 234, 214, 0.08);
+  --reviews-art-6: rgba(57, 54, 67, 0.5);
+  --reviews-art-7: rgba(15, 14, 22, 0.7);
+  --reviews-art-8: rgba(57, 54, 67, 0.96);
+  --reviews-art-9: rgba(15, 14, 22, 0.6);
+  --reviews-art-10: rgba(255, 255, 255, 0.32);
+  --reviews-art-11: rgba(55, 51, 64, 0.55);
+  --reviews-art-12: rgba(15, 14, 22, 0.55);
+
   /* Catalogue detail artwork and player controls. */
   --catalogue-mannequin: #82796c;
   --catalogue-animation-background: #707780;

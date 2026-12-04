@@ -232,7 +232,7 @@ describe('review round previews', () => {
       newRound: true,
     });
   });
-  it('hides and rejects a preview whose review round has been superseded', async () => {
+  it('accepts feedback on a preview whose review round has been superseded', async () => {
     const { deps, upload, list, answer, message } = setup();
     const preview = (await (await upload()).json()) as { buildId: string };
     const row = { gameId: ids.game, round: 1, ticket: '12', sha: SHA, postedAt: '2026-11-14T00:00:00Z' };
@@ -253,8 +253,10 @@ describe('review round previews', () => {
       media: '[]',
       postedAt: '2026-11-15T00:00:00Z',
     });
-    expect(((await (await list()).json()) as { previews: unknown[] }).previews).toEqual([]);
-    expect((await answer(preview.buildId)).status).toBe(409);
+    expect(((await (await list()).json()) as { previews: { buildId: string }[] }).previews).toEqual([
+      expect.objectContaining({ buildId: preview.buildId }),
+    ]);
+    expect((await answer(preview.buildId)).status).toBe(200);
     expect(await answerPreview(deps, ids.game, '12', preview.buildId, 'old review', 'looks right', undefined)).toBe(
       false,
     );
@@ -286,7 +288,72 @@ describe('review round previews', () => {
     );
     expect(message).not.toHaveBeenCalled();
   });
-  it('lists only the latest round per ticket, even when the latest has already been answered', async () => {
+  it('dismisses and restores a standalone preview during its undo window', async () => {
+    const { app, upload, list } = setup();
+    const preview = (await (await upload()).json()) as { buildId: string };
+    const path = `http://example.test/api/v1/games/${ids.game}/previews/12/${encodeURIComponent(preview.buildId)}/dismiss`;
+    const headers = { ...asUser(ids.user), cookie: 'session=test' };
+    expect((await app.request(path, { method: 'POST', headers })).status).toBe(200);
+    expect(((await (await list()).json()) as { previews: unknown[] }).previews).toEqual([]);
+    expect((await app.request(path, { method: 'DELETE', headers })).status).toBe(200);
+    expect(((await (await list()).json()) as { previews: { buildId: string }[] }).previews).toEqual([
+      expect.objectContaining({ buildId: preview.buildId }),
+    ]);
+  });
+  it('keeps an archived older round playable and accepts feedback without advancing the new one', async () => {
+    const { deps, app, upload, list, answer } = setup();
+    const first = (await (await upload()).json()) as { buildId: string };
+    postRound(deps.db, {
+      id: 'old-playable',
+      gameId: ids.game,
+      track: 'game',
+      phase: 'build',
+      category: 'gameplay',
+      round: 1,
+      ticket: '12',
+      sha: SHA,
+      postedAt: '2026-11-14T00:00:00Z',
+      media: JSON.stringify([{ kind: 'build', ref: first.buildId }]),
+    });
+    postRound(deps.db, {
+      id: 'new-art-before-upload',
+      gameId: ids.game,
+      track: 'art',
+      phase: 'build',
+      category: 'art',
+      round: 1,
+      ticket: '12',
+      sha: SHA,
+      postedAt: '2026-11-15T00:00:00Z',
+      media: '[]',
+    });
+    const second = (await (await upload()).json()) as { buildId: string };
+    postRound(deps.db, {
+      id: 'new-playable',
+      gameId: ids.game,
+      track: 'game',
+      phase: 'build',
+      category: 'gameplay',
+      round: 2,
+      ticket: '12',
+      sha: SHA,
+      postedAt: '2026-11-16T00:00:00Z',
+      media: JSON.stringify([{ kind: 'build', ref: second.buildId }]),
+    });
+    const previews = ((await (await list()).json()) as { previews: { buildId: string }[] }).previews;
+    expect(previews.map((item) => item.buildId)).toEqual(expect.arrayContaining([first.buildId, second.buildId]));
+    const design = await app.request(
+      `http://example.test/api/v1/games/${ids.game}/previews/12/design?buildId=${encodeURIComponent(first.buildId)}`,
+      { headers: asUser(ids.user) },
+    );
+    expect(design.status).toBe(200);
+    expect((await answer(first.buildId)).status).toBe(200);
+    expect(getRound(deps.db, ids.game, 'new-playable')?.verdict).toBeNull();
+    expect(
+      ((await (await list()).json()) as { previews: { buildId: string }[] }).previews.map((item) => item.buildId),
+    ).not.toContain(first.buildId);
+  });
+  it('lists unanswered rounds and records older answers as feedback', async () => {
     const { deps, app } = setup();
     const row = {
       gameId: ids.game,
@@ -322,13 +389,15 @@ describe('review round previews', () => {
           headers: asUser(ids.user),
         })
       ).json();
-    expect(await list()).toMatchObject({ rounds: [{ id: 'new' }, { id: 'other' }, { id: 'new-format' }] });
+    expect(await list()).toMatchObject({
+      rounds: [{ id: 'new-format' }, { id: 'old-format' }, { id: 'other' }, { id: 'new' }, { id: 'old' }],
+    });
     const oldAnswer = await app.request(`http://example.test/api/v1/games/${ids.game}/review-rounds/old/answer`, {
       method: 'POST',
       headers: { ...asUser(ids.user), 'content-type': 'application/json' },
       body: JSON.stringify({ verdict: 'approved' }),
     });
-    expect(oldAnswer.status).toBe(409);
+    expect(oldAnswer.status).toBe(200);
     expect(getRound(deps.db, ids.game, 'old')?.verdict).toBeNull();
     expect(
       (
@@ -343,7 +412,7 @@ describe('review round previews', () => {
       .set({ verdict: 'approved', verdictAt: row.postedAt, verdictSource: 'command' })
       .where(eq(schema.reviewRounds.id, 'new'))
       .run();
-    expect(await list()).toMatchObject({ rounds: [{ id: 'other' }, { id: 'new-format' }] });
+    expect(await list()).toMatchObject({ rounds: [{ id: 'new-format' }, { id: 'old-format' }, { id: 'other' }] });
   });
   it('does not expose unverified audio attached to a legacy sound round', async () => {
     const { deps, app } = setup();

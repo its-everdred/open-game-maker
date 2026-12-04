@@ -8,6 +8,7 @@ import { HttpError } from '../app/errors.js';
 import type { AppDeps } from '../app/types.js';
 import { tryRecordReview, type RecordReviewInput } from '../reviews/store.js';
 import { aiurReworkDelivery } from '../review-rounds/aiur-delivery.js';
+import { getRound, latestPublishedPrototypeRound, latestRoundForTicket } from '../review-rounds/store.js';
 
 type Repo = { owner: string; name: string };
 type PendingAdvance = {
@@ -22,6 +23,7 @@ type PendingAdvance = {
   option?: string;
   response?: string;
   ledgerInput?: RecordReviewInput;
+  reviewRoundId?: string;
 };
 const pendingPrefix = 'command:advance:';
 const donePrefix = 'command:advance-done:';
@@ -68,6 +70,17 @@ export async function deliverQueuedAdvance(
   if (advancesInFlight.has(done)) return false;
   advancesInFlight.add(done);
   try {
+    if (input.source.kind === 'game' && input.reviewRoundId) {
+      const round = getRound(deps.db, input.source.id, input.reviewRoundId);
+      const latest =
+        round?.track === 'prototype-publish'
+          ? latestPublishedPrototypeRound(deps.db, input.source.id)
+          : latestRoundForTicket(deps.db, input.source.id, input.ticket);
+      if (!round || latest?.id !== round.id) {
+        discardAdvance(deps, id);
+        return false;
+      }
+    }
     if (deps.db.select().from(schema.appMeta).where(eq(schema.appMeta.key, done)).get()) {
       discardAdvance(deps, id);
       return true;

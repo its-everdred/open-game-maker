@@ -203,12 +203,12 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
 }, testInfo) => {
   test.setTimeout(120_000);
   const api = await install(page);
-  const dialog = await openReviewDeck(page, 20_000, 'HUD font', [
+  const dialog = await openReviewDeck(page, 20_000, 'Which HUD font reads best on a phone?', [
     'Moon gate prototype',
-    'HUD font',
-    'Torch style',
-    'Clone variants',
-    'Walk cycle',
+    'Which HUD font reads best on a phone?',
+    'Which torch fits the vault?',
+    'Which clone variants keep the pack look?',
+    'Which walk loop and footstep?',
   ]);
   expect(page.viewportSize()).toEqual({ width: 390, height: 844 });
 
@@ -253,7 +253,7 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
   });
 
   // Item 1: an inventory decision answered with a note alone.
-  await reopen(page, 'Torch style');
+  await reopen(page, 'Which torch fits the vault?');
   const torch = dialog.getByRole('region', { name: 'Torch style' });
   await torch.getByLabel('Note (optional)').first().fill('Neither; try a lantern');
   await torch.getByRole('button', { name: 'Send' }).click();
@@ -265,7 +265,7 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
   });
 
   // Item 9: the PC core daemon's Command answers through the PC daemon, None of these.
-  await reopen(page, 'Walk cycle');
+  await reopen(page, 'Which walk loop and footstep?');
   const walk = dialog.getByRole('region', { name: 'Walk cycle' });
   await walk.getByRole('button', { name: 'None of these' }).click();
   await returnToReview(page, 'Walk cycle');
@@ -284,7 +284,7 @@ test('matrix cards: original first, pipeline in order, vote and note in place or
 }, testInfo) => {
   test.setTimeout(120_000);
   const api = await install(page);
-  const dialog = await openReviewDeck(page, 20_000, 'Clone variants');
+  const dialog = await openReviewDeck(page, 20_000, 'Which clone variants keep the pack look?');
   const card = dialog.getByRole('region', { name: 'Clone variants' });
 
   // Item 6: the original leads every row; the pipeline row reads Original | 3D | 2D pixel whatever order it arrived in.
@@ -335,7 +335,7 @@ test('matrix cards: original first, pipeline in order, vote and note in place or
 test('clips loop muted inline and sound waits for a tap (item 3)', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await install(page);
-  const dialog = await openReviewDeck(page, 20_000, 'Walk cycle');
+  const dialog = await openReviewDeck(page, 20_000, 'Which walk loop and footstep?');
   const card = dialog.getByRole('region', { name: 'Walk cycle' });
   const video = card.locator('video');
   await expect(video).toHaveJSProperty('muted', true);
@@ -357,7 +357,7 @@ test('answered cards collapse to the title and the saved answer, and reopen to c
 }, testInfo) => {
   test.setTimeout(120_000);
   const api = await install(page);
-  const dialog = await openReviewDeck(page, 20_000, 'HUD font');
+  const dialog = await openReviewDeck(page, 20_000, 'Which HUD font reads best on a phone?');
   const card = dialog.getByRole('region', { name: 'HUD font' });
   await rate(card, 'A: Serif', '👍');
   await card.getByLabel('Note (optional)').first().fill('Serif after all');
@@ -377,7 +377,7 @@ test('answered cards collapse to the title and the saved answer, and reopen to c
   await expect(dialog.getByRole('status')).toHaveText('The worker already has this answer.');
 
   // A core Command has no ledger: its row keeps the answer the deck sent, in Kevin's words.
-  await reopen(page, 'Clone variants');
+  await reopen(page, 'Which clone variants keep the pack look?');
   const matrix = dialog.getByRole('region', { name: 'Clone variants' });
   await matrix.getByRole('button', { name: 'Dislike Short tower', exact: true }).click();
   await matrix.getByLabel('Note (optional)').fill('Keep the tall one only');
@@ -394,8 +394,8 @@ test('answered cards collapse to the title and the saved answer, and reopen to c
 test('a phase ticket card shows its rung and approves it in one tap', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const api = await install(page);
-  const dialog = await openReviewDeck(page, 20_000, 'HUD font');
-  await reopen(page, 'Torch style');
+  const dialog = await openReviewDeck(page, 20_000, 'Which HUD font reads best on a phone?');
+  await reopen(page, 'Which torch fits the vault?');
   const card = dialog.getByRole('region', { name: 'Torch style' });
   const strip = card.getByRole('list', { name: 'Phase' });
   await expect(strip.getByRole('listitem')).toHaveText(['Mock', 'Prototype', 'Build']);
