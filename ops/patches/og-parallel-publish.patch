@@ -4,6 +4,9 @@
 -exec 8>"$D/.og-publish.lock"; flock 8
 +. "$D/og-publish-scope.sh"
 +. "$D/og-publish-slots.sh"
+@@ -35 +36,2 @@
+ echo "exit=$r og-publish $S"
++exit "$r"
 --- og-merge.sh
 +++ og-merge.sh
 @@ -30 +30,5 @@
