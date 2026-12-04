@@ -13,13 +13,21 @@ import { parseBody } from '../app/validate.js';
 import { reviewMediaUrl } from '../blobs/review-url.js';
 import { isForCreator } from '../job-commands/correlate.js';
 import { requireCommandOwner } from './owner.js';
-import { reviewDecisionFields, reviewProblem } from '../reviews/review-answer.js';
+import { reviewDecisionFields, reviewMessage, reviewProblem } from '../reviews/review-answer.js';
 import { logReviewFeedRefresh } from '../review-rounds/feed-log.js';
+import { getChatRow, insertChatRow, listSince, markMirror } from '../build-chat/store.js';
 import { optionMediaFromAiur } from './aiur-media.js';
 import { toGameCommand } from './aiur.js';
 import { coreTicketFilter } from './core-scope.js';
 import { belongsToGame, ticketScope } from '../worker-progress/scope.js';
 import { currentRung, deliverQueuedAdvance, discardAdvance, queueAdvance, withPhases } from './advance.js';
+import {
+  queueReviewDelivery,
+  discardReviewDelivery,
+  deliverReview,
+  coreReviewHistory,
+  type ReviewDelivery,
+} from './review-delivery.js';
 import {
   bindReviewEpisode,
   beginReviewAnswer,
@@ -32,6 +40,8 @@ import {
 } from '../review-rounds/answer-guard.js';
 
 export const prefix = '/api/v1';
+const coreChatKey = (daemon: string, repo: { owner: string; name: string }, ticket: string) =>
+  `ticket:core:${daemon}:${repo.owner.toLowerCase()}/${repo.name.toLowerCase()}:${ticket}`;
 const Answer = CommandAnswerBody.extend({
   version: z.number().int().positive(),
   change_request: z.boolean().optional(),
@@ -195,6 +205,71 @@ export default new Hono<ApiBindings>()
     const issue = await coreCall(() => client.issue(ticket));
     return c.json({ state: issue.status });
   })
+  .get('/core/tickets/:ticket/conversation', async (c) => {
+    const { client, repo, daemon } = owner(c);
+    const ticket = c.req.param('ticket');
+    if (!/^[1-9]\d{0,18}$/u.test(ticket) || !(await coreTicketFilter(c.get('deps'), repo, true))(ticket))
+      throw new HttpError(404, 'review_ticket_not_found');
+    const [progress, transcript, issue] = await Promise.allSettled([
+      client.progress(ticket, 20, AbortSignal.timeout(10000)),
+      client.ticketTranscript(ticket),
+      Promise.resolve().then(() => client.issue(ticket)),
+    ]);
+    const updates = (progress.status === 'fulfilled' ? progress.value.events : []).flatMap((event) => {
+      const text = [event.label, event.summary].find(
+        (value): value is string => typeof value === 'string' && !!value.trim(),
+      );
+      return text ? [{ text, ...(typeof event.at === 'string' ? { at: event.at } : {}) }] : [];
+    });
+    const messages = (transcript.status === 'fulfilled' ? [...transcript.value.events].reverse() : [])
+      .filter((event) => event.body.trim() && event.role === 'assistant')
+      .map((event) => ({ text: event.body, ...(event.timestamp ? { at: event.timestamp } : {}) }));
+    const sent = listSince(c.get('deps').sqlite, coreChatKey(daemon, repo!, ticket), 0, 10000).map((row) => ({
+      text: row.text ?? '',
+      at: row.at,
+      actor: 'creator' as const,
+      ...(row.mirrorState === 'pending' ? { pending: true, id: row.id } : {}),
+    }));
+    return c.json({
+      messages: [...coreReviewHistory(c.get('deps'), daemon, repo!, ticket), ...sent, ...messages, ...updates]
+        .sort((a, b) => (Date.parse(a.at ?? '') || 0) - (Date.parse(b.at ?? '') || 0))
+        .map(({ at, ...message }) => {
+          void at;
+          return message;
+        }),
+      workerUnavailable: progress.status === 'rejected' || transcript.status === 'rejected',
+      ...(issue.status === 'fulfilled' ? { workerState: issue.value.status } : {}),
+    });
+  })
+  .post('/core/tickets/:ticket/conversation', async (c) => {
+    const { client, repo, daemon } = owner(c);
+    const ticket = c.req.param('ticket');
+    if (!/^[1-9]\d{0,18}$/u.test(ticket) || !(await coreTicketFilter(c.get('deps'), repo, true))(ticket))
+      throw new HttpError(404, 'review_ticket_not_found');
+    const body = await parseBody(
+      c,
+      z.object({ text: z.string().trim().min(1).max(10000), id: z.string().regex(/^[a-zA-Z0-9-]{1,100}$/) }),
+    );
+    const deps = c.get('deps');
+    const key = coreChatKey(daemon, repo!, ticket);
+    const existing = getChatRow(deps.sqlite, body.id);
+    if (existing && (existing.jobId !== key || existing.text !== body.text))
+      throw new HttpError(409, 'message_id_conflict');
+    if (existing?.mirrorState === 'sent') return c.json({ status: 'sent' });
+    if (!existing)
+      insertChatRow(deps.sqlite, {
+        id: body.id,
+        jobId: key,
+        actor: 'creator',
+        kind: 'text',
+        text: body.text,
+        mirrorState: 'pending',
+      });
+    const receipt = await client.message(ticket, body.text, body.id, AbortSignal.timeout(30000));
+    if (receipt.warning) throw new HttpError(502, 'message_unconfirmed');
+    markMirror(deps.sqlite, body.id, 'sent');
+    return c.json({ status: 'sent' });
+  })
   .post('/core/commands/:id/answer', async (c) => {
     const { client, principal, daemon, repo } = owner(c);
     const body = await parseBody(c, Answer);
@@ -258,6 +333,20 @@ export default new Hono<ApiBindings>()
         }
       : undefined;
     const pendingAdvanceId = pendingAdvance ? queueAdvance(deps, pendingAdvance) : undefined;
+    const delivery: ReviewDelivery | undefined =
+      body.review && !body.advance && repo
+        ? {
+            source: { kind: 'core', id: daemon },
+            repo,
+            ticket: command.ticket,
+            decisionId: id,
+            version: body.version,
+            principal,
+            ...(fields && !singlePick ? { response: fields.response } : { option: body.option_id }),
+            text: `Creator review:\n${reviewMessage(command.options, body.review)}`,
+          }
+        : undefined;
+    const deliveryId = delivery ? queueReviewDelivery(deps, delivery) : undefined;
     try {
       await client.answerAsCreator(id, {
         ticket: command.ticket!,
@@ -272,6 +361,8 @@ export default new Hono<ApiBindings>()
         discardAdvance(deps, pendingAdvanceId);
       if (guard && error instanceof AiurHttpError && [400, 403, 404, 422].includes(error.status))
         discardReviewAnswer(deps.db, daemon, command.ticket, guard);
+      if (deliveryId && error instanceof AiurHttpError && [400, 403, 404, 422].includes(error.status))
+        discardReviewDelivery(deps, deliveryId);
       if (error instanceof AiurHttpError && error.status === 409) {
         if (guard) {
           const latest = await client.decision(id).catch(() => null);
@@ -287,6 +378,10 @@ export default new Hono<ApiBindings>()
       }
       throw new HttpError(502, 'core_daemon_unavailable');
     }
+    if (delivery && deliveryId)
+      await deliverReview(deps, deliveryId, delivery, client).catch((error: unknown) =>
+        deps.log({ event: 'command_review_delivery_failed', error: (error as Error).name }),
+      );
     if (body.review) {
       const episode = await readReviewEpisode(deps.registry.reviewEpisode, repo, command.ticket, [
         'agent:human-review',

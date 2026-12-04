@@ -80,7 +80,10 @@ export function ActivityScreen() {
     refetchInterval: 15_000,
     retry: false,
   });
-  const [conversation, setConversation] = useState<{ owner: string; target: ConversationTarget }>();
+  const [conversation, setConversation] = useState<{
+    owner: string;
+    target: Extract<ConversationTarget, { gameId: string }>;
+  }>();
   const scopedJobs = creatorId
     ? (allGames.data ? (adminJobs.isError ? [] : (adminJobs.data?.jobs ?? [])) : jobs.jobs).filter((job) =>
         scopedGames.some((game) => game.id === job.gameId),

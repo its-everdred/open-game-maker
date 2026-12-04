@@ -24,6 +24,7 @@ export function NeedsYou({
   onDecision,
   onQuestions,
   gameTitles,
+  creatorId,
 }: {
   workers: WorkerBuild[];
   reviews: readonly WorkerReview[];
@@ -36,6 +37,7 @@ export function NeedsYou({
   error: boolean;
   incomplete: boolean;
   gameTitles: ReadonlyMap<string, string | undefined>;
+  creatorId?: string;
   onDecision(command: CreatorCommand): void;
   onQuestions(session: QuestionSession): void;
 }) {
@@ -232,6 +234,7 @@ export function NeedsYou({
             {selected && (
               <ReviewInbox
                 embedded
+                creatorId={creatorId}
                 onBusyChange={setBusy}
                 key={selected.key}
                 workers={workers}

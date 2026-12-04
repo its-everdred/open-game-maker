@@ -301,6 +301,25 @@ describe('POST /api/v1/voice/token', () => {
 });
 
 describe('POST /api/v1/voice/dictation-token', () => {
+  it('allows only the instance owner to dictate a core review and never mints a conversational token for it', async () => {
+    const { request } = await setup();
+    const target = {
+      kind: 'edit',
+      game_id: 'core',
+      session_id: '123e4567-e89b-42d3-a456-426614174000',
+      creator_id: creator.userId,
+    };
+    const allowed = await request(creator, target, '/api/v1/voice/dictation-token');
+    expect(allowed.status).toBe(200);
+    expect(decode(((await allowed.json()) as { token: string }).token).claims).toMatchObject({
+      scope: 'dictate',
+      target,
+    });
+    expect((await request(creator, target)).status).toBeGreaterThanOrEqual(400);
+    expect(
+      (await request(sibling, { ...target, creator_id: sibling.userId }, '/api/v1/voice/dictation-token')).status,
+    ).toBe(403);
+  });
   it('mints a target-bound dictation token for a temporary draft scope session', async () => {
     const { request, draftId } = await setup();
     const target = {

@@ -439,6 +439,7 @@ export function EditMenu({
       </GlassSheet>
       {review ? (
         <ReviewInbox
+          creatorId={creatorId}
           workers={inbox.workers}
           reviews={inbox.reviews}
           commands={inbox.commands}

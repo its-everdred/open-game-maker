@@ -236,7 +236,7 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
   }
   const sent = Date.now();
   await card.getByRole('button', { name: 'Send' }).click();
-  await expect(card.getByRole('status')).toContainText('Saved · sent to agent');
+  await returnToReview(page, 'HUD font');
   // Item 9: the answer leaves the phone in Kevin's exact words (the worker-side minute is timed live in the doc).
   const font = api.answers.find(({ path }) => path === `/api/v1/games/${gameId}/commands/d_font/answer`)!;
   expect(font.at - sent).toBeLessThan(5_000);
@@ -257,7 +257,7 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
   const torch = dialog.getByRole('region', { name: 'Torch style' });
   await torch.getByLabel('Note (optional)').first().fill('Neither; try a lantern');
   await torch.getByRole('button', { name: 'Send' }).click();
-  await expect(torch.getByRole('status')).toContainText('Saved');
+  await returnToReview(page, 'Torch style');
   expect(api.answers.find(({ path }) => path.endsWith('/commands/d_torch/answer'))!.body).toEqual({
     option_id: 'iron',
     version: 1,
@@ -268,7 +268,7 @@ test("every source reaches one deck and each answer reaches its worker in Kevin'
   await reopen(page, 'Walk cycle');
   const walk = dialog.getByRole('region', { name: 'Walk cycle' });
   await walk.getByRole('button', { name: 'None of these' }).click();
-  await expect(walk.getByRole('status')).toContainText('Ticket state: in-review');
+  await returnToReview(page, 'Walk cycle');
   const pc = api.answers.find(({ path }) => path.includes('/core/commands/d_walk/answer'))!;
   expect(pc.path).toBe('/api/v1/core/commands/d_walk/answer?daemon=pc');
   expect(pc.body.review).toEqual({
@@ -322,7 +322,7 @@ test('matrix cards: original first, pipeline in order, vote and note in place or
   await capture(page, testInfo, 'parity-matrix-enlarged');
   await zoom.getByRole('button', { name: 'Close' }).click();
   await card.getByRole('button', { name: 'Send' }).click();
-  await expect(card.getByRole('status')).toContainText('Saved');
+  await returnToReview(page, 'Clone variants');
   const answer = api.answers.find(({ path }) => path.startsWith('/api/v1/core/commands/d_matrix/answer'))!;
   expect(answer.path).toBe('/api/v1/core/commands/d_matrix/answer');
   expect(answer.body.review).toEqual({
@@ -362,7 +362,7 @@ test('answered cards collapse to the title and the saved answer, and reopen to c
   await rate(card, 'A: Serif', '👍');
   await card.getByLabel('Note (optional)').first().fill('Serif after all');
   await card.getByRole('button', { name: 'Send' }).click();
-  await expect(card.getByRole('status')).toContainText('Saved');
+  await returnToReview(page, 'HUD font');
 
   await dialog.getByRole('button', { name: 'Next' }).click();
   const answered = dialog.getByRole('region', { name: 'Answered reviews' }).getByRole('button', { name: /^HUD font/ });
@@ -382,7 +382,7 @@ test('answered cards collapse to the title and the saved answer, and reopen to c
   await matrix.getByRole('button', { name: 'Dislike Short tower', exact: true }).click();
   await matrix.getByLabel('Note (optional)').fill('Keep the tall one only');
   await matrix.getByRole('button', { name: 'Send' }).click();
-  await expect(matrix.getByRole('status')).toContainText('Saved');
+  await returnToReview(page, 'Clone variants');
   await dialog.getByRole('button', { name: 'Next' }).click();
   await expect(
     dialog.getByRole('region', { name: 'Answered reviews' }).getByRole('button', { name: /^Clone variants/ }),
@@ -403,7 +403,7 @@ test('a phase ticket card shows its rung and approves it in one tap', async ({ p
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await capture(page, testInfo, 'phase-strip');
   await card.getByRole('button', { name: 'Approve → Prototype' }).click();
-  await expect(card.getByRole('status')).toContainText('Saved');
+  await returnToReview(page, 'Torch style');
   expect(api.answers.find(({ path }) => path.endsWith('/commands/d_torch/answer'))!.body).toEqual({
     option_id: 'iron',
     version: 1,
@@ -477,6 +477,12 @@ test("Play this build opens that build in the game's editor without leaving the 
 });
 
 // Back to the Builds rows and into another card, the way Kevin moves between sources.
+async function returnToReview(page: Page, title: string) {
+  const conversation = page.getByRole('dialog', { name: title });
+  await expect(conversation).toBeVisible();
+  await conversation.getByRole('button', { name: 'Close' }).click();
+}
+
 async function reopen(page: Page, title: string) {
   await page.getByRole('dialog', { name: 'Needs Review' }).getByRole('button', { name: 'Close' }).first().click();
   await openReviewItem(page, title);
