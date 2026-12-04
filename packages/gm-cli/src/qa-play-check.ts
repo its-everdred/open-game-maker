@@ -3,7 +3,7 @@ import sharp from 'sharp';
 /** The fields of a hosted build's `manifest.json` the play check reads. */
 export type PlayManifest = {
   title?: string;
-  modes?: { tap?: string }[];
+  modes?: { id?: string; label?: string; tap?: string }[];
   playArea?: false | { tap?: string; directToPlay?: boolean };
   controlBindings?: Record<string, string>;
   inputs?: {
@@ -45,6 +45,8 @@ export type PlayObservation = {
 };
 
 export type PlayVerdict = { failures: string[]; unchecked: string[] };
+export type ReplayVerification =
+  { matched: number; checked: number; mismatch?: { tick: number } } | { skipped: string };
 
 /** A frame whose luminance barely varies is a flat loading layer or an empty canvas, not a game. */
 export const BLANK_STDDEV = 4;
@@ -52,8 +54,10 @@ export const BLANK_STDDEV = 4;
 export const MIN_INPUT_CHANGE = 0.02;
 
 /** The tap path a player takes from the title into play: the first mode's, else the play area's. */
-export function firstTapPath(manifest: PlayManifest): string[] {
-  const tap = manifest.modes?.find((mode) => mode.tap)?.tap ?? (manifest.playArea ? manifest.playArea.tap : undefined);
+export function firstTapPath(manifest: PlayManifest, modeId?: string): string[] {
+  const tap = modeId
+    ? manifest.modes?.find((mode) => mode.id === modeId)?.tap
+    : (manifest.modes?.find((mode) => mode.tap)?.tap ?? (manifest.playArea ? manifest.playArea.tap : undefined));
   return tap
     ? tap
         .split('>')
@@ -180,6 +184,17 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
     else if (!moved) failures.push(`one ${observation.input ?? 'input'} did not change the frame (${measured})`);
   } else if (!failures.length) failures.push('no input was tried');
   return { failures, unchecked };
+}
+
+/** Make replay verification part of the verdict for deployments that require deterministic replay. */
+export function requiredReplayFailure(replay: ReplayVerification | undefined, required: boolean): string | undefined {
+  if (!required) return undefined;
+  if (!replay) return 'required replay capture is unavailable';
+  if ('skipped' in replay) return `required replay was skipped: ${replay.skipped}`;
+  if (replay.checked < 1) return 'required replay checked no keyframes';
+  if (replay.mismatch) return `required replay mismatched at tick ${replay.mismatch.tick}`;
+  if (replay.matched !== replay.checked) return `required replay matched ${replay.matched}/${replay.checked} keyframes`;
+  return undefined;
 }
 
 function share(value: number): string {

@@ -16,6 +16,7 @@ import {
   installPlayTrace,
   judgePlay,
   moveKey,
+  requiredReplayFailure,
   sawFirstFrame,
   startsInPlay,
   updatePlayState,
@@ -43,10 +44,13 @@ const BOOT_MS = 110_000;
 export const command: GmCommand = {
   name: 'qa play-check',
   summary: 'play a published build in the production app shell on phone portrait and landscape',
-  usage: '<game id> <build id> --out <dir> [--web-dist <dir>] [--stall <seconds>] [--timeout 170]',
+  usage:
+    '<game id> <build id> --out <dir> [--mode <id>] [--require-replay] [--web-dist <dir>] [--stall <seconds>] [--timeout 170]',
   example: 'qa play-check g_123 build_456 --out assets-local/review/app/play-check/blobs',
   flags: {
     out: { type: 'string', help: 'stills and play-check.json' },
+    mode: { type: 'string', help: 'play the named manifest mode (repeat the check once per mode)' },
+    'require-replay': { type: 'boolean', help: 'fail unless the captured replay verifies at least one keyframe' },
     'web-dist': { type: 'string', help: "serve the shell from this web build instead of production's (replays)" },
     stall: { type: 'number', default: 0, help: "hold the game's load reports this long, as a busy phone (replays)" },
     timeout: {
@@ -123,6 +127,8 @@ function validateArgs(ctx: Parameters<GmCommand['run']>[0], args: string[], flag
   if (![gameId, buildId].every((id) => /^[A-Za-z0-9_-]+$/u.test(id)))
     throw new UsageError('invalid game or build id', 'gm help qa play-check');
   if (typeof flags.out !== 'string') throw new UsageError('--out is required', 'gm help qa play-check');
+  if (typeof flags.mode === 'string' && !/^[a-z][a-z0-9_-]{0,63}$/u.test(flags.mode))
+    throw new UsageError('--mode must be a manifest mode id', 'gm help qa play-check');
   const timeout = flags.timeout as number;
   if (!Number.isFinite(timeout) || timeout <= 0) throw new UsageError('invalid timeout', 'gm help qa play-check');
   const stall = flags.stall as number;
@@ -217,6 +223,7 @@ async function runViewport(
         {
           gameId,
           buildId,
+          ...(typeof flags.mode === 'string' ? { mode: flags.mode } : {}),
           viewport: viewport.name,
           ...(replayPath ? { replay: relative(out, replayPath) } : {}),
           ...(replayVerification ? { replayVerification } : {}),
@@ -233,6 +240,7 @@ async function runViewport(
       printJson(ctx, {
         verdict: verdict.failures.length ? 'fail' : 'pass',
         out: shown,
+        ...(typeof flags.mode === 'string' ? { mode: flags.mode } : {}),
         ...(replayPath ? { replay: relative(out, replayPath) } : {}),
         ...(replayVerification ? { replayVerification } : {}),
         ...verdict,
@@ -254,8 +262,12 @@ async function runViewport(
     trace: [],
     bootMs: null,
     tryAgain: false,
-    tapPath: manifest ? firstTapPath(manifest) : [],
-    tapPathDeclared: manifest ? startsInPlay(manifest) : false,
+    tapPath: manifest ? firstTapPath(manifest, flags.mode as string | undefined) : [],
+    tapPathDeclared: manifest
+      ? typeof flags.mode === 'string'
+        ? manifest.modes?.some((mode) => mode.id === flags.mode) === true
+        : startsInPlay(manifest)
+      : false,
     frameStddev: null,
     idleChange: null,
     inputChange: null,
@@ -271,6 +283,10 @@ async function runViewport(
           : [],
     );
     observation.stopped = `check/host problem: published build fetch failed: ${failures.join('; ')}`;
+    return report(observation, []);
+  }
+  if (typeof flags.mode === 'string' && !manifest.modes?.some((mode) => mode.id === flags.mode)) {
+    observation.stopped = `check/host problem: published build has no mode "${flags.mode}"`;
     return report(observation, []);
   }
 
@@ -489,6 +505,8 @@ async function runViewport(
           observation.stopped = `replay fingerprint mismatch at tick ${replayVerification.mismatch.tick}`;
       }
     }
+    const replayFailure = requiredReplayFailure(replayVerification, flags['require-replay'] === true);
+    if (replayFailure) observation.stopped ??= replayFailure;
     observation.tryAgain = await tryAgain.isVisible().catch(() => false);
     await page.screenshot({ path: join(out, 'end.png'), scale: 'css' }).catch(() => undefined);
     await context.close();
