@@ -849,7 +849,8 @@ Each run appends to `~/.local/state/ogm/purge/retention-<date>.log`.
   tickets, tickets labelled `keep`, directories holding a `.keep` file, files named on a `judged:` line of
   `OGM_HOST_STEPS_DONE` (default `ops/executor/host-steps.done`), and paths printed by `OGM_RETENTION_PROTECT_CMD`
   (one path per line, for open review cards). An unreadable judged list, a failed protect command or an unknown
-  ticket state keeps everything it covers.
+  ticket state keeps everything it covers. Without `OGM_RETENTION_PROTECT_CMD`, `--apply` skips review media; set it
+  to `true` to protect no card paths.
 - **Package caches, at most monthly:** `npm cache verify`, `pnpm store prune`, and Playwright browser directories older
   than 30 days that no package's `playwright install --dry-run` lists. A failed listing keeps every browser.
 - Never selected: pack originals, `sets`, published builds, logs and analytics. No rule reaches them.

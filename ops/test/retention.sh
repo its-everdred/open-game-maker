@@ -47,7 +47,16 @@ assert_not_grep "$pw/chromium-2" "$tmp/dry"
 assert_not_grep packs "$tmp/dry"
 [[ -f $r/202-intro/raw.mp4 ]] || fail 'dry run moved a file'
 
+# Without the open-review-card hook, apply keeps all review media.
+"$tool" --apply > "$tmp/apply0"
+assert_grep 'open review cards unknown, skipped' "$tmp/apply0"
+[[ -f $r/202-intro/raw.mp4 ]] || fail 'apply without protect hook moved review media'
+rm -f "$state/caches.last"
+
+# The hook's paths are kept even on a closed ticket past the age.
+export OGM_RETENTION_PROTECT_CMD="echo $r/202-intro/sub/draft.png"
 "$tool" --apply > "$tmp/apply"
+[[ -f $r/202-intro/sub/draft.png ]] || fail 'open review card path quarantined'
 [[ ! -e $r/202-intro/raw.mp4 && -f $r/202-intro/final.png && -f $r/101/a.png && -f $r/303/a.png ]] || fail 'apply selection'
 [[ -f $repo/assets-local/packs/kenney/orig.glb && -d $pw/chromium-2 && ! -e $pw/chromium-1 ]] || fail 'apply protections'
 q=$(find "$state/quarantine" -name raw.mp4)

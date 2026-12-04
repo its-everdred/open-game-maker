@@ -108,8 +108,12 @@ def review_rule():
             out(f'# review: protect command failed (exit {r.returncode}), skipped')
             return
         protected = {os.path.realpath(l.strip()) for l in r.stdout.splitlines() if l.strip()}
+    elif args.apply:
+        # Open review cards can't be listed without the hook; set it to `true` to protect none.
+        out('# review: OGM_RETENTION_PROTECT_CMD unset, open review cards unknown, skipped')
+        return
     else:
-        out('# review: OGM_RETENTION_PROTECT_CMD unset; only open tickets, judged stills and .keep are protected')
+        out('# review: OGM_RETENTION_PROTECT_CMD unset; --apply will skip review media')
 
     def kept(abs_path, rel):
         real = os.path.realpath(abs_path)
