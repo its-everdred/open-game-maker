@@ -81,6 +81,21 @@ async function readPublishInventory(game: string): Promise<AssetsLock | null> {
   return lock ? { ...lock, assets: entries } : null;
 }
 
+/** The error `gm publish` reports when staging fails; shared so CI checks print the same text. */
+export function stagingError(error: unknown): string {
+  return `cannot stage game assets: ${error instanceof Error ? error.message : String(error)}`;
+}
+
+/** Offline half of staging: every manifest publish stages parses with publish's schema. Null when it would stage. */
+export async function checkPublishManifests(game: string): Promise<string | null> {
+  try {
+    await readPublishInventory(game);
+    return null;
+  } catch (error) {
+    return stagingError(error);
+  }
+}
+
 /** A host-trusted grant, derived independently of the game-controlled lock. */
 export type PublishBlobGrant = { license: string; rights: LockEntry['rights'] };
 

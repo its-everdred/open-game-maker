@@ -173,6 +173,7 @@ gm check static [--json]
 gm check hooks [--json]
 gm check controls [--json]
 gm check images [--json]
+gm check manifests [--json]
 gm check audio --file <audio-file> [--json]
 gm images compose
 gm images record <composite> --from <image-record.json>
@@ -252,6 +253,10 @@ operator registration check the local game manifest when present. Creator regist
 description and reports whether it was declared; a remote API without the source reports an unchecked result.
 Publishing validates the built manifest. Check the description at the
 narrowest phone width as well: character count alone cannot guarantee a two-line fit.
+
+`gm check manifests` parses, offline, every asset manifest `gm publish` stages (`assets.lock.json`,
+`loading-assets.json`, `host-media/assets.lock.json`) with the publish schema and fails with the publish error text
+(`cannot stage game assets: ...`); `gm check assets`, and so `gm check`, runs the same check.
 
 `gm check images` validates creator-visible image slots against `@ogm/contracts`; `gm check` runs the same check for
 games with a manifest. It checks required viewport variants, display aspect ratios, layered safe areas, and phone text

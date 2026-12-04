@@ -1,0 +1,6 @@
+--- og-local-ci.sh
++++ og-local-ci.sh
+@@ -47,1 +47,3 @@
++# Staged-manifest gate (core #2028): every asset manifest gm publish stages must parse with publish's schema, offline. Skipped until the vendored gm has `check manifests`.
++if [ $r = 0 ]; then for g in "$W"/games/*/; do g=${g%/}; [ -x "$g/node_modules/.bin/gm" ] || continue; [ -f "$g/node_modules/@ogm/gm-cli/dist/commands/check/manifests.js" ] || { echo "gm check manifests not vendored yet: skipped $(basename "$g")"; continue; }; echo "== manifests $(basename "$g")"; (cd "$g" && ./node_modules/.bin/gm check manifests) > /tmp/og-ci-$P-manifests.log 2>&1 || r=1; tail -8 /tmp/og-ci-$P-manifests.log; done; fi
+ # Blank-build gate (core #776/#779): every game whose build made a dist must boot to a non-blank, ready frame. Skipped until the vendored gm has `check boot`.
