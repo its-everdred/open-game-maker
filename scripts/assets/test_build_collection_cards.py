@@ -83,6 +83,15 @@ class Library(unittest.TestCase):
             self.assertEqual(rights['redistribution'], 'none')
             self.assertEqual(rights['processing'], 'local-only')
 
+    def test_fresh_tiny_swords_enemy_card_keeps_standing_private_rights(self):
+        pid = 'pixelfrog-tiny-swords-enemy'
+        add_pack(self.root, pid, 'pixelfrog', 'LicenseRef-pixelfrog-enemy', {'sample.png': png(1, 1)})
+        self.assertEqual(bcc.run(self.root, only=pid)['failures'], {})
+        rights = card_of(self.root, pid)['rights']
+        self.assertEqual(rights['audience'], 'private')
+        self.assertEqual(rights['redistribution'], 'none')
+        self.assertEqual(rights['processing'], 'local-only')
+
     def test_rebuild_keeps_only_matching_licence_confirmation(self):
         pid = 'caseportman-test'
         pack = add_pack(self.root, pid, 'caseportman', 'caseportman-royalty-free', {'sample.png': png(1, 1)})
