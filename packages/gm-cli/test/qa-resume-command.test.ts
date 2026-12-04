@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 const launchWebkit = vi.hoisted(() => vi.fn());
 const measureBlankFrameRate = vi.hoisted(() => vi.fn().mockResolvedValue(60));
 const measureRenderedFrameRate = vi.hoisted(() => vi.fn().mockResolvedValue(60));
-vi.mock('@ogm/gm-verify', () => ({ launchWebkit }));
+vi.mock('@ogm/gm-verify', () => ({ launchWebkit, pageExceededMemory: async () => false }));
 vi.mock('../src/qa-frame-control.js', () => ({ measureBlankFrameRate, measureRenderedFrameRate }));
 import { command } from '../src/commands/qa/resume-check.js';
 

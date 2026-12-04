@@ -69,6 +69,10 @@ export const command: GmCommand = {
         ...(typeof flags.record === 'string' ? { recordDir: resolve(ctx.cwd, flags.record) } : {}),
       });
       const bytes = verify.totalBytes(perf);
+      if (await verify.pageExceededMemory(browser)) {
+        ctx.err('page exceeded 4 GB');
+        return EXIT.failed;
+      }
       const budgets = verify.measureBudgets(
         tier,
         {
@@ -91,7 +95,12 @@ export const command: GmCommand = {
       }
       return Object.values(budgets).some((budget) => budget[2] === 'over') ? EXIT.failed : EXIT.ok;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message =
+        browser && (await verify.pageExceededMemory(browser))
+          ? 'page exceeded 4 GB'
+          : error instanceof Error
+            ? error.message
+            : String(error);
       if (message.startsWith('unknown device')) throw new UsageError(message, 'gm perf --device iphone13');
       ctx.err(message);
       return EXIT.failed;
@@ -155,6 +164,10 @@ async function frames(
       viewport,
       cpu,
     });
+    if (await verify.pageExceededMemory(browser)) {
+      ctx.err('page exceeded 4 GB');
+      return EXIT.failed;
+    }
     const stats = verify.summarizeFrames(sample.intervals, { budgetMs, hitchMs });
     const loadPerCore = Math.max(before.loadPerCore, verify.hostLoadPerCore());
     const busy = loadPerCore > 1;
@@ -188,7 +201,13 @@ async function frames(
     }
     return busy ? EXIT.timeout : stats.pass ? EXIT.ok : EXIT.failed;
   } catch (error) {
-    ctx.err(error instanceof Error ? error.message : String(error));
+    ctx.err(
+      browser && (await verify.pageExceededMemory(browser))
+        ? 'page exceeded 4 GB'
+        : error instanceof Error
+          ? error.message
+          : String(error),
+    );
     return EXIT.failed;
   } finally {
     await browser?.close();

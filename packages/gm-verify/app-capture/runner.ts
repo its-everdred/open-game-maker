@@ -2,12 +2,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Locator } from 'playwright';
+import { type Locator } from 'playwright';
 import type { DesignDoc } from '@ogm/contracts/browser';
 import { REVIEW_VIEWPORTS, VIEWPORTS } from '@ogm/contracts';
 import { captureFile } from '../../../apps/web/e2e/support/shell-capture-files';
 import { serveStatic } from '../src/server';
-import { GPU_ARGS, SOFTWARE_ARGS } from '../src/browser';
+import { launch } from '../src/browser';
+import { pageExceededMemory } from '../src/browser-scope';
 import { encodeReviewClip } from '../src/qa/media';
 
 import { gameFrame, openShell } from './open-shell';
@@ -61,10 +62,7 @@ try {
     const size = `${width}x${height}`;
     console.error(`shell capture: opening ${size}`);
     // A new browser per viewport releases WebGL resources between captures.
-    const browser = await chromium.launch({
-      headless: true,
-      args: softwareArg === '1' ? [...SOFTWARE_ARGS, '--disable-gpu-compositing'] : GPU_ARGS,
-    });
+    const browser = await launch(softwareArg === '1', true);
     try {
       const { context, page, errors, recordingStartedAt } = await openShell(browser, {
         ...(scenario ? { scenario } : {}),
@@ -422,6 +420,10 @@ try {
       } finally {
         await context.close();
       }
+      if (await pageExceededMemory(browser)) throw new Error('page exceeded 4 GB');
+    } catch (error) {
+      if (await pageExceededMemory(browser)) throw new Error('page exceeded 4 GB', { cause: error });
+      throw error;
     } finally {
       await browser.close();
     }

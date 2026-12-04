@@ -312,7 +312,8 @@ async function runViewport(
     browser = await verify.launchWebkit();
   } catch (error) {
     slot.release();
-    observation.stopped = `check/host problem: browser launch: ${error instanceof Error ? error.message : String(error)}`;
+    const message = error instanceof Error ? error.message : String(error);
+    observation.stopped = message === 'page exceeded 4 GB' ? message : `check/host problem: browser launch: ${message}`;
     return report(observation, []);
   }
   // Past the deadline the browser closes, every pending step throws, and the report still gets written.
@@ -586,6 +587,7 @@ async function runViewport(
     await memoryPending;
     crashWatch?.dispose();
     clearTimeout(stop);
+    if (await verify.pageExceededMemory(browser)) observation.stopped = 'page exceeded 4 GB';
     try {
       await browser.close();
     } catch {

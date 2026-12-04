@@ -7,6 +7,7 @@ import type { Browser, Request } from 'playwright';
 
 import { measureBudgets, type Measured, type TierBudgetOverrides } from './budgets.js';
 import { hostFrameUrl, launch, openGame, type AppFrame, type OpenedGame } from './browser.js';
+import { pageExceededMemory } from './browser-scope.js';
 import {
   FfmpegMissingError,
   record,
@@ -310,13 +311,17 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
     }
   } catch (caught) {
     if (caught instanceof FfmpegMissingError) ffmpegMissing = true;
-    error = timedOut
-      ? `timed out after ${options.timeoutMs ?? RUN_TIMEOUT_MS} ms`
-      : caught instanceof Error
-        ? caught.message
-        : String(caught);
+    error =
+      browser && (await pageExceededMemory(browser))
+        ? 'page exceeded 4 GB'
+        : timedOut
+          ? `timed out after ${options.timeoutMs ?? RUN_TIMEOUT_MS} ms`
+          : caught instanceof Error
+            ? caught.message
+            : String(caught);
   } finally {
     if (timer) clearTimeout(timer);
+    if (browser && (await pageExceededMemory(browser))) error = 'page exceeded 4 GB';
     await browser?.close().catch(() => {});
     await shellServer?.close();
     slot?.release();
@@ -353,7 +358,14 @@ export async function runVerify(options: RunVerifyOptions): Promise<RunVerifyRes
     clients: 1,
     seats: [],
     unchecked: [...unchecked],
-    verdict: error ? 'error' : incompleteDownloads ? 'fail' : verdictFor({ budgets, console: consoleEntries }),
+    verdict:
+      error === 'page exceeded 4 GB'
+        ? 'fail'
+        : error
+          ? 'error'
+          : incompleteDownloads
+            ? 'fail'
+            : verdictFor({ budgets, console: consoleEntries }),
     ...(error ? { error } : {}),
     startedAt,
     endedAt: new Date().toISOString(),

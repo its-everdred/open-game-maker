@@ -7,6 +7,7 @@ import { gm, tempDir } from './helpers.js';
 
 const state = vi.hoisted(() => ({ replayed: [] as unknown[] }));
 vi.mock('@ogm/gm-verify', () => ({
+  pageExceededMemory: async () => false,
   replaySessionBuild: async (...args: unknown[]) => {
     state.replayed.push(args);
     return { matched: 2, checked: 2 };

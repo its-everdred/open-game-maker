@@ -78,7 +78,12 @@ export async function withBrowser<T>(
   let browser: Browser | undefined;
   try {
     browser = await verify.launch(ctx.config.verifySoftwareGl, false, true, extraArgs);
-    return await run(browser);
+    const result = await run(browser);
+    if (await verify.pageExceededMemory(browser)) throw new Error('page exceeded 4 GB');
+    return result;
+  } catch (error) {
+    if (browser && (await verify.pageExceededMemory(browser))) throw new Error('page exceeded 4 GB', { cause: error });
+    throw error;
   } finally {
     await browser?.close();
     slot.release();

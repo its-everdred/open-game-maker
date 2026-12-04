@@ -10,6 +10,7 @@ const { acquireSlot, launch } = vi.hoisted(() => ({ acquireSlot: vi.fn(), launch
 vi.mock('@ogm/gm-verify', () => ({
   acquireSlot,
   launchWebkit: launch,
+  pageExceededMemory: async () => false,
   watchReviewCrash: () => ({ crashed: () => false, dispose: () => {} }),
   sampleReviewMemory: async () => ({ heap: null, images: null }),
   REVIEW_PHONE_USER_AGENT: 'iPhone WebKit test agent',

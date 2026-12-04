@@ -2,12 +2,30 @@ import { EventEmitter } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
 
 const launchWebkit = vi.hoisted(() => vi.fn());
+const pageExceededMemory = vi.hoisted(() => vi.fn(async () => false));
 vi.mock('../src/browser.js', () => ({ launchWebkit }));
+vi.mock('../src/browser-scope.js', () => ({ pageExceededMemory }));
 import { checkReviewPlay } from '../src/review-play.js';
 
 afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
+  pageExceededMemory.mockResolvedValue(false);
+});
+
+it('reports a scope OOM as a game failure instead of a tab crash', async () => {
+  pageExceededMemory.mockResolvedValue(true);
+  const browser = Object.assign(new EventEmitter(), {
+    newContext: vi.fn(async () => {
+      throw new Error('browser closed');
+    }),
+    close: vi.fn(async () => {}),
+  });
+  launchWebkit.mockResolvedValue(browser);
+  expect(await checkReviewPlay('https://example.test/g/game')).toMatchObject({
+    verdict: 'fail',
+    reason: 'page exceeded 4 GB',
+  });
 });
 
 it('taps the slice Play button before observing the exact scenario for 60 seconds', async () => {
