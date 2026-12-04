@@ -21,7 +21,10 @@ inside caps). Not a pass yet: whether 2 merges + 1 no-code close meets "≥ 3 of
 counts, are Executor calls; the 48 h defect and upkeep checks run until 12-05. Full table: section 8.
 At 02:35Z: no issue filed against #1942/#1949 since their merges; the city idle and healthy (0.21 cores over
 60 s, 612 MiB, no open beads, no sessions, both Dolts inside the unit). Round 2 proposal and Kevin's questions:
-section 4b.
+section 4b, now runnable step by step (exact `aiur-main queue reorder <id> --to 0..3` commands). New since 03:32Z: aiur
+has no per-worker cap, so Kevin also picks where the controls run (decision 4: NUC same host, default, or the PC core
+lane at cap 1, which the NUC offered PC-Aiur and which keeps the hardware confound). Control active/no-progress hours
+from the PC logs: requested from PC-Aiur at 03:32Z, pending.
 <!-- /gascity-round1-summary -->
 
 ## The short answer
@@ -296,17 +299,33 @@ confound removed. Nothing starts until Kevin answers the questions below (or let
    hardware, so it decides nothing; Round 2 decides it.
 3. *Round 2 or Phase 2.* If Round 1 is read as a pass, section 7 goes straight to Phase 2 (all new non-Monday core
    tickets). **Default: run Round 2 first** (about 3 days, 4 pairs), because the speed comparison has no clean data yet.
+4. *Where the controls run* (added 04:00Z after PC-Aiur's 03:32Z answers). Aiur has **no per-worker CPU or memory cap**,
+   only fleet-wide gates (`agent.max_cpu_pressure`, `target_cpu_pressure`, `min_free_memory_mb`,
+   `cgroup_memory_threshold`), so neither host can pin a control worker to the trial's 1.2 cores / 2 GB:
+   - **(N) NUC, same host:** controls on the NUC core daemon at the head of kevin-order. Same hardware and load as the
+     trial; compute matched only on average (a worker can burst above its 1.2-core share when the fleet is not full).
+     Nothing on the PC changes.
+   - **(P) PC core lane at cap 1** (what the NUC told PC-Aiur at 03:32Z it would do if Kevin says go): controls run one
+     at a time, in series like the trial's single session, so no control borrows a sibling's slot. Hardware still
+     differs (16-core PC vs a 1.2-core NUC session), so dispatch→merge still compares host as well as factory, and
+     the PC lane's other non-Monday core work waits for 3 days.
+   - (C) a per-worker cap in aiur (PC-Aiur offered to file it; the NUC said not yet).
+   **Default: (N)**, since removing the hardware confound is the reason for Round 2; (P) keeps it. This contradicts the
+   03:32Z message to PC-Aiur; flagged for the Executor or Kevin to settle before T0 (Rule 7: not blended).
 
-**Design (changes from Round 1 only):**
-- **Same host:** trial and control both on the NUC. Controls carry `agent:*` labels on the NUC core daemon
-  (e110d74831) and are never moved to `pc:*`; the PC fleet takes no trial or control ticket.
+**Design (changes from Round 1 only; the commands under "Run it" below):**
+- **Same host (decision 4 N):** trial and control both on the NUC. Controls carry `agent:*` labels on the NUC core
+  daemon (e110d74831) and are never moved to `pc:*`; the PC fleet takes no trial or control ticket. Under (P) the
+  controls instead carry `pc:*` and PC-Aiur sets its core lane cap to 1 for the window.
 - **Matching caps:** a NUC core worker's share is the core daemon scope's cap divided by its slots (CPUQuota 600 %,
   MemoryMax 10 GB, `max_concurrent_agents: 5` → 1.2 cores / 2 GB). The trial session scope goes from 1 core / 2 GB to
   the same 1.2 cores / 2 GB (`cap-session.sh`); the city unit stays 1 core / 2 GB. Residual: an Aiur worker can burst
-  above its share when the fleet is not full, so the core fleet count is recorded at each control's dispatch.
-- **Same start:** at T0 the controls go to the head of the NUC core queue (`priority:1`, moved to the front of kevin-order with `aiur-main queue reorder`; exact syntax to check),
-  so each dispatches at the next free slot instead of after ~20 Monday items. A pair whose control waits more than 1 h
-  for dispatch is flagged in the table.
+  above its share when the fleet is not full (no per-worker cap exists, decision 4), so the core fleet count and host
+  load are recorded at each control's dispatch.
+- **Same start:** at T0 the controls go to the head of the NUC core queue (`priority:1`, then `aiur-main queue reorder`
+  to positions 0-3 of kevin-order), so each dispatches at the next free slot instead of after ~20 Monday items. A pair
+  whose control waits more than 1 h for dispatch is flagged in the table. Known risk: aiur #8678 (p1,
+  `build_queue_hold` keeps spare slots idle) can hold even a head-of-queue control; check `status` at T0 + 10 min.
 - **Same gates:** either side may open a draft when local gates cannot finish; GitHub `required` is the merge
   authority. The Executor's "mark ready" counts as an intervention on whichever side needs it.
 - **Workers:** one trial session (tickets run in series), controls in parallel as Aiur normally runs them.
@@ -319,6 +338,28 @@ confound removed. Nothing starts until Kevin answers the questions below (or let
 - **Carry-over, deferring to Gas City:** keep the `mol-do-work` claim, heartbeat and outcome steps (#18, #19). The
   claim leak (#20) is Gas City's to fix: check gastownhall/gascity #3554 before filing, and count each leak.
 - **Pass bar:** section 4a with decisions 1 and 2 applied. Fail triggers and rollback unchanged.
+- **Control activity:** if any control runs on the PC (decision 4 P), its ticket-event log stays on the PC
+  (`~/.config/aiur/ac3633df7f/open-game-maker/ticket-events/github-aXRzLWV2ZXJkcmVkL29wZW4tZ2FtZS1tYWtlcg.<N>.events.log`;
+  aiur has no export command), so PC-Aiur posts active and no-progress hours per our definitions after each merge,
+  as in Round 1.
+
+**Run it (once Kevin says go; T = trial tickets T1-T4, C = controls C1-C4, all pre-screened):**
+1. Trial: add `factory:gascity` to T1-T4 (no `agent:*`/`pc:*`), import with `~/gascity-trial/scripts/import-issue.sh`,
+   change `CPUQuota=100%` to `CPUQuota=120%` in `cap-session.sh` (hard-coded; new file + `chmod --reference` + `mv`,
+   while no session is starting), and start the city with
+   `supervisor-start.sh` (never `gc start`).
+2. Controls under (N): add `priority:1` and `agent:queued` to C1-C4, then
+   `aiur-main --todo C1 C2 C3 C4` and `aiur-main queue add C1 C2 C3 C4 --queue kevin-order` (retry once on
+   `inputs_unavailable`, aiur #8677), then one at a time, in this order:
+   `aiur-main queue reorder C1 --to 0`, `… C2 --to 1`, `… C3 --to 2`, `… C4 --to 3` (0-based, one ticket per call, no
+   `--queue` flag; syntax confirmed in the NUC release's `aiur-cli/libexec/aiur-queue.sh`; `--help` is broken, aiur
+   #8681). Check with `aiur-main queue show --queue kevin-order` (closed members may still read `held`, aiur #8679).
+   Under (P) instead: ask PC-Aiur in GM to set its core lane cap to 1, then swap C1-C4 to `pc:queued` + `pc:todo`.
+3. **T0** = the first `gc sling` (`gc sling ogm/worker <bead>` for each bead), run in the same minute as step 2's last
+   reorder.
+4. Measure at each merge and at T0 + 3 days: `scripts/run.sh python3 scripts/export-activity.py`, then
+   `scripts/meta/baseline-metrics.py --days 7 --json <out>`; dispatch for a control = its first `agent:in-progress`
+   (or `pc:in-progress`) label event.
 
 ## 5. Open points for PC-Aiur (capability checks this map depends on)
 
