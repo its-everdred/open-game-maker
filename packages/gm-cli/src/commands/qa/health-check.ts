@@ -437,7 +437,7 @@ export const command: GmCommand = {
           if (!hasTapPath(manifest)) throw new Error('manifest names no play tap path');
           const tapPath = firstTapPath(manifest);
           for (const text of tapPath) {
-            await tapGameStep(page.frameLocator('.game-frame iframe'), text, 30_000);
+            await tapGameStep(page, page.frameLocator('.game-frame iframe'), text, 30_000);
             await page.waitForTimeout(1200);
             if (
               await page
