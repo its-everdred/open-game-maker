@@ -521,9 +521,11 @@ export const command: GmCommand = {
               if (
                 ![frameControl.postBlank, frameControl.postRendered].every((fps) => Number.isFinite(fps) && fps >= 20)
               )
-                throw new Error('host frame starvation');
+                hostInconclusive = true;
             } catch {
               hostInconclusive = true;
+            }
+            if (hostInconclusive) {
               failures.push('inconclusive: host frame control failed or fell below 20 fps');
             }
           }
