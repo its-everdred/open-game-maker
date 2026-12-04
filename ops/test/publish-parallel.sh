@@ -54,4 +54,37 @@ pids=()
   }
   og_publish_parallel one two three
 )
+# The scope wrapper must enter the capped slice and preserve the child exit code.
+mkdir -p "$tmp/bin"
+cat > "$tmp/bin/systemd-run" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$SCOPE_ARGS"
+[[ ${SCOPE_FAIL:-0} == 0 ]] || exit 55
+[[ $1 == --user && $2 == --scope && $3 == --slice=ogm-heavy.slice && $4 == --quiet && $5 == -- ]] || exit 56
+shift 5
+exec "$@"
+STUB
+cat > "$tmp/scope-wrapper" <<'STUB'
+#!/usr/bin/env bash
+S=$1
+. "$SCOPE_SCRIPT"
+printf '%s\n' "$OG_PUBLISH_HEAVY_SCOPE:$1" > "$SCOPE_RESULT"
+[[ ${SCOPE_CHILD_MARKER:-0} != 1 ]] || echo "exit=7 og-publish $1"
+exit 7
+STUB
+chmod +x "$tmp/bin/systemd-run" "$tmp/scope-wrapper"
+export PATH="$tmp/bin:$PATH" SCOPE_SCRIPT="$patch_dir/og-publish-scope.sh" SCOPE_ARGS="$tmp/scope-args" SCOPE_RESULT="$tmp/scope-result"
+rc=0
+"$tmp/scope-wrapper" alpha > "$tmp/scope-output" || rc=$?
+[[ $rc == 7 && $(cat "$SCOPE_RESULT") == 1:alpha ]]
+grep -qx "exit=7 og-publish alpha" "$tmp/scope-output"
+grep -qx -- '--slice=ogm-heavy.slice' "$SCOPE_ARGS"
+rc=0
+SCOPE_CHILD_MARKER=1 "$tmp/scope-wrapper" alpha > "$tmp/scope-output" || rc=$?
+[[ $rc == 7 && $(grep -c "^exit=7 og-publish alpha$" "$tmp/scope-output") == 1 ]]
+rm -f "$SCOPE_RESULT"
+rc=0
+SCOPE_FAIL=1 "$tmp/scope-wrapper" alpha > "$tmp/scope-output" || rc=$?
+[[ $rc == 55 && ! -e $SCOPE_RESULT ]]
+grep -qx "exit=55 og-publish alpha" "$tmp/scope-output"
 echo 'parallel publish tests passed'

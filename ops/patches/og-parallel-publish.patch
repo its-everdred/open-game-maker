@@ -1,7 +1,8 @@
 --- og-publish.sh
 +++ og-publish.sh
-@@ -9 +9 @@
+@@ -9 +9,2 @@
 -exec 8>"$D/.og-publish.lock"; flock 8
++. "$D/og-publish-scope.sh"
 +. "$D/og-publish-slots.sh"
 --- og-merge.sh
 +++ og-merge.sh
