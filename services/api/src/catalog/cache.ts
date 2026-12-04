@@ -108,6 +108,7 @@ export function catalogCache(
   let refreshed = 0;
   let loading: Promise<CatalogIndex> | undefined;
   let previousFingerprint: string | undefined;
+  let unstableFingerprint: string | undefined;
   let previousUsage: string | undefined;
   return async () => {
     if (!root) return undefined;
@@ -138,6 +139,12 @@ export function catalogCache(
             }
             return current;
           }
+          // After a load raced an intake, wait for two matching observations
+          // before building again. The current projection remains available.
+          if (unstableFingerprint !== undefined && before !== unstableFingerprint) {
+            unstableFingerprint = before;
+            return current;
+          }
         }
         let loadedIndex: CardIndex | undefined;
         const result = await loadCatalog(
@@ -162,6 +169,7 @@ export function catalogCache(
           (before === undefined && cardsStable && usageStable && indexStable && after.newestChange < started - 1000)
             ? after.value
             : undefined;
+        unstableFingerprint = before !== undefined && previousFingerprint === undefined ? after.value : undefined;
         previousUsage = before === undefined || usageBefore === after.usage ? after.usage : undefined;
         return result;
       })()
