@@ -15,6 +15,8 @@ import type { Composer } from './Composer';
 import { codedError, describeComposerError, reportComposerError } from './composer-errors';
 import { connectDictation, probeVoice, voiceProbeFailure, type VoiceAvailability } from './voice';
 import type { StreamedChatMessage } from './stream';
+import { beginLiveVoice } from '../voice-preferences/live';
+import { useVoicePreferences } from '../voice-preferences/useVoicePreferences';
 
 type Props = Pick<ComponentProps<typeof Composer>, 'jobId' | 'voiceTarget' | 'postText' | 'startJob' | 'onPosted'> & {
   reading?: 'inline' | 'stacked';
@@ -58,8 +60,10 @@ export function AiurComposer({
   initialDraft = '',
   attachmentsEnabled = true,
 }: Props) {
+  const { talkLive } = useVoicePreferences();
   const ref = useRef<ComposerElement>(null);
   const voiceRef = useRef<VoiceClient | undefined>(undefined);
+  const releaseLiveRef = useRef<(() => void) | undefined>(undefined);
   const microphoneMuted = useRef(false);
   const voiceStarting = useRef(false);
   const cancelDictation = useRef<(() => void) | undefined>(undefined);
@@ -86,9 +90,18 @@ export function AiurComposer({
     captions: { you: [], builder: [] },
     order: [],
   });
+  useEffect(() => {
+    if (!talkLive) {
+      voiceRef.current?.end();
+      releaseLiveRef.current?.();
+      releaseLiveRef.current = undefined;
+    }
+  }, [talkLive]);
   useEffect(
     () => () => {
       voiceRef.current?.end();
+      releaseLiveRef.current?.();
+      releaseLiveRef.current = undefined;
       cancelDictation.current?.();
       window.clearTimeout(preparedTimer.current);
       if (typeof preparedCapture.current?.close === 'function') void preparedCapture.current.close();
@@ -378,7 +391,7 @@ export function AiurComposer({
             },
           }
         : {}),
-      ...(voiceTarget
+      ...(voiceTarget && talkLive
         ? {
             voice: {
               start: async ({ onEnd, initialText }) => {
@@ -417,8 +430,12 @@ export function AiurComposer({
                   }
                 };
                 voiceStarting.current = true;
+                const releaseLive = beginLiveVoice();
+                releaseLiveRef.current = releaseLive;
                 voiceRef.current = voice;
                 voice.on('ended', () => {
+                  releaseLive();
+                  if (releaseLiveRef.current === releaseLive) releaseLiveRef.current = undefined;
                   restoreOpening();
                   if (voiceRef.current === voice) voiceRef.current = undefined;
                   setVoiceLive(false);
@@ -451,6 +468,8 @@ export function AiurComposer({
                   await voice.startFromGesture();
                   if (voiceRef.current === voice) setVoiceLive(true);
                 } catch (error) {
+                  releaseLive();
+                  if (releaseLiveRef.current === releaseLive) releaseLiveRef.current = undefined;
                   voice.end();
                   if (voiceRef.current === voice) voiceRef.current = undefined;
                   throw error;
@@ -567,7 +586,7 @@ export function AiurComposer({
       style.remove();
       if (draftRef) draftRef.current = null;
     };
-  }, [jobId, voiceTarget, dictationTarget, reading, draftRef, draftOnly, initialDraft, attachmentsEnabled]);
+  }, [jobId, voiceTarget, dictationTarget, reading, talkLive, draftRef, draftOnly, initialDraft, attachmentsEnabled]);
   const captionsById = new Map<string, OrderedCaption>([
     ...voiceTranscript.captions.you.map((line) => [line.id, { ...line, speaker: 'you' }] as const),
     ...voiceTranscript.captions.builder.map((line) => [line.id, { ...line, speaker: 'agent' }] as const),

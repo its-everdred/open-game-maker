@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import { expect, test } from '@playwright/test';
+import sharp from 'sharp';
 
 test('keeps a tall optimized logo centered above the progress bar in landscape', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
@@ -28,3 +29,32 @@ test('keeps a tall optimized logo centered above the progress bar in landscape',
   expect(logo!.y + logo!.height).toBeLessThanOrEqual(progress!.y);
   expect(Math.abs(logo!.y + logo!.height / 2 - (area!.y + area!.height / 2))).toBeLessThan(1);
 });
+
+for (const [name, width, height] of [
+  ['landscape fallback', 1600, 900],
+  ['mismatched portrait', 800, 1000],
+] as const) {
+  test(`contains ${name} over a dark fill on a phone`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const css = readFileSync(new URL('../src/routes/game/game.css', import.meta.url), 'utf8');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="rgb(240,0,0)"/></svg>`;
+    const src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    await page.setContent(`<style>html, body { margin: 0; width: 100%; height: 100%; } ${css}</style>
+      <div class="game-loading-layer"><picture class="game-loading-art-fill"><img src="${src}" /></picture>
+      <picture class="game-loading-art"><img src="${src}" /></picture></div>`);
+    await page.locator('.game-loading-art img').evaluate((image: HTMLImageElement) => image.decode());
+    const foreground = page.locator('.game-loading-art img');
+    const fill = page.locator('.game-loading-art-fill');
+    await expect(foreground).toHaveCSS('object-fit', 'contain');
+    await expect(fill.locator('img')).toHaveCSS('object-fit', 'cover');
+    await expect(fill).toHaveCSS('filter', /blur.*brightness/);
+    const { data, info } = await sharp(await page.screenshot({ scale: 'css' }))
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const red = (x: number, y: number) => data[(y * info.width + x) * info.channels]!;
+    expect(red(195, 422)).toBeGreaterThan(200);
+    expect(red(195, 20)).toBeLessThan(150);
+    expect(red(195, 20)).toBeGreaterThan(10);
+  });
+}

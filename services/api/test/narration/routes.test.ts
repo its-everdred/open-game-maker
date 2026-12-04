@@ -114,11 +114,17 @@ describe('narration routes', () => {
       cached: boolean;
       audio_id: string;
       alignment_id: string;
+      audio_url: string;
+      alignment_url: string;
     }[];
     expect(rendered).toMatchObject([
       { id: 'intro', cached: false, audio_id: expect.stringMatching(/^sha256:[0-9a-f]{64}$/) },
     ]);
     const hex = rendered[0]!.audio_id.slice(7);
+    expect(rendered[0]!.audio_url).toBe(`https://app.example.test/api/v1/games/${gameId}/narration/blobs/${hex}`);
+    expect(rendered[0]!.alignment_url).toBe(
+      `https://app.example.test/api/v1/games/${gameId}/narration/blobs/${rendered[0]!.alignment_id.slice(7)}`,
+    );
     const asset = `/blobs/sha256/${hex}`;
     expect((await app.request(asset)).status).toBe(401);
     expect(

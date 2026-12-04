@@ -22,7 +22,14 @@ export type TicketDetailView = {
   summary: string | null;
   issueUrl: string | null;
   pr: { number: number; url: string; state: string; ci: string | null } | null;
-  media: { id: string; kind: MediaKind; blobId: BlobHash; caption: string | null; capturedAt: string | null }[];
+  media: {
+    id: string;
+    kind: MediaKind;
+    blobId: BlobHash;
+    url: string;
+    caption: string | null;
+    capturedAt: string | null;
+  }[];
   // Files still copying: the panel polls until none are left, even for a closed ticket.
   mediaPending: number;
   timeline: { at: string; kind: string; label: string | null; quote: string | null }[];
@@ -148,6 +155,7 @@ export async function ticketDetailView(
           id: item.id,
           kind: KIND[item.kind]!,
           blobId: hash,
+          url: new URL(`/blobs/sha256/${hash.slice(7)}`, deps.config.appOrigin).href,
           caption: text(item.caption),
           capturedAt: text(item.created_at),
         },

@@ -95,6 +95,7 @@ export default new Hono<ApiBindings>()
               ...(item.role === 'target' ? { role: item.role } : {}),
               ...(item.meta === undefined ? {} : { meta: item.meta }),
               id: item.ref,
+              url: new URL(`/blobs/sha256/${item.ref.slice(7)}`, deps.config.appOrigin).href,
             })),
         );
         const build = media.find((item) => item.kind === 'build');

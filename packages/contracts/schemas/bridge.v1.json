@@ -1128,6 +1128,13 @@
                 "haptics": {
                   "type": "boolean"
                 },
+                "touchSide": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "right"
+                  ]
+                },
                 "gameOptions": {
                   "type": "object",
                   "propertyNames": {
@@ -3522,6 +3529,9 @@
                         }
                       ]
                     },
+                    "logoInArt": {
+                      "type": "boolean"
+                    },
                     "menus": {
                       "type": "object",
                       "properties": {
@@ -3575,7 +3585,6 @@
                         }
                       },
                       "required": [
-                        "portrait",
                         "landscape"
                       ],
                       "additionalProperties": {}
@@ -4637,6 +4646,74 @@
               },
               "required": [
                 "targets"
+              ],
+              "additionalProperties": {}
+            },
+            "replyTo": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "v",
+            "id",
+            "t",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "t": {
+              "type": "string",
+              "const": "editor.panels.set"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "panels": {
+                  "maxItems": 6,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "visible": {
+                        "type": "boolean"
+                      },
+                      "values": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "visible"
+                    ],
+                    "additionalProperties": {}
+                  }
+                }
+              },
+              "required": [
+                "panels"
               ],
               "additionalProperties": {}
             },

@@ -2,6 +2,7 @@ import { schema } from '@ogm/db';
 import type { AiurClient } from '@ogm/aiur-client';
 import { eq } from 'drizzle-orm';
 import { HttpError } from '../../src/app/errors.js';
+import { insertChatRow } from '../../src/build-chat/store.js';
 import { postRound } from '../../src/review-rounds/store.js';
 import { recordReview } from '../../src/reviews/store.js';
 import { markReviewAnswered, observeReviewState } from '../../src/review-rounds/answer-guard.js';
@@ -358,6 +359,21 @@ describe('worker progress route', () => {
     const relinked = await app.request(`/api/v1/games/${game}/tickets/12/conversation`, { headers: asUser(user) });
     expect((await relinked.json()).messages).not.toContainEqual({ text: 'Hello worker' });
     deps.db.update(schema.games).set({ githubRepo: 'shared' }).where(eq(schema.games.id, game)).run();
+    const image = await deps.blobStore.put(new Uint8Array([1, 2, 3]), 'image/png');
+    const chatKey = `ticket:${game}:owner/shared:12`;
+    insertChatRow(deps.sqlite, { id: 'm_legacy', jobId: chatKey, actor: 'creator', kind: 'text', text: 'Image' });
+    deps.sqlite
+      .prepare(
+        `INSERT INTO build_chat_attachments (id, job_id, creator_id, message_id, kind, name, mime, blob_hash, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run('a_legacy', chatKey, user, 'm_legacy', 'image', 'sky.png', 'image/png', image.hash, 3, at);
+    const withImage = await app.request(`/api/v1/games/${game}/tickets/12/conversation`, { headers: asUser(user) });
+    expect((await withImage.json()).messages).toContainEqual({
+      text: 'Image',
+      images: [
+        { name: 'sky.png', id: image.hash, url: `https://app.example.test/blobs/sha256/${image.hash.slice(7)}` },
+      ],
+    });
     state.mockResolvedValue({
       running: [],
       idle: [{ issue_identifier: '12', title: 'Forest backdrop', runtime_seconds: 10, state: 'agent:ci-wait' }],

@@ -170,6 +170,7 @@ export const hostToGameSchema = z
         volume: z.number().min(0).max(1),
         musicVolume: z.number().min(0).max(1).optional(),
         haptics: z.boolean().optional(),
+        touchSide: z.enum(['left', 'right']).optional(),
         gameOptions: z
           .record(z.string(), z.union([z.boolean(), z.string().describe('Text option value'), z.number()]))
           .optional(),
@@ -291,7 +292,7 @@ const readyManifestSchema = gameManifestSchema.extend({
   logo: gameManifestSchema.shape.logo.unwrap().or(sharedMedia('png|webp|svg')).optional(),
   loading: z
     .looseObject({
-      portrait: buildLoading.portrait.or(sharedMedia('png')),
+      portrait: buildLoading.portrait.unwrap().or(sharedMedia('png')).optional(),
       landscape: buildLoading.landscape.or(sharedMedia('png')),
     })
     .optional(),
@@ -346,6 +347,20 @@ export const gameToHostSchema = z
       z.looseObject({ rev: z.number().int().min(0), result: z.enum(['live', 'restart-scene']) }),
     ),
     envelope('editor.picked', z.looseObject({ targets: z.array(targetRefSchema) })),
+    envelope(
+      'editor.panels.set',
+      z.looseObject({
+        panels: z
+          .array(
+            z.looseObject({
+              id: z.string().min(1).max(64),
+              visible: z.boolean(),
+              values: z.record(z.string(), z.unknown()).optional(),
+            }),
+          )
+          .max(6),
+      }),
+    ),
     envelope('editor.projected', z.looseObject({ position: z.tuple([z.number(), z.number(), z.number()]).nullable() })),
     envelope('editor.placement', placementResult),
     envelope(

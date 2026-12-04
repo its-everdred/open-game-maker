@@ -32,6 +32,7 @@ const sdkExports = {
     effectIntensity: 1,
     gameOptions: 1,
     keyboardBindings: 1,
+    touchSide: 1,
   } satisfies Record<keyof PlayerSettings, 1>,
   MultiplayerHooks: { spawn: 1, despawn: 1, snapshot: 1, applySnapshot: 1, hud: 1 } satisfies Record<
     keyof MultiplayerHooks,
@@ -49,6 +50,7 @@ const sdkExports = {
     requestPause: 1,
     back: { set: 1, on: 1 } satisfies Record<keyof NonNullable<HostApi['back']>, 1>,
     controls: { set: 1, glyph: 1 } satisfies Record<keyof NonNullable<HostApi['controls']>, 1>,
+    editor: { setPanels: 1 } satisfies Record<keyof NonNullable<HostApi['editor']>, 1>,
   } satisfies Record<keyof HostApi, unknown>,
   GameInstance: {
     pause: 1,

@@ -23,6 +23,7 @@ describe('Netlify static configuration', () => {
       '/auth/*  https://api.example:8443/auth/:splat  200',
       '/proto  /proto/  301',
       '/proto/*  /proto/:splat  200',
+      '/assets/*  /404  404',
       '/new  https://api.example:8443/api/v1/web-shell/new  200!',
       '/new/  https://api.example:8443/api/v1/web-shell/new/  200!',
       '/g/*  https://api.example:8443/api/v1/web-shell/g/:splat  200!',

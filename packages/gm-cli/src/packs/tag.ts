@@ -123,10 +123,10 @@ export async function discoverTagTargets(assetsRoot: string, kind: TagKind, only
       }
       throw error;
     }
-    if (
-      !collection.rights?.uses.includes('vision-input') ||
-      !['any', 'local-only'].includes(collection.rights.processing ?? 'local-only')
-    ) {
+    const collectionAllowsVision =
+      collection.rights?.uses.includes('vision-input') &&
+      ['any', 'local-only'].includes(collection.rights.processing ?? 'local-only');
+    if (kind !== 'model' && kind !== 'sprite' && !collectionAllowsVision) {
       refusals.push(`${entry.name}: effective rights do not allow local vision-input`);
       continue;
     }
@@ -179,6 +179,36 @@ export async function discoverTagTargets(assetsRoot: string, kind: TagKind, only
         references.push(card);
         bySource.set(file.path, references);
       }
+    }
+    if (kind === 'model' || kind === 'sprite') {
+      const isPublic = (card: AssetCard): boolean => {
+        const rights = card.rights ?? collection.rights;
+        return rights?.audience === 'public' && ['free', 'in-build'].includes(rights.redistribution);
+      };
+      for (const { path, card } of candidates) {
+        const source = card.source?.files.find((file) => file.role === 'primary') ?? card.source?.files[0];
+        const grants = source ? (bySource.get(source.path) ?? [card]) : [card];
+        if (
+          (!isPublic(collection) || !grants.every(isPublic)) &&
+          Object.values(card.previews ?? {}).some((key) => typeof key === 'string' && key.startsWith('previews/'))
+        ) {
+          failures.push(
+            `${path}: public preview reference conflicts with effective rights; audit the reference and stored file`,
+          );
+        }
+      }
+      if (
+        (!isPublic(collection) || !candidates.every(({ card }) => isPublic(card))) &&
+        Object.values(collection.previews ?? {}).some((key) => typeof key === 'string' && key.startsWith('previews/'))
+      ) {
+        failures.push(
+          `${collectionPath}: public preview reference conflicts with effective rights; audit the reference and stored file`,
+        );
+      }
+    }
+    if (!collectionAllowsVision) {
+      refusals.push(`${entry.name}: effective rights do not allow local vision-input`);
+      continue;
     }
     const cards: TagTarget['cards'] = [];
     for (const candidate of candidates) {
@@ -498,10 +528,20 @@ export async function prepareVisualPreviews(options: {
     );
     const source = primary(card);
     const hash = source.sha256.replace(/^sha256:/, '');
-    const key = previewKey(hash, `${options.kind}-sheet`, redistribution, {
-      version: 1,
-      ...(options.kind === 'sprite' ? { pixelArt: card.image?.pixel_art === true } : {}),
-    });
+    const audience = [target.collection, ...(restrictions ?? [card])].every(
+      (item) => (item.rights ?? target.collection.rights)?.audience === 'public',
+    )
+      ? 'public'
+      : 'private';
+    const key = previewKey(
+      hash,
+      `${options.kind}-sheet`,
+      { audience, redistribution },
+      {
+        version: 1,
+        ...(options.kind === 'sprite' ? { pixelArt: card.image?.pixel_art === true } : {}),
+      },
+    );
     const existing = card.previews?.sheet;
     if (card.provenance['*']?.locked || card.provenance['previews.sheet']?.locked || card.provenance.previews?.locked)
       continue;
@@ -569,10 +609,21 @@ export async function prepareVisualPreviews(options: {
           ),
         ),
       );
-      const key = previewKey(combined, `${options.kind}-collection-sheet`, redistribution, {
-        items: cards.length,
-        version: 1,
-      });
+      const audience = [
+        target.collection,
+        ...target.cards.flatMap(({ card, restrictions }) => restrictions ?? [card]),
+      ].every((item) => (item.rights ?? target.collection.rights)?.audience === 'public')
+        ? 'public'
+        : 'private';
+      const key = previewKey(
+        combined,
+        `${options.kind}-collection-sheet`,
+        { audience, redistribution },
+        {
+          items: cards.length,
+          version: 1,
+        },
+      );
       const result = await renderCollectionSheet(thumbs, join(options.assetsRoot, key), {
         assetsRoot: options.assetsRoot,
       });

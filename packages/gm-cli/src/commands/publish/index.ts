@@ -13,6 +13,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
@@ -32,6 +33,7 @@ import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js
 import { publishBuildHash } from '../../publish-build-hash.js';
 import { legacyBlobGrants, readPublishLock, stagePublishAssets } from '../../publish-assets.js';
 import { safePublishTestScript } from '../../publish-test-script.js';
+import { publishSparsePaths } from '../../publish-worktree.js';
 
 /*
  * The operator's publish for a game registered against a repository whose own tickets are not Game Maker jobs: no
@@ -120,29 +122,30 @@ function tail(text: string, lines = 20): string {
   return text.trimEnd().split('\n').slice(-lines).join('\n');
 }
 
+/** Copy directories and regular files only: symlinks, FIFOs and devices a build left behind are skipped. */
+function copyRegularTree(from: string, to: string): void {
+  let info;
+  try {
+    info = lstatSync(from);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw error;
+  }
+  if (info.isSymbolicLink()) return;
+  if (info.isDirectory()) {
+    mkdirSync(to, { recursive: true });
+    for (const name of readdirSync(from)) copyRegularTree(join(from, name), join(to, name));
+  } else if (info.isFile()) {
+    mkdirSync(dirname(to), { recursive: true });
+    cpSync(from, to);
+  }
+}
+
 /** Reuse generated asset work from the registered checkout; cache entries remain content-addressed and validated. */
 export function seedAssetCache(sourceGame: string, targetGame: string): void {
   const source = join(sourceGame, '.gm', 'cache', 'assets');
   if (!existsSync(source)) return;
-  const target = join(targetGame, '.gm', 'cache', 'assets');
-  const copyRegularTree = (from: string, to: string): void => {
-    let info;
-    try {
-      info = lstatSync(from);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-      throw error;
-    }
-    if (info.isSymbolicLink()) return;
-    if (info.isDirectory()) {
-      mkdirSync(to, { recursive: true });
-      for (const name of readdirSync(from)) copyRegularTree(join(from, name), join(to, name));
-    } else if (info.isFile()) {
-      mkdirSync(dirname(to), { recursive: true });
-      cpSync(from, to);
-    }
-  };
-  copyRegularTree(source, target);
+  copyRegularTree(source, join(targetGame, '.gm', 'cache', 'assets'));
 }
 
 /** fetch's own message is a bare "fetch failed"; the socket's reason sits on its cause. */
@@ -405,6 +408,13 @@ export const command: GmCommand = {
       );
     }
     mkdirSync(join(storePath, 'projects'), { recursive: true });
+    let publishIndexCache: string | null = join(home, '.cache', 'ogm', 'assets', 'publish-index');
+    try {
+      // The sandbox must be able to deny this trusted cache before game code runs.
+      mkdirSync(publishIndexCache, { recursive: true, mode: 0o700 });
+    } catch {
+      publishIndexCache = null;
+    }
     writePublishSandbox(sandbox.profile, home, workRoot, work, protectedRoots, [stagedAssets], storePath);
     childEnv.npm_config_store_dir = storePath;
     const archive = join(workRoot, `${facts.slug}-${commit}.tgz`);
@@ -412,8 +422,20 @@ export const command: GmCommand = {
     let testArtifactSha256: string | undefined;
     let checkedSizes: string[] = [];
     try {
-      const added = git(['worktree', 'add', '--quiet', '--detach', work, commit]);
+      const rootPackage = git(['show', `${commit}:package.json`]);
+      const games = git(['ls-tree', '-d', '-z', '--name-only', `${commit}:games`]);
+      const sparse =
+        rootPackage.ok && games.ok
+          ? publishSparsePaths(facts.repoPath, facts.slug, rootPackage.out, games.out.split('\0').filter(Boolean))
+          : null;
+      const added = git(['worktree', 'add', '--quiet', '--detach', ...(sparse ? ['--no-checkout'] : []), work, commit]);
       if (!added.ok) throw new CommandError(`cannot check ${commit} out of ${checkout}: ${tail(added.err, 3)}`);
+      if (sparse) {
+        const configured = exec('git', ['-C', work, 'sparse-checkout', 'set', '--cone', '--', ...sparse], work);
+        if (!configured.ok) throw new CommandError(`cannot configure sparse checkout: ${tail(configured.err, 3)}`);
+        const populated = exec('git', ['-C', work, 'reset', '--hard', commit], work);
+        if (!populated.ok) throw new CommandError(`cannot populate sparse checkout: ${tail(populated.err, 3)}`);
+      }
       const game = join(work, facts.repoPath);
       if (!existsSync(join(game, 'package.json'))) {
         throw new CommandError(`${facts.repoPath || '.'} has no package.json in ${checkout} at ${commit}`);
@@ -502,6 +524,7 @@ export const command: GmCommand = {
           blobRoot ?? null,
           facts.repoVisibility,
           await legacyBlobGrants(game),
+          publishIndexCache,
         );
         checks.push({ name: 'asset rights and files', result: 'passed' });
       } catch (error) {
@@ -511,6 +534,17 @@ export const command: GmCommand = {
       buildEnv.OGM_ASSETS_ROOT = stagedAssets;
       buildEnv.OGM_BLOB_ROOT = join(stagedAssets, 'blob-store');
       buildEnv.GM_ASSET_CACHE_DIR = mkdtempSync(join(work, '.gm-assets-cache-'));
+      /*
+       * A fresh cache re-encoded every asset on every publish (Blobs ~20 min under load, 2026-12-03). Seed it from this
+       * game's own previous publish build only: never from checkouts or the host's shared cache, which unmerged PR
+       * builds write. Entries stay content-addressed and checked on read; a failed seed only costs a cold build.
+       */
+      const keptCache = join(home, '.cache', 'ogm', 'publish-assets', facts.slug);
+      try {
+        copyRegularTree(keptCache, buildEnv.GM_ASSET_CACHE_DIR);
+      } catch (error) {
+        ctx.err(`asset cache not reused: ${error instanceof Error ? error.message : String(error)}`);
+      }
 
       const install = exec(
         'pnpm',
@@ -540,6 +574,14 @@ export const command: GmCommand = {
         );
       if (!build.ok) throw new CommandError(`the game's build failed:\n${build.failure}`);
       checks.push({ name: 'pnpm run build', result: 'passed' });
+      try {
+        rmSync(`${keptCache}.next`, { recursive: true, force: true });
+        copyRegularTree(buildEnv.GM_ASSET_CACHE_DIR, `${keptCache}.next`);
+        rmSync(keptCache, { recursive: true, force: true });
+        renameSync(`${keptCache}.next`, keptCache);
+      } catch (error) {
+        ctx.err(`asset cache not kept: ${error instanceof Error ? error.message : String(error)}`);
+      }
       const dist = join(game, 'dist');
       let productionHash: string;
       const productionSnapshot = join(scratch, 'production-dist');
@@ -655,7 +697,7 @@ export const command: GmCommand = {
       const uploadUrl = `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/builds`;
       const recover = async () => {
         // The request id identifies this exact publish, including a retry after a lost connection.
-        const deadline = Date.now() + 90_000;
+        const deadline = Date.now() + 20 * 60_000;
         do {
           const check = await request(`${uploadUrl}/${requestId}`, {
             headers: { 'x-ogm-internal': token },
@@ -693,7 +735,7 @@ export const command: GmCommand = {
             } catch {
               return null;
             }
-          } else if (check?.status !== 404) return null;
+          } else return null;
           if (Date.now() >= deadline) break;
           await new Promise((resolve) => setTimeout(resolve, 2_000));
         } while (Date.now() < deadline);

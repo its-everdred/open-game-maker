@@ -107,6 +107,16 @@ describe('size rule', () => {
 });
 
 describe('secret rule', () => {
+  it('allows complete asset IDs while detecting adjacent secrets and incomplete IDs', () => {
+    const id = 't1:limezu-modern-interiors/file-8c9b6504b5f5fa04a131a79f@2026-10-30';
+    const token = 'aB3dE5gH7jK9mN2pQ4rS6tV8xY0z+/=_';
+    const verdict = (content: string) => codes(evaluateTree(input({ files: [file('assets.lock.json', { content })] })));
+    expect(verdict(`"derived_from": "${id}"`)).not.toContain('secret');
+    expect(verdict(`"derived_from": "${id}", "key": "${token}"`)).toContain('secret');
+    expect(verdict(`"derived_from": "${id}", "key": "ghp_${'a'.repeat(36)}"`)).toContain('secret');
+    expect(verdict('"derived_from": "limezu-modern-interiors/file-8c9b6504b5f5fa04a131a79f"')).toContain('secret');
+    expect(verdict('"t99:x/aB3dE5gH7jK9mN2pQ4rS6tV8xY0zQwLu@v1"')).toContain('secret');
+  });
   it('accepts scoped pnpm integrity hashes while still rejecting secrets', () => {
     const hash = createHash('sha512').update('package contents').digest('base64');
     const content = `  resolution: {integrity: sha512-${hash}}\n`;

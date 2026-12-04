@@ -31,24 +31,70 @@ export const command: GmCommand = {
       return EXIT.failed;
     }
     const out = resolve(ctx.cwd, flags.out);
-    mkdirSync(out, { recursive: true });
-    for (const name of [
-      'resume-check.json',
-      'phone-30000.png',
-      'phone-300000.png',
-      'tablet-30000.png',
-      'tablet-300000.png',
-    ])
-      rmSync(join(out, name), { force: true });
-    const browser = await (await import('@ogm/gm-verify')).launchWebkit();
+    const describe = (error: unknown) => (error instanceof Error ? error.message.split('\n')[0] : String(error));
+    const report = (samples: ResumeSample[], failures: string[], writeReport = true) => {
+      let reportWritten = false;
+      if (writeReport) {
+        try {
+          writeFileSync(
+            join(out, 'resume-check.json'),
+            `${JSON.stringify({ samples, failures, note: 'Simulated visibility events; physical iOS backgrounding is unchecked.' }, null, 2)}\n`,
+          );
+          reportWritten = true;
+        } catch (error) {
+          failures.push(`could not write resume report: ${describe(error)}`);
+        }
+      }
+      if (ctx.json)
+        printJson(ctx, {
+          verdict: failures.length ? 'fail' : 'pass',
+          out,
+          samples,
+          failures,
+          unchecked: ['physical iOS suspension'],
+        });
+      else {
+        for (const failure of failures) ctx.err(`fail: ${failure}`);
+        ctx.out(
+          `${failures.length ? 'fail' : 'pass'}: simulated WebKit resume; ${reportWritten ? `report in ${out}` : 'report unavailable'}`,
+        );
+      }
+      return failures.length ? EXIT.failed : EXIT.ok;
+    };
     try {
-      const samples = (
+      mkdirSync(out, { recursive: true });
+      for (const name of [
+        'resume-check.json',
+        'phone-30000.png',
+        'phone-300000.png',
+        'tablet-30000.png',
+        'tablet-300000.png',
+      ])
+        rmSync(join(out, name), { force: true });
+    } catch (error) {
+      return report([], [`resume check failed: ${describe(error)}`], false);
+    }
+    let browser: Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launchWebkit']>>;
+    try {
+      browser = await (await import('@ogm/gm-verify')).launchWebkit();
+    } catch (error) {
+      return report([], [`resume check failed: ${describe(error)}`]);
+    }
+    let samples: ResumeSample[] = [];
+    const failures: string[] = [];
+    try {
+      samples = (
         await Promise.all(
           [
             { name: 'phone', width: 390, height: 844 },
             { name: 'tablet', width: 820, height: 1180 },
           ].map(async ({ name, width, height }): Promise<ResumeSample[]> => {
             const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
+            let operationFailed = false;
+            let operationError: unknown;
+            let closeFailed = false;
+            let closeError: unknown;
+            const results: ResumeSample[] = [];
             try {
               await context.addCookies([
                 { name: qa.OGM_QA_SESSION_COOKIE_NAME!, value: qa.OGM_QA_SESSION_COOKIE!, url: app },
@@ -85,7 +131,34 @@ export const command: GmCommand = {
               await cell.waitFor({ state: 'visible', timeout: 60_000 });
               if (!(await selected.count())) {
                 try {
-                  await cell.locator('.game-tile').click({ timeout: 10_000 });
+                  const tile = cell.locator('.game-tile');
+                  const point = await boundedResume(
+                    tile.evaluate(async (element) => {
+                      const button = element as HTMLButtonElement;
+                      const deadline = performance.now() + 10_000;
+                      do {
+                        const rect = button.getBoundingClientRect();
+                        const x = rect.left + rect.width / 2;
+                        const y = rect.top + rect.height / 2;
+                        const hit = document.elementFromPoint(x, y);
+                        const style = getComputedStyle(button);
+                        if (
+                          button.isConnected &&
+                          !button.disabled &&
+                          rect.width > 0 &&
+                          rect.height > 0 &&
+                          style.visibility === 'visible' &&
+                          hit &&
+                          button.contains(hit)
+                        )
+                          return { x, y };
+                        await new Promise((done) => setTimeout(done, 100));
+                      } while (performance.now() < deadline);
+                      throw new Error('first game tile is not tappable');
+                    }),
+                    15_000,
+                  );
+                  await page.touchscreen.tap(point.x, point.y);
                 } catch (error) {
                   // A one-row library can select itself while the click is pending.
                   if (!(await selected.count())) throw error;
@@ -94,7 +167,6 @@ export const command: GmCommand = {
               await selected.waitFor({ state: 'visible', timeout: 30_000 });
               const id = await selected.getAttribute('data-game-id');
               if (!id) throw new Error(`${name}: no game available`);
-              const results: ResumeSample[] = [];
               for (const backgroundMs of [30_000, 300_000]) {
                 await page.evaluate(() => {
                   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
@@ -203,33 +275,36 @@ export const command: GmCommand = {
                 results.push({ viewport: name, backgroundMs, elapsedMs, ...observation, requests: requestSamples });
                 await page.screenshot({ path: join(out, `${name}-${backgroundMs}.png`), timeout: 60_000 });
               }
-              return results;
+            } catch (error) {
+              operationFailed = true;
+              operationError = error;
             } finally {
-              await context.close();
+              try {
+                await context.close();
+              } catch (error) {
+                closeFailed = true;
+                closeError = error;
+              }
             }
+            if (closeFailed) {
+              const prefix = operationFailed ? `${describe(operationError)}; ` : '';
+              throw new Error(`${prefix}context close failed: ${describe(closeError)}`);
+            }
+            if (operationFailed) throw operationError;
+            return results;
           }),
         )
       ).flat();
-      const failures = resumeFailures(samples);
-      writeFileSync(
-        join(out, 'resume-check.json'),
-        `${JSON.stringify({ samples, failures, note: 'Simulated visibility events; physical iOS backgrounding is unchecked.' }, null, 2)}\n`,
-      );
-      if (ctx.json) {
-        printJson(ctx, {
-          verdict: failures.length ? 'fail' : 'pass',
-          out,
-          samples,
-          failures,
-          unchecked: ['physical iOS suspension'],
-        });
-      } else {
-        for (const failure of failures) ctx.err(failure);
-        ctx.out(`${failures.length ? 'fail' : 'pass'}: simulated WebKit resume; report in ${out}`);
-      }
-      return failures.length ? EXIT.failed : EXIT.ok;
+      failures.push(...resumeFailures(samples));
+    } catch (error) {
+      failures.push(`resume check failed: ${describe(error)}`);
     } finally {
-      await browser.close();
+      try {
+        await browser.close();
+      } catch (error) {
+        failures.push(`browser close failed: ${describe(error)}`);
+      }
     }
+    return report(samples, failures);
   },
 };

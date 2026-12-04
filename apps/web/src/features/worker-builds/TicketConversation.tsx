@@ -5,6 +5,7 @@ import { Dialog } from '../../components/Dialog';
 import { api } from '../../lib/api/client';
 import { blobUrl } from '../../lib/blob-url';
 import { AiurComposer } from '../build-chat/AiurComposer';
+import { createReplyReader } from '../voice-preferences/reply-reader';
 import { ConversationReviews } from './ConversationReviews';
 import '../build-chat/conversation-modal.css';
 import '../build-chat/chat.css';
@@ -30,6 +31,8 @@ export function TicketConversation({
   const retry = useRef<{ key: string; id: string }>(undefined);
   const messagesRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const replyReader = useRef<ReturnType<typeof createReplyReader> | undefined>(undefined);
+  const knownReplies = useRef<Set<string> | undefined>(undefined);
   const source = 'source' in ticket ? `core:${ticket.daemon ?? 'core'}` : ticket.gameId;
   const path =
     'source' in ticket
@@ -44,6 +47,7 @@ export function TicketConversation({
           actor?: 'creator';
           pending?: boolean;
           id?: string;
+          narrationId?: string;
           images?: { name: string; id: string }[];
         }[];
         workerUnavailable: boolean;
@@ -52,6 +56,38 @@ export function TicketConversation({
     retry: false,
     refetchInterval: 15000,
   });
+  useEffect(() => {
+    const reader = createReplyReader(0);
+    replyReader.current = reader;
+    knownReplies.current = undefined;
+    return () => {
+      reader.dispose();
+      if (replyReader.current === reader) replyReader.current = undefined;
+    };
+  }, [creatorId, source, ticket.ticket]);
+  useEffect(() => {
+    if (conversation.isError || conversation.data?.workerUnavailable) {
+      return;
+    }
+    if (!conversation.isFetchedAfterMount || !conversation.data) return;
+    const identified = conversation.data.messages.filter((message) => message.narrationId);
+    if (!knownReplies.current) {
+      knownReplies.current = new Set(identified.map((message) => message.narrationId!));
+      return;
+    }
+    for (const message of identified) {
+      const id = message.narrationId!;
+      if (knownReplies.current.has(id)) continue;
+      knownReplies.current.add(id);
+      replyReader.current?.push({
+        id: `ticket:${source}:${ticket.ticket}:${id}`,
+        actor: 'agent',
+        kind: 'text',
+        text: message.text,
+        at: '1970-01-01T00:00:00.000Z',
+      });
+    }
+  }, [conversation.data, conversation.isError, conversation.isFetchedAfterMount, source, ticket.ticket]);
   useEffect(() => {
     if (messagesRef.current && pinned.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
   }, [conversation.data, tab]);

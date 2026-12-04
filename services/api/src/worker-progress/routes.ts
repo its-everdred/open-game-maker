@@ -43,6 +43,7 @@ import {
 } from '../build-chat/attachments.js';
 import { readBoundedBody } from '../app/read-body.js';
 import { listTicketReviews } from '../reviews/store.js';
+import { ticketReplies } from './ticket-replies.js';
 
 const AIUR_BODY_BUDGET = 7_500_000;
 const MessageBody = z.object({
@@ -323,8 +324,8 @@ async function sentMessages(deps: AppDeps, key: string, gameId: string) {
     listSince(deps.sqlite, key, 0, 10000).map(async (row) => {
       const images = await Promise.all(
         messageAttachments(deps.sqlite, row.id).map(async (file) => {
-          await sign(file.blobHash);
-          return { name: file.name, id: file.blobHash };
+          const url = await sign(file.blobHash);
+          return { name: file.name, id: file.blobHash, url };
         }),
       );
       return {
@@ -418,9 +419,7 @@ routes.get('/games/:gameId/tickets/:ticket/conversation', async (c) => {
       );
       return text ? [{ text, ...(typeof event.at === 'string' ? { at: event.at } : {}) }] : [];
     });
-    const replies = (transcript.status === 'fulfilled' ? [...transcript.value.events].reverse() : [])
-      .filter((event) => event.role === 'assistant' && event.body.trim())
-      .map((event) => ({ text: event.body, ...(event.timestamp ? { at: event.timestamp } : {}) }));
+    const replies = ticketReplies(transcript.status === 'fulfilled' ? transcript.value.events : []);
     return c.json({
       messages: orderConversation([...comments, ...sent, ...reviews, ...rounds, ...previews, ...updates, ...replies]),
       workerUnavailable: progress.status === 'rejected' || transcript.status === 'rejected',

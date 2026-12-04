@@ -24,6 +24,20 @@ function issuePaths(schema: z.ZodType, value: unknown): string[] {
 }
 
 describe('bridge contract', () => {
+  it('carries runtime visibility and values for declared editor panels', () => {
+    const message = {
+      v: 1,
+      id: 'panels-1',
+      t: 'editor.panels.set',
+      payload: { panels: [{ id: 'tuning', visible: false, values: { 'hero.speed': 4 } }] },
+    };
+    expect(gameToHostSchema.safeParse(message).success).toBe(true);
+    expect(bridgeJson(message)).toBe(true);
+    expect(gameToHostSchema.safeParse({ ...message, payload: { panels: [{ id: '', visible: true }] } }).success).toBe(
+      false,
+    );
+  });
+
   it('carries normalized editor projection requests and world-space results', () => {
     const request = { v: 1, id: 'project-1', t: 'editor.project', payload: { x: 0.25, y: 0.75 } };
     const response = {

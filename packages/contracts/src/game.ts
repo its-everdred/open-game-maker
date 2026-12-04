@@ -152,11 +152,16 @@ export const gameManifestSchema = z.looseObject({
     .string()
     .regex(/^media\/[a-zA-Z0-9_-]+\.(png|webp|svg)$/u)
     .optional(),
+  /** Artwork already contains the game title; no separate logo is needed. */
+  logoInArt: z.boolean().optional(),
   menus: gameMenusSchema.optional(),
   /** Build-relative source images used while this game loads. */
   loading: z
     .looseObject({
-      portrait: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.png$/u),
+      portrait: z
+        .string()
+        .regex(/^media\/[a-zA-Z0-9_-]+\.png$/u)
+        .optional(),
       landscape: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.png$/u),
     })
     .optional(),
@@ -442,6 +447,7 @@ export type PlayerSettings = {
   volume: number;
   musicVolume?: number;
   haptics?: boolean;
+  touchSide?: 'left' | 'right';
   textScale: number;
   reduceMotion: boolean;
   /** No full-screen flashes (photosensitivity); the SDK feel module reads it. */
@@ -474,6 +480,10 @@ export interface HostApi {
     set(options: { layout: ControlsLayout }): void;
     /** The icon the host shows for an action, for in-game prompts: draw it instead of a key or button letter. */
     glyph(action: string): { icon: TouchIcon; svg: string };
+  };
+  /** Update declared editor panel visibility and current control values for this running session. */
+  editor?: {
+    setPanels(panels: readonly { id: string; visible: boolean; values?: Record<string, unknown> }[]): void;
   };
 }
 
