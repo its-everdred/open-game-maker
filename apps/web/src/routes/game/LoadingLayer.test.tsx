@@ -2,10 +2,19 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { useLayoutEffect, useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { LoadingLayer } from './LoadingLayer';
+import { LoadingLayer, closestLoadingVariant } from './LoadingLayer';
 
 const game = { familyId: 'f_goblins', title: 'Goblin Cellar' };
 const art = (name: string) => `/api/v1/artifacts/media/d/game/build/media/${name}.png`;
+const PORTRAIT_PHONE = '(max-width: 600px) and (orientation: portrait)';
+const PORTRAIT_TABLET = '(orientation: portrait)';
+const DESKTOP = '(min-width: 1440px)';
+const LANDSCAPE_PHONE = '(max-width: 1000px)';
+// The source a browser would pick for a bucket: the first one with that media query (none for the last bucket).
+const sourceFor = (root: Element, media: string | null, type: string) =>
+  [...root.querySelectorAll('.game-loading-art source')].find(
+    (source) => source.getAttribute('media') === media && source.getAttribute('type') === type,
+  );
 
 afterEach(() => {
   cleanup();
@@ -73,7 +82,7 @@ describe('LoadingLayer', () => {
     const gameWithArt = { ...game, loadingUrls: { portrait: art('p'), landscape: art('l') } };
     const load = { phase: 'ready' as const, loaded: 100, total: 100, done: true };
     const view = render(<LoadingLayer game={gameWithArt} load={load} firstFrame={false} />);
-    expect(view.container.querySelector('source')).toHaveAttribute('srcset', `${art('l')}?loadingPreview=1`);
+    expect(sourceFor(view.container, DESKTOP, 'image/png')).toHaveAttribute('srcset', `${art('l')}?loadingPreview=1`);
     expect(view.container.querySelector('picture img')).toHaveAttribute('src', `${art('p')}?loadingPreview=1`);
     expect(view.container.querySelector('.game-loading-layer')).not.toHaveClass('is-done');
     view.rerender(<LoadingLayer game={gameWithArt} load={load} firstFrame />);
@@ -103,22 +112,19 @@ describe('LoadingLayer', () => {
         }}
       />,
     );
-    expect(view.container.querySelector('source[media="(orientation: landscape)"][type="image/avif"]')).toHaveAttribute(
-      'srcset',
-      '/l.avif 320w',
-    );
-    expect(view.container.querySelector('source:not([media])[type="image/avif"]')).toHaveAttribute(
-      'srcset',
-      '/p.avif 320w',
-    );
+    for (const media of [DESKTOP, LANDSCAPE_PHONE, null])
+      expect(sourceFor(view.container, media, 'image/avif')).toHaveAttribute('srcset', '/l.avif 320w');
+    for (const media of [PORTRAIT_PHONE, PORTRAIT_TABLET])
+      expect(sourceFor(view.container, media, 'image/avif')).toHaveAttribute('srcset', '/p.avif 320w');
     expect(view.container.querySelector('.game-loading-art img')).toHaveAttribute(
       'src',
       `${art('p')}?loadingPreview=1`,
     );
     expect(view.container.querySelector('.game-loading-art img')).not.toHaveAttribute('srcset');
-    expect(view.container.querySelector('source[media="(orientation: landscape)"][type="image/png"]')).toHaveAttribute(
+    expect(sourceFor(view.container, DESKTOP, 'image/png')).toHaveAttribute('srcset', `${art('l')}?loadingPreview=1`);
+    expect(sourceFor(view.container, PORTRAIT_PHONE, 'image/png')).toHaveAttribute(
       'srcset',
-      `${art('l')}?loadingPreview=1`,
+      `${art('p')}?loadingPreview=1`,
     );
     expect(view.container.querySelector('.game-loading-layer')).toHaveClass('is-neutral');
     fireEvent.load(view.container.querySelector('.game-loading-art img')!);
@@ -248,5 +254,63 @@ describe('LoadingLayer', () => {
     act(() => vi.advanceTimersByTime(50));
 
     expect(view.container.querySelector('[role="progressbar"][aria-label="Loading"]')).toBeNull();
+  });
+
+  it('shows each of the five staged aspect variants on its own screen shape', () => {
+    const variant = (name: string) => ({
+      width: 640,
+      height: 360,
+      sources: {
+        avif: [{ width: 320, path: `/${name}.avif` }],
+        webp: [{ width: 320, path: `/${name}.webp` }],
+        png: [{ width: 320, path: `/${name}.png` }],
+      },
+    });
+    const shapes = ['phone-portrait', 'phone-landscape', 'tablet-portrait', 'tablet-landscape', 'desktop'] as const;
+    const view = render(
+      <LoadingLayer
+        game={{
+          ...game,
+          loadingUrls: { portrait: art('p'), landscape: art('l') },
+          slotImages: { loading: Object.fromEntries(shapes.map((shape) => [shape, variant(shape)])) },
+        }}
+      />,
+    );
+    const expected: Array<[string | null, string]> = [
+      [PORTRAIT_PHONE, 'phone-portrait'],
+      [PORTRAIT_TABLET, 'tablet-portrait'],
+      [DESKTOP, 'desktop'],
+      [LANDSCAPE_PHONE, 'phone-landscape'],
+      [null, 'tablet-landscape'],
+    ];
+    for (const [media, name] of expected) {
+      expect(sourceFor(view.container, media, 'image/avif')).toHaveAttribute('srcset', `/${name}.avif 320w`);
+      expect(sourceFor(view.container, media, 'image/png')).toHaveAttribute('srcset', `/${name}.png 320w`);
+    }
+    expect(view.container.querySelector('.game-loading-art img')).toHaveAttribute('src', '/phone-portrait.png');
+  });
+});
+
+describe('closestLoadingVariant', () => {
+  const all = ['phone-portrait', 'phone-landscape', 'tablet-portrait', 'tablet-landscape', 'desktop'] as const;
+
+  it.each(all)('picks the %s variant when all five are staged', (shape) => {
+    expect(closestLoadingVariant(shape, all)).toBe(shape);
+  });
+
+  it.each([
+    ['phone-portrait', 'phone-portrait'],
+    ['tablet-portrait', 'phone-portrait'],
+    ['phone-landscape', 'desktop'],
+    ['tablet-landscape', 'desktop'],
+    ['desktop', 'desktop'],
+  ] as const)('falls back from %s to the %s half of a portrait/landscape pair', (shape, picked) => {
+    expect(closestLoadingVariant(shape, ['phone-portrait', 'desktop'])).toBe(picked);
+  });
+
+  it('uses a lone landscape variant everywhere and the nearest size within an orientation', () => {
+    expect(closestLoadingVariant('phone-portrait', ['desktop'])).toBe('desktop');
+    expect(closestLoadingVariant('phone-landscape', ['tablet-landscape', 'desktop'])).toBe('tablet-landscape');
+    expect(closestLoadingVariant('tablet-portrait', ['phone-portrait', 'tablet-landscape'])).toBe('phone-portrait');
   });
 });
