@@ -882,12 +882,7 @@ test('composites solid canvas backgrounds over lower layers', async ({ page }) =
   });
   expect(pixels[0]![0]).toBeLessThan(40);
   expect(pixels[1]![2]).toBeGreaterThan(150);
-});
-
-test('declines a zero-bitmap canvas with a visible background', async ({ page }) => {
-  await page.goto('/health');
-  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
-  const data = await page.evaluate(() => {
+  const zeroBitmap = await page.evaluate(() => {
     const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
     document.body.innerHTML = '';
     const base = document.createElement('canvas');
@@ -911,13 +906,9 @@ test('declines a zero-bitmap canvas with a visible background', async ({ page })
     document.body.append(cover);
     return sdk.captureSaveThumbnail();
   });
-  expect(data).toBeUndefined();
-});
+  expect(zeroBitmap).toBeUndefined();
 
-test('declines a solid canvas background with fractional opacity', async ({ page }) => {
-  await page.goto('/health');
-  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
-  const data = await page.evaluate(() => {
+  const fractionalOpacity = await page.evaluate(() => {
     const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
     document.body.innerHTML = '';
     const canvas = document.createElement('canvas');
@@ -930,7 +921,7 @@ test('declines a solid canvas background with fractional opacity', async ({ page
     document.body.append(canvas);
     return sdk.captureSaveThumbnail();
   });
-  expect(data).toBeUndefined();
+  expect(fractionalOpacity).toBeUndefined();
 });
 
 test('covers fractional canvas background edges conservatively', async ({ page }) => {
