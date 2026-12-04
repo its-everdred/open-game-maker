@@ -476,7 +476,7 @@ export const command: GmCommand = {
             throw new Error('game did not acknowledge an input-driven state change');
           await menu.tap({ timeout: 30_000 });
           await page
-            .getByRole('dialog', { name: /^(Paused|Game menu)$/u })
+            .getByRole('dialog', { name: /^(Paused|Game menu|Menu)$/u })
             .waitFor({ state: 'visible', timeout: 15_000 });
           const finalBridge = await page.evaluate(
             () =>
