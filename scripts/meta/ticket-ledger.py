@@ -73,17 +73,27 @@ def kevin_waits(repo):
         r = subprocess.run(['aiur-main', 'commands', '--filter', 'open'], cwd=CHECKOUT[repo], env=env, stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=150)
     except Exception:
-        return set()
-    waits = set()
+        return {}
+    waits = {}
     for line in r.stdout.splitlines():
         f = re.split(r'\s{2,}', line.strip())
         if f[0].startswith('dec_') and len(f) > 5 and f[1] == 'Needs you':
             t = f[5].split()[0]
             if t.isdigit():
-                waits.add(t)
+                waits[t] = f[0]
     return waits
 
 
+def carded():
+    """Command ids already carded on Kevin's review page: a carded wait needs nothing from us, so it isn't printed
+    (core#2008 read PERSISTING KEVIN-WAIT for 3 h on 2026-12-04 while its card sat on the page)."""
+    try:
+        return open(os.path.expanduser('~/.local/state/ogm/scratch/review-all/manifest.json')).read()
+    except OSError:
+        return ''
+
+
+CARDED = carded()
 for repo in REPOS:
     live = running(repo)
     kevin = kevin_waits(repo)
@@ -129,6 +139,8 @@ for repo in REPOS:
             if b:
                 continue
         if age >= LIMITS[state] and state == 'agent:human-review' and str(it['number']) in kevin:
+            if kevin[str(it['number'])] in CARDED:
+                continue
             short = 'core' if repo.endswith('open-game-maker') else 'og'
             print(f"KEVIN-WAIT {short}#{it['number']} {int(age)}m (open Command; must be a card on his review page): {it['title'][:60]}")
             continue
