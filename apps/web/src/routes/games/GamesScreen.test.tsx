@@ -457,7 +457,9 @@ describe('GamesScreen', () => {
       await pendingJobs;
     });
 
-    await waitFor(() => expect(client.getQueryData(['jobs', 'active', 'u_1', 'creator', 'none'])).toHaveLength(1));
+    await waitFor(() =>
+      expect(client.getQueryData(['jobs', 'active', 'u_1', 'creator', 'none', session.sessionId])).toHaveLength(1),
+    );
     expect(screen.queryByText('Building 40%')).not.toBeInTheDocument();
     expect(screen.getByTestId('location')).not.toHaveTextContent('spotlight');
     expect(container.querySelector<HTMLElement>('[data-game-id]')?.dataset.gameId).toBe('g_1');
