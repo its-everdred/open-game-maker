@@ -159,16 +159,19 @@ const EMPTY_ART = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
 
 type LoadingArt = Partial<Record<ViewportId, { image?: DisplayImage; url?: string }>>;
 
-// Staged aspect variants win; older builds map their portrait/landscape pair onto the portrait and landscape shapes.
+// Staged aspect variants win; an older build's portrait/landscape pair fills the shapes a build did not stage.
 function loadingArt(game: LoadingGame): LoadingArt {
-  const staged = Object.entries(game.slotImages?.loading ?? {}).filter(([, image]) => image);
-  if (staged.length > 0) return Object.fromEntries(staged.map(([viewport, image]) => [viewport, { image }]));
   const urls = game.loadingUrls;
-  if (!urls) return {};
-  return {
-    ...(urls.portrait ? { 'phone-portrait': { image: game.loadingImages?.portrait, url: urls.portrait } } : {}),
-    desktop: { image: game.loadingImages?.landscape, url: urls.landscape },
-  };
+  const legacy: LoadingArt = urls
+    ? {
+        ...(urls.portrait ? { 'phone-portrait': { image: game.loadingImages?.portrait, url: urls.portrait } } : {}),
+        desktop: { image: game.loadingImages?.landscape, url: urls.landscape },
+      }
+    : {};
+  const staged = Object.entries(game.slotImages?.loading ?? {}).flatMap(([viewport, image]) =>
+    image ? [[viewport, { image }] as const] : [],
+  );
+  return { ...legacy, ...Object.fromEntries(staged) };
 }
 
 // First match wins, and the last bucket has no query, so every screen lands in exactly one shape.

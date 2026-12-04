@@ -289,6 +289,54 @@ describe('LoadingLayer', () => {
     }
     expect(view.container.querySelector('.game-loading-art img')).toHaveAttribute('src', '/phone-portrait.png');
   });
+
+  it('fills shapes a build did not stage from its portrait/landscape pair', () => {
+    const variant = (name: string) => ({
+      width: 640,
+      height: 360,
+      sources: {
+        avif: [{ width: 320, path: `/${name}.avif` }],
+        webp: [{ width: 320, path: `/${name}.webp` }],
+        png: [{ width: 320, path: `/${name}.png` }],
+      },
+    });
+    const view = render(
+      <LoadingLayer
+        game={{
+          ...game,
+          loadingUrls: { portrait: art('p'), landscape: art('l') },
+          slotImages: { loading: { 'phone-portrait': variant('phone-portrait') } },
+        }}
+      />,
+    );
+    expect(sourceFor(view.container, PORTRAIT_PHONE, 'image/avif')).toHaveAttribute(
+      'srcset',
+      '/phone-portrait.avif 320w',
+    );
+    expect(sourceFor(view.container, PORTRAIT_TABLET, 'image/avif')).toHaveAttribute(
+      'srcset',
+      '/phone-portrait.avif 320w',
+    );
+    for (const media of [DESKTOP, LANDSCAPE_PHONE, null])
+      expect(sourceFor(view.container, media, 'image/png')).toHaveAttribute('srcset', `${art('l')}?loadingPreview=1`);
+  });
+
+  it('shows staged artwork for a game without legacy loading fields and holds neutral until it loads', () => {
+    const variant = {
+      width: 640,
+      height: 360,
+      sources: {
+        avif: [{ width: 320, path: '/desktop.avif' }],
+        webp: [{ width: 320, path: '/desktop.webp' }],
+        png: [{ width: 320, path: '/desktop.png' }],
+      },
+    };
+    const view = render(<LoadingLayer game={{ ...game, slotImages: { loading: { desktop: variant } } }} />);
+    expect(view.container.querySelector('.game-loading-art img')).toHaveAttribute('src', '/desktop.png');
+    expect(view.container.querySelector('.game-loading-layer')).toHaveClass('is-neutral');
+    fireEvent.load(view.container.querySelector('.game-loading-art img')!);
+    expect(view.container.querySelector('.game-loading-layer')).not.toHaveClass('is-neutral');
+  });
 });
 
 describe('closestLoadingVariant', () => {

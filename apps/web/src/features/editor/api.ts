@@ -47,6 +47,7 @@ export type GameMetadata = {
   };
   coverImage?: import('../../routes/games/types').DisplayImage;
   logoImage?: import('../../routes/games/types').DisplayImage;
+  slotImages?: import('../../routes/games/types').GameSummary['slotImages'];
 };
 
 export type DesignSnapshot = { rev: number; buildId: string; doc: DesignDoc };
