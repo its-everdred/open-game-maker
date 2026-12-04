@@ -174,7 +174,14 @@ export function catalogCache(
             ? after.value
             : undefined;
         unstableFingerprint = previousFingerprint === undefined ? after.value : undefined;
-        previousUsage = before === undefined || usageBefore === after.usage ? after.usage : undefined;
+        previousUsage =
+          before === undefined
+            ? usageStable && initialUsage?.key === after.usage
+              ? after.usage
+              : undefined
+            : usageBefore === after.usage
+              ? after.usage
+              : undefined;
         return result;
       })()
         .then((result) => {

@@ -30,6 +30,15 @@ it('waits for changing inputs to settle before rebuilding an unstable catalog', 
     const projection = { packs: [], assets: [{ id: 'asset', usedIn: [] }], uncardedRoots: [] };
     mocks.loads.mockImplementation(async (_root, _index, loadIndex) => {
       await loadIndex(root);
+      if (mocks.loads.mock.calls.length === 1) {
+        writeFileSync(
+          join(root, 'index', 'used-in.json'),
+          JSON.stringify({
+            version: 1,
+            games: { first: { sha: null, builtAt: '', assets: { asset: [{ file: 'first.ts', line: 1 }] } } },
+          }),
+        );
+      }
       if (mocks.loads.mock.calls.length === 2) writeFileSync(catalog, 'changed during rebuild');
       return projection;
     });
@@ -44,6 +53,7 @@ it('waits for changing inputs to settle before rebuilding an unstable catalog', 
     await load();
     await vi.waitFor(() => expect(now).toHaveBeenCalledTimes(3));
     expect(mocks.loads).toHaveBeenCalledTimes(1);
+    expect(projection.assets[0]?.usedIn).toEqual([{ game: 'first', file: 'first.ts', line: 1 }]);
 
     clock = 12000;
     await load();
