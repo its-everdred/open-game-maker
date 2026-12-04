@@ -8,7 +8,7 @@
 | **core#1873** bumps only on request (live 10:09:15Z) | 26 % of merges are bumps; 9.6 bump pushes/day; bump run in flight 56 % of hours | `core-bump-metrics.py` 10:09–23:40Z (13.5 h): 2 bump pushes, both requested (#1385, #1395), 0 unrequested; bump share 2 of 20 merges (10 %); bump run in flight 7 of 14 h (51 %); bump start → last publish n=2, median 209 min (the script counts #1395 from its killed 21:03Z start; from the 21:18Z restart it is 135 min); bump publishes 10 ok / 0 fail; game PR publishes 4 / 6 (67 %); game PR open→merge median 184 min (n=18) | **measured (mechanism)**; rates n<10 until 12-10 |
 | **core#1874** rebuild/publish only affected games (host 14:15:54Z) | every bump and game batch republished every game | 2 bumps selected 5 of 5 (all pins moved, correct); scripts-only batch #1396 published 0 games | **measured** for non-game PRs (0 publishes); **pending** for a partial bump |
 | core#1941 publish asset cache (merged 18:42:59Z, host 19:27Z) | Blobs `gm build assets` 8.8 min empty cache; fill runs: Blobs install+build 7.7 min, Dusk Helm 14.4 min | Blobs reuses (no asset change in either): lock → kept cache written 9.0 min (#1397, load ~105) and 15.0 min (batch #1372+#1399, load ~75) vs 10.5 min on the 22:08Z fill run; wall 18.7 and 25.5 vs 17.5 min | **measured (Blobs, n=2): no consistent saving** (−1.5 and +4.5 min); Dusk Helm reuse pending |
-| core#1940 publish lock wait / wall time | Blobs 43 min queue + 27.5 min work (#1385) | #1395's five publishes waited 0 | **pending:** not merged (worker in progress, no PR at 23:35Z) |
+| core#1940 publish lock wait / wall time | Blobs 43 min queue + 27.5 min work (#1385) | #1395's five publishes waited 0; Blobs batch publish 00:25Z waited 0 (its automerge twin coalesced) | **pending:** PR #1957 merged 01:12:38Z but changes publish preparation only (per-game card index cache, sparse checkout), not the `.og-publish.lock` queue; the queue part stays open on #1940. Lock wait needs a contended publish; #1957's prep saving is read from the first Blobs publish after it reaches the host gm |
 
 Kevin's handoff 2026-12-03, sections 5 and 11. Owner: OGM Claude (NUC metrics lane). Registered 2026-12-03 ~07:50Z,
 before any post-period result was read. Format follows the `aiur-experiment` spec mode (preregistration.v1 fields); it is
@@ -412,6 +412,17 @@ Reading after n = 2: the kept cache gives no consistent saving on the install+bu
 to run variation (load, tests, card index parse) is larger than whatever asset re-encoding it saves on Blobs. Not a
 verdict on #1941 until stage timestamps exist (core #1940). The waiter matched a leftover 12-02 workdir for this run's
 cache-dir birth, so that number is not used; it now takes only dirs newer than the publish log.
+
+**core #1940: PR #1957 "Speed up game publish preparation" merged 01:12:38Z** (`4f484ab1a`, "Refs #1940"; the
+issue stays open). What changed: `gm publish` stages only the game's locked cards from a validated per-game index cache
+(`publish-index-cache.ts`, falls back to the full 384 MB index parse when cold or stale) and skips unused pack
+metadata; marked game-repo instances get a sparse worktree (target game, vendor, packages, docs, sibling games'
+src/.gm, no sibling media). Targets the 3.8 min index parse and 3.0 min full checkout in #1385's profile; the worker
+measured a warm Blobs lookup at 35.1 s under load. It does **not** touch the publish queue (`.og-publish.lock`), so
+lock wait is unchanged by design; host queue work remains on #1940. At 01:15:37Z the loop saw `main 4f484ab1a !=
+stack a2fdb4645` and began deploying. Every publish after that deploy has #1941 and #1957 together, so later
+"cache reuse" readings are no longer #1941 alone (confounder; dated here). Lock wait readings so far: 0 on all seven
+publishes since 22:08Z (no contention).
 
 ## Appendix: frozen baseline output
 
