@@ -29,4 +29,11 @@ it('rejects a shared file unless related work says which PR it extends', () => {
   expect(checkPrReview(root, 'pr.md', 'origin/main', 'work.json').join('\n')).toContain('overlapping PR #12');
   writeFileSync(join(root, 'pr.md'), body.replace('Overlap: none', 'Overlap: extends #12'));
   expect(checkPrReview(root, 'pr.md', 'origin/main', 'work.json').join('\n')).not.toContain('overlapping PR #12');
+  writeFileSync(
+    join(root, 'pr.md'),
+    body
+      .replace('Prototype review: none (no player-visible change)', '## Prototype review\nnone: core bump')
+      .replace('Overlap: none', 'Overlap: extends #12'),
+  );
+  expect(checkPrReview(root, 'pr.md', 'origin/main', 'work.json')).toEqual([]);
 });

@@ -48,6 +48,9 @@ export function pullBody(input: {
     `\`${PIN_PATH}\` from ${shortSha(input.pinned)} to ${shortSha(input.targetSha)}.`,
     '',
     'The checks on this pull request gate the merge. The host job opens it and never merges it.',
+    '',
+    '## Prototype review',
+    'none: core bump',
   ].join('\n');
 }
 

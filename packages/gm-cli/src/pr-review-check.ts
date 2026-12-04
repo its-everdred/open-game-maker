@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 import { inventoryPath, markdownSection, readInventory, ticketDecisionIds } from './decision-inventory.js';
-import { playScenario, waivesPrototypeReview } from './prototype-review.js';
+import { parsePrototypeReview, playScenario } from './prototype-review.js';
 import { overlapProblems, relatedWorkProblems } from './related-work-check.js';
 
 export function checkPrReview(cwd: string, bodyFile: string, base: string, workBundle?: string, pr?: number): string[] {
@@ -80,10 +80,10 @@ export function checkPrReview(cwd: string, bodyFile: string, base: string, workB
   );
   const reviewSection = markdownSection(body, 'Prototype review') ?? '';
   const hasReview = reviewSection.trim() !== '';
-  const waivesReview = waivesPrototypeReview(body);
+  const waivesReview = parsePrototypeReview(body).disposition === 'none';
   if (visiblePaths.length > 0 && !hasReview && !waivesReview)
     problems.push('creator-visible changes need a ## Prototype review section or Prototype review: none');
-  if (hasReview) {
+  if (hasReview && !waivesReview) {
     const field = (name: string) => new RegExp(`^${name}\\s*:\\s*(.+)$`, 'im').exec(reviewSection)?.[1]?.trim() ?? '';
     for (const required of ['Play', 'Clip', 'Works now', 'Known limitations', 'Weigh in on'])
       if (!field(required)) problems.push(`Prototype review is missing ${required}`);
