@@ -42,9 +42,14 @@ it('waits for changing inputs to settle before rebuilding an unstable catalog', 
     writeFileSync(catalog, 'first change');
     clock = 6000;
     await load();
+    await vi.waitFor(() => expect(now).toHaveBeenCalledTimes(3));
+    expect(mocks.loads).toHaveBeenCalledTimes(1);
+
+    clock = 12000;
+    await load();
     await vi.waitFor(() => expect(mocks.loads).toHaveBeenCalledTimes(2));
     // The cache records its refresh time after the background load completes.
-    await vi.waitFor(() => expect(now).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(now).toHaveBeenCalledTimes(5));
 
     writeFileSync(catalog, 'changed again during intake');
     writeFileSync(
@@ -54,14 +59,14 @@ it('waits for changing inputs to settle before rebuilding an unstable catalog', 
         games: { demo: { sha: null, builtAt: '', assets: { asset: [{ file: 'game.ts', line: 1 }] } } },
       }),
     );
-    clock = 12000;
+    clock = 18000;
     await load();
-    await vi.waitFor(() => expect(mocks.cardFileGroups).toHaveBeenCalledTimes(4));
-    await vi.waitFor(() => expect(now).toHaveBeenCalledTimes(5));
+    await vi.waitFor(() => expect(mocks.cardFileGroups).toHaveBeenCalledTimes(5));
+    await vi.waitFor(() => expect(now).toHaveBeenCalledTimes(7));
     expect(mocks.loads).toHaveBeenCalledTimes(2);
     expect(projection.assets[0]?.usedIn).toEqual([{ game: 'demo', file: 'game.ts', line: 1 }]);
 
-    clock = 18000;
+    clock = 24000;
     await load();
     await vi.waitFor(() => expect(mocks.loads).toHaveBeenCalledTimes(3));
   } finally {

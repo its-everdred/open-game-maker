@@ -173,7 +173,7 @@ export function catalogCache(
           (before === undefined && cardsStable && usageStable && indexStable && after.newestChange < started - 1000)
             ? after.value
             : undefined;
-        unstableFingerprint = before !== undefined && previousFingerprint === undefined ? after.value : undefined;
+        unstableFingerprint = previousFingerprint === undefined ? after.value : undefined;
         previousUsage = before === undefined || usageBefore === after.usage ? after.usage : undefined;
         return result;
       })()
