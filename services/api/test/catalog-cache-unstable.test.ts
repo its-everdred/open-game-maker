@@ -14,7 +14,10 @@ vi.mock('@ogm/asset-cards', async (importOriginal) => {
     loadCatalog: mocks.loads,
   };
 });
-vi.mock('../src/catalog/card-index-cache.js', () => ({ sharedCardIndex: async () => mocks.index }));
+vi.mock('../src/catalog/card-index-cache.js', async (original) => ({
+  ...(await original<typeof import('../src/catalog/card-index-cache.js')>()),
+  sharedCardIndex: async () => mocks.index,
+}));
 vi.mock('../src/catalog/card-state.js', () => ({ cardState: async () => 'stable' }));
 
 import { catalogCache } from '../src/catalog/cache.js';

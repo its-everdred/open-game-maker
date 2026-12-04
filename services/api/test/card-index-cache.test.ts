@@ -1,10 +1,10 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
-import { sharedCardIndex } from '../src/catalog/card-index-cache.js';
+import { indexStamp, isSharedCardIndexCurrent, sharedCardIndex } from '../src/catalog/card-index-cache.js';
 
 it('shares concurrent and unchanged loads, and reloads a changed card', async () => {
   const root = mkdtempSync(join(tmpdir(), 'shared-card-index-'));
@@ -27,6 +27,13 @@ it('shares concurrent and unchanged loads, and reloads a changed card', async ()
     const changed = await sharedCardIndex(root);
     expect(changed).not.toBe(stable);
     expect(changed.cards.find((entry) => entry.id === card.id)?.title).toBe('Changed Orc');
+    const index = join(root, 'index', 'cards.index.json');
+    const stamp = indexStamp(statSync(index));
+    expect(await isSharedCardIndexCurrent(root, changed, stamp)).toBe(true);
+    const replacement = join(root, 'index', 'replacement.json');
+    writeFileSync(replacement, readFileSync(index));
+    renameSync(replacement, index);
+    expect(await isSharedCardIndexCurrent(root, changed, stamp)).toBe(false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

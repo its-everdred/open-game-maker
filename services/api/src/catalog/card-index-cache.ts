@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, type Stats } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
@@ -8,12 +8,28 @@ import { cardFiles, INDEX_PATH, loadIndex, type CardIndex } from '@ogm/asset-car
 import { cardState } from './card-state.js';
 
 // The API normally has one library. Keep only its most recently used index.
-let cached: { root: string; fingerprint: string; index: CardIndex } | undefined;
+let cached: { root: string; fingerprint: string; indexStamp: string; index: CardIndex } | undefined;
 const pending = new Map<string, Promise<CardIndex>>();
 
-async function fingerprint(root: string): Promise<string> {
+export function indexStamp(value: Stats | undefined): string {
+  return `${value?.ino ?? 'missing'}:${value?.mtimeMs ?? 0}:${value?.ctimeMs ?? 0}:${value?.size ?? 0}`;
+}
+
+/** Check the already-validated index against both the catalog scan and current disk entry. */
+export async function isSharedCardIndexCurrent(root: string, index: CardIndex, stamp: string): Promise<boolean> {
+  const entry = cached;
+  if (!entry || entry.root !== root || entry.index !== index || entry.indexStamp !== stamp) return false;
+  const info = await stat(join(root, INDEX_PATH)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  return cached === entry && indexStamp(info) === stamp;
+}
+
+async function fingerprint(root: string): Promise<{ value: string; stamp: string }> {
   const files = [join(root, INDEX_PATH), ...(await cardFiles(root))];
   const hash = createHash('sha256');
+  let stamp = '';
   for (let offset = 0; offset < files.length; offset += 32) {
     const slice = files.slice(offset, offset + 32);
     const stats = await Promise.all(
@@ -26,12 +42,13 @@ async function fingerprint(root: string): Promise<string> {
     );
     for (let i = 0; i < slice.length; i++) {
       const value = stats[i];
+      if (offset + i === 0) stamp = indexStamp(value);
       hash.update(
         `${relative(root, slice[i]!)}\0${value?.ino ?? 'missing'}\0${value?.mtimeMs ?? 0}\0${value?.ctimeMs ?? 0}\0${value?.size ?? 0}\n`,
       );
     }
   }
-  return hash.digest('hex');
+  return { value: hash.digest('hex'), stamp };
 }
 
 // Compare with the bounded JSON writer's exact bytes without parsing another
@@ -66,7 +83,7 @@ export function sharedCardIndex(root: string): Promise<CardIndex> {
     // before taking the input snapshot, while preserving read-only fallback.
     await mkdir(join(root, 'index')).catch(() => undefined);
     const before = await fingerprint(root);
-    if (cached?.root === root && cached.fingerprint === before) return cached.index;
+    if (cached?.root === root && cached.fingerprint === before.value) return cached.index;
     // Release the old index before rebuilding; callers already using it own their reference.
     cached = undefined;
     const inputsBefore = await cardState(root, false);
@@ -75,9 +92,10 @@ export function sharedCardIndex(root: string): Promise<CardIndex> {
     const inputsStable = inputsBefore === (await cardState(root, false));
     if (
       inputsStable &&
-      (before === after || ((await matchesWrittenIndex(root, index)) && after === (await fingerprint(root))))
+      (before.value === after.value ||
+        ((await matchesWrittenIndex(root, index)) && after.value === (await fingerprint(root)).value))
     )
-      cached = { root, fingerprint: after, index };
+      cached = { root, fingerprint: after.value, indexStamp: after.stamp, index };
     return index;
   })().finally(() => pending.delete(root));
   pending.set(root, request);
