@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as frameControl from '../src/qa-frame-control.js';
 import { command } from '../src/commands/qa/health-check.js';
 import type { GmContext } from '../src/command.js';
@@ -153,6 +153,11 @@ async function check(
 }
 
 describe('real tile-to-pause check', () => {
+  beforeEach(() => {
+    vi.spyOn(frameControl, 'measureBlankFrameRate').mockResolvedValue(60);
+    vi.spyOn(frameControl, 'measureRenderedFrameRate').mockResolvedValue(60);
+  });
+  afterEach(() => vi.restoreAllMocks());
   it('rechecks a first-frame timeout with expected denials while the game is open', async () => {
     playerSession = true;
     omitFrame = true;
