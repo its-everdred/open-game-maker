@@ -254,6 +254,13 @@ and origin, and avoid overlap (a control never touches the trial ticket's spec o
 - Trial tickets: `factory:gascity` added and `agent:parked` removed (14:45Z), with a hand-off comment on each.
 - Controls: still `agent:parked` on Aiur. At T0 the Executor unparks them (`--todo`), so both sets start together.
 - **T0** (first trial dispatch): see section 8.
+- **Control hardware confound (2026-12-04 00:27Z).** The controls sat 8.4 h behind ~20 Monday kevin-order items on
+  the full NUC core fleet, so the Executor moved them to PC-Aiur's `pc:*` core fleet (`pc:queued` + `pc:todo`). They
+  stay on Aiur dispatch, but the control workers now run on the PC (16 cores, RTX 4080; PC load ~65-80 at 00:32Z)
+  while the trial worker ran on the NUC (12 cores, capped at 1 core / 2 GB per session; NUC load 75-100). Read any
+  dispatch→merge difference with that in mind: it compares factory *and* host. Creation→merge for the controls also
+  carries the 8.4 h NUC queue wait (counted, per decision (b) in section 8). The PC daemon's ticket-event logs are not
+  on the NUC, so `baseline-metrics.py` counts the controls' PC time as `pc_*` buckets, not as active minutes.
 
 ## 5. Open points for PC-Aiur (capability checks this map depends on)
 
@@ -629,3 +636,11 @@ comparison waits on the controls.
   freed slot goes to the next kevin-order item, not to a control. Queue time keeps counting for them (decision (b)).
 - **00:26Z:** controls still `agent:todo` + `build_queue_hold`, none dispatched (8.4 h after T0). Trial side unchanged
   (2 merged, #1401 closed not reproducible); the p50 comparison still waits on the controls.
+- **00:27Z: controls moved to PC-Aiur** (Executor). `agent:todo`/`agent:queued` swapped for `pc:queued` + `pc:todo` at
+  00:27:21-30Z; the PC core daemon claimed all three within 25 s: `pc:in-progress` on #1666 00:27:42Z, #1800
+  00:27:43Z, #1908 00:27:45Z (each with an Aiur "Overlap review" comment). First dispatch→merge for the controls is
+  measured from those labels. Confound (different hardware, PC logs not on the NUC): section 4a.
+- **NUC kevin-order membership: none left.** `aiur-main queue show --queue kevin-order` at 00:31Z lists 43 items
+  (positions 0-42, last #1946) and none of #1800, #1666, #1908, so no `queue remove` was needed: they were already out
+  when the Executor moved them. NUC `status` still lists each as `QUEUE … candidate listing unavailable`; with no
+  `agent:*` state label the NUC daemon cannot claim them.
