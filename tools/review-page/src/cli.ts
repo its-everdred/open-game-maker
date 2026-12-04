@@ -1,3 +1,4 @@
+import { checkedPlay, type PlayGateConfig } from './play-gate.ts';
 import { publishedPlayLink } from './published-play-link.ts';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -39,6 +40,7 @@ interface Config {
   ffmpeg?: string;
   legacyMedia?: string;
   playLinks?: string;
+  playGate?: PlayGateConfig;
 }
 
 function readJson<T>(path: string, fallback: T): T {
@@ -232,7 +234,23 @@ function build(config: Config): void {
     JSON.stringify([...new Set(invalidTextAudio)], null, 2) + '\n',
     { mode: 0o600 },
   );
-  const cards = selected.filter((card) => isReviewable(card) && (!card.requiresPlay || !!card.play));
+  const playReports: Record<string, unknown> = {};
+  for (const card of selected) {
+    if (!card.play) continue;
+    const checked = checkedPlay(card.play, config.playGate, (report) => {
+      playReports[card.key] = report;
+    });
+    if (!checked) {
+      delete card.play;
+      card.playUnchecked = true;
+    } else if (new URL(card.play).pathname.startsWith('/live/')) {
+      const pinned = new URL(card.play);
+      pinned.searchParams.set('generation', (playReports[card.key] as { generation: string }).generation);
+      card.play = pinned.href;
+    }
+  }
+  writeState(join(config.state, 'play-gate-results.json'), playReports);
+  const cards = selected.filter(isReviewable);
   const skipped = selected.filter((card) => !isReviewable(card));
   if (skipped.length) console.error(`Skipped ${skipped.length} cards without media or a review link`);
   cards.sort((a, b) => (b.top ?? 0) - (a.top ?? 0) || b.at.localeCompare(a.at) || a.key.localeCompare(b.key));

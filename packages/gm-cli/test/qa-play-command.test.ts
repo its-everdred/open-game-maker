@@ -7,7 +7,13 @@ import { command } from '../src/commands/qa/play-check.js';
 import { tempDir } from './helpers.js';
 
 const { acquireSlot, launch } = vi.hoisted(() => ({ acquireSlot: vi.fn(), launch: vi.fn() }));
-vi.mock('@ogm/gm-verify', () => ({ acquireSlot, launch }));
+vi.mock('@ogm/gm-verify', () => ({
+  acquireSlot,
+  launchWebkit: launch,
+  watchReviewCrash: () => ({ crashed: () => false, dispose: () => {} }),
+  sampleReviewMemory: async () => ({ heap: null, images: null }),
+  REVIEW_PHONE_USER_AGENT: 'iPhone WebKit test agent',
+}));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -262,6 +268,7 @@ describe('qa play-check published build', () => {
                 : { first: () => ({ boundingBox: async () => null }) },
             screenshot: async () => (++shots === 4 ? moved : before),
             keyboard: { down: vi.fn(), up: vi.fn() },
+            mouse: { move: vi.fn(), down: vi.fn(), up: vi.fn() },
           };
           return {
             addCookies: vi.fn(),
@@ -294,6 +301,14 @@ describe('qa play-check published build', () => {
             'require-replay': requireReplay,
           }),
         ).toBe(failLandscape || requireReplay ? 1 : 0);
+        expect(launch).toHaveBeenCalledWith();
+        expect(newContext).toHaveBeenCalledWith(
+          expect.objectContaining({
+            deviceScaleFactor: 3,
+            hasTouch: true,
+            userAgent: 'iPhone WebKit test agent',
+          }),
+        );
         const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
         if (requireReplay)
           expect(report.failures).toEqual([

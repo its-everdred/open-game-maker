@@ -83,3 +83,5 @@ Run `gm look score` and `gm look judge` on your changed screens against their ta
 - Never install software or add a paid visual judge to verify a game. Always list `iPhone Safari` and `sound` as unchecked unless an operator actually checked them.
 
 **Seeing your own output.** Numeric checks (luminance, colour counts, magenta) never prove a frame looks right. If you cannot view images yourself, run the `gm-image-mock` look request on each still beside its target mock and put its answers in the evidence; fix every defect it names and look again until it answers `VERDICT: pass`. Creator preferences are in `preferences/`; use `gm prefs list` for applicable entries and `gm prefs check` for conflicts.
+
+For a review card Play link, run `gm qa review-play <exact-play-url> --storage-state <qa-state> --json`: WebKit at 390×844, 3× with touch is the gate. A missing or failed WebKit result is not a pass; Chromium is supplemental. The reported DOM image bytes estimate excludes canvas, CSS images and GPU textures.

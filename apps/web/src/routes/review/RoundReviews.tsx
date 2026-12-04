@@ -19,6 +19,7 @@ export type Round = {
   sourceTickets?: string[];
   clipStatus?: 'captured' | 'unchecked' | null;
   playUrl?: string | null;
+  playUnchecked?: boolean;
   /** The reviewed build started in its scenario, which the card plays in place (#1281). */
   sliceUrl?: string | null;
   id: string;
@@ -155,7 +156,11 @@ export function RoundCard({
           </Link>
         </p>
       ) : null}
-      {round.buildId && !round.playUrl && <p role="alert">The playable review is unavailable. Try again later.</p>}
+      {round.playUnchecked ? (
+        <p role="status">Not checked on iPhone</p>
+      ) : (
+        round.buildId && !round.playUrl && <p role="alert">The playable review is unavailable. Try again later.</p>
+      )}
       {round.clipStatus === 'unchecked' ? <p>Clip: unchecked</p> : null}
       {round.works?.length ? (
         <p>

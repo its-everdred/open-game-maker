@@ -32,13 +32,7 @@ import { readEnvFile } from '../publish/index.js';
 import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactUrl } from '../../qa-artifact-access.js';
 import { tapGameStep } from '../../qa-tap-path.js';
 
-/*
- * The games host is a tailnet address and the app a public one: desktop Chromium's Local Network Access check blocks
- * that iframe, which a phone's browser does not. The check plays as the phone does.
- */
-type Page = Awaited<ReturnType<Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launch']>>['newPage']>>;
-
-const BROWSER_ARGS = ['--disable-features=LocalNetworkAccessChecks'];
+type Page = Awaited<ReturnType<Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launchWebkit']>>['newPage']>>;
 /* Blobs reports its first frame about 50 s in on the host under load; leave room before calling a boot failed. */
 const BOOT_MS = 110_000;
 
@@ -224,6 +218,9 @@ async function runViewport(
         {
           gameId,
           buildId,
+          browser: 'webkit',
+          deviceScaleFactor: 3,
+          hasTouch: true,
           ...(typeof flags.mode === 'string' ? { mode: flags.mode } : {}),
           viewport: viewport.name,
           ...(replayPath ? { replay: relative(out, replayPath) } : {}),
@@ -309,32 +306,58 @@ async function runViewport(
   const started = Date.now();
   const progress = (line: string) =>
     ctx.err(`play-check ${viewport.name} ${Math.round((Date.now() - started) / 1000)}s: ${line}`);
-  let browser: Awaited<ReturnType<typeof verify.launch>>;
+  let browser: Awaited<ReturnType<typeof verify.launchWebkit>>;
   try {
     progress('launching browser');
-    browser = await verify.launch(ctx.config.verifySoftwareGl, false, true, BROWSER_ARGS);
+    browser = await verify.launchWebkit();
   } catch (error) {
     slot.release();
     observation.stopped = `check/host problem: browser launch: ${error instanceof Error ? error.message : String(error)}`;
     return report(observation, []);
   }
   // Past the deadline the browser closes, every pending step throws, and the report still gets written.
+  let deadlineExpired = false;
   const stop = setTimeout(() => {
+    deadlineExpired = true;
     observation.stopped = `inconclusive: exceeded ${Math.round(Math.min(timeout * factor, 340))} s wall-time budget (load factor ${factor.toFixed(2)}); game or host may be slow`;
     void browser.close();
   }, deadline - Date.now());
+  let crashWatch: ReturnType<typeof verify.watchReviewCrash> | undefined;
+  let memoryTimer: ReturnType<typeof setInterval> | undefined;
+  let memoryPending: Promise<void> | undefined;
   try {
     const context = await browser.newContext({
       viewport: { width: viewport.width, height: viewport.height },
-      deviceScaleFactor: 2,
+      deviceScaleFactor: 3,
       isMobile: true,
       hasTouch: true,
+      userAgent: verify.REVIEW_PHONE_USER_AGENT,
       // The route below must see the shell's API calls; a service worker would answer some of them itself.
       serviceWorkers: 'block',
     });
     await context.addCookies([{ name: qa.OGM_QA_SESSION_COOKIE_NAME, value: qa.OGM_QA_SESSION_COOKIE, url: app }]);
     await context.addInitScript(installPlayTrace, stall * 1000);
     const page = await context.newPage();
+    crashWatch = verify.watchReviewCrash(page, browser);
+    observation.peakJsHeapBytes = null;
+    observation.peakDecodedImageBytes = null;
+    const sampleMemory = () => {
+      if (memoryPending) return;
+      memoryPending = verify
+        .sampleReviewMemory(page)
+        .then((sample) => {
+          if (sample.heap !== null)
+            observation.peakJsHeapBytes = Math.max(observation.peakJsHeapBytes ?? 0, sample.heap);
+          if (sample.images !== null)
+            observation.peakDecodedImageBytes = Math.max(observation.peakDecodedImageBytes ?? 0, sample.images);
+        })
+        .catch(() => {})
+        .finally(() => {
+          memoryPending = undefined;
+        });
+    };
+    sampleMemory();
+    memoryTimer = setInterval(sampleMemory, 1000);
     const scoped = new URL(build).pathname.match(/^\/d\/[^/]+\/[^/]+\/([A-Za-z0-9_-]{43,2048})\//u);
     if (scoped)
       await page.route(`${app}/api/v1/artifacts/grant`, async (route) => {
@@ -464,7 +487,13 @@ async function runViewport(
           .catch(() => null);
         const key = moveKey(manifest);
         const input: PlayInput = stick ? 'stick' : key ? 'key' : 'swipe';
-        const touch = await context.newCDPSession(page);
+        observation.mouseSwipe = input === 'swipe';
+        observation.syntheticTouch = input === 'stick';
+        const touchTarget = dpad
+          ? page.locator('[data-stick="move"][data-dpad] [data-direction="right"]').first()
+          : stick
+            ? page.locator('[data-stick="move"]').first()
+            : null;
         if (input === 'key') await page.keyboard.down(key!);
         else {
           const from = dpad
@@ -472,12 +501,26 @@ async function runViewport(
             : stick
               ? { x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 }
               : { x: frame.x + frame.width / 2 - 40, y: frame.y + frame.height / 2 };
-          await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
-          for (let step = 1; !dpad && step <= 8; step += 1) {
-            await touch.send('Input.dispatchTouchEvent', {
-              type: 'touchMove',
-              touchPoints: [{ x: from.x + step * 10, y: from.y }],
+          if (touchTarget)
+            await touchTarget.dispatchEvent('pointerdown', {
+              pointerId: 1,
+              pointerType: 'touch',
+              clientX: from.x,
+              clientY: from.y,
             });
+          else {
+            await page.mouse.move(from.x, from.y);
+            await page.mouse.down();
+          }
+          for (let step = 1; !dpad && step <= 8; step += 1) {
+            if (touchTarget)
+              await touchTarget.dispatchEvent('pointermove', {
+                pointerId: 1,
+                pointerType: 'touch',
+                clientX: from.x + step * 10,
+                clientY: from.y,
+              });
+            else await page.mouse.move(from.x + step * 10, from.y);
             await page.waitForTimeout(16);
           }
         }
@@ -485,7 +528,8 @@ async function runViewport(
         await page.waitForTimeout(input === 'key' ? 800 : 670);
         const moved = await shot();
         if (input === 'key') await page.keyboard.up(key!);
-        else await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        else if (touchTarget) await touchTarget.dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch' });
+        else await page.mouse.up();
         writeFileSync(join(out, 'input.png'), moved);
         observation.input = input;
         observation.inputChange = await changedShare(idle, moved, exclude, area);
@@ -524,15 +568,29 @@ async function runViewport(
     const replayFailure = requiredReplayFailure(replayVerification, flags['require-replay'] === true);
     if (replayFailure) observation.stopped ??= replayFailure;
     observation.tryAgain = await tryAgain.isVisible().catch(() => false);
+    await page.waitForTimeout(Math.max(0, 60_000 - (Date.now() - opened)));
+    if (crashWatch.crashed()) observation.stopped = 'WebKit tab crash';
     await page.screenshot({ path: join(out, 'end.png'), scale: 'css' }).catch(() => undefined);
+    crashWatch.dispose();
+    crashWatch = undefined;
     await context.close();
   } catch (error) {
     const message = error instanceof Error ? error.message.split('\n')[0]! : String(error);
     errors.push(`check: ${message}`);
-    observation.stopped ??= `check/host problem: ${message}`;
+    observation.stopped =
+      !deadlineExpired && crashWatch?.crashed()
+        ? 'WebKit tab crash'
+        : (observation.stopped ?? `check/host problem: ${message}`);
   } finally {
+    if (memoryTimer) clearInterval(memoryTimer);
+    await memoryPending;
+    crashWatch?.dispose();
     clearTimeout(stop);
-    await browser.close();
+    try {
+      await browser.close();
+    } catch {
+      // The browser may already have terminated; still release the capture slot and write the report.
+    }
     slot.release();
   }
   return report(observation, errors);

@@ -234,7 +234,7 @@ it('builds a publish bundle, records a version, and relays picks once', () => {
       question: 'Which one?',
       context: {
         long_context_markdown:
-          '<!-- gm-choice-kind:gameplay -->\n<!-- gm-play-link:https://example.invalid/play/demo?scenario=new -->',
+          '<!-- gm-choice-kind:gameplay -->\n<!-- gm-play-link:https://example.invalid/play/demo?build=fixture&scenario=new -->',
       },
       created_at: '2026-11-26T00:00:00Z',
       ticket: { identifier: '9' },
@@ -261,6 +261,10 @@ it('builds a publish bundle, records a version, and relays picks once', () => {
       'ffmpeg',
       `import { copyFileSync } from 'node:fs'; const a=process.argv; copyFileSync(a[a.indexOf('-i')+1],a.at(-1));`,
     );
+    const playGate = executable(
+      'play-gate',
+      `console.log(JSON.stringify({url:process.argv[4],browser:'webkit',verdict:'pass',durationMs:60000,generation:'00000000-0000-0000-0000-000000000000',viewport:{width:390,height:844,deviceScaleFactor:3,hasTouch:true}}));`,
+    );
     const config = join(root, 'config.json');
     const inventory = join(root, 'inventory.json');
     const feed = join(root, 'rounds.jsonl');
@@ -276,7 +280,7 @@ it('builds a publish bundle, records a version, and relays picks once', () => {
     writeFileSync(
       playLinks,
       JSON.stringify({
-        dec_ab: 'https://example.invalid/play/demo?scenario=old',
+        dec_ab: 'https://example.invalid/play/demo?build=fixture&scenario=old',
         'pack-rounds-extra': 'https://example.invalid/old',
         'pack-rounds-legacy': 'https://example.invalid/mapped',
       }),
@@ -288,6 +292,7 @@ it('builds a publish bundle, records a version, and relays picks once', () => {
         mediaRoots: [assets],
         feeds: { rounds: feed },
         playLinks,
+        playGate: { command: playGate, origins: ['https://example.invalid'] },
         output: out,
         state,
         artifactUrl: 'https://example.invalid/artifact',
@@ -307,11 +312,15 @@ it('builds a publish bundle, records a version, and relays picks once', () => {
     const bundle = JSON.parse(readFileSync(join(out, 'bundle.json'), 'utf8')) as { files: Record<string, string> };
     expect(Object.keys(bundle.files)).toHaveLength(1);
     expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain('Which one?');
-    expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain('https://example.invalid/play/demo?scenario=new');
-    expect(readFileSync(join(out, 'index.html'), 'utf8')).not.toContain(
-      'https://example.invalid/play/demo?scenario=old',
+    expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain(
+      'https://example.invalid/play/demo?build=fixture&scenario=new',
     );
-    expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain('https://example.invalid/live/demo/12');
+    expect(readFileSync(join(out, 'index.html'), 'utf8')).not.toContain(
+      'https://example.invalid/play/demo?build=fixture&scenario=old',
+    );
+    expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain(
+      'https://example.invalid/live/demo/12?generation=00000000-0000-0000-0000-000000000000',
+    );
     expect(readFileSync(join(out, 'index.html'), 'utf8')).not.toContain('https://example.invalid/old');
     expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain('https://example.invalid/mapped');
     expect(readFileSync(join(out, 'index.html'), 'utf8')).not.toContain('https://example.invalid/legacy');
@@ -418,7 +427,7 @@ it('keeps a playable ticket card when a duplicate command is blocked', () => {
     const issue = {
       number: 12,
       title: 'Playable ticket',
-      body: `Play: https://example.test/play/demo\n${image}`,
+      body: `Play: https://example.test/play/demo?build=fixture\n${image}`,
       author: { login: 'worker' },
       labels: [{ name: 'role:gameplay' }],
       updatedAt: '2026-12-02T00:00:00Z',
@@ -430,6 +439,10 @@ it('keeps a playable ticket card when a duplicate command is blocked', () => {
     const ffmpeg = executable(
       'ffmpeg',
       `import { copyFileSync } from 'node:fs'; const a=process.argv; copyFileSync(a[a.indexOf('-i')+1],a.at(-1));`,
+    );
+    const playGate = executable(
+      'play-gate',
+      `console.log(JSON.stringify({url:process.argv[4],browser:'webkit',verdict:'pass',durationMs:60000,generation:'00000000-0000-0000-0000-000000000000',viewport:{width:390,height:844,deviceScaleFactor:3,hasTouch:true}}));`,
     );
     const inventory = join(root, 'inventory.json');
     writeFileSync(inventory, '[]');
@@ -449,6 +462,7 @@ it('keeps a playable ticket card when a duplicate command is blocked', () => {
           },
         ],
         mediaRoots: [root],
+        playGate: { command: playGate, origins: ['https://example.test'] },
         output: join(root, 'out'),
         state: join(root, 'state'),
         artifactUrl: 'https://example.test',
@@ -461,7 +475,7 @@ it('keeps a playable ticket card when a duplicate command is blocked', () => {
     execFileSync(process.execPath, [resolve('src/cli.ts'), 'build', config]);
     const page = readFileSync(join(root, 'out/index.html'), 'utf8');
     expect(page).toContain('Playable ticket');
-    expect(page).toContain('https://example.test/play/demo');
+    expect(page).toContain('https://example.test/play/demo?build=fixture');
     expect(page).not.toContain('Blocked decision');
   } finally {
     rmSync(root, { recursive: true, force: true });

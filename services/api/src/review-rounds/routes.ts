@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { schema } from '@ogm/db';
 import type { ApiBindings } from '../app/types.js';
 import { HttpError } from '../app/errors.js';
+import { requirePrincipal } from '../app/principal.js';
 import { parseBody } from '../app/validate.js';
 import { authorizedActivityGame, authorizedCreatorReviewGame, authorizedReviewGame } from '../games/authorize.js';
 import { editorBuildUrl, sliceUrl } from '../games/editor-url.js';
@@ -15,6 +16,7 @@ import { captureRoundTrack } from './capture-track.js';
 import { logReviewFeedRefresh } from './feed-log.js';
 import { requireCommandOwner } from '../commands/owner.js';
 import { recordOlderFeedback } from './older-feedback.js';
+import { currentPublishedBuild } from '../artifacts/published.js';
 
 export const prefix = '/api/v1';
 const Answer = z
@@ -27,6 +29,60 @@ const Answer = z
 
 type Media = { kind: string; ref: string; role?: 'target'; meta?: unknown; scenario?: string };
 export default new Hono<ApiBindings>()
+  .get('/games/:gameId/review-play-check', async (c) => {
+    const game = authorizedReviewGame(c);
+    const deps = c.get('deps');
+    const raw = c.req.query('url') ?? '';
+    if (raw.length > 2048 || !URL.canParse(raw)) throw new HttpError(400, 'invalid_play_url');
+    const target = new URL(raw);
+    const appOrigin = new URL(deps.config.appOrigin).origin;
+    const gamePath = `/g/${encodeURIComponent(game.id)}`;
+    const livePrefix = game.slug ? `/live/${encodeURIComponent(game.slug)}/` : '';
+    const playPath = game.slug ? `/play/${encodeURIComponent(game.slug)}` : '';
+    if (
+      target.origin !== appOrigin ||
+      target.username ||
+      target.password ||
+      target.hash ||
+      !(
+        target.pathname === gamePath ||
+        target.pathname === `${gamePath}/play` ||
+        target.pathname === `${gamePath}/review-play-test` ||
+        target.pathname === playPath ||
+        (livePrefix &&
+          target.pathname.startsWith(livePrefix) &&
+          /^[1-9]\d{0,15}$/u.test(target.pathname.slice(livePrefix.length)))
+      )
+    )
+      throw new HttpError(400, 'invalid_play_url');
+    c.header('Cache-Control', 'no-store');
+    if (livePrefix && target.pathname.startsWith(livePrefix)) {
+      const version = await deps
+        .reviewLiveVersion?.(game, target.pathname.slice(livePrefix.length))
+        .catch(() => undefined);
+      if (!version || (target.searchParams.has('generation') && target.searchParams.get('generation') !== version))
+        return c.json({ state: 'unchecked' });
+      target.searchParams.set('generation', version);
+      const result = deps.reviewPlayGate?.(target.href, c.req.header('cookie'), requirePrincipal(c, ['user']).userId);
+      return c.json(
+        result?.state === 'pass' && result.generation !== version
+          ? { state: 'unchecked' }
+          : (result ?? { state: 'unchecked' }),
+      );
+    }
+    if (!target.searchParams.get('build')) {
+      if (target.pathname === `${gamePath}/review-play-test`) return c.json({ state: 'unchecked' });
+      if (target.searchParams.has('v') || target.searchParams.get('mode') === 'edit')
+        return c.json({ state: 'unchecked' });
+      const build = currentPublishedBuild(deps, game.id);
+      if (!build) return c.json({ state: 'unchecked' });
+      target.searchParams.set('build', build);
+    }
+    const result = deps.reviewPlayGate?.(target.href, c.req.header('cookie'), requirePrincipal(c, ['user']).userId) ?? {
+      state: 'unchecked' as const,
+    };
+    return c.json(result.state === 'pass' ? { ...result, url: target.href } : result);
+  })
   .get('/games/:gameId/review-rounds', async (c) => {
     const activity = c.req.query('activity') === '1';
     const game = activity ? authorizedActivityGame(c) : authorizedReviewGame(c);
@@ -122,6 +178,32 @@ export default new Hono<ApiBindings>()
             )
           : undefined;
         if (liveUrl && live?.scenario) liveUrl.searchParams.set('scenario', live.scenario);
+        const liveVersion = liveUrl
+          ? await deps.reviewLiveVersion?.(game, round.ticket).catch(() => undefined)
+          : undefined;
+        if (liveUrl && liveVersion) liveUrl.searchParams.set('generation', liveVersion);
+        const candidatePlay =
+          liveUrl?.href ??
+          (published ? editorBuildUrl(deps.config.appOrigin, game.id, published.ref, published.scenario) : null);
+        const candidateSlice = published?.scenario
+          ? sliceUrl(deps.config.appOrigin, game.id, published.ref, published.scenario)
+          : null;
+        const checkPlay =
+          candidatePlay && (!liveUrl || liveVersion)
+            ? deps.reviewPlayGate?.(candidatePlay, c.req.header('cookie'), requirePrincipal(c, ['user']).userId)
+            : undefined;
+        const checkSlice = candidateSlice
+          ? deps.reviewPlayGate?.(candidateSlice, c.req.header('cookie'), requirePrincipal(c, ['user']).userId)
+          : undefined;
+        let checkedPlay = checkPlay?.state === 'pass' ? candidatePlay : null;
+        if (checkedPlay && liveUrl) {
+          if (!checkPlay?.generation || checkPlay.generation !== liveVersion) checkedPlay = null;
+          else {
+            const pinned = new URL(checkedPlay);
+            pinned.searchParams.set('generation', checkPlay.generation);
+            checkedPlay = pinned.href;
+          }
+        }
         return {
           id: round.id,
           ticket: round.ticket,
@@ -136,12 +218,9 @@ export default new Hono<ApiBindings>()
           decisionIds: JSON.parse(round.decisionIds) as string[],
           clipStatus: round.clipStatus,
           sourceTickets: JSON.parse(round.sourceTickets) as string[],
-          playUrl:
-            liveUrl?.href ??
-            (published ? editorBuildUrl(deps.config.appOrigin, game.id, published.ref, published.scenario) : null),
-          sliceUrl: published?.scenario
-            ? sliceUrl(deps.config.appOrigin, game.id, published.ref, published.scenario)
-            : null,
+          playUrl: checkedPlay,
+          sliceUrl: checkSlice?.state === 'pass' ? candidateSlice : null,
+          playUnchecked: Boolean((candidatePlay && !checkedPlay) || (candidateSlice && checkSlice?.state !== 'pass')),
           media: items,
           postedAt: round.postedAt,
           ...(historyTicket

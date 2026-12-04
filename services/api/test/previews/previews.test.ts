@@ -821,14 +821,60 @@ describe('review round previews', () => {
       headers: asUser(ids.user),
     });
     expect(await list.json()).toMatchObject({
-      rounds: [{ buildId: `live-${id}`, playUrl: expect.stringContaining('/live/castle-game/12?scenario=yard') }],
+      rounds: [{ buildId: `live-${id}`, playUrl: null, playUnchecked: true }],
     });
+    deps.reviewPlayGate = () => ({ state: 'pass', generation: '00000000-0000-0000-0000-000000000000' });
+    deps.reviewLiveVersion = async () => '00000000-0000-0000-0000-000000000000';
+    const checked = await app.request(`http://example.test/api/v1/games/${ids.game}/review-rounds?includeGameplay=1`, {
+      headers: asUser(ids.user),
+    });
+    expect(await checked.json()).toMatchObject({
+      rounds: [
+        { playUnchecked: false, playUrl: expect.stringContaining('/live/castle-game/12?scenario=yard&generation=') },
+      ],
+    });
+    deps.reviewLiveVersion = async () => '11111111-1111-1111-1111-111111111111';
+    const changed = await app.request(`http://example.test/api/v1/games/${ids.game}/review-rounds?includeGameplay=1`, {
+      headers: asUser(ids.user),
+    });
+    expect(await changed.json()).toMatchObject({ rounds: [{ playUrl: null, playUnchecked: true }] });
     const answer = await app.request(`http://example.test/api/v1/games/${ids.game}/review-rounds/${id}/answer`, {
       method: 'POST',
       headers: { ...asUser(ids.user), 'content-type': 'application/json' },
       body: JSON.stringify({ verdict: 'approved' }),
     });
     expect(answer.status).toBe(200);
+  });
+  it('only schedules checks for this game on the configured app origin', async () => {
+    const { app, deps } = setup(true);
+    const gate = vi.fn(() => ({ state: 'checking' as const }));
+    deps.reviewPlayGate = gate;
+    const path = `/api/v1/games/${ids.game}/review-play-check?url=`;
+    const hostile = await app.request(
+      `http://example.test${path}${encodeURIComponent('https://elsewhere.example/g/game/play?build=b')}`,
+      { headers: asUser(ids.user) },
+    );
+    expect(hostile.status).toBe(400);
+    expect(gate).not.toHaveBeenCalled();
+    const target = new URL(`/g/${ids.game}/review-play-test?build=b1&scenario=yard`, deps.config.appOrigin).href;
+    const allowed = await app.request(`http://example.test${path}${encodeURIComponent(target)}`, {
+      headers: asUser(ids.user),
+    });
+    expect(await allowed.json()).toEqual({ state: 'checking' });
+    expect(gate).toHaveBeenCalledWith(target, undefined, ids.user);
+  });
+  it('pins a live check to the current generation before scheduling it', async () => {
+    const { app, deps } = setup(true);
+    deps.reviewLiveVersion = async () => '11111111-1111-1111-1111-111111111111';
+    const gate = vi.fn(() => ({ state: 'checking' as const }));
+    deps.reviewPlayGate = gate;
+    const target = new URL('/live/castle-game/12?scenario=yard', deps.config.appOrigin).href;
+    const response = await app.request(
+      `http://example.test/api/v1/games/${ids.game}/review-play-check?url=${encodeURIComponent(target)}`,
+      { headers: asUser(ids.user) },
+    );
+    expect(await response.json()).toEqual({ state: 'checking' });
+    expect(gate).toHaveBeenCalledWith(`${target}&generation=11111111-1111-1111-1111-111111111111`, undefined, ids.user);
   });
   it('records a verdict against the posted build and retains the prior build', async () => {
     const { deps, app, upload, answer, message, publishLog } = setup();

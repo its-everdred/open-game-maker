@@ -179,3 +179,26 @@ it('collapses before the save completes and reopens if it fails', async () => {
   expect(dom.window.document.querySelector('.st')?.textContent).toBe('Not saved');
   dom.window.close();
 }, 30_000);
+
+it('shows the unchecked state without a Play button', async () => {
+  const card: Card = {
+    key: 'unchecked',
+    repo: 'core',
+    ticket: 1,
+    decision: '',
+    title: 'Review',
+    at: '',
+    mode: 'review',
+    shared: [],
+    options: [],
+    requiresPlay: true,
+    playUnchecked: true,
+  };
+  const page = renderPage(readFileSync(new URL('./page.html', import.meta.url), 'utf8'), [card]);
+  const dom = new JSDOM(page, { runScripts: 'dangerously' });
+  await vi.waitFor(() =>
+    expect(dom.window.document.querySelector('#unchecked')?.textContent).toContain('Not checked on iPhone'),
+  );
+  expect(dom.window.document.querySelector('#unchecked a.play')).toBeNull();
+  dom.window.close();
+});

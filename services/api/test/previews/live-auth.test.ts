@@ -44,6 +44,14 @@ it('returns a session-bound alias and forbids caching the live capability', asyn
   expect(body.accessId).toMatch(/^pv-/u);
   expect(body.accessId).not.toBe('lv-11111111-1111-1111-1111-111111111111');
   expect(await validPreview(deps, ids.game, body.accessId)).toBe('lv-11111111-1111-1111-1111-111111111111');
+  const stale = await app.request(`http://example.test/api/v1/games/${ids.game}/live/12?generation=old`, {
+    headers: { cookie: 'session=owner' },
+  });
+  expect(stale.status).toBe(409);
+  const pinned = await app.request(`http://example.test/api/v1/games/${ids.game}/live/12?generation=v`, {
+    headers: { cookie: 'session=owner' },
+  });
+  expect(pinned.status).toBe(200);
   signedIn = false;
   expect(await validPreview(deps, ids.game, body.accessId)).toBeNull();
 });

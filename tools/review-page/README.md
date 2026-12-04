@@ -19,6 +19,7 @@ and must deliver it to the Executor, returning a nonzero exit on failure.
   "decisionsLogs": ["<decisions-log>"],
   "feeds": { "rounds": "<rounds-jsonl>" },
   "playLinks": "<verified-play-links-json>",
+  "playGate": { "command": "<absolute-gm-path>", "origins": ["https://<app-host>"], "storageState": "<qa-storage-state>" },
   "output": "<output-directory>",
   "state": "<private-state-directory>",
   "artifactUrl": "<artifact-url>",
@@ -48,7 +49,7 @@ An optional `ffmpeg` configuration value selects the executable. Each source
 may also specify `id` and `reviewLabel` when the same repository is served by
 more than one Aiur instance; its `aiur` and optional `gh` paths must address
 that instance.
-`playLinks` maps card keys to verified HTTPS playable URLs. The build reports
+`playLinks` maps card keys to HTTPS playable URLs. `playGate` runs `gm qa review-play` on each Play URL in a configured origin, using the optional signed-in Playwright storage state. Only an exact URL with a passing 60-second iPhone WebKit result gets a Play button; an unavailable checker, failed result, or unconfigured origin shows “Not checked on iPhone”. Live results are pinned to the observed generation; the app refuses the link if that generation changes. The storage state must be a private QA account file. The build reports
 and omits media-free cards without a review or play link; Executor-only and
 explicit non-product Commands are omitted from the creator-facing page.
 It fails the build and identifies a Command with unavailable media, incomplete audio picks,
