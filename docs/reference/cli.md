@@ -128,7 +128,7 @@ runbook), after `gm qa frame-check <frame url> --app <origin>...` frames that bu
 `gm qa cards-check [<cards.json>] --app <origin> --out <dir>` checks every games-list card's thumbnail and logo load
 and stay visible for 5 s (`--hold`; `--load` caps the wait for each, 30 s) in WebKit. Use
 `gm qa resume-check --app <origin> --out <dir>` to measure the selected game after simulated 30-second and five-minute
-background periods on phone and tablet WebKit. A blank-page control below 20 fps, or a slow neutral rendered-page control after a failed sample, reports an inconclusive host problem (exit 75), unless an independent games or deploy request failed (exit 1). The report identifies each control by viewport and background interval. It uses the QA session and real network; physical iOS suspension remains unchecked.
+background periods on phone and tablet WebKit. A blank-page control below 20 fps reports an inconclusive host problem (exit 75). After a failed sample, a slow neutral rendered-page control also reports exit 75 unless a games or deploy request failed during resume (exit 1). The report identifies each control by viewport and background interval. It uses the QA session and real network; physical iOS suspension remains unchecked.
 Use `gm qa health-check <game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir>` to
 exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates. Its JSON
 output and saved report include `missingQaInvite` when an authenticated session receives an explicit missing-grant denial;
