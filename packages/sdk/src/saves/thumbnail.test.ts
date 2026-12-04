@@ -77,6 +77,25 @@ describe('save thumbnail', () => {
     expect(stop).toHaveBeenCalledOnce();
   });
 
+  it('does not sample a queued frame after pause', async () => {
+    let frame!: () => void;
+    const capture = vi.fn(() => 'incomplete-hud');
+    const cache = createSaveThumbnailCache({
+      onFrame: (callback) => {
+        frame = callback;
+        return () => undefined;
+      },
+      capture,
+      now: () => 0,
+    });
+    frame();
+    cache.pause();
+    await Promise.resolve();
+    expect(capture).not.toHaveBeenCalled();
+    expect(cache.atOffset(0)).toBeUndefined();
+    cache.dispose();
+  });
+
   it('keeps recent stills for the bug report offsets', async () => {
     let frame!: () => void;
     let time = 0;
@@ -155,7 +174,8 @@ describe('save thumbnail', () => {
     time = 30_000;
     frame();
 
-    expect(cache.atOffset(0)).toEqual({ at: 10_000, image: 'paused-frame' });
+    expect(cache.atOffset(0)).toEqual({ at: 10_000, image: 'still-10000' });
+    expect(capture).toHaveBeenCalledTimes(11);
     expect(cache.atOffset(5_000)).toEqual({ at: 5_000, image: 'still-5000' });
     expect(cache.atOffset(10_000)).toEqual({ at: 0, image: 'still-0' });
     cache.resume();
@@ -163,16 +183,16 @@ describe('save thumbnail', () => {
     cache.dispose();
   });
 
-  it('does not relabel an older frame with the pause time when pause capture fails', async () => {
+  it('does not resample or relabel an older frame on pause', async () => {
     let frame!: () => void;
     let time = 0;
-    let pauseCaptureFails = false;
+    let paused = false;
     const cache = createSaveThumbnailCache({
       onFrame: (callback) => {
         frame = callback;
         return () => undefined;
       },
-      capture: () => (pauseCaptureFails ? undefined : `still-${time}`),
+      capture: () => (paused ? 'incomplete-hud' : `still-${time}`),
       now: () => time,
     });
 
@@ -181,7 +201,7 @@ describe('save thumbnail', () => {
       await Promise.resolve();
     }
     time = 5_000;
-    pauseCaptureFails = true;
+    paused = true;
     cache.pause();
 
     expect(cache.atOffset(0)).toEqual({ at: 3_000, image: 'still-3000' });

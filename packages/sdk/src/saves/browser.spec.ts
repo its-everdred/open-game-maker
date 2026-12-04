@@ -62,7 +62,8 @@ test('captures visible WebGL and 2D layers beneath a transparent overlay', async
     renderer.renderer.render(scene, camera);
     await Promise.resolve();
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const data = cache.current();
+    cache.pause();
+    const data = cache.atOffset(0)?.image;
     const image = new Image();
     image.src = data ?? '';
     await image.decode();

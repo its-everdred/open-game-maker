@@ -438,7 +438,7 @@ export function createSaveThumbnailCache(options: {
     lastCapture = time;
     queueMicrotask(() => {
       queued = false;
-      if (disposed) return;
+      if (disposed || frozenAt !== undefined) return;
       current = capture();
       if (current) {
         const capturedAt = now();
@@ -458,12 +458,6 @@ export function createSaveThumbnailCache(options: {
     pause: () => {
       if (frozenAt !== undefined) return;
       frozenAt = now();
-      const pausedImage = capture();
-      if (pausedImage) {
-        current = pausedImage;
-        history.push({ at: frozenAt, image: current });
-        while (history.length > historyLimit) history.shift();
-      }
     },
     resume: () => {
       frozenAt = undefined;
