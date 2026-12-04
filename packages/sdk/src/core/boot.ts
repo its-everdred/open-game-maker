@@ -13,6 +13,7 @@ import { deliverMenuFrame, setMenuControlInputs } from '../menu/host-frames.js';
 import { createNetController } from '../net/index.js';
 import { createSaveMachine, type SaveMachine } from '../saves/machine.js';
 import { createSaveThumbnailCache } from '../saves/thumbnail.js';
+import { onThreeRender } from '../three/render-events.js';
 import { installQa } from './qa.js';
 import { declaredScenarios, startScenario } from './scenarios.js';
 import { dispatchTest } from '../test/dispatch.js';
@@ -213,7 +214,16 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     const hooks = new SdkHooks(runtime, module.manifest, marks);
     runtime.attachHooks(hooks);
     host.test.register(hooks);
-    const thumbnails = createSaveThumbnailCache({ onFrame: (callback) => runtime.onFrame(callback) });
+    const thumbnails = createSaveThumbnailCache({
+      onFrame: (callback) => {
+        const stopRuntime = runtime.onFrame(callback);
+        const stopRenderer = onThreeRender(callback);
+        return () => {
+          stopRuntime();
+          stopRenderer();
+        };
+      },
+    });
     captureCache = thumbnails;
     reportScreenshot = () => thumbnails.current();
     if (thumbnails) runtime.addCleanup(() => thumbnails.dispose());

@@ -8,33 +8,44 @@ afterEach(() => {
 });
 
 describe('save thumbnail', () => {
-  it('captures the largest game canvas at a bounded size', () => {
-    const small = document.createElement('canvas');
-    small.width = 100;
-    small.height = 100;
+  it('captures a drawn layer beneath a larger transparent overlay', () => {
+    const nativeStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) =>
+      pseudo ? ({ content: 'none' } as CSSStyleDeclaration) : nativeStyle(element),
+    );
     const source = document.createElement('canvas');
-    source.width = 800;
-    source.height = 450;
-    document.body.append(small, source);
-    const drawImage = vi.fn();
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      drawImage,
-      getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, 255, 1, 0, 0, 255]) }),
-    } as unknown as CanvasRenderingContext2D);
+    source.width = 390;
+    source.height = 844;
+    const overlay = document.createElement('canvas');
+    overlay.width = 780;
+    overlay.height = 1688;
+    document.body.append(source, overlay);
+    for (const canvas of [source, overlay]) {
+      vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        right: 390,
+        bottom: 844,
+        width: 390,
+        height: 844,
+      } as DOMRect);
+    }
+    let drawn: HTMLCanvasElement | undefined;
+    const outputDraw = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      return {
+        drawImage: (image: HTMLCanvasElement) => {
+          drawn = image;
+          outputDraw(image);
+        },
+        getImageData: () => ({ data: new Uint8ClampedArray(drawn === source ? [1, 2, 3, 255] : [0, 0, 0, 0]) }),
+      } as unknown as CanvasRenderingContext2D;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext);
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/webp;base64,YWJj');
     expect(captureSaveThumbnail()).toBe('data:image/webp;base64,YWJj');
-    expect(drawImage).toHaveBeenCalledWith(source, 0, 0, 160, 90);
-    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
-      drawImage: () => {
-        throw new Error('tainted');
-      },
-    } as unknown as CanvasRenderingContext2D);
-    expect(captureSaveThumbnail()).toBeUndefined();
-    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
-      drawImage: vi.fn(),
-      getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, 0, 0, 0, 0, 0]) }),
-    } as unknown as CanvasRenderingContext2D);
-    expect(captureSaveThumbnail()).toBeUndefined();
+    expect(outputDraw.mock.calls[0]?.[0]).toBe(source);
+    expect(outputDraw.mock.calls[2]?.[0]).toBe(overlay);
+    expect(outputDraw).toHaveBeenCalledTimes(3);
   });
 
   it('samples after frame callbacks, throttles capture, and stops on disposal', async () => {

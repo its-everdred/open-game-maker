@@ -1,0 +1,775 @@
+import { test, expect } from '@playwright/test';
+import { build } from 'esbuild';
+
+const bundle = await build({
+  stdin: {
+    contents: `import { captureSaveThumbnail, createSaveThumbnailCache } from './src/saves/thumbnail.ts';
+      import { onThreeRender } from './src/three/render-events.ts';
+      import { Scene, OrthographicCamera, Color } from 'three';
+      import { createRenderer } from './src/three/renderer.ts';
+      Object.assign(window, { captureSaveThumbnail, createSaveThumbnailCache, onThreeRender, createRenderer, Scene, OrthographicCamera, Color });`,
+    resolveDir: process.cwd(),
+    loader: 'ts',
+  },
+  bundle: true,
+  write: false,
+  format: 'iife',
+  platform: 'browser',
+});
+
+test('captures visible WebGL and 2D layers beneath a transparent overlay', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const result = await page.evaluate(async () => {
+    const sdk = window as unknown as {
+      captureSaveThumbnail: () => string | undefined;
+      createSaveThumbnailCache: typeof import('./thumbnail.js').createSaveThumbnailCache;
+      onThreeRender: typeof import('../three/render-events.js').onThreeRender;
+      Scene: typeof import('three').Scene;
+      Color: typeof import('three').Color;
+      OrthographicCamera: typeof import('three').OrthographicCamera;
+      createRenderer: (
+        canvas: HTMLCanvasElement,
+        options: { tier: 'low'; preserveDrawingBuffer: boolean },
+      ) => {
+        renderer: import('three').WebGLRenderer;
+        dispose(): void;
+      };
+    };
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    const glCanvas = document.createElement('canvas');
+    Object.assign(glCanvas.style, { position: 'absolute', inset: '0', width: '320px', height: '180px' });
+    document.body.append(glCanvas);
+    const renderer = sdk.createRenderer(glCanvas, { tier: 'low', preserveDrawingBuffer: false });
+    const gl = renderer.renderer.getContext();
+    const cache = sdk.createSaveThumbnailCache({ onFrame: sdk.onThreeRender });
+    const ink = document.createElement('canvas');
+    ink.width = 320;
+    ink.height = 180;
+    Object.assign(ink.style, { position: 'absolute', inset: '0' });
+    document.body.append(ink);
+    ink.getContext('2d')!.fillRect(0, 0, 30, 30);
+    const overlay = document.createElement('canvas');
+    overlay.width = 640;
+    overlay.height = 360;
+    Object.assign(overlay.style, { position: 'absolute', inset: '0', width: '320px', height: '180px' });
+    document.body.append(overlay);
+    const scene = new sdk.Scene();
+    scene.background = new sdk.Color(0xff0000);
+    const camera = new sdk.OrthographicCamera();
+    renderer.renderer.render(scene, camera);
+    await Promise.resolve();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const data = cache.current();
+    const image = new Image();
+    image.src = data ?? '';
+    await image.decode();
+    const decoded = document.createElement('canvas');
+    decoded.width = image.width;
+    decoded.height = image.height;
+    const context = decoded.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const red = Array.from(context.getImageData(100, 50, 1, 1).data);
+    const black = Array.from(context.getImageData(5, 5, 1, 1).data);
+    const preserved = gl.getContextAttributes()?.preserveDrawingBuffer;
+    cache.dispose();
+    renderer.dispose();
+    return { preserved, dataLength: data?.length, red, black };
+  });
+  expect(result.preserved).toBe(false);
+  expect(result.dataLength).toBeLessThanOrEqual(32768);
+  expect(result.red[0]).toBeGreaterThan(200);
+  expect(result.red[1]).toBeLessThan(40);
+  expect(result.black[0]).toBeLessThan(40);
+  const discarded = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    document.body.append(canvas);
+    const gl = canvas.getContext('webgl', { alpha: false, preserveDrawingBuffer: false })!;
+    gl.clearColor(1, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    return sdk.captureSaveThumbnail();
+  });
+  expect(discarded).toBeUndefined();
+});
+
+test('does not include pixels clipped by a parent or hidden by an ancestor', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const result = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    const parent = document.createElement('div');
+    Object.assign(parent.style, {
+      position: 'absolute',
+      left: '0',
+      top: '0',
+      width: '100px',
+      height: '100px',
+      overflow: 'hidden',
+    });
+    document.body.append(parent);
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    parent.append(canvas);
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'red';
+    context.fillRect(0, 0, 100, 100);
+    context.fillStyle = 'blue';
+    context.fillRect(100, 0, 100, 100);
+    const hidden = document.createElement('div');
+    hidden.style.opacity = '0';
+    const hiddenCanvas = document.createElement('canvas');
+    hiddenCanvas.width = 500;
+    hiddenCanvas.height = 500;
+    hidden.append(hiddenCanvas);
+    document.body.append(hidden);
+    const data = sdk.captureSaveThumbnail();
+    const image = new Image();
+    image.src = data ?? '';
+    await image.decode();
+    const decoded = document.createElement('canvas');
+    decoded.width = image.width;
+    decoded.height = image.height;
+    const resultContext = decoded.getContext('2d')!;
+    resultContext.drawImage(image, 0, 0);
+    return {
+      width: image.width,
+      height: image.height,
+      pixel: Array.from(resultContext.getImageData(80, 45, 1, 1).data),
+    };
+  });
+  expect(result.width).toBe(90);
+  expect(result.height).toBe(90);
+  expect(result.pixel[0]).toBeGreaterThan(200);
+  expect(result.pixel[2]).toBeLessThan(40);
+});
+
+test('preserves parent stacking order and masks covered canvas pixels', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const pixels = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    for (const [z, color] of [
+      [2, 'red'],
+      [1, 'blue'],
+    ] as const) {
+      const parent = document.createElement('div');
+      Object.assign(parent.style, { position: 'absolute', inset: '0', zIndex: String(z) });
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 180;
+      canvas.getContext('2d')!.fillStyle = color;
+      canvas.getContext('2d')!.fillRect(0, 0, 320, 180);
+      parent.append(canvas);
+      document.body.append(parent);
+    }
+    const cover = document.createElement('div');
+    Object.assign(cover.style, {
+      position: 'absolute',
+      left: '0',
+      top: '0',
+      width: '50px',
+      height: '50px',
+      zIndex: '3',
+      background: 'white',
+    });
+    document.body.append(cover);
+    const data = sdk.captureSaveThumbnail();
+    const image = new Image();
+    image.src = data ?? '';
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    return {
+      visible: Array.from(context.getImageData(100, 50, 1, 1).data),
+      covered: Array.from(context.getImageData(5, 5, 1, 1).data),
+    };
+  });
+  expect(pixels.visible[0]).toBeGreaterThan(200);
+  expect(pixels.visible[2]).toBeLessThan(40);
+  expect(pixels.covered[0]).toBeLessThan(40);
+});
+
+test('declines a layer hidden by a non-rectangular clip', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    canvas.style.clipPath = 'circle(20%)';
+    canvas.getContext('2d')!.fillStyle = 'red';
+    canvas.getContext('2d')!.fillRect(0, 0, 160, 180);
+    canvas.getContext('2d')!.fillStyle = 'blue';
+    canvas.getContext('2d')!.fillRect(160, 0, 160, 180);
+    document.body.append(canvas);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
+
+test('declines capture when an ancestor pseudo-element obscures the canvas', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML =
+      '<style>.covered::after { content: ""; position: absolute; inset: 0; background: black }</style>';
+    const parent = document.createElement('div');
+    parent.className = 'covered';
+    parent.style.position = 'relative';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    canvas.getContext('2d')!.fillStyle = 'red';
+    canvas.getContext('2d')!.fillRect(0, 0, 160, 180);
+    canvas.getContext('2d')!.fillStyle = 'blue';
+    canvas.getContext('2d')!.fillRect(160, 0, 160, 180);
+    parent.append(canvas);
+    document.body.append(parent);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
+
+test('excludes canvas pixels hidden by a clipping container border', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const result = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    const parent = document.createElement('div');
+    Object.assign(parent.style, { width: '100px', height: '100px', border: '20px solid black', overflow: 'hidden' });
+    const canvas = document.createElement('canvas');
+    canvas.width = 140;
+    canvas.height = 140;
+    canvas.getContext('2d')!.fillStyle = 'blue';
+    canvas.getContext('2d')!.fillRect(0, 0, 140, 140);
+    canvas.getContext('2d')!.fillStyle = 'red';
+    canvas.getContext('2d')!.fillRect(100, 0, 40, 140);
+    parent.append(canvas);
+    document.body.append(parent);
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const decoded = document.createElement('canvas');
+    decoded.width = image.width;
+    decoded.height = image.height;
+    const ctx = decoded.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    return { width: image.width, height: image.height, pixel: Array.from(ctx.getImageData(85, 45, 1, 1).data) };
+  });
+  expect(result.width).toBe(90);
+  expect(result.height).toBe(90);
+  expect(result.pixel[0]).toBeLessThan(40);
+  expect(result.pixel[2]).toBeGreaterThan(200);
+});
+
+test('masks an offset shadow while retaining uncovered canvas', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    canvas.getContext('2d')!.fillStyle = 'blue';
+    canvas.getContext('2d')!.fillRect(0, 0, 320, 180);
+    document.body.append(canvas);
+    const overlay = document.createElement('div');
+    Object.assign(overlay.style, {
+      position: 'absolute',
+      left: '0',
+      top: '0',
+      width: '40px',
+      height: '40px',
+      boxShadow: '100px 0 0 black',
+    });
+    document.body.append(overlay);
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const decoded = document.createElement('canvas');
+    decoded.width = image.width;
+    decoded.height = image.height;
+    const ctx = decoded.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    return {
+      covered: Array.from(ctx.getImageData(55, 5, 1, 1).data),
+      visible: Array.from(ctx.getImageData(140, 50, 1, 1).data),
+    };
+  });
+  expect(data.covered[2]).toBeLessThan(40);
+  expect(data.visible[2]).toBeGreaterThan(200);
+});
+
+test('masks a visible cover inside a visibility-hidden ancestor', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const pixel = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    canvas.getContext('2d')!.fillStyle = 'blue';
+    canvas.getContext('2d')!.fillRect(0, 0, 320, 180);
+    document.body.append(canvas);
+    const parent = document.createElement('div');
+    Object.assign(parent.style, { position: 'absolute', inset: '0', visibility: 'hidden' });
+    const cover = document.createElement('div');
+    Object.assign(cover.style, { width: '50px', height: '50px', visibility: 'visible', background: 'white' });
+    parent.append(cover);
+    document.body.append(parent);
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const decoded = document.createElement('canvas');
+    decoded.width = image.width;
+    decoded.height = image.height;
+    const ctx = decoded.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    return Array.from(ctx.getImageData(5, 5, 1, 1).data);
+  });
+  expect(pixel[2]).toBeLessThan(40);
+});
+
+test('declines capture when object-fit crops canvas pixels', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    Object.assign(canvas.style, { width: '100px', height: '100px', objectFit: 'cover' });
+    canvas.getContext('2d')!.fillStyle = 'blue';
+    canvas.getContext('2d')!.fillRect(0, 0, 200, 100);
+    canvas.getContext('2d')!.fillStyle = 'red';
+    canvas.getContext('2d')!.fillRect(0, 0, 50, 100);
+    document.body.append(canvas);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
+
+test('captures gameplay around bounded control pseudo-elements', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const result = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = `<style>
+      .tray { position:absolute; right:5px; bottom:5px; width:30px; height:30px; background:brown; box-shadow:0 3px 3px black }
+      .face { position:absolute; left:50%; top:50%; width:6px; height:4px; transform:translate(-50%,-50%) }
+      .face::before { content:''; position:absolute; left:0; top:0; width:1.5px; height:1.5px; background:black; box-shadow:4.5px 0 black }
+    </style>`;
+    document.body.style.margin = '0';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    canvas.getContext('2d')!.fillStyle = 'blue';
+    canvas.getContext('2d')!.fillRect(0, 0, 320, 180);
+    document.body.append(canvas);
+    const tray = document.createElement('div');
+    tray.className = 'tray';
+    const face = document.createElement('span');
+    face.className = 'face';
+    tray.append(face);
+    document.body.append(tray);
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const output = document.createElement('canvas');
+    output.width = image.width;
+    output.height = image.height;
+    const context = output.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    return Array.from(context.getImageData(5, 5, 1, 1).data);
+  });
+  expect(result[2]).toBeGreaterThan(200);
+});
+
+test('keeps opaque black canvas overlays above other layers', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const pixel = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    for (const color of ['red', 'black']) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 180;
+      Object.assign(canvas.style, { position: 'absolute', inset: '0' });
+      canvas.getContext('2d')!.fillStyle = color;
+      canvas.getContext('2d')!.fillRect(0, 0, 320, 180);
+      document.body.append(canvas);
+    }
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const output = document.createElement('canvas');
+    output.width = image.width;
+    output.height = image.height;
+    const context = output.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    return Array.from(context.getImageData(20, 20, 1, 1).data);
+  });
+  expect(pixel[0]).toBeLessThan(40);
+});
+
+test('declines a canvas beneath an individually scaled clipping ancestor', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const parent = document.createElement('div');
+    Object.assign(parent.style, {
+      width: '100px',
+      height: '100px',
+      overflow: 'hidden',
+      scale: '0.5',
+      transformOrigin: 'top left',
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 100, 100);
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(100, 0, 100, 100);
+    parent.append(canvas);
+    document.body.append(parent);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
+
+test('does not capture canvas pixels hidden by content-visibility', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const parent = document.createElement('div');
+    parent.style.contentVisibility = 'hidden';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 160, 180);
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(160, 0, 160, 180);
+    parent.append(canvas);
+    document.body.append(parent);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
+
+test('declines the whole capture when a foreground canvas has unsupported clipping', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const background = document.createElement('canvas');
+    background.width = 320;
+    background.height = 180;
+    const ctx = background.getContext('2d')!;
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 160, 180);
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(160, 0, 160, 180);
+    document.body.append(background);
+    const foreground = document.createElement('canvas');
+    foreground.width = 100;
+    foreground.height = 100;
+    Object.assign(foreground.style, { position: 'absolute', left: '0', top: '0', clipPath: 'circle(50%)' });
+    foreground.getContext('2d')!.fillRect(0, 0, 100, 100);
+    document.body.append(foreground);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
+
+test('declines unsupported canvas stacking contexts and group opacity', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const captures = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    function canvas(): HTMLCanvasElement {
+      const layer = document.createElement('canvas');
+      layer.width = 200;
+      layer.height = 100;
+      const ctx = layer.getContext('2d')!;
+      ctx.fillStyle = 'red';
+      ctx.fillRect(0, 0, 100, 100);
+      ctx.fillStyle = 'blue';
+      ctx.fillRect(100, 0, 100, 100);
+      return layer;
+    }
+    document.body.innerHTML = '';
+    const parent = document.createElement('div');
+    parent.style.willChange = 'transform';
+    parent.append(canvas());
+    document.body.append(parent);
+    const stacking = sdk.captureSaveThumbnail();
+    document.body.innerHTML = '';
+    const group = document.createElement('div');
+    group.style.opacity = '0.5';
+    group.append(canvas(), canvas());
+    document.body.append(group);
+    return [stacking, sdk.captureSaveThumbnail()];
+  });
+  expect(captures).toEqual([undefined, undefined]);
+});
+
+test('masks a transformed element shadow', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const result = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(0, 0, 320, 180);
+    document.body.append(canvas);
+    const cover = document.createElement('div');
+    Object.assign(cover.style, {
+      position: 'absolute',
+      left: '0',
+      top: '0',
+      width: '10px',
+      height: '10px',
+      transform: 'scale(5)',
+      transformOrigin: 'top left',
+      boxShadow: '20px 0 black',
+    });
+    document.body.append(cover);
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const output = document.createElement('canvas');
+    output.width = image.width;
+    output.height = image.height;
+    const out = output.getContext('2d')!;
+    out.drawImage(image, 0, 0);
+    return Array.from(out.getImageData(60, 10, 1, 1).data);
+  });
+  expect(result[2]).toBeLessThan(40);
+});
+
+test('declines pseudo-elements with independent transforms', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML =
+      '<style>.cover::after { content:""; position:absolute; width:30px; height:30px; translate:115px 0; background:black }</style>';
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 100, 100);
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(100, 0, 100, 100);
+    document.body.append(canvas);
+    const cover = document.createElement('div');
+    cover.className = 'cover';
+    cover.style.position = 'absolute';
+    document.body.append(cover);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
+
+for (const context of ['fixed', 'flex'] as const) {
+  test(`honors ${context} stacking contexts`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 180 });
+    await page.goto('/health');
+    await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+    const pixel = await page.evaluate(async (kind) => {
+      const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+      document.body.innerHTML = '';
+      document.body.style.margin = '0';
+      if (kind === 'flex') document.body.style.display = 'flex';
+      const front = document.createElement('div');
+      Object.assign(front.style, { position: 'absolute', left: '0', top: '0', zIndex: '2' });
+      const red = document.createElement('canvas');
+      red.width = 200;
+      red.height = 100;
+      red.getContext('2d')!.fillStyle = 'red';
+      red.getContext('2d')!.fillRect(0, 0, 200, 100);
+      front.append(red);
+      document.body.append(front);
+      const back = document.createElement('div');
+      if (kind === 'fixed') Object.assign(back.style, { position: 'fixed', left: '0', top: '0' });
+      else Object.assign(back.style, { zIndex: '1' });
+      const blue = document.createElement('canvas');
+      blue.width = 400;
+      blue.height = 200;
+      Object.assign(blue.style, { width: '200px', height: '100px', position: 'relative', zIndex: '100' });
+      const ctx = blue.getContext('2d')!;
+      ctx.fillStyle = 'blue';
+      ctx.fillRect(0, 0, 400, 200);
+      ctx.fillStyle = 'green';
+      ctx.fillRect(350, 150, 50, 50);
+      back.append(blue);
+      document.body.append(back);
+      const image = new Image();
+      image.src = sdk.captureSaveThumbnail() ?? '';
+      await image.decode();
+      const output = document.createElement('canvas');
+      output.width = image.width;
+      output.height = image.height;
+      const out = output.getContext('2d')!;
+      out.drawImage(image, 0, 0);
+      return Array.from(out.getImageData(20, 20, 1, 1).data);
+    }, context);
+    expect(pixel[0]).toBeGreaterThan(200);
+    expect(pixel[2]).toBeLessThan(40);
+  });
+}
+
+test('paints positioned canvases above later normal-flow canvases', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const pixel = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    const red = document.createElement('canvas');
+    red.width = 200;
+    red.height = 100;
+    Object.assign(red.style, { position: 'absolute', left: '0', top: '0' });
+    red.getContext('2d')!.fillStyle = 'red';
+    red.getContext('2d')!.fillRect(0, 0, 200, 100);
+    document.body.append(red);
+    const blue = document.createElement('canvas');
+    blue.width = 400;
+    blue.height = 200;
+    Object.assign(blue.style, { width: '200px', height: '100px' });
+    const ctx = blue.getContext('2d')!;
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(0, 0, 400, 200);
+    ctx.fillStyle = 'green';
+    ctx.fillRect(350, 150, 50, 50);
+    document.body.append(blue);
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const output = document.createElement('canvas');
+    output.width = image.width;
+    output.height = image.height;
+    const out = output.getContext('2d')!;
+    out.drawImage(image, 0, 0);
+    return Array.from(out.getImageData(20, 20, 1, 1).data);
+  });
+  expect(pixel[0]).toBeGreaterThan(200);
+  expect(pixel[2]).toBeLessThan(40);
+});
+
+test('declines floated canvases with ambiguous paint order', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    canvas.style.cssFloat = 'left';
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 100, 100);
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(100, 0, 100, 100);
+    document.body.append(canvas);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
+
+test('declines canvases inside zoomed clipping containers', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const parent = document.createElement('div');
+    Object.assign(parent.style, { width: '100px', height: '100px', overflow: 'hidden', zoom: '0.5' });
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 100, 100);
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(100, 0, 100, 100);
+    parent.append(canvas);
+    document.body.append(parent);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
+
+test('declines canvases with outlines that can hide another layer', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const data = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const background = document.createElement('canvas');
+    background.width = 200;
+    background.height = 100;
+    const ctx = background.getContext('2d')!;
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 100, 100);
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(100, 0, 100, 100);
+    document.body.append(background);
+    const foreground = document.createElement('canvas');
+    foreground.width = 20;
+    foreground.height = 20;
+    Object.assign(foreground.style, { position: 'absolute', left: '50px', top: '20px', outline: '20px solid black' });
+    document.body.append(foreground);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(data).toBeUndefined();
+});
