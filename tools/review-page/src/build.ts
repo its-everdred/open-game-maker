@@ -3,9 +3,10 @@ import { keepReviewCard } from './retention.ts';
 
 /** Creator-facing cards need review media or a playable/review link. */
 export function isReviewable(card: Card): boolean {
-  if (card.requiresPlay && !card.play) return false;
+  if (card.requiresPlay && !card.play && !card.playUnchecked) return false;
   return !!(
     card.play ||
+    card.playUnchecked ||
     card.link ||
     card.shared.length ||
     card.options.some((option) => option.media.length) ||

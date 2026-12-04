@@ -25,3 +25,4 @@ export * from './trailer-menus.js';
 export * from './play-area.js';
 export * from './probe-trace.js';
 export * from './sim.js';
+export * from './review-play.js';

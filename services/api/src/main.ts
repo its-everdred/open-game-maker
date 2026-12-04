@@ -1,6 +1,8 @@
 import { warmStyleFamilies } from './catalog/routes.js';
 import { createPlannerTerminals } from './jobs/planner-terminals.js';
 import { startPreviewRelay } from './previews/relay.js';
+import { currentLiveVersion } from './previews/live.js';
+import { reviewPlayGate } from './review-rounds/play-gate.js';
 import { previewTicketVerifier } from './previews/ticket.js';
 import { settlePreviewDismissal } from './previews/store.js';
 import { homedir } from 'node:os';
@@ -356,6 +358,8 @@ const feed = startFeedConsumers({
   log,
 });
 
+deps.reviewPlayGate = (url, cookie, userId) => reviewPlayGate(deps, url, cookie, userId);
+deps.reviewLiveVersion = (game, ticket) => currentLiveVersion(deps, game, ticket);
 const app = createApp(deps);
 for (const { prefix, file } of (await scanRoutes(app, { deps })).mounted) log({ event: 'mounted', prefix, file });
 const qaReportDelivery = startQaReportDelivery(deps);

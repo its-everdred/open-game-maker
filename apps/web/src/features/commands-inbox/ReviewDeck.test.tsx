@@ -7,6 +7,11 @@ import type { GameCommand, ReviewDraftsPage } from '@ogm/contracts';
 import { hydrateDrafts, resetReviewDrafts, useIsSent } from './drafts';
 import { ReviewDeck } from './ReviewDeck';
 
+vi.mock('./review-play-gate', () => ({
+  useReviewPlayGate: () => ({ checked: true }),
+  CheckedPlayLink: ({ url }: { url: string }) => <a href={url}>Play</a>,
+}));
+
 const calls: Array<{ url: string; method: string; body: unknown }> = [];
 let answerStatus = 200;
 let serverDrafts: ReviewDraftsPage['drafts'] = [];

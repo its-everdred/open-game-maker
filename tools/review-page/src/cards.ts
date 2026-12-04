@@ -36,6 +36,7 @@ export interface Card {
   rows?: { label: string; cells: (Option & { orig: boolean })[] }[];
   link?: string;
   play?: string;
+  playUnchecked?: boolean;
   requiresPlay?: boolean;
   /** Internal precedence marker, removed before cards are published. */
   playSource?: 'preview' | 'command';

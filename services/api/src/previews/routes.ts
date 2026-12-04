@@ -100,6 +100,9 @@ export default new Hono<ApiBindings>()
     if (!(isReviewAdmin(c.get('deps'), principal) && isLiveReview) && !canAccessDraft(c.get('deps'), game, principal))
       throw new HttpError(404, 'live_preview_not_found');
     const live = await issueLiveAccess(c.get('deps'), game, c.req.param('ticket'));
+    const expectedGeneration = c.req.query('generation');
+    if (expectedGeneration !== undefined && expectedGeneration !== live.version)
+      throw new HttpError(409, 'live_preview_changed');
     const accessId = bindPreview(c.get('deps'), game.id, live.accessId, principal.userId, c.req.raw.headers);
     return c.json({ gameId: game.id, ...live, accessId });
   })

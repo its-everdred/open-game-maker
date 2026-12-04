@@ -38,10 +38,17 @@ export type PlayObservation = {
   idleChange: number | null;
   inputChange: number | null;
   input: PlayInput | null;
+  /** WebKit's Playwright API cannot synthesize a touch drag in a game canvas. */
+  mouseSwipe?: boolean;
+  /** The host stick was driven with synthetic pointer events, not a physical touchscreen. */
+  syntheticTouch?: boolean;
   /** The host should draw a move stick (a declared `move` stick): a swipe then means it is gone. */
   expectsStick: boolean;
   /** Why the check stopped before it finished (its deadline, a browser crash). */
   stopped?: string;
+  peakJsHeapBytes?: number | null;
+  /** Estimate from decoded DOM images; CSS images, canvas and GPU textures are excluded. */
+  peakDecodedImageBytes?: number | null;
 };
 
 export type PlayVerdict = { failures: string[]; unchecked: string[] };
@@ -163,6 +170,8 @@ export function bootDeadlineFailure(bridge: string | undefined, firstFrameSeen: 
 export function judgePlay(observation: PlayObservation, errors: readonly string[] = []): PlayVerdict {
   const failures: string[] = [...errors];
   const unchecked: string[] = [];
+  if (observation.mouseSwipe) unchecked.push('touch drag was not exercised; the canvas swipe used a mouse');
+  if (observation.syntheticTouch) unchecked.push('touch drag used synthetic pointer events');
   if (observation.stopped !== undefined) failures.push(`the check stopped: ${observation.stopped}`);
   if (observation.bridgeState === 'error' || (observation.stopped === undefined && observation.bridgeState !== 'ready'))
     failures.push(`bridge ${observation.bridgeState ?? 'never connected'}`);

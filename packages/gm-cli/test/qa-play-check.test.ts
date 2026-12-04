@@ -71,6 +71,12 @@ describe('qa play-check verdict', () => {
     expect(judgePlay(played())).toEqual({ failures: [], unchecked: [] });
   });
 
+  it('does not claim touch dragging was exercised by a mouse fallback', () => {
+    expect(judgePlay(played({ input: 'swipe', mouseSwipe: true })).unchecked).toContain(
+      'touch drag was not exercised; the canvas swipe used a mouse',
+    );
+  });
+
   /* #1252: the shell dropped `ready` over the manifest's `/a/` logo; the bridge timed out and the shell said Try again. */
   it('fails a game whose bridge never became ready', () => {
     const verdict = judgePlay(

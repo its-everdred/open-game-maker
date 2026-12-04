@@ -802,6 +802,9 @@ importers:
       '@ogm/games-host':
         specifier: workspace:*
         version: link:../games-host
+      '@ogm/gm-verify':
+        specifier: workspace:*
+        version: link:../../packages/gm-verify
       '@ogm/health':
         specifier: workspace:*
         version: link:../../packages/health

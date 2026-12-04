@@ -13,6 +13,24 @@ afterEach(() => {
   queryClient.clear();
 });
 
+it('shows the unchecked state without a Play link or slice', () => {
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={queryClient}>
+        <RoundReviews
+          gameId="game"
+          rounds={[
+            { id: 'round', ticket: '42', buildId: 'live-round', playUnchecked: true, question: null, media: [] },
+          ]}
+        />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  expect(screen.getByText('Not checked on iPhone')).toBeVisible();
+  expect(screen.queryByText('Play this build')).toBeNull();
+  expect(screen.queryByTitle('Play the build for ticket 42')).toBeNull();
+});
+
 it('lets the creator play and answer a live gameplay round', async () => {
   render(
     <MemoryRouter>

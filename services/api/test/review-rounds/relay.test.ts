@@ -78,6 +78,7 @@ it('serves review media only to a user with current review rights', async () => 
 
 it('shows a published prototype round in the default review list', async () => {
   const { deps, app } = world();
+  deps.reviewPlayGate = () => ({ state: 'pass' });
   app.route('/api/v1', roundRoutes);
   postRound(deps.db, {
     id: 'published-prototype-round',
