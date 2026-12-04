@@ -6,6 +6,8 @@ import process from 'node:process';
 import { validateCard, type AssetCard } from '@ogm/contracts';
 
 import { readIndexJson, writeIndexJson } from './index-json.js';
+import { newerEquivalent } from './index-equivalent.js';
+import { lockIndex } from './index-lock.js';
 import { resolve } from './resolve.js';
 import { SoundSetCardSchema, type SoundSetCard } from './sound-set.js';
 import type { CardIndex, IndexError, ResolvedCard } from './types.js';
@@ -156,12 +158,17 @@ export async function buildPackIndex(root: string, packIds: readonly string[]): 
   return buildFromFiles(root, files);
 }
 
-export async function writeIndex(root: string, index: CardIndex): Promise<string> {
+export async function writeIndex(root: string, index: CardIndex, started?: number): Promise<string> {
   const path = join(root, INDEX_PATH);
   const directory = join(root, 'index');
   const temporary = join(directory, `.cards.index.${process.pid}.${randomUUID()}.tmp`);
   await mkdir(directory, { recursive: true });
   try {
+    if (started !== undefined && (await newerEquivalent(path, temporary, index, started))) {
+      await unlink(temporary);
+      return path;
+    }
+    await unlink(temporary).catch(() => undefined);
     await writeIndexJson(temporary, index);
     await rename(temporary, path);
   } catch (error) {
@@ -243,14 +250,24 @@ export async function isStale(root: string): Promise<boolean> {
 export async function loadIndex(root: string): Promise<CardIndex> {
   const current = await freshIndex(root);
   if (current) return current;
-  const index = await buildIndex(root);
+  const release = await lockIndex(root);
   try {
-    await writeIndex(root, index);
-  } catch (error) {
-    process.emitWarning(
-      `asset card index is stale and could not be written; using a fresh in-memory index (${error instanceof Error ? error.message : String(error)})`,
-      { code: 'OGM_ASSET_INDEX_READ_ONLY' },
-    );
+    if (release) {
+      const refreshed = await freshIndex(root);
+      if (refreshed) return refreshed;
+    }
+    const started = Date.now();
+    const index = await buildIndex(root);
+    try {
+      await writeIndex(root, index, started);
+    } catch (error) {
+      process.emitWarning(
+        `asset card index is stale and could not be written; using a fresh in-memory index (${error instanceof Error ? error.message : String(error)})`,
+        { code: 'OGM_ASSET_INDEX_READ_ONLY' },
+      );
+    }
+    return index;
+  } finally {
+    release?.();
   }
-  return index;
 }
