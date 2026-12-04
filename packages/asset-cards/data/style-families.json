@@ -353,6 +353,19 @@
     },
     "sets": [
       {
+        "id": "pixelfrog-tiny-swords",
+        "label": "Tiny Swords",
+        "vendors": ["pixelfrog"],
+        "traits": {
+          "tile_grid": "64x64 px",
+          "palette": "bright fantasy pixel palette",
+          "outline_style": "dark pixel outlines",
+          "perspective": "topdown",
+          "judgment": "The Free Pack and Enemy Pack are companion parts of Pixel Frog's Tiny Swords set; Warfare is reserved for a future verified import."
+        },
+        "packs": [{ "id": "pixelfrog-tiny-swords" }, { "id": "pixelfrog-tiny-swords-enemy" }]
+      },
+      {
         "id": "angais-pixel-art-atlas",
         "label": "Angais Pixel Art Atlas",
         "vendors": ["angais"],
@@ -452,7 +465,7 @@
       }
     ],
     "views": ["topdown", "side"],
-    "license_note": "CC0",
+    "license_note": "Licences vary; check each pack's rights.",
     "coverage": {
       "characters": true,
       "environment": true,
