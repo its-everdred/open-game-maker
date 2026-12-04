@@ -432,26 +432,88 @@ const aiStyleCatalog = [
 
 // Kevin approved the form on 2026-12-03 asking that its titles be centered: the title sits on the screen's centre line,
 // not in the space left beside Back, and a long title must not run into Back.
-test('form step titles are centered on the screen', async ({ page }) => {
-  test.setTimeout(180_000);
+test('form step titles and questions are centered on the screen', async ({ page }, testInfo) => {
+  test.setTimeout(600_000);
+  test.skip(testInfo.project.name !== 'desktop', 'the test sets each viewport');
   await installAuthRoutes(page, { signedIn: true, github: 'kim' });
   await installNewRoutes(page);
-  const width = page.viewportSize()?.width ?? 0;
-
-  for (const step of ['genre', 'family', 'view', 'world', 'players', 'summary', 'talk']) {
+  await page.route('**/api/catalog/audio-styles', (route) =>
+    route.fulfill({ json: { families: [{ id: 'chiptune', label: 'Chiptune', styles: [] }] } }),
+  );
+  for (const step of [
+    'genre',
+    'vibe',
+    'family',
+    'sound',
+    'view',
+    'world',
+    'players',
+    'adjust',
+    'summary',
+    'fonts',
+    'talk',
+  ]) {
     await page.goto(`/new?test&step=${step}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__ogmHost?.get('new') !== undefined);
-    const title = page.locator('.new-game-head > h1');
-    await expect(title).not.toBeEmpty();
-    const [titleBox, backBox] = await Promise.all([title.boundingBox(), page.locator('.new-back').boundingBox()]);
-    const textLeft = await title.evaluate((element) => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      return range.getBoundingClientRect().left;
-    });
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+      { width: 820, height: 1180 },
+      { width: 1180, height: 820 },
+    ]) {
+      await page.setViewportSize(viewport);
+      const title = page.locator('.new-game-head > h1');
+      await expect(title).not.toBeEmpty();
+      const [titleBox, backBox] = await Promise.all([title.boundingBox(), page.locator('.new-back').boundingBox()]);
+      const textLeft = await title.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect().left;
+      });
 
-    expect(Math.abs(titleBox!.x + titleBox!.width / 2 - width / 2), step).toBeLessThanOrEqual(1);
-    expect(textLeft, step).toBeGreaterThanOrEqual(backBox!.x + backBox!.width);
+      expect(Math.abs(titleBox!.x + titleBox!.width / 2 - viewport.width / 2), step).toBeLessThanOrEqual(1);
+      expect(textLeft, step).toBeGreaterThanOrEqual(backBox!.x + backBox!.width);
+      const question = page.locator('.new-ask:visible');
+      if (['genre', 'vibe', 'family', 'sound', 'view', 'world', 'players', 'talk'].includes(step)) {
+        await expect(question).toHaveCount(1);
+        const box = await question.boundingBox();
+        expect(Math.abs(box!.x + box!.width / 2 - viewport.width / 2), step).toBeLessThanOrEqual(1);
+        await expect(question).toHaveCSS('text-align', 'center');
+      }
+      if (viewport.width === 844) {
+        await page.evaluate(() => {
+          document.documentElement.style.setProperty('--safe-l', '48px');
+          document.documentElement.style.setProperty('--safe-r', '16px');
+        });
+        for (const element of [title, ...((await question.count()) ? [question] : [])]) {
+          const box = await element.boundingBox();
+          expect(
+            Math.abs(box!.x + box!.width / 2 - viewport.width / 2),
+            `${step}: asymmetric safe area`,
+          ).toBeLessThanOrEqual(1);
+        }
+        await page.evaluate(() => {
+          document.documentElement.style.removeProperty('--safe-l');
+          document.documentElement.style.removeProperty('--safe-r');
+        });
+      }
+      if (viewport.width === 390 && (step === 'view' || step === 'world')) {
+        const controls = page.locator('.new-back, .new-dots, .new-option-grid, .new-game-foot');
+        const afterBoxes = await controls.evaluateAll((elements) =>
+          elements.map((element) => element.getBoundingClientRect().toJSON()),
+        );
+        await attachCdpScreenshot(page, testInfo, `${step}-after`);
+        const before = await page.addStyleTag({
+          content: '.new-game-head { grid-template-columns: 1fr auto 1fr } .new-game-head > h1 { transform: none }',
+        });
+        await attachCdpScreenshot(page, testInfo, `${step}-before`);
+        const beforeBoxes = await controls.evaluateAll((elements) =>
+          elements.map((element) => element.getBoundingClientRect().toJSON()),
+        );
+        expect(afterBoxes).toEqual(beforeBoxes);
+        await before.evaluate((element) => element.remove());
+      }
+    }
   }
 });
 
