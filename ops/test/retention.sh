@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Fixture test for ops/bin/ogm-retention: open tickets kept, closed past age quarantined, packs never selected.
+set -euo pipefail
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+source "$here/lib.sh"
+tool=$here/../bin/ogm-retention
+
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+repo=$tmp/repo state=$tmp/state bin=$tmp/bin pw=$tmp/pw
+mkdir -p "$repo/assets-local/review/101" "$repo/assets-local/review/202-intro/sub" "$repo/assets-local/review/303" \
+  "$repo/assets-local/review/blobs/404" "$repo/assets-local/review/app/qa-e2e/abc" "$repo/assets-local/packs/kenney" \
+  "$repo/ops/executor" "$repo/apps/web" "$bin" "$pw/chromium-1" "$pw/chromium-2"
+for f in 101/a.png 202-intro/final.png 202-intro/sub/draft.png 202-intro/raw.mp4 303/a.png blobs/404/s.png app/qa-e2e/abc/s.png; do
+  echo x > "$repo/assets-local/review/$f"
+done
+touch "$repo/assets-local/review/303/.keep" "$repo/assets-local/packs/kenney/orig.glb"
+echo 'judged:202 assets-local/review/202-intro/final.png' > "$repo/ops/executor/host-steps.done"
+echo '{"devDependencies":{"@playwright/test":"1"}}' > "$repo/apps/web/package.json"
+touch -d '60 days ago' "$pw/chromium-1" "$pw/chromium-2"
+old=$(date -u -d '30 days ago' +%FT%TZ)
+cat > "$bin/gh" <<EOF
+#!/usr/bin/env bash
+case \$3 in
+  101) echo '{"state":"OPEN","closedAt":null,"labels":[]}' ;;
+  404) exit 1 ;;
+  *) echo '{"state":"CLOSED","closedAt":"$old","labels":[]}' ;;
+esac
+EOF
+cat > "$bin/pnpm" <<EOF
+#!/usr/bin/env bash
+[[ \$1 == exec ]] && echo "  Install location:    $pw/chromium-2"
+exit 0
+EOF
+printf '#!/usr/bin/env bash\nexit 0\n' > "$bin/npm"
+chmod +x "$bin"/*
+export PATH=$bin:$PATH OGM_REPO=$repo OGM_RETENTION_STATE=$state PLAYWRIGHT_BROWSERS_PATH=$pw
+r=$repo/assets-local/review
+
+"$tool" > "$tmp/dry"
+assert_grep "WOULD	$r/202-intro/raw.mp4" "$tmp/dry"
+assert_grep "WOULD	$r/202-intro/sub/draft.png" "$tmp/dry"
+assert_grep "WOULD	$pw/chromium-1" "$tmp/dry"
+assert_grep '#404 state unknown, kept' "$tmp/dry"
+for kept in 101 202-intro/final.png 303 blobs/404 app/ packs/; do assert_not_grep "$r/$kept" "$tmp/dry"; done
+assert_not_grep "$pw/chromium-2" "$tmp/dry"
+assert_not_grep packs "$tmp/dry"
+[[ -f $r/202-intro/raw.mp4 ]] || fail 'dry run moved a file'
+
+"$tool" --apply > "$tmp/apply"
+[[ ! -e $r/202-intro/raw.mp4 && -f $r/202-intro/final.png && -f $r/101/a.png && -f $r/303/a.png ]] || fail 'apply selection'
+[[ -f $repo/assets-local/packs/kenney/orig.glb && -d $pw/chromium-2 && ! -e $pw/chromium-1 ]] || fail 'apply protections'
+q=$(find "$state/quarantine" -name raw.mp4)
+[[ -n $q ]] || fail 'raw.mp4 not quarantined'
+ls "$state"/retention-*.log > /dev/null || fail 'no run log'
+
+# Quarantine older than 48 h is purged; a fresh one stays.
+mkdir -p "$state/quarantine/20200101T000000Z/x"
+"$tool" --apply > "$tmp/apply2"
+[[ ! -e $state/quarantine/20200101T000000Z && -n $(find "$state/quarantine" -name raw.mp4) ]] || fail 'quarantine expiry'
+assert_grep 'caches: cleaned within 30 days' "$tmp/apply2"
+
+# Low-space trigger exits when there is room.
+"$tool" --apply --if-free-below 0 | grep -q 'nothing to do' || fail 'free-space gate'
+echo 'retention: ok'

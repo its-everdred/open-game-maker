@@ -45,7 +45,7 @@ watch_hash=$(sha256sum "$watch_env" | cut -d' ' -f1)
 unit_dir=$config_home/systemd/user
 [[ -x $repo/ops/bin/ogm-run ]] || fail "ogm-run should be executable"
 unit_count=$(find "$unit_dir" -maxdepth 1 -type f | wc -l)
-assert_eq "31" "$unit_count" "installer should render all thirty-one unit files"
+assert_eq "36" "$unit_count" "installer should render all thirty-six unit files"
 
 if grep -R -Fq -- '@REPO@' "$unit_dir"; then
   fail "rendered unit files still contain @REPO@"
@@ -85,6 +85,8 @@ assert_grep 'ProtectHome=read-only' "$unit_dir/ogm-commit.service"
 assert_grep 'ReadWritePaths=-%h/.local/share/ogm' "$unit_dir/ogm-commit.service"
 
 assert_grep 'CPUWeight=200' "$unit_dir/ogm.slice"
+assert_grep "ExecStart=$repo/ops/bin/ogm-retention --apply" "$unit_dir/ogm-retention.service"
+assert_grep 'Slice=ogm-heavy.slice' "$unit_dir/ogm-retention-low-space.service"
 # Prod serving must win CPU and IO under fleet load (#1319): inside ogm.slice it outweighs the agents slice and a
 # host's game-builder fleet slice (default weight 100).
 assert_grep 'CPUWeight=10000' "$unit_dir/ogm-prod.slice"
