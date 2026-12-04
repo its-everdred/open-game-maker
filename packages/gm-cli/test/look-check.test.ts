@@ -444,13 +444,6 @@ describe('changed look checks', { timeout: 60_000 }, () => {
     const result = await gm(['look', 'check', '--changed', base, '--json'], { cwd: clone });
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out[0]!).stills.some((item: { status: string }) => item.status === 'pass')).toBe(true);
-    writeFileSync(join(clone, 'review/decisions.json'), '{"screens":{"play":{"target":null}}}');
-    const pending = await gm(['look', 'check', '--changed', base], { cwd: clone });
-    expect(pending.err.join('\n')).not.toContain('invalid scope evidence for "play"');
-    writeFileSync(
-      join(clone, 'review/decisions.json'),
-      '{"screens":{"play":{"target":"design/flow/screens/target/play.png"}}}',
-    );
     mkdirSync(join(clone, 'shots/ignored'), { recursive: true });
     writeFileSync(join(clone, 'shots/ignored/t2.png'), 'different still');
     expect((await gm(['look', 'check', '--changed', base], { cwd: clone })).code).toBe(1);
@@ -861,6 +854,21 @@ describe('changed look checks', { timeout: 60_000 }, () => {
 
 describe('gm look check with approved targets', { timeout: 60_000 }, () => {
   const SHEET = 'look/select.sheet.png';
+
+  it('skips old scope evidence for a pending screen in changed checks', async () => {
+    const root = game();
+    const base = git(root, 'rev-parse', 'HEAD').trim();
+    mkdirSync(join(root, 'review'));
+    writeFileSync(join(root, 'review/decisions.json'), JSON.stringify({ screens: { select: { target: null } } }));
+    writeFileSync(
+      join(root, 'design/look-scope.json'),
+      JSON.stringify({ source: base, inputs: {}, screens: { select: {} } }),
+    );
+    commit(root);
+    const result = await gm(['look', 'check', '--changed', base], { cwd: root });
+    expect(result.err.join('\n')).not.toContain('invalid scope evidence for "select"');
+    expect(result.err.join('\n')).toContain('pending look target for "select"');
+  });
 
   it('lists null targets as pending without requiring a sheet', async () => {
     const root = game();
