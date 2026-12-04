@@ -23,6 +23,8 @@ CACHE_DAYS = 30
 QUARANTINE_HOURS = 48
 TICKET_DIR = re.compile(r'^(\d+)(?:$|[-_.](?!\d))')  # 202-intro, not 2026-11-30
 AUTO_DIR = re.compile(r'^(\d+)-auto$')  # review/<slug>/<n>-auto/<head>/ holds judged stills
+BROWSER_DIR = re.compile(r'^[a-z][a-z_]*-\d+$')  # chromium-1194, chromium_headless_shell-1194, ffmpeg-1011
+NEVER = ('packs', 'sets', 'builds', 'published', 'logs', 'analytics')  # under assets-local
 JUDGED = re.compile(r'^judged(?:skip)?:(\d+)@[0-9a-f]{7,40}$')
 
 p = argparse.ArgumentParser(description=__doc__)
@@ -42,6 +44,19 @@ gh_repo = os.environ.get('OGM_RETENTION_GH_REPO', 'its-everdred/open-game-maker'
 protect_cmd = os.environ.get('OGM_RETENTION_PROTECT_CMD', '')
 pw_cache = os.environ.get('PLAYWRIGHT_BROWSERS_PATH') or os.path.expanduser('~/.cache/ms-playwright')
 now = time.time()
+
+
+def under(path, root):
+    return path == root or path.startswith(root + os.sep)
+
+
+# A wrong root would turn a rule loose on unrelated trees: refuse rather than guess.
+if not os.path.isdir(os.path.join(repo, 'ops')) or not os.path.isdir(os.path.join(repo, 'assets-local')):
+    sys.exit(f'ogm-retention: OGM_REPO={repo} is not an OGM checkout (needs ops/ and assets-local/)')
+pw_real = os.path.realpath(pw_cache)
+if any(under(os.path.realpath(a), pw_real)
+       for a in (os.path.expanduser('~'), repo, os.path.join(repo, 'assets-local'))):
+    sys.exit(f'ogm-retention: PLAYWRIGHT_BROWSERS_PATH={pw_cache} contains the home or repo directory')
 stamp = dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
 
 if args.if_free_below is not None:
@@ -76,15 +91,11 @@ def human(n):
 quarantine = os.path.join(state, 'quarantine')
 
 
-def under(path, root):
-    return path == root or path.startswith(root + os.sep)
-
-
 def select(path, rule, why):
     # Only plain paths inside the rule roots move: a symlink never leads a rule into packs or sets.
     real = os.path.realpath(path)
     if os.path.islink(path) or not any(under(real, os.path.realpath(r)) for r in (review, pw_cache)) \
-            or any(under(real, os.path.realpath(os.path.join(repo, 'assets-local', n))) for n in ('packs', 'sets')):
+            or any(under(real, os.path.realpath(os.path.join(repo, 'assets-local', n))) for n in NEVER):
         out(f'REFUSED\t{path}\t-\t{rule}\toutside the rule roots or a symlink')
         return
     out(f'{"QUARANTINE" if args.apply else "WOULD"}\t{path}\t{human(size(path))}\t{rule}\t{why}')
@@ -199,7 +210,7 @@ else:
     elif os.path.isdir(pw_cache):
         for e in sorted(os.listdir(pw_cache)):
             path = os.path.join(pw_cache, e)
-            if os.path.isdir(path) and os.path.realpath(path) not in {os.path.realpath(w) for w in wanted} and not e.startswith('.') \
+            if os.path.isdir(path) and BROWSER_DIR.match(e) and os.path.realpath(path) not in {os.path.realpath(w) for w in wanted} \
                     and now - os.path.getmtime(path) > CACHE_DAYS * DAY:
                 select(path, 'playwright-unreferenced', 'not in the lockfile playwright install set')
     for cmd in (['npm', 'cache', 'verify'], ['pnpm', 'store', 'prune']):

@@ -10,7 +10,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 repo=$tmp/repo state=$tmp/state bin=$tmp/bin pw=$tmp/pw
 mkdir -p "$repo/assets-local/review/101" "$repo/assets-local/review/202-intro/sub" "$repo/assets-local/review/202-intro/673-auto/78fbb8f3e" "$repo/assets-local/review/1052" "$repo/assets-local/review/2026-11-30" "$repo/assets-local/review/303" "$repo/assets-local/review/2022/999-auto/aaaaaaaaa" \
   "$repo/assets-local/review/404" "$repo/assets-local/review/606" "$repo/assets-local/review/707" "$repo/assets-local/review/808" "$repo/assets-local/review/blobs/505" "$repo/assets-local/review/202-intro/kept/deep" "$repo/assets-local/review/app/qa-e2e/abc" "$repo/assets-local/packs/kenney" \
-  "$repo/ops/executor" "$repo/apps/web" "$bin" "$pw/chromium-1" "$pw/chromium-2"
+  "$repo/ops/executor" "$repo/apps/web" "$bin" "$pw/chromium-1" "$pw/chromium-2" "$pw/notes" "$repo/assets-local/logs"
 for f in 101/a.png 202-intro/673-auto/78fbb8f3e/final.png 1052/s.png 2026-11-30/d.png 202-intro/sub/draft.png 202-intro/raw.mp4 303/a.png 404/s.png 606/a.png 707/a.png 808/a.png blobs/505/s.png 202-intro/kept/deep/k.png app/qa-e2e/abc/s.png 2022/999-auto/aaaaaaaaa/s.png 2022/raw.mp4; do
   echo x > "$repo/assets-local/review/$f"
 done
@@ -19,8 +19,10 @@ printf 'other:1\njudged:673@78fbb8f3e\njudgedskip:1052@953c5bc6\n' > "$repo/ops/
 # A symlinked ticket dir and a symlinked file must never lead a rule into the packs.
 ln -s ../packs/kenney "$repo/assets-local/review/909"
 ln -s ../../packs/kenney/orig.glb "$repo/assets-local/review/202-intro/link.glb"
+echo x > "$repo/assets-local/logs/run.log"
+ln -s ../../logs/run.log "$repo/assets-local/review/202-intro/log.txt"
 echo '{"devDependencies":{"@playwright/test":"1"}}' > "$repo/apps/web/package.json"
-touch -d '60 days ago' "$pw/chromium-1" "$pw/chromium-2"
+touch -d '60 days ago' "$pw/chromium-1" "$pw/chromium-2" "$pw/notes"
 old=$(date -u -d '30 days ago' +%FT%TZ) recent=$(date -u -d '5 days ago' +%FT%TZ)
 cat > "$bin/gh" <<EOF
 #!/usr/bin/env bash
@@ -53,7 +55,20 @@ for kept in 2022 101 202-intro/673-auto 202-intro/kept 303 404 707 808 909 1052 
 assert_not_grep "$pw/chromium-2" "$tmp/dry"
 assert_not_grep packs "$tmp/dry"
 assert_grep "REFUSED	$r/202-intro/link.glb" "$tmp/dry"
+assert_grep "REFUSED	$r/202-intro/log.txt" "$tmp/dry"
+assert_not_grep "$pw/notes" "$tmp/dry"
 [[ -f $r/202-intro/raw.mp4 ]] || fail 'dry run moved a file'
+
+# Wrong roots stop the run before anything is selected.
+! PLAYWRIGHT_BROWSERS_PATH=$tmp "$tool" > "$tmp/bad-pw" 2>&1 || fail 'browser path containing the repo accepted'
+assert_grep 'contains the home or repo directory' "$tmp/bad-pw"
+! OGM_REPO=$tmp "$tool" > "$tmp/bad-repo" 2>&1 || fail 'non-OGM repo root accepted'
+assert_grep 'is not an OGM checkout' "$tmp/bad-repo"
+# A browser path pointed into the packs never selects a pack.
+mkdir -p "$repo/assets-local/packs/kenney-1"; touch -d '60 days ago' "$repo/assets-local/packs/kenney-1"
+PLAYWRIGHT_BROWSERS_PATH=$repo/assets-local/packs "$tool" > "$tmp/pw-packs"
+assert_grep "REFUSED	$repo/assets-local/packs/kenney-1" "$tmp/pw-packs"
+assert_not_grep "WOULD	$repo/assets-local/packs" "$tmp/pw-packs"
 
 # A done file with no judged lines (truncated, wrong file) keeps all review media.
 cp "$repo/ops/executor/host-steps.done" "$tmp/done"
@@ -83,7 +98,7 @@ export OGM_RETENTION_PROTECT_CMD="echo assets-local/review/202-intro/sub/draft.p
 [[ -f $r/707/a.png && -f $r/808/a.png ]] || fail 'recent or keep-labelled ticket quarantined'
 [[ -f $r/202-intro/kept/deep/k.png && -f $r/blobs/505/s.png ]] || fail 'nested .keep or game blobs dir quarantined'
 [[ ! -e $r/202-intro/raw.mp4 && -f $r/202-intro/673-auto/78fbb8f3e/final.png && -f $r/101/a.png && -f $r/303/a.png ]] || fail 'apply selection'
-[[ -f $repo/assets-local/packs/kenney/orig.glb && -d $pw/chromium-2 && ! -e $pw/chromium-1 ]] || fail 'apply protections'
+[[ -f $repo/assets-local/packs/kenney/orig.glb && -f $repo/assets-local/logs/run.log && -d $pw/notes && -d $pw/chromium-2 && ! -e $pw/chromium-1 ]] || fail 'apply protections'
 q=$(find "$state/quarantine" -name raw.mp4)
 [[ -n $q ]] || fail 'raw.mp4 not quarantined'
 ls "$state"/retention-*.log > /dev/null || fail 'no run log'
