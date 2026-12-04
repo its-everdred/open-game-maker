@@ -91,7 +91,7 @@ describe('migrate', () => {
         '20261203182410_illegal_unicorn.sql',
         '20261203194051_complete_moira_mactaggert.sql',
         '20261203205811_parallel_the_phantom.sql',
-        '20261204104116_report_captures.sql',
+        '20261204115437_report_captures.sql',
       ],
     });
     expect(migrate({ sqlite })).toEqual({ applied: [] });
@@ -169,7 +169,7 @@ describe('migrate', () => {
       'migration:20261203182410_illegal_unicorn.sql',
       'migration:20261203194051_complete_moira_mactaggert.sql',
       'migration:20261203205811_parallel_the_phantom.sql',
-      'migration:20261204104116_report_captures.sql',
+      'migration:20261204115437_report_captures.sql',
     ]);
     sqlite.close();
   });
