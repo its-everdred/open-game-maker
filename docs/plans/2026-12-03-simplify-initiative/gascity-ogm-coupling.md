@@ -627,3 +627,5 @@ comparison waits on the controls.
   held items ahead and the fleet at 5/5 (`config max_concurrent_agents`), so the controls start only after those.
   Joining the queue swapped `fleet_capacity` for `build_queue_hold`: with the fleet full it costs nothing now, but a
   freed slot goes to the next kevin-order item, not to a control. Queue time keeps counting for them (decision (b)).
+- **00:26Z:** controls still `agent:todo` + `build_queue_hold`, none dispatched (8.4 h after T0). Trial side unchanged
+  (2 merged, #1401 closed not reproducible); the p50 comparison still waits on the controls.
