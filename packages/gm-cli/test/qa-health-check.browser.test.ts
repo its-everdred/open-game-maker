@@ -22,6 +22,7 @@ let qaSession = false;
 let playerSession = false;
 let gameDenial: string | undefined;
 let delayedFrame = false;
+let omitFrame = false;
 let missingMenu = false;
 let coveredMenu = false;
 beforeAll(async () => {
@@ -95,8 +96,8 @@ beforeAll(async () => {
               ? "document.body.insertAdjacentHTML('beforeend', '<button>Try again</button>');"
               : `
           window.__playTrace.push({ms: 1, dir: 'in', t: 'ready', n: 1});
-          window.__playTrace.push({ms: 1, dir: 'in', t: 'load.done', n: 1});
-          ${delayedFrame ? "document.body.insertAdjacentHTML('beforeend', '<div class=game-loading-layer>Loading</div>'); setTimeout(() => { window.__playTrace.push({ms: 2500, dir: 'in', t: 'load.frame', n: 1}); document.querySelector('.game-loading-layer').remove(); }, 2500);" : "window.__playTrace.push({ms: 1, dir: 'in', t: 'load.frame', n: 1});"}
+          ${omitFrame ? '' : "window.__playTrace.push({ms: 1, dir: 'in', t: 'load.done', n: 1});"}
+          ${omitFrame ? '' : delayedFrame ? "document.body.insertAdjacentHTML('beforeend', '<div class=game-loading-layer>Loading</div>'); setTimeout(() => { window.__playTrace.push({ms: 2500, dir: 'in', t: 'load.frame', n: 1}); document.querySelector('.game-loading-layer').remove(); }, 2500);" : "window.__playTrace.push({ms: 1, dir: 'in', t: 'load.frame', n: 1});"}
           document.body.insertAdjacentHTML('beforeend', '<div class="game-frame"><iframe sandbox="allow-scripts" src="/g/g1/b1/index.html"></iframe></div>${missingMenu ? '' : '<button id="menu" aria-label="Menu">Menu</button>'}');
           ${coveredMenu ? "document.body.insertAdjacentHTML('beforeend', '<div style=\"position:fixed;inset:0;z-index:100\"></div>');" : ''}
           const menu = document.querySelector('#menu'); if (menu) menu.onclick = () => { ${triggerSave ? "fetch('/api/v1/games/g1/saves/auto',{method:'PUT'}).catch(()=>{}); fetch('/api/v1/saves/g1/lease',{method:'POST'}).catch(()=>{});" : ''} document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-label="Paused">Paused</div>'); };`
@@ -152,6 +153,27 @@ async function check(
 }
 
 describe('real tile-to-pause check', () => {
+  it('rechecks a first-frame timeout with expected denials while the game is open', async () => {
+    playerSession = true;
+    omitFrame = true;
+    const blank = vi.spyOn(frameControl, 'measureBlankFrameRate').mockResolvedValue(60);
+    const rendered = vi
+      .spyOn(frameControl, 'measureRenderedFrameRate')
+      .mockResolvedValueOnce(60)
+      .mockResolvedValueOnce(4);
+    try {
+      expect(await check('android', 'post-starved', 'b1', false, 'player')).toBe(75);
+      const report = JSON.parse(readFileSync(join(root, 'post-starved', 'health-check.json'), 'utf8'));
+      expect(report.httpErrors).toContain(`HTTP 403 ${origin}/api/v1/jobs`);
+      expect(report.failures).toContain('game did not reach a ready first frame');
+      expect(report.frameControl.postRendered).toBe(4);
+    } finally {
+      playerSession = false;
+      omitFrame = false;
+      blank.mockRestore();
+      rendered.mockRestore();
+    }
+  }, 240_000);
   it('reports host starvation as inconclusive before attributing a game failure', async () => {
     const blank = vi.spyOn(frameControl, 'measureBlankFrameRate').mockResolvedValue(60);
     const rendered = vi.spyOn(frameControl, 'measureRenderedFrameRate').mockResolvedValue(4);
