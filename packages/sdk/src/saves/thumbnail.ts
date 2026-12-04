@@ -337,6 +337,10 @@ function hasAmbiguousAncestor(canvas: HTMLCanvasElement): boolean {
 /** Capture visible canvas layers, keeping unreadable or transparent overlays from hiding the game. */
 export function captureSaveThumbnail(): string | undefined {
   if (typeof document === 'undefined' || !document.body || !document.documentElement) return undefined;
+  // Top-layer backdrops paint outside their owning element and cannot be bounded
+  // from its rectangle. Decline even closed popovers on browsers without a
+  // reliable way to inspect their top-layer state.
+  if (document.fullscreenElement || document.querySelector('dialog[open], [popover]')) return undefined;
   const pseudoMasks = pseudoCovers();
   if (!pseudoMasks) return undefined;
   const candidates = Array.from(document.querySelectorAll('canvas')).map((canvas, order) => ({

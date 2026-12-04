@@ -1045,3 +1045,26 @@ test('declines text decoration that can paint outside its bounds', async ({ page
   });
   expect(data).toBeUndefined();
 });
+
+test('declines capture under a modal backdrop', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const result = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 100, 100);
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(100, 0, 100, 100);
+    document.body.append(canvas);
+    const dialog = document.createElement('dialog');
+    document.body.append(dialog);
+    dialog.showModal();
+    return sdk.captureSaveThumbnail();
+  });
+  expect(result).toBeUndefined();
+});
