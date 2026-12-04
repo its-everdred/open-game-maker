@@ -16,7 +16,7 @@ while ((${#requests[@]})); do
   fi
   "${OGM_QA_GAME_HEALTH:-$repo/ops/bin/ogm-qa-game-health}" "${args[@]}"
   rc=$?
-  ((rc <= 1)) || exit "$rc"
+  ((rc <= 1 || rc == 3)) || exit "$rc"
   rm -- "${requests[0]}" || exit 1
   requests=("$queue"/tick.*)
 done
