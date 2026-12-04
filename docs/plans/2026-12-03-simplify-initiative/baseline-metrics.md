@@ -1,5 +1,63 @@
 # Game-development baseline: OGM core and Open-Games
 
+## Morning 2026-12-04
+
+Same script and definitions as the baseline below (aligned with PC-Aiur 2026-12-03; no later change to them found).
+Windows end 2026-12-04T02:00Z: **7 days** from 11-27T02:00Z and **24 h** from 12-03T02:00Z. GitHub pulled 02:08Z (core
+7 d) and 02:20Z (the rest). The 7-day window overlaps the baseline's last 6 days, so it is a trend, not an independent
+sample.
+
+**Against the baseline (11-19 → 12-03, 14 d):** p50 flat in core (9.9 → 9.6 h) and better in games (23.4 → 16.7 h);
+p90 down in both (core 158 → 119 h, games 410 → 205 h); hung tickets not improving (core 106 in 7 d against 121 in 14 d;
+games 87 against 135); no-progress ratio unchanged over 7 d (core 4.1 : 1, games 4.8 : 1), lower over the last 24 h
+(2.2 and 1.8 : 1).
+
+| | core 7 d | core 24 h | games 7 d | games 24 h |
+|---|---|---|---|---|
+| Tickets in scope / created / closed | 337 / 248 / 202 | 173 / 50 / 45 | 195 / 108 / 111 | 99 / 16 / 15 |
+| **Creation → final merge, all merged: n, p50, p90, max (h)** | 192, **9.6**, **119**, 301 | 42, **4.7**, **97**, 210 | 87, **16.7**, **205**, 424 | 11, **46.2**, **163**, 206 |
+| …created in the window: n, p50, p90 | 151, 6.1, 50 | 28, 3.1, 8.8 | 58, 8.3, 47 | 4, 1.0, 2.4 |
+| …created before the window: n, p50, p90 | 41, 81, 210 | 14, 43, 163 | 29, 116, 275 | 7, 57, 180 |
+| Abandoned (closed, no merged PR; outside the percentiles) | 10 | 3 | **24** | 4 |
+| Open at the end: n, age p50 / p90 (h) | 135, 128 / 249 | 128, 116 / 263 | 84, 231 / 716 | 84, 231 / 716 |
+| **Hung tickets** (≥ 4 h, not held) | **106** | **23** | **87** | **7** |
+| …by kind: queue (`todo`) / idle (live state) / gate wait | 64 / 34 / 35 | 17 / 5 / 1 | 18 / 30 / 60 | 4 / 3 / 1 |
+| Hung episodes: n, length p50 / p90 / max (h) | 185, 10.4 / 62 / 161 | 24, 7.6 / 22 / 24 | 157, 9.8 / 35 / 125 | 8, 6.2 / 16 / 23 |
+| Ticket-hours active | 1,148 | 186 | 670 | 119 |
+| **No-progress h** (idle + queue + gate wait) | **4,674** (1,132 + 2,256 + 1,286) | **409** (99 + 230 + 80) | **3,241** (732 + 626 + 1,883) | **209** (58 + 56 + 95) |
+| No-progress : active | 4.1 : 1 | 2.2 : 1 | 4.8 : 1 | 1.8 : 1 |
+| Per ticket idle+queue h: n, p50 / p90 | 191, 5.2 / 45 | 54, 3.7 / 16 | 106, 4.6 / 38 | 24, 2.1 / 14 |
+| Per ticket gate-wait h: n, p50 / p90 | 115, 2.5 / 31 | 41, 0.8 / 5.0 | 116, 10.7 / 39 | 21, 3.5 / 9.3 |
+| PC lane h (idle / queue / wait; not in the totals) | 240 / 212 / 613 | 35 / 93 / 77 | 0 | 0 |
+
+Readings:
+- **Core's biggest delay is still dispatch:** 64 of 106 hung tickets (and 17 of 23 in the last 24 h) sat in `todo`
+  while the NUC core fleet ran at its cap of 5. The oldest: #1362 (160 h), #1532 (131 h), #1519 (109 h), #1409 (107 h),
+  never dispatched. The Round 1 controls (#1800, #1666, #1908) and #1401 are in the 24-hour list as queue time.
+- **Games' biggest delay is still the gate:** 60 of 87 hung tickets waited in `human-review`/`ci-wait`; 1,883 of 3,241
+  no-progress hours are gate waits.
+- **Games abandoned rose:** 24 closed with no merged PR in 7 days, against 27 in the 14-day baseline. By the
+  definitions, a better p50 beside more abandoned tickets may be early closing, so the games p50 gain is not yet a clean
+  improvement.
+- The 24-hour games p50 (46 h, n = 11) is backlog landing (7 of the 11 were created before the window).
+
+Hung tickets, worst episode and its state:
+- **core 24 h (23):** #1549 (24 h ci-red/rework), #1532 (24 h todo), #1485 (24 h rework), #1362, #1782, #1421, #1629
+  (human-review), #1636 (error), #1260, #1896, #1789, #340, #1772, #1915, #1334 (rework), #1908, #1666, #1451 (rework),
+  #1800, #1452, #1946, #1401, #1734; the rest `todo`.
+- **games 24 h (7):** #1358 (23 h todo), #1259 (13 h rework), #1274 (10 h rework), #1342 (todo), #1236 (rework),
+  #1253 (human-review), #1275 (todo).
+- **core 7 d (106), longest 30:** #1362 (160 h), #1532 (131 h), #1549 (121 h), #1519, #1409, #1485, #1420, #1530, #1450,
+  #1452, #1451, #1525, #1472, #1348, #1396, #1502, #1421, #1419, #1406, #1524, #1523, #1522, #1521, #1361, #1580, #1408,
+  #1449, #932, #1394, #1600.
+- **games 7 d (87), longest 30:** #1025 (125 h), #1085 (72 h), #1236, #1150, #17, #16, #9, #5, #44, #32, #1125, #1107,
+  #31, #1039, #1008, #1102, #1135, #1010, #12, #29, #1136, #881, #26, #996, #962, #710, #1358, #878, #753, #22.
+- Full lists with per-ticket hours and states: re-run with `--cache` and read `hung_episodes` (method below).
+
+Abandoned: core 7 d #932, #1401, #1411, #1527, #1604, #1704, #1736, #1741, #1834, #1928; games 7 d #657, #698, #784,
+#827, #1028, #1114, #1132, #1159, #1163, #1182, #1188, #1223, #1224, #1226, #1228, #1232, #1243, #1252, #1257, #1269,
+#1284, #1373, #1378, #1388.
+
 Kevin's handoff 2026-12-03, section 5: the OGM side of the Experiments baseline. Re-run with
 `scripts/meta/baseline-metrics.py` (read-only; `--end`, `--days`, `--hung-hours`, `--cache`, `--json`).
 

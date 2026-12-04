@@ -19,6 +19,9 @@ all merged 54.69 vs 32.85 h. Dispatch→merge: control faster (1.45 vs 4.14 h p5
 Interventions: trial 1, 2, 2; control 2, 2, 2. **Pass bar:** no safety fail (0 double work, 0 label writes, host
 inside caps). Not a pass yet: whether 2 merges + 1 no-code close meets "≥ 3 of 4 merged", and which p50 basis
 counts, are Executor calls; the 48 h defect and upkeep checks run until 12-05. Full table: section 8.
+At 02:35Z: no issue filed against #1942/#1949 since their merges; the city idle and healthy (0.21 cores over
+60 s, 612 MiB, no open beads, no sessions, both Dolts inside the unit). Round 2 proposal and Kevin's questions:
+section 4b.
 <!-- /gascity-round1-summary -->
 
 ## The short answer
@@ -275,6 +278,47 @@ and origin, and avoid overlap (a control never touches the trial ticket's spec o
   dispatch→merge difference with that in mind: it compares factory *and* host. Creation→merge for the controls also
   carries the 8.4 h NUC queue wait (counted, per decision (b) in section 8). The PC daemon's ticket-event logs are not
   on the NUC, so `baseline-metrics.py` counts the controls' PC time as `pc_*` buckets, not as active minutes.
+
+### 4b. Round 2 proposal (2026-12-04; not started)
+
+Round 1 answered the safety questions (0 label writes, 0 double work, host inside caps) but not the speed question:
+n = 2 vs 3, and the controls ran on a different machine after 8.4 h in another queue. Round 2 repeats it with the
+confound removed. Nothing starts until Kevin answers the questions below (or lets the defaults stand).
+
+**Decisions for Kevin (recommended default in bold):**
+1. *Merge count.* Does a ticket the factory closes with evidence and no code (already fixed, not reproducible) count
+   toward "≥ 3 of 4 merged"? **Default: yes, as "resolved", reported apart from "merged"; the bar becomes ≥ 3 of 4
+   resolved and ≥ 2 merged.** Round 1 under the default: 3 of 3 resolved, 2 merged → met. Read literally, it is the
+   fail trigger ("2 or fewer merged").
+2. *p50 basis.* **Default: dispatch→merge p50 on matched pairs (both sides merged) is the pass metric; creation→merge
+   (matched pairs and all merged) is reported beside it.** Creation→merge mostly measures how old a ticket was at T0
+   (#1677 was 3.5 days old), not the factory. Round 1 under the default: 4.14 vs 1.45 h, worse, but on different
+   hardware, so it decides nothing; Round 2 decides it.
+3. *Round 2 or Phase 2.* If Round 1 is read as a pass, section 7 goes straight to Phase 2 (all new non-Monday core
+   tickets). **Default: run Round 2 first** (about 3 days, 4 pairs), because the speed comparison has no clean data yet.
+
+**Design (changes from Round 1 only):**
+- **Same host:** trial and control both on the NUC. Controls carry `agent:*` labels on the NUC core daemon
+  (e110d74831) and are never moved to `pc:*`; the PC fleet takes no trial or control ticket.
+- **Matching caps:** a NUC core worker's share is the core daemon scope's cap divided by its slots (CPUQuota 600 %,
+  MemoryMax 10 GB, `max_concurrent_agents: 5` → 1.2 cores / 2 GB). The trial session scope goes from 1 core / 2 GB to
+  the same 1.2 cores / 2 GB (`cap-session.sh`); the city unit stays 1 core / 2 GB. Residual: an Aiur worker can burst
+  above its share when the fleet is not full, so the core fleet count is recorded at each control's dispatch.
+- **Same start:** at T0 the controls go to the head of the NUC core queue (`priority:1`, moved to the front of kevin-order with `aiur-main queue reorder`; exact syntax to check),
+  so each dispatches at the next free slot instead of after ~20 Monday items. A pair whose control waits more than 1 h
+  for dispatch is flagged in the table.
+- **Same gates:** either side may open a draft when local gates cannot finish; GitHub `required` is the merge
+  authority. The Executor's "mark ready" counts as an intervention on whichever side needs it.
+- **Workers:** one trial session (tickets run in series), controls in parallel as Aiur normally runs them.
+  Dispatch→merge is per ticket, so this does not bias it; creation→merge favours the controls.
+- **Tickets:** 4 new pairs from the non-Monday core backlog, including the two kinds Round 1 could not fill (a gm CLI
+  fix, a skill/doc fix with `gm` checks), plus one flaky test and one API bug. **Pre-screen** each against current
+  main (pair 1 was already fixed, pair 2 not reproducible): run the failing test or read the cited code, and pair
+  only tickets that still need code.
+- **Window:** 3 days from T0; the 48 h defect check runs after the last merge.
+- **Carry-over, deferring to Gas City:** keep the `mol-do-work` claim, heartbeat and outcome steps (#18, #19). The
+  claim leak (#20) is Gas City's to fix: check gastownhall/gascity #3554 before filing, and count each leak.
+- **Pass bar:** section 4a with decisions 1 and 2 applied. Fail triggers and rollback unchanged.
 
 ## 5. Open points for PC-Aiur (capability checks this map depends on)
 
