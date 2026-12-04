@@ -56,6 +56,11 @@ Other records stay what they are: `design/decisions.json` (the Commands `gm deci
 (approved look targets), `design/feedback.json` (rejections) and the spec's decision log (what the design conversation
 settled; each settled item enters the inventory as `answered`).
 
+In `review/decisions.json`, set a screen's `target` to `null` while its approved artwork is pending. List retired
+target paths relative to the game root in the top-level `retired_targets` array, for example
+`{"screens":{"play":{"target":null}},"retired_targets":["design/old-play.png"]}`. Retired paths cannot be
+used as screen targets or passed to `gm look sheet --target`.
+
 ## Who writes it
 
 1. **Planning.** For a new game the Executor writes the inventory from the form, the conversation and every ticket's

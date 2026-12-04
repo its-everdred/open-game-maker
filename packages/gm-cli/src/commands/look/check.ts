@@ -5,7 +5,7 @@ import { basename, join, relative, resolve, sep } from 'node:path';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
-import { reviewScreens, SCREEN, sheetPath } from '../../look/screens.js';
+import { retiredTargets, reviewScreens, SCREEN, sheetPath, targetPath } from '../../look/screens.js';
 import { profileChecks } from '../../look/profile-check.js';
 import { removedProfileKeys } from '../../look/profile-history.js';
 import { SCOPE, sha256, trackedTargetMatches, visualInputs, type Scope } from '../../look/scope.js';
@@ -156,6 +156,7 @@ function sheets(root: string, game: string, looks: Look[], phase: string): Still
     ];
   }
   const targetDir = join(game, 'design/flow/screens/target');
+  const retired = retiredTargets(game);
   const phases = ['mock', 'prototype', 'build', 'polish'];
   const provisionalNames = new Set(
     screens
@@ -167,6 +168,7 @@ function sheets(root: string, game: string, looks: Look[], phase: string): Still
         .filter((entry) => (entry.isFile() || entry.isSymbolicLink()) && /\.png$/i.test(entry.name))
         .filter(
           (entry) =>
+            !retired.includes(targetPath(targetDir, entry.name)) &&
             !screens.some((screen) => screen.target && resolve(game, screen.target) === resolve(targetDir, entry.name)),
         )
         .map((entry) => ({
@@ -176,9 +178,15 @@ function sheets(root: string, game: string, looks: Look[], phase: string): Still
         }))
     : [];
   return [
-    ...unrecorded.filter((item) => ![...provisionalNames].some((name) => item.path.endsWith(`/target/${name}.png`))),
+    ...unrecorded.filter(
+      (item) =>
+        !screens.some(
+          (screen) =>
+            (screen.pending || provisionalNames.has(screen.name)) && item.path.endsWith(`/target/${screen.name}.png`),
+        ),
+    ),
     ...screens
-      .filter((screen) => !provisionalNames.has(screen.name))
+      .filter((screen) => !screen.pending && !provisionalNames.has(screen.name))
       .map((screen) => {
         const file = join(game, sheetPath(screen.name));
         const path = relative(root, file).split(sep).join('/');
@@ -225,7 +233,7 @@ export const command: GmCommand = {
     } catch {
       decisions = [];
     }
-    if (requestedPhase === undefined && decisions.some((screen) => screen.provisional))
+    if (requestedPhase === undefined && decisions.some((screen) => screen.provisional && !screen.pending))
       throw new UsageError(
         'a current rung is required while a provisional look scope is declared',
         'run gm check --phase prototype (or the current rung)',
@@ -233,6 +241,10 @@ export const command: GmCommand = {
     const phase = requestedPhase ?? 'prototype';
     const results = [...stills.map((still) => judge(root, still, looks)), ...sheets(root, game, looks, phase)];
     const warnings = decisions.flatMap((screen) => {
+      if (screen.pending)
+        return [
+          { path: decisionsPath, status: 'warning' as const, detail: `pending look target for "${screen.name}"` },
+        ];
       if (!screen.provisional) return [];
       const expired = rungs.indexOf(phase) >= rungs.indexOf(screen.provisional.until);
       return [
@@ -475,6 +487,7 @@ export const command: GmCommand = {
       }
       if (scope) {
         for (const [name, entry] of Object.entries(scope.screens)) {
+          if (screens.some((screen) => screen.name === name && screen.pending)) continue;
           if (!entry || typeof entry !== 'object') {
             results.push({ path: scopePath, status: 'fail', detail: `invalid scope evidence for "${name}"` });
             continue;
@@ -581,7 +594,7 @@ export const command: GmCommand = {
       selected = results.filter((result) => selectedPaths.has(result.path) || result.path === decisionsPath);
       inherited = results.filter((result) => !selected.includes(result) && result.status !== 'pass');
     }
-    const hasLookEvidence = selected.length > 0;
+    const hasLookEvidence = selected.some((result) => result.status !== 'warning');
     const profiles = await profileChecks(game, root, scope, replayedScreens);
     if (removedProfileManifest)
       profiles.push({
@@ -634,7 +647,7 @@ export const command: GmCommand = {
         if (profileUnchecked) ctx.err('unchecked: no control profiles declared in design/look-profiles.json');
         const warnings = selected.filter((result) => result.status === 'warning').length;
         ctx.out(
-          `look ok: ${selected.length} ${committed.length > 0 ? 'committed' : 'rendered'} stills pass${warnings ? ` (${warnings} provisional warning${warnings === 1 ? '' : 's'})` : ''}`,
+          `look ok: ${selected.length} ${committed.length > 0 ? 'committed' : 'rendered'} stills pass${warnings ? ` (${warnings} warning${warnings === 1 ? '' : 's'})` : ''}`,
         );
       }
     }
