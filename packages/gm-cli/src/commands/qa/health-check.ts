@@ -554,6 +554,7 @@ export const command: GmCommand = {
           });
         }
       } finally {
+        if (browser && (await verify.pageExceededMemory(browser))) failures.push('page exceeded 4 GB');
         if (browser)
           await bounded(browser.close(), 5_000, 'browser close').catch(() => {
             failures.push('browser did not close');

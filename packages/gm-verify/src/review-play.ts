@@ -1,5 +1,6 @@
 import type { Browser, Frame, Page } from 'playwright';
 import { launchWebkit } from './browser.js';
+import { pageExceededMemory } from './browser-scope.js';
 
 /** Evidence is bound to the complete URL, including its scenario. Missing metrics are unavailable, not zero. */
 export type ReviewPlayResult = {
@@ -258,11 +259,13 @@ export async function checkReviewPlay(
       if (finalFrame.seen && !finalFrame.connected) throw new Error('WebKit tab crash');
       if (!finalFrame.seen) throw new Error('game did not report its first frame');
       if (watch.crashed()) throw new Error('WebKit tab crash');
+      if (await pageExceededMemory(browser)) throw new Error('page exceeded 4 GB');
       result.verdict = 'pass';
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      result.reason =
-        watch.crashed() || /(?:page|target|browser).*crash|browser.*closed/i.test(message)
+      result.reason = (await pageExceededMemory(browser))
+        ? 'page exceeded 4 GB'
+        : watch.crashed() || /(?:page|target|browser).*crash|browser.*closed/i.test(message)
           ? 'WebKit tab crash'
           : message;
     } finally {
@@ -270,7 +273,12 @@ export async function checkReviewPlay(
       await bounded(context.close(), 5000).catch(() => {});
     }
   } catch (error) {
-    result.reason = error instanceof Error ? error.message : String(error);
+    result.reason =
+      browser && (await pageExceededMemory(browser))
+        ? 'page exceeded 4 GB'
+        : error instanceof Error
+          ? error.message
+          : String(error);
   } finally {
     result.durationMs = Date.now() - started;
     if (browser) await bounded(browser.close(), 5000).catch(() => {});

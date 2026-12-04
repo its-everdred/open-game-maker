@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { parseReplay, replaySession, type ReplayRunnerHooks, type ReplayRunnerResult } from '@gm/host';
 
 import { hostFrameUrl, launch, openGame } from './browser.js';
+import { pageExceededMemory } from './browser-scope.js';
 import { serveStatic } from './server.js';
 
 export { replaySession } from '@gm/host';
@@ -36,7 +37,12 @@ export async function replaySessionBuild(
         deviceScaleFactor: replay.meta.device.dpr,
       },
     });
-    return await replaySession(replay, game.hooks);
+    const result = await replaySession(replay, game.hooks);
+    if (await pageExceededMemory(browser)) throw new Error('page exceeded 4 GB');
+    return result;
+  } catch (error) {
+    if (browser && (await pageExceededMemory(browser))) throw new Error('page exceeded 4 GB', { cause: error });
+    throw error;
   } finally {
     await game?.close().catch(() => undefined);
     await browser?.close().catch(() => undefined);
