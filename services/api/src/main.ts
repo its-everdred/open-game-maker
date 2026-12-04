@@ -42,7 +42,8 @@ import { applyAiurEvent, applyIssueSnapshot, applyProgress, reconcileFiledTicket
 import { createTicketRecovery, resetTicketSequences } from './jobs/ticket-recovery.js';
 import { startScheduler } from './jobs/scheduler.js';
 import { ticketJobResolver } from './internal/ticket-job.js';
-import { markPaused, markRunning, markTerminal } from './jobs/spend-cap.js';
+import { markPaused, markRunning } from './jobs/spend-cap.js';
+import { markJobTerminal } from './jobs/terminal.js';
 import { createDecisionWaitPoller } from './decision-waits/poller.js';
 import { createReviewSync } from './review-rounds/runner.js';
 import { reconcileAdvances } from './commands/advance.js';
@@ -238,8 +239,8 @@ const intake = createIntake({
   shippedSkills: skillPack().discovery.map(({ name }) => name),
   plannerTicketLimit: env.OGM_NEW_GAME_PLAN_TICKET_LIMIT,
   coreRepo: env.OGM_CORE_BUMP_CORE_REPO || undefined,
-  failJob: (jobId) => void markTerminal(lifecycleDeps, jobId, 'failed'),
-  cancelJob: (jobId) => void markTerminal(lifecycleDeps, jobId, 'cancelled'),
+  failJob: (jobId) => markJobTerminal(lifecycleDeps, jobId, 'failed'),
+  cancelJob: (jobId) => markJobTerminal(lifecycleDeps, jobId, 'cancelled'),
   subscribeAdmitted(listener) {
     return deps.events.on('job.changed', ({ jobId, state }) => {
       if (state === 'admitted' || state === 'queued') listener(jobId);
