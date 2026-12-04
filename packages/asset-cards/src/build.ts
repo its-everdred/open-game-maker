@@ -44,15 +44,19 @@ async function cardFilesFor(root: string, top: string, id: string): Promise<stri
 }
 
 /** Card files: `<top>/<id>/collection.card.json` and `<top>/<id>/cards/**\/*.card.json`; extracted trees are never walked. */
-export async function cardFiles(root: string): Promise<string[]> {
-  const files: string[] = [];
+export async function* cardFileGroups(root: string): AsyncGenerator<string[]> {
   for (const top of TOPS) {
     const ids = (await entries(join(root, top))).sort();
     for (let at = 0; at < ids.length; at += 32) {
       const groups = await Promise.all(ids.slice(at, at + 32).map((id) => cardFilesFor(root, top, id)));
-      for (const group of groups) files.push(...group);
+      for (const group of groups) yield group;
     }
   }
+}
+
+export async function cardFiles(root: string): Promise<string[]> {
+  const files: string[] = [];
+  for await (const group of cardFileGroups(root)) files.push(...group);
   return files;
 }
 

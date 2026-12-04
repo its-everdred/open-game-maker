@@ -158,6 +158,7 @@ export async function indexUncardedPacks(
             };
         pack.rights = rights;
         const discovered: Partial<Record<CatalogKind, number>> = {};
+        const packSummary = { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl };
         const entries = await readdir(extractedPath, { recursive: true, withFileTypes: true });
         async function* files(): AsyncIterable<string> {
           for (const entry of entries) {
@@ -225,7 +226,7 @@ export async function indexUncardedPacks(
             id,
             title,
             kind,
-            pack: { id: pack.id, vendor: pack.vendor, title: pack.title, storeUrl: pack.storeUrl },
+            pack: packSummary,
             license: pack.license,
             rights,
             aiGenerated: pack.aiGenerated,
