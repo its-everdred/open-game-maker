@@ -3,12 +3,6 @@
   inset: 0;
 }
 
-.slice-screen .review-deck-replay {
-  border: 0;
-  background: var(--green-b);
-  color: black;
-}
-
 .slice-screen .review-deck-replay .icon svg path {
   fill: currentColor;
   stroke: none;
