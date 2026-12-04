@@ -435,12 +435,23 @@ async function runViewport(
         observation.frameStddev = await frameStddev(before);
         await page.waitForTimeout(800);
         const idle = await shot();
-        observation.idleChange = await changedShare(before, idle);
         const stick = await page
           .locator('[data-stick="move"]')
           .first()
           .boundingBox()
           .catch(() => null);
+        // The stick moves with the input: measure the game's drawn area only.
+        const exclude = stick
+          ? [
+              {
+                left: (stick.x - frame.x) / frame.width,
+                top: (stick.y - frame.y) / frame.height,
+                width: stick.width / frame.width,
+                height: stick.height / frame.height,
+              },
+            ]
+          : [];
+        observation.idleChange = await changedShare(before, idle, exclude);
         const dpad = await page
           .locator('[data-stick="move"][data-dpad] [data-direction="right"]')
           .first()
@@ -472,7 +483,7 @@ async function runViewport(
         else await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         writeFileSync(join(out, 'input.png'), moved);
         observation.input = input;
-        observation.inputChange = await changedShare(idle, moved);
+        observation.inputChange = await changedShare(idle, moved, exclude);
         progress(`${input}: idle ${observation.idleChange.toFixed(3)}, input ${observation.inputChange.toFixed(3)}`);
       }
     }
