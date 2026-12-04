@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Worker } from 'node:worker_threads';
 
 import { CARD_INDEX_VERSION, INDEX_PATH } from './index-constants.js';
-import { cardById } from './atlas.js';
+import { isAtlasSpriteId } from './atlas-identity.js';
 import { idIndexFresh, type Directories } from './id-fresh.js';
 import type { CardIndex, ResolvedCard } from './types.js';
 
@@ -131,7 +131,8 @@ export async function loadIdIndex(root: string, ids: readonly string[]): Promise
       throw new Error('index replaced');
     const result = { ...meta.shell, cards };
     for (const id of ids) {
-      if (!cards.some((card) => card.id === id)) {
+      if (isAtlasSpriteId(id) && !cards.some((card) => card.id === id)) {
+        const { cardById } = await import('./atlas.js');
         const atlas = cardById(root, result, id);
         if (atlas) cards.push(atlas);
       }

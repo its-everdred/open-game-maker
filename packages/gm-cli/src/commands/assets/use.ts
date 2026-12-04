@@ -1,16 +1,7 @@
 import { copyFile, lstat, mkdir, readFile, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import {
-  ATLAS_PACK,
-  cardById,
-  isAtlasSpriteId,
-  loadIdIndex,
-  materializeAtlasSprite,
-  packOf,
-  setFor,
-  type ResolvedCard,
-} from '@ogm/asset-cards/lookup';
+import { ATLAS_PACK, isAtlasSpriteId, loadIdIndex, packOf, setFor, type ResolvedCard } from '@ogm/asset-cards/lookup';
 import {
   povIdSchema,
   styleFamilyIdSchema,
@@ -264,7 +255,8 @@ export const command: GmCommand = {
         });
         continue;
       }
-      let card = byId.get(id) ?? cardById(assetsRoot, index, id);
+      let card = byId.get(id);
+      if (!card && isAtlasSpriteId(id)) card = (await import('@ogm/asset-cards/atlas')).cardById(assetsRoot, index, id);
       if (!card || card.card_type !== 'asset') {
         refusals.push({ code: 'rights', rule: 'unknown-id', id, detail: 'asset is not present in the current index' });
         continue;
@@ -322,7 +314,10 @@ export const command: GmCommand = {
         accepted.push({ card, files: [], existing, familyException, credit: metadata.credit, destinationRoot: null });
         continue;
       }
-      const atlas = packOf(card.id) === ATLAS_PACK ? await materializeAtlasSprite(assetsRoot, card) : undefined;
+      const atlas =
+        packOf(card.id) === ATLAS_PACK
+          ? await (await import('@ogm/asset-cards/atlas')).materializeAtlasSprite(assetsRoot, card)
+          : undefined;
       if (packOf(card.id) === ATLAS_PACK && atlas === undefined) {
         refusals.push({ code: 'rights', rule: 'missing-file', id, detail: 'Atlas row could not be materialized' });
         continue;
