@@ -259,6 +259,8 @@ export const command: GmCommand = {
                   )
                     elapsedMs = null;
                   if (elapsedMs === null || elapsedMs >= 1_000) await checkRenderedControl({ width, height });
+                  const sample: ResumeSample = { viewport: name, backgroundMs, elapsedMs };
+                  results.push(sample);
                   const observation = await page.evaluate(
                     async (since) => ({
                       serviceWorkerControlled: Boolean(navigator.serviceWorker?.controller),
@@ -313,13 +315,7 @@ export const command: GmCommand = {
                             : ('finished' as const),
                       durationMs: (item.ended ?? Date.now()) - item.started,
                     }));
-                  results.push({
-                    viewport: name,
-                    backgroundMs,
-                    elapsedMs,
-                    ...observation,
-                    requests: requestSamples,
-                  });
+                  Object.assign(sample, observation, { requests: requestSamples });
                   await page.screenshot({ path: join(out, `${name}-${backgroundMs}.png`), timeout: 60_000 });
                 }
               } catch (error) {

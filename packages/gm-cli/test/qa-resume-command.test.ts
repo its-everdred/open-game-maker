@@ -434,6 +434,76 @@ it.each([
   }
 });
 
+it('preserves a confirmed late resume when diagnostics stall', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'resume-late-control-'));
+  vi.useFakeTimers();
+  try {
+    const env = join(home, '.config/ogm/env');
+    mkdirSync(env, { recursive: true });
+    writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
+    writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
+    measureRenderedFrameRate.mockResolvedValue(60);
+    const selected = {
+      count: vi.fn().mockResolvedValue(1),
+      waitFor: vi.fn(),
+      getAttribute: vi.fn().mockResolvedValue('g_1'),
+      isVisible: vi.fn().mockResolvedValue(true),
+    };
+    const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
+    const evaluate = vi.fn(async (fn: () => unknown) => {
+      const source = String(fn);
+      if (source.includes('visibleSince')) return 1_000;
+      if (source.includes('serviceWorkerControlled')) return new Promise(() => {});
+      if (source.includes('dataset.qaResumeDocument') && !/dataset\.qaResumeDocument\s*=/.test(source))
+        return 'original';
+      if (source.includes('performance.now()')) return 0;
+      return undefined;
+    });
+    const page = {
+      on() {},
+      goto: vi.fn(),
+      locator: () => cell,
+      evaluate,
+      waitForTimeout: vi.fn(),
+      screenshot: vi.fn(),
+    };
+    launchWebkit.mockResolvedValueOnce({
+      newContext: vi.fn().mockResolvedValue({ addCookies: vi.fn(), newPage: () => page, close: vi.fn() }),
+      close: vi.fn(),
+    });
+    const out = vi.fn();
+    const pending = command.run(
+      {
+        cwd: home,
+        home,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: true,
+        limit: 10,
+        fields: null,
+        out,
+        err() {},
+        emit() {},
+        blobRoot: null,
+        blocklistFile: null,
+        env: {},
+      },
+      [],
+      { app: 'https://app.example.test', out: 'out' },
+    );
+    await vi.advanceTimersByTimeAsync(480_000);
+    const code = await pending;
+    const report = JSON.parse(out.mock.calls[0]![0]);
+    expect(code).toBe(1);
+    expect(measureRenderedFrameRate).toHaveBeenCalled();
+    expect(report.samples).toEqual(expect.arrayContaining([expect.objectContaining({ elapsedMs: 1_000 })]));
+  } finally {
+    vi.useRealTimers();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 it('reports a browser failure as a failed check and writes its report', async () => {
   const home = mkdtempSync(join(tmpdir(), 'resume-command-'));
   try {
