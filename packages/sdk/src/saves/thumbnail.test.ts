@@ -34,6 +34,7 @@ describe('save thumbnail', () => {
     const outputDraw = vi.fn();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
       return {
+        fillRect: vi.fn(),
         drawImage: (image: HTMLCanvasElement) => {
           drawn = image;
           outputDraw(image);

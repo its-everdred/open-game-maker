@@ -5,6 +5,7 @@ function visibleOpacity(element: Element, allowClipped = false): number {
     if (
       style.display === 'none' ||
       style.contentVisibility === 'hidden' ||
+      Number(style.opacity || 1) === 0 ||
       (node === element && style.visibility !== 'visible')
     )
       return 0;
@@ -35,13 +36,13 @@ function visibleOpacity(element: Element, allowClipped = false): number {
       return -1;
     if (!allowClipped && node instanceof HTMLCanvasElement) {
       if (style.objectFit && style.objectFit !== 'fill') return -1;
-      if (
-        (style.backgroundColor &&
-          style.backgroundColor !== 'transparent' &&
-          style.backgroundColor !== 'rgba(0, 0, 0, 0)') ||
-        (style.backgroundImage && style.backgroundImage !== 'none')
-      )
-        return -1;
+      if (style.backgroundImage && style.backgroundImage !== 'none') return -1;
+      const background = style.backgroundColor;
+      const solidBackground = background && background !== 'transparent' && background !== 'rgba(0, 0, 0, 0)';
+      // Group opacity must apply to the bitmap and its background together.
+      if (solidBackground && Number(style.opacity || 1) < 1) return -1;
+      // A CSS-sized canvas can paint a background even with no bitmap to sample.
+      if (solidBackground && (node.width === 0 || node.height === 0)) return -1;
       if ((style.outlineStyle && style.outlineStyle !== 'none') || (style.boxShadow && style.boxShadow !== 'none'))
         return -1;
       if (
@@ -413,9 +414,19 @@ export function captureSaveThumbnail(): string | undefined {
         pixels[1] === 0 &&
         pixels[2] === 0 &&
         pixels.every((value, index) => value === pixels[index % 4]);
+      // A canvas's solid CSS background paints below its bitmap and can hide lower layers.
+      context.globalAlpha = opacity;
+      context.fillStyle = getComputedStyle(canvas).backgroundColor;
+      const backgroundLeft = Math.floor((bounds.left - left) * scale);
+      const backgroundTop = Math.floor((bounds.top - top) * scale);
+      context.fillRect(
+        backgroundLeft,
+        backgroundTop,
+        Math.ceil((bounds.right - left) * scale) - backgroundLeft,
+        Math.ceil((bounds.bottom - top) * scale) - backgroundTop,
+      );
       if (!visible) continue;
       hasColor ||= !black;
-      context.globalAlpha = opacity;
       context.drawImage(layer, (bounds.left - left) * scale, (bounds.top - top) * scale);
     } catch {
       // An unreadable layer might hide another layer's pixels.

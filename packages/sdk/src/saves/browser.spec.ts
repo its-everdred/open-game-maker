@@ -850,10 +850,10 @@ test('masks inline SVG covering a canvas', async ({ page }) => {
   expect(pixel[2]).toBeLessThan(40);
 });
 
-test('declines CSS-painted canvas backgrounds that can hide other layers', async ({ page }) => {
+test('composites solid canvas backgrounds over lower layers', async ({ page }) => {
   await page.goto('/health');
   await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
-  const data = await page.evaluate(() => {
+  const pixels = await page.evaluate(async () => {
     const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
     document.body.innerHTML = '';
     const background = document.createElement('canvas');
@@ -870,9 +870,97 @@ test('declines CSS-painted canvas backgrounds that can hide other layers', async
     overlay.height = 100;
     Object.assign(overlay.style, { position: 'absolute', left: '0', top: '0', background: 'black' });
     document.body.append(overlay);
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const result = document.createElement('canvas');
+    result.width = image.width;
+    result.height = image.height;
+    const output = result.getContext('2d')!;
+    output.drawImage(image, 0, 0);
+    return [Array.from(output.getImageData(5, 20, 1, 1).data), Array.from(output.getImageData(120, 20, 1, 1).data)];
+  });
+  expect(pixels[0]![0]).toBeLessThan(40);
+  expect(pixels[1]![2]).toBeGreaterThan(150);
+  const zeroBitmap = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const base = document.createElement('canvas');
+    base.width = 200;
+    base.height = 100;
+    base.getContext('2d')!.fillRect(0, 0, 200, 100);
+    base.getContext('2d')!.fillStyle = 'blue';
+    base.getContext('2d')!.fillRect(0, 0, 100, 100);
+    document.body.append(base);
+    const cover = document.createElement('canvas');
+    cover.width = 0;
+    cover.height = 0;
+    Object.assign(cover.style, {
+      position: 'absolute',
+      width: '100px',
+      height: '100px',
+      left: '0',
+      top: '0',
+      backgroundColor: 'black',
+    });
+    document.body.append(cover);
     return sdk.captureSaveThumbnail();
   });
-  expect(data).toBeUndefined();
+  expect(zeroBitmap).toBeUndefined();
+
+  const fractionalOpacity = await page.evaluate(() => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    canvas.width = 100;
+    canvas.height = 100;
+    canvas.style.backgroundColor = 'red';
+    canvas.style.opacity = '0.5';
+    canvas.getContext('2d')!.fillStyle = 'blue';
+    canvas.getContext('2d')!.fillRect(0, 0, 100, 100);
+    document.body.append(canvas);
+    return sdk.captureSaveThumbnail();
+  });
+  expect(fractionalOpacity).toBeUndefined();
+});
+
+test('covers fractional canvas background edges conservatively', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const pixel = await page.evaluate(async () => {
+    const sdk = window as unknown as { captureSaveThumbnail: () => string | undefined };
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    const base = document.createElement('canvas');
+    base.width = 100;
+    base.height = 80;
+    base.getContext('2d')!.fillStyle = 'red';
+    base.getContext('2d')!.fillRect(0, 0, 100, 80);
+    document.body.append(base);
+    const cover = document.createElement('canvas');
+    cover.width = 50;
+    cover.height = 80;
+    Object.assign(cover.style, {
+      position: 'absolute',
+      left: '0.4px',
+      top: '0',
+      width: '49.2px',
+      height: '80px',
+      background: 'black',
+    });
+    document.body.append(cover);
+    const image = new Image();
+    image.src = sdk.captureSaveThumbnail() ?? '';
+    await image.decode();
+    const output = document.createElement('canvas');
+    output.width = image.width;
+    output.height = image.height;
+    const context = output.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    return Array.from(context.getImageData(49, 30, 1, 1).data);
+  });
+  // WebP compression can bleed a small amount of neighbouring red into the masked pixel.
+  expect(pixel[0]).toBeLessThan(80);
 });
 
 test('declines SVG overlays that can paint outside their bounds', async ({ page }) => {
