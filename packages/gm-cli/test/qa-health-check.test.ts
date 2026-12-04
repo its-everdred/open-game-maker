@@ -6,6 +6,7 @@ import { command } from '../src/commands/qa/health-check.js';
 import type { GmContext } from '../src/command.js';
 import {
   expectedHealthHttpError,
+  healthCaptureFrame,
   healthFrameReady,
   healthMenuError,
   healthAssetFailure,
@@ -15,6 +16,21 @@ import {
 } from '../src/qa-health-check.js';
 
 describe('health check diagnostics', () => {
+  it('classifies capture failures without retaining sensitive exception text', async () => {
+    const image = Buffer.from('frame');
+    expect(await healthCaptureFrame(async () => image)).toEqual({ image, error: null });
+    const timeout = Object.assign(new Error('private grant or URL'), { name: 'TimeoutError' });
+    expect(
+      await healthCaptureFrame(async () => {
+        throw timeout;
+      }),
+    ).toEqual({ error: 'timeout' });
+    expect(
+      await healthCaptureFrame(async () => {
+        throw new Error('private grant or URL');
+      }),
+    ).toEqual({ error: 'other' });
+  });
   it('distinguishes a blocked menu from browser closure and the overall deadline', () => {
     const timeout = Object.assign(new Error('locator.tap: Timeout 5000ms exceeded.'), { name: 'TimeoutError' });
     const closed = new Error('locator.tap: Target page, context or browser has been closed');
