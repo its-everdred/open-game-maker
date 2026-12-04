@@ -14,6 +14,7 @@
       "default": "./dist/browser.js"
     },
     "./assets": "./dist/assets.js",
+    "./credits": "./dist/credits.js",
     "./bridge": "./dist/bridge.js",
     "./game": "./dist/game.js",
     "./game-source": "./dist/game-source.js",

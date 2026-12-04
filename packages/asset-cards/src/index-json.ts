@@ -3,20 +3,37 @@ import { Worker } from 'node:worker_threads';
 import type { CardIndex } from './types.js';
 
 /** Write the same JSON shape in bounded batches; the caller owns atomic replacement. */
-export async function writeIndexJson(path: string, index: CardIndex): Promise<void> {
+export async function writeIndexJson(
+  path: string,
+  index: CardIndex,
+): Promise<Array<{ id: string; offset: number; length: number }>> {
   const file = await open(path, 'wx');
+  const offsets: Array<{ id: string; offset: number; length: number }> = [];
   try {
     const { cards, ...rest } = index;
     const head = JSON.stringify(rest);
-    await file.writeFile(`${head.slice(0, -1)},"cards":[`);
+    const prefix = `${head.slice(0, -1)},"cards":[`;
+    await file.writeFile(prefix);
+    const prefixLength = Buffer.byteLength(prefix);
+    let position = prefixLength;
     for (let at = 0; at < cards.length; at += 128) {
-      const batch = JSON.stringify(cards.slice(at, at + 128));
-      await file.writeFile(`${at ? ',' : ''}${batch.slice(1, -1)}`);
+      const batch: string[] = [];
+      for (const card of cards.slice(at, at + 128)) {
+        const comma = position > prefixLength ? ',' : '';
+        const text = JSON.stringify(card);
+        position += Buffer.byteLength(comma);
+        const length = Buffer.byteLength(text);
+        offsets.push({ id: card.id, offset: position, length });
+        position += length;
+        batch.push(comma, text);
+      }
+      await file.writeFile(batch.join(''));
     }
     await file.writeFile(']}\n');
   } finally {
     await file.close();
   }
+  return offsets;
 }
 
 // Parse the potentially large saved index away from the API event loop. Transfer

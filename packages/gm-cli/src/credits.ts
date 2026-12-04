@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { codeCreditsSchema, renderCredits as renderContractCredits, type AssetsLock } from '@ogm/contracts';
+import type { AssetsLock } from '@ogm/contracts/assets';
+import { codeCreditsSchema, renderCredits as renderContractCredits } from '@ogm/contracts/credits';
 
-export { renderCredits } from '@ogm/contracts';
+export { renderCredits } from '@ogm/contracts/credits';
 
 export function renderGameCredits(gameDir: string, lock: Pick<AssetsLock, 'assets'>): string {
   let raw: string;

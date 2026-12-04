@@ -5,13 +5,19 @@ import {
   ATLAS_PACK,
   cardById,
   isAtlasSpriteId,
-  loadIndex,
+  loadIdIndex,
   materializeAtlasSprite,
   packOf,
   setFor,
   type ResolvedCard,
-} from '@ogm/asset-cards';
-import { povIdSchema, styleFamilyIdSchema, type AssetMetadata, type AssetsLock, type LockEntry } from '@ogm/contracts';
+} from '@ogm/asset-cards/lookup';
+import {
+  povIdSchema,
+  styleFamilyIdSchema,
+  type AssetMetadata,
+  type AssetsLock,
+  type LockEntry,
+} from '@ogm/contracts/assets';
 
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { repoVisibility, requireAssetsRoot, resolveContainedPath } from '../../context.js';
@@ -205,14 +211,14 @@ export const command: GmCommand = {
   },
   async run(ctx, args, flags) {
     const assetsRoot = requireAssetsRoot(ctx);
-    const index = await loadIndex(assetsRoot);
-    const byId = new Map(index.cards.map((card) => [card.id, card]));
     let lock = await readLock(ctx.cwd);
     let ids = await idsFromArgs(ctx.cwd, args, flags.file);
     if (ids.length === 0 && flags.refresh === true && lock !== null) {
       ids = lock.assets.filter((entry) => !entry.id.startsWith('t3:')).map((entry) => entry.id);
     }
     if (ids.length === 0) throw new UsageError('no asset id given', 'gm assets use <id...>');
+    const index = await loadIdIndex(assetsRoot, [...ids, ...(lock?.assets.map((entry) => entry.id) ?? [])]);
+    const byId = new Map(index.cards.map((card) => [card.id, card]));
 
     if (lock === null) {
       const family = styleFamilyIdSchema.safeParse(flags.family);

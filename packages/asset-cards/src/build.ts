@@ -6,12 +6,13 @@ import process from 'node:process';
 import { validateCard, type AssetCard } from '@ogm/contracts';
 
 import { readIndexJson, writeIndexJson } from './index-json.js';
+import { writeIdIndex } from './id-index.js';
+import { CARD_INDEX_VERSION, INDEX_PATH } from './index-constants.js';
 import { resolve } from './resolve.js';
 import { SoundSetCardSchema, type SoundSetCard } from './sound-set.js';
 import type { CardIndex, IndexError, ResolvedCard } from './types.js';
 
-export const INDEX_PATH = join('index', 'cards.index.json');
-export const CARD_INDEX_VERSION = 4;
+export { CARD_INDEX_VERSION, INDEX_PATH } from './index-constants.js';
 const TOPS = ['packs', 'inspiration', 'sets'];
 const INDEX_IGNORE = '.indexignore';
 const PACK_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -158,8 +159,19 @@ export async function writeIndex(root: string, index: CardIndex): Promise<string
   const temporary = join(directory, `.cards.index.${process.pid}.${randomUUID()}.tmp`);
   await mkdir(directory, { recursive: true });
   try {
-    await writeIndexJson(temporary, index);
+    const offsets = await writeIndexJson(temporary, index);
+    const identity = await stat(temporary);
     await rename(temporary, path);
+    const published = await stat(path);
+    if (published.dev === identity.dev && published.ino === identity.ino) {
+      try {
+        await writeIdIndex(root, index, offsets, published);
+      } catch (error) {
+        process.emitWarning(
+          `could not write asset ID index: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
   } catch (error) {
     await unlink(temporary).catch(() => undefined);
     throw error;
@@ -177,6 +189,7 @@ async function freshIndex(root: string): Promise<CardIndex | null> {
     const after = await stat(path);
     // An atomic index replacement during worker parsing must not make old data appear fresh.
     if (
+      before.dev !== after.dev ||
       before.ino !== after.ino ||
       before.size !== after.size ||
       before.mtimeMs !== after.mtimeMs ||
