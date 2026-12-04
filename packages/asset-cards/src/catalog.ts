@@ -466,7 +466,17 @@ export function registerRecoveredSearch(
   extraSearchText.set(asset, text);
 }
 const postingsByIndex = new WeakMap<CatalogIndex, Map<string, Uint32Array>>();
-function searchTokens(text: string): string[] {
+/** The per-asset search state, so the persisted snapshot (catalog-snapshot.ts) can save and restore it. */
+export const catalogSearchState = {
+  textOf,
+  searchableText,
+  rankDocuments,
+  collectionKinds,
+  collectionAllowedKinds,
+  searchableStatus,
+  generatedSets,
+};
+export function searchTokens(text: string): string[] {
   return text
     .replace(/([a-zA-Z])([0-9])/g, '$1 $2')
     .replace(/([0-9])([a-zA-Z])/g, '$1 $2')

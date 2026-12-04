@@ -1,12 +1,14 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 
 import {
   buildIndex,
   buildMapIndex,
   coverageTable,
+  loadCatalog,
   loadFamilies,
   recompute,
+  writeCatalogSnapshot,
   writeFamilies,
   writeIndex,
   writeMapIndex,
@@ -101,6 +103,7 @@ async function runIndex(ctx: GmContext, flags: Record<string, unknown>): Promise
       'OGM_BLOB_ROOT=~/.local/share/ogm/blobs gm packs index --import-previews',
     );
   }
+  const started = Date.now();
   const index = await buildIndex(root);
   const imported = blobRoot ? await importPreviews(root, blobRoot, index) : null;
   const familyReport = flags.families === true ? recompute(index, loadFamilies()) : null;
@@ -110,6 +113,9 @@ async function runIndex(ctx: GmContext, flags: Record<string, unknown>): Promise
   const { specs } = await indexedSpecs(root, index);
   const { maps, hidden } = buildMapIndex(index, specs);
   await Promise.all([writeMapIndex(root, maps), writeMapLayouts(root, maps, specs)]);
+  // Searches read this persisted catalogue snapshot instead of re-walking every pack per call (#1771).
+  if (existsSync(join(root, 'catalog.json')))
+    writeCatalogSnapshot(root, await loadCatalog(root, index), index, started);
 
   const summary = {
     cards: index.cards.length,

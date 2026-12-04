@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { loadIndex, search } from '@ogm/asset-cards';
+import { loadIndex, search, searchCatalogue } from '@ogm/asset-cards';
 
 import { CommandError, EXIT, UsageError, type GmCommand } from '../../command.js';
 import { inventoryFile } from '../../decision-inventory.js';
@@ -184,9 +184,14 @@ export const command: GmCommand = {
     const branches = (await run(ctx, 'git', ['-C', root, 'ls-remote', '--heads', 'origin']))
       .split('\n')
       .filter((line) => [...workIds].some((number) => new RegExp(`(?:^|/)${number}(?:-|$)`).test(line)));
-    const assets = ctx.assetsRoot
-      ? search(await loadIndex(ctx.assetsRoot), { words: [...words], use: 'in-game', limit: ctx.limit })
-      : null;
+    // With a catalogue, the persisted snapshot answers in seconds; loading the full card index took a minute (#1771).
+    const assets = !ctx.assetsRoot
+      ? null
+      : existsSync(join(ctx.assetsRoot, 'catalog.json'))
+        ? (await searchCatalogue(ctx.assetsRoot, { words: [...words].join(' '), use: 'in-game' }, ctx.limit)).map(
+            (hit) => hit.card ?? hit.asset,
+          )
+        : search(await loadIndex(ctx.assetsRoot), { words: [...words], use: 'in-game', limit: ctx.limit });
     const report = {
       query,
       features: details,
