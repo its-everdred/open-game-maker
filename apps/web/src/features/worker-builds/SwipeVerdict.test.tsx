@@ -7,6 +7,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it('prevents native image dragging from cancelling a swipe', () => {
+  render(
+    <SwipeVerdict disabled={false} onSend={vi.fn()}>
+      <img src="/art.png" alt="Artwork" />
+    </SwipeVerdict>,
+  );
+  const drag = new Event('dragstart', { bubbles: true, cancelable: true });
+  fireEvent(screen.getByAltText('Artwork'), drag);
+  expect(drag.defaultPrevented).toBe(true);
+});
+
 it('lets a right swipe be undone before the verdict is sent', async () => {
   vi.useFakeTimers();
   const send = vi.fn().mockResolvedValue(undefined);
