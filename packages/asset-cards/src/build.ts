@@ -6,6 +6,7 @@ import process from 'node:process';
 import { validateCard, type AssetCard } from '@ogm/contracts';
 
 import { readIndexJson, writeIndexJson } from './index-json.js';
+import { lockIndex } from './index-lock.js';
 import { resolve } from './resolve.js';
 import { SoundSetCardSchema, type SoundSetCard } from './sound-set.js';
 import type { CardIndex, IndexError, ResolvedCard } from './types.js';
@@ -239,14 +240,23 @@ export async function isStale(root: string): Promise<boolean> {
 export async function loadIndex(root: string): Promise<CardIndex> {
   const current = await freshIndex(root);
   if (current) return current;
-  const index = await buildIndex(root);
+  const release = await lockIndex(root);
   try {
-    await writeIndex(root, index);
-  } catch (error) {
-    process.emitWarning(
-      `asset card index is stale and could not be written; using a fresh in-memory index (${error instanceof Error ? error.message : String(error)})`,
-      { code: 'OGM_ASSET_INDEX_READ_ONLY' },
-    );
+    if (release) {
+      const refreshed = await freshIndex(root);
+      if (refreshed) return refreshed;
+    }
+    const index = await buildIndex(root);
+    try {
+      await writeIndex(root, index);
+    } catch (error) {
+      process.emitWarning(
+        `asset card index is stale and could not be written; using a fresh in-memory index (${error instanceof Error ? error.message : String(error)})`,
+        { code: 'OGM_ASSET_INDEX_READ_ONLY' },
+      );
+    }
+    return index;
+  } finally {
+    release?.();
   }
-  return index;
 }
