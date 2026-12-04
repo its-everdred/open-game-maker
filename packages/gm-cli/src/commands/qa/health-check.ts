@@ -94,6 +94,14 @@ export const command: GmCommand = {
     let missingQaInvite = false;
     let hostInconclusive = false;
     const frameControl: { blank?: number; rendered?: number; postBlank?: number; postRendered?: number } = {};
+    let frameReadiness:
+      | {
+          iframeVisible: boolean | null;
+          canvasCount?: number;
+          loadingVisible?: boolean | null;
+          spreads?: (number | null)[];
+        }
+      | undefined;
     let sessionFamilyHash: string | undefined;
     let gamesHostMapping: { hostname: string; address: string } | undefined;
     const envDir = ctx.env?.OGM_ENV_DIR || join(ctx.home ?? homedir(), '.config', 'ogm', 'env');
@@ -144,7 +152,7 @@ export const command: GmCommand = {
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, gamesHostMapping, frameControl, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, gamesHostMapping, frameControl, frameReadiness, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
@@ -374,17 +382,24 @@ export const command: GmCommand = {
             if (state.bridge === 'error') throw new Error('bridge error');
             if (trace.some((entry) => entry.dir === 'in' && (entry.t === 'load.done' || entry.t === 'load.frame'))) {
               const iframe = page.locator('.game-frame iframe');
-              if (await iframe.isVisible().catch(() => false)) {
+              const iframeVisible = await iframe.isVisible().catch(() => null);
+              frameReadiness = { iframeVisible };
+              if (iframeVisible) {
                 const frame = await (await iframe.elementHandle())?.contentFrame();
                 const canvases = frame ? await frame.locator('canvas:visible').all() : [];
                 let painted = false;
                 const loadingVisible = await page
                   .locator('.game-loading-layer')
                   .isVisible()
-                  .catch(() => true);
+                  .catch(() => null);
+                frameReadiness.canvasCount = canvases.length;
+                frameReadiness.loadingVisible = loadingVisible;
+                frameReadiness.spreads = [];
                 for (const canvas of canvases.slice(0, 8)) {
                   const image = await canvas.screenshot({ timeout: 5_000 }).catch(() => undefined);
-                  if (image && healthFrameReady(trace, await frameStddev(image), BLANK_STDDEV, loadingVisible)) {
+                  const spread = image ? await frameStddev(image) : null;
+                  frameReadiness.spreads.push(spread);
+                  if (spread !== null && healthFrameReady(trace, spread, BLANK_STDDEV, loadingVisible !== false)) {
                     painted = true;
                     break;
                   }
