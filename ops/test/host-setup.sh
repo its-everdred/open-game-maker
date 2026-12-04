@@ -85,7 +85,9 @@ assert_grep 'ProtectHome=read-only' "$unit_dir/ogm-commit.service"
 assert_grep 'ReadWritePaths=-%h/.local/share/ogm' "$unit_dir/ogm-commit.service"
 
 assert_grep 'CPUWeight=200' "$unit_dir/ogm.slice"
-assert_grep "ExecStart=$repo/ops/bin/ogm-retention --apply" "$unit_dir/ogm-retention.service"
+assert_grep "ExecStart=$repo/ops/bin/ogm-retention" "$unit_dir/ogm-retention.service"
+# Dry run only until the creator allows deletions (quarantine moves included).
+for unit in ogm-retention ogm-retention-low-space; do assert_not_grep "--apply" "$unit_dir/$unit.service"; done
 assert_grep 'Slice=ogm-heavy.slice' "$unit_dir/ogm-retention-low-space.service"
 # Prod serving must win CPU and IO under fleet load (#1319): inside ogm.slice it outweighs the agents slice and a
 # host's game-builder fleet slice (default weight 100).

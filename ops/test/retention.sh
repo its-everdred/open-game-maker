@@ -8,14 +8,17 @@ tool=$here/../bin/ogm-retention
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 repo=$tmp/repo state=$tmp/state bin=$tmp/bin pw=$tmp/pw
-mkdir -p "$repo/assets-local/review/101" "$repo/assets-local/review/202-intro/sub" "$repo/assets-local/review/303" \
+mkdir -p "$repo/assets-local/review/101" "$repo/assets-local/review/202-intro/sub" "$repo/assets-local/review/202-intro/673-auto/78fbb8f3e" "$repo/assets-local/review/1052" "$repo/assets-local/review/2026-11-30" "$repo/assets-local/review/303" \
   "$repo/assets-local/review/404" "$repo/assets-local/review/606" "$repo/assets-local/review/707" "$repo/assets-local/review/808" "$repo/assets-local/review/blobs/505" "$repo/assets-local/review/202-intro/kept/deep" "$repo/assets-local/review/app/qa-e2e/abc" "$repo/assets-local/packs/kenney" \
   "$repo/ops/executor" "$repo/apps/web" "$bin" "$pw/chromium-1" "$pw/chromium-2"
-for f in 101/a.png 202-intro/final.png 202-intro/sub/draft.png 202-intro/raw.mp4 303/a.png 404/s.png 606/a.png 707/a.png 808/a.png blobs/505/s.png 202-intro/kept/deep/k.png app/qa-e2e/abc/s.png; do
+for f in 101/a.png 202-intro/673-auto/78fbb8f3e/final.png 1052/s.png 2026-11-30/d.png 202-intro/sub/draft.png 202-intro/raw.mp4 303/a.png 404/s.png 606/a.png 707/a.png 808/a.png blobs/505/s.png 202-intro/kept/deep/k.png app/qa-e2e/abc/s.png; do
   echo x > "$repo/assets-local/review/$f"
 done
 touch "$repo/assets-local/review/303/.keep" "$repo/assets-local/review/202-intro/kept/.keep" "$repo/assets-local/packs/kenney/orig.glb"
-echo 'judged:202 assets-local/review/202-intro/final.png' > "$repo/ops/executor/host-steps.done"
+printf 'other:1\njudged:673@78fbb8f3e\njudgedskip:1052@953c5bc6\n' > "$repo/ops/executor/host-steps.done"
+# A symlinked ticket dir and a symlinked file must never lead a rule into the packs.
+ln -s ../packs/kenney "$repo/assets-local/review/909"
+ln -s ../../packs/kenney/orig.glb "$repo/assets-local/review/202-intro/link.glb"
 echo '{"devDependencies":{"@playwright/test":"1"}}' > "$repo/apps/web/package.json"
 touch -d '60 days ago' "$pw/chromium-1" "$pw/chromium-2"
 old=$(date -u -d '30 days ago' +%FT%TZ) recent=$(date -u -d '5 days ago' +%FT%TZ)
@@ -45,9 +48,10 @@ assert_grep "WOULD	$r/202-intro/sub/draft.png" "$tmp/dry"
 assert_grep "WOULD	$pw/chromium-1" "$tmp/dry"
 assert_grep '#404 state unknown, kept' "$tmp/dry"
 assert_grep "WOULD	$r/606	" "$tmp/dry"
-for kept in 101 202-intro/final.png 202-intro/kept 303 404 707 808 blobs/ app/ packs/; do assert_not_grep "$r/$kept" "$tmp/dry"; done
+for kept in 101 202-intro/673-auto 202-intro/kept 303 404 707 808 909 1052 2026-11-30 blobs/ app/ packs/; do assert_not_grep "$r/$kept" "$tmp/dry"; done
 assert_not_grep "$pw/chromium-2" "$tmp/dry"
 assert_not_grep packs "$tmp/dry"
+assert_grep "REFUSED	$r/202-intro/link.glb" "$tmp/dry"
 [[ -f $r/202-intro/raw.mp4 ]] || fail 'dry run moved a file'
 
 # Without the open-review-card hook, apply keeps all review media.
@@ -69,11 +73,23 @@ export OGM_RETENTION_PROTECT_CMD="echo assets-local/review/202-intro/sub/draft.p
 [[ ! -e $r/606 && -n $(find "$state/quarantine" -path '*/606/a.png') ]] || fail 'closed ticket dir not quarantined'
 [[ -f $r/707/a.png && -f $r/808/a.png ]] || fail 'recent or keep-labelled ticket quarantined'
 [[ -f $r/202-intro/kept/deep/k.png && -f $r/blobs/505/s.png ]] || fail 'nested .keep or game blobs dir quarantined'
-[[ ! -e $r/202-intro/raw.mp4 && -f $r/202-intro/final.png && -f $r/101/a.png && -f $r/303/a.png ]] || fail 'apply selection'
+[[ ! -e $r/202-intro/raw.mp4 && -f $r/202-intro/673-auto/78fbb8f3e/final.png && -f $r/101/a.png && -f $r/303/a.png ]] || fail 'apply selection'
 [[ -f $repo/assets-local/packs/kenney/orig.glb && -d $pw/chromium-2 && ! -e $pw/chromium-1 ]] || fail 'apply protections'
 q=$(find "$state/quarantine" -name raw.mp4)
 [[ -n $q ]] || fail 'raw.mp4 not quarantined'
 ls "$state"/retention-*.log > /dev/null || fail 'no run log'
+
+[[ -f $r/1052/s.png && -f $r/2026-11-30/d.png && -L $r/202-intro/link.glb && -f $repo/assets-local/packs/kenney/orig.glb ]] \
+  || fail 'judgedskip, date-named, symlink or pack path moved'
+
+# An unknown judged line keeps all review media.
+cp "$repo/ops/executor/host-steps.done" "$tmp/done"
+echo 'judged:what' >> "$repo/ops/executor/host-steps.done"
+mkdir -p "$r/2021"; echo x > "$r/2021/a.png"
+"$tool" --apply > "$tmp/apply-bad"
+assert_grep "unknown judged line 'judged:what'" "$tmp/apply-bad"
+[[ -f $r/2021/a.png ]] || fail 'unknown judged line moved review media'
+cp "$tmp/done" "$repo/ops/executor/host-steps.done"
 
 # Quarantine older than 48 h is purged; a fresh one stays.
 mkdir -p "$state/quarantine/20200101T000000Z/x"

@@ -21,7 +21,9 @@ DAY = 86400
 REVIEW_DAYS = 14
 CACHE_DAYS = 30
 QUARANTINE_HOURS = 48
-TICKET_DIR = re.compile(r'^(\d+)(?:$|[-_.])')
+TICKET_DIR = re.compile(r'^(\d+)(?:$|[-_.](?!\d))')  # 202-intro, not 2026-11-30
+AUTO_DIR = re.compile(r'^(\d+)-auto$')  # review/<slug>/<n>-auto/<head>/ holds judged stills
+JUDGED = re.compile(r'^judged(?:skip)?:(\d+)@[0-9a-f]{7,40}$')
 
 p = argparse.ArgumentParser(description=__doc__)
 mode = p.add_mutually_exclusive_group()
@@ -74,7 +76,17 @@ def human(n):
 quarantine = os.path.join(state, 'quarantine')
 
 
+def under(path, root):
+    return path == root or path.startswith(root + os.sep)
+
+
 def select(path, rule, why):
+    # Only plain paths inside the rule roots move: a symlink never leads a rule into packs or sets.
+    real = os.path.realpath(path)
+    if os.path.islink(path) or not any(under(real, os.path.realpath(r)) for r in (review, pw_cache)) \
+            or any(under(real, os.path.realpath(os.path.join(repo, 'assets-local', n))) for n in ('packs', 'sets')):
+        out(f'REFUSED\t{path}\t-\t{rule}\toutside the rule roots or a symlink')
+        return
     out(f'{"QUARANTINE" if args.apply else "WOULD"}\t{path}\t{human(size(path))}\t{rule}\t{why}')
     if args.apply:
         dest = os.path.join(quarantine, stamp, path.lstrip('/'))
@@ -97,10 +109,15 @@ def review_rule():
         out(f'# review: {review} missing, skipped')
         return
     try:
-        judged = [l for l in open(done_file) if l.startswith('judged:')]
+        lines = [l.strip() for l in open(done_file) if l.startswith('judged')]
     except OSError as e:
         out(f'# review: cannot read judged list {done_file} ({e.strerror}), skipped')
         return
+    bad = [l for l in lines if not JUDGED.match(l)]
+    if bad:
+        out(f'# review: unknown judged line {bad[0]!r}, skipped')
+        return
+    judged = {JUDGED.match(l).group(1) for l in lines}
     protected = set()
     if protect_cmd:
         r = run(shlex.split(protect_cmd), cwd=repo)
@@ -115,10 +132,10 @@ def review_rule():
     else:
         out('# review: OGM_RETENTION_PROTECT_CMD unset; --apply will skip review media')
 
-    def kept(abs_path, rel):
+    def kept(abs_path):
         real = os.path.realpath(abs_path)
-        return (any(rel in l or abs_path in l for l in judged)
-                or any(real == p or real.startswith(p + os.sep) or p.startswith(real + os.sep) for p in protected))
+        return (any((m := AUTO_DIR.match(part)) and m.group(1) in judged for part in abs_path.split(os.sep))
+                or any(under(real, p) or under(p, real) for p in protected))
 
     dirs = [(m.group(1), e) for e in sorted(os.listdir(review)) if (m := TICKET_DIR.match(e))]
 
@@ -130,7 +147,7 @@ def review_rule():
 
     for ticket, rel_dir in dirs:
         top = os.path.join(review, rel_dir)
-        if os.path.exists(os.path.join(top, '.keep')):
+        if os.path.islink(top) or ticket in judged or os.path.exists(os.path.join(top, '.keep')):
             continue
         r = run(['gh', 'issue', 'view', ticket, '-R', gh_repo, '--json', 'state,closedAt,labels'])
         if r.returncode:
@@ -144,9 +161,9 @@ def review_rule():
             continue
         why = f'#{ticket} closed {issue["closedAt"][:10]}'
         files = [os.path.join(d, f) for d, _, fs in os.walk(top) for f in fs]
-        keep = [f for f in files if kept(f, os.path.relpath(f, repo))
+        keep = [f for f in files if kept(f)
                 or any(os.path.exists(os.path.join(d, '.keep')) for d in ancestors(f, top))]
-        if not keep and not kept(top, os.path.relpath(top, repo)):
+        if not keep and not kept(top):
             select(top, 'review-closed-14d', why)
             continue
         for f in sorted(set(files) - set(keep)):
@@ -173,7 +190,7 @@ else:
     elif os.path.isdir(pw_cache):
         for e in sorted(os.listdir(pw_cache)):
             path = os.path.join(pw_cache, e)
-            if os.path.isdir(path) and path not in wanted and not e.startswith('.') \
+            if os.path.isdir(path) and os.path.realpath(path) not in {os.path.realpath(w) for w in wanted} and not e.startswith('.') \
                     and now - os.path.getmtime(path) > CACHE_DAYS * DAY:
                 select(path, 'playwright-unreferenced', 'not in the lockfile playwright install set')
     for cmd in (['npm', 'cache', 'verify'], ['pnpm', 'store', 'prune']):
