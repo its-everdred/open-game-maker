@@ -8,33 +8,44 @@ afterEach(() => {
 });
 
 describe('save thumbnail', () => {
-  it('captures the largest game canvas at a bounded size', () => {
-    const small = document.createElement('canvas');
-    small.width = 100;
-    small.height = 100;
+  it('captures a drawn layer beneath a larger transparent overlay', () => {
+    const nativeStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) =>
+      pseudo ? ({ content: 'none' } as CSSStyleDeclaration) : nativeStyle(element),
+    );
     const source = document.createElement('canvas');
-    source.width = 800;
-    source.height = 450;
-    document.body.append(small, source);
-    const drawImage = vi.fn();
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      drawImage,
-      getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, 255, 1, 0, 0, 255]) }),
-    } as unknown as CanvasRenderingContext2D);
+    source.width = 390;
+    source.height = 844;
+    const overlay = document.createElement('canvas');
+    overlay.width = 780;
+    overlay.height = 1688;
+    document.body.append(source, overlay);
+    for (const canvas of [source, overlay]) {
+      vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        right: 390,
+        bottom: 844,
+        width: 390,
+        height: 844,
+      } as DOMRect);
+    }
+    let drawn: HTMLCanvasElement | undefined;
+    const outputDraw = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      return {
+        drawImage: (image: HTMLCanvasElement) => {
+          drawn = image;
+          outputDraw(image);
+        },
+        getImageData: () => ({ data: new Uint8ClampedArray(drawn === source ? [1, 2, 3, 255] : [0, 0, 0, 0]) }),
+      } as unknown as CanvasRenderingContext2D;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext);
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/webp;base64,YWJj');
     expect(captureSaveThumbnail()).toBe('data:image/webp;base64,YWJj');
-    expect(drawImage).toHaveBeenCalledWith(source, 0, 0, 160, 90);
-    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
-      drawImage: () => {
-        throw new Error('tainted');
-      },
-    } as unknown as CanvasRenderingContext2D);
-    expect(captureSaveThumbnail()).toBeUndefined();
-    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
-      drawImage: vi.fn(),
-      getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, 0, 0, 0, 0, 0]) }),
-    } as unknown as CanvasRenderingContext2D);
-    expect(captureSaveThumbnail()).toBeUndefined();
+    expect(outputDraw.mock.calls[0]?.[0]).toBe(source);
+    expect(outputDraw.mock.calls[2]?.[0]).toBe(overlay);
+    expect(outputDraw).toHaveBeenCalledTimes(3);
   });
 
   it('samples after frame callbacks, throttles capture, and stops on disposal', async () => {
@@ -64,6 +75,25 @@ describe('save thumbnail', () => {
     await Promise.resolve();
     expect(capture).toHaveBeenCalledTimes(1);
     expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('does not sample a queued frame after pause', async () => {
+    let frame!: () => void;
+    const capture = vi.fn(() => 'incomplete-hud');
+    const cache = createSaveThumbnailCache({
+      onFrame: (callback) => {
+        frame = callback;
+        return () => undefined;
+      },
+      capture,
+      now: () => 0,
+    });
+    frame();
+    cache.pause();
+    await Promise.resolve();
+    expect(capture).not.toHaveBeenCalled();
+    expect(cache.atOffset(0)).toBeUndefined();
+    cache.dispose();
   });
 
   it('keeps recent stills for the bug report offsets', async () => {
@@ -144,7 +174,8 @@ describe('save thumbnail', () => {
     time = 30_000;
     frame();
 
-    expect(cache.atOffset(0)).toEqual({ at: 10_000, image: 'paused-frame' });
+    expect(cache.atOffset(0)).toEqual({ at: 10_000, image: 'still-10000' });
+    expect(capture).toHaveBeenCalledTimes(11);
     expect(cache.atOffset(5_000)).toEqual({ at: 5_000, image: 'still-5000' });
     expect(cache.atOffset(10_000)).toEqual({ at: 0, image: 'still-0' });
     cache.resume();
@@ -152,16 +183,16 @@ describe('save thumbnail', () => {
     cache.dispose();
   });
 
-  it('does not relabel an older frame with the pause time when pause capture fails', async () => {
+  it('does not resample or relabel an older frame on pause', async () => {
     let frame!: () => void;
     let time = 0;
-    let pauseCaptureFails = false;
+    let paused = false;
     const cache = createSaveThumbnailCache({
       onFrame: (callback) => {
         frame = callback;
         return () => undefined;
       },
-      capture: () => (pauseCaptureFails ? undefined : `still-${time}`),
+      capture: () => (paused ? 'incomplete-hud' : `still-${time}`),
       now: () => time,
     });
 
@@ -170,7 +201,7 @@ describe('save thumbnail', () => {
       await Promise.resolve();
     }
     time = 5_000;
-    pauseCaptureFails = true;
+    paused = true;
     cache.pause();
 
     expect(cache.atOffset(0)).toEqual({ at: 3_000, image: 'still-3000' });
