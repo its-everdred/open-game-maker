@@ -151,14 +151,14 @@ export function createOutboxRelay(deps: RelayDeps) {
       .map((pin) => resolve(pin.root))
       .filter((root) => root === base || root.startsWith(base + sep))
       .map((root) => join(root, '.gm', 'outbox'));
+    const isDirectory = (path: string) =>
+      lstat(path).then(
+        (stats) => stats.isDirectory(),
+        () => false,
+      );
     for (const dir of dirs) {
-      if (
-        !(await lstat(dir).then(
-          (stats) => stats.isDirectory(),
-          () => false,
-        ))
-      )
-        continue;
+      // Neither `.gm` nor `outbox` may be a symlink out of the sandbox's workspace.
+      if (!(await isDirectory(dirname(dir))) || !(await isDirectory(dir))) continue;
       if (timer && !watchers.has(dir)) {
         try {
           const watcher = watch(dir, () => void scan());

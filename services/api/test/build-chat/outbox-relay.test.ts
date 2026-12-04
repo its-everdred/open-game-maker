@@ -160,14 +160,22 @@ describe('outbox relay', () => {
     expect(rejected()).toEqual([]);
   });
 
-  it('ignores a registered workspace outside the relay root', async () => {
-    const { deps, relay } = await setup({ registered: false });
+  // A registered workspace is read wherever it sits under the root (the old walk stopped six levels down), and a
+  // registration outside the root is never read.
+  it('reads registered workspaces at any depth under the root, and none outside it', async () => {
+    const { root, deps, relay } = await setup({ registered: false });
+    const deep = join(root, 'a', 'b', 'c', 'd', 'e', 'f', 'g');
     const outside = await mkdtemp(join(tmpdir(), 'ogm-chat-outside-'));
-    await mkdir(join(outside, '.gm', 'outbox'), { recursive: true });
-    await appendFile(join(outside, '.gm/outbox/chat.jsonl'), line({}, { kind: 'text', text: 'outside' }));
-    registerWorkspace(deps.sqlite, JOB_ID, outside);
+    for (const [workspace, id, text] of [
+      [deep, ULIDS[0], 'deep'],
+      [outside, ULIDS[1], 'outside'],
+    ] as const) {
+      await mkdir(join(workspace, '.gm', 'outbox'), { recursive: true });
+      await appendFile(join(workspace, '.gm/outbox/chat.jsonl'), line({ id }, { kind: 'text', text }));
+      registerWorkspace(deps.sqlite, JOB_ID, workspace);
+    }
     await relay().scan();
-    expect(listSince(deps.sqlite, JOB_ID, 0)).toEqual([]);
+    expect(listSince(deps.sqlite, JOB_ID, 0).map((row) => row.text)).toEqual(['deep']);
   });
 
   it('rejects a line for a job the directory does not know', async () => {

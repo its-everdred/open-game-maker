@@ -101,7 +101,10 @@ export async function listTracks(checkout: string, gamePath: string, revision = 
   if (!tracks) {
     tracks = readTracks(checkout, gamePath, head);
     tracksByCommit.set(key, tracks);
-    tracks.catch(() => tracksByCommit.delete(key));
+    const loading = tracks;
+    loading.catch(() => {
+      if (tracksByCommit.get(key) === loading) tracksByCommit.delete(key);
+    });
     if (tracksByCommit.size > TRACKS_CACHED) tracksByCommit.delete(tracksByCommit.keys().next().value!);
   }
   return structuredClone(await tracks);
