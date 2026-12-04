@@ -251,6 +251,7 @@ function ConversationActivity({ gameId, creatorId, onClose }: { gameId: string; 
       <li key={item.id}>
         <button
           type="button"
+          className="worker-tracker-row"
           onClick={() => {
             void (async () => {
               if (item.phase && item.phase !== 'released')
@@ -262,8 +263,12 @@ function ConversationActivity({ gameId, creatorId, onClose }: { gameId: string; 
             })().catch(() => pushToast('The conversation could not be resumed. Try again.'));
           }}
         >
-          {title}
+          <strong>{title}</strong>
         </button>
+        <ProgressBar
+          worker={{ ticket: item.id, title, percent: null, etaSeconds: null }}
+          label="Progress unavailable"
+        />
       </li>
     );
   });

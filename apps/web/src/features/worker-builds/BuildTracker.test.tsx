@@ -56,6 +56,10 @@ describe('build tracker', () => {
       </QueryClientProvider>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Bug report' }, { timeout: 15_000 }));
+    expect(screen.getByRole('progressbar', { name: 'Bug report progress' })).toHaveAttribute(
+      'aria-valuetext',
+      'Progress unavailable',
+    );
     expect(openConversation).toHaveBeenCalledWith('c_1', { gameId: 'game', branchId: 'main', title: 'Bug report' });
   });
   it('resumes a held conversation before opening it from activity', async () => {
