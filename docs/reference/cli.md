@@ -18,6 +18,8 @@ asset-reference-only ignore rules, and CI that typechecks, tests, and builds the
 gm new <game-2d|game-3d|game-multiplayer> <slug> [--family <id>] [--set <id>] [--pov <id>]
 ```
 
+`gm new --pov` accepts pack camera names (`isometric`, `top-down`, `third-person`, `first-person`) and writes the matching SDK point-of-view ID to the game lock. A generic `3d` tag defaults to `follow`; `undetermined` leaves the point of view unset.
+
 Run the command inside an initialized instance repository. It creates `games/<slug>/`, gives the game a unique
 `@game/<slug>` workspace package name, copies the scaffold-only engine template, records the creation choices in
 `gm.lock.json` and writes `AGENTS.md`. Skills are supplied by the platform to workers. It does not install

@@ -2,9 +2,9 @@
 
 ## When to ask
 
-Ask when the answer changes code structure, assets, controls, camera, player count, the core loop, the world's shape,
+Ask when the answer changes code structure, assets, controls, player count, the core loop, the world's shape,
 the story's spine or the music direction. Do not ask about anything the creation choices, chat, voice or pastes already
-answer. Do not ask about details with a safe, reversible default (exact numbers, minor names, menu wording).
+answer. Derive the camera from the chosen style card’s source pack; do not ask a camera question. Do not ask about details with a safe, reversible default (exact numbers, minor names, menu wording).
 
 Prefer an open question when the player clearly has an idea in mind ("What happens when you reach the top of the
 tower?"). When they are unsure or the space is large, raise an option set with media instead: about ten options
