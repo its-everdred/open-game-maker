@@ -859,11 +859,11 @@ Each run appends to `~/.local/state/ogm/purge/retention-<date>.log`.
   that resolves outside `assets-local/review` or the Playwright cache, or into `packs` or `sets`, is refused.
 
 Install on the NUC only. Run `ops/bin/ogm-host-setup.sh` to render the units, put any overrides in
-`~/.config/ogm/env/retention.env`, review one dry run, then run
-`systemctl --user enable --now ogm-retention.timer ogm-retention-low-space.timer`. The units run dry: the creator
-allows no deletions yet, quarantine moves included. Add `--apply` to both `ExecStart` lines only when he says so. The
-nightly timer runs at 03:30 Pacific. The hourly timer runs only when free space on the repo's filesystem is below 150 GB. Both run in
-`ogm-heavy.slice` at idle IO priority. Host setup renders the units but does not enable them.
+`~/.config/ogm/env/retention.env`, review one dry run, then run `systemctl --user enable --now ogm-retention.timer
+ogm-retention-low-space.timer`. The units run dry: the creator allows no deletions yet, quarantine moves included. Add
+`--apply` to both `ExecStart` lines only when he says so. The nightly timer runs at 03:30 Pacific. The hourly timer runs
+only when free space on the repo's filesystem is below 150 GB. Both run in `ogm-heavy.slice` at idle IO priority. Host
+setup renders the units but does not enable them.
 
 ### Set the initial creator names
 
