@@ -821,6 +821,17 @@ for (const viewport of [
         },
       );
       await page.goto(`/g/${game.gameId}?mode=edit&test`, { waitUntil: 'domcontentloaded' });
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () =>
+                (window as TestWindow & { __ogmHost?: { game?: { bridgeState?: string } } }).__ogmHost?.game
+                  ?.bridgeState,
+            ),
+          { timeout: 120_000 },
+        )
+        .toBe('ready');
       await expect(page.getByLabel('Game editor')).toBeVisible({ timeout: 120_000 });
       const gameFrame = () =>
         page
