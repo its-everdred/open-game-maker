@@ -157,23 +157,25 @@ review_rule()
 
 # --- package caches, monthly ----------------------------------------------------------------
 cache_stamp = os.path.join(state, 'caches.last')
-if os.path.exists(cache_stamp) and now - os.path.getmtime(cache_stamp) < CACHE_DAYS * DAY:
+# Low space skips the monthly gate: pruning caches is the only rule that frees space before quarantine expires.
+if args.if_free_below is None and os.path.exists(cache_stamp) and now - os.path.getmtime(cache_stamp) < CACHE_DAYS * DAY:
     out('# caches: cleaned within 30 days, skipped')
 else:
     # Each package may pin its own playwright; one failed listing keeps every browser.
+    ok = True
     pkgs = [os.path.dirname(f) for f in glob.glob(os.path.join(repo, '*/*/package.json'))
             if '"playwright"' in open(f).read() or '"@playwright/test"' in open(f).read()]
     listings = [run(['pnpm', 'exec', 'playwright', 'install', '--dry-run'], cwd=d) for d in pkgs]
     wanted = {m for r in listings for m in re.findall(r'Install location:\s*(\S+)', r.stdout)}
     if not listings or any(r.returncode for r in listings) or not wanted:
         out('# caches: cannot list lockfile playwright browsers, browsers kept')
+        ok = False
     elif os.path.isdir(pw_cache):
         for e in sorted(os.listdir(pw_cache)):
             path = os.path.join(pw_cache, e)
             if os.path.isdir(path) and path not in wanted and not e.startswith('.') \
                     and now - os.path.getmtime(path) > CACHE_DAYS * DAY:
                 select(path, 'playwright-unreferenced', 'not in the lockfile playwright install set')
-    ok = True
     for cmd in (['npm', 'cache', 'verify'], ['pnpm', 'store', 'prune']):
         if not args.apply:
             out(f'WOULD\t{" ".join(cmd)}\t-\tcache-monthly\ttool-managed garbage collection')

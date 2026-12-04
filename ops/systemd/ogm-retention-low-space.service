@@ -10,4 +10,5 @@ Nice=19
 Environment=OGM_REPO=@REPO@
 EnvironmentFile=-%h/.config/ogm/env/retention.env
 ExecStart=@REPO@/ops/bin/ogm-retention --apply --if-free-below 150
+TimeoutStartSec=2h
 NoNewPrivileges=yes

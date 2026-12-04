@@ -70,6 +70,14 @@ mkdir -p "$state/quarantine/20200101T000000Z/x"
 [[ ! -e $state/quarantine/20200101T000000Z && -n $(find "$state/quarantine" -name raw.mp4) ]] || fail 'quarantine expiry'
 assert_grep 'caches: cleaned within 30 days' "$tmp/apply2"
 
+# Low space runs the caches despite the monthly stamp; a failed listing leaves no stamp.
+"$tool" --apply --if-free-below 1e9 > "$tmp/low"
+assert_grep 'RAN	pnpm store prune' "$tmp/low"
+rm -f "$state/caches.last"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$bin/pnpm"
+"$tool" --apply > /dev/null
+[[ ! -e $state/caches.last ]] || fail 'cache stamp written after a failed listing'
+
 # Low-space trigger exits when there is room.
 "$tool" --apply --if-free-below 0 | grep -q 'nothing to do' || fail 'free-space gate'
 echo 'retention: ok'

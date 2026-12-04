@@ -853,7 +853,8 @@ Each run appends to `~/.local/state/ogm/purge/retention-<date>.log`.
   keeps everything it covers. Without `OGM_RETENTION_PROTECT_CMD`, `--apply` skips review media; set it to `true` to
   protect no card paths.
 - **Package caches, at most monthly:** `npm cache verify`, `pnpm store prune`, and Playwright browser directories older
-  than 30 days that no package's `playwright install --dry-run` lists. A failed listing keeps every browser.
+  than 30 days that no package's `playwright install --dry-run` lists. A failed listing keeps every browser and retries
+  next run. The low-space run cleans caches every time: quarantined files free space only when the batch expires.
 - Never selected: pack originals, `sets`, published builds, logs and analytics. No rule reaches them.
 
 Install on the NUC only. Run `ops/bin/ogm-host-setup.sh` to render the units, put any overrides in
