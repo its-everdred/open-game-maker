@@ -23,6 +23,7 @@ description: Run Open Game Maker's agent fleet as its Executor. The OGM layer ov
 | games (its-everdred/open-games) | 940a3884be | `~/games/open-games` |
 
 - Run `aiur-main` from the matching checkout.
+- A restart must cost less than the stall it treats: short dispatch stalls clear by themselves in ~5 min, a keep-agents restart under load costs 15–20 min (12-03: three games outages were our own watchdog's).
 - Only the core-ops lane restarts a daemon, and never while auto-update has a swap pending ("build of … started" with no later "restarted … on"); a restart without `--keep-agents` TERMs every process under `~/.aiur/w` (12-03: three restarters collided, games down 18 min; og-merge 1395 killed).
 - Never touch Kevin's 5c1b32aea9.
 - **When a daemon RPC times out** ("timed out after 10s"), retry it with `AIUR_CONTROL_RPC_TIMEOUT_SECONDS=90`; status took about 60 s at load 45 on 2026-11-28. If it still hangs, use the no-GenServer.call stack dump (`bin/aiur rpc` with `RELEASE_NODE=aiur-$USER-<key>@127.0.0.1` and the cookie in `~/.config/aiur/cookie`) to find the blocked process before restarting anything.
