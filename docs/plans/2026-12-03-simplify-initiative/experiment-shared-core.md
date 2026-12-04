@@ -392,6 +392,13 @@ cache written 23:46:04Z, `exit=0` 23:55:42Z. No `asset cache not reused` / `not 
 | 22:08Z fill (#1395 bump) | 10.5 min | 17.5 min | not recorded |
 | 23:37Z reuse (#1397 automerge) | **9.0 min** | 18.7 min | ~102–110 |
 
+**Correction (c11, 2026-12-04 06:45Z):** the "about 1.5 min saved" below is a single-run difference (10.5 − 9.0 min,
+n = 1, load differs), not a measured saving. It was carried as "cache reuse saved about 1.5 min (n=1)" into the 00:15Z
+meta pass (`docs/meta/2026-12-04/0015.md`, Shared core line) and is **not supported**: the second reuse ran 4.5 min
+*slower* (table below), and the bracket cannot separate asset encoding from install, build or index parse. It is also
+not an og-local-ci saving: `og-local-ci.sh` keeps no cache (`~/.cache/og-ci` holds only per-run worktrees); the only
+cache in play is #1941's `~/.cache/ogm/publish-assets/<slug>`, used by `gm publish`.
+
 Reading: about 1.5 min saved on the bracket that holds install+build. If the stages before install took the same time
 on both runs (2.8 min on the fill run: 10.5 − 7.7), reuse install+build is about 6.2 min against 7.7 min filling, far
 from the 8.8 min re-encode in #1385's profile, so most of install+build is not asset encoding at this load. n = 1 and load differs; the per-stage split needs `gm publish` stage timestamps (asked on core #1940). The
@@ -459,6 +466,39 @@ so one game, #1874). Publish queued 03:17:59Z, 0 lock wait, its own index cache 
 are part (fallback review posted: no `docs/restorebound/decisions.json`). Load ~90 at CI start. The #1957 cache key is
 `sha256([root, scope])` (`publish-index-cache.ts` `cacheFile`), one file per game scope, so this was a **cold fill
 too**, not a warm read; a warm #1957 read needs a second publish of the same game (Blobs or RestoreBound next).
+
+### Cycle 11 (descriptive, 06:37Z →; combined metrics lane, replaces c10 and the Gas City lane)
+
+Method as cycle 10 (one background waiter, 10 s samples of the cache births/mtimes and `index/cards.index.json`, exit on
+a new publish log, a bump/request line in `auto-update.log`, or `executor/.core-bump-request`). Publish logs carry no
+per-line stamps: "queue" is the log name, "kept cache" the birth of `publish-assets/<slug>`, "exit" the log's mtime.
+
+**Second and third RestoreBound publishes on #1957 code** (stack `e69dd5c82` / `ff110a633`, both carry #1957; same
+asset ids as 03:17Z: #1409 and #1408 changed only `src/` and tests, no `assets.lock.json`):
+
+| RestoreBound publish | #1957 index cache | queue → index cache written | queue → kept cache | wall | QA steps in log | load |
+|---|---|---|---|---|---|---|
+| 03:17:59Z (#1403, c10) | cold fill | 9.7 min | not recorded | 25.4 min | review fallback + boot + play | ~90 |
+| 05:57:51Z (#1409) | **unknown** (see below) | not sampled | 7.8 min (06:05:38Z) | **10.1 min** | none | ~83 |
+| 06:36:14Z (#1408) | **cold** (rewritten 06:37:47Z) | 1.55 min | 3.3 min (06:39:32Z) | **5.8 min** | none | ~57 |
+
+**Why no warm read yet:** the global card index `assets-local/index/cards.index.json` (384 MB) was rebuilt
+05:59:42–05:59:59Z, in the middle of the 05:57Z publish. #1957's cache is valid only while that file's signature
+(dev, inode, size, mtime, ctime) matches (`publish-index-cache.ts` `tryLoadPublishIndex`), so the 06:36Z run had to
+re-parse (cold, file rewritten 06:37:47Z). Whether the 05:57Z run read warm cannot be told: its entry was overwritten at
+06:37Z and the waiter was not yet sampling. The 05:59Z writer is not identified (not `catalog-on-ask`, last rebuild
+12-03 14:28Z; not auto-update; no host-steps line). **Every global index rebuild invalidates every game's #1957 entry**,
+so the warm path only helps publishes between rebuilds; the rebuild rate is now logged by the waiter.
+
+Reading: the cold 06:36Z run was 4.3 min faster than the 05:57Z run at lower load, so the wall times here are dominated
+by load and by whether the post-publish QA steps ran (25.4 min with them, 5.8–10.1 without), not by the index cache.
+No lock contention (0 wait on all three), so no #1940 queue reading.
+
+**Dusk Helm #1941 cache reuse: none.** `publish-assets/dusk-helm` is still the 12-03 22:43:22Z fill; there has been no
+Dusk Helm publish since 22:25Z (hold). Reading closed as n = 0.
+
+**Partial bump:** no `.core-bump-request` and no bump line in `auto-update.log` since the 23:14:36Z merge of the #1395
+request. Pending.
 
 ## Appendix: frozen baseline output
 
