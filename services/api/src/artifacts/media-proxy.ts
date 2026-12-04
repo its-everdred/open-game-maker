@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import type { ApiBindings } from '../app/types.js';
 import { authorizedGrant } from './authorized-grant.js';
+import { loadingFallback } from './loading-fallback.js';
 
 // Only media is exposed on the app origin. Game HTML and scripts must remain on the isolated games origin.
 const MEDIA_PATH =
@@ -19,6 +20,8 @@ export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
   const match = MEDIA_PATH.exec(path);
   if (!match || path.split('/').some((part) => part === '.' || part === '..')) return c.notFound();
   const [, gameId, buildId, file] = match;
+  const loadingPreview = c.req.query('loadingPreview') === '1';
+  if (loadingPreview && !file!.endsWith('.png')) return c.notFound();
   const token = await authorizedGrant(c.get('deps'), c.get('principal'), gameId!, buildId!, c.req.raw.headers);
   if (!token) return c.notFound();
   const origin = new URL(c.get('deps').config.gamesOrigin).origin;
@@ -26,7 +29,7 @@ export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
   if (target.origin !== origin) return c.notFound();
   const headers = new Headers();
   const range = c.req.header('range');
-  if (range) headers.set('range', range);
+  if (range && !loadingPreview) headers.set('range', range);
   let response: Response;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
@@ -63,6 +66,22 @@ export async function mediaProxy(c: Context<ApiBindings>): Promise<Response> {
     'Cross-Origin-Resource-Policy': 'cross-origin',
     'Referrer-Policy': 'no-referrer',
   });
+  if (loadingPreview) {
+    if (response.status !== 200) {
+      await response.body?.cancel();
+      return c.text('Media unavailable', 502, { 'Cache-Control': 'no-store' });
+    }
+    if (c.req.method === 'HEAD') return new Response(null, { status: 200, headers: output });
+    const bodyTimer = setTimeout(() => controller.abort(), 30_000);
+    let image: Uint8Array | null;
+    try {
+      image = await loadingFallback(response);
+    } finally {
+      clearTimeout(bodyTimer);
+    }
+    if (!image) return c.text('Media unavailable', 503, { 'Cache-Control': 'no-store', 'Retry-After': '1' });
+    return new Response(new Uint8Array(image), { status: 200, headers: output });
+  }
   for (const name of ['content-range', 'accept-ranges']) {
     const value = response.headers.get(name);
     if (value) output.set(name, value);

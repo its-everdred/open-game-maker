@@ -71,6 +71,25 @@ async function createGame(app: Awaited<ReturnType<typeof makeApp>>['app'], user 
 }
 
 describe('games routes', () => {
+  it('keeps list access reads constant as more games are added', async () => {
+    const deps = makeDeps();
+    seedFamily(deps);
+    const add = (name: string) =>
+      createGameRow(deps.db, { familyId, ownerId: creator.userId, title: name, repoVisibility: 'private' });
+    add('First');
+    const { app } = await makeApp(deps);
+    const prepare = vi.spyOn(deps.sqlite, 'prepare');
+    const countReads = async () => {
+      prepare.mockClear();
+      expect((await app.request('/api/v1/games', { headers: asUser(creator.userId) })).status).toBe(200);
+      return prepare.mock.calls.filter(([sql]) => /from\s+"game_access"/iu.test(String(sql))).length;
+    };
+    const one = await countReads();
+    for (let index = 0; index < 5; index++) add(`Game ${index}`);
+    const six = await countReads();
+    expect(one).toBeGreaterThan(0);
+    expect(six).toBe(one);
+  });
   it('returns an owner name and an editable creator override in the list and detail', async () => {
     const deps = makeDeps();
     seedFamily(deps);

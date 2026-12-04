@@ -118,10 +118,10 @@ export function StudioMenu() {
   const reviewViewKey = `${creatorId ?? 'signed-out'}:${adminReviewGames.data ? 'all' : 'own'}:${admin.data?.capability ?? 'unknown'}`;
   const reviewPrincipal = fullMenu && session ? creatorId : undefined;
   const canCreate = reviewPrincipal !== undefined;
-  const builds = useMyJobs();
-  const visibleJobs = useMemo(() => (reviewPrincipal ? builds.jobs : []), [reviewPrincipal, builds.jobs]);
-  const actionPrincipal = reviewPrincipal;
-  const decisions = useCreatorCommands(actionPrincipal);
+  const actionPrincipal = admin.data?.platformRole === 'qa' ? undefined : reviewPrincipal;
+  const builds = useMyJobs(Boolean(actionPrincipal));
+  const visibleJobs = useMemo(() => (actionPrincipal ? builds.jobs : []), [actionPrincipal, builds.jobs]);
+  const decisions = useCreatorCommands(actionPrincipal, session?.session?.id);
   const sound = useSyncExternalStore(onChange, status);
   const [volume, setLocalVolume] = useState(getVolume);
   const [announcement, setAnnouncement] = useState('');
@@ -154,7 +154,7 @@ export function StudioMenu() {
     setSheet('builds');
     setOpen(true);
   }, [gameId, location.key, location.state, setOpen]);
-  const ownedGames = isShowcase || !reviewPrincipal ? [] : builds.games.filter((item) => item.ownerId === creatorId);
+  const ownedGames = isShowcase || !actionPrincipal ? [] : builds.games.filter((item) => item.ownerId === creatorId);
   // In a game, builds, reviews and Commands are that game's only; the core's and other games' stay on the library.
   const trackedGames = gameId === undefined ? ownedGames : ownedGames.filter((item) => item.id === gameId);
   const {
@@ -176,8 +176,8 @@ export function StudioMenu() {
   const reviewsLoading = reviewData.loading || adminReviewGames.isLoading;
   const reviews = reviewData.reviews;
   const past = usePastTickets(trackedGames, reviewPrincipal);
-  const gameReview = useCreatorReviewCommands(reviewPrincipal, Boolean(adminReviewGames.data));
-  const allCore = useCoreReviewCommands(reviewPrincipal);
+  const gameReview = useCreatorReviewCommands(actionPrincipal, Boolean(adminReviewGames.data), session?.session?.id);
+  const allCore = useCoreReviewCommands(actionPrincipal, session?.session?.id);
   const coreReview =
     gameId === undefined
       ? {
@@ -235,8 +235,8 @@ export function StudioMenu() {
   const blocked = canCreate && decisions.commands.some((command) => command.blocking);
   // The instance owner's thread with the Executor. A reply only raises a count, never text over the screen; its text
   // shows when the owner opens the thread.
-  const threadAccess = useThreadAccess(isShowcase ? undefined : reviewPrincipal);
-  useThreadPolling(reviewPrincipal, threadAccess);
+  const threadAccess = useThreadAccess(isShowcase ? undefined : actionPrincipal, session?.session?.id);
+  useThreadPolling(actionPrincipal, threadAccess, session?.session?.id);
   const unreadReplies = useUnreadReplies(threadAccess ? reviewPrincipal : undefined);
   const pendingReviews =
     reviews.length +

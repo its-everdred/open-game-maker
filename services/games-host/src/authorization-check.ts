@@ -3,7 +3,7 @@ export async function checkAuthorizationApi(
   origin: string,
   request: object,
   fetcher: typeof fetch = fetch,
-): Promise<{ allowed: boolean; previewAccessId?: string }> {
+): Promise<{ allowed: boolean; cacheable?: boolean; previewAccessId?: string }> {
   const response = await fetcher(new URL('/api/v1/artifacts/authorize', origin), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -15,5 +15,5 @@ export async function checkAuthorizationApi(
   const result: unknown = await response.json();
   if (typeof result !== 'object' || result === null || typeof Reflect.get(result, 'allowed') !== 'boolean')
     throw new Error('authorization response invalid');
-  return result as { allowed: boolean; previewAccessId?: string };
+  return result as { allowed: boolean; cacheable?: boolean; previewAccessId?: string };
 }

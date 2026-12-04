@@ -196,6 +196,7 @@ export function GameScreen({
     setSearchParams,
   ]);
   const loadedGameId = game.data?.id;
+  const launchScope = JSON.stringify([gameId, session?.user?.id, session?.session?.id, canInspect]);
   /* The games list already holds this game's art, so the loading screen never waits on the game request. */
   const listedGame = useMemo(() => {
     const role = verified ? me.data?.capability : undefined;
@@ -219,15 +220,17 @@ export function GameScreen({
       gameId,
       branch,
       session?.user?.id,
+      session?.session?.id,
       canEdit,
       isAdmin || (verified && me.data?.platformRole === 'qa'),
     ],
     queryFn: async () => {
-      if (canInspect) return getDesignSnapshot(gameId, branch);
+      if (canInspect) return { snapshot: await getDesignSnapshot(gameId, branch), release: undefined };
       const release = await getOptionalPublished(gameId);
-      if (!release.available) return { ...(await getDesignSnapshot(gameId, 'main')), legacy: true };
+      if (!release.available)
+        return { snapshot: { ...(await getDesignSnapshot(gameId, 'main')), legacy: true }, release };
       if (!release.modified || !release.value.buildId) throw new Error('not_published');
-      return getBuildDesign(gameId, release.value.buildId);
+      return { snapshot: await getBuildDesign(gameId, release.value.buildId), release };
     },
     enabled:
       gameId !== '' &&
@@ -291,7 +294,12 @@ export function GameScreen({
   roomIdRef.current = roomId;
   const [canvasOptions, setCanvasOptions] = useState<{ prefab?: string; snap: SnapPrefs }>();
   const [panelMapOpen, setPanelMapOpen] = useState(false);
-  const { jobs, ...conversation } = useEditConversation(gameId, jobBranch, canEdit);
+  const { jobs, ...conversation } = useEditConversation(
+    gameId,
+    jobBranch,
+    canEdit,
+    (canEdit || isAdmin) && me.data?.platformRole !== 'qa',
+  );
   useEffect(() => setEditorPlaying(true), [gameId, mode]);
   const fallbackInFlight = useRef(false);
   const [adopted, setAdopted] = useState<{ gameId: string; branch: string; snapshot: DesignSnapshot }>();
@@ -301,7 +309,10 @@ export function GameScreen({
   /* Outlives the watcher overlay (unmounted while playing); a new frame starts its game on the default follow camera. */
   const [watcherCamera, setWatcherCamera] = useState<'follow' | 'free'>('follow');
   const activeSnapshot =
-    canEdit && adopted?.gameId === gameId && adopted.branch === branch ? adopted.snapshot : design.data;
+    canEdit && adopted?.gameId === gameId && adopted.branch === branch ? adopted.snapshot : design.data?.snapshot;
+  const updateGate = useRef({ scope: launchScope, opened: false });
+  if (updateGate.current.scope !== launchScope) updateGate.current = { scope: launchScope, opened: false };
+  if (activeSnapshot && !accessPending && (canInspect || !design.isFetching)) updateGate.current.opened = true;
   // A slice link promises one build. Never silently substitute the published build for a player.
   const unavailableSliceBuild =
     isSlice &&
@@ -423,7 +434,7 @@ export function GameScreen({
   const previewSource = noBuild && !activePreview && !activeStage ? scenerySource.data : undefined;
   const previewSourceError = noBuild && !activePreview && !activeStage && scenerySource.isError;
   const build =
-    (!canInspect && !('legacy' in (design.data ?? {})) && design.data?.buildId === runningBuildId) ||
+    (!canInspect && !('legacy' in (design.data?.snapshot ?? {})) && design.data?.snapshot.buildId === runningBuildId) ||
     (publishedBuildId !== undefined && publishedBuildId === runningBuildId)
       ? 'published'
       : 'draft';
@@ -1370,6 +1381,8 @@ export function GameScreen({
           <LoadingLayer
             key={`${linkedSnapshot?.buildId ?? activePreview?.accessId ?? activeSnapshot?.buildId ?? 'pending'}-${frameAttempt}`}
             game={game.data ?? listedGame ?? { familyId: '', title: '' }}
+            gameId={gameId}
+            buildId={linkedSnapshot?.buildId ?? activePreview?.buildId ?? activeSnapshot?.buildId}
             metadataReady={!!(game.data ?? listedGame) || game.isError}
             load={frameState.load}
             firstFrame={frameState.firstFrame}
@@ -1502,9 +1515,10 @@ export function GameScreen({
           />
         ) : null}
         <GameExtras placement="hud" {...extraProps} />
-        {activeSnapshot ? (
+        {activeSnapshot && updateGate.current.opened ? (
           <UpdateIndicator
-            key={gameId}
+            key={launchScope}
+            initialResult={design.data?.release}
             currentBuildId={activeSnapshot.buildId}
             gameId={gameId}
             onPublishedBuild={setPublishedBuildId}

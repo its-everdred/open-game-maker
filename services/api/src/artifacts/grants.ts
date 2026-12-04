@@ -215,9 +215,19 @@ export async function issueGrant(
 }
 
 export async function validGrant(deps: AppDeps, token: string, gameId: string, buildId: string): Promise<boolean> {
+  return (await inspectGrant(deps, token, gameId, buildId)).allowed;
+}
+
+export async function inspectGrant(
+  deps: AppDeps,
+  token: string,
+  gameId: string,
+  buildId: string,
+): Promise<{ allowed: boolean; sessionBound: boolean }> {
   const sessionGrant = readSessionGrant(deps, token, gameId, buildId);
   const grant = sessionGrant ? { ...sessionGrant, gameId, buildId, expires: Infinity } : grants.get(deps)?.get(token);
-  if (!grant || grant.gameId !== gameId || grant.buildId !== buildId || grant.expires <= Date.now()) return false;
+  if (!grant || grant.gameId !== gameId || grant.buildId !== buildId || grant.expires <= Date.now())
+    return { allowed: false, sessionBound: false };
   const build = deps.db
     .select()
     .from(schema.builds)
@@ -230,12 +240,13 @@ export async function validGrant(deps: AppDeps, token: string, gameId: string, b
       ),
     )
     .get();
-  if (!build) return false;
+  if (!build) return { allowed: false, sessionBound: false };
   if (grant.kind === 'operator') {
     const token = grant.headers.get('x-ogm-internal');
-    return !!token && sameSecret(token, deps.config.internalToken);
+    return { allowed: !!token && sameSecret(token, deps.config.internalToken), sessionBound: false };
   }
-  return validOwner(deps, grant);
+  const allowed = await validOwner(deps, grant);
+  return { allowed, sessionBound: allowed && sessionGrant !== null };
 }
 
 export async function validPreview(deps: AppDeps, gameId: string, accessId: string): Promise<string | null> {

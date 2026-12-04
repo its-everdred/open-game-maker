@@ -5,34 +5,42 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LoadingLayer } from './LoadingLayer';
 
 const game = { familyId: 'f_goblins', title: 'Goblin Cellar' };
+const art = (name: string) => `/api/v1/artifacts/media/d/game/build/media/${name}.png`;
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('LoadingLayer', () => {
   it('shows embedded-logo landscape artwork in a foreground and blurred fill without a logo', () => {
     const view = render(
       <LoadingLayer
-        game={{ ...game, logoInArt: true, logoUrl: '/logo.png', loadingUrls: { landscape: '/landscape.png' } }}
+        game={{ ...game, logoInArt: true, logoUrl: '/logo.png', loadingUrls: { landscape: art('landscape') } }}
       />,
     );
     expect(view.container.querySelector('.game-loading-logo-area')).toBeNull();
-    expect(view.container.querySelector('.game-loading-art img')).toHaveAttribute('src', '/landscape.png');
-    expect(view.container.querySelector('.game-loading-art-fill img')).toHaveAttribute('src', '/landscape.png');
+    expect(view.container.querySelector('.game-loading-art img')).toHaveAttribute(
+      'src',
+      `${art('landscape')}?loadingPreview=1`,
+    );
+    expect(view.container.querySelector('.game-loading-art-fill img')).toHaveAttribute(
+      'src',
+      `${art('landscape')}?loadingPreview=1`,
+    );
   });
   it('holds a neutral screen until metadata and cold artwork are ready', () => {
     const view = render(<LoadingLayer game={game} metadataReady={false} />);
     expect(view.container.querySelector('.game-loading-layer')).toHaveClass('is-neutral');
-    const withArt = { ...game, loadingUrls: { portrait: '/p.png', landscape: '/l.png' } };
+    const withArt = { ...game, loadingUrls: { portrait: art('p'), landscape: art('l') } };
     view.rerender(<LoadingLayer game={withArt} />);
     expect(view.container.querySelector('.game-loading-layer')).toHaveClass('is-neutral');
     fireEvent.load(view.container.querySelector('.game-loading-art img')!);
     expect(view.container.querySelector('.game-loading-layer')).not.toHaveClass('is-neutral');
     view.rerender(
-      <LoadingLayer game={{ ...withArt, loadingUrls: { portrait: '/new.png', landscape: '/new-l.png' } }} />,
+      <LoadingLayer game={{ ...withArt, loadingUrls: { portrait: art('new'), landscape: art('new-l') } }} />,
     );
     expect(view.container.querySelector('.game-loading-layer')).toHaveClass('is-neutral');
     fireEvent.error(view.container.querySelector('.game-loading-art img')!);
@@ -62,11 +70,11 @@ describe('LoadingLayer', () => {
 
   it('uses orientation-specific artwork and keeps the screen until the first frame', () => {
     vi.useFakeTimers();
-    const gameWithArt = { ...game, loadingUrls: { portrait: '/p.png', landscape: '/l.png' } };
+    const gameWithArt = { ...game, loadingUrls: { portrait: art('p'), landscape: art('l') } };
     const load = { phase: 'ready' as const, loaded: 100, total: 100, done: true };
     const view = render(<LoadingLayer game={gameWithArt} load={load} firstFrame={false} />);
-    expect(view.container.querySelector('source')).toHaveAttribute('srcset', '/l.png');
-    expect(view.container.querySelector('picture img')).toHaveAttribute('src', '/p.png');
+    expect(view.container.querySelector('source')).toHaveAttribute('srcset', `${art('l')}?loadingPreview=1`);
+    expect(view.container.querySelector('picture img')).toHaveAttribute('src', `${art('p')}?loadingPreview=1`);
     expect(view.container.querySelector('.game-loading-layer')).not.toHaveClass('is-done');
     view.rerender(<LoadingLayer game={gameWithArt} load={load} firstFrame />);
     act(() => vi.advanceTimersByTime(50));
@@ -80,14 +88,17 @@ describe('LoadingLayer', () => {
       sources: {
         avif: [{ width: 320, path: `${path}.avif` }],
         webp: [{ width: 320, path: `${path}.webp` }],
-        png: [{ width: 320, path: `${path}.png` }],
+        png: [
+          { width: 320, path: `${path}.png` },
+          { width: 1440, path: `${path}-large.png` },
+        ],
       },
     });
     const view = render(
       <LoadingLayer
         game={{
           ...game,
-          loadingUrls: { portrait: '/p.png', landscape: '/l.png' },
+          loadingUrls: { portrait: art('p'), landscape: art('l') },
           loadingImages: { portrait: image('/p'), landscape: image('/l') },
         }}
       />,
@@ -100,9 +111,65 @@ describe('LoadingLayer', () => {
       'srcset',
       '/p.avif 320w',
     );
+    expect(view.container.querySelector('.game-loading-art img')).toHaveAttribute(
+      'src',
+      `${art('p')}?loadingPreview=1`,
+    );
+    expect(view.container.querySelector('.game-loading-art img')).not.toHaveAttribute('srcset');
+    expect(view.container.querySelector('source[media="(orientation: landscape)"][type="image/png"]')).toHaveAttribute(
+      'srcset',
+      `${art('l')}?loadingPreview=1`,
+    );
     expect(view.container.querySelector('.game-loading-layer')).toHaveClass('is-neutral');
     fireEvent.load(view.container.querySelector('.game-loading-art img')!);
     expect(view.container.querySelector('.game-loading-layer')).not.toHaveClass('is-neutral');
+  });
+
+  it('uses the bounded proxy when a build has no small PNG variant', () => {
+    const image = {
+      width: 1440,
+      height: 2560,
+      sources: {
+        avif: [{ width: 1440, path: '/large.avif' }],
+        webp: [{ width: 1440, path: '/large.webp' }],
+        png: [{ width: 1440, path: '/large.png' }],
+      },
+    };
+    const view = render(
+      <LoadingLayer
+        game={{ ...game, loadingUrls: { landscape: art('loading') }, loadingImages: { landscape: image } }}
+      />,
+    );
+    expect(view.container.querySelector('.game-loading-art img')).toHaveAttribute(
+      'src',
+      `${art('loading')}?loadingPreview=1`,
+    );
+    expect(view.container.querySelector('.game-loading-art img')).not.toHaveAttribute('srcset');
+  });
+
+  it('routes legacy games-origin artwork through the authenticated bounded proxy', () => {
+    vi.stubEnv('VITE_GAMES_ORIGIN', 'https://games.example.test');
+    const view = render(
+      <LoadingLayer
+        game={{ ...game, loadingUrls: { landscape: 'https://games.example.test/g/game/build/media/loading.png' } }}
+      />,
+    );
+    expect(view.container.querySelector('.game-loading-art img')).toHaveAttribute(
+      'src',
+      `${art('loading')}?loadingPreview=1`,
+    );
+    const digest = 'a'.repeat(64);
+    view.rerender(
+      <LoadingLayer
+        gameId="game"
+        buildId="build"
+        game={{ ...game, loadingUrls: { landscape: `https://games.example.test/a/${digest}.png` } }}
+      />,
+    );
+    expect(view.container.querySelector('.game-loading-art img')).toHaveAttribute(
+      'src',
+      `/api/v1/artifacts/media/d/game/build/a/${digest}.png?loadingPreview=1`,
+    );
   });
 
   it('returns before paint when another frame starts after the fade', () => {

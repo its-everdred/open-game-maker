@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { api, ApiError } from '../../lib/api/client';
 import { useSession } from '../../lib/api/session';
+import { pollWithAccess } from '../../lib/api/poll-access';
 import { useAdminMe } from '../admin/api';
 import { TERMINAL_JOB_STATES, type JobView } from './types';
 
@@ -17,12 +18,13 @@ export function useActiveJobs() {
     userId &&
     me.attested !== false &&
     capability &&
+    role !== 'qa' &&
     (capability === 'creator' || role === 'admin' || role === 'maintainer'),
   );
   const query = useQuery({
-    queryKey: ['jobs', 'active', userId, capability, role],
+    queryKey: ['jobs', 'active', userId, capability, role, session?.session?.id],
     enabled,
-    queryFn: fetchActiveJobs,
+    queryFn: () => pollWithAccess(session?.session?.id, '/jobs?state=active', fetchActiveJobs),
     refetchInterval: (query) => nextActiveJobsPoll(query.state.data),
   });
   return { ...query, data: enabled ? query.data : undefined };

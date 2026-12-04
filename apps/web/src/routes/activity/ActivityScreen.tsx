@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQueries, useQuery, type Query } from '@tanstack/react-query';
 import { api } from '../../lib/api/client';
+import { pollWithAccess } from '../../lib/api/poll-access';
 import { blobUrl } from '../../lib/blob-url';
 import type { Job } from '@ogm/contracts';
 import type { TicketDetailView } from '../../features/worker-builds/TicketDetail';
@@ -31,10 +32,13 @@ import './activity.css';
 export function ActivityScreen() {
   const { data: session } = useSession();
   const principal = useAdminMe(Boolean(session));
-  const creatorId = principal.attested && principal.data?.capability === 'creator' ? session?.user.id : undefined;
+  const creatorId =
+    principal.attested && principal.data?.capability === 'creator' && principal.data.platformRole !== 'qa'
+      ? session?.user.id
+      : undefined;
   const admin = principal.data?.platformRole === 'admin' || principal.data?.platformRole === 'maintainer';
   const allGames = useAdminReviewGames(creatorId, Boolean(creatorId && admin));
-  const jobs = useMyJobs();
+  const jobs = useMyJobs(Boolean(creatorId));
   const games = creatorId
     ? admin
       ? (allGames.data?.games ?? (jobs.isError ? [] : jobs.games.filter((game) => game.ownerId === creatorId)))
@@ -73,7 +77,10 @@ export function ActivityScreen() {
     queryFn: async () => ({
       jobs: (
         await Promise.all(
-          scopedGames.map((game) => api<{ jobs: Job[] }>(`/jobs?gameId=${encodeURIComponent(game.id)}`)),
+          scopedGames.map((game) => {
+            const path = `/jobs?gameId=${encodeURIComponent(game.id)}`;
+            return pollWithAccess(session?.session?.id, path, () => api<{ jobs: Job[] }>(path));
+          }),
         )
       ).flatMap((page) => page.jobs),
     }),
