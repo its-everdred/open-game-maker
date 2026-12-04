@@ -5,7 +5,7 @@ import { schema, type Db } from '@ogm/db';
 import { captureRoundTrack } from './capture-track.js';
 import { answerRound } from './store.js';
 
-function verdictOf(
+export function verdictOf(
   decision: Decision,
   ownerId: string,
 ): { verdict: 'approved' | 'needs_work' | 'kill'; notes: string | null; reReview?: boolean } | null {

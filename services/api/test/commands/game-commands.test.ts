@@ -726,6 +726,72 @@ describe('a registered game’s own Commands', () => {
     ]);
   });
 
+  it('delivers a picked option and note to the waiting worker and exposes them in the ticket conversation', async () => {
+    const { app, deps, answerAsCreator } = await appWithAiur([
+      decision({
+        context: { long_context_markdown: `${CREATOR_AUDIENCE_MARKER}\n${decisionKeyMarker('round-choice')}` },
+      }),
+    ]);
+    postRound(deps.db, {
+      id: 'round-choice',
+      gameId: ids.game,
+      track: 'art',
+      phase: 'concept',
+      category: 'art',
+      round: 1,
+      ticket: '478',
+      sha: 'a'.repeat(40),
+      media: '[]',
+      postedAt: AT,
+    });
+    const resolveClient = deps.aiurClientForGame;
+    const errors: unknown[] = [];
+    deps.log = (line) => {
+      if (line.event === 'error') errors.push(line);
+    };
+    const rework = vi.fn().mockResolvedValue(undefined);
+    deps.aiurClientForGame = async (id) =>
+      ({
+        ...(await resolveClient(id)),
+        rework,
+        progress: async () => ({ events: [{ label: 'Working' }] }),
+        ticketTranscript: async () => ({
+          events: [{ role: 'assistant', body: 'I will adjust it.' }],
+          nextCursor: null,
+        }),
+        issue: async () => ({ status: 'running' }),
+      }) as unknown as AiurClient;
+    deps.registry.reviewHold = vi.fn().mockResolvedValue(false);
+    deps.registry.reviewLabels = vi.fn().mockResolvedValue(['agent:human-review']);
+    deps.registry.ticketConversation = vi.fn().mockResolvedValue([]);
+    const response = await app.request(`/api/v1/games/${ids.game}/commands/d_aiur_1/answer`, {
+      method: 'POST',
+      headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        option_id: 'round',
+        version: 2,
+        review: { likes: ['round'], dislikes: [], notes: 'More contrast' },
+      }),
+    });
+    expect(response.status, JSON.stringify(errors)).toBe(200);
+    expect(answerAsCreator).toHaveBeenCalledOnce();
+    expect(rework).toHaveBeenCalledWith(
+      '478',
+      expect.stringContaining('More contrast'),
+      expect.stringMatching(/^review-/),
+    );
+    const conversation = await app.request(`/api/v1/games/${ids.game}/tickets/478/conversation`, {
+      headers: asUser(ids.user),
+    });
+    expect(await conversation.json()).toMatchObject({
+      workerState: 'running',
+      messages: expect.arrayContaining([
+        { actor: 'creator', text: 'Liked Round blobs\nMore contrast' },
+        { text: 'I will adjust it.' },
+      ]),
+    });
+  }, 90000);
+
   it('carries a liked option note even when that is the only vote', async () => {
     const { app, answerAsCreator } = await appWithAiur([decision()]);
     const response = await app.request(`/api/v1/games/${ids.game}/commands/d_aiur_1/answer`, {
@@ -1336,6 +1402,11 @@ it('lists and answers core Commands only for the instance owner', async () => {
       idle: [{ issue_identifier: '479', state: 'agent:human-review', title: 'Review core build' }],
     }),
     issue: vi.fn().mockResolvedValue({ status: 'in-progress' }),
+    progress: vi.fn().mockResolvedValue({ events: [{ label: 'Working on it' }] }),
+    ticketTranscript: vi.fn().mockResolvedValue({
+      events: [{ role: 'assistant', body: 'I will work on this.', timestamp: '2000-01-01T00:00:00Z' }],
+      nextCursor: null,
+    }),
     answerAsCreator,
     message,
   } as unknown as AiurClient;
@@ -1382,6 +1453,31 @@ it('lists and answers core Commands only for the instance owner', async () => {
       .status,
   ).toBe(404);
   expect((await app.request('/api/v1/core/tickets/480/state', { headers: asUser(ids.user) })).status).toBe(404);
+  expect((await app.request('/api/v1/core/tickets/480/conversation', { headers: asUser(ids.user) })).status).toBe(404);
+  expect(
+    await (await app.request('/api/v1/core/tickets/479/conversation', { headers: asUser(ids.user) })).json(),
+  ).toMatchObject({
+    messages: expect.arrayContaining([{ text: 'I will work on this.' }, { text: 'Working on it' }]),
+    workerState: 'in-progress',
+    workerUnavailable: false,
+  });
+  const coreMessage = () =>
+    app.request('/api/v1/core/tickets/479/conversation', {
+      method: 'POST',
+      headers: { ...asUser(ids.user), 'content-type': 'application/json' },
+      body: JSON.stringify({ id: 'review-chat-1', text: 'Please keep the blue' }),
+    });
+  expect((await coreMessage()).status).toBe(200);
+  expect((await coreMessage()).status).toBe(200);
+  expect(message).toHaveBeenCalledTimes(1);
+  const coreMessages = (
+    await (await app.request('/api/v1/core/tickets/479/conversation', { headers: asUser(ids.user) })).json()
+  ).messages;
+  expect(coreMessages).toContainEqual({ actor: 'creator', text: 'Please keep the blue' });
+  expect(coreMessages.findIndex((item: { text: string }) => item.text === 'I will work on this.')).toBeLessThan(
+    coreMessages.findIndex((item: { text: string }) => item.text === 'Please keep the blue'),
+  );
+  message.mockClear();
   expect(answerAsCreator).not.toHaveBeenCalled();
   vi.mocked(deps.registry.coreAiurClient!.decisions).mockResolvedValue([coreDecision]);
   vi.mocked(deps.registry.coreAiurClient!.decision).mockResolvedValue(coreDecision);

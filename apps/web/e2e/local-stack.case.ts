@@ -368,3 +368,128 @@ test('Activity API isolates creator, administrator and player visibility', async
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('review choice and note reach the worker and open its conversation', async ({ browser }) => {
+  const root = mkdtempSync(join(tmpdir(), 'ogm-review-handoff-'));
+  let api: Awaited<ReturnType<typeof startLocalApi>> | undefined;
+  let web: ChildProcess | undefined;
+  try {
+    api = await startLocalApi(root);
+    const sent: string[] = [];
+    const answer: unknown[] = [];
+    const decision = {
+      decision_id: 'd_review',
+      version: 1,
+      ticket: { identifier: '42' },
+      kind: 'command',
+      audience: 'creator',
+      authority: 'human_required',
+      blocking: true,
+      reversibility: 'reversible',
+      question: 'Which design?',
+      options: [
+        {
+          id: 'a',
+          label: 'Blue',
+          media: [{ kind: 'image', locator: { kind: 'url', value: 'https://example.test/a.png' } }],
+        },
+        {
+          id: 'b',
+          label: 'Red',
+          media: [{ kind: 'image', locator: { kind: 'url', value: 'https://example.test/b.png' } }],
+        },
+      ],
+      context: { short_summary: 'Choose design' },
+      answer: null,
+      active_answer: null,
+      created_at: '2026-11-04T12:00:00.000Z',
+      decision_status: 'open',
+    };
+    const client = {
+      decisions: async () => [decision],
+      decision: async () => decision,
+      state: async () => ({
+        running: [],
+        retrying: [],
+        idle: [{ issue_identifier: '42', state: 'agent:human-review', title: 'Choose design' }],
+      }),
+      issue: async () => ({ status: sent.length ? 'running' : 'idle' }),
+      progress: async () => ({ events: sent.length ? [{ label: 'Working' }] : [] }),
+      ticketTranscript: async () => ({
+        events: sent.length ? [{ role: 'assistant', body: 'I will adjust it.' }] : [],
+        nextCursor: null,
+      }),
+      answerAsCreator: async (_id: string, body: unknown) => {
+        answer.push(body);
+      },
+      rework: async (_id: string, reason: string) => {
+        sent.push(reason);
+      },
+    };
+    const deps = api.deps;
+    deps.config.coreRepo = { owner: 'instance', name: 'core' };
+    deps.registry.coreAiurClient = client as unknown as NonNullable<typeof deps.registry.coreAiurClient>;
+    deps.registry.trackerTickets = async (_repo, state) => ({
+      stale: false,
+      tickets:
+        state === 'open'
+          ? [
+              {
+                ticket: '42',
+                title: 'Choose design',
+                labels: ['agent:human-review'],
+                closedAt: null,
+                updatedAt: '2026-11-04T12:00:00Z',
+                outcome: 'Open',
+                url: 'https://example.test/42',
+              },
+            ]
+          : [],
+    });
+    deps.registry.reviewLabels = async () => ['agent:human-review'];
+    deps.registry.reviewHold = async () => false;
+    web = await startWeb(api.origin);
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      reducedMotion: 'reduce',
+      serviceWorkers: 'block',
+      extraHTTPHeaders: { 'x-test-user': api.userId },
+    });
+    try {
+      const page = await context.newPage();
+      await installAuthRoutes(page, { signedIn: true });
+      await page.route('**/auth/get-session', (route) =>
+        route.fulfill({
+          json: {
+            user: { id: api!.userId, name: 'Creator', email: 'creator@example.test' },
+            session: { id: 'session', userId: api!.userId, expiresAt: new Date(Date.now() + 86400000).toISOString() },
+          },
+        }),
+      );
+      await page.route('**/api/v1/me', (route) =>
+        route.fulfill({ json: { user: { id: api!.userId }, platformRole: 'none', capability: 'creator' } }),
+      );
+      await page.goto(`${webOrigin}/all`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Menu', exact: true }).click();
+      await page.getByRole('button', { name: /Reviews, 1 open/ }).click();
+      await page.getByRole('button', { name: /Choose design.*Review/ }).click();
+      await page.getByRole('button', { name: 'Pick A: Blue' }).click();
+      await page.getByRole('dialog', { name: 'Pick A: Blue' }).getByRole('textbox').fill('More contrast');
+      await page.getByRole('button', { name: 'Send choice' }).click();
+      await expect.poll(() => sent.length).toBe(1);
+      expect(sent[0]).toContain('More contrast');
+      expect(answer).toHaveLength(1);
+      const conversation = page.getByRole('dialog', { name: 'Choose design' });
+      await expect(conversation.getByText('More contrast', { exact: false })).toBeVisible();
+      await expect(conversation.getByRole('status')).toHaveText('Working');
+      await expect(conversation.getByText('I will adjust it.')).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  } finally {
+    web?.kill();
+    await api?.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

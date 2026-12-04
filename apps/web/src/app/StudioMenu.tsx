@@ -665,6 +665,7 @@ export function StudioMenu() {
   const reviewEntry = (
     <NeedsYou
       key={reviewPrincipal ? `${reviewViewKey}:${gameId ?? 'all'}` : 'no-review'}
+      creatorId={reviewPrincipal}
       gameTitles={gameTitles}
       workers={workers}
       reviews={reviews}

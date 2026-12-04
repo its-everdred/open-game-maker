@@ -9,6 +9,7 @@ import {
 } from './review-command';
 import { Dialog } from '../../components/Dialog';
 import { CommandReviewCard } from './CommandReviewCard';
+import { TicketConversation, type ConversationTarget } from './TicketConversation';
 import { AnsweredReviewCard } from './AnsweredReviewCard';
 import { MissingMediaStatus, useMissingMedia } from './MissingMedia';
 import { PreviewCard } from '../../routes/review/PreviewReviews';
@@ -41,6 +42,7 @@ export function ReviewInbox({
   initialTarget,
   embedded = false,
   onBusyChange,
+  creatorId,
 }: {
   reviews: readonly WorkerReview[];
   commands: readonly ReviewCommand[];
@@ -55,7 +57,9 @@ export function ReviewInbox({
   initialTarget?: ReviewTarget;
   embedded?: boolean;
   onBusyChange?(busy: boolean): void;
+  creatorId?: string;
 }) {
+  const [conversation, setConversation] = useState<ConversationTarget>();
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
   const [answeredTickets, setAnsweredTickets] = useState<ReadonlySet<string>>(() => new Set());
   const [current, setCurrent] = useState<WorkerReview | undefined>(initialReview);
@@ -284,6 +288,9 @@ export function ReviewInbox({
       else if (!incomplete && !error) show(queue[0]);
     }
   });
+  if (conversation) {
+    return <TicketConversation ticket={conversation} creatorId={creatorId} onClose={onClose} />;
+  }
   if (target) {
     return (
       <ReviewDialog
@@ -356,6 +363,7 @@ export function ReviewInbox({
           <CommandReviewCard
             key={`${commandSource(command)}:${command.decision_id}`}
             command={command}
+            creatorId={creatorId}
             readOnly={readOnlyReviewGames.includes(commandSource(command))}
             onSendingChange={setSending}
             ticketState={
@@ -364,6 +372,15 @@ export function ReviewInbox({
             onAnswered={(review) => {
               setAnswered((seen) => new Set(seen).add(commandKey(command)));
               rememberCommand(command, review);
+              if (!('source' in command) && command.ticket)
+                setConversation({ gameId: command.game_id, ticket: command.ticket, title: command.title });
+              else if ('source' in command && command.ticket)
+                setConversation({
+                  source: 'core',
+                  daemon: command.daemon,
+                  ticket: command.ticket,
+                  title: command.title,
+                });
             }}
           />
         </div>
@@ -437,6 +454,11 @@ export function ReviewInbox({
     setAnswered(seen);
     const ticket = current.kind === 'standalone-preview' ? current.preview.ticket : current.round.ticket;
     setAnsweredTickets((previous) => new Set(previous).add(`${current.gameId}:${ticket}`));
+    setConversation({
+      gameId: current.gameId,
+      ticket,
+      title: current.kind === 'standalone-preview' ? (current.preview.title ?? `Ticket ${ticket}`) : `Ticket ${ticket}`,
+    });
   };
   return (
     <ReviewDialog

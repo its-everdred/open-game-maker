@@ -9,7 +9,8 @@ import { ConversationReviews } from './ConversationReviews';
 import '../build-chat/conversation-modal.css';
 import '../build-chat/chat.css';
 
-export type ConversationTarget = { gameId: string; ticket: string; title: string };
+export type ConversationTarget =
+  { gameId: string; ticket: string; title: string } | { source: 'core'; daemon?: 'pc'; ticket: string; title: string };
 
 export function TicketConversation({
   ticket,
@@ -29,13 +30,24 @@ export function TicketConversation({
   const retry = useRef<{ key: string; id: string }>(undefined);
   const messagesRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
-  const path = `/games/${encodeURIComponent(ticket.gameId)}/tickets/${encodeURIComponent(ticket.ticket)}/conversation`;
+  const source = 'source' in ticket ? `core:${ticket.daemon ?? 'core'}` : ticket.gameId;
+  const path =
+    'source' in ticket
+      ? `/core/tickets/${encodeURIComponent(ticket.ticket)}/conversation${ticket.daemon === 'pc' ? '?daemon=pc' : ''}`
+      : `/games/${encodeURIComponent(ticket.gameId)}/tickets/${encodeURIComponent(ticket.ticket)}/conversation`;
   const conversation = useQuery({
-    queryKey: ['ticket-conversation', creatorId, ticket.gameId, ticket.ticket],
+    queryKey: ['ticket-conversation', creatorId, source, ticket.ticket],
     queryFn: () =>
       api<{
-        messages: { text: string; pending?: boolean; id?: string; images?: { name: string; id: string }[] }[];
+        messages: {
+          text: string;
+          actor?: 'creator';
+          pending?: boolean;
+          id?: string;
+          images?: { name: string; id: string }[];
+        }[];
         workerUnavailable: boolean;
+        workerState?: string;
       }>(path),
     retry: false,
     refetchInterval: 15000,
@@ -44,7 +56,7 @@ export function TicketConversation({
     if (messagesRef.current && pinned.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
   }, [conversation.data, tab]);
   async function deliver(message: { text: string; id: string; attachments?: string[] }) {
-    await queryClient.cancelQueries({ queryKey: ['ticket-conversation', creatorId, ticket.gameId, ticket.ticket] });
+    await queryClient.cancelQueries({ queryKey: ['ticket-conversation', creatorId, source, ticket.ticket] });
     try {
       await api(path, { method: 'POST', reauthenticate: true, json: message });
     } finally {
@@ -94,26 +106,29 @@ export function TicketConversation({
       <button type="button" className="job-conversation-close" aria-label="Close" onClick={onClose}>
         ×
       </button>
-      <div className="conversation-tabs" role="tablist" aria-label="Conversation">
-        <button
-          className="tap-secondary"
-          type="button"
-          role="tab"
-          aria-selected={tab === 'chat'}
-          onClick={() => setTab('chat')}
-        >
-          Chat
-        </button>
-        <button
-          className="tap-secondary"
-          type="button"
-          role="tab"
-          aria-selected={tab === 'reviews'}
-          onClick={() => setTab('reviews')}
-        >
-          Reviews
-        </button>
-      </div>
+      {!('source' in ticket) && (
+        <div className="conversation-tabs" role="tablist" aria-label="Conversation">
+          <button
+            className="tap-secondary"
+            type="button"
+            role="tab"
+            aria-selected={tab === 'chat'}
+            onClick={() => setTab('chat')}
+          >
+            Chat
+          </button>
+          <button
+            className="tap-secondary"
+            type="button"
+            role="tab"
+            aria-selected={tab === 'reviews'}
+            onClick={() => setTab('reviews')}
+          >
+            Reviews
+          </button>
+        </div>
+      )}
+      {conversation.data?.workerState === 'running' && <p role="status">Working</p>}
       <div
         className="build-chat-messages"
         ref={messagesRef}
@@ -125,7 +140,11 @@ export function TicketConversation({
         {tab === 'chat' &&
           !conversation.isError &&
           conversation.data?.messages.map((message, index) => (
-            <p key={index} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+            <p
+              key={index}
+              className={message.actor === 'creator' ? 'build-chat-row text creator' : undefined}
+              style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
+            >
               {message.text}
               {message.images?.map((image) => (
                 <img key={image.id} className="ticket-conversation-image" src={blobUrl(image.id)} alt={image.name} />
@@ -153,11 +172,15 @@ export function TicketConversation({
           <p role="alert">Worker updates are unavailable.</p>
         )}
         {tab === 'chat' && !conversation.isError && conversation.data?.messages.length === 0 && <p>No messages yet.</p>}
-        {!conversation.isError && (
+        {!conversation.isError && !('source' in ticket) && (
           <ConversationReviews
             gameId={ticket.gameId}
             ticket={ticket.ticket}
             creatorId={creatorId}
+            onAnswered={() => {
+              setTab('chat');
+              void conversation.refetch();
+            }}
             inline
             showEmpty={tab === 'reviews'}
           />
@@ -165,7 +188,12 @@ export function TicketConversation({
       </div>
       {tab === 'chat' && !conversation.isError && (
         <>
-          <AiurComposer jobId={ticket.ticket} postText={post} uploadAttachment={upload} />
+          <AiurComposer
+            jobId={ticket.ticket}
+            postText={post}
+            uploadAttachment={upload}
+            attachmentsEnabled={!('source' in ticket)}
+          />
           {sendError && <p role="alert">Message delivery could not be confirmed. Try again.</p>}
         </>
       )}
