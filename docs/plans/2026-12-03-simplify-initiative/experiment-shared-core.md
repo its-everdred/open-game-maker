@@ -481,6 +481,7 @@ asset ids as 03:17Z: #1409 and #1408 changed only `src/` and tests, no `assets.l
 | 03:17:59Z (#1403, c10) | cold fill | 9.7 min | not recorded | 25.4 min | review fallback + boot + play | ~90 |
 | 05:57:51Z (#1409) | **unknown** (see below) | not sampled | 7.8 min (06:05:38Z) | **10.1 min** | none | ~83 |
 | 06:36:14Z (#1408) | **cold** (rewritten 06:37:47Z) | 1.55 min | 3.3 min (06:39:32Z) | **5.8 min** | none | ~57 |
+| 07:00:36Z (#1407, `index.html`/`public/` only) | **warm** (06:37:47Z entry kept; global index unchanged since 05:59:59Z) | 0 (no write) | **2.2 min** (07:02:48Z) | 15.3 min | review fallback (playtest capture failed) + boot + play | ~66 |
 
 **Why no warm read yet:** the global card index `assets-local/index/cards.index.json` (384 MB) was rebuilt
 05:59:42–05:59:59Z, in the middle of the 05:57Z publish. #1957's cache is valid only while that file's signature
@@ -490,6 +491,23 @@ re-parse (cold, file rewritten 06:37:47Z). Whether the 05:57Z run read warm cann
 12-03 14:28Z; not auto-update; no host-steps line). **Every global index rebuild invalidates every game's #1957 entry**,
 so the warm path only helps publishes between rebuilds; the rebuild rate is now logged by the waiter.
 
+**First warm #1957 read: RestoreBound 07:00:36Z.** The index cache file was not rewritten (still the 06:37:47Z entry),
+the global index had not changed, and the asset ids were the same, so `tryLoadPublishIndex` returned the cached
+subset. Queue → kept cache 2.2 min against 3.3 min on the cold 06:36Z run, of which the cold parse was ≤ 1.55 min:
+**warm saving ≈ 1.1 min on that bracket (n = 1 pair, load 66 vs 57)**. Wall time is not comparable (15.3 min with the
+post-publish review and QA checks vs 5.8 min without).
+
+**Second Blobs publish on #1957: 07:19:19Z (batch `20261204T070250Z`, #1411, no `assets.lock.json` change; "built ...
+automatic release skipped", no QA steps): cold.** The Blobs entry (written 03:09:38Z) was stale after the 05:59Z global
+rebuild, so the parse re-ran and rewrote it at 07:21:05Z (1.8 min after queue). Kept cache 07:26:38Z (7.3 min), exit
+07:34:20Z (15.0 min). Against Blobs' first #1957 publish (03:07Z, also cold): index write 2.2 vs 1.8 min, lock → kept
+cache 11.4 vs 7.3 min, wall 18.7 vs 15.0 min (load ~64–86 vs ~74–83; 03:07Z changed assets, 07:19Z did not). Blobs
+has no warm reading yet.
+
+**Global index rebuilds seen:** 05:59:42–05:59:59Z and 07:28:56–07:29:12Z (n = 2 in 1.5 h of sampling, writer not
+identified). Each one voids every game's #1957 entry, so 2 of the 3 publishes since 06:36Z that could have read warm
+read cold.
+
 Reading: the cold 06:36Z run was 4.3 min faster than the 05:57Z run at lower load, so the wall times here are dominated
 by load and by whether the post-publish QA steps ran (25.4 min with them, 5.8–10.1 without), not by the index cache.
 No lock contention (0 wait on all three), so no #1940 queue reading.
@@ -497,8 +515,15 @@ No lock contention (0 wait on all three), so no #1940 queue reading.
 **Dusk Helm #1941 cache reuse: none.** `publish-assets/dusk-helm` is still the 12-03 22:43:22Z fill; there has been no
 Dusk Helm publish since 22:25Z (hold). Reading closed as n = 0.
 
-**Partial bump:** no `.core-bump-request` and no bump line in `auto-update.log` since the 23:14:36Z merge of the #1395
-request. Pending.
+**Requested bump after og#1393 (selective `bump-core.sh`): not partial.** Request `main 1401` (open-games #1401,
+"Unify Blobs decision inventory readers") written 06:56:53Z. The loop was mid stack deploy; its next pass deployed
+`bd3aa15dd` (07:24:17–07:34:23Z), then cloned core `bd3aa15dd8bd` and `bump-core.sh` reported **`moved` for all 5 games**
+(blobs, dusk-helm, goblin-cellar, house-of-loki, restorebound) plus the root. PR #1415 created 07:55:18Z, og-merge
+started 07:55:19Z with `selection: 1` and all 5 games. **Request → PR 58.4 min** (≈ 37 min of loop wait + stack deploy,
+≈ 21 min of bump build). So it is the 4th bump since og#1364 (after #1351, #1385, #1395) and the first since og#1393 to move 5 of 5; the partial case still needs a
+core diff that misses some game's vendored packages. Expected here: from the old pin `719be06d6` to `bd3aa15dd` core
+changed 109 package files, including `packages/sdk` (21), `gm-cli` (30), `gm-verify` (14), `contracts` (12) and `host`
+(10), which every game vendors, so 5 of 5 is the correct selection, not a selector miss. PR → merge and the publishes follow below.
 
 ## Appendix: frozen baseline output
 
