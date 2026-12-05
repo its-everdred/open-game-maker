@@ -32,20 +32,19 @@ async function qaApp() {
     });
   const session = (await (
     await internal('/internal/qa/session', { method: 'POST', body: JSON.stringify({ email: 'qa@example.test' }) })
-  ).json()) as { gameId: string; cookie: { name: string; value: string } };
+  ).json()) as { userId: string; gameId: string; cookie: { name: string; value: string } };
   const fresh = await signIn(
     app,
     () => deps.sqlite.prepare('SELECT text FROM mail_outbox ORDER BY created_at').all() as { text: string }[],
     'qa@example.test',
   );
   const cookie = fresh.session;
-  deps.config.instanceOwnerId = (await (await app.request('/api/v1/me', { headers: { cookie } })).json()).user.id;
   const user = (path: string, init: RequestInit = {}) =>
     app.request(path.startsWith('/api/') ? path : `/api/v1/games/${session.gameId}${path}`, {
       ...init,
       headers: { cookie, ...init.headers },
     });
-  return { deps, internal, user, gameId: session.gameId };
+  return { deps, internal, user, gameId: session.gameId, userId: session.userId };
 }
 
 // The `qa-ticket-chat` check (#1417) runs this round trip on the prod QA game: a creator's words and picture must reach
@@ -53,7 +52,7 @@ async function qaApp() {
 // verdict on it must reach the worker. Every hop is the real route a creator's phone uses.
 describe('QA ticket chat (#1417)', () => {
   it('carries text and an image to the worker, opens its media reply and returns the verdict', async () => {
-    const { deps, internal, user } = await qaApp();
+    const { deps, internal, user, userId } = await qaApp();
     const seeded = await internal('/internal/qa/ticket-chat-fixtures', {
       method: 'POST',
       body: JSON.stringify({ run: 'run-1', still: (await png('#2a6')).toString('base64') }),
@@ -105,6 +104,9 @@ describe('QA ticket chat (#1417)', () => {
       }),
     ]);
 
+    // Only the instance owner can read and answer Commands; exercise both sides in this isolated instance.
+    expect((await user('/api/v1/me/commands')).status).toBe(403);
+    deps.config.instanceOwnerId = userId;
     // The worker's picture reply is a Command on the same ticket; the creator answers it.
     const commands = (await (await user('/api/v1/me/commands')).json()) as {
       commands: { decision_id: string; version: number; ticket: string | null }[];
