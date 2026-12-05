@@ -710,7 +710,12 @@ it.each([
         if (source.includes('visibleSince'))
           return lateSwap ? 1_000 : swapped ? 0 : lost || captureFailure ? 500 : 1_000;
         if (source.includes('finalSpotlight'))
-          return { cellPresent: true, spotlightPresent: !swapped, spotlightHeight: swapped ? null : 645 };
+          return {
+            cellPresent: true,
+            spotlightPresent: !swapped,
+            spotlightHeight: swapped ? null : 645,
+            spotlightVisible: !swapped,
+          };
         if (source.includes('cellPresent'))
           return { cellPresent: true, spotlightPresent: false, spotlightHeight: null };
         if (source.includes('serviceWorkerControlled'))
@@ -761,7 +766,7 @@ it.each([
           expect.arrayContaining([
             expect.objectContaining({
               elapsedMs: null,
-              selection: { cellPresent: true, spotlightPresent: false, spotlightHeight: null },
+              selection: { cellPresent: true, spotlightPresent: false, spotlightHeight: null, spotlightVisible: false },
             }),
           ]),
         );
@@ -822,7 +827,8 @@ it('preserves a confirmed late resume when diagnostics stall', async () => {
     const evaluate = vi.fn(async (fn: () => unknown) => {
       const source = String(fn);
       if (source.includes('visibleSince')) return 1_000;
-      if (source.includes('finalSpotlight')) return { cellPresent: true, spotlightPresent: true, spotlightHeight: 645 };
+      if (source.includes('finalSpotlight'))
+        return { cellPresent: true, spotlightPresent: true, spotlightHeight: 645, spotlightVisible: true };
       if (source.includes('serviceWorkerControlled')) return new Promise(() => {});
       if (source.includes('dataset.qaResumeDocument') && !/dataset\.qaResumeDocument\s*=/.test(source))
         return 'original';

@@ -7,7 +7,12 @@ export type ResumeSample = {
   requests?: { kind: string; state: 'pending' | 'finished' | 'failed'; durationMs: number }[];
   imagesPending?: number;
   imageDecodeMs?: (number | null)[];
-  selection?: { cellPresent: boolean; spotlightPresent: boolean; spotlightHeight: number | null } | null;
+  selection?: {
+    cellPresent: boolean;
+    spotlightPresent: boolean;
+    spotlightHeight: number | null;
+    spotlightVisible?: boolean;
+  } | null;
   evidenceErrors?: string[];
   controlInconclusive?: boolean;
 };
@@ -31,7 +36,12 @@ export async function sampleResumeSelection(gameId: string): Promise<number | nu
       (item) => item.dataset.gameId === gameId,
     );
     const spotlight = cell?.querySelector<HTMLElement>('.games-spotlight');
-    return Boolean(spotlight && spotlight.getBoundingClientRect().height > 0);
+    if (!spotlight || spotlight.getBoundingClientRect().height <= 0) return false;
+    for (let element: HTMLElement | null = spotlight; element; element = element.parentElement) {
+      const style = getComputedStyle(element);
+      if (style.visibility !== 'visible' || Number(style.opacity) === 0) return false;
+    }
+    return true;
   };
   if (visible()) {
     if (performance.now() - start >= 1_000) return performance.now() - start;

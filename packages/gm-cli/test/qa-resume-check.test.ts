@@ -11,6 +11,7 @@ it('counts an already-visible selection at zero without waiting for animation fr
   vi.stubGlobal('window', { dispatchEvent: vi.fn() });
   vi.stubGlobal('PageTransitionEvent', Event);
   vi.stubGlobal('requestAnimationFrame', frame);
+  vi.stubGlobal('getComputedStyle', () => ({ visibility: 'visible' }));
   try {
     const result = sampleResumeSelection('game-1');
     await vi.advanceTimersByTimeAsync(1_000);
@@ -39,6 +40,7 @@ it('rejects an initially visible selection that disappears after resume', async 
   });
   vi.stubGlobal('window', { dispatchEvent: vi.fn() });
   vi.stubGlobal('PageTransitionEvent', Event);
+  vi.stubGlobal('getComputedStyle', () => ({ visibility: 'visible' }));
   try {
     const result = sampleResumeSelection('game-1');
     await vi.advanceTimersByTimeAsync(1_000);
@@ -64,6 +66,7 @@ it('reports slow synchronous resume handlers even when the selection stays visib
   });
   vi.stubGlobal('window', { dispatchEvent: vi.fn() });
   vi.stubGlobal('PageTransitionEvent', Event);
+  vi.stubGlobal('getComputedStyle', () => ({ visibility: 'visible' }));
   try {
     expect(await sampleResumeSelection('game-1')).toBe(1_200);
   } finally {
@@ -86,9 +89,58 @@ it('waits for a frame when the selection is initially absent', async () => {
   vi.stubGlobal('window', { dispatchEvent: vi.fn() });
   vi.stubGlobal('PageTransitionEvent', Event);
   vi.stubGlobal('requestAnimationFrame', frame);
+  vi.stubGlobal('getComputedStyle', () => ({ visibility: 'visible' }));
   try {
     expect(await sampleResumeSelection('game-1')).toBe(500);
     expect(frame).toHaveBeenCalledTimes(2);
+  } finally {
+    now.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('does not count a hidden spotlight with positive height as visible at resume', async () => {
+  let time = 0;
+  const now = vi.spyOn(performance, 'now').mockImplementation(() => time);
+  const spotlight = { getBoundingClientRect: () => ({ height: 645 }) };
+  const cell = { dataset: { gameId: 'game-1' }, querySelector: () => spotlight };
+  vi.stubGlobal('document', { querySelectorAll: () => [cell], dispatchEvent: vi.fn() });
+  vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+  vi.stubGlobal('PageTransitionEvent', Event);
+  vi.stubGlobal('getComputedStyle', () => ({ visibility: time < 500 ? 'hidden' : 'visible' }));
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    time += 500;
+    callback(time);
+    return 1;
+  });
+  try {
+    expect(await sampleResumeSelection('game-1')).toBe(500);
+  } finally {
+    now.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('does not count a spotlight under a transparent ancestor as visible at resume', async () => {
+  let time = 0;
+  const now = vi.spyOn(performance, 'now').mockImplementation(() => time);
+  const parent = { parentElement: null };
+  const spotlight = { parentElement: parent, getBoundingClientRect: () => ({ height: 645 }) };
+  const cell = { dataset: { gameId: 'game-1' }, querySelector: () => spotlight };
+  vi.stubGlobal('document', { querySelectorAll: () => [cell], dispatchEvent: vi.fn() });
+  vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+  vi.stubGlobal('PageTransitionEvent', Event);
+  vi.stubGlobal('getComputedStyle', (element: unknown) => ({
+    visibility: 'visible',
+    opacity: element === parent && time < 500 ? '0' : '1',
+  }));
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    time += 500;
+    callback(time);
+    return 1;
+  });
+  try {
+    expect(await sampleResumeSelection('game-1')).toBe(500);
   } finally {
     now.mockRestore();
     vi.unstubAllGlobals();

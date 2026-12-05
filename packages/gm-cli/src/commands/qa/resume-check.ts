@@ -474,15 +474,28 @@ export const command: GmCommand = {
                           ...document.querySelectorAll<HTMLElement>('.games-screen [role="gridcell"][data-game-id]'),
                         ].find((item) => item.dataset.gameId === gameId);
                         const finalSpotlight = cell?.querySelector<HTMLElement>('.games-spotlight');
+                        let spotlightVisible = Boolean(finalSpotlight);
+                        for (
+                          let element: HTMLElement | null = finalSpotlight ?? null;
+                          element;
+                          element = element.parentElement
+                        ) {
+                          const style = getComputedStyle(element);
+                          if (style.visibility !== 'visible' || Number(style.opacity) === 0) {
+                            spotlightVisible = false;
+                            break;
+                          }
+                        }
                         return {
                           cellPresent: Boolean(cell),
                           spotlightPresent: Boolean(finalSpotlight),
                           spotlightHeight: finalSpotlight ? finalSpotlight.getBoundingClientRect().height : null,
+                          spotlightVisible,
                         };
                       }, id),
                       5_000,
                     );
-                    if (!visible || !original || !selection.spotlightHeight) {
+                    if (!visible || !original || !selection.spotlightHeight || !selection.spotlightVisible) {
                       sample.elapsedMs = null;
                       sample.selection = selection;
                     }
