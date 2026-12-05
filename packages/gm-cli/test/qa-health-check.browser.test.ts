@@ -31,6 +31,8 @@ let coveredMenu = false;
 let playerMenu = false;
 let stuckLoading = false;
 let checkIphoneDpr = false;
+let missingTapTarget = false;
+let starvedGame = false;
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'health-browser-'));
   server = createServer((req, res) => {
@@ -82,7 +84,7 @@ beforeAll(async () => {
     if (path === '/g/g1/b1/manifest.json')
       return res.end(
         JSON.stringify({
-          playArea: { tap: canvasTitle ? '@0.5,0.8' : 'Play' },
+          playArea: { tap: missingTapTarget ? 'Start' : canvasTitle ? '@0.5,0.8' : 'Play' },
           ...(requireStick ? { inputs: { actions: { move: 'stick' } } } : {}),
         }),
       );
@@ -93,7 +95,7 @@ beforeAll(async () => {
     res.setHeader('content-type', 'text/html');
     if (path === '/g/g1/b1/index.html')
       return res.end(
-        `<style>canvas { display:block; width:200px; height:100px } ${animatedNoop ? 'html { animation: pulse .8s steps(2,end) infinite } @keyframes pulse { from { background: red } to { background: blue } }' : ''}</style>${canvasTitle ? '<canvas width="200" height="100" style="width:200px;height:100px" onclick="if(Math.abs(event.offsetX-100)>2||Math.abs(event.offsetY-80)>2)console.error(\'wrong canvas coordinates\');this.remove()"></canvas>' : '<canvas width="200" height="100"></canvas><button onclick="this.remove()">Play</button>'}<script>const canvas = document.querySelector("canvas"); const ctx = canvas.getContext("2d"); ctx.fillStyle = "red"; ctx.fillRect(0, 0, 100, 100); ctx.fillStyle = "blue"; ctx.fillRect(100, 0, 100, 100); ${noSignal ? '' : 'window.__ogmHealth={inputRevision:0};'} document.body.addEventListener("pointerdown",()=>{ ${animatedNoop || noSignal ? '' : 'window.__ogmHealth.inputRevision++; document.body.style.background=document.body.style.background==="red"?"blue":"red";'} }); ${missingAsset ? "fetch('/g/g1/b1/missing.js'); console.error('failed /d/g1/b1/secret/file');" : ''}</script>`,
+        `${starvedGame ? '<script>requestAnimationFrame = () => 0;</script>' : ''}<style>canvas { display:block; width:200px; height:100px } ${animatedNoop ? 'html { animation: pulse .8s steps(2,end) infinite } @keyframes pulse { from { background: red } to { background: blue } }' : ''}</style>${canvasTitle ? '<canvas width="200" height="100" style="width:200px;height:100px" onclick="if(Math.abs(event.offsetX-100)>2||Math.abs(event.offsetY-80)>2)console.error(\'wrong canvas coordinates\');this.remove()"></canvas>' : '<canvas width="200" height="100"></canvas><button onclick="this.remove()">Play</button>'}<script>const canvas = document.querySelector("canvas"); const ctx = canvas.getContext("2d"); ctx.fillStyle = "red"; ctx.fillRect(0, 0, 100, 100); ctx.fillStyle = "blue"; ctx.fillRect(100, 0, 100, 100); ${noSignal ? '' : 'window.__ogmHealth={inputRevision:0};'} document.body.addEventListener("pointerdown",()=>{ ${animatedNoop || noSignal ? '' : 'window.__ogmHealth.inputRevision++; document.body.style.background=document.body.style.background==="red"?"blue":"red";'} }); ${missingAsset ? "fetch('/g/g1/b1/missing.js'); console.error('failed /d/g1/b1/secret/file');" : ''}</script>`,
       );
     return res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div data-game-id="g1"><button id="tile">Game</button></div><script>
       ${checkIphoneDpr ? "if (devicePixelRatio !== 1) console.error('unexpected iphone dpr');" : ''}
@@ -312,6 +314,34 @@ describe('real tile-to-pause check', () => {
       rendered.mockRestore();
     }
   }, 120_000);
+  it('reports a tap timeout in a starved game frame as inconclusive', async () => {
+    /* Blobs on the host's software WebKit drew 0 game frames in 3 s while controls ran at 50 fps; taps wait for frames. */
+    missingTapTarget = true;
+    starvedGame = true;
+    try {
+      expect(await check('iphone', 'tap-starved', 'b1', false, 'owner')).toBe(75);
+      const report = JSON.parse(readFileSync(join(root, 'tap-starved', 'health-check.json'), 'utf8'));
+      expect(report.gameFrames).toBe(0);
+      expect(report.failures).toEqual([
+        'locator.tap: Timeout 30000ms exceeded.',
+        'inconclusive: host frame starvation (game 0 frames in 3 s)',
+      ]);
+    } finally {
+      missingTapTarget = false;
+      starvedGame = false;
+    }
+  }, 240_000);
+  it('keeps a tap timeout a game failure when the game frame keeps drawing', async () => {
+    missingTapTarget = true;
+    try {
+      expect(await check('iphone', 'tap-missing', 'b1', false, 'owner')).toBe(1);
+      const report = JSON.parse(readFileSync(join(root, 'tap-missing', 'health-check.json'), 'utf8'));
+      expect(report.gameFrames).toBeGreaterThanOrEqual(10);
+      expect(report.failures).toEqual(['locator.tap: Timeout 30000ms exceeded.']);
+    } finally {
+      missingTapTarget = false;
+    }
+  }, 240_000);
   it('reports an unavailable frame control as inconclusive', async () => {
     const blank = vi.spyOn(frameControl, 'measureBlankFrameRate').mockRejectedValue(new Error('control timed out'));
     try {
