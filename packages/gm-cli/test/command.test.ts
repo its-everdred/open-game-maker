@@ -469,16 +469,14 @@ describe('gm command request', () => {
   // The review-page card gate (#2059) reads this marker to find the round's mock | design | live evidence.
   it('marks a UI round with its parity report and refuses a missing one', async () => {
     const root = workspace();
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
     const args = [
       'command',
       'request',
       '--question',
       'Which board?',
-      '--option',
-      'a=First',
-      '--option',
-      'b=Second',
-      ...previews(root, ['a', 'b']),
+      ...ids.flatMap((id) => ['--option', `${id}=${id}`]),
+      ...previews(root, ids),
       '--json',
     ];
     const missing = await gm([...args, '--parity', 'look/parity/versus-play/parity.json'], { cwd: root });
