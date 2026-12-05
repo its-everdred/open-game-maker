@@ -42,9 +42,13 @@ export function decisionScreens(checkout: string): GateScreen[] {
   return readdirSync(games).flatMap((game) => {
     const file = join(games, game, 'review', 'decisions.json');
     if (!existsSync(file)) return [];
-    const parsed = JSON.parse(readFileSync(file, 'utf8')) as {
-      screens?: Record<string, { target?: unknown; source?: unknown }>;
-    };
+    let parsed: { screens?: Record<string, { target?: unknown; source?: unknown }> };
+    try {
+      parsed = JSON.parse(readFileSync(file, 'utf8')) as typeof parsed;
+    } catch {
+      console.error(`PARITY-GATE unreadable ${file}`);
+      return [];
+    }
     return Object.entries(parsed.screens ?? {}).map(([name, entry]) => ({
       game,
       name,
@@ -76,7 +80,7 @@ function deltas(report: ParityReport): string {
         : [];
     return [...image, ...parts];
   });
-  if (!found.length) return 'parity report fails';
+  if (!found.length) return 'parity report fails (taken on uncommitted or changed design files)';
   return found.slice(0, 8).join('; ') + (found.length > 8 ? `; ${found.length - 8} more` : '');
 }
 
@@ -84,7 +88,26 @@ function deltas(report: ParityReport): string {
  * Decide whether a game UI round may become a card. Only a round with an approved mock or design source is gated
  * (Kevin 2026-12-05); every other card passes untouched without reading anything.
  */
-export function parityVerdict(input: {
+export function parityVerdict(input: Parameters<typeof verdict>[0]): ParityVerdict {
+  let result: ParityVerdict;
+  try {
+    result = verdict(input);
+  } catch {
+    // A worker-written report with the wrong shape refuses its own card instead of aborting the page build.
+    result = { kind: 'refuse', reason: 'parity report is incomplete' };
+  }
+  if (result.kind !== 'refuse') return result;
+  return { kind: 'refuse', reason: result.reason.replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 600) };
+}
+
+const passed = (frame: Frame) =>
+  frame.pass === true &&
+  frame.image?.pass !== false &&
+  !!frame.parts &&
+  Object.keys(frame.parts).length > 0 &&
+  Object.values(frame.parts).every((part) => part.pass === true);
+
+function verdict(input: {
   labels: readonly string[];
   ticket: number;
   reportPath?: string;
@@ -125,8 +148,7 @@ export function parityVerdict(input: {
   const playBuild = input.play ? new URL(input.play).searchParams.get('build') : null;
   if (playBuild && playBuild !== report.build)
     return { kind: 'refuse', reason: `parity report is for build ${report.build}, the round plays ${playBuild}` };
-  if (report.pass !== true || !report.frames.every((frame) => frame.pass === true))
-    return { kind: 'refuse', reason: deltas(report) };
+  if (report.pass !== true || !report.frames.every(passed)) return { kind: 'refuse', reason: deltas(report) };
   const sheets = report.frames.flatMap((frame) =>
     frame.sheet ? [join(dirname(realpathSync(input.reportPath!)), frame.sheet)] : [],
   );

@@ -9,7 +9,7 @@
   "owner_ticket": 2059,
   "check": {
     "kind": "review-only",
-    "reason": "Review gate applicability across dispatch, merge and review cards; the card bypass test is being integrated in ticket 2059."
+    "reason": "Review gate applicability across dispatch, merge and review cards; tools/review-page/src/parity-round.test.ts covers the review-card bypass only."
   },
   "status": "active"
 }

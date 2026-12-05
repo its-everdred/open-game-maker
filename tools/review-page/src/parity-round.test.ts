@@ -213,3 +213,40 @@ it('reads the parity marker from a review Command', () => {
   );
   expect(made.parity).toBe('/w/games/blobs/look/parity/versus-play/parity.json');
 });
+
+// The report is worker-written: a wrong shape or a self-contradicting verdict must refuse that card, never pass it
+// and never abort the page build for every other card.
+it('refuses malformed, unpublished and self-contradicting reports with one-line reasons', () => {
+  decisions({ target: 'review/1410/01-idle.png', source: 'design/versus.html' });
+  const path = report(true);
+  const good = JSON.parse(readFileSync(path, 'utf8'));
+  const cases: [unknown, string][] = [
+    [
+      { ...good, frames: [{ ...good.frames[0], parts: { scoreboard: { pass: false, error: 'gone\n- x' } } }] },
+      'gone - x',
+    ],
+    [{ ...good, frames: [{ ...good.frames[0], image: { ...good.frames[0].image, pass: false } }] }, 'ssim'],
+    [{ ...good, frames: [{ ...good.frames[0], parts: {} }] }, 'parity report fails'],
+    [{ ...good, build: null }, 'not for a published build'],
+    [
+      { ...good, frames: [{ pass: false, parts: { scoreboard: { pass: false, image: { ssim: 'x' } } } }] },
+      'incomplete',
+    ],
+  ];
+  cases.forEach(([body, reason], i) => {
+    writeFileSync(path, JSON.stringify(body));
+    const open = [card({ key: `dec_${i + 10}`, parity: path })];
+    expect(() => gate(open, ['role:ui'])).not.toThrow();
+    expect(open).toEqual([]);
+    expect(calls.at(-1)![3]).toContain(reason);
+    expect(calls.at(-1)![3]).not.toContain('\n');
+  });
+});
+
+it('keeps building when a game has an unreadable decisions file', () => {
+  mkdirSync(join(checkout, 'games', 'blobs', 'review'), { recursive: true });
+  writeFileSync(join(checkout, 'games', 'blobs', 'review', 'decisions.json'), '{');
+  const open = [card()];
+  expect(() => gate(open, ['role:ui'])).not.toThrow();
+  expect(open).toHaveLength(1);
+});

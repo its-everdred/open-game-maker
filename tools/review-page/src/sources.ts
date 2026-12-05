@@ -252,7 +252,10 @@ export function collectReviewTickets(source: Source, run: Run, mediaFromText: (t
       .map((text) => /^\s*(?:Play|Play link):\s*(?:\[[^\]]+\]\()?([^\s)]+)\)?/im.exec(text)?.[1])
       .map((link) => publishedPlayLink(link ?? ''))
       .find(Boolean);
-    const parity = texts.map((text) => /^\s*Parity:\s*(\/\S+\.json)\s*$/im.exec(text)?.[1]).find(Boolean);
+    /* The newest declaration wins: a worker re-runs parity and posts the new report after the old one. */
+    const parity = texts
+      .flatMap((text) => [...text.matchAll(/^\s*Parity:\s*(\/\S+\.json)\s*$/gim)].map((match) => match[1]!))
+      .at(-1);
     const media = texts.flatMap((text) => mediaFromText(text || ''));
     const unique = [...new Map(media.map((item) => [item.src, item])).values()];
     if (!unique.length && !play && !requiresPlay) return [];
