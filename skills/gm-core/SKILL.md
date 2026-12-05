@@ -55,8 +55,7 @@ Use one of: `asset_pipeline`, `level_and_map_building`, `gameplay_code`, `animat
 - `gm assets search|facets|info` finds and inspects candidate cards.
 - `gm assets sheet` makes the labelled lineup; `gm assets use|vendor|register|variant|list|unused|why` records choices and derivatives; `gm assets validate` runs the Khronos glTF validator on a model; record an asset with `gm assets use` as soon as the code names it (the build fails on an unlisted id).
 - `gm-map-inspiration` owns agent-only map choice; `gm maps search|info` supplies layout facts and graphs. Edit a shared scene with `gm scene pull <game> <scene>`, change `doc` in the copy it writes under `.gm/scenes/`, then `gm scene push`; a refused push lists what the creator owns: pull again and build around it.
-- `gm check`, `gm test`, and `gm run` are the definition-of-done gates.
-- `gm shot` captures evidence; `gm perf` checks frame and resource budgets.
+- `gm check`, `gm test`, and `gm run` are the definition-of-done gates; `gm shot` captures evidence; `gm perf` checks frame and resource budgets.
 - `gm docs pattern` retrieves a mechanic card without loading a whole reference game.
 - `gm chat post` sends the current still or clip to the build chat.
 - `gm decide` asks; `gm command wait` waits, or park on it; a `gm-decision-answer` comment answers. `gm ask` queues words.
@@ -78,6 +77,7 @@ Every skill links here and to the index below; `gm help <command>` prints flags.
 | gm-asset-variants | Recolouring a model, attaching a prop to a rig joint, or making any variant of a library asset. |
 | gm-sprite-forge | `lane:clone`, SmallScaleInt-matching sprites, 3D-to-2D sheets, hero base bodies and gear layers. |
 | gm-sprite-animation | Any 2D sprite or animation: frame counts and timing, attacks and hit reactions on sprites, pixel standards, sheet export. |
+| gm-pixel-art | Pixel-art craft for any pixel scene, setting, screen or sprite: laws, plan and frame spec, light, ramps, depth planes, motion, look rounds. |
 | gm-trailer | Making or refreshing a game's gameplay trailer: inventory, shot list on the music, capture, self-check. |
 | gm-video | Rendering a short deterministic title card, trailer beat, or motion graphic locally. |
 | gm-voiceover | Voice samples and lines: voice options, generation, captions. |
