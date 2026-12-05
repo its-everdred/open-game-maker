@@ -16,7 +16,13 @@ export function samplePlayFrames(): Promise<number> {
   });
 }
 
-export function classifyPlayFrameRate(count: number | undefined): string | undefined {
+export function classifyPlayFrameRate(
+  count: number | undefined,
+  measurementFailed = false,
+  definitiveFailure = false,
+): string | undefined {
+  if (definitiveFailure) return undefined;
+  if (measurementFailed) return 'inconclusive: host frame rate could not be measured';
   return count !== undefined && count < 10
     ? `inconclusive: host frame starvation (shell ${count} frames in 3 s)`
     : undefined;

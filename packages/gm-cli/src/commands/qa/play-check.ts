@@ -218,10 +218,10 @@ async function runViewport(
       safeObservation,
       safeErrors.filter((error) => error.startsWith('pageerror:')),
     );
+    const definitiveFailure =
+      observation.stopped === 'WebKit tab crash' || observation.stopped === 'page exceeded 4 GB';
     const hostFailure = verdict.failures.length
-      ? frameCheckFailed
-        ? 'inconclusive: host frame rate could not be measured'
-        : classifyPlayFrameRate(frameCount)
+      ? classifyPlayFrameRate(frameCount, frameCheckFailed, definitiveFailure)
       : undefined;
     if (hostFailure) verdict.failures = [hostFailure];
     verdict.failures = verdict.failures.map((line) =>

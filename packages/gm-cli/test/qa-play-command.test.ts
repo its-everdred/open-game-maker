@@ -6,11 +6,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { command } from '../src/commands/qa/play-check.js';
 import { tempDir } from './helpers.js';
 
-const { acquireSlot, launch } = vi.hoisted(() => ({ acquireSlot: vi.fn(), launch: vi.fn() }));
+const { acquireSlot, launch, pageExceededMemory } = vi.hoisted(() => ({
+  acquireSlot: vi.fn(),
+  launch: vi.fn(),
+  pageExceededMemory: vi.fn(async () => false),
+}));
 vi.mock('@ogm/gm-verify', () => ({
   acquireSlot,
   launchWebkit: launch,
-  pageExceededMemory: async () => false,
+  pageExceededMemory,
   watchReviewCrash: () => ({ crashed: () => false, dispose: () => {} }),
   sampleReviewMemory: async () => ({ heap: null, images: null }),
   REVIEW_PHONE_USER_AGENT: 'iPhone WebKit test agent',
@@ -19,6 +23,7 @@ vi.mock('@ogm/gm-verify', () => ({
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  pageExceededMemory.mockReset().mockResolvedValue(false);
 });
 
 describe('qa play-check published build', () => {
@@ -187,9 +192,10 @@ describe('qa play-check published build', () => {
     { declared: true, failLandscape: true, requireReplay: false },
     { declared: true, failLandscape: false, requireReplay: true },
     { declared: true, failLandscape: false, requireReplay: true, starved: true },
+    { declared: true, failLandscape: false, requireReplay: false, memoryExceeded: true },
   ])(
     'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay)',
-    async ({ declared, failLandscape, requireReplay, starved }) => {
+    async ({ declared, failLandscape, requireReplay, starved, memoryExceeded }) => {
       const root = tempDir();
       try {
         const env = join(root, 'env');
@@ -213,6 +219,7 @@ describe('qa play-check published build', () => {
           ),
         );
         acquireSlot.mockReset().mockResolvedValue({ release: vi.fn() });
+        pageExceededMemory.mockResolvedValue(!!memoryExceeded);
         const flat = (color: string) =>
           sharp({ create: { width: 32, height: 32, channels: 3, background: color } })
             .png()
@@ -251,8 +258,9 @@ describe('qa play-check published build', () => {
             on: vi.fn(),
             goto: vi.fn(),
             waitForTimeout: vi.fn(),
-            evaluate: vi.fn(async (evaluate: () => unknown) =>
-              evaluate.name === 'samplePlayFrames'
+            evaluate: vi.fn(async (evaluate: () => unknown) => {
+              if (evaluate.name === 'samplePlayFrames' && memoryExceeded) throw new Error('page closed');
+              return evaluate.name === 'samplePlayFrames'
                 ? starved
                   ? 0
                   : 30
@@ -264,8 +272,8 @@ describe('qa play-check published build', () => {
                         { dir: 'in', t: 'load.frame', ms: 1, n: 1 },
                         { dir: 'in', t: 'load.done', ms: 2, n: 1 },
                       ],
-                    },
-            ),
+                    };
+            }),
             getByRole: () => ({ isVisible: async () => false }),
             frameLocator: vi.fn(),
             locator: (selector: string) =>
@@ -306,7 +314,7 @@ describe('qa play-check published build', () => {
             stall: 0,
             'require-replay': requireReplay,
           }),
-        ).toBe(starved ? 75 : failLandscape || requireReplay ? 1 : 0);
+        ).toBe(starved ? 75 : failLandscape || requireReplay || memoryExceeded ? 1 : 0);
         expect(launch).toHaveBeenCalledWith();
         expect(newContext).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -316,7 +324,12 @@ describe('qa play-check published build', () => {
           }),
         );
         const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
-        if (starved)
+        if (memoryExceeded)
+          expect(report.failures).toEqual([
+            expect.stringContaining('phone: the check stopped: page exceeded 4 GB'),
+            expect.stringContaining('phone-landscape: the check stopped: page exceeded 4 GB'),
+          ]);
+        else if (starved)
           expect(report.failures).toEqual([expect.stringContaining('phone: inconclusive: host frame starvation')]);
         else if (requireReplay)
           expect(report.failures).toEqual([
