@@ -75,3 +75,21 @@ These are interesting tools only. Nothing here is approved for use, purchase or 
   3. map base colour × light band through a palette LUT (a 2D ramp per palette colour, or a 3D LUT) so the output is always a palette colour.
 - **Compare with:** xprite-phase (above), which does palette-preserving relighting in TypeScript/WebGL and is the closer fit for a web game. It's a young repo, so check how mature it is first.
 - Not adopted: Dusk Helm is on hold. When it resumes, a bake-off of LUT-shader vs xprite-phase on one lit scene, judged by a side-by-side look.
+
+## pixelcore (xikhar/pixelcore)
+- **What it is:** an Agent Skill (MIT, created 2026-12-04, 282 stars on day 2) plus a zero-dependency WebGL2 engine for procedural pixel art.
+- **What it covers:**
+  - deferred 2D light: normals, occlusion, reflections, bloom, GI and palette snap;
+  - layered parallax planes;
+  - procedural rigs: gait, IK, cloth, creatures;
+  - synth audio.
+- **Its scripts:** plan from a reference, capture, timed look rounds, recording.
+- https://github.com/xikhar/pixelcore
+- **Clashes with OGM:**
+  - Its rule "no sprite sheets, no pre-drawn bitmaps" conflicts with packs-first. Dusk Helm characters must be the SSI HD sprites.
+  - It is its own engine, not Phaser.
+- **Worth borrowing:**
+  1. The lighting model (computed light at the art pixel, banded, palette-snapped) for Dusk Helm's crisp-finish problem. It's a third candidate beside xprite-phase and the LUT shader.
+  2. Its laws as review checks: whole-pixel motion, no lone pixels, a light-only debug view, and a palette that holds lit colours. These could feed gm-verify or style-check.
+  3. Its timed look-round discipline (`round.mjs`) for gm-design-loop.
+- Not adopted. Too young; review again in a few weeks.
