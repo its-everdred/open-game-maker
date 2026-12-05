@@ -16,6 +16,17 @@ export HOME=$scratch/home
 export OGM_ENV_DIR=$HOME/.config/ogm/env
 mkdir -p "$OGM_ENV_DIR"
 session=$repo/ops/bin/ogm-qa-session
+cat > "$scratch/signin" <<'SIGNIN'
+#!/usr/bin/env bash
+set -eu
+while (($#)); do
+  case "$1" in --out) out=$2; shift 2;; *) shift 2;; esac
+done
+[[ ${OGM_TEST_SIGNIN_FAIL:-0} == 0 ]] || exit 1
+printf '%s\n' '{"cookies":[{"name":"__Secure-better-auth.session_token","value":"FRESH-COOKIE","expires":2000000000}]}' > "$out"
+SIGNIN
+chmod +x "$scratch/signin"
+export OGM_QA_SIGNIN_CMD=$scratch/signin
 
 # No internal token: a usage stop, nothing written.
 printf 'OGM_API_PORT=1\n' > "$OGM_ENV_DIR/api.env"
@@ -81,11 +92,16 @@ start_server ok
 "$session" > "$scratch/out" 2> "$scratch/err"
 assert_grep 'POST /internal/qa/session internal-secret {"email":"qa@app.example.test"}' "$scratch/requests"
 assert_eq 600 "$(stat -c %a "$OGM_ENV_DIR/qa.env")" 'qa.env is 600'
-assert_grep 'OGM_QA_SESSION_COOKIE=SECRET-COOKIE-VALUE' "$OGM_ENV_DIR/qa.env"
+assert_grep 'OGM_QA_SESSION_COOKIE=FRESH-COOKIE' "$OGM_ENV_DIR/qa.env"
 assert_grep 'OGM_QA_GAME_ID=g_qa' "$OGM_ENV_DIR/qa.env"
 assert_grep 'OGM_QA_SESSION_COOKIE ' "$scratch/out"
 assert_not_grep 'SECRET-COOKIE-VALUE' "$scratch/out"
 assert_not_grep 'SECRET-COOKIE-VALUE' "$scratch/err"
+assert_not_grep 'FRESH-COOKIE' "$scratch/out"
+# A failed sign-in cannot publish the internally minted session.
+cp "$OGM_ENV_DIR/qa.env" "$scratch/previous"
+if OGM_TEST_SIGNIN_FAIL=1 "$session" > "$scratch/out" 2> "$scratch/err"; then fail 'failed sign-in accepted'; fi
+cmp "$scratch/previous" "$OGM_ENV_DIR/qa.env"
 
 # The next run reuses the address it saved.
 : > "$scratch/requests"

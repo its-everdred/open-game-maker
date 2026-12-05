@@ -488,9 +488,9 @@ address, origin or database.
 
 ## Check new game creation on prod
 
-The internally minted `ogm-qa-session` session does not have passkey or magic-link proof and cannot call agent-facing
-routes. The automated QA creator checks below require an updated sign-in workflow before they can run under this policy.
-The QA player sign-in remains usable for play and for checking that agent routes are denied.
+The QA creator signs in through the normal magic-link flow at the start of each host run. Add its dedicated address to
+`OGM_QA_EMAILS` so the sign-in message is available in the host inbox. Internally minted sessions alone do not have
+agent-route proof; the separate QA player account remains restricted.
 
 On the host after deploy, run `gm qa new-game-e2e --sha <deployed sha>` with the QA creator session from
 `ops/bin/ogm-qa-session`. The host needs ffmpeg, its user service manager, and a `gh` credential with write access to
@@ -519,22 +519,20 @@ Actual paid spend remains unknown when the upstream data cannot distinguish bill
 The API checks resource readings every minute and emails allowed administrators and configured maintainers at 95% use,
 once per resource and reset period; unavailable or stale readings do not trigger mail.
 
-The following check requires an eligible non-QA creator session with fresh passkey or magic-link proof; the current
-`ogm-qa-session` cannot provide it. `ops/bin/qa-energy-budget` must be updated for that workflow before it can run
-on the API host. The current check sets the dedicated QA account's weekly limits to zero and verifies the draft, job and report routes return the personal interim-limit
+`ops/bin/qa-energy-budget` signs the dedicated creator in afresh and sets the dedicated QA account's weekly limits to zero and verifies the draft, job and report routes return the personal interim-limit
 refusal and reset. Its fence prevents dispatch even if a limit check fails. The command restores the prior QA budget and
 removes its probe report. If the command is interrupted, run `ops/bin/qa-energy-budget --recover` before the next check.
 
 ## Check the review deck on prod
 
-`gm qa review-e2e` requires an updated sign-in workflow before it can access agent routes. It is intended to check a
-review round and a three-option Command in the deployed app. The current QA creator is its own account: a maker in a family of its own
-that owns one private game (`QA Review`), never a person's account, and unlike the family member `ogm-qa-signin`
-signs in. The QA game has no repository and no aiur instance: its rounds and Commands are seeded on the host, and what
+`gm qa review-e2e` checks a review round and a three-option Command in the deployed app. Review decisions and
+Command answers require the configured instance owner; the dedicated QA maker cannot perform those owner-only steps. The current QA creator is its own account: a maker in a family of its own
+that owns one private game (`QA Review`), never a person's account. It is separate from the family-member account used
+for play checks. The QA game has no repository and no aiur instance: its rounds and Commands are seeded on the host, and what
 the app sends to aiur for it is recorded on the host instead of starting an agent.
 
 1. `ops/bin/ogm-qa-session` creates the QA account the first time (`qa@<app host>` unless `--email` names another
-   address no one signs in with) and mints a 7-day session into `~/.config/ogm/env/qa.env` (mode 600). It prints the
+   address no one signs in with), then signs in through a magic link and writes the session into `~/.config/ogm/env/qa.env` (mode 600). It prints the
    account, the game and the key names it wrote, never the cookie.
 2. `gm qa review-e2e --sha <deployed sha>`, at 390×844, 844×390, 820×1180 and 1180×820: seeds a round (picture, clip,
    sound) and a Command (A picture, B clip, C sound), verifies the image decodes and the video and audio load, swipes

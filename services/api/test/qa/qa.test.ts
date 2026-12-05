@@ -6,7 +6,7 @@ import { createReviewSync } from '../../src/review-rounds/runner.js';
 import { createQaAiurClient, withQaAiur } from '../../src/qa/aiur.js';
 import { readQaState } from '../../src/qa/state.js';
 import { authContextFor } from '../../src/auth/routes.js';
-import { recordAgentProof } from '../../src/auth/agent-proof.js';
+import { signIn } from '../auth-helpers.js';
 import { INTERNAL_TOKEN, makeApp, makeDeps } from '../helpers.js';
 
 const QA_EMAIL = 'qa@example.test';
@@ -48,15 +48,19 @@ async function session(internal: Awaited<ReturnType<typeof qaApp>>['internal'], 
   return { response, body: (await response.json()) as QaSession };
 }
 
-// Exercise the positive route behavior with an eligible creator fixture. The internally minted
-// QA session itself is not proof of a passkey or magic-link sign-in in production.
-async function authorizeCreatorFixture(deps: Awaited<ReturnType<typeof qaApp>>['deps'], body: QaSession) {
-  const auth = authContextFor(deps)!.auth;
-  const current = await auth.api.getSession({
-    headers: new Headers({ cookie: `${body.cookie.name}=${body.cookie.value}` }),
-  });
-  if (!current) throw new Error('fixture session missing');
-  recordAgentProof(deps.db, current.session.id, body.userId);
+// Exercise owner-only routes using a real sign-in and an isolated instance owner.
+async function authorizeCreatorFixture(
+  app: Awaited<ReturnType<typeof qaApp>>['app'],
+  deps: Awaited<ReturnType<typeof qaApp>>['deps'],
+  body: QaSession,
+) {
+  const fresh = await signIn(
+    app,
+    () => deps.sqlite.prepare('SELECT text FROM mail_outbox ORDER BY created_at').all() as { text: string }[],
+    QA_EMAIL,
+  );
+  const separator = fresh.session.indexOf('=');
+  body.cookie = { name: fresh.session.slice(0, separator), value: fresh.session.slice(separator + 1) };
   deps.config.instanceOwnerId = body.userId;
 }
 
@@ -186,7 +190,7 @@ describe('QA review fixtures (#859)', () => {
       (await app.request('/api/v1/me/commands', { headers: { cookie: `${body.cookie.name}=${body.cookie.value}` } }))
         .status,
     ).toBe(403);
-    await authorizeCreatorFixture(deps, body);
+    await authorizeCreatorFixture(app, deps, body);
     const cookie = { cookie: `${body.cookie.name}=${body.cookie.value}` };
     const json = { ...cookie, 'content-type': 'application/json' };
 
@@ -264,7 +268,7 @@ describe('QA review fixtures (#859)', () => {
   it('clears every run, so a run that died midway leaves nothing ahead of the next', async () => {
     const { app, deps, internal } = await qaApp();
     const { body } = await session(internal);
-    await authorizeCreatorFixture(deps, body);
+    await authorizeCreatorFixture(app, deps, body);
     const cookie = { cookie: `${body.cookie.name}=${body.cookie.value}` };
     for (const run of ['run-1', 'run-2'])
       await internal('/internal/qa/review-fixtures', { method: 'POST', body: JSON.stringify({ run, media: MEDIA }) });
@@ -281,7 +285,7 @@ describe('QA review fixtures (#859)', () => {
   it("keeps the deck's worker and ticket reads empty, not failed, for the repository-less QA game", async () => {
     const { app, deps, internal } = await qaApp();
     const { body } = await session(internal);
-    await authorizeCreatorFixture(deps, body);
+    await authorizeCreatorFixture(app, deps, body);
     const cookie = { cookie: `${body.cookie.name}=${body.cookie.value}` };
     const workers = await app.request(`/api/v1/games/${body.gameId}/workers`, { headers: cookie });
     expect(workers.status).toBe(200);
@@ -315,7 +319,7 @@ describe('QA Energy budget probe', () => {
   it('exercises real admission routes, fences side effects and restores the QA budget', async () => {
     const { app, deps, internal } = await qaApp();
     const { body: qa } = await session(internal);
-    await authorizeCreatorFixture(deps, qa);
+    await authorizeCreatorFixture(app, deps, qa);
     const assistantCreate = vi.fn().mockResolvedValue({ repo: 'qa/test', ticket: '1' });
     deps.registry.draftScopeAssistant = { create: assistantCreate, close: vi.fn(), transcript: vi.fn() };
     deps.db.insert(schema.weeklyJobBudgets).values({ email: QA_EMAIL, newGames: 3, edits: 4 }).run();
