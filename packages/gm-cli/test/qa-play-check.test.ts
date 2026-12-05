@@ -13,6 +13,7 @@ import {
   judgePlay,
   moveKey,
   requiredReplayFailure,
+  settledBaseline,
   startsInPlay,
   tapErrorTail,
   tapStateLine,
@@ -362,6 +363,44 @@ describe('qa play-check frames', () => {
     const before = await split('#000000', '#000000');
     expect(await changedShare(before, before)).toBe(0);
     expect(await changedShare(before, await split('#000000', '#ffffff'))).toBeCloseTo(0.5, 1);
+  });
+
+  /* Goblin Cellar: the loading screen was still up for the first shot and gave way to the dungeon during the wait (#2036). */
+  describe('a loading screen that clears during the idle wait', () => {
+    it('waits for the game frame before taking the idle baseline', async () => {
+      const loading = await split('#000000', '#000000');
+      const dungeon = await split('#6b4f3a', '#e8c170');
+      const shots = [loading, dungeon, dungeon];
+      const baseline = await settledBaseline(
+        async () => shots.shift() ?? dungeon,
+        async () => undefined,
+        [],
+      );
+      expect(baseline.before).toBe(dungeon);
+      expect(baseline.idleChange).toBe(0);
+      expect(baseline.settled).toBe(true);
+    });
+
+    it('reports a frame that never settles as inconclusive, not a movement failure', async () => {
+      const frames = [await split('#000000', '#ffffff'), await split('#ffffff', '#000000')];
+      let index = 0;
+      const baseline = await settledBaseline(
+        async () => frames[index++ % 2]!,
+        async () => undefined,
+        [],
+        { tries: 3 },
+      );
+      expect(index).toBe(4);
+      expect(baseline.settled).toBe(false);
+      const verdict = judgePlay(
+        played({ idleChange: baseline.idleChange, inputChange: baseline.idleChange, unsettled: !baseline.settled }),
+      );
+      expect(verdict.failures).toEqual([
+        'inconclusive: the frame never settled before the input, so movement was not judged (idle 100%, input 100%)',
+      ]);
+      // Movement measured over an unsettled frame still passes.
+      expect(judgePlay(played({ idleChange: 0.3, inputChange: 0.6, unsettled: true })).failures).toEqual([]);
+    });
   });
 
   /* RestoreBound on a 390x844 phone: the game draws a 390x290 band, the rest is black letterbox (#1966). */

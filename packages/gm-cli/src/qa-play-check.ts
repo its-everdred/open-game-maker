@@ -39,6 +39,8 @@ export type PlayObservation = {
   /** Share of the game's drawn area (stick excluded) that changed with no input, and across one input. */
   idleChange: number | null;
   inputChange: number | null;
+  /** The frame was still changing by `SETTLED_CHANGE` or more when the input was tried: no movement verdict. */
+  unsettled?: boolean;
   input: PlayInput | null;
   /** WebKit's Playwright API cannot synthesize a touch drag in a game canvas. */
   mouseSwipe?: boolean;
@@ -61,6 +63,8 @@ export type ReplayVerification =
 export const BLANK_STDDEV = 4;
 /** One input must change this much more of the frame than the same wait without input. */
 export const MIN_INPUT_CHANGE = 0.02;
+/** An idle change at or above this is a transition still in progress (a loading screen giving way to the game). */
+export const SETTLED_CHANGE = 0.25;
 
 /** The tap path a player takes from the title into play: the first mode's, else the play area's. */
 export function firstTapPath(manifest: PlayManifest, modeId?: string): string[] {
@@ -220,6 +224,9 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
     // Without a host stick or a move key the swipe is a guess at the game's controls: a still frame is not proof it broke.
     if (!moved && observation.input === 'swipe' && !observation.expectsStick)
       unchecked.push(`no host stick or move key to try, and a swipe changed nothing (${measured})`);
+    else if (!moved && observation.unsettled)
+      // Not a movement failure, but no pass either: a moving scene with dead controls must not go green.
+      failures.push(`inconclusive: the frame never settled before the input, so movement was not judged (${measured})`);
     else if (!moved) failures.push(`one ${observation.input ?? 'input'} did not change the frame (${measured})`);
   } else if (!failures.length) failures.push('no input was tried');
   return { failures, unchecked };
@@ -326,6 +333,30 @@ export async function changedShare(
       if (colourDelta(a, index, b, index) > 48) changed += 1;
     }
   return counted ? changed / counted : 0;
+}
+
+/**
+ * The idle baseline: two shots `waitMs` apart whose change is under `SETTLED_CHANGE`, so a loading screen that gives
+ * way to the game during the wait is not taken for the game idling (#2036). After `tries` pairs it returns the last
+ * one with `settled: false`.
+ */
+export async function settledBaseline(
+  shot: () => Promise<Buffer>,
+  wait: (ms: number) => Promise<unknown>,
+  exclude: readonly FrameRect[],
+  { waitMs = 800, tries = 8 } = {},
+): Promise<{ before: Buffer; idle: Buffer; area: FrameRect; idleChange: number; settled: boolean }> {
+  let before = await shot();
+  for (let attempt = 1; ; attempt += 1) {
+    await wait(waitMs);
+    const idle = await shot();
+    // One crop for the idle and input comparisons, so their shares are comparable.
+    const area = await drawnArea(before, exclude);
+    const idleChange = await changedShare(before, idle, exclude, area);
+    const settled = idleChange < SETTLED_CHANGE;
+    if (settled || attempt >= tries) return { before, idle, area, idleChange, settled };
+    before = idle;
+  }
 }
 
 /**
