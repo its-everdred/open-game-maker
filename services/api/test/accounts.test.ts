@@ -78,6 +78,7 @@ describe('accounts routes', () => {
       platformRole: 'admin',
       capability: 'creator',
       requireGameGrants: false,
+      commandOwner: false,
     });
 
     const members = await app.request(`/api/v1/families/${family.id}/members`, {
@@ -93,6 +94,20 @@ describe('accounts routes', () => {
     expect(() => setRole(deps.db, family.id, owner.userId, 'member')).toThrowError(
       expect.objectContaining({ status: 409, code: 'owner_immutable' }),
     );
+  });
+
+  // #1782: the menu skips Command reads for everyone else, so family members never poll /me/commands into a 403.
+  it('tells only the configured instance owner that they may read Commands', async () => {
+    const deps = makeDeps();
+    const member: TestUser = { ...owner, userId: 'u-member', email: 'member@example.com', platformRole: 'none' };
+    installUsers(deps, [owner, member]);
+    deps.config.instanceOwnerId = owner.userId;
+    const { app } = await makeApp(deps);
+    const flag = async (userId: string) =>
+      ((await (await app.request('/api/v1/me', { headers: asUser(userId) })).json()) as { commandOwner: boolean })
+        .commandOwner;
+    expect(await flag(owner.userId)).toBe(true);
+    expect(await flag(member.userId)).toBe(false);
   });
 
   it('refuses a second family for the same user', async () => {
