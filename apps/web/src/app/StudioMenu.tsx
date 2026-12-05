@@ -123,7 +123,9 @@ export function StudioMenu() {
   const actionPrincipal = admin.data?.platformRole === 'qa' ? undefined : reviewPrincipal;
   const builds = useMyJobs(Boolean(actionPrincipal));
   const visibleJobs = useMemo(() => (actionPrincipal ? builds.jobs : []), [actionPrincipal, builds.jobs]);
-  const decisions = useCreatorCommands(actionPrincipal, session?.session?.id);
+  // Only the instance owner may read Commands; an API without the field keeps the old probe-and-hide behaviour.
+  const commandPrincipal = admin.data && admin.data.commandOwner !== false ? actionPrincipal : undefined;
+  const decisions = useCreatorCommands(commandPrincipal, session?.session?.id);
   const sound = useSyncExternalStore(onChange, status);
   const [volume, setLocalVolume] = useState(getVolume);
   const [announcement, setAnnouncement] = useState('');
@@ -178,8 +180,8 @@ export function StudioMenu() {
   const reviewsLoading = reviewData.loading || adminReviewGames.isLoading;
   const reviews = reviewData.reviews;
   const past = usePastTickets(trackedGames, reviewPrincipal);
-  const gameReview = useCreatorReviewCommands(actionPrincipal, Boolean(adminReviewGames.data), session?.session?.id);
-  const allCore = useCoreReviewCommands(actionPrincipal, session?.session?.id);
+  const gameReview = useCreatorReviewCommands(commandPrincipal, Boolean(adminReviewGames.data), session?.session?.id);
+  const allCore = useCoreReviewCommands(commandPrincipal, session?.session?.id);
   const coreReview =
     gameId === undefined
       ? {

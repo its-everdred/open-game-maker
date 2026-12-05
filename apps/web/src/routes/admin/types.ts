@@ -22,6 +22,7 @@ export type AdminMe = {
   } | null;
   platformRole: 'maintainer' | 'admin' | 'qa' | 'none';
   capability: 'creator' | 'player';
+  commandOwner?: boolean;
 };
 
 export type AdminMember = {

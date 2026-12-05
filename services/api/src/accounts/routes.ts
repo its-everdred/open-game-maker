@@ -8,6 +8,7 @@ import { schema } from '@ogm/db';
 import { HttpError } from '../app/errors.js';
 import { requirePrincipal } from '../app/principal.js';
 import type { ApiBindings } from '../app/types.js';
+import { isCommandOwner } from '../commands/owner.js';
 import { parseBody } from '../app/validate.js';
 import { actorFromPrincipal, createFamily, familyForUser, listMembers, requireAuthorization } from './families.js';
 
@@ -58,6 +59,8 @@ const routes = new Hono<ApiBindings>()
       platformRole: principal.platformRole,
       capability: principal.capability,
       requireGameGrants: c.get('deps').config.requireGameGrants === true,
+      // The menu reads Commands only when the API would allow it, so other members never poll into a 403.
+      commandOwner: isCommandOwner(c.get('deps'), principal),
     });
   })
   .post('/families', async (c) => {
