@@ -117,7 +117,7 @@ export type GameFrameController = {
    * within `timeoutMs`. Read by the diagnostics overlay; nothing in the product path calls it.
    */
   netInfo(timeoutMs?: number): Promise<unknown>;
-  captureStill(offsetMs: 0 | 5_000 | 10_000): Promise<string | undefined>;
+  captureStill(offsetMs: 0 | 5_000 | 10_000): Promise<{ image: string; fallback?: boolean } | undefined>;
   captureReport?(): Promise<string | undefined>;
   captureReplay?(): Promise<ReplayRecord | undefined>;
   /** Seek a saved replay in this frame. The game keeps rendering through its own assets. */

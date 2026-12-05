@@ -1,5 +1,6 @@
 import { and, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { schema } from '@ogm/db';
+import { REPORT_CAPTURE_MAX_DIMENSION } from '@ogm/contracts';
 import sharp, { type Metadata } from 'sharp';
 
 import { HttpError } from '../app/errors.js';
@@ -64,7 +65,7 @@ export async function deliverReportCaptures(deps: AppDeps, reportId: string): Pr
         const bytes = Buffer.from(image.slice(image.indexOf(',') + 1), 'base64');
         let metadata: Metadata;
         try {
-          metadata = await sharp(bytes, { limitInputPixels: 160 * 90 }).metadata();
+          metadata = await sharp(bytes, { limitInputPixels: REPORT_CAPTURE_MAX_DIMENSION ** 2 }).metadata();
         } catch {
           throw new HttpError(422, 'invalid_image');
         }
@@ -72,8 +73,8 @@ export async function deliverReportCaptures(deps: AppDeps, reportId: string): Pr
           metadata.format !== 'webp' ||
           !metadata.width ||
           !metadata.height ||
-          metadata.width > 160 ||
-          metadata.height > 90 ||
+          metadata.width > REPORT_CAPTURE_MAX_DIMENSION ||
+          metadata.height > REPORT_CAPTURE_MAX_DIMENSION ||
           (metadata.pages ?? 1) !== 1
         ) {
           throw new HttpError(422, 'invalid_image');

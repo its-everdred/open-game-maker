@@ -13,7 +13,9 @@ import { GM_PAUSED_FLAG, GM_PAUSE_EVENT } from '../audio/unlock.js';
 import { deliverMenuFrame, setMenuControlInputs } from '../menu/host-frames.js';
 import { createNetController } from '../net/index.js';
 import { createSaveMachine, type SaveMachine } from '../saves/machine.js';
-import { createSaveThumbnailCache } from '../saves/thumbnail.js';
+import { createSaveThumbnailCache, snapshotReportFrame } from '../saves/thumbnail.js';
+import { createReportFrameRing } from '../saves/report-frame-ring.js';
+import { createReportViewHold, encodeReportFrame } from '../saves/report-frame-encoding.js';
 import { onThreeRender } from '../three/render-events.js';
 import { installQa } from './qa.js';
 import { declaredScenarios, startScenario } from './scenarios.js';
@@ -90,6 +92,10 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
   const runtimeState: { current?: RuntimeImpl<D, S> } = {};
   const saveMachineState: { current?: SaveMachine<S> } = {};
   let captureCache: ReturnType<typeof createSaveThumbnailCache> | undefined;
+  let reportCache: ReturnType<typeof createReportFrameRing> | undefined;
+  let reportCapturesPending = 0;
+  let reportViewHold: (() => () => void) | undefined;
+  let reportInputHeld = false;
   let reportScreenshot: (() => string | undefined) | undefined;
   let eventCursor = 0;
   let lifecyclePaused = false;
@@ -233,19 +239,31 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
     const hooks = new SdkHooks(runtime, module.manifest, marks);
     runtime.attachHooks(hooks);
     host.test.register(hooks);
-    const thumbnails = createSaveThumbnailCache({
-      onFrame: (callback) => {
-        const stopRuntime = runtime.onFrame(callback);
-        const stopRenderer = onThreeRender(callback);
-        return () => {
-          stopRuntime();
-          stopRenderer();
-        };
+    const onFrame = (callback: () => void) => {
+      const stopRuntime = runtime.onFrame(callback);
+      const stopRenderer = onThreeRender(callback);
+      return () => {
+        stopRuntime();
+        stopRenderer();
+      };
+    };
+    const thumbnails = createSaveThumbnailCache({ onFrame });
+    const reports = createReportFrameRing({ onFrame, snapshot: snapshotReportFrame });
+    reportCache = reports;
+    captureCache = {
+      ...thumbnails,
+      pause: () => {
+        thumbnails.pause();
+        reports.pause();
       },
-    });
-    captureCache = thumbnails;
+      resume: () => {
+        thumbnails.resume();
+        if (reportCapturesPending === 0) reports.resume();
+      },
+    };
     reportScreenshot = () => thumbnails.current();
     if (thumbnails) runtime.addCleanup(() => thumbnails.dispose());
+    runtime.addCleanup(() => reports.dispose());
     const saveMachine = createSaveMachine({
       instance,
       // A scenario run never writes the player's save.
@@ -300,6 +318,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
       manifest: readyManifest(module, instance, scenario !== undefined),
       marks,
       firstFrameSignal: true,
+      reportCaptureAsync: true,
       ...(hello.payload.startupHold ? { startupHold: true } : {}),
     });
     // A game may draw during mount. Check only after its startup continuation can mark itself unready.
@@ -367,8 +386,47 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
         case 'hello':
           return;
         case 'capture.still': {
-          const capture = captureCache?.atOffset(envelope.payload.offsetMs);
-          send('capture.frame', capture ? { image: capture.image, capturedAt: capture.at } : {}, envelope.id);
+          reportCache?.pause();
+          reportCapturesPending += 1;
+          void (async () => {
+            await reportCache?.settled();
+            const current = reportCache?.atOffset(0)?.image;
+            if (!reportViewHold && current)
+              reportViewHold = createReportViewHold(
+                current,
+                () => {
+                  reportInputHeld = true;
+                  try {
+                    active.setLocalInputHeld(true);
+                  } catch (error) {
+                    reportInputHeld = false;
+                    throw error;
+                  }
+                },
+                () => {
+                  reportInputHeld = false;
+                  active.setLocalInputHeld(false);
+                },
+              );
+            const capture = reportCache?.atOffset(envelope.payload.offsetMs);
+            const result = capture
+              ? await encodeReportFrame(capture.image, () => {
+                  if (!reportViewHold) throw new Error('incident view unavailable');
+                  return reportViewHold();
+                })
+              : undefined;
+            send('capture.frame', result && capture ? { ...result, capturedAt: capture.at } : {}, envelope.id);
+          })()
+            .catch(() => {
+              /* A closed bridge cannot receive a late capture. */
+            })
+            .finally(() => {
+              reportCapturesPending -= 1;
+              if (reportCapturesPending === 0) {
+                reportViewHold = undefined;
+                if (!lifecyclePaused && !networkPaused) reportCache?.resume();
+              }
+            });
           return;
         }
         case 'navigation.back':
@@ -503,6 +561,19 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           );
           return;
         case 'input.frame':
+          if (
+            reportInputHeld &&
+            envelope.payload.playerIndex === active.localPlayerIndex &&
+            envelope.payload.source !== 'network'
+          ) {
+            if (replayEnabled && !replayMode)
+              send('replay.input', {
+                tick: active.clock.tick,
+                frame: { ...(envelope.payload as ActionFrame), tick: active.clock.tick },
+                applied: false,
+              });
+            return;
+          }
           // Paused means the host's own dialog has the controls: game menus only note what is held.
           deliverMenuFrame(envelope.payload as ActionFrame, !active.clock.paused);
           if (replayEnabled && !replayMode && active.clock.paused)
@@ -553,6 +624,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           deferredRecoveries.length = 0;
           active.handleNet(envelope.t, envelope.payload);
           if (wasNetworkPaused && !lifecyclePaused) {
+            captureCache?.resume();
             active.discardPendingInput();
             active.instance.resume();
             active.clock.resume();

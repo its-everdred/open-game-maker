@@ -49,6 +49,7 @@ function harness(
   let validator!: TransportOptions['validate'];
   const sent: Envelope<string, unknown>[] = [];
   const requests: Envelope<string, unknown>[] = [];
+  const requestTimeouts: (number | undefined)[] = [];
   const stats: BridgeStats = { dropped: { tooLarge: 0, rateLimited: 0, invalid: 0 }, sent: 0, received: 0 };
   const close = vi.fn();
   const transport: Bridge = {
@@ -57,8 +58,9 @@ function harness(
       sent.push(message);
       stats.sent += 1;
     },
-    request: async <R>(message: Envelope<string, unknown>) => {
+    request: async <R>(message: Envelope<string, unknown>, timeout?: number) => {
       requests.push(message);
+      requestTimeouts.push(timeout);
       if (message.t === 'capture.still' && captureUnavailable) throw new Error('capture unavailable');
       if (message.t === 'capture.still' && captureResponse !== undefined)
         return { ...(captureResponse as object), replyTo: message.id } as R;
@@ -129,6 +131,7 @@ function harness(
     validator,
     sent,
     requests,
+    requestTimeouts,
     stats,
   };
 }
@@ -253,9 +256,26 @@ describe('HostBridge', () => {
     const { bridge, inbound, requests } = harness(() => 'owner');
     inbound(ready());
     await bridge.whenReady;
-    await expect(bridge.captureStill(5_000)).resolves.toBe('data:image/webp;base64,YWJj');
+    await expect(bridge.captureStill(5_000)).resolves.toEqual({ image: 'data:image/webp;base64,YWJj' });
     expect(requests.at(-1)).toMatchObject({ t: 'capture.still', payload: { offsetMs: 5_000 } });
     bridge.close();
+  });
+
+  it('uses a short timeout for legacy games and allows advertised asynchronous captures to finish', async () => {
+    const legacy = harness(() => 'owner');
+    legacy.inbound(ready());
+    await legacy.bridge.whenReady;
+    await legacy.bridge.captureStill(0);
+    expect(legacy.requestTimeouts.at(-1)).toBe(500);
+    legacy.bridge.close();
+
+    const modern = harness(() => 'owner');
+    const message = ready();
+    modern.inbound({ ...message, payload: { ...(message.payload as object), reportCaptureAsync: true } });
+    await modern.bridge.whenReady;
+    await modern.bridge.captureStill(0);
+    expect(modern.requestTimeouts.at(-1)).toBe(55_000);
+    modern.bridge.close();
   });
 
   it('returns no still for an unready bridge or a missing game response', async () => {
@@ -277,7 +297,7 @@ describe('HostBridge', () => {
         v: 1,
         id: 'capture-oversized',
         t: 'capture.frame',
-        payload: { image: `data:image/webp;base64,${'a'.repeat(32_769)}` },
+        payload: { image: `data:image/webp;base64,${'a'.repeat(3_145_729)}` },
       },
     ]) {
       const { bridge, inbound } = harness(() => 'owner', {}, false, response);
@@ -286,6 +306,33 @@ describe('HostBridge', () => {
       await expect(bridge.captureStill(0)).resolves.toBeUndefined();
       bridge.close();
     }
+  });
+
+  it('accepts a report frame larger than a save thumbnail', async () => {
+    const image = `data:image/webp;base64,${'a'.repeat(65_536)}`;
+    const { bridge, inbound } = harness(() => 'owner', {}, false, {
+      v: 1,
+      id: 'capture-large',
+      t: 'capture.frame',
+      payload: { image },
+    });
+    inbound(ready());
+    await bridge.whenReady;
+    await expect(bridge.captureStill(0)).resolves.toEqual({ image });
+    bridge.close();
+  });
+
+  it('preserves the fallback marker on a captured report frame', async () => {
+    const { bridge, inbound } = harness(() => 'owner', {}, false, {
+      v: 1,
+      id: 'capture-fallback',
+      t: 'capture.frame',
+      payload: { image: 'data:image/webp;base64,YWJj', fallback: true },
+    });
+    inbound(ready());
+    await bridge.whenReady;
+    await expect(bridge.captureStill(0)).resolves.toEqual({ image: 'data:image/webp;base64,YWJj', fallback: true });
+    bridge.close();
   });
 
   it('returns the state confirmed by a correlated save restore', async () => {
