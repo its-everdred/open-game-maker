@@ -175,13 +175,23 @@ export function tapErrorTail(message: string, limit = 600): string {
   return log.trim().slice(-limit);
 }
 
-/** The call log's last state line, e.g. "element is not stable" or "<div> intercepts pointer events". */
+/** The call log's last reason line ("<div> intercepts pointer events", "element is not stable"), else its last state line. */
 export function tapStateLine(tail: string | undefined): string | undefined {
-  return tail
+  const lines = tail
     ?.split('\n')
     .map((line) => line.replace(/^[\s-]+/u, '').trim())
-    .filter((line) => line && !/^(retrying|attempting|waiting \d+ms)/u.test(line))
-    .at(-1);
+    .filter(
+      (line) =>
+        line && !/^(\d+ × )?(retrying|attempting|waiting \d+ms|scrolling|done scrolling|performing)/u.test(line),
+    );
+  // A timeout mid-retry ends on a progress step; the reason is the last line that names a blocker.
+  return (
+    lines
+      ?.filter((line) =>
+        / intercepts pointer events|element is not |outside of the viewport|not attached|detached/u.test(line),
+      )
+      .at(-1) ?? lines?.at(-1)
+  );
 }
 
 export function judgePlay(observation: PlayObservation, errors: readonly string[] = []): PlayVerdict {

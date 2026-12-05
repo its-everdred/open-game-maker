@@ -15,6 +15,7 @@ import {
   requiredReplayFailure,
   startsInPlay,
   tapErrorTail,
+  tapStateLine,
   updatePlayState,
   type PlayObservation,
   type PlayTraceEntry,
@@ -156,6 +157,23 @@ describe('qa play-check verdict', () => {
     expect(judgePlay(played(blocked)).failures).toEqual([
       'could not tap "Endless" (<div class="veil"></div> intercepts pointer events)',
     ]);
+  });
+
+  it('names the blocker when a tap times out mid-retry', () => {
+    const log = [
+      '  - element is not stable',
+      '  - retrying tap action',
+      '    - waiting 100ms',
+      '    - waiting for element to be visible, enabled and stable',
+      '    - element is visible, enabled and stable',
+      '    - scrolling into view if needed',
+      '    - done scrolling',
+    ].join('\n');
+    expect(tapStateLine(log)).toBe('element is not stable');
+    expect(tapStateLine('  - waiting for element to be visible, enabled and stable')).toBe(
+      'waiting for element to be visible, enabled and stable',
+    );
+    expect(tapStateLine(undefined)).toBeUndefined();
   });
 
   it('fails a frame that stays blank, a tap that never appears, and an input that changes nothing', () => {
