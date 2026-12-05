@@ -26,6 +26,7 @@ import {
   healthAssetFailure,
   healthResource,
   healthRoleMatches,
+  healthFrameBuildMatches,
   recordCaptureInterval,
   redactHealthText,
   type CaptureInterval,
@@ -102,6 +103,7 @@ export const command: GmCommand = {
     let resourceConsoleErrors = 0;
     let trace: PlayTraceEntry[] = [];
     let observedBuild: string | undefined;
+    let observedBuildMatches: boolean | undefined;
     let actualRole: string | undefined;
     let sessionUserHash: string | undefined;
     let missingQaInvite = false;
@@ -170,7 +172,7 @@ export const command: GmCommand = {
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, gamesHostMapping, frameControl, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, gamesHostMapping, frameControl, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
@@ -179,6 +181,7 @@ export const command: GmCommand = {
           gameId,
           buildId,
           observedBuild,
+          observedBuildMatches,
           role,
           actualRole,
           missingQaInvite,
@@ -436,6 +439,8 @@ export const command: GmCommand = {
               frameReadiness = { iframeVisible };
               if (iframeVisible) {
                 const frame = await (await iframe.elementHandle())?.contentFrame();
+                observedBuildMatches = frame ? healthFrameBuildMatches(frame.url(), games, gameId, buildId) : undefined;
+                observedBuild = observedBuildMatches ? buildId : undefined;
                 const canvases = frame ? await frame.locator('canvas:visible').all() : [];
                 let painted = false;
                 const loadingVisible = await page
@@ -487,18 +492,11 @@ export const command: GmCommand = {
           const iframe = page.locator('.game-frame iframe');
           await iframe.waitFor({ state: 'visible', timeout: 30_000 });
           const frame = await (await iframe.elementHandle())?.contentFrame();
-          const frameUrl = frame ? new URL(frame.url()) : undefined;
-          const parts = frameUrl?.pathname.split('/') ?? [];
-          if (
-            !frame ||
-            frameUrl?.origin !== new URL(games).origin ||
-            !['d', 'g'].includes(parts[1] ?? '') ||
-            parts[2] !== gameId ||
-            !parts[3]
-          )
+          observedBuildMatches = frame ? healthFrameBuildMatches(frame.url(), games, gameId, buildId) : undefined;
+          observedBuild = observedBuildMatches ? buildId : undefined;
+          if (!frame || observedBuildMatches === undefined)
             throw new Error('game frame did not load a build from the games host');
-          observedBuild = parts[3];
-          if (flags['expect-build'] && observedBuild !== buildId)
+          if (flags['expect-build'] && !observedBuildMatches)
             throw new Error('the tile opened a different build than the one published');
           const menu = page.getByRole('button', { name: 'Menu', exact: true });
           if (!(await menu.isVisible())) throw new Error('the host menu button is missing');

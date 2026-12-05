@@ -2,6 +2,26 @@
 export const HEALTH_ROLES = ['owner', 'player', 'family'] as const;
 export const HEALTH_DEVICES = ['iphone', 'android'] as const;
 
+/** Compare the frame with the supplied build without reporting an untrusted URL segment. */
+export function healthFrameBuildMatches(
+  raw: string,
+  gamesOrigin: string,
+  gameId: string,
+  buildId: string,
+): boolean | undefined {
+  try {
+    const url = new URL(raw);
+    const parts = url.pathname.split('/');
+    if (url.origin !== new URL(gamesOrigin).origin || !['d', 'g'].includes(parts[1] ?? '') || parts[2] !== gameId)
+      return undefined;
+    if (!parts[3] || parts[4] === undefined || (parts[1] === 'd' && (!parts[4] || parts[5] === undefined)))
+      return undefined;
+    return parts[3] === buildId;
+  } catch {
+    return undefined;
+  }
+}
+
 export type CaptureInterval = { startedAtMs: number; endedAtMs: number; error: 'timeout' | 'other' | null };
 
 /** Include body reads queued while earlier reads are still settling. */
