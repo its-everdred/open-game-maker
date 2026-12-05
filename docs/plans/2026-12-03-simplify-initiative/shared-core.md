@@ -166,6 +166,36 @@ and passes its own CI. The host-side window (point 5) is the explicit, tested ex
 SC-1 and makes per-game pins pay off. SC-4 and SC-5 come next and harden rollback and the host window. Re-measure the
 section 2 table 7 days after SC-3 is installed, using the same script and the same definitions.
 
+## 5a. Install status and before/after (shared-core lane, 2026-12-05 13:50Z)
+
+**Host install: all done, nothing pending.** Checked on the live Executor files on 2026-12-05:
+- core #1873 (PR #1878, request-only bumps): live in `executor/auto-update.sh` since 2026-12-03 10:09:15Z (`_bump_open_games` returns unless `.core-bump-request` exists; `executor/core-bump-request.sh` beside it). The loop has re-exec'd onto every later edit, last at 2026-12-05 13:23:46Z.
+- core #1874 (PR #1888, affected-games selection): live since 2026-12-03 14:15:54Z. `og-local-ci.sh`, `og-batch.sh` and `og-merge.sh` call `executor/og-affected-games.ts`, and `publish-skip.txt` is no longer read.
+- core #1850 (web-release gate patch): declined 2026-12-03, superseded by core #1909 (experiment-shared-core.md, install log). Not installed.
+- og #1364 / og #1393 (per-game pins, selective `bump-core.sh`): merged.
+
+Command: `scripts/meta/core-bump-metrics.py`, same definitions as §2 and the frozen baseline in experiment-shared-core.md. Every after value is descriptive. The confirmatory read is at T0 + 7 d = 2026-12-10 17:17Z.
+
+| Measure | Before (11-19 → 12-03 05:00Z, 341 h) | After: last 24 h (12-04 13:48Z → 12-05 13:48Z) | After: since T0 (12-03 17:17Z → 12-05 13:48Z, 45 h) | Threshold |
+|---|---|---|---|---|
+| Bump share of merged open-games PRs | 110 / 424 = 26 % | 3 / 28 = 11 % | 5 / 48 = 10 % | ≤ 10 % |
+| Bumps merged per day | 7.7 | 3.0 | 2.7 | ≤ 2 |
+| Bump pushes per day | 9.6 (all automatic) | 2 (both requested) | 2.7 (5 pushes, 6 requests consumed, **0 unrequested**) | 0 unrequested in 24 h (#1873): **met** |
+| No-op bumps (no vendored change) | 26 of 109 pairs | 0 | 0 of 4 pairs | 0 |
+| Hours with a bump run in flight | 190 / 341 h = 56 % | 4 / 24 h = 16 % | 11 / 45 h = 24 % | ≤ 15 % |
+| Bump run hours per day | 14.1 | 4 | 5.9 (11 h / 1.85 d) | ≤ 4 |
+| Bump run start → last publish | median 75, p90 135 min | median 118, p90 135 min (n = 2) | median 135, p90 149 min (n = 5) | median ≤ 94 min (not met: five publishes per bump, see below) |
+| Games built and published per bump | every game | 5 of 5 on all 3 | 5 of 5 on all 5 (#1395, #1415, #1423, #1426, #1437); `selection: 1` (shared) every time | fewer than 5 when a bump affects fewer games (#1874): **not yet observed** |
+| Bump publish success | 198 / 333 = 59 % | 15 / 16 = 94 % | 25 / 26 = 96 % | ≥ 59 % |
+| Game-PR publish success (guardrail) | 71 / 105 = 68 % | 20 / 22 = 91 % | 31 / 33 = 94 % | ≥ 60 % |
+| Game PR open → merge (guardrail) | median 199 min | median 146 min (n = 25) | median 87 min (n = 43) | ≤ 240 min |
+| Game PRs with a bump run in flight while open | 270 / 314 | 10 / 25 | 18 / 43 | down |
+| Publishes skipped by `publish-skip.txt` | 47 | 0 | 0 | retired |
+
+**Why every bump is still 5 of 5.** Each requested bump moves the root `@ogm/gm-cli` devDependency to the new set, because gm-cli changes in almost every core diff. Every game's `prebuild` runs that root `gm build assets`, so the root importer change is correctly shared and every game builds and publishes. That includes Dusk Helm, which is on hold. Requests also carry no game scope: `core-bump-request.sh <ticket>` moves every game whose closure changed. Filed **open-games #1459** (SC-7: each game resolves `gm` from its own set). Game-scoped requests follow it. Until #1459 lands, #1874's one-game acceptance can't be observed and the start → last-publish time stays above baseline.
+
+**After measurement:** rerun `core-bump-metrics.py --start 2026-12-03T17:17Z --end 2026-12-10T17:17Z` at 2026-12-10 17:17Z (the confirmatory read in experiment-shared-core.md), and read #1874's one-game case from the first `core-use.sh` or partial bump after #1459 merges.
+
 ## 6. Decisions
 
 None needs Kevin now. For the record:

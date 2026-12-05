@@ -52,7 +52,7 @@ Assumed: the `open-games` repo plus the hosted site.
 | Context | Where |
 |---|---|
 | Repo | `its-everdred/open-games`, checkout `~/games/open-games` (auto-update leaves it on `executor/core-bump`; never publish from it by hand). Worker workspaces: `~/.aiur/w/its-everdred/open-games/<ticket>`. |
-| What it holds | `games/<slug>/` (Blobs: `src/`, `design/` targets and flow, `review/` tracks, `public/media/` thumbnail, loading and trailer art), and `vendor/core` (the pinned core, bumped by auto-update). |
+| What it holds | `games/<slug>/` (Blobs: `src/`, `design/` targets and flow, `review/` tracks, `public/media/` thumbnail, loading and trailer art), and `vendor/core/<sha12>/` (immutable core sets; each game pins its own). auto-update bumps core only on request since 2026-12-03 (core #1873): a games ticket that needs a core fix runs `executor/core-bump-request.sh <ticket> [sha]`; merge and publish select only the games a change affects (core #1874). |
 | Worker config | `~/games/open-games/.aiur/{config,prompt.md,hooks}` (local, untracked). `hooks` (12-02): after_create clones the local checkout with hardlinks, then fetches; after_create/before_run run core `scripts/preview/repository-hook.ts create` (live preview grants for `/live/<slug>/<ticket>`), before_remove runs `remove`; `timeout_ms: 1500000` (aiur `hooks.timeout_ms`). `by_label` maps `role:*`, `game:blobs`, `phase:*`. `prompt.md` holds Blobs rules: board never covered, compare before shipping, review stays on the ticket. |
 | CI, merge, publish | Hosted Actions are off. `executor/host-steps.sh` og-merges ready PRs with local CI, and holds visual PRs until all four in-game stills of the head exist. `og-publish.sh` publishes to `https://weaver.makeopen.games/play/<slug>`. |
 | Stills and review | host-steps takes app-shell stills (`assets-local/review/blobs/<n>-auto/<head>/`) for workpad asks. Kevin reviews on artifact pick pages and the combined queue (until core #843). His verdicts reach workers through `operator-relay-answer` plus rework. |
@@ -87,7 +87,7 @@ This directory: `~/.aiur/repo/its-everdred/open-game-maker-2000/executor/` (scri
 | pick pages and the review queue | core #843 (app) and aiur (dashboard review) |
 | Executor raising a prototype review by hand after a publish; `REVIEW_QUEUE` counts in `scripts/meta/review-loop-metric.py` | core #1057 (post-publish review) and #1055 (`gm decisions`, counts from the API) |
 | decide.sh (decision delivery as rework) | aiur: an Executor decision on a Command should resume the worker |
-| `executor/publish-skip.txt` + `og-publish-all.sh` (stopgap 2026-11-29: a shared/core-bump merge skips publishing the listed on-hold games; `og-merge.sh`, `og-batch.sh`; see handoff.md "Stopgaps") | aiur: publish outside the merge lock (`docs/research/2026-11-29-cycle-time/08-solutions.md`, H3); delete the entries after the Monday launch |
+| `executor/publish-skip.txt` + `og-publish-all.sh` (stopgap 2026-11-29: a shared/core-bump merge skips publishing the listed on-hold games; `og-merge.sh`, `og-batch.sh`; see handoff.md "Stopgaps"; no longer read by the merge pipeline since core #1874's host install, 2026-12-03 14:15Z) | aiur: publish outside the merge lock (`docs/research/2026-11-29-cycle-time/08-solutions.md`, H3); delete the entries after the Monday launch |
 | mock broker reference policy | core gm-image-mock / a core mock service |
 | PC (everdred@100.89.62.105, RTX 4080): 3D render studio, renders only, `~/ogm-render` | Executor host step (no game, aiur or Claude work there) |
 
