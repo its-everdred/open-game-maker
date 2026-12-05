@@ -8,6 +8,7 @@ import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { edges, palette, regions } from '../../design/measure.js';
 import { scaffold } from '../../design/scaffold.js';
 import { refineParts } from '../../design/refine.js';
+import { cutStandIns } from '../../design/stand-ins.js';
 import { parseVision } from '../../design/vision.js';
 import { workspaceRoot } from '../../outbox.js';
 import { catalogRoot } from '../../skills/catalog.js';
@@ -61,6 +62,7 @@ export const command: GmCommand = {
     const refined = refineParts(measured.parts, data, info.width, info.height);
     await mkdir(dirname(out), { recursive: true });
     await mkdir(out);
+    const parts = await cutStandIns(source, refined, info.width, info.height, out);
     await writeFile(
       join(out, 'spec.json'),
       JSON.stringify(
@@ -73,14 +75,14 @@ export const command: GmCommand = {
           candidates: boxes,
           edges: lines,
           visionParts: measured.parts,
-          parts: refined,
+          parts,
         },
         null,
         2,
       ) + '\n',
       { flag: 'wx' },
     );
-    await writeFile(join(out, 'index.html'), scaffold(info.width, info.height, refined, measured.background), {
+    await writeFile(join(out, 'index.html'), scaffold(info.width, info.height, parts, measured.background), {
       flag: 'wx',
     });
     ctx.out(`wrote ${out}; review and refine the artboard against the image before approving it`);

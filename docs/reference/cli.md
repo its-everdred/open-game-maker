@@ -394,7 +394,8 @@ diagnostic, so elevated objects may not align.
 `gm design spec <image> [--out <new-directory>]` measures colour regions, edges and a palette, then asks the local look
 broker to name visible screen parts and estimate text styling. It writes `spec.json` and an editable `index.html`
 artboard with `data-part` boxes. Illustrated elements include `data-asset-needed` descriptions for finding real pack
-assets. The result is a starting point: inspect and refine it against the reference before using it as a target. The
+assets and a replaceable `stand-ins/<part>.png` cut from the image (scene-sized art only as a coarse colour field), so the
+artboard can be compared with the image before those assets are chosen. The result is a starting point: inspect and refine it against the reference before using it as a target. The
 output directory (default `design-spec`) must not exist.
 
 `gm sprite check <sheet.png> --rows <n> --cols <n> [--palette <file>] [--out <directory>]` runs sheet boundary/spill
