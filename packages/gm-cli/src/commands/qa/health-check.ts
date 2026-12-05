@@ -35,6 +35,7 @@ import { readEnvFile } from '../publish/index.js';
 import { tapGameStep } from '../../qa-tap-path.js';
 import { healthChromiumDns } from '../../qa-health-dns.js';
 import { measureBlankFrameRate, measureRenderedFrameRate } from '../../qa-frame-control.js';
+import { samplePlayFrames } from '../../qa-play-frame-rate.js';
 import { measureScopedConcurrentFrames, sampleCanvasFrames } from '../../qa-concurrent-frame-control.js';
 
 const USER_AGENTS = {
@@ -112,6 +113,9 @@ export const command: GmCommand = {
     const frameControl: { blank?: number; rendered?: number; postBlank?: number; postRendered?: number } = {};
     let concurrentFrames: Awaited<ReturnType<typeof measureScopedConcurrentFrames>> | undefined;
     let concurrentProbe: Promise<NonNullable<typeof concurrentFrames>> | undefined;
+    let sampleGameFrames: (() => Promise<number>) | undefined;
+    let gameTapTimedOut = false;
+    let gameFrames: number | undefined;
     const captureIntervals: CaptureInterval[] = [];
     let frameReadiness:
       | {
@@ -163,7 +167,7 @@ export const command: GmCommand = {
       const inconclusive =
         hostInconclusive &&
         failures.every((failure) =>
-          /^(?:inconclusive: host frame control failed or fell below 20 fps|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
+          /^(?:inconclusive: host frame control failed or fell below 20 fps|inconclusive: host frame starvation \(game \d+ frames in 3 s\)|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
             failure,
           ),
         );
@@ -173,7 +177,7 @@ export const command: GmCommand = {
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, emulatedDeviceScaleFactor, gamesHostMapping, frameControl, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, emulatedDeviceScaleFactor, gamesHostMapping, frameControl, gameFrames, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
@@ -501,6 +505,7 @@ export const command: GmCommand = {
             throw new Error('game frame did not load a build from the games host');
           if (flags['expect-build'] && !observedBuildMatches)
             throw new Error('the tile opened a different build than the one published');
+          sampleGameFrames = () => frame.evaluate(samplePlayFrames);
           const menu = page.getByRole('button', { name: 'Menu', exact: true });
           if (!(await menu.isVisible())) throw new Error('the host menu button is missing');
           try {
@@ -519,7 +524,10 @@ export const command: GmCommand = {
           if (!hasTapPath(manifest)) throw new Error('manifest names no play tap path');
           const tapPath = firstTapPath(manifest);
           for (const text of tapPath) {
-            await tapGameStep(page, page.frameLocator('.game-frame iframe'), text, 30_000);
+            await tapGameStep(page, page.frameLocator('.game-frame iframe'), text, 30_000).catch((error: unknown) => {
+              gameTapTimedOut = error instanceof Error && error.message.startsWith('locator.tap: Timeout');
+              throw error;
+            });
             await page.waitForTimeout(1200);
             if (
               await page
@@ -612,6 +620,13 @@ export const command: GmCommand = {
             }
             if (hostInconclusive) {
               failures.push('inconclusive: host frame control failed or fell below 20 fps');
+            } else if (sampleGameFrames && gameTapTimedOut) {
+              // Game taps wait for animation frames in the game; a starved game frame with healthy controls is the host's.
+              gameFrames = await bounded(sampleGameFrames(), 8_000, 'game frame sample').catch(() => undefined);
+              if (gameFrames !== undefined && gameFrames < 10) {
+                hostInconclusive = true;
+                failures.push(`inconclusive: host frame starvation (game ${gameFrames} frames in 3 s)`);
+              }
             }
           }
           await page.screenshot({ path: join(out, 'end.png'), scale: 'css', timeout: 5_000 }).catch(() => undefined);

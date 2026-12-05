@@ -159,7 +159,9 @@ contains up to 4,096 screenshot attempt intervals, preserving the earliest and l
 capture attempt share a common time interval and both pages are visible. The game sample also counts rectangle changes
 without storing coordinates. A geometry count is null with fewer than two callbacks. A hidden page, unavailable setup,
 or a timed-out sample cannot establish a scheduling comparison. A failed blank or rendered control, or one below 20 fps, returns exit 75 for an
-inconclusive host check; an independently observed game failure still returns exit 1. See the ops
+inconclusive host check; an independently observed game failure still returns exit 1. Taps wait for animation frames
+in the game, so after a tap timeout with healthy controls the check counts the game frame's callbacks over 3 s
+(`gameFrames`); fewer than 10 also returns exit 75, and an unavailable sample leaves the failure. See the ops
 runbook for session provisioning and the hourly matrix.
 `gm qa catalogue-check [--app <origin>]` checks each catalogue tab and samples audio playback in WebKit, including items changed since the last successful audit,
 using the QA session. The post-deploy review hook queues it after catalogue changes on the configured app origin.
