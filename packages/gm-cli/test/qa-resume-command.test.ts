@@ -513,9 +513,10 @@ it('keeps a confirmed phone failure when the tablet control is inconclusive', as
 });
 
 it.each([
-  [4, 75],
-  [60, 1],
-])('classifies a late resume with rendered control %i fps', async (fps, expected) => {
+  [4, 75, false],
+  [60, 1, false],
+  [4, 75, true],
+])('classifies a late resume with rendered control %i fps (lost=%s)', async (fps, expected, lost) => {
   const home = mkdtempSync(join(tmpdir(), 'resume-late-control-'));
   try {
     const env = join(home, '.config/ogm/env');
@@ -527,12 +528,13 @@ it.each([
       count: vi.fn().mockResolvedValue(1),
       waitFor: vi.fn(),
       getAttribute: vi.fn().mockResolvedValue('g_1'),
-      isVisible: vi.fn().mockResolvedValue(true),
+      isVisible: vi.fn().mockResolvedValue(!lost),
     };
     const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
     const evaluate = vi.fn(async (fn: () => unknown) => {
       const source = String(fn);
-      if (source.includes('visibleSince')) return 1_000;
+      if (source.includes('visibleSince')) return lost ? 500 : 1_000;
+      if (source.includes('cellPresent')) return { cellPresent: true, spotlightPresent: false, spotlightHeight: null };
       if (source.includes('serviceWorkerControlled'))
         return { serviceWorkerControlled: false, imagesPending: 0, imageDecodeMs: [], resources: [] };
       if (source.includes('dataset.qaResumeDocument') && !/dataset\.qaResumeDocument\s*=/.test(source))
@@ -576,6 +578,18 @@ it.each([
     const report = JSON.parse(out.mock.calls[0]![0]);
     expect(code).toBe(expected);
     expect(measureRenderedFrameRate).toHaveBeenCalled();
+    if (lost) {
+      expect(report.samples).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            elapsedMs: null,
+            controlInconclusive: true,
+            selection: { cellPresent: true, spotlightPresent: false, spotlightHeight: null },
+          }),
+        ]),
+      );
+      expect(page.screenshot).toHaveBeenCalled();
+    }
     if (fps >= 20)
       expect(report.samples).toEqual(expect.arrayContaining([expect.objectContaining({ elapsedMs: 1_000 })]));
   } finally {

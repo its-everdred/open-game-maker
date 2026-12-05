@@ -313,6 +313,12 @@ export const command: GmCommand = {
                   } catch {
                     /* Recorded as a missing selection. */
                   }
+                  if (
+                    elapsedMs !== null &&
+                    (!(await selected.isVisible()) ||
+                      (await page.evaluate(() => document.documentElement.dataset.qaResumeDocument)) !== 'original')
+                  )
+                    elapsedMs = null;
                   if (elapsedMs === null) {
                     const sample: ResumeSample = { viewport: name, backgroundMs, elapsedMs, evidenceErrors: [] };
                     sample.requests = [...requests.values()]
@@ -358,12 +364,7 @@ export const command: GmCommand = {
                     }
                     break;
                   }
-                  if (
-                    !(await selected.isVisible()) ||
-                    (await page.evaluate(() => document.documentElement.dataset.qaResumeDocument)) !== 'original'
-                  )
-                    elapsedMs = null;
-                  if (elapsedMs === null || elapsedMs >= 1_000) await checkSampleControl();
+                  if (elapsedMs >= 1_000) await checkSampleControl();
                   const sample: ResumeSample = { viewport: name, backgroundMs, elapsedMs };
                   results.push(sample);
                   const observation = await boundedResume(
