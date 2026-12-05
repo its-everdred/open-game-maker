@@ -22,7 +22,9 @@ const escapeHtml = (value: string) =>
 
 /** Produce an editable first approximation; only image parts point at replaceable stand-in files. */
 export function scaffold(width: number, height: number, parts: Part[], background = '#ffffff'): string {
-  const nodes = parts.map((part) => {
+  // Paint larger parts first, so a frame or panel never covers the controls inside it.
+  const painted = [...parts].sort((a, b) => b.width * b.height - a.width * a.height);
+  const nodes = painted.map((part) => {
     const styles = [
       `left:${part.x}px`,
       `top:${part.y}px`,

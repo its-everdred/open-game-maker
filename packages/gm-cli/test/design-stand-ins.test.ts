@@ -50,4 +50,7 @@ it('cuts exact crops for icons and only a coarse colour field for scene-sized ar
   const html = scaffold(96, 96, parts);
   expect(html).toContain('data-stand-in="stand-ins/icon.png"');
   expect(html).toContain('background:url(stand-ins/icon.png) 0 0/100% 100% no-repeat #000000');
+
+  // The frame is listed last but covers the whole screen: it must paint first, under the icon.
+  expect(html.indexOf('data-part="frame"')).toBeLessThan(html.indexOf('data-part="icon"'));
 });
