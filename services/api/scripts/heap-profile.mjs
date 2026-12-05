@@ -3,8 +3,9 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
 import net from 'node:net';
-import { spawn } from 'node:child_process';
-import { cp, mkdir, readFile, writeFile, realpath, stat, lstat, chmod } from 'node:fs/promises';
+import { execFile, spawn } from 'node:child_process';
+import { cp, mkdir, readFile, writeFile, realpath, stat, chmod } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -51,14 +52,13 @@ for (const suffix of ['-wal', '-shm']) {
 }
 await cp(database, join(dirs.data, 'ogm.sqlite3'));
 await chmod(join(dirs.data, 'ogm.sqlite3'), 0o600);
-await cp(assets, dirs.assets, {
-  recursive: true,
-  force: false,
-  errorOnExist: true,
-  filter: async (path) => {
-    if ((await lstat(path)).isSymbolicLink()) throw new Error('Asset copies must not contain symlinks');
-    return true;
-  },
+const run = promisify(execFile);
+const { stdout: symlink } = await run('find', [assets, '-type', 'l', '-print', '-quit']);
+if (symlink) throw new Error('Asset copies must not contain symlinks');
+// cp -a copies a production-sized tree far faster than a serial fs.cp and keeps
+// mtimes, so the copied card index is not seen as stale and rebuilt.
+await run('cp', ['-a', '--reflink=auto', '--no-target-directory', assets, dirs.assets], {
+  maxBuffer: 16 * 1024 * 1024,
 });
 const setupAbort = new AbortController();
 const checkSetupMemory = async () => {
@@ -224,12 +224,12 @@ async function request(path, options = {}) {
     req.end(options.body);
   });
 }
-async function snapshot(number) {
-  if (aborted || exited) throw aborted ?? new Error('API exited before snapshot');
+async function capture(number) {
+  if (aborted || exited) throw aborted ?? new Error('API exited before capture');
   const result = await new Promise((done, reject) => {
     const socket = net.createConnection({ path: 'snapshot.sock' });
     let response = '';
-    socket.setTimeout(1800000, () => socket.destroy(new Error('Snapshot timed out')));
+    socket.setTimeout(1800000, () => socket.destroy(new Error('Capture timed out')));
     socket.on('data', (chunk) => {
       response += chunk;
     });
@@ -237,14 +237,15 @@ async function snapshot(number) {
     socket.once('end', () => done(response));
     socket.once('close', () => done(response));
   });
-  if (result !== 'ok') throw new Error('Snapshot failed');
+  if (result !== 'ok') throw new Error('Heap capture failed');
   const rows = await readFile(join(output, 'measurements.jsonl'), 'utf8');
-  if (rows.trim().split('\n').filter(Boolean).length !== number) throw new Error('Snapshot measurement missing');
+  if (rows.trim().split('\n').filter(Boolean).length !== number) throw new Error('Heap measurement missing');
 }
 
 try {
+  // A cold production-sized catalogue took 44 minutes to warm up on the host.
   let ready = false;
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 2400; i++) {
     if (aborted || exited) throw aborted ?? new Error('API exited during startup');
     try {
       const response = await request('/api/catalog/assets?limit=1');
@@ -264,7 +265,7 @@ try {
   }
   if (!ready) throw new Error('Catalog did not warm up');
   await wait(60000);
-  await snapshot(1);
+  await capture(1);
   // The copied database references previous build files that are intentionally
   // not copied. Treat this as the first build on the selected scratch branch.
   const db = new DatabaseSync(join(dirs.data, 'ogm.sqlite3'));
@@ -308,7 +309,7 @@ try {
       `Isolated publish failed: ${publish.status} ${result.publishResult ?? result.error?.code ?? 'unknown'}`,
     );
   await wait(15000);
-  await snapshot(2);
+  await capture(2);
 } finally {
   clearInterval(timer);
   child.kill('SIGTERM');
@@ -337,7 +338,7 @@ for (const number of [1, 2]) {
       '--',
       process.execPath,
       join(scriptDir, 'heap-profile-summary.mjs'),
-      join(output, `heap-${number}.heapsnapshot`),
+      join(output, `heap-${number}.heapprofile`),
       join(output, `retainers-${number}.json`),
     ],
     { cwd: root, env: { PATH: process.env.PATH, HOME: dirs.home, TMPDIR: output }, stdio: 'inherit' },
@@ -352,4 +353,4 @@ for (const number of [1, 2]) {
   }).finally(() => clearInterval(guard));
   if (code !== 0) throw new Error(`Retainer analysis ${number} failed (${code})`);
 }
-console.log(`Heap measurements and private snapshots written to ${output}`);
+console.log(`Heap measurements and private profiles written to ${output}`);
