@@ -24,7 +24,7 @@ export function selectCards(
   baselines: Record<string, { at: number; card: Card }> = {},
   blockedKeys: ReadonlySet<string> = new Set(),
 ): Card[] {
-  const byKey = new Map(open.map((card) => [card.key, card]));
+  const byKey = new Map(open.filter((card) => !blockedKeys.has(card.key)).map((card) => [card.key, card]));
   for (const card of previous) {
     if (
       !blockedKeys.has(card.key) &&
