@@ -32,6 +32,8 @@ export type PlayObservation = {
   tapPathDeclared?: boolean;
   /** The tap that never became tappable, if any. */
   tapFailed?: string;
+  /** The tail of that tap's Playwright call log: why it failed (not visible, covered, detached, never stable). */
+  tapError?: string;
   /** Luminance spread of the game frame after the tap path; near zero is a blank or covered frame. */
   frameStddev: number | null;
   /** Share of the game's drawn area (stick excluded) that changed with no input, and across one input. */
@@ -171,6 +173,31 @@ export function bootDeadlineFailure(bridge: string | undefined, firstFrameSeen: 
     : 'inconclusive: boot exceeded its wall-time budget; inspect bridge trace to distinguish game and host';
 }
 
+/** The last ~600 chars of a tap error's call log (og#1417: the reason was dropped and workers guessed for hours). */
+export function tapErrorTail(message: string, limit = 600): string {
+  const log = message.includes('Call log:') ? message.slice(message.indexOf('Call log:') + 9) : message;
+  return log.trim().slice(-limit);
+}
+
+/** The call log's last reason line ("<div> intercepts pointer events", "element is not stable"), else its last state line. */
+export function tapStateLine(tail: string | undefined): string | undefined {
+  const lines = tail
+    ?.split('\n')
+    .map((line) => line.replace(/^[\s-]+/u, '').trim())
+    .filter(
+      (line) =>
+        line && !/^(\d+ × )?(retrying|attempting|waiting \d+ms|scrolling|done scrolling|performing)/u.test(line),
+    );
+  // A timeout mid-retry ends on a progress step; the reason is the last line that names a blocker.
+  return (
+    lines
+      ?.filter((line) =>
+        / intercepts pointer events|element is not |outside of the viewport|not attached|detached/u.test(line),
+      )
+      .at(-1) ?? lines?.at(-1)
+  );
+}
+
 export function judgePlay(observation: PlayObservation, errors: readonly string[] = []): PlayVerdict {
   const failures: string[] = [...errors];
   const unchecked: string[] = [];
@@ -184,7 +211,10 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
     if (!sawFirstFrame(observation.trace)) failures.push('the game never reported load.frame');
     else if (observation.bootMs === null) failures.push('the game did not reach ready and its first frame in time');
   }
-  if (observation.tapFailed !== undefined) failures.push(`could not tap "${observation.tapFailed}"`);
+  if (observation.tapFailed !== undefined) {
+    const why = tapStateLine(observation.tapError);
+    failures.push(`could not tap "${observation.tapFailed}"${why ? ` (${why})` : ''}`);
+  }
   if (!observation.tapPath.length && !observation.tapPathDeclared) unchecked.push('the manifest names no tap path');
   if (observation.frameStddev !== null && observation.frameStddev < BLANK_STDDEV)
     failures.push(`the game frame is blank (luminance spread ${observation.frameStddev.toFixed(1)})`);

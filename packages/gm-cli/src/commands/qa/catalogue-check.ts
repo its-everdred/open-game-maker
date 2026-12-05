@@ -216,7 +216,15 @@ export const command: GmCommand = {
                     .waitFor({ timeout: 60_000 });
                   const play = page.getByRole('button', { name: 'Play', exact: true });
                   await play.waitFor({ state: 'visible', timeout: 60_000 });
-                  if (await play.isDisabled())
+                  // Play stays disabled until the track is fetched and decoded; a fresh page load is still decoding here.
+                  const enabled = await page
+                    .getByRole('button', { name: 'Play', exact: true, disabled: false })
+                    .waitFor({ timeout: 60_000 })
+                    .then(
+                      () => true,
+                      () => false,
+                    );
+                  if (!enabled)
                     throw new Error(`Play is disabled for ${audio.id}: ${catalogueAudioMedia(media, audio.id)}`);
                   stage = `starting audio ${position + 1} of ${tiles.length}`;
                   await play.click({ timeout: 60_000 });

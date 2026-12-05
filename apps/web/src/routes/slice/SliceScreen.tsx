@@ -87,7 +87,7 @@ function SliceGame({ gameId, onPlay }: { gameId: string; onPlay?: () => void }) 
             onClick={() => (onPlay ? onPlay() : setStarted(true))}
             type="button"
           >
-            <Icon name="play" />
+            <Icon name="play" className="review-deck-play-icon" />
           </button>
         </div>
       )}

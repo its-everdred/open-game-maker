@@ -151,6 +151,17 @@
   height: 26px;
 }
 
+.review-deck-play-icon svg {
+  display: block;
+}
+
+.review-deck-play-icon svg path {
+  fill: currentColor;
+  stroke: none;
+  /* Center the path's viewBox bounds, with a small optical nudge right. */
+  transform: translateX(-8px);
+}
+
 .review-deck-label {
   margin: 0;
   padding: 12px 14px;

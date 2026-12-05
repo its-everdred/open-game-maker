@@ -3,17 +3,6 @@
   inset: 0;
 }
 
-.slice-screen .review-deck-replay .icon svg {
-  display: block;
-}
-
-.slice-screen .review-deck-replay .icon svg path {
-  fill: currentColor;
-  stroke: none;
-  /* The play path spans x=88..200 in a 256-unit viewBox. */
-  transform: translateX(-16px);
-}
-
 .slice-screen-state {
   position: absolute;
   inset: 0;
