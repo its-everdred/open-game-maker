@@ -25,6 +25,7 @@ import {
   healthMenuError,
   healthAssetFailure,
   healthResource,
+  healthRequestFailure,
   healthRoleMatches,
   healthFrameBuildMatches,
   recordCaptureInterval,
@@ -380,7 +381,10 @@ export const command: GmCommand = {
           if (network.length < 2000) network.push(`HTTP ${response.status()} ${healthResource(response.url())}`);
         });
         page.on('requestfailed', (request) => {
-          if (network.length < 2000) network.push(`request failed ${healthResource(request.url())}`);
+          if (network.length < 2000)
+            network.push(
+              `request failed (${healthRequestFailure(request.failure()?.errorText)}) ${healthResource(request.url())}`,
+            );
         });
         try {
           await page.goto(`${app}/all`, { timeout: 60_000 });
