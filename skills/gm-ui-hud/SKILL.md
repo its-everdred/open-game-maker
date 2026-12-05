@@ -83,6 +83,7 @@ declared input. Build menus with `createMenu` (gm-input's Menus).
 
 ## Verify
 
+- For a screen with an approved design source, mark its artboard elements with unique `data-part` names. Register `reportParts` from `@gm/sdk` while the screen is mounted; return each matching part's current `{x, y, w, h}` in game-frame CSS pixels, projecting Three.js objects into that frame. Dispose the registration on unmount. Run `gm design parity` for the screen and fix every failing part and image score before review.
 - Title: `gm run --viewport both --frames 0,2,5`. Its stills come from a fresh run; inputs do not reach them.
 - Play, won, and lost: write one input script that reaches each, then `gm test --inputs won.json --ticks 900`
   replays it and saves `hud.png` on the phone viewport at that tick. Choose ticks past the script's last step.

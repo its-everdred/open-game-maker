@@ -7,6 +7,7 @@ import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { printJson } from '../../context.js';
 import { retiredTargets, reviewScreens, SCREEN, sheetPath, targetPath } from '../../look/screens.js';
 import { profileChecks } from '../../look/profile-check.js';
+import { parityCheck } from '../../look/parity-check.js';
 import { removedProfileKeys } from '../../look/profile-history.js';
 import { SCOPE, sha256, trackedTargetMatches, visualInputs, type Scope } from '../../look/scope.js';
 import { gameDir, workspaceRoot } from '../../outbox.js';
@@ -633,6 +634,20 @@ export const command: GmCommand = {
       }
       selected = results.filter((result) => selectedPaths.has(result.path) || result.path === decisionsPath);
       inherited = results.filter((result) => !selected.includes(result) && result.status !== 'pass');
+    }
+    for (const screen of decisions.filter((item) => item.source)) {
+      const path = relative(root, join(game, 'look', 'parity', screen.name, 'parity.json'))
+        .split(sep)
+        .join('/');
+      selected.push(
+        (await parityCheck(root, game, screen))
+          ? { path, status: 'pass', detail: 'current design parity passed' }
+          : {
+              path,
+              status: 'fail',
+              detail: `missing, stale or failing design parity for "${screen.name}"; run gm design parity`,
+            },
+      );
     }
     const hasLookEvidence = selected.some((result) => result.status !== 'warning');
     const profiles = await profileChecks(game, root, scope, replayedScreens);

@@ -12,6 +12,8 @@ export const SCREEN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export type Screen = {
   name: string;
   target?: string;
+  source?: string;
+  scenario?: string;
   pending?: boolean;
   phase?: 'mock' | 'prototype' | 'build' | 'polish';
   provisional?: { owner: string; until: string };
@@ -37,7 +39,10 @@ export function reviewScreens(game: string): Screen[] {
   const file = join(game, DECISIONS);
   if (!existsSync(file)) return [];
   const parsed = JSON.parse(readFileSync(file, 'utf8')) as {
-    screens?: Record<string, { target?: unknown; phase?: unknown; provisional?: unknown }>;
+    screens?: Record<
+      string,
+      { target?: unknown; source?: unknown; scenario?: unknown; phase?: unknown; provisional?: unknown }
+    >;
   };
   const retired = retiredTargets(game);
   const screens = Object.entries(parsed.screens ?? {}).map(([name, entry]) => {
@@ -61,6 +66,9 @@ export function reviewScreens(game: string): Screen[] {
       provisional = { owner: (value as { owner: string }).owner, until: (value as { until: string }).until };
     }
     const target = typeof entry?.target === 'string' && entry.target !== '' ? entry.target : undefined;
+    for (const key of ['source', 'scenario'] as const)
+      if (entry[key] !== undefined && (typeof entry[key] !== 'string' || !entry[key].trim()))
+        throw new Error(`${DECISIONS}: screen "${name}" has an invalid ${key}`);
     if (target && retired.includes(targetPath(game, target)))
       throw new Error(`${DECISIONS}: screen "${name}" references retired target "${target}"`);
     if (!target && !provisional && entry.target !== null)
@@ -68,6 +76,8 @@ export function reviewScreens(game: string): Screen[] {
     return {
       name,
       ...(target ? { target } : {}),
+      ...(typeof entry.source === 'string' ? { source: entry.source } : {}),
+      ...(typeof entry.scenario === 'string' ? { scenario: entry.scenario } : {}),
       ...(entry.target === null ? { pending: true } : {}),
       ...(entry.phase ? { phase: entry.phase as Screen['phase'] } : {}),
       ...(provisional ? { provisional } : {}),
