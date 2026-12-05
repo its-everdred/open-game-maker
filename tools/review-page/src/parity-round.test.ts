@@ -48,6 +48,8 @@ function report(pass: boolean, build = 'b7'): string {
       game: 'blobs',
       screen: 'versus-play',
       build,
+      buildVerified: true,
+      errors: [],
       frames: [
         {
           width: 390,
@@ -232,6 +234,9 @@ it('refuses malformed, unpublished and self-contradicting reports with one-line 
       { ...good, pass: false, errors: ['published build does not have verified HEAD provenance'] },
       'verified HEAD provenance',
     ],
+    // gm design parity never writes pass: true beside an unverified build or errors; an edited report must not pass.
+    [{ ...good, buildVerified: false }, 'parity report fails'],
+    [{ ...good, errors: ['local dist changed during capture'] }, 'local dist changed'],
     [
       { ...good, frames: [{ pass: false, parts: { scoreboard: { pass: false, image: { ssim: 'x' } } } }] },
       'incomplete',

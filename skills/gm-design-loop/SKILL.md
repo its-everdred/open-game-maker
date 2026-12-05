@@ -84,7 +84,7 @@ Kevin 2026-12-05: "prototype is still often far uglier than mocks" (Blobs versus
   glows, colours, type); sizes and positions come from the artboard, never from the game's own layout maths.
 - No source for the screen? Don't improvise one: say so in the workpad and hand back for the Executor's design pass (`role:design`).
 - Every round's first media is one sheet at 390x844: approved mock (if any) | design render | live WebKit capture of the
-  published build, plus `gm look score` of live vs design (`gm design parity` once #2058 lands). Fix every visible
+  published build, scored live vs design by `gm design parity --game <slug> --screen <id> --build <id>`. Fix every visible
   difference before the round; a round without the sheet is incomplete. Raise it with
   `gm command request --parity <parity.json>`: the review page holds back a round on a mocked screen without a passing
   report and sends you the deltas.

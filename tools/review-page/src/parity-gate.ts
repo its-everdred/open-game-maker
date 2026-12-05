@@ -17,6 +17,7 @@ export interface ParityReport {
   game: string;
   screen: string;
   build: string | null;
+  buildVerified?: boolean;
   errors?: string[];
   frames: Frame[];
   pass: boolean;
@@ -150,7 +151,13 @@ function verdict(input: {
   const playBuild = input.play ? new URL(input.play).searchParams.get('build') : null;
   if (playBuild && playBuild !== report.build)
     return { kind: 'refuse', reason: `parity report is for build ${report.build}, the round plays ${playBuild}` };
-  if (report.pass !== true || !report.frames.every(passed)) return { kind: 'refuse', reason: deltas(report) };
+  if (
+    report.pass !== true ||
+    report.buildVerified !== true ||
+    (report.errors?.length ?? 0) > 0 ||
+    !report.frames.every(passed)
+  )
+    return { kind: 'refuse', reason: deltas(report) };
   const sheets = report.frames.flatMap((frame) =>
     frame.sheet ? [join(dirname(realpathSync(input.reportPath!)), frame.sheet)] : [],
   );
