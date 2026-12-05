@@ -194,9 +194,10 @@ describe('qa play-check published build', () => {
     { declared: true, failLandscape: false, requireReplay: true, starved: true },
     { declared: true, failLandscape: false, requireReplay: false, memoryExceeded: true },
     { declared: true, failLandscape: false, requireReplay: false, starved: true, pageError: true },
+    { declared: true, failLandscape: false, requireReplay: true, closeStuck: true },
   ])(
     'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay)',
-    async ({ declared, failLandscape, requireReplay, starved, memoryExceeded, pageError }) => {
+    async ({ declared, failLandscape, requireReplay, starved, memoryExceeded, pageError, closeStuck }) => {
       const root = tempDir();
       try {
         const env = join(root, 'env');
@@ -262,7 +263,8 @@ describe('qa play-check published build', () => {
             goto: vi.fn(),
             waitForTimeout: vi.fn(),
             evaluate: vi.fn(async (evaluate: () => unknown) => {
-              if (evaluate.name === 'samplePlayFrames' && memoryExceeded) throw new Error('page closed');
+              if (evaluate.name === 'samplePlayFrames' && (memoryExceeded || closeStuck))
+                throw new Error('page closed');
               return evaluate.name === 'samplePlayFrames'
                 ? starved
                   ? 0
@@ -295,7 +297,10 @@ describe('qa play-check published build', () => {
             close: vi.fn(),
           };
         });
-        launch.mockReset().mockResolvedValue({ newContext, close: vi.fn() });
+        launch.mockReset().mockResolvedValue({
+          newContext,
+          close: closeStuck ? vi.fn(() => new Promise(() => {})) : vi.fn(),
+        });
         const ctx = {
           cwd: root,
           assetsRoot: null,
@@ -317,7 +322,7 @@ describe('qa play-check published build', () => {
             stall: 0,
             'require-replay': requireReplay,
           }),
-        ).toBe(pageError ? 1 : starved ? 75 : failLandscape || requireReplay || memoryExceeded ? 1 : 0);
+        ).toBe(pageError ? 1 : starved || closeStuck ? 75 : failLandscape || requireReplay || memoryExceeded ? 1 : 0);
         expect(launch).toHaveBeenCalledWith();
         expect(newContext).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -327,7 +332,9 @@ describe('qa play-check published build', () => {
           }),
         );
         const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
-        if (pageError)
+        if (closeStuck)
+          expect(report.failures).toEqual([expect.stringContaining('phone: inconclusive: host frame rate')]);
+        else if (pageError)
           expect(report.failures).toEqual([
             expect.stringContaining('phone: game/shell problem: pageerror: broken game'),
             expect.stringContaining('phone-landscape: game/shell problem: pageerror: broken game'),
@@ -359,6 +366,6 @@ describe('qa play-check published build', () => {
         rmSync(root, { recursive: true, force: true });
       }
     },
-    15_000,
+    60_000,
   );
 });

@@ -32,7 +32,7 @@ import { niceCapture } from '../run/index.js';
 import { readEnvFile } from '../publish/index.js';
 import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactUrl } from '../../qa-artifact-access.js';
 import { tapGameStep } from '../../qa-tap-path.js';
-import { boundedResume } from '../../qa-resume-check.js';
+import { boundedResume, BrowserStoppedError } from '../../qa-resume-check.js';
 import { classifyPlayFrameRate, samplePlayFrames } from '../../qa-play-frame-rate.js';
 
 type Page = Awaited<ReturnType<Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launchWebkit']>>['newPage']>>;
@@ -623,9 +623,11 @@ async function runViewport(
       }
     }
     try {
-      await browser.close();
-    } catch {
-      // The browser may already have terminated; still release the capture slot and write the report.
+      await boundedResume(browser.close(), 8_000);
+    } catch (error) {
+      observation.stopped ??= 'check/host problem: browser could not close';
+      frameCheckFailed = true;
+      if (error instanceof BrowserStoppedError) ctx.onTestTimeout?.(EXIT.host);
     }
     slot.release();
   }
