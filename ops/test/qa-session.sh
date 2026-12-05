@@ -58,8 +58,7 @@ const server = createServer((req, res) => {
         userId: 'u_qa',
         email: JSON.parse(body).email,
         gameId: 'g_qa',
-        cookie: { name: '__Secure-better-auth.session_token', value: 'SECRET-COOKIE-VALUE' },
-        expiresAt: '2026-11-24T00:00:00.000Z',
+        cookieName: '__Secure-better-auth.session_token',
       }),
     );
   });
@@ -90,7 +89,7 @@ assert_grep 'qa_email_in_use' "$scratch/err"
 # Saved: the default address comes from the app's host, the env file is 600, and the cookie is never printed.
 start_server ok
 "$session" > "$scratch/out" 2> "$scratch/err"
-assert_grep 'POST /internal/qa/session internal-secret {"email":"qa@app.example.test"}' "$scratch/requests"
+assert_grep 'POST /internal/qa/session internal-secret {"email":"qa@app.example.test","provisionOnly":true}' "$scratch/requests"
 assert_eq 600 "$(stat -c %a "$OGM_ENV_DIR/qa.env")" 'qa.env is 600'
 assert_grep 'OGM_QA_SESSION_COOKIE=FRESH-COOKIE' "$OGM_ENV_DIR/qa.env"
 assert_grep 'OGM_QA_GAME_ID=g_qa' "$OGM_ENV_DIR/qa.env"
@@ -106,6 +105,6 @@ cmp "$scratch/previous" "$OGM_ENV_DIR/qa.env"
 # The next run reuses the address it saved.
 : > "$scratch/requests"
 "$session" > /dev/null
-assert_grep '{"email":"qa@app.example.test"}' "$scratch/requests"
+assert_grep '{"email":"qa@app.example.test","provisionOnly":true}' "$scratch/requests"
 
 echo 'qa-session: ok'

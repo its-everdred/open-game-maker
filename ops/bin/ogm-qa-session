@@ -75,7 +75,7 @@ const { QA_EMAIL: email, QA_TOKEN: token, QA_URL: url, QA_OUT: out, QA_SIGNIN: s
 const response = await fetch(url, {
   method: 'POST',
   headers: { 'content-type': 'application/json', 'x-ogm-internal': token },
-  body: JSON.stringify({ email }),
+  body: JSON.stringify({ email, provisionOnly: true }),
 }).catch((error) => {
   console.error(`ogm-qa-session: the API did not answer (${error.cause?.code ?? error.name})`);
   process.exit(1);
@@ -95,7 +95,7 @@ try {
   const result = spawnSync(signin, args, { stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8' });
   if (result.status !== 0) throw new Error('magic-link sign-in failed');
   const storage = JSON.parse(readFileSync(state, 'utf8'));
-  const cookies = storage.cookies.filter((entry) => entry.name === body.cookie.name && entry.value);
+  const cookies = storage.cookies.filter((entry) => entry.name === body.cookieName && entry.value);
   if (cookies.length !== 1) throw new Error('sign-in did not return exactly one session cookie');
   cookie = cookies[0];
 } catch (error) {

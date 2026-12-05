@@ -83,6 +83,26 @@ describe('QA creator account (#859)', () => {
     expect(response.status).toBe(401);
   });
 
+  it('provisions without minting an internal session and requires the internal credential', async () => {
+    const { app, deps, internal } = await qaApp();
+    const body = JSON.stringify({ email: QA_EMAIL, provisionOnly: true });
+    const denied = await app.request('/internal/qa/session', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+    });
+    expect(denied.status).toBe(401);
+    const response = await internal('/internal/qa/session', { method: 'POST', body });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      userId: expect.any(String),
+      email: QA_EMAIL,
+      gameId: expect.any(String),
+      cookieName: expect.any(String),
+    });
+    expect(deps.db.select().from(schema.session).all()).toEqual([]);
+  });
+
   // The fixture routes write and delete rows in the prod database; a user session or no credential never reaches them.
   it.each([
     ['POST', '/internal/qa/review-fixtures'],
