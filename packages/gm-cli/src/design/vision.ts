@@ -26,7 +26,8 @@ const response = z.object({
 });
 
 export function parseVision(answer: string, width: number, height: number, colorCount: number) {
-  const json = answer.match(/\{[\s\S]*\}/)?.[0];
+  // The look broker may add prose around the answer; prefer a fenced JSON block.
+  const json = (answer.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/)?.[1] ?? answer.match(/\{[\s\S]*\}/)?.[0])?.trim();
   if (!json) throw new Error('design spec: vision response contains no JSON');
   const measured = response.parse(JSON.parse(json));
   if (

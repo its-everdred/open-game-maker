@@ -1,13 +1,14 @@
 ---
 name: gm-image-mock
-description: Load whenever you make an image mock (a generated still of the player's screen, a title, loading or end screen, a logo lockup, thumbnail, character or aesthetic option) on a phase:mock ticket (gm-design-mock), a New Game look review, a restyle or a sprite clone round. How to write the art brief, pick rights-cleared pack references, call the mock broker (request-mock.py), make every image an aspect set, critique it with a vision look, and record its provenance.
+description: Load whenever you make an image mock (a scene, setting, mood or art-direction still, a logo lockup, thumbnail, character or aesthetic option; a game screen's still is inspiration only, its target is a code artboard) on a phase:mock ticket (gm-design-mock), a New Game look review, a restyle or a sprite clone round. How to write the art brief, pick rights-cleared pack references, call the mock broker (request-mock.py), make every image an aspect set, critique it with a vision look, and record its provenance.
 ---
 
 # Image mocks
 
 For game screens (HUD, menu, select, results and title layouts), generated pictures are inspiration only. The Executor
 creates the target as a Claude Design code artboard exported to `games/<slug>/design/<screen>/`, using real pack assets
-and named `data-part` elements. Never put a screen image into `decisions.json` as a target without that code artboard.
+and named `data-part` elements. Never put a screen image into `decisions.json` as a target without that code artboard; an existing screen image
+becomes the artboard's starting point through `gm design spec <image> --out <dir>`.
 Image generation remains appropriate for scenes, art direction and moods.
 
 A creator judges a look fastest from a picture. An image mock is a generated frame built from the game's real pack

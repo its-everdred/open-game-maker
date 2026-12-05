@@ -8,7 +8,10 @@ description: Use on a ticket labelled phase:mock, the first step of gm-design-lo
 Game screens (HUD, menu, character select, results and title layouts) are code artboards made by the Executor on a
 Claude Design canvas, exported to `games/<slug>/design/<screen>/` with real pack assets and named `data-part` elements.
 An image of a screen is inspiration only: never record it as a `decisions.json` target without a code artboard.
-Image generation remains appropriate for scenes, art direction and moods.
+Image generation remains appropriate for scenes, art direction and moods. A worker without Claude Design asks the
+Executor for the artboards. When a screen already has an image mock, start its artboard from
+`gm design spec <image> --out <dir>` (measured parts, palette and type sizes) and compare its render with the image
+(`gm look score`) before the design pass.
 
 Follow `gm-design-loop` for every turn; this skill adds only what the mock step does. How each image is made (broker,
 references, art brief, aspect sets, critique): `gm-image-mock`. How the round is posted and answered:
@@ -59,8 +62,10 @@ a mock, an option without media, a built-in image tool. Screen artboards are des
   image has its request-mock record with 2+ pack/set refs, or the game logo alone for a title, loading, end or thumbnail
   screen.
 - `gm look check --changed --phase mock`: every changed still has a passing look answer.
+- Each screen artboard names every panel, button and text in `data-part`, uses real pack assets, and its
+  `review/decisions.json` entry gives `source` (the artboard page) and `scenario` once it is approved.
 - `gm options check` on each option set against the feedback ledger.
 - `gm check images` when the round adds or changes an image slot in `gm.manifest.json`.
 
 ## Other skills and tools
-Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm check images`, `gm context`, `gm decisions answer`, `gm design current`, `gm look check`, `gm options check`.
+Every skill: gm-core's [Load when… index](../gm-core/SKILL.md#load-when) (`gm skills search <words>`); every tool: [Other tools](../gm-core/SKILL.md#other-tools). This skill uses `gm check`, `gm design spec`, `gm check images`, `gm context`, `gm decisions answer`, `gm design current`, `gm look check`, `gm options check`.

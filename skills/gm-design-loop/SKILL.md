@@ -8,7 +8,9 @@ description: Use for every creator request to make or change part of a game or t
 Game screens (HUD, menu, select, results and title layouts) start as code artboards made by the Executor on a Claude
 Design canvas, exported to `games/<slug>/design/<screen>/` with real pack assets and named `data-part` elements.
 Generated screen pictures are inspiration only and never become `decisions.json` targets without a code artboard;
-image generation remains available for scenes, art direction and moods.
+image generation remains available for scenes, art direction and moods. Each approved screen in
+`review/decisions.json` names its artboard page as `source` and the game scenario that shows the same state as
+`scenario`; `gm design parity` compares the two.
 
 The creator talks; the agent designs. A creator request climbs three steps on **one ticket**, each step reviewed by
 the creator. This skill holds what every step shares; each step's own rules live in its skill, which the step's
@@ -21,7 +23,9 @@ verdict does live in `gm-design-review`, which every game ticket and every step 
 | Prototype (`phase:prototype`) | medium | `gm-design-prototype` | Claude on a Claude Design canvas | About ten variations of the approved mock in context: the UI, a kit composition with its feasibility list, a gameplay greybox; exported source |
 | Implement (`phase:build`, then `phase:polish`) | xhigh, then high | `gm-design-implement` | The game or app code, from the exported source | The in-engine diorama, clips and playable slice, then the real thing at every screen size and polish rounds on the live build |
 
-Each step uses the appropriate tool for its output. No step is skipped: a prototype needs the creator's
+Each step uses the best tool for its job (Kevin, 2026-12-02: "mocking should always use the codex image generation
+tool, prototyping should always use claude + claude design"), except that a game screen's mock is a code artboard
+(#2060, above). No step is skipped: a prototype needs the creator's
 approved mock, an implementation needs the approved prototype. Every `lane:creative` ticket (towns, settings, UI
 screens, HUD, menus, title, loading and end screens, logos, thumbnails) starts at `phase:mock`. Lessons and evidence:
 `references/lessons.md`. How the five ladder stages sit inside these steps:

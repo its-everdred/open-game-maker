@@ -48,7 +48,7 @@ export const command: GmCommand = {
     const question = join(scratch, 'prompt.txt');
     await writeFile(
       question,
-      `Measure the screen image at ${info.width}x${info.height} pixels. Return only a JSON object with parts, paletteRoles and background (a hex colour). parts is an array of visible panels, boards, buttons, text and illustrated assets, including icons and characters; each entry has unique kebab-case name, kind (panel, board, button, text, image), integer x, y, width, height in source pixels, hex color, optional borderRadius, borderWidth and hex borderColor, and for text its text, fontSize in pixels and fontWeight (100-900). Each image part needs assetDescription describing the visible icon or character for a pack search. Use these measured candidate colour regions as hints, not as complete parts: ${JSON.stringify(boxes)}. Edge coordinates (x and y): ${JSON.stringify(lines)}. Give one short semantic role in paletteRoles for each of these colours, in order: ${JSON.stringify(colors)}. Do not invent text.`,
+      `Measure the screen image at ${info.width}x${info.height} pixels. Return the answer as one \`\`\`json fenced block holding a JSON object with parts, paletteRoles and background (a hex colour). parts is an array of visible panels, boards, buttons, text and illustrated assets, including icons and characters; each entry has unique kebab-case name, kind (panel, board, button, text, image), integer x, y, width, height in source pixels, hex color, optional borderRadius, borderWidth and hex borderColor, and for text its text, fontSize in pixels and fontWeight (100-900). Each image part needs assetDescription describing the visible icon or character for a pack search. Use these measured candidate colour regions as hints, not as complete parts: ${JSON.stringify(boxes)}. Edge coordinates (x and y): ${JSON.stringify(lines)}. Give one short semantic role in paletteRoles for each of these colours, in order: ${JSON.stringify(colors)}. Do not invent text.`,
       'utf8',
     );
     const script = join(catalogRoot(root, ctx.skillsDir), 'gm-image-mock', 'scripts', 'request-mock.py');
@@ -85,7 +85,9 @@ export const command: GmCommand = {
     await writeFile(join(out, 'index.html'), scaffold(info.width, info.height, parts, measured.background), {
       flag: 'wx',
     });
-    ctx.out(`wrote ${out}; review and refine the artboard against the image before approving it`);
+    ctx.out(
+      `wrote ${out}; render index.html, compare it with the image (gm look score) and refine it before approving it`,
+    );
     return EXIT.ok;
   },
 };

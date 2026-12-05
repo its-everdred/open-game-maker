@@ -81,6 +81,20 @@ it('refines estimated panels to nearby measured edges without shifting text', as
   const panel = { name: 'panel', kind: 'panel' as const, x: 6, y: 5, width: 8, height: 6, color: '#ff0000' };
   const text = { ...panel, name: 'text', kind: 'text' as const };
   expect(refineParts([panel, text], data, 20, 20)).toEqual([{ ...panel, x: 5, y: 4, width: 10, height: 8 }, text]);
+  // No edge nearby: the estimate stands.
+  expect(refineParts([panel], new Uint8Array(20 * 20 * 3), 20, 20)).toEqual([panel]);
+});
+
+it('keeps a full-screen part on the image border instead of shrinking it inside its frame', async () => {
+  const { refineParts } = await import('../src/design/refine.js');
+  const data = new Uint8Array(40 * 40 * 3);
+  for (let i = 0; i < 40; i++)
+    for (const line of [2, 37]) {
+      data[(i * 40 + line) * 3] = 255;
+      data[(line * 40 + i) * 3] = 255;
+    }
+  const frame = { name: 'frame', kind: 'image' as const, x: 0, y: 0, width: 40, height: 40, color: '#000000' };
+  expect(refineParts([frame], data, 40, 40)).toEqual([frame]);
 });
 
 it('records illustrated elements as asset requirements without rendering descriptions as HTML', async () => {

@@ -6,6 +6,8 @@ export function refineParts(parts: Part[], data: Uint8Array, width: number, heig
   const delta = (a: number, b: number) =>
     Math.abs(data[a]! - data[b]!) + Math.abs(data[a + 1]! - data[b + 1]!) + Math.abs(data[a + 2]! - data[b + 2]!);
   const edge = (vertical: boolean, estimate: number, from: number, to: number, limit: number) => {
+    // A box on the image border keeps it: snapping inward would shrink a full-screen part inside its own frame.
+    if (estimate <= 0 || estimate >= limit) return estimate;
     let best = estimate,
       bestScore = 0;
     for (let position = Math.max(1, estimate - 4); position <= Math.min(limit - 1, estimate + 4); position++) {
