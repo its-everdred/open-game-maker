@@ -219,7 +219,10 @@ async function runViewport(
       safeErrors.filter((error) => error.startsWith('pageerror:')),
     );
     const definitiveFailure =
-      observation.stopped === 'WebKit tab crash' || observation.stopped === 'page exceeded 4 GB';
+      observation.stopped === 'WebKit tab crash' ||
+      observation.stopped === 'page exceeded 4 GB' ||
+      observation.stopped?.startsWith('replay fingerprint mismatch at tick ') === true ||
+      safeErrors.some((error) => error.startsWith('pageerror:'));
     const hostFailure = verdict.failures.length
       ? classifyPlayFrameRate(frameCount, frameCheckFailed, definitiveFailure)
       : undefined;

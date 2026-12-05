@@ -193,9 +193,10 @@ describe('qa play-check published build', () => {
     { declared: true, failLandscape: false, requireReplay: true },
     { declared: true, failLandscape: false, requireReplay: true, starved: true },
     { declared: true, failLandscape: false, requireReplay: false, memoryExceeded: true },
+    { declared: true, failLandscape: false, requireReplay: false, starved: true, pageError: true },
   ])(
     'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay)',
-    async ({ declared, failLandscape, requireReplay, starved, memoryExceeded }) => {
+    async ({ declared, failLandscape, requireReplay, starved, memoryExceeded, pageError }) => {
       const root = tempDir();
       try {
         const env = join(root, 'env');
@@ -255,7 +256,9 @@ describe('qa play-check published build', () => {
           let shots = 0;
           const page = {
             route: vi.fn(),
-            on: vi.fn(),
+            on: vi.fn((_event: string, handler: (error: Error) => void) => {
+              if (pageError) handler(new Error('broken game'));
+            }),
             goto: vi.fn(),
             waitForTimeout: vi.fn(),
             evaluate: vi.fn(async (evaluate: () => unknown) => {
@@ -314,7 +317,7 @@ describe('qa play-check published build', () => {
             stall: 0,
             'require-replay': requireReplay,
           }),
-        ).toBe(starved ? 75 : failLandscape || requireReplay || memoryExceeded ? 1 : 0);
+        ).toBe(pageError ? 1 : starved ? 75 : failLandscape || requireReplay || memoryExceeded ? 1 : 0);
         expect(launch).toHaveBeenCalledWith();
         expect(newContext).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -324,7 +327,12 @@ describe('qa play-check published build', () => {
           }),
         );
         const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
-        if (memoryExceeded)
+        if (pageError)
+          expect(report.failures).toEqual([
+            expect.stringContaining('phone: game/shell problem: pageerror: broken game'),
+            expect.stringContaining('phone-landscape: game/shell problem: pageerror: broken game'),
+          ]);
+        else if (memoryExceeded)
           expect(report.failures).toEqual([
             expect.stringContaining('phone: the check stopped: page exceeded 4 GB'),
             expect.stringContaining('phone-landscape: the check stopped: page exceeded 4 GB'),
