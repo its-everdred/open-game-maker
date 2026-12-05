@@ -42,6 +42,7 @@ Fix the cause at its layer, and work around it at a lower layer only with an own
 | CI, merge, deploy | Hosted Actions with a required check; the Executor merges on green with `gh pr merge --merge`. `executor/auto-update.sh` moves `~/ogm-stack` to main, restarts services, and deploys web at most once an hour. Marketing site: Netlify `makeopen-site` at makeopen.games, deployed by hand via `apps/site/tools/deploy.sh`. App: Netlify `ogm2000` at weaver.makeopen.games (`OGM_APP_ALIAS_ORIGINS` in `~/.config/ogm/env/web.env` no longer lists the apex). |
 | Tickets | its-everdred/open-game-maker issues. File with `executor/file-ticket.sh ~/games/open-game-maker-2000 …`. |
 | Decision inventory and prototype review (rules, tools) | The contract is `skills/gm-core/references/decision-inventory.md`; `gm-new-game-plan` and `gm-scope-options` write the inventory, `gm-core` and `gm-prototype` raise its decisions, `gm-verify` and `gm-qa` require the prototype review (PR #1054). Enforcement in tools: #1055 (`gm decisions` + `gm check`/`gm plan check`/publish gates), #1056 (New Game opens on the first review queue), #1057 (every publish posts the build's prototype review). The queue UI is #843. |
+| Pixel-art craft (laws, light-once, clusters, whole-pixel motion) | `skills/gm-pixel-art` (core#2039, lessons adapted from pixelcore, MIT); mapped to `role:sprite` and `role:visual` in both daemons' `.aiur/config` by_label (live config, not on main). |
 | Skills reach workers | Core workers read `skills/` from their repo clone. OGS workers get a copy of `~/ogm-stack/skills` (`executor/materialize-workspace.sh`). A new skill reaches OGS only after auto-update moves the stack. |
 
 ## OGS: Open Games Weaver
@@ -77,7 +78,7 @@ This directory: `~/.aiur/repo/its-everdred/open-game-maker-2000/executor/` (scri
 | Glue | Belongs in |
 |---|---|
 | `scripts/meta/ticket-ledger.py` (stuck-ticket list) | aiur ledger + `ticket.*.stalled` events, aiur-team/aiur#8394 |
-| `executor/ship-on-green.sh` + `ogm-ship-on-green.timer` (merge core PRs on green) | aiur `merge_policy` merge on green, aiur-team/aiur#8394 |
+| `executor/ship-on-green.sh` + `ogm-ship-on-green.timer` (merge core PRs on green; skips PRs whose aiur/<n> ticket carries pc:*) | aiur `merge_policy` merge on green, aiur-team/aiur#8394 |
 | `executor/unstick.py` + `ogm-unstick.timer` (10 min: rework error/ci-red, ready clean drafts, nudge idle human-review, fresh thread on no-op loops, log orphaned claims and other STUCK tickets) | aiur ledger/auto-recovery, aiur-team/aiur#8394 |
 | command-listener | aiur Executor wake on new Commands |
 | release pin, build and swap | `aiur upgrade --pin` |
