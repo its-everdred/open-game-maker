@@ -229,6 +229,10 @@ it('refuses malformed, unpublished and self-contradicting reports with one-line 
     [{ ...good, frames: [{ ...good.frames[0], parts: {} }] }, 'parity report fails'],
     [{ ...good, build: null }, 'not for a published build'],
     [
+      { ...good, pass: false, errors: ['published build does not have verified HEAD provenance'] },
+      'verified HEAD provenance',
+    ],
+    [
       { ...good, frames: [{ pass: false, parts: { scoreboard: { pass: false, image: { ssim: 'x' } } } }] },
       'incomplete',
     ],

@@ -17,6 +17,7 @@ export interface ParityReport {
   game: string;
   screen: string;
   build: string | null;
+  errors?: string[];
   frames: Frame[];
   pass: boolean;
 }
@@ -80,6 +81,7 @@ function deltas(report: ParityReport): string {
         : [];
     return [...image, ...parts];
   });
+  if (!found.length && report.errors?.length) found.push(...report.errors.map(String));
   if (!found.length) return 'parity report fails (taken on uncommitted or changed design files)';
   return found.slice(0, 8).join('; ') + (found.length > 8 ? `; ${found.length - 8} more` : '');
 }
