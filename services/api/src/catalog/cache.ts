@@ -13,7 +13,7 @@ import {
   type CatalogIndex,
 } from '@ogm/asset-cards';
 
-import { sharedCardIndex } from './card-index-cache.js';
+import { indexStamp, isSharedCardIndexCurrent, sharedCardIndex } from './card-index-cache.js';
 import { cardState } from './card-state.js';
 import { treeFingerprinter } from './tree-fingerprint.js';
 
@@ -21,8 +21,10 @@ async function fingerprint(
   root: string,
   current: CatalogIndex,
   trees: Map<string, ReturnType<typeof treeFingerprinter>>,
-): Promise<{ value: string; usage: string; newestChange: number }> {
-  const hash = createHash('sha256');
+): Promise<{ value: string; content: string; indexStamp: string; usage: string; newestChange: number }> {
+  const content = createHash('sha256');
+  const indexPath = join(root, INDEX_PATH);
+  let stamp = '';
   let newestChange = 0;
   const usage = await usageState(root);
   newestChange = Math.max(newestChange, usage.newestChange);
@@ -40,14 +42,18 @@ async function fingerprint(
       );
       for (let at = 0; at < slice.length; at++) {
         const value = info[at];
-        if (slice[at] !== join(root, INDEX_PATH)) newestChange = Math.max(newestChange, value?.ctimeMs ?? Date.now());
-        hash.update(
+        if (slice[at] === indexPath) {
+          stamp = indexStamp(value);
+          continue;
+        }
+        newestChange = Math.max(newestChange, value?.ctimeMs ?? Date.now());
+        content.update(
           `${relative(root, slice[at]!)}\0${value?.ino ?? 'missing'}\0${value?.mtimeMs ?? 0}\0${value?.ctimeMs ?? 0}\0${value?.size ?? 0}\n`,
         );
       }
     }
   };
-  await hashFiles([join(root, 'catalog.json'), join(root, INDEX_PATH)]);
+  await hashFiles([join(root, 'catalog.json'), indexPath]);
   for await (const group of cardFileGroups(root)) await hashFiles(group);
   await hashFiles(current.packs.map((pack) => join(root, 'packs', pack.id, 'pack.json')));
   const base = await realpath(root);
@@ -60,10 +66,17 @@ async function fingerprint(
       trees.set(directory, tree);
     }
     const result = await tree(base, directory);
-    hash.update(result.value);
+    content.update(result.value);
     newestChange = Math.max(newestChange, result.newestChange);
   }
-  return { value: hash.digest('hex'), usage: usageKey, newestChange };
+  const contentValue = content.digest('hex');
+  return {
+    value: `${stamp}\0${contentValue}`,
+    content: contentValue,
+    indexStamp: stamp,
+    usage: usageKey,
+    newestChange,
+  };
 }
 
 async function usageState(root: string): Promise<{ key: string; newestChange: number }> {
@@ -115,6 +128,7 @@ export function catalogCache(
       loading = (async () => {
         const started = Date.now();
         let before: string | undefined;
+        let contentBefore: string | undefined;
         let usageBefore: string | undefined;
         // loadIndex may create this directory. Do so before the snapshot so its
         // own write does not look like a concurrent library change.
@@ -129,6 +143,7 @@ export function catalogCache(
         if (current) {
           const state = await fingerprint(root, current, trees);
           before = state.value;
+          contentBefore = state.content;
           usageBefore = state.usage;
           if (before === previousFingerprint) {
             if (usageBefore !== previousUsage) {
@@ -162,14 +177,24 @@ export function catalogCache(
         );
         const after = await fingerprint(root, result, trees);
         const cardsStable = cardsBefore === undefined || cardsBefore === (await cardState(root, false));
-        const indexStable =
-          before !== undefined || (loadedIndex !== undefined && loadedIndex === (await sharedCardIndex(root)));
+        // A card refresh can rewrite its own index. Reuse the projection only if
+        // all other inputs stayed fixed and the loaded index is still current.
+        let indexStable = before === after.value;
+        if (!indexStable && loadedIndex !== undefined) {
+          if (before === undefined) indexStable = loadedIndex === (await sharedCardIndex(root));
+          else if (contentBefore === after.content) {
+            // An unreadable or replaced index invalidates this check, not the
+            // completed projection; the next refresh will retry it.
+            indexStable = await isSharedCardIndexCurrent(root, loadedIndex, after.indexStamp).catch(() => false);
+          }
+        }
         const usageAfter = initialUsage ? await usageState(root) : undefined;
         const usageStable = !initialUsage || initialUsage.key === usageAfter?.key;
         // An initial load has no prior fingerprint. Only adopt its result when no
         // observed input changed during (or immediately before) the load.
         previousFingerprint =
           before === after.value ||
+          (before !== undefined && contentBefore === after.content && indexStable) ||
           (before === undefined && cardsStable && usageStable && indexStable && after.newestChange < started - 1000)
             ? after.value
             : undefined;

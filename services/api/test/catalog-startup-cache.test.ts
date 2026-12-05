@@ -6,7 +6,8 @@ import { expect, it, vi } from 'vitest';
 const loadProjection = vi.hoisted(() => vi.fn());
 const indexes = vi.hoisted(() => new Map<string, object>());
 const indexBuild = vi.hoisted(() => vi.fn());
-vi.mock('../src/catalog/card-index-cache.js', () => ({
+vi.mock('../src/catalog/card-index-cache.js', async (original) => ({
+  ...(await original<typeof import('../src/catalog/card-index-cache.js')>()),
   sharedCardIndex: async (root: string) => {
     await indexBuild(root);
     const info = statSync(join(root, 'index', 'cards.index.json'));

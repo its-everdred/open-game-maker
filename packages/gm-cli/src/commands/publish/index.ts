@@ -32,7 +32,7 @@ import { saveMain, scanMain } from '../../used-in.js';
 import { mergePrototypeReviews, parsePrototypeReview } from '../../prototype-review.js';
 import { publishSandboxEnv, writePublishSandbox } from '../../publish-sandbox.js';
 import { publishBuildHash } from '../../publish-build-hash.js';
-import { legacyBlobGrants, readPublishLock, stagePublishAssets } from '../../publish-assets.js';
+import { legacyBlobGrants, readPublishLock, stagePublishAssets, stagingError } from '../../publish-assets.js';
 import { safePublishTestScript } from '../../publish-test-script.js';
 import { publishSparsePaths } from '../../publish-worktree.js';
 
@@ -533,7 +533,7 @@ export const command: GmCommand = {
         checks.push({ name: 'asset rights and files', result: 'passed' });
       } catch (error) {
         await failCheck('asset rights and files');
-        throw new CommandError(`cannot stage game assets: ${error instanceof Error ? error.message : String(error)}`);
+        throw new CommandError(stagingError(error));
       }
       buildEnv.OGM_ASSETS_ROOT = stagedAssets;
       buildEnv.OGM_BLOB_ROOT = join(stagedAssets, 'blob-store');
