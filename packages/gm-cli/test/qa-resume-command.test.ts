@@ -405,7 +405,14 @@ it('keeps a confirmed phone failure when the tablet control is inconclusive', as
       on() {},
       goto: vi.fn(),
       locator: () => cell,
-      evaluate: vi.fn().mockResolvedValue(null),
+      evaluate: vi
+        .fn()
+        .mockImplementation((fn: (...args: never[]) => unknown) =>
+          String(fn).includes('cellPresent')
+            ? { cellPresent: true, spotlightPresent: true, spotlightHeight: 645 }
+            : null,
+        ),
+      screenshot: vi.fn().mockResolvedValue(Buffer.from('still')),
       waitForTimeout: vi.fn(),
     };
     launchWebkit.mockResolvedValueOnce({
@@ -445,7 +452,18 @@ it('keeps a confirmed phone failure when the tablet control is inconclusive', as
     expect(report.failures).toContain('phone: selected game did not return within 1 s after 30 s');
     expect(report.failures).toContain('inconclusive: host frame starvation (control 19 fps)');
     expect(report.samples).toEqual(
-      expect.arrayContaining([expect.objectContaining({ viewport: 'phone', elapsedMs: null })]),
+      expect.arrayContaining([
+        expect.objectContaining({
+          viewport: 'phone',
+          elapsedMs: null,
+          selection: { cellPresent: true, spotlightPresent: true, spotlightHeight: 645 },
+          requests: [],
+          evidenceErrors: [],
+        }),
+      ]),
+    );
+    expect(page.screenshot).toHaveBeenCalledWith(
+      expect.objectContaining({ path: expect.stringContaining('phone-30000.png') }),
     );
     counts.clear();
     launchWebkit.mockResolvedValueOnce({

@@ -7,6 +7,8 @@ export type ResumeSample = {
   requests?: { kind: string; state: 'pending' | 'finished' | 'failed'; durationMs: number }[];
   imagesPending?: number;
   imageDecodeMs?: (number | null)[];
+  selection?: { cellPresent: boolean; spotlightPresent: boolean; spotlightHeight: number | null } | null;
+  evidenceErrors?: string[];
 };
 
 export class BrowserStoppedError extends Error {

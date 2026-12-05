@@ -301,8 +301,43 @@ export const command: GmCommand = {
                     /* Recorded as a missing selection. */
                   }
                   if (elapsedMs === null) {
+                    const sample: ResumeSample = { viewport: name, backgroundMs, elapsedMs, evidenceErrors: [] };
+                    sample.requests = [...requests.values()]
+                      .filter((item) => item.started >= requestStart || item.ended === undefined)
+                      .map((item) => ({
+                        kind: item.kind,
+                        state: item.ended === undefined ? 'pending' : item.failed ? 'failed' : 'finished',
+                        durationMs: (item.ended ?? Date.now()) - item.started,
+                      }));
+                    try {
+                      sample.selection = await boundedResume(
+                        page.evaluate((gameId) => {
+                          const cell = [
+                            ...document.querySelectorAll<HTMLElement>('.games-screen [role="gridcell"][data-game-id]'),
+                          ].find((item) => item.dataset.gameId === gameId);
+                          const spotlight = cell?.querySelector<HTMLElement>('.games-spotlight');
+                          return {
+                            cellPresent: Boolean(cell),
+                            spotlightPresent: Boolean(spotlight),
+                            spotlightHeight: spotlight ? spotlight.getBoundingClientRect().height : null,
+                          };
+                        }, id),
+                        5_000,
+                      );
+                    } catch (error) {
+                      sample.selection = null;
+                      sample.evidenceErrors!.push(`selection: ${describe(error)}`);
+                    }
+                    try {
+                      await boundedResume(
+                        page.screenshot({ path: join(out, `${name}-${backgroundMs}.png`), timeout: 8_000 }),
+                        10_000,
+                      );
+                    } catch (error) {
+                      sample.evidenceErrors!.push(`screenshot: ${describe(error)}`);
+                    }
                     await checkSampleControl();
-                    results.push({ viewport: name, backgroundMs, elapsedMs });
+                    results.push(sample);
                     break;
                   }
                   if (
