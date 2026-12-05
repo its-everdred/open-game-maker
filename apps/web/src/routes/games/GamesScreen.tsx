@@ -392,7 +392,7 @@ export function GamesScreen({
 
   return (
     <div
-      className={`games-screen glass-controls${fitsThumbnailRow ? ' games-single-row' : ''}${selected ? ' is-open' : ''}`}
+      className={`games-screen glass-controls${fitsThumbnailRow ? ' games-single-row' : ''}${selected ? ' is-open' : ''}${canManage && settingsGame ? ' settings-open' : ''}`}
     >
       {gamesQuery.isError && games.length === 0 ? (
         <RetryLine onRetry={() => void gamesQuery.refetch()} />

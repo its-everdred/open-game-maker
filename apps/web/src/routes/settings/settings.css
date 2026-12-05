@@ -63,6 +63,10 @@
   padding-top: 24px;
 }
 
+.settings-screen:not(.settings-glass) {
+  padding-top: max(76px, calc(var(--safe-t) + 64px));
+}
+
 .credits-list section,
 .software-notices {
   margin-top: 24px;

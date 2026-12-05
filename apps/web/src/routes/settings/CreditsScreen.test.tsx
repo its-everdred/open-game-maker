@@ -65,7 +65,10 @@ describe('CreditsScreen', () => {
     expect(screen.queryByRole('link', { name: /download/i })).not.toBeInTheDocument();
     expect(screen.getByText('Fredoka')).toBeVisible();
     expect(screen.getByText('React')).toBeVisible();
-    expect(fetch).toHaveBeenCalledWith('/api/v1/credits', expect.objectContaining({ credentials: 'include' }));
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/v1/credits?view=display',
+      expect.objectContaining({ credentials: 'include' }),
+    );
   });
 
   it('links the settings screen to the credits route', () => {

@@ -93,6 +93,19 @@ async function setup() {
 }
 
 describe('GET /api/v1/credits', () => {
+  it('serves display credits without reading the asset catalogue and preserves build metadata', async () => {
+    const { deps } = await setup();
+    const generated = { ...pack('open'), aiGenerated: true };
+    addGame(deps, 'g_one', 'build_one', [generated]);
+    const app = createApp(deps);
+    // An unreadable library must not prevent displaying credits from the build.
+    app.route('/api/v1', creditsRoutes('/dev/null'));
+    const response = await app.request('/api/v1/credits?view=display&gameId=g_one&buildId=build_one', {
+      headers: asUser(owner),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ version: 1, packs: [generated] });
+  });
   it('badges an AI pack in credits from a legacy build using catalog provenance', async () => {
     const { deps } = await setup();
     const root = mkdtempSync(join(tmpdir(), 'ogm-credit-catalog-'));

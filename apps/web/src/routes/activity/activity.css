@@ -13,6 +13,16 @@
   margin: 0;
   font: var(--ogm-component-sheet-title-font);
 }
+.activity-header .icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+.activity-header .icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 .activity-content,
 .activity-content section {
   display: flex;
