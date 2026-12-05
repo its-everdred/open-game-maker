@@ -577,3 +577,8 @@
   right: 12px;
   bottom: 12px;
 }
+@media (max-width: 600px), (orientation: landscape) and (max-height: 540px) {
+  .games-screen.settings-open .games-close {
+    visibility: hidden;
+  }
+}
