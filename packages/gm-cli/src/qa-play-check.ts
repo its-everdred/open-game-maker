@@ -37,7 +37,7 @@ export type PlayObservation = {
   /** Share of the game's drawn area (stick excluded) that changed with no input, and across one input. */
   idleChange: number | null;
   inputChange: number | null;
-  /** The frame was still changing by `SETTLED_CHANGE` or more when the input was tried (a loading screen, a fade). */
+  /** The frame was still changing by `SETTLED_CHANGE` or more when the input was tried: no movement verdict. */
   unsettled?: boolean;
   input: PlayInput | null;
   /** WebKit's Playwright API cannot synthesize a touch drag in a game canvas. */
@@ -195,7 +195,8 @@ export function judgePlay(observation: PlayObservation, errors: readonly string[
     if (!moved && observation.input === 'swipe' && !observation.expectsStick)
       unchecked.push(`no host stick or move key to try, and a swipe changed nothing (${measured})`);
     else if (!moved && observation.unsettled)
-      unchecked.push(`the frame never settled before the input, so movement was not judged (${measured})`);
+      // Not a movement failure, but no pass either: a moving scene with dead controls must not go green.
+      failures.push(`inconclusive: the frame never settled before the input, so movement was not judged (${measured})`);
     else if (!moved) failures.push(`one ${observation.input ?? 'input'} did not change the frame (${measured})`);
   } else if (!failures.length) failures.push('no input was tried');
   return { failures, unchecked };

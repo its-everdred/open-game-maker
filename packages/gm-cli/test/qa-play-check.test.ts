@@ -325,7 +325,7 @@ describe('qa play-check frames', () => {
       expect(baseline.settled).toBe(true);
     });
 
-    it('reports a frame that never settles as unchecked, not a movement failure', async () => {
+    it('reports a frame that never settles as inconclusive, not a movement failure', async () => {
       const frames = [await split('#000000', '#ffffff'), await split('#ffffff', '#000000')];
       let index = 0;
       const baseline = await settledBaseline(
@@ -339,10 +339,11 @@ describe('qa play-check frames', () => {
       const verdict = judgePlay(
         played({ idleChange: baseline.idleChange, inputChange: baseline.idleChange, unsettled: !baseline.settled }),
       );
-      expect(verdict.failures).toEqual([]);
-      expect(verdict.unchecked).toEqual([
-        'the frame never settled before the input, so movement was not judged (idle 100%, input 100%)',
+      expect(verdict.failures).toEqual([
+        'inconclusive: the frame never settled before the input, so movement was not judged (idle 100%, input 100%)',
       ]);
+      // Movement measured over an unsettled frame still passes.
+      expect(judgePlay(played({ idleChange: 0.3, inputChange: 0.6, unsettled: true })).failures).toEqual([]);
     });
   });
 
