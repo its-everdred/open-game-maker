@@ -6,7 +6,8 @@ Which worker and skill set copies a game UI design best. Status: protocol fixed,
 
 - Screen: Blobs pause, `games/blobs/design/glass-grove/pause.html` (390×844 portrait, listed in `screens.json`).
 - Base: open-games `e376da0dcb93ebe5cc04771589412d48dd6425f8` (last change to `pause.html`: `4c38b516`).
-- Viewport 390×844, the artboard's shared local assets, the same ticket text for every arm.
+- Viewport 390×844, the artboard's shared local assets, the same ticket text and labels for every arm (so the
+  label-inlined skills such as gm-core load in every arm; the table lists only the skills that vary).
 - Each arm on its own open-games branch, never merged.
 
 ## Arms
@@ -30,6 +31,6 @@ open-games `.aiur/config`.
 
 - `gm design parity` does not exist yet (#2058).
 - `pause.html` has no `data-part` annotations, so per-part deltas need a role:design export pass first.
-- `ce-design-iterator` and `frontend-design` are not installed in any skill root here; arms 1b–3b need them
-  installed, or a named substitute, before they run.
+- `frontend-design` is vendored (`skills/vendor/frontend-design`) but not in a worker skill root, and
+  `ce-design-iterator` is not present anywhere; arms 1b–3b need both installed, or a named substitute, before they run.
 - Running the arms means dispatching six worker runs on open-games (the Executor's call).
