@@ -1,11 +1,13 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const runner = resolve(import.meta.dirname, '../scripts/heap-profile.mjs');
 const preload = resolve(import.meta.dirname, '../scripts/heap-profile-preload.mjs');
+const summary = resolve(import.meta.dirname, '../scripts/heap-profile-summary.mjs');
 
 describe('offline heap replay safety', () => {
   it('rejects an output inside an input before creating it', () => {
@@ -58,4 +60,42 @@ describe('offline heap replay safety', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  // A full snapshot of the production heap exhausted host memory and lost even the
+  // post-GC heapUsed figure. A capture must record usage and name the allocation
+  // sites holding live memory without one.
+  it('records post-GC usage and the allocation sites holding live memory', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'heap-replay-capture-'));
+    const holder = 'retainedByHeapReplayFixture';
+    const source = `globalThis.kept = []; function ${holder}() { for (let i = 0; i < 4000; i++) globalThis.kept.push(new Array(1000).fill(i)); } ${holder}(); setInterval(() => {}, 1000);`;
+    writeFileSync(join(root, 'replay-config.json'), JSON.stringify({ output: root, sockets: {} }));
+    const child = spawn(process.execPath, ['--import', preload, '-e', source], { cwd: root, stdio: 'ignore' });
+    try {
+      const socket = join(root, 'snapshot.sock');
+      for (let i = 0; i < 100 && !existsSync(socket); i++) await new Promise((done) => setTimeout(done, 100));
+      const reply = await new Promise<string>((done, reject) => {
+        let text = '';
+        net
+          .createConnection({ path: relative(process.cwd(), socket) })
+          .on('data', (chunk) => (text += chunk))
+          .once('error', reject)
+          .once('close', () => done(text));
+      });
+      expect(reply).toBe('ok');
+      const [row] = readFileSync(join(root, 'measurements.jsonl'), 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(row.number).toBe(1);
+      expect(row.heapUsed).toBeGreaterThan(30_000_000);
+      expect(row.spaces.some((space: { space: string }) => space.space === 'old_space')).toBe(true);
+      execFileSync(process.execPath, [summary, join(root, 'heap-1.heapprofile'), join(root, 'retainers-1.json')]);
+      const { liveBytes, sites } = JSON.parse(readFileSync(join(root, 'retainers-1.json'), 'utf8'));
+      expect(liveBytes).toBeGreaterThan(20_000_000);
+      expect(sites[0].stack.join('\n')).toContain(holder);
+    } finally {
+      child.kill();
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30000);
 });
