@@ -674,6 +674,7 @@ describe('games routes', () => {
       logoUrl: expect.any(String),
     });
     expect((await app.request(`/api/v1/games/${id}/play`, { method: 'POST', headers: ownerHeaders })).status).toBe(200);
+    const loadingShapes = ['phone-portrait', 'phone-landscape', 'tablet-portrait', 'tablet-landscape', 'desktop'];
     const sources = Object.fromEntries(
       ['avif', 'webp', 'png'].map((format) => [
         format,
@@ -690,6 +691,10 @@ describe('games routes', () => {
         loading: { portrait: 'media/loading-portrait.png', landscape: 'media/loading-landscape.png' },
         slotImages: {
           tile: { mode: 'per-ratio', variants: { 'phone-portrait': 'media/tile-portrait.png' } },
+          loading: {
+            mode: 'per-ratio',
+            variants: Object.fromEntries(loadingShapes.map((shape) => [shape, `media/loading-${shape}.png`])),
+          },
         },
         sharedUrls: Object.fromEntries(
           sharedFiles.map((sourcePath, index) => [sourcePath, `/a/${String(index + 1).repeat(64)}.png`]),
@@ -700,6 +705,9 @@ describe('games routes', () => {
           'media/logo.png': { width: 640, height: 360, sources },
           'media/loading-portrait.png': { width: 640, height: 360, sources },
           'media/loading-landscape.png': { width: 640, height: 360, sources },
+          ...Object.fromEntries(
+            loadingShapes.map((shape) => [`media/loading-${shape}.png`, { width: 640, height: 360, sources }]),
+          ),
         },
       }),
     );
@@ -722,6 +730,7 @@ describe('games routes', () => {
       },
     });
     const detail = await (await app.request(`/api/v1/games/${id}`, { headers: ownerHeaders })).json();
+    expect(Object.keys(detail.slotImages.loading).sort()).toEqual([...loadingShapes].sort());
     expect(detail).toMatchObject({
       loadingUrls: { portrait: draftPath(`a/${'3'.repeat(64)}.png`) },
       loadingImages: {
