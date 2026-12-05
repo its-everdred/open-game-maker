@@ -1,5 +1,46 @@
 import { expect, it, vi } from 'vitest';
-import { boundedResume, resumeFailures, waitForBackground } from '../src/qa-resume-check.js';
+import { boundedResume, resumeFailures, sampleResumeSelection, waitForBackground } from '../src/qa-resume-check.js';
+
+it('counts an already-visible selection at zero without waiting for animation frames', async () => {
+  const frame = vi.fn();
+  const spotlight = { getBoundingClientRect: () => ({ height: 645 }) };
+  const cell = { dataset: { gameId: 'game-1' }, querySelector: () => spotlight };
+  const dispatch = vi.fn();
+  vi.stubGlobal('document', { querySelectorAll: () => [cell], dispatchEvent: dispatch });
+  vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+  vi.stubGlobal('PageTransitionEvent', Event);
+  vi.stubGlobal('requestAnimationFrame', frame);
+  try {
+    expect(await sampleResumeSelection('game-1')).toBe(0);
+    expect(dispatch).toHaveBeenCalledOnce();
+    expect(frame).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('waits for a frame when the selection is initially absent', async () => {
+  let time = 0;
+  const now = vi.spyOn(performance, 'now').mockImplementation(() => time);
+  const spotlight = { getBoundingClientRect: () => ({ height: 645 }) };
+  const cell = { dataset: { gameId: 'game-1' }, querySelector: () => (time ? spotlight : null) };
+  const frame = vi.fn((callback: FrameRequestCallback) => {
+    time += 500;
+    callback(time);
+    return 1;
+  });
+  vi.stubGlobal('document', { querySelectorAll: () => [cell], dispatchEvent: vi.fn() });
+  vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+  vi.stubGlobal('PageTransitionEvent', Event);
+  vi.stubGlobal('requestAnimationFrame', frame);
+  try {
+    expect(await sampleResumeSelection('game-1')).toBe(500);
+    expect(frame).toHaveBeenCalledTimes(2);
+  } finally {
+    now.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
 
 it.each([
   [30_000, 3_000, 30_000],

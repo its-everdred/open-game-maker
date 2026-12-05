@@ -10,6 +10,7 @@ import {
   boundedResume,
   BrowserStoppedError,
   resumeFailures,
+  sampleResumeSelection,
   waitForBackground,
   type ResumeSample,
 } from '../../qa-resume-check.js';
@@ -306,30 +307,7 @@ export const command: GmCommand = {
                   };
                   let elapsedMs: number | null = null;
                   try {
-                    elapsedMs = await boundedResume(
-                      page.evaluate(async (gameId) => {
-                        const start = performance.now();
-                        let visibleSince: number | null = null;
-                        Reflect.deleteProperty(document, 'visibilityState');
-                        Reflect.deleteProperty(document, 'hidden');
-                        document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
-                        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-                        do {
-                          await new Promise<void>((done) => requestAnimationFrame(() => done()));
-                          const cell = [
-                            ...document.querySelectorAll<HTMLElement>('.games-screen [role="gridcell"][data-game-id]'),
-                          ].find((item) => item.dataset.gameId === gameId);
-                          const spotlight = cell?.querySelector<HTMLElement>('.games-spotlight');
-                          if (spotlight && spotlight.getBoundingClientRect().height > 0) {
-                            visibleSince ??= performance.now() - start;
-                          } else {
-                            visibleSince = null;
-                          }
-                        } while (performance.now() - start < 1_000);
-                        return visibleSince;
-                      }, id),
-                      5_000,
-                    );
+                    elapsedMs = await boundedResume(page.evaluate(sampleResumeSelection, id), 5_000);
                   } catch {
                     /* Recorded as a missing selection. */
                   }

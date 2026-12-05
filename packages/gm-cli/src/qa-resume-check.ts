@@ -18,6 +18,29 @@ export class BrowserStoppedError extends Error {
   }
 }
 
+/** Executed inside the page: preserve an already-visible selection without waiting for a new frame. */
+export async function sampleResumeSelection(gameId: string): Promise<number | null> {
+  const start = performance.now();
+  let visibleSince: number | null = null;
+  Reflect.deleteProperty(document, 'visibilityState');
+  Reflect.deleteProperty(document, 'hidden');
+  document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  const visible = () => {
+    const cell = [...document.querySelectorAll<HTMLElement>('.games-screen [role="gridcell"][data-game-id]')].find(
+      (item) => item.dataset.gameId === gameId,
+    );
+    const spotlight = cell?.querySelector<HTMLElement>('.games-spotlight');
+    return Boolean(spotlight && spotlight.getBoundingClientRect().height > 0);
+  };
+  if (visible()) return 0;
+  do {
+    await new Promise<void>((done) => requestAnimationFrame(() => done()));
+    visibleSince = visible() ? (visibleSince ?? performance.now() - start) : null;
+  } while (performance.now() - start < 1_000);
+  return visibleSince;
+}
+
 /** Run the control inside the requested background interval, then wait out any remaining time. */
 export async function waitForBackground(
   wait: (ms: number) => Promise<void>,
