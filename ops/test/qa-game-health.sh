@@ -85,15 +85,17 @@ case $role in owner) digit=a ;; player) digit=b ;; family) digit=c ;; esac
 [[ ${SAME_ACCOUNT:-} != 1 || $role != family ]] || digit=b
 printf -v hash '%064d' 0
 hash=${hash//0/$digit}
-printf '{"failures":[],"actualRole":"%s","sessionUserHash":"%s"}\n' "$actual" "$hash" > "$out/health-check.json"
+scale=2.75
+[[ $device != iphone ]] || scale=1
+printf '{"failures":[],"actualRole":"%s","sessionUserHash":"%s","emulatedDeviceScaleFactor":%s}\n' "$actual" "$hash" "$scale" > "$out/health-check.json"
 GM
 chmod +x "$scratch/gm"
 mkdir -p "$scratch/env"
 export OGM_QA_GM=$scratch/gm CALLS=$scratch/calls OGM_ENV_DIR=$scratch/env OGM_QA_ROOT=$scratch/qa
 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --attention "$scratch/attention" > "$scratch/out"
 assert_eq 12 "$(wc -l < "$scratch/calls")" 'every role and browser is checked, including games with no slug'
-assert_grep 'blobs owner/iphone: ok (session role: qa)' "$scratch/out"
-assert_grep 'blobs family/android: ok (session role: family)' "$scratch/out"
+assert_grep 'blobs owner/iphone: ok (emulated DPR: 1; session role: qa)' "$scratch/out"
+assert_grep 'blobs family/android: ok (emulated DPR: 2.75; session role: family)' "$scratch/out"
 assert_grep 'g2 family/android: ok' "$scratch/out"
 set +e
 STARVED=1 "$repo/ops/bin/ogm-qa-game-health" --repo "$scratch/repo" --db "$scratch/db" --game blobs --attention "$scratch/attention" > "$scratch/out"

@@ -108,6 +108,7 @@ export const command: GmCommand = {
     let sessionUserHash: string | undefined;
     let missingQaInvite = false;
     let hostInconclusive = false;
+    const emulatedDeviceScaleFactor = device === 'iphone' ? 1 : 2.75;
     const frameControl: { blank?: number; rendered?: number; postBlank?: number; postRendered?: number } = {};
     let concurrentFrames: Awaited<ReturnType<typeof measureScopedConcurrentFrames>> | undefined;
     let concurrentProbe: Promise<NonNullable<typeof concurrentFrames>> | undefined;
@@ -172,7 +173,7 @@ export const command: GmCommand = {
       const safeTrace = trace.map((entry) => ({ ...entry, t: safeText(entry.t) }));
       writeFileSync(
         join(out, 'health-check.json'),
-        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, gamesHostMapping, frameControl, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
+        `${JSON.stringify({ gameId, buildId, observedBuild, observedBuildMatches, role, actualRole, sessionUserHash, sessionFamilyHash, missingQaInvite, device, emulatedDeviceScaleFactor, gamesHostMapping, frameControl, frameReadiness, concurrentFrames, captureIntervals, failures: safeFailures, console: safeConsole, network: safeNetwork, httpErrors: safeHttpErrors, trace: safeTrace }, null, 2)}\n`,
       );
       if (ctx.json)
         printJson(ctx, {
@@ -186,6 +187,7 @@ export const command: GmCommand = {
           actualRole,
           missingQaInvite,
           device,
+          emulatedDeviceScaleFactor,
           failures: safeFailures,
         });
       else {
@@ -263,7 +265,7 @@ export const command: GmCommand = {
           browser.newContext({
             viewport: { width: 390, height: 844 },
             // Keep the CSS viewport while avoiding software WebKit's DPR 3 compositing starvation.
-            deviceScaleFactor: device === 'iphone' ? 1 : 2.75,
+            deviceScaleFactor: emulatedDeviceScaleFactor,
             isMobile: true,
             hasTouch: true,
             userAgent: USER_AGENTS[device],

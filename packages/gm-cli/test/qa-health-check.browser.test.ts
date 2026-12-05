@@ -176,6 +176,8 @@ describe('real tile-to-pause check', () => {
     checkIphoneDpr = true;
     try {
       expect(await check('iphone', 'iphone-dpr')).toBe(0);
+      const report = JSON.parse(readFileSync(join(root, 'iphone-dpr', 'health-check.json'), 'utf8'));
+      expect(report.emulatedDeviceScaleFactor).toBe(1);
     } finally {
       checkIphoneDpr = false;
     }
