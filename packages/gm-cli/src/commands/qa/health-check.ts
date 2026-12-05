@@ -262,7 +262,8 @@ export const command: GmCommand = {
         const context = await bounded(
           browser.newContext({
             viewport: { width: 390, height: 844 },
-            deviceScaleFactor: device === 'iphone' ? 3 : 2.75,
+            // Keep the CSS viewport while avoiding software WebKit's DPR 3 compositing starvation.
+            deviceScaleFactor: device === 'iphone' ? 1 : 2.75,
             isMobile: true,
             hasTouch: true,
             userAgent: USER_AGENTS[device],

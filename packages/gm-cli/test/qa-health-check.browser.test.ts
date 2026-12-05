@@ -30,6 +30,7 @@ let missingMenu = false;
 let coveredMenu = false;
 let playerMenu = false;
 let stuckLoading = false;
+let checkIphoneDpr = false;
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'health-browser-'));
   server = createServer((req, res) => {
@@ -95,6 +96,7 @@ beforeAll(async () => {
         `<style>canvas { display:block; width:200px; height:100px } ${animatedNoop ? 'html { animation: pulse .8s steps(2,end) infinite } @keyframes pulse { from { background: red } to { background: blue } }' : ''}</style>${canvasTitle ? '<canvas width="200" height="100" style="width:200px;height:100px" onclick="if(Math.abs(event.offsetX-100)>2||Math.abs(event.offsetY-80)>2)console.error(\'wrong canvas coordinates\');this.remove()"></canvas>' : '<canvas width="200" height="100"></canvas><button onclick="this.remove()">Play</button>'}<script>const canvas = document.querySelector("canvas"); const ctx = canvas.getContext("2d"); ctx.fillStyle = "red"; ctx.fillRect(0, 0, 100, 100); ctx.fillStyle = "blue"; ctx.fillRect(100, 0, 100, 100); ${noSignal ? '' : 'window.__ogmHealth={inputRevision:0};'} document.body.addEventListener("pointerdown",()=>{ ${animatedNoop || noSignal ? '' : 'window.__ogmHealth.inputRevision++; document.body.style.background=document.body.style.background==="red"?"blue":"red";'} }); ${missingAsset ? "fetch('/g/g1/b1/missing.js'); console.error('failed /d/g1/b1/secret/file');" : ''}</script>`,
       );
     return res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div data-game-id="g1"><button id="tile">Game</button></div><script>
+      ${checkIphoneDpr ? "if (devicePixelRatio !== 1) console.error('unexpected iphone dpr');" : ''}
       ${playerSession ? "fetch('/api/v1/jobs'); fetch('/api/v1/games/g1/commands'); fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread'); fetch('/api/v1/games/g1/published');" : ''}
       ${qaSession ? "fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread');" : ''}
       document.querySelector('#tile').onclick = () => {
@@ -170,6 +172,14 @@ describe('real tile-to-pause check', () => {
     vi.spyOn(frameControl, 'measureRenderedFrameRate').mockResolvedValue(60);
   });
   afterEach(() => vi.restoreAllMocks());
+  it('uses DPR 1 for the iPhone interaction context', async () => {
+    checkIphoneDpr = true;
+    try {
+      expect(await check('iphone', 'iphone-dpr')).toBe(0);
+    } finally {
+      checkIphoneDpr = false;
+    }
+  }, 120_000);
   it('accepts the player menu after opening it', async () => {
     playerMenu = true;
     try {
