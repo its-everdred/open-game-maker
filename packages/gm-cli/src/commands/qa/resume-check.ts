@@ -337,7 +337,7 @@ export const command: GmCommand = {
                   if (elapsedMs === null) {
                     const sample: ResumeSample = { viewport: name, backgroundMs, elapsedMs, evidenceErrors: [] };
                     sample.requests = [...requests.values()]
-                      .filter((item) => item.started >= requestStart || item.ended === undefined)
+                      .filter((item) => item.ended === undefined || item.ended >= requestStart)
                       .map((item) => ({
                         kind: item.kind,
                         state: item.ended === undefined ? 'pending' : item.failed ? 'failed' : 'finished',
@@ -441,7 +441,7 @@ export const command: GmCommand = {
                     return {};
                   });
                   const requestSamples = [...requests.values()]
-                    .filter((item) => item.started >= requestStart || item.ended === undefined)
+                    .filter((item) => item.ended === undefined || item.ended >= requestStart)
                     .map((item) => ({
                       kind: item.kind,
                       state:

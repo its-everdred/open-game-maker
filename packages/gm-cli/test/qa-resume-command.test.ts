@@ -442,6 +442,7 @@ it.each([
   ['connection-aborted', 1],
   ['late', 1],
   ['pending', 1],
+  ['overlap-completed', 75],
 ])('classifies %s request evidence when the sample control is starved', async (kind, expected) => {
   const home = mkdtempSync(join(tmpdir(), 'resume-render-control-'));
   try {
@@ -477,7 +478,7 @@ it.each([
         listeners.set(event, handler);
       },
       goto: vi.fn(() => {
-        if (kind === 'pending') {
+        if (kind === 'pending' || kind === 'overlap-completed') {
           const beforeResume = Date.now() - 10_000;
           const clock = vi.spyOn(Date, 'now').mockReturnValueOnce(beforeResume);
           listeners.get('request')?.(request);
@@ -487,8 +488,9 @@ it.each([
       locator: () => cell,
       evaluate: vi.fn(async (fn: () => unknown) => {
         if (String(fn).includes('visibleSince')) {
-          if (kind !== 'pending') listeners.get('request')?.(request);
+          if (kind !== 'pending' && kind !== 'overlap-completed') listeners.get('request')?.(request);
           if (kind === 'http') listeners.get('response')?.({ ...request, request: () => request, status: () => 503 });
+          else if (kind === 'overlap-completed') listeners.get('requestfinished')?.(request);
           else listeners.get('requestfailed')?.(request);
           return kind === 'late' ? 1_000 : null;
         }
@@ -530,6 +532,14 @@ it.each([
     expect(code).toBe(expected);
     expect(measureRenderedFrameRate).toHaveBeenCalled();
     const report = JSON.parse(out.mock.calls[0]![0]);
+    if (kind === 'overlap-completed')
+      expect(report.samples).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            requests: expect.arrayContaining([expect.objectContaining({ kind: 'games-fetch', state: 'finished' })]),
+          }),
+        ]),
+      );
     expect(report.verdict).toBe(expected === 1 ? 'fail' : 'inconclusive');
     expect(report.controls).toEqual(
       expect.arrayContaining([expect.objectContaining({ backgroundMs: 30_000, kind: 'rendered', fps: 4 })]),
