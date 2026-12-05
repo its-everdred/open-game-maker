@@ -97,7 +97,7 @@ export function parityVerdict(input: Parameters<typeof verdict>[0]): ParityVerdi
     result = { kind: 'refuse', reason: 'parity report is incomplete' };
   }
   if (result.kind !== 'refuse') return result;
-  return { kind: 'refuse', reason: result.reason.replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 600) };
+  return { kind: 'refuse', reason: result.reason.replace(/\p{Cc}+/gu, ' ').slice(0, 600) };
 }
 
 const passed = (frame: Frame) =>
