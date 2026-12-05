@@ -640,7 +640,7 @@ export const command: GmCommand = {
         .split(sep)
         .join('/');
       selected.push(
-        parityCheck(root, game, screen)
+        (await parityCheck(root, game, screen))
           ? { path, status: 'pass', detail: 'current design parity passed' }
           : {
               path,

@@ -36,6 +36,7 @@ it(
     const hash = (value: string) => createHash('sha256').update(value).digest('hex');
     const path = join(root, 'look/parity/board');
     mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, 'parity-board-100x100.png'), 'sheet');
     writeFileSync(
       join(path, 'parity.json'),
       JSON.stringify({
@@ -46,9 +47,16 @@ it(
         scenario: null,
         sourceHash: hash('design'),
         targetHash: hash('mock'),
+        assets: { '/design.html': hash('design') },
+        buildVerified: true,
+        errors: [],
         pass: true,
         frames: [
           {
+            width: 100,
+            height: 100,
+            sheet: 'parity-board-100x100.png',
+            sheetHash: hash('sheet'),
             pass: true,
             image: score,
             parts: { board: { pass: true, image: score, delta: { x: 0, y: 0, w: 0, h: 0 } } },

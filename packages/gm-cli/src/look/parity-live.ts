@@ -11,8 +11,8 @@ export async function captureLive(
   scenario: string | undefined,
   storageState?: string,
   build?: string,
-): Promise<{ image: Buffer; parts: Record<string, Rect> }> {
-  const { gameFrame } = await import('@ogm/gm-verify');
+  head?: string,
+): Promise<{ image: Buffer; parts: Record<string, Rect>; buildVerified: boolean }> {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 1,
@@ -55,14 +55,41 @@ export async function captureLive(
     const page = await context.newPage();
     const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     if (!response?.ok()) throw new Error(`game navigation failed (${response?.status() ?? 'no response'})`);
-    const frame = await gameFrame(page, new URL(url).origin, 30_000);
-    if (
-      build &&
-      !new URL(frame.url()).pathname.startsWith(
-        `/g/${encodeURIComponent(new URL(url).pathname.split('/').at(-1)!)}/${encodeURIComponent(build)}/`,
-      )
-    )
+    const deadline = Date.now() + 30_000;
+    const findFrame = () =>
+      page.frames().find((candidate) => {
+        try {
+          const target = new URL(candidate.url());
+          return target.origin !== new URL(url).origin && /^\/(?:g|d)\/[^/]+\/[^/]+\//.test(target.pathname);
+        } catch {
+          return false;
+        }
+      });
+    let frame = findFrame();
+    while (!frame && Date.now() < deadline) {
+      await page.waitForTimeout(100);
+      frame = findFrame();
+    }
+    if (!frame) throw new Error('game frame did not appear');
+    const segments = new URL(frame.url()).pathname.split('/');
+    const gameId = decodeURIComponent(segments[2] ?? '');
+    if (build && decodeURIComponent(segments[3] ?? '') !== build)
       throw new Error('the player page did not mount the requested build');
+    let buildVerified = false;
+    if (build && head && gameId) {
+      try {
+        const endpoint = new URL(`/api/v1/games/${encodeURIComponent(gameId)}/builds`, url);
+        const answer = await context.request.get(endpoint.href, { timeout: 10_000 });
+        if (answer.ok()) {
+          const body = (await answer.json()) as { builds?: { id?: unknown; gitSha?: unknown; status?: unknown }[] };
+          buildVerified =
+            Array.isArray(body.builds) &&
+            body.builds.some((item) => item.id === build && item.gitSha === head && item.status === 'tested');
+        }
+      } catch {
+        /* A missing or inaccessible attestation cannot pass the gate. */
+      }
+    }
     await page.waitForFunction(() => Reflect.get(window, '__parityFrameReady') === true, null, { timeout: 30_000 });
     const result = await frame.evaluate(() => {
       const state = window as unknown as { __gmParts?: () => Record<string, Rect>; __gmScenario?: string | null };
@@ -89,7 +116,7 @@ export async function captureLive(
         },
       ]),
     );
-    return { image: await page.screenshot(), parts };
+    return { image: await page.screenshot(), parts, buildVerified };
   } finally {
     await context.close();
   }

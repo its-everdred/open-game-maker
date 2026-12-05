@@ -40,7 +40,7 @@ it('writes a measured failing report and labelled sheet through the CLI', async 
     await build({
       stdin: {
         contents: `import {boot,reportParts} from ${JSON.stringify(core)}; import {createCounterGame} from ${JSON.stringify(fixture)};
-      const runtime = await boot(createCounterGame().module,{hostOrigin:new URL(document.referrer).origin,build:'test'});
+      const runtime = await boot(createCounterGame().module,{hostOrigin:new URL(document.referrer).origin,build:'published'});
       reportParts(() => ({board:{x:3,y:0,w:40,h:40}})); runtime.hooks.ready=true;`,
         resolveDir: game,
         loader: 'ts',
@@ -49,18 +49,35 @@ it('writes a measured failing report and labelled sheet through the CLI', async 
       bundle: true,
       format: 'esm',
       platform: 'browser',
+      define: { __GM_BUILD__: '"published"' },
       logLevel: 'silent',
     });
     git('init');
     git('add', '-A');
     git('commit', '-m', 'fixture');
     const run = await gm(
-      ['design', 'parity', '--game', 'demo', '--screen', 'board', '--dist', dist, '--sizes', '390x844'],
+      [
+        'design',
+        'parity',
+        '--game',
+        'demo',
+        '--screen',
+        'board',
+        '--dist',
+        dist,
+        '--sizes',
+        '390x844',
+        '--out',
+        'shots/parity',
+      ],
       { cwd: root },
     );
     expect(run.code).toBe(1);
     const out = join(game, 'look/parity/board');
     const report = JSON.parse(readFileSync(join(out, 'parity.json'), 'utf8'));
+    expect(readFileSync(join(root, 'shots/parity/parity.json'), 'utf8')).toBe(
+      readFileSync(join(out, 'parity.json'), 'utf8'),
+    );
     expect(report).toMatchObject({
       game: 'demo',
       screen: 'board',

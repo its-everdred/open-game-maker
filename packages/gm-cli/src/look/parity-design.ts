@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createReadStream, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -19,27 +20,32 @@ const types: Record<string, string> = {
   '.json': 'application/json',
 };
 
+/** Resolve the same restricted workspace and asset paths used by the design server. */
+export function designFile(root: string, urlPath: string): string {
+  const workspace = realpathSync(root);
+  const path = decodeURIComponent(urlPath);
+  if (path.split('/').some((segment) => segment.startsWith('.'))) throw new Error('hidden path');
+  const isAsset = path === '/assets-local' || path.startsWith('/assets-local/');
+  const base = isAsset ? realpathSync(join(workspace, 'assets-local')) : workspace;
+  const name = isAsset ? path.slice('/assets-local'.length) : path;
+  let file = realpathSync(join(base, name));
+  if (file !== base && !file.startsWith(base + sep)) throw new Error('outside root');
+  if (statSync(file).isDirectory()) file = realpathSync(join(file, 'index.html'));
+  if (file !== base && !file.startsWith(base + sep)) throw new Error('outside root');
+  if (
+    relative(base, file)
+      .split(sep)
+      .some((segment) => segment.startsWith('.'))
+  )
+    throw new Error('hidden path');
+  return file;
+}
+
 /** Serve the workspace and its explicit assets-local mount without exposing other symlink targets. */
 export async function serveDesign(root: string): Promise<{ url: string; close(): Promise<void> }> {
-  const workspace = realpathSync(root);
-  let assets: string | undefined;
-  try {
-    assets = realpathSync(join(workspace, 'assets-local'));
-  } catch {
-    /* Optional asset library. */
-  }
   const server = createServer((request, response) => {
     try {
-      const path = decodeURIComponent(new URL(request.url ?? '/', 'http://127.0.0.1').pathname);
-      if (path.split('/').some((segment) => segment.startsWith('.'))) throw new Error('hidden path');
-      const isAsset = path === '/assets-local' || path.startsWith('/assets-local/');
-      const base = isAsset ? assets : workspace;
-      if (!base) throw new Error('asset library unavailable');
-      const name = isAsset ? path.slice('/assets-local'.length) : path;
-      let file = realpathSync(join(base, name));
-      if (file !== base && !file.startsWith(base + sep)) throw new Error('outside root');
-      if (statSync(file).isDirectory()) file = realpathSync(join(file, 'index.html'));
-      if (file !== base && !file.startsWith(base + sep)) throw new Error('outside root');
+      const file = designFile(root, new URL(request.url ?? '/', 'http://127.0.0.1').pathname);
       response.writeHead(200, { 'content-type': types[extname(file).toLowerCase()] ?? 'application/octet-stream' });
       pipeline(createReadStream(file), response, () => {});
     } catch {
@@ -86,17 +92,74 @@ export async function captureDesign(
   url: string,
   width: number,
   height: number,
-): Promise<{ image: Buffer; parts: Record<string, Rect> }> {
+): Promise<{
+  image: Buffer;
+  parts: Record<string, Rect>;
+  assets: Record<string, string>;
+  assetsVerified: boolean;
+  errors: string[];
+}> {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   try {
+    const errors = new Set<string>();
+    await context.route('**/*', async (route) => {
+      const target = new URL(route.request().url());
+      if (target.origin === new URL(url).origin) await route.continue();
+      else {
+        errors.add('external design resource blocked');
+        await route.abort();
+      }
+    });
+    await context.routeWebSocket('**/*', (socket) => {
+      errors.add('design websocket blocked');
+      socket.close();
+    });
     const page = await context.newPage();
+    const assets: Record<string, string> = Object.create(null) as Record<string, string>;
+    const pending: Promise<void>[] = [];
+    let assetsVerified = true;
+    page.on('response', (response) => {
+      const resource = new URL(response.url());
+      if (resource.origin !== new URL(url).origin || !response.ok()) {
+        assetsVerified = false;
+        errors.add(`design resource returned HTTP ${response.status()}: ${resource.pathname.slice(0, 160)}`);
+        return;
+      }
+      pending.push(
+        response
+          .body()
+          .then((body) => {
+            const hash = createHash('sha256').update(body).digest('hex');
+            if (assets[resource.pathname] && assets[resource.pathname] !== hash) {
+              assetsVerified = false;
+              errors.add('design resource changed during capture');
+            }
+            assets[resource.pathname] = hash;
+          })
+          .catch(() => {
+            assetsVerified = false;
+            errors.add('could not read design resource');
+          }),
+      );
+    });
+    page.on('requestfailed', (request) => {
+      assetsVerified = false;
+      const resource = new URL(request.url());
+      errors.add(
+        resource.origin === new URL(url).origin
+          ? `design resource request failed: ${resource.pathname.slice(0, 160)}`
+          : 'external design resource blocked',
+      );
+    });
     const response = await page.goto(url, { waitUntil: 'networkidle', timeout: 30_000 });
     if (!response?.ok()) throw new Error(`design navigation failed (${response?.status() ?? 'no response'})`);
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
     const parts = await page.evaluate(designParts);
-    return { image: await page.screenshot(), parts };
+    const image = await page.screenshot();
+    await Promise.all(pending);
+    return { image, parts, assets, assetsVerified: assetsVerified && errors.size === 0, errors: [...errors] };
   } finally {
     await context.close();
   }

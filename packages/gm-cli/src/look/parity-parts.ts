@@ -18,6 +18,7 @@ export type ParityFrame = {
   parts: Record<string, PartResult>;
   pass: boolean;
   sheet?: string;
+  sheetHash?: string;
 };
 
 /** Evidence for one screen at a specific source revision and build. */
@@ -30,6 +31,9 @@ export type ParityReport = {
   scenario: string | null;
   sourceHash: string;
   targetHash: string;
+  assets: Record<string, string>;
+  buildVerified: boolean;
+  errors: string[];
   frames: ParityFrame[];
   pass: boolean;
 };
