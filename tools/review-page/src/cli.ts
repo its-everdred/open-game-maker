@@ -20,7 +20,7 @@ import { filesDelta } from './bundle.ts';
 import type { Card } from './cards.ts';
 import { commandMedia, encodeMedia, hashFile, MediaStager, stageTextPaths } from './media.ts';
 import { phaseFor, updatePhase } from './phase.ts';
-import { isComplete, readPicks, relayPicks, validatePick, type Pick } from './relay.ts';
+import { isComplete, readPicks, relayPicks, shipsAsIs, validatePick, type Pick } from './relay.ts';
 import { collectCommands, collectReviewTickets, feedCards, type Source } from './sources.ts';
 
 interface Config {
@@ -385,6 +385,12 @@ async function relay(config: Config, path: string): Promise<void> {
             [source.decideRepo, String(pick.ticket), `Review-page pick, ${pick.key}: ${words}`],
             source.checkout,
           );
+          if (shipsAsIs(pick))
+            appendFileSync(
+              join(config.state, 'design-overrides.jsonl'),
+              JSON.stringify({ repo: pick.repo, ticket: pick.ticket, key: pick.key, at: pick.at }) + '\n',
+              { mode: 0o600 },
+            );
           appendFileSync(decisionLedger, `${marker}\n`, { mode: 0o600 });
           decided.add(marker);
         }
