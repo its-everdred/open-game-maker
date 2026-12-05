@@ -18,6 +18,10 @@ const ENTROPY_TOKEN = /[A-Za-z0-9+/=_-]{32,}/gu;
 // scan the rest of the line (and explicit token patterns) as usual.
 const ASSET_ID =
   /(?<![A-Za-z0-9_:/@.-])t[12]:[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9/._-]*@[A-Za-z0-9._-]+(?![A-Za-z0-9_/@.-])/gu;
+// File paths (review media in a decision inventory) join many short names with `/` into one long token.
+// Judge each segment on its own: a path ending in a file extension, or under assets-local/, is split apart.
+const FILE_PATH =
+  /(?<![A-Za-z0-9._+=/-])\/?(?:assets-local(?:\/[A-Za-z0-9._-]+)+|[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\/[A-Za-z0-9._-]*\.[A-Za-z0-9]+)(?![A-Za-z0-9._+=/-])/gu;
 
 function entropy(value: string): number {
   const counts = new Map<string, number>();
@@ -63,7 +67,7 @@ export const secretRule: BoundaryRule = (input) => {
       }
       if (line.includes('data:')) return;
       ENTROPY_TOKEN.lastIndex = 0;
-      const entropyLine = line.replace(ASSET_ID, ' ');
+      const entropyLine = line.replace(ASSET_ID, ' ').replace(FILE_PATH, (path) => path.replaceAll('/', ' '));
       const tokenLike = [...entropyLine.matchAll(ENTROPY_TOKEN)].some(
         ({ 0: token }) =>
           !knownHash(
