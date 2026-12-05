@@ -44,10 +44,12 @@ game_publish=()
 publish_sweep=0
 api_url=
 attention_message=
+skip_review_check=0
 worst=0
 while (($#)); do
   case $1 in
     --daily) daily=1; shift ;;
+    --skip-review-check) skip_review_check=1; shift ;;
     --game-publish)
       [[ $# -ge 3 ]] || usage
       game_publish=("$2" "$3")
@@ -148,14 +150,24 @@ if ((${#game_publish[@]})); then
   mkdir -p "$log_dir"
   log=$log_dir/$build_id.log
   : > "$log"
-  check=(qa publish-review-check "$slug" "$build_id")
-  [[ -z $api_url ]] || check+=(--api "$api_url")
-  (cd "$repo" && timeout --kill-after=30 "${OGM_QA_TIMEOUT_SEC:-3600}" $gm "${check[@]}") > "$log" 2>&1
-  rc=$?
-  if ((rc != 0)); then
-    worst=1
-    message=${attention_message:-prototype review missing for published game $slug build $build_id}
-    [[ -n $attention ]] && printf '%s %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$message" "$rc" "$log" >> "$attention"
+  if ((skip_review_check == 0)); then
+    check=(qa publish-review-check "$slug" "$build_id")
+    [[ -z $api_url ]] || check+=(--api "$api_url")
+    (cd "$repo" && timeout --kill-after=30 "${OGM_QA_TIMEOUT_SEC:-3600}" $gm "${check[@]}") > "$log" 2>&1
+    rc=$?
+    if ((rc != 0)); then
+      worst=1
+      message=${attention_message:-prototype review missing for published game $slug build $build_id}
+      [[ -n $attention ]] && printf '%s %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$message" "$rc" "$log" >> "$attention"
+    elif [[ -n $attention_message ]]; then
+      if [[ -n $attention ]]; then
+        printf '%s %s\n' "$(date -u +%FT%TZ)" "$attention_message" >> "$attention"
+      else
+        printf 'attention: %s\n' "$attention_message" >&2
+      fi
+    fi
+    tail -n 1 "$log" || true
+    printf 'exit=%s qa-publish-review-check\n' "$rc"
   elif [[ -n $attention_message ]]; then
     if [[ -n $attention ]]; then
       printf '%s %s\n' "$(date -u +%FT%TZ)" "$attention_message" >> "$attention"
@@ -163,8 +175,6 @@ if ((${#game_publish[@]})); then
       printf 'attention: %s\n' "$attention_message" >&2
     fi
   fi
-  tail -n 1 "$log" || true
-  printf 'exit=%s qa-publish-review-check\n' "$rc"
   # Every published game must still serve its entry script (#1197: a build rewrite 404ed every game for a day).
   boot_log=$log_dir/$build_id.boot.log
   timeout --kill-after=30 600 ${OGM_QA_GAME_BOOT:-$repo/ops/bin/ogm-qa-game-boot} > "$boot_log" 2>&1
@@ -194,7 +204,7 @@ if ((${#game_publish[@]})); then
   elif ((play_rc != 0 && play_rc != 1)) && [[ -n $attention ]]; then
     printf '%s qa-game-play failed after publishing %s (exit %s): %s\n' "$(date -u +%FT%TZ)" "$slug" "$play_rc" "$play_log" >> "$attention"
   fi
-  printf 'exit=%s qa-game-play\n' "$play_rc"
+  printf 'exit=%s qa-game-play\n' "$play_rc" | tee -a "$play_log"
   exit "$worst"
 fi
 

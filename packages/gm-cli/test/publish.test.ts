@@ -563,9 +563,18 @@ describe('gm publish', () => {
     remoteSha = git(origin, 'rev-parse', 'HEAD');
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_clear","buildId":"build_clear"}' };
     changedPrs = new Set(['803']);
+    const qa = join(bin, 'unexpected-review-check');
+    writeFileSync(qa, '#!/bin/sh\necho unexpected-review-check >&2\nexit 1\n', { mode: 0o755 });
     try {
-      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN } });
+      const run = await publish(['blobs', '--api', api], {
+        env: { OGM_INTERNAL_TOKEN: TOKEN, OGM_QA_GM: qa, GH_NONE_PR: '42' },
+      });
       expect(run.code).toBe(0);
+      expect(run.err.join('\n')).not.toContain('prototype review hook failed');
+      expect(run.out.join('\n')).not.toContain('exit=1 qa-publish-review-check');
+      expect(readFileSync(join(run.home, '.local/state/ogm/qa/game-publish/build_clear.play.log'), 'utf8')).toContain(
+        'exit=0 qa-game-play',
+      );
       expect(requests.some((entry) => entry.url.includes('/review-change/803?'))).toBe(true);
       expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
       expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
@@ -804,7 +813,10 @@ describe('gm publish', () => {
     expect(run.code).toBe(0);
     expect(run.out.join('\n')).toContain('automatic release skipped');
     expect(run.out.join('\n')).not.toContain('published games/');
-    expect(requests.some((request) => request.url.endsWith('/prototype-reviews'))).toBe(false);
+    expect(requests.some((request) => /\/prototype-reviews$|\/prototype-review-check$/u.test(request.url))).toBe(true);
+    expect(readFileSync(join(run.home, '.local/state/ogm/qa/game-publish/build_skipped.play.log'), 'utf8')).toContain(
+      'exit=0 qa-game-play',
+    );
   });
 
   it('does not send the upload again when it times out, as the API may still be publishing it', async () => {

@@ -207,6 +207,13 @@ assert_grep 'qa-game-boot failed after publishing blobs' "$attention"
 rm -f "$attention"
 : > "$scratch/calls"
 
+# An explicitly recorded no-review disposition still plays the build without a missing-review alert.
+: > "$scratch/calls"
+OGM_TEST_RC=0 "$hook" --game-publish blobs build_1 --repo "$stack" --attention "$attention" --skip-review-check > "$scratch/out"
+if grep -q 'qa publish-review-check' "$scratch/calls"; then fail 'no-review disposition ran review verification'; fi
+assert_grep 'game-play --game blobs --build build_1' "$scratch/calls"
+assert_grep 'exit=0 qa-game-play' "$OGM_QA_ROOT/game-publish/build_1.play.log"
+
 # A publish plays the published game in the production shell (#1272); a game stuck before its first frame fails the
 # publish, and the play check's own line (trace, stills) is the only wake.
 OGM_TEST_RC=0 "$hook" --game-publish blobs build_1 --repo "$stack" --attention "$attention" > "$scratch/out"
