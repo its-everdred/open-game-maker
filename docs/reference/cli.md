@@ -138,8 +138,11 @@ exercise the real signed-in tile-to-pause path; canvas tap steps may use normali
 play-check and playtest also accept `host:confirm` and `host:cancel` for the shell's confirm and back controls. In
 `gm qa drive`, use the same values as the `text` of a tap step. Health-check's JSON output and saved report include
 `missingQaInvite` when an authenticated session receives an explicit missing-grant denial;
-the matrix verifies the session's role before treating that diagnosis as a skip. The saved report also records
-`frameControl` measurements and, after a load signal, the last `frameReadiness` sample: iframe visibility,
+the matrix verifies the session's role before treating that diagnosis as a skip. The saved report records
+`observedBuildMatches` when, after a load signal, a visible iframe's URL identifies a build on the configured games host,
+even if readiness fails. The report records `observedBuild` only when the last sampled URL matches the supplied build ID;
+an unknown or mismatched frame does not establish the actual build. Neither field proves the build rendered.
+It also records `frameControl` measurements and, after a load signal, the last `frameReadiness` sample: iframe visibility,
 visible canvas count, loading-layer visibility, and luminance spreads for up to eight canvases. A null visibility
 value means it could not be checked; a null spread means the canvas measurement was unavailable. `captureErrors`
 classifies each attempted screenshot as `timeout`, `other`, or null for success, without storing exception text. A missing sample

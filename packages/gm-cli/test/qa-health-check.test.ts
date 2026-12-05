@@ -13,11 +13,24 @@ import {
   healthAssetFailure,
   healthResource,
   healthRoleMatches,
+  healthFrameBuildMatches,
   recordCaptureInterval,
   redactHealthText,
 } from '../src/qa-health-check.js';
 
 describe('health check diagnostics', () => {
+  it('compares a valid frame path without returning its untrusted segments', () => {
+    const compare = (url: string) => healthFrameBuildMatches(url, 'https://games.example.test', 'g1', 'b1');
+    expect(compare('https://games.example.test/d/g1/b1/grant/index.html')).toBe(true);
+    expect(compare('https://games.example.test/d/g1/b1/grant/')).toBe(true);
+    expect(compare('https://games.example.test/g/g1/b1/')).toBe(true);
+    expect(compare('https://games.example.test/g/g1/b2/index.html?secret=value')).toBe(false);
+    expect(compare('https://games.example.test/d/g1/private-grant')).toBeUndefined();
+    expect(compare('https://games.example.test/d/g1/private-grant/other/index.html')).toBe(false);
+    expect(compare('https://other.example.test/d/g1/b1/grant/index.html')).toBeUndefined();
+    expect(compare('https://games.example.test/d/g2/b1/grant/index.html')).toBeUndefined();
+    expect(compare('not a URL')).toBeUndefined();
+  });
   it('reports an incomplete response drain when its time budget is exhausted', async () => {
     expect(await drainHealthResponseReadings([Promise.resolve()], 0)).toBe(false);
     expect(await drainHealthResponseReadings([], 0)).toBe(true);

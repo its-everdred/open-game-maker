@@ -175,6 +175,8 @@ describe('real tile-to-pause check', () => {
     try {
       expect(await check('android', 'player-menu')).toBe(0);
       const report = JSON.parse(readFileSync(join(root, 'player-menu', 'health-check.json'), 'utf8'));
+      expect(report.observedBuildMatches).toBe(true);
+      expect(report.observedBuild).toBe('b1');
       expect(report.frameReadiness).toMatchObject({ iframeVisible: true, canvasCount: 1, loadingVisible: false });
       expect(report.frameReadiness.spreads[0]).toBeGreaterThanOrEqual(4);
       expect(report.frameReadiness.captureErrors).toEqual([null]);
@@ -210,10 +212,12 @@ describe('real tile-to-pause check', () => {
       },
       game: { state: 'timeout' },
     });
-    expect(await check('android', 'capture-timeout')).toBe(1);
+    expect(await check('android', 'capture-timeout', 'b2')).toBe(1);
     const report = JSON.parse(readFileSync(join(root, 'capture-timeout', 'health-check.json'), 'utf8'));
     expect(report.failures, JSON.stringify(report.failures)).toContain('game did not reach a ready first frame');
     expect(report.frameReadiness.spreads).toEqual([null]);
+    expect(report.observedBuildMatches).toBe(false);
+    expect(report.observedBuild).toBeUndefined();
     expect(report.frameReadiness.captureErrors).toEqual(['timeout']);
     expect(report.captureIntervals).toEqual(
       expect.arrayContaining([
