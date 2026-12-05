@@ -332,12 +332,28 @@ export const command: GmCommand = {
                   } catch {
                     /* Recorded as a missing selection. */
                   }
-                  if (
-                    elapsedMs !== null &&
-                    (!(await selected.isVisible()) ||
-                      (await page.evaluate(() => document.documentElement.dataset.qaResumeDocument)) !== 'original')
-                  )
-                    elapsedMs = null;
+                  if (elapsedMs !== null) {
+                    try {
+                      if (
+                        !(await boundedResume(selected.isVisible(), 5_000)) ||
+                        (await boundedResume(
+                          page.evaluate(() => document.documentElement.dataset.qaResumeDocument),
+                          5_000,
+                        )) !== 'original'
+                      )
+                        elapsedMs = null;
+                    } catch (error) {
+                      const message = `inconclusive: ${name} resume verification failed: ${describe(error)}`;
+                      results.push({
+                        viewport: name,
+                        backgroundMs,
+                        elapsedMs,
+                        controlInconclusive: true,
+                        evidenceErrors: [message],
+                      });
+                      throw new FrameControlError(message);
+                    }
+                  }
                   if (elapsedMs === null) {
                     const sample: ResumeSample = { viewport: name, backgroundMs, elapsedMs, evidenceErrors: [] };
                     sample.requests = [...requests.values()]
@@ -383,9 +399,16 @@ export const command: GmCommand = {
                     }
                     break;
                   }
-                  if (elapsedMs >= 1_000) await checkSampleControl();
                   const sample: ResumeSample = { viewport: name, backgroundMs, elapsedMs };
                   results.push(sample);
+                  if (elapsedMs >= 1_000) {
+                    try {
+                      await checkSampleControl();
+                    } catch (error) {
+                      sample.controlInconclusive = true;
+                      throw error;
+                    }
+                  }
                   const observation = await boundedResume(
                     page.evaluate(
                       async (since) => ({
