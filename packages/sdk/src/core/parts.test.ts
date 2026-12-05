@@ -8,7 +8,7 @@ it('reports current screen parts and only removes its own hook', () => {
   let x = 1;
   const dispose = reportParts(() => ({ board: { x, y: 2, w: 3, h: 4 } }));
   x = 5;
-  expect(target.__gmParts?.().board.x).toBe(5);
+  expect(target.__gmParts?.().board?.x).toBe(5);
   const disposeNext = reportParts(() => ({}));
   dispose();
   expect(target.__gmParts).toBeDefined();

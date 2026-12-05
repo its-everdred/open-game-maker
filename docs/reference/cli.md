@@ -195,6 +195,7 @@ gm run [--verify-source] [--frame host|app|bare] [--viewport touch|all|<one>] [-
 gm sim <game dir> [--scenario <name>] [--seconds 60] [--seed <n>] [--probe <name,...>] [--inputs <script.json>] [--dist <dir>] [--out <dir>]
 gm qa playtest <game dir> [--all-modes | --mode <id> | --scenario <name>] [--probe feel] [--seconds 15] [--seed 1]
 gm qa drive --journey <file> [--app <play url> [--save-round-trip]] [--url <build>]
+gm design parity --game <slug> --screen <id> [--build <id> | --dist <dir>] [--sizes 390x844,844x390] [--out <dir>]
 gm look sheet <screen> --still <png> [--target <png>]
 gm look check [--changed [<base>] | --all] [--screen <id> ...] [--phase mock|prototype|build|polish] [--json]
 gm look readability <image>
@@ -392,6 +393,8 @@ diagnostic, so elevated objects may not align.
 checks, pixel-art QA and the SmallScaleInt crispness metric. It writes the sheet-QC report and image, pixel-QA report
 and review sheet under the output directory. A failing check returns exit 1; inspect the review sheet before accepting
 the animation because the metrics do not assess readability or motion quality. The output directory must not exist.
+
+`gm design parity` compares a screen's approved mock, HTML design source, and game at matching WebKit viewport sizes. Record `target`, `source`, and an optional `scenario` under the screen in `review/decisions.json`, mark the design's parts with unique `data-part` names, and expose matching game-frame CSS bounds with `reportParts` from the SDK. The command writes labelled sheets and `parity.json` under `look/parity/<screen>/` by default. A part may differ by at most 2 CSS pixels; image scores require SSIM of at least 0.99 and mean per-channel colour difference at most 3. A screen with a source fails `gm look check` without a passing report for the current clean Git head and unchanged design inputs. Published capture uses the configured app origin and signed-in QA storage.
 
 `gm look score <target.png> <candidate.png>` compares images locally and prints JSON. It writes `look-score.png` (or
 `--out <path>`) with target, candidate, difference heatmap and 50% overlay, plus a provenance sidecar. The crop applied to both inputs

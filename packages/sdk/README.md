@@ -322,3 +322,6 @@ panel's `id` and `visible` flag; optional `values` maps declared control IDs to 
 For example, `host.editor.setPanels([{ id: 'tuning', visible: true, values: { 'hero.speed': 4 } }])` shows the
 tuning panel with the restored speed. These values are session display state; persist changes through the design/save
 flow. Undeclared panel and control IDs are ignored, and hidden panels are removed from the editor rail.
+# Screen parity parts
+
+Screens compared with an approved design can expose their current visible bounds to capture tools with `reportParts(() => ({ board: { x, y, w, h } }))`. Coordinates are CSS pixels relative to the game frame. Return fresh bounds after layout changes, and call the returned cleanup function when the screen unmounts. Project Three.js objects into the game-frame viewport before reporting their bounds.

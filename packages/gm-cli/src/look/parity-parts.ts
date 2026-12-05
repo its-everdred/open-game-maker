@@ -17,6 +17,21 @@ export type ParityFrame = {
   image: ParityScore;
   parts: Record<string, PartResult>;
   pass: boolean;
+  sheet?: string;
+};
+
+/** Evidence for one screen at a specific source revision and build. */
+export type ParityReport = {
+  version: 1;
+  game: string;
+  screen: string;
+  head: string;
+  build: string | null;
+  scenario: string | null;
+  sourceHash: string;
+  targetHash: string;
+  frames: ParityFrame[];
+  pass: boolean;
 };
 
 function valid(box: Rect | null | undefined, width: number, height: number): box is Rect {
