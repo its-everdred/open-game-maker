@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const part = z.object({
   name: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
-  kind: z.enum(['panel', 'board', 'button', 'text']),
+  kind: z.enum(['panel', 'board', 'button', 'text', 'image']),
   x: z.number().int().nonnegative(),
   y: z.number().int().nonnegative(),
   width: z.number().int().positive(),
@@ -17,6 +17,7 @@ const part = z.object({
     .regex(/^#[a-fA-F0-9]{6}$/)
     .optional(),
   borderWidth: z.number().nonnegative().max(100).optional(),
+  assetDescription: z.string().min(1).max(200).optional(),
 });
 const response = z.object({
   parts: z.array(part).min(1).max(100),
@@ -35,9 +36,10 @@ export function parseVision(answer: string, width: number, height: number, color
       (p) =>
         p.x + p.width > width ||
         p.y + p.height > height ||
-        (p.kind === 'text' && (p.fontSize === undefined || p.fontWeight === undefined)),
+        (p.kind === 'text' && (p.fontSize === undefined || p.fontWeight === undefined)) ||
+        (p.kind === 'image' && p.assetDescription === undefined),
     )
   )
-    throw new Error('design spec: invalid parts, text measurements, or palette roles in vision response');
+    throw new Error('design spec: invalid parts, text measurements, asset descriptions, or palette roles');
   return measured;
 }

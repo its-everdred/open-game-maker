@@ -1,6 +1,6 @@
 export type Part = {
   name: string;
-  kind: 'panel' | 'board' | 'button' | 'text';
+  kind: 'panel' | 'board' | 'button' | 'text' | 'image';
   x: number;
   y: number;
   width: number;
@@ -12,6 +12,7 @@ export type Part = {
   borderRadius?: number;
   borderColor?: string;
   borderWidth?: number;
+  assetDescription?: string;
 };
 
 const escapeHtml = (value: string) =>
@@ -31,7 +32,8 @@ export function scaffold(width: number, height: number, parts: Part[], backgroun
       ...(part.borderRadius ? [`border-radius:${part.borderRadius}px`] : []),
       ...(part.borderWidth && part.borderColor ? [`border:${part.borderWidth}px solid ${part.borderColor}`] : []),
     ].join(';');
-    return `  <div data-part="${escapeHtml(part.name)}" style="${styles}">${escapeHtml(part.text ?? '')}</div>`;
+    const asset = part.assetDescription ? ` data-asset-needed="${escapeHtml(part.assetDescription)}"` : '';
+    return `  <div data-part="${escapeHtml(part.name)}"${asset} style="${styles}">${escapeHtml(part.text ?? '')}</div>`;
   });
   return `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Screen artboard</title>\n<style>html,body{margin:0} .artboard{position:relative;width:${width}px;height:${height}px;overflow:hidden;background:${background};font-family:Arial,sans-serif} [data-part]{position:absolute;box-sizing:border-box}</style></head>\n<body><main class="artboard">\n${nodes.join('\n')}\n</main></body>\n</html>\n`;
 }

@@ -82,3 +82,24 @@ it('refines estimated panels to nearby measured edges without shifting text', as
   const text = { ...panel, name: 'text', kind: 'text' as const };
   expect(refineParts([panel, text], data, 20, 20)).toEqual([{ ...panel, x: 5, y: 4, width: 10, height: 8 }, text]);
 });
+
+it('records illustrated elements as asset requirements without rendering descriptions as HTML', async () => {
+  const { scaffold } = await import('../src/design/scaffold.js');
+  const { parseVision } = await import('../src/design/vision.js');
+  const part = {
+    name: 'hero',
+    kind: 'image' as const,
+    x: 1,
+    y: 2,
+    width: 10,
+    height: 10,
+    color: '#123456',
+    assetDescription: 'smiling "blob" <sprite>',
+  };
+  const body = { background: '#000000', paletteRoles: ['background'], parts: [part] };
+  expect(parseVision(JSON.stringify(body), 20, 20, 1).parts).toEqual([part]);
+  expect(scaffold(20, 20, [part])).toContain('data-asset-needed="smiling &quot;blob&quot; &lt;sprite&gt;"');
+  expect(() =>
+    parseVision(JSON.stringify({ ...body, parts: [{ ...part, assetDescription: undefined }] }), 20, 20, 1),
+  ).toThrow();
+});
