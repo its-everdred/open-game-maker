@@ -164,7 +164,7 @@ it('rechecks the host after the background wait before sampling resume', async (
   }
 });
 
-it('records an inconclusive sample when resume setup stops responding', async () => {
+it.each(['timeout', 'exception'])('records resume setup %s', async (kind) => {
   const home = mkdtempSync(join(tmpdir(), 'resume-setup-timeout-'));
   vi.useFakeTimers();
   try {
@@ -184,7 +184,11 @@ it('records an inconclusive sample when resume setup stops responding', async ()
       locator: () => cell,
       waitForTimeout: vi.fn(),
       evaluate: vi.fn((fn: () => unknown) =>
-        String(fn).includes('qaResumeDocument') ? new Promise(() => {}) : undefined,
+        String(fn).includes('qaResumeDocument')
+          ? kind === 'timeout'
+            ? new Promise(() => {})
+            : Promise.reject(new Error('execution context destroyed'))
+          : undefined,
       ),
     };
     launchWebkit.mockResolvedValueOnce({
@@ -213,13 +217,13 @@ it('records an inconclusive sample when resume setup stops responding', async ()
       { app: 'https://app.example.test', out: 'out' },
     );
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(await result).toBe(75);
+    expect(await result).toBe(kind === 'timeout' ? 75 : 1);
     const report = JSON.parse(out.mock.calls[0]![0]);
     expect(report.samples).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           elapsedMs: null,
-          controlInconclusive: true,
+          controlInconclusive: kind === 'timeout',
           evidenceErrors: [expect.stringContaining('resume setup failed')],
         }),
       ]),
@@ -230,78 +234,86 @@ it('records an inconclusive sample when resume setup stops responding', async ()
   }
 });
 
-it.each(['visibility', 'document'])('records a sample when post-frame %s check stalls', async (stalled) => {
-  const home = mkdtempSync(join(tmpdir(), 'resume-setup-timeout-'));
-  vi.useFakeTimers();
-  try {
-    const env = join(home, '.config/ogm/env');
-    mkdirSync(env, { recursive: true });
-    writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
-    writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
-    const selected = {
-      count: vi.fn().mockResolvedValue(1),
-      waitFor: vi.fn(),
-      getAttribute: vi.fn().mockResolvedValue('g_1'),
-      isVisible: stalled === 'visibility' ? vi.fn(() => new Promise(() => {})) : vi.fn().mockResolvedValue(true),
-    };
-    const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
-    const page = {
-      on() {},
-      goto: vi.fn(),
-      locator: () => cell,
-      waitForTimeout: vi.fn(),
-      evaluate: vi.fn((fn: () => unknown) =>
-        String(fn).includes('visibleSince')
-          ? 500
-          : String(fn).includes('qaResumeDocument') &&
-              !/qaResumeDocument\s*=/.test(String(fn)) &&
-              stalled === 'document'
-            ? new Promise(() => {})
-            : 0,
-      ),
-    };
-    launchWebkit.mockResolvedValueOnce({
-      newContext: vi.fn().mockResolvedValue({ addCookies: vi.fn(), newPage: () => page, close: vi.fn() }),
-      close: vi.fn(),
-    });
-    const out = vi.fn();
-    const result = command.run(
-      {
-        cwd: home,
-        home,
-        assetsRoot: null,
-        skillsDir: null,
-        config: { verifySoftwareGl: true, verifyQueue: true },
-        json: true,
-        limit: 10,
-        fields: null,
-        out,
-        err() {},
-        emit() {},
-        blobRoot: null,
-        blocklistFile: null,
-        env: {},
-      },
-      [],
-      { app: 'https://app.example.test', out: 'out' },
-    );
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(await result).toBe(75);
-    const report = JSON.parse(out.mock.calls[0]![0]);
-    expect(report.samples).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          elapsedMs: 500,
-          controlInconclusive: true,
-          evidenceErrors: [expect.stringContaining('resume verification failed')],
-        }),
-      ]),
-    );
-  } finally {
-    vi.useRealTimers();
-    rmSync(home, { recursive: true, force: true });
-  }
-});
+it.each(['visibility', 'document', 'locator-error'])(
+  'records a sample when post-frame %s check fails',
+  async (stalled) => {
+    const home = mkdtempSync(join(tmpdir(), 'resume-setup-timeout-'));
+    vi.useFakeTimers();
+    try {
+      const env = join(home, '.config/ogm/env');
+      mkdirSync(env, { recursive: true });
+      writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
+      writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
+      const selected = {
+        count: vi.fn().mockResolvedValue(1),
+        waitFor: vi.fn(),
+        getAttribute: vi.fn().mockResolvedValue('g_1'),
+        isVisible:
+          stalled === 'visibility'
+            ? vi.fn(() => new Promise(() => {}))
+            : stalled === 'locator-error'
+              ? vi.fn().mockRejectedValue(new Error('locator failed'))
+              : vi.fn().mockResolvedValue(true),
+      };
+      const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
+      const page = {
+        on() {},
+        goto: vi.fn(),
+        locator: () => cell,
+        waitForTimeout: vi.fn(),
+        evaluate: vi.fn((fn: () => unknown) =>
+          String(fn).includes('visibleSince')
+            ? 500
+            : String(fn).includes('qaResumeDocument') &&
+                !/qaResumeDocument\s*=/.test(String(fn)) &&
+                stalled === 'document'
+              ? new Promise(() => {})
+              : 0,
+        ),
+      };
+      launchWebkit.mockResolvedValueOnce({
+        newContext: vi.fn().mockResolvedValue({ addCookies: vi.fn(), newPage: () => page, close: vi.fn() }),
+        close: vi.fn(),
+      });
+      const out = vi.fn();
+      const result = command.run(
+        {
+          cwd: home,
+          home,
+          assetsRoot: null,
+          skillsDir: null,
+          config: { verifySoftwareGl: true, verifyQueue: true },
+          json: true,
+          limit: 10,
+          fields: null,
+          out,
+          err() {},
+          emit() {},
+          blobRoot: null,
+          blocklistFile: null,
+          env: {},
+        },
+        [],
+        { app: 'https://app.example.test', out: 'out' },
+      );
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await result).toBe(stalled === 'locator-error' ? 1 : 75);
+      const report = JSON.parse(out.mock.calls[0]![0]);
+      expect(report.samples).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            elapsedMs: 500,
+            controlInconclusive: stalled !== 'locator-error',
+            evidenceErrors: [expect.stringContaining('resume verification failed')],
+          }),
+        ]),
+      );
+    } finally {
+      vi.useRealTimers();
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+);
 
 it('keeps a host verdict when viewport cleanup stalls after a low control', async () => {
   const home = mkdtempSync(join(tmpdir(), 'resume-context-timeout-'));

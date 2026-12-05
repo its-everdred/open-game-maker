@@ -275,15 +275,16 @@ export const command: GmCommand = {
                       5_000,
                     );
                   } catch (error) {
-                    const message = `inconclusive: ${name} resume setup failed: ${describe(error)}`;
+                    const stopped = error instanceof BrowserStoppedError;
+                    const message = `${stopped ? 'inconclusive: ' : ''}${name} resume setup failed: ${describe(error)}`;
                     results.push({
                       viewport: name,
                       backgroundMs,
                       elapsedMs: null,
-                      controlInconclusive: true,
+                      controlInconclusive: stopped,
                       evidenceErrors: [message],
                     });
-                    throw new FrameControlError(message);
+                    throw stopped ? new FrameControlError(message) : new Error(message);
                   }
                   const requestStart = Date.now();
                   const checkSampleControl = async () => {
@@ -343,15 +344,16 @@ export const command: GmCommand = {
                       )
                         elapsedMs = null;
                     } catch (error) {
-                      const message = `inconclusive: ${name} resume verification failed: ${describe(error)}`;
+                      const stopped = error instanceof BrowserStoppedError;
+                      const message = `${stopped ? 'inconclusive: ' : ''}${name} resume verification failed: ${describe(error)}`;
                       results.push({
                         viewport: name,
                         backgroundMs,
                         elapsedMs,
-                        controlInconclusive: true,
+                        controlInconclusive: stopped,
                         evidenceErrors: [message],
                       });
-                      throw new FrameControlError(message);
+                      throw stopped ? new FrameControlError(message) : new Error(message);
                     }
                   }
                   if (elapsedMs === null) {
