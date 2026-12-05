@@ -33,7 +33,7 @@ The service exposes `GET /healthz`, `GET|HEAD /g/<gameId>/<buildId>/<path>`, sha
 directory, and applies the game security headers to every game, blob, and worker response. Text responses negotiate
 Brotli or gzip; media files are never compressed.
 
-Games-host access failures write timestamped `game-404-batch` journal events with a safe resource and, when valid, game and build IDs. Authorization timeouts and unavailable checks return 503 with `Retry-After`; denied grants and missing files still return 404.
+Games-host access failures write timestamped `game-404-batch` journal events with a safe resource and, when valid, game and build IDs. An authorization call that times out or gets a 5xx is tried once more; if that also fails, the file returns 503 with `Retry-After`; denied grants and missing files still return 404.
 Outcomes include `timeout`, `unavailable`, `not_allowed`, `incomplete`, `invalid_grant`, `file_miss`, and `not_found`.
 Each request is retained in a batch of up to 64 to avoid one journal write per asset. Only injected shim names and
 content-addressed blob names are recorded; other paths are represented by the SHA-256 of the path after the grant.
