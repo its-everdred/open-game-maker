@@ -9,6 +9,7 @@ export type ResumeSample = {
   imageDecodeMs?: (number | null)[];
   selection?: { cellPresent: boolean; spotlightPresent: boolean; spotlightHeight: number | null } | null;
   evidenceErrors?: string[];
+  controlInconclusive?: boolean;
 };
 
 export class BrowserStoppedError extends Error {
@@ -47,8 +48,8 @@ export async function boundedResume<T>(operation: Promise<T>, ms: number): Promi
 }
 
 export function resumeFailures(samples: ResumeSample[]): string[] {
-  return samples.flatMap(({ viewport, backgroundMs, elapsedMs }) =>
-    elapsedMs === null || elapsedMs >= 1_000
+  return samples.flatMap(({ viewport, backgroundMs, elapsedMs, controlInconclusive }) =>
+    !controlInconclusive && (elapsedMs === null || elapsedMs >= 1_000)
       ? [`${viewport}: selected game did not return within 1 s after ${backgroundMs / 1000} s`]
       : [],
   );

@@ -148,7 +148,17 @@ it('rechecks the host after the background wait before sampling resume', async (
     );
     expect(code).toBe(75);
     expect(waitForTimeout).toHaveBeenCalledWith(22_000);
-    expect(JSON.parse(out.mock.calls[0]![0]).verdict).toBe('inconclusive');
+    const report = JSON.parse(out.mock.calls[0]![0]);
+    expect(report.verdict).toBe('inconclusive');
+    expect(report.samples).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          elapsedMs: null,
+          controlInconclusive: true,
+          evidenceErrors: [expect.stringContaining('background control:')],
+        }),
+      ]),
+    );
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -262,9 +272,12 @@ it.each([
     expect(code).toBe(expected);
     expect(measureRenderedFrameRate).toHaveBeenCalled();
     const report = JSON.parse(out.mock.calls[0]![0]);
-    if (fps < 20)
+    if (fps < 20) {
       expect(report.failures).toContain(`inconclusive: host frame starvation (rendered control ${fps} fps)`);
-    else expect(report.failures).toContain('phone: selected game did not return within 1 s after 30 s');
+      expect(report.samples).toEqual(
+        expect.arrayContaining([expect.objectContaining({ elapsedMs: null, controlInconclusive: true })]),
+      );
+    } else expect(report.failures).toContain('phone: selected game did not return within 1 s after 30 s');
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

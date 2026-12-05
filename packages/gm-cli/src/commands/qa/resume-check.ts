@@ -244,11 +244,24 @@ export const command: GmCommand = {
                     document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
                     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
                   });
-                  await waitForBackground(
-                    (ms) => page.waitForTimeout(ms),
-                    () => checkFrameControl({ width, height }, name, backgroundMs),
-                    backgroundMs,
-                  );
+                  try {
+                    await waitForBackground(
+                      (ms) => page.waitForTimeout(ms),
+                      () => checkFrameControl({ width, height }, name, backgroundMs),
+                      backgroundMs,
+                    );
+                  } catch (error) {
+                    if (error instanceof FrameControlError) {
+                      results.push({
+                        viewport: name,
+                        backgroundMs,
+                        elapsedMs: null,
+                        controlInconclusive: true,
+                        evidenceErrors: [`background control: ${describe(error)}`],
+                      });
+                    }
+                    throw error;
+                  }
                   await page.evaluate(() => {
                     document.documentElement.dataset.qaResumeDocument = 'original';
                   });
@@ -336,8 +349,13 @@ export const command: GmCommand = {
                     } catch (error) {
                       sample.evidenceErrors!.push(`screenshot: ${describe(error)}`);
                     }
-                    await checkSampleControl();
                     results.push(sample);
+                    try {
+                      await checkSampleControl();
+                    } catch (error) {
+                      sample.controlInconclusive = true;
+                      throw error;
+                    }
                     break;
                   }
                   if (
@@ -348,48 +366,56 @@ export const command: GmCommand = {
                   if (elapsedMs === null || elapsedMs >= 1_000) await checkSampleControl();
                   const sample: ResumeSample = { viewport: name, backgroundMs, elapsedMs };
                   results.push(sample);
-                  const observation = await page.evaluate(
-                    async (since) => ({
-                      serviceWorkerControlled: Boolean(navigator.serviceWorker?.controller),
-                      imagesPending: [...document.images].filter((image) => !image.complete).length,
-                      imageDecodeMs: await Promise.all(
-                        [...document.images]
-                          .filter((image) => {
-                            const box = image.getBoundingClientRect();
-                            return image.complete && image.naturalWidth > 0 && box.bottom > 0 && box.top < innerHeight;
-                          })
-                          .slice(0, 12)
-                          .map(async (image) => {
-                            const start = performance.now();
-                            try {
-                              await Promise.race([
-                                image.decode(),
-                                new Promise<never>((_, reject) =>
-                                  setTimeout(() => reject(new Error('decode timeout')), 2_000),
-                                ),
-                              ]);
-                              return Math.round(performance.now() - start);
-                            } catch {
-                              return null;
-                            }
-                          }),
-                      ),
-                      resources: performance
-                        .getEntriesByType('resource')
-                        .filter((entry) => entry.startTime >= since)
-                        .map((entry) => ({
-                          kind: entry.name.includes('ogm-version=1')
-                            ? 'deploy-check'
-                            : entry.name.includes('/api/v1/games')
-                              ? 'games-fetch'
-                              : (entry as PerformanceResourceTiming).initiatorType === 'img'
-                                ? 'image'
-                                : 'other',
-                          durationMs: Math.round(entry.duration),
-                        })),
-                    }),
-                    resourceStart,
-                  );
+                  const observation = await boundedResume(
+                    page.evaluate(
+                      async (since) => ({
+                        serviceWorkerControlled: Boolean(navigator.serviceWorker?.controller),
+                        imagesPending: [...document.images].filter((image) => !image.complete).length,
+                        imageDecodeMs: await Promise.all(
+                          [...document.images]
+                            .filter((image) => {
+                              const box = image.getBoundingClientRect();
+                              return (
+                                image.complete && image.naturalWidth > 0 && box.bottom > 0 && box.top < innerHeight
+                              );
+                            })
+                            .slice(0, 12)
+                            .map(async (image) => {
+                              const start = performance.now();
+                              try {
+                                await Promise.race([
+                                  image.decode(),
+                                  new Promise<never>((_, reject) =>
+                                    setTimeout(() => reject(new Error('decode timeout')), 2_000),
+                                  ),
+                                ]);
+                                return Math.round(performance.now() - start);
+                              } catch {
+                                return null;
+                              }
+                            }),
+                        ),
+                        resources: performance
+                          .getEntriesByType('resource')
+                          .filter((entry) => entry.startTime >= since)
+                          .map((entry) => ({
+                            kind: entry.name.includes('ogm-version=1')
+                              ? 'deploy-check'
+                              : entry.name.includes('/api/v1/games')
+                                ? 'games-fetch'
+                                : (entry as PerformanceResourceTiming).initiatorType === 'img'
+                                  ? 'image'
+                                  : 'other',
+                            durationMs: Math.round(entry.duration),
+                          })),
+                      }),
+                      resourceStart,
+                    ),
+                    8_000,
+                  ).catch((error: unknown) => {
+                    sample.evidenceErrors = [`observation: ${describe(error)}`];
+                    return {};
+                  });
                   const requestSamples = [...requests.values()]
                     .filter((item) => item.started >= requestStart || item.ended === undefined)
                     .map((item) => ({
@@ -403,7 +429,14 @@ export const command: GmCommand = {
                       durationMs: (item.ended ?? Date.now()) - item.started,
                     }));
                   Object.assign(sample, observation, { requests: requestSamples });
-                  await page.screenshot({ path: join(out, `${name}-${backgroundMs}.png`), timeout: 60_000 });
+                  try {
+                    await boundedResume(
+                      page.screenshot({ path: join(out, `${name}-${backgroundMs}.png`), timeout: 8_000 }),
+                      10_000,
+                    );
+                  } catch (error) {
+                    (sample.evidenceErrors ??= []).push(`screenshot: ${describe(error)}`);
+                  }
                 }
               } catch (error) {
                 operationFailed = true;
