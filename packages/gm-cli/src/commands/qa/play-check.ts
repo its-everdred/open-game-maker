@@ -25,6 +25,7 @@ import {
   type PlayManifest,
   type PlayObservation,
   type PlayTraceEntry,
+  tapErrorTail,
 } from '../../qa-play-check.js';
 import { fetchBuildJson, loadFactor } from '../../qa-play-fetch.js';
 import { niceCapture } from '../run/index.js';
@@ -444,8 +445,10 @@ async function runViewport(
           if (!observation.stopped) {
             if (Date.now() >= deadline - 1_000)
               observation.stopped = 'inconclusive: wall-time budget expired while waiting for a tap';
-            else if (error instanceof Error && error.name === 'TimeoutError') observation.tapFailed = text;
-            else
+            else if (error instanceof Error && error.name === 'TimeoutError') {
+              observation.tapFailed = text;
+              observation.tapError = tapErrorTail(error.message);
+            } else
               observation.stopped = `check/host problem: tap failed: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`;
           }
           break;
