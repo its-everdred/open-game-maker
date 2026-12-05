@@ -128,7 +128,9 @@ describe('secret rule', () => {
     expect(
       verdict('| c15 | games/restorebound/docs/review/c15-webkit/mash-battle-iphone13-390x844.png |'),
     ).not.toContain('secret');
-    expect(verdict(`The round-trip capture is ${media}.`)).not.toContain('secret');
+    expect(
+      verdict('Captured in games/restorebound/docs/review/c15-webkit/mash-battle-iphone13-390x844.png.'),
+    ).not.toContain('secret');
     expect(verdict(`"media": "assets-local/review/restorebound/${token}/mash.png"`)).toContain('secret');
     expect(verdict(`"media": "games/restorebound/${token}.png"`)).toContain('secret');
     expect(verdict(`"media": "${media}", "key": "${token}"`)).toContain('secret');
