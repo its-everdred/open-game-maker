@@ -96,7 +96,7 @@ try {
   const signinEnv = { ...process.env };
   delete signinEnv.QA_TOKEN;
   delete signinEnv.OGM_INTERNAL_TOKEN;
-  // GNU timeout supervises the process group, including Chromium descendants.
+  // GNU timeout supervises the signer group; Playwright separately handles its detached browser on SIGTERM.
   const result = spawnSync('timeout', ['--kill-after=5s', '120s', signin, ...args], {
     stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', env: signinEnv,
   });
