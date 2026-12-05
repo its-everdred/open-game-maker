@@ -21,7 +21,7 @@ const ASSET_ID =
 // File paths (review media in a decision inventory) join many short names with `/` into one long token.
 // Judge each segment on its own: a path ending in a file extension, or under assets-local/, is split apart.
 const FILE_PATH =
-  /(?<![A-Za-z0-9._+=/-])\/?(?:assets-local(?:\/[A-Za-z0-9._-]+)+|[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\/[A-Za-z0-9._-]*\.[A-Za-z0-9]+)(?![A-Za-z0-9._+=/-])/gu;
+  /(?<![A-Za-z0-9._+=/-])\/?(?:assets-local(?:\/[A-Za-z0-9._-]+)+|[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\/[A-Za-z0-9._-]*\.[A-Za-z0-9]+)(?![A-Za-z0-9_+=/-]|\.[A-Za-z0-9_+=/-])/gu;
 
 function entropy(value: string): number {
   const counts = new Map<string, number>();
