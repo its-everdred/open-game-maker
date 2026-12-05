@@ -117,6 +117,25 @@ describe('secret rule', () => {
     expect(verdict('"derived_from": "limezu-modern-interiors/file-8c9b6504b5f5fa04a131a79f"')).toContain('secret');
     expect(verdict('"t99:x/aB3dE5gH7jK9mN2pQ4rS6tV8xY0zQwLu@v1"')).toContain('secret');
   });
+  // Every decision inventory names review media by path (skills/gm-core/references/decision-inventory.md);
+  // joined by `/`, a path is one long high-entropy token, which blocked RestoreBound's publish.
+  it('judges file paths per segment, so review media paths pass but a token in or beside one does not', () => {
+    const media = 'assets-local/review/restorebound/c15-webkit/mash-battle-iphone13-390x844.png';
+    const token = 'aB3dE5gH7jK9mN2pQ4rS6tV8xY0zQwLu';
+    const verdict = (content: string) =>
+      codes(evaluateTree(input({ files: [file('docs/decisions.json', { content })] })));
+    expect(verdict(`      "media": "${media}",`)).not.toContain('secret');
+    expect(
+      verdict('| c15 | games/restorebound/docs/review/c15-webkit/mash-battle-iphone13-390x844.png |'),
+    ).not.toContain('secret');
+    expect(
+      verdict('Captured in games/restorebound/docs/review/c15-webkit/mash-battle-iphone13-390x844.png.'),
+    ).not.toContain('secret');
+    expect(verdict(`"media": "assets-local/review/restorebound/${token}/mash.png"`)).toContain('secret');
+    expect(verdict(`"media": "games/restorebound/${token}.png"`)).toContain('secret');
+    expect(verdict(`"media": "${media}", "key": "${token}"`)).toContain('secret');
+    expect(verdict(`"media": "${media}?sig=${token}"`)).toContain('secret');
+  });
   it('accepts scoped pnpm integrity hashes while still rejecting secrets', () => {
     const hash = createHash('sha512').update('package contents').digest('base64');
     const content = `  resolution: {integrity: sha512-${hash}}\n`;
