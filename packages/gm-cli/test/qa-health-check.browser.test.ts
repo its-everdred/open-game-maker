@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as frameControl from '../src/qa-frame-control.js';
 import * as healthCheck from '../src/qa-health-check.js';
+import * as concurrentFrames from '../src/qa-concurrent-frame-control.js';
 import { command } from '../src/commands/qa/health-check.js';
 import type { GmContext } from '../src/command.js';
 
@@ -21,6 +22,7 @@ let triggerSave = false;
 let saveWrites = 0;
 let qaSession = false;
 let playerSession = false;
+let familyDenial: 'expected' | 'unauthenticated' | undefined;
 let gameDenial: string | undefined;
 let delayedFrame = false;
 let omitFrame = false;
@@ -50,6 +52,12 @@ beforeAll(async () => {
     if (path === '/api/v1/games/g1/play' && req.method === 'POST') {
       res.statusCode = 403;
       return res.end('{}');
+    }
+    if (familyDenial && path === '/api/v1/jobs') {
+      res.statusCode = 401;
+      return res.end(
+        JSON.stringify({ error: familyDenial === 'expected' ? 'fresh_sign_in_required' : 'unauthenticated' }),
+      );
     }
     if (
       ['/api/v1/jobs', '/api/v1/games/g1/commands', '/api/v1/me/core-commands', '/api/v1/me/executor/thread'].includes(
@@ -188,12 +196,72 @@ describe('real tile-to-pause check', () => {
   }, 240_000);
   it('records a capture timeout without passing readiness', async () => {
     vi.spyOn(healthCheck, 'healthCaptureFrame').mockResolvedValue({ error: 'timeout' });
+    vi.spyOn(concurrentFrames, 'measureScopedConcurrentFrames').mockResolvedValue({
+      neutral: {
+        state: 'complete',
+        sample: {
+          frames: 90,
+          elapsedMs: 3000,
+          startedAtMs: 1000,
+          endedAtMs: 4000,
+          visibilityStart: 'visible',
+          visibilityEnd: 'visible',
+        },
+      },
+      game: { state: 'timeout' },
+    });
     expect(await check('android', 'capture-timeout')).toBe(1);
     const report = JSON.parse(readFileSync(join(root, 'capture-timeout', 'health-check.json'), 'utf8'));
-    expect(report.failures).toContain('game did not reach a ready first frame');
+    expect(report.failures, JSON.stringify(report.failures)).toContain('game did not reach a ready first frame');
     expect(report.frameReadiness.spreads).toEqual([null]);
     expect(report.frameReadiness.captureErrors).toEqual(['timeout']);
+    expect(report.captureIntervals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ error: 'timeout', startedAtMs: expect.any(Number), endedAtMs: expect.any(Number) }),
+      ]),
+    );
+    expect(
+      report.captureIntervals.every(
+        (entry: { startedAtMs: number; endedAtMs: number }) => entry.endedAtMs >= entry.startedAtMs,
+      ),
+    ).toBe(true);
+    expect(report.concurrentFrames).toMatchObject({ neutral: { state: 'complete' }, game: { state: 'timeout' } });
   }, 240_000);
+  it('continues the health check while a timeout probe is pending', async () => {
+    const capture = healthCheck.healthCaptureFrame;
+    let calls = 0;
+    let laterCapture = false;
+    let probeFallback = false;
+    let finishProbe: (() => void) | undefined;
+    vi.spyOn(healthCheck, 'healthCaptureFrame').mockImplementation(async (screenshot) => {
+      calls++;
+      if (calls === 1) return { error: 'timeout' };
+      laterCapture = true;
+      finishProbe?.();
+      return capture(screenshot);
+    });
+    const probe = vi.spyOn(concurrentFrames, 'measureScopedConcurrentFrames').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          const result = { neutral: { state: 'timeout' as const }, game: { state: 'timeout' as const } };
+          const timer = setTimeout(() => {
+            probeFallback = true;
+            resolve(result);
+          }, 15_000);
+          finishProbe = () => {
+            clearTimeout(timer);
+            resolve(result);
+          };
+          if (laterCapture) finishProbe();
+        }),
+    );
+    const output: string[] = [];
+    const result = await check('android', 'probe-pending', 'b1', false, 'owner', output);
+    expect(result, output.join('\n')).toBe(0);
+    expect(probe).toHaveBeenCalledOnce();
+    expect(laterCapture).toBe(true);
+    expect(probeFallback).toBe(false);
+  }, 120_000);
   it('rechecks a first-frame timeout with expected denials while the game is open', async () => {
     playerSession = true;
     omitFrame = true;
@@ -269,6 +337,22 @@ describe('real tile-to-pause check', () => {
     },
     120_000,
   );
+  it('classifies exact family denial bodies without hiding other 401s', async () => {
+    playerSession = true;
+    try {
+      familyDenial = 'expected';
+      expect(await check('android', 'family-expected-denials', 'b1', false, 'family')).toBe(0);
+      const expected = JSON.parse(readFileSync(join(root, 'family-expected-denials', 'health-check.json'), 'utf8'));
+      expect(expected.httpErrors).toContain(`HTTP 401 ${origin}/api/v1/jobs`);
+      familyDenial = 'unauthenticated';
+      expect(await check('android', 'family-unexpected-denial', 'b1', false, 'family')).toBe(1);
+      const unexpected = JSON.parse(readFileSync(join(root, 'family-unexpected-denial', 'health-check.json'), 'utf8'));
+      expect(unexpected.failures).toContain(`HTTP 401 ${origin}/api/v1/jobs`);
+    } finally {
+      playerSession = false;
+      familyDenial = undefined;
+    }
+  }, 240_000);
   it.each([
     ['player', 'iphone'],
     ['player', 'android'],

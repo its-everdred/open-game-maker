@@ -6,16 +6,82 @@ import { command } from '../src/commands/qa/health-check.js';
 import type { GmContext } from '../src/command.js';
 import {
   expectedHealthHttpError,
+  drainHealthResponseReadings,
   healthCaptureFrame,
   healthFrameReady,
   healthMenuError,
   healthAssetFailure,
   healthResource,
   healthRoleMatches,
+  recordCaptureInterval,
   redactHealthText,
 } from '../src/qa-health-check.js';
 
 describe('health check diagnostics', () => {
+  it('reports an incomplete response drain when its time budget is exhausted', async () => {
+    expect(await drainHealthResponseReadings([Promise.resolve()], 0)).toBe(false);
+    expect(await drainHealthResponseReadings([], 0)).toBe(true);
+  });
+  it('drains response reads queued while an earlier read is pending', async () => {
+    let finishFirst!: () => void;
+    let finishSecond!: () => void;
+    const readings = [
+      new Promise<void>((resolve) => {
+        finishFirst = resolve;
+      }),
+    ];
+    let drained = false;
+    const result = drainHealthResponseReadings(readings).then(() => {
+      drained = true;
+    });
+    readings.push(
+      new Promise<void>((resolve) => {
+        finishSecond = resolve;
+      }),
+    );
+    finishFirst();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(drained).toBe(false);
+    finishSecond();
+    await result;
+    expect(drained).toBe(true);
+  });
+  it('retains early and recent capture attempts through sustained timeouts', () => {
+    const intervals: Parameters<typeof recordCaptureInterval>[0] = [];
+    for (let i = 0; i < 4100; i++)
+      recordCaptureInterval(intervals, { startedAtMs: i, endedAtMs: i + 1, error: 'timeout' });
+    expect(intervals).toHaveLength(4096);
+    expect(intervals[0]?.startedAtMs).toBe(0);
+    expect(intervals[2047]?.startedAtMs).toBe(2047);
+    expect(intervals[2048]?.startedAtMs).toBe(2052);
+    expect(intervals.at(-1)?.startedAtMs).toBe(4099);
+  });
+  it('recognizes only verified family access-state denials for read-only agent routes', () => {
+    const app = 'https://app.example.test';
+    const check = (
+      role: string,
+      method: string,
+      path: string,
+      status: number,
+      actual: string | undefined,
+      error: string,
+    ) => expectedHealthHttpError(role, method, `${app}${path}`, app, status, 'g1', false, actual, error);
+    expect(check('family', 'GET', '/api/v1/me/commands', 403, 'family', 'forbidden')).toBe(false);
+    for (const path of [
+      '/api/v1/jobs',
+      '/api/v1/energy',
+      '/api/v1/me/core-commands',
+      '/api/v1/me/executor/thread',
+      '/api/v1/games/g1/commands',
+    ]) {
+      expect(check('family', 'GET', path, 401, 'family', 'fresh_sign_in_required')).toBe(true);
+      expect(check('family', 'GET', path, 401, 'family', 'unauthenticated')).toBe(false);
+      expect(check('family', 'GET', path, 401, undefined, 'fresh_sign_in_required')).toBe(false);
+      expect(check('family', 'POST', path, 401, 'family', 'fresh_sign_in_required')).toBe(false);
+    }
+    expect(check('family', 'GET', '/api/v1/games/g2/commands', 401, 'family', 'fresh_sign_in_required')).toBe(false);
+    expect(check('player', 'GET', '/api/v1/me/commands', 403, 'player', 'forbidden')).toBe(false);
+  });
   it('classifies capture failures without retaining sensitive exception text', async () => {
     const image = Buffer.from('frame');
     expect(await healthCaptureFrame(async () => image)).toEqual({ image, error: null });
