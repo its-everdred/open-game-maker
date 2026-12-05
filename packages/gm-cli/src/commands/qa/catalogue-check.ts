@@ -219,7 +219,7 @@ export const command: GmCommand = {
                   // Play stays disabled until the track is fetched and decoded; a fresh page load is still decoding here.
                   const enabled = await page
                     .getByRole('button', { name: 'Play', exact: true, disabled: false })
-                    .waitFor({ timeout: 30_000 })
+                    .waitFor({ timeout: 60_000 })
                     .then(
                       () => true,
                       () => false,
