@@ -69,6 +69,16 @@ gm-core's one index ([Load when…](../gm-core/SKILL.md#load-when)); your labels
     --reuse <path> --generator <script>`), keep `games/<game>/design/MEDIA.md` current, and send process lessons
     through `meta-improve`.
 
+## Game screens: replicate the design source
+Kevin 2026-12-05: "prototype is still often far uglier than mocks" (Blobs versus board and select).
+- A game screen (HUD, menu, select, results) is built from its code source: `source` in `games/<slug>/review/decisions.json`
+  or the `Design:` line's `games/<slug>/design/<screen>/`. Copy it component by component (`data-part` boxes, borders, radii,
+  glows, colours, type); sizes and positions come from the artboard, never from the game's own layout maths.
+- No source for the screen? Don't improvise one: say so in the workpad and hand back for the Executor's design pass (`role:design`).
+- Every round's first media is one sheet at 390x844: approved mock (if any) | design render | live WebKit capture of the
+  published build, plus `gm look score` of live vs design (`gm design parity` once #2058 lands). Fix every visible
+  difference before the round; a round without the sheet is incomplete.
+
 ## Building motion (any step)
 - Attacks, hits and reactions: `gm-combat` ("Animation and timing").
 - Pace from distance (a walk ~3.5 m/s, a sprint ~10+), never a fixed slot; route paths along open streets and keep

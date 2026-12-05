@@ -211,17 +211,24 @@ async function main(): Promise<number> {
           const result = spawnSync(gm[0]!, command, { cwd: repo, encoding: 'utf8', timeout: 540_000 });
           let failures: unknown[];
           let actualRole: string | undefined;
+          let emulatedDeviceScaleFactor: number | undefined;
           let missingQaInvite = false;
           try {
             const report = JSON.parse(readFileSync(join(out, 'health-check.json'), 'utf8')) as {
               failures?: unknown;
               actualRole?: unknown;
+              emulatedDeviceScaleFactor?: unknown;
               sessionUserHash?: unknown;
               sessionFamilyHash?: unknown;
               missingQaInvite?: unknown;
             };
             if (!Array.isArray(report.failures)) throw new Error('invalid report');
             failures = report.failures;
+            if (
+              typeof report.emulatedDeviceScaleFactor === 'number' &&
+              Number.isFinite(report.emulatedDeviceScaleFactor)
+            )
+              emulatedDeviceScaleFactor = report.emulatedDeviceScaleFactor;
             missingQaInvite = report.missingQaInvite === true;
             if ((result.status === 0 && failures.length === 0) || missingQaInvite) {
               if (typeof report.sessionUserHash !== 'string' || !/^[0-9a-f]{64}$/u.test(report.sessionUserHash)) {
@@ -337,7 +344,9 @@ async function main(): Promise<number> {
             );
           } else {
             if (role !== 'owner') passedNonOwnerLegs++;
-            process.stdout.write(`${slug} ${role}/${device}: ok (session role: ${actualRole ?? 'unknown'})\n`);
+            process.stdout.write(
+              `${slug} ${role}/${device}: ok (emulated DPR: ${emulatedDeviceScaleFactor ?? 'unknown'}; session role: ${actualRole ?? 'unknown'})\n`,
+            );
           }
         }
       if (passedNonOwnerLegs === 4) rmSync(join(markerDir, row.id), { force: true });
