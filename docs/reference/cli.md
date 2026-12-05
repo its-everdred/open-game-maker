@@ -392,6 +392,15 @@ Add `--out <new-sheet.png>` for reference, warped render and 50% overlay side by
 magenta in the render panel. The command refuses to overwrite an existing file. The sheet is a ground-plane
 diagnostic, so elevated objects may not align.
 
+`gm design spec <image> [--out <new-directory>]` measures colour regions, edges and a palette, then asks the local look
+broker to name visible screen parts and estimate text styling. It writes `spec.json` and an editable `index.html`
+artboard with `data-part` boxes. Illustrated elements include `data-asset-needed` descriptions for finding real pack
+assets and a replaceable `stand-ins/<part>.png` cut from the image (scene-sized art only as a coarse colour field), so the
+artboard can be compared with the image before those assets are chosen. The result is a starting point: render it, compare
+it with the image (`gm look score <render> <image>`) and refine it before it becomes a screen's `source`, after which
+`gm design parity` compares it with the live game. The
+output directory (default `design-spec`) must not exist.
+
 `gm sprite check <sheet.png> --rows <n> --cols <n> [--palette <file>] [--out <directory>]` runs sheet boundary/spill
 checks, pixel-art QA and the SmallScaleInt crispness metric. It writes the sheet-QC report and image, pixel-QA report
 and review sheet under the output directory. A failing check returns exit 1; inspect the review sheet before accepting
