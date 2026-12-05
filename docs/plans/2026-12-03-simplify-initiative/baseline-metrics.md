@@ -1,5 +1,27 @@
 # Game-development baseline: OGM core and Open-Games
 
+## Evening 2026-12-05
+
+Same script and definitions (aligned with PC-Aiur 2026-12-03). Windows end 2026-12-05T18:00Z: **7 days** from
+11-28T18:00Z and **24 h** from 12-04T18:00Z; GitHub pulled 18:58Z (24 h) and 19:25Z (7 d). Trend against the baseline,
+not an independent sample (6 days overlap the 12-04 read). Detail and readings: `docs/meta/2026-12-05/initiative-lane.md` §2.
+
+| | core 7 d | core 24 h | games 7 d | games 24 h |
+|---|---|---|---|---|
+| **Creation → final merge: n, p50, p90, max (h)** | 209, **7.5**, **100**, 301 | 20, **2.4**, **33**, 98 | 89, **12.4**, **174**, 424 | 11, **12.4**, **24**, 34 |
+| …created in the window / before: n, p50 | 160, 4.5 / 49, 77 | 11, 1.9 / 9, 13 | 62, 6.4 / 27, 49 | 3, 5.4 / 8, 17 |
+| Abandoned | 10 | 0 | **27** | 4 |
+| **Hung tickets** (≥ 4 h, not held) | **72** | **5** | **58** | **3** |
+| **No-progress h** (idle + queue + gate) : active | **3,495 : 1,108 = 3.2** (978 + 1,595 + 922) | 128 : 148 = 0.9 | **1,622 : 741 = 2.2** (499 + 428 + 695) | 77 : 140 = 0.6 |
+| Held on purpose, h per day | 1,836 | 2,394 | 1,388 | 1,746 |
+| PC lane h (not in totals) | 354 / 615 / 207 | 119 / 52 / 6 | 0 | 0 |
+
+Against the baseline (11-19 → 12-03): p50 core 9.9 → 7.5 h and games 23.4 → 12.4 h; p90 core 158 → 100 h and games
+410 → 174 h; hung core 106 → 72 and games 87 → 58 against the 12-04 7-day read; no-progress : active core 4.2 → 3.2 and
+games 4.9 → 2.2. **Not yet a clean improvement:** held hours per day are 2.4× (core) and 2.3× (games) the baseline,
+mostly the 12-03 triage parking (`needs-triage` + `agent:parked`) and Dusk Helm's hold, which the definitions keep out of
+no-progress; and games abandoned 27 in 7 days, the baseline's 14-day count.
+
 ## Morning 2026-12-04
 
 Same script and definitions as the baseline below (aligned with PC-Aiur 2026-12-03; no later change to them found).

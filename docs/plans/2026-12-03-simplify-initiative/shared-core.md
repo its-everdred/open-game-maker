@@ -141,11 +141,11 @@ and passes its own CI. The host-side window (point 5) is the explicit, tested ex
 | SC-1 | **open-games #1364** (filed) | open-games | One pin for all games → 26% of merges are bumps; #1351 blocked every game | Versioned sets + per-game pins + `core-use.sh`; migrate today's pin as set 1 | the single shared override pin | core version per game; with SC-3, games rebuilt per core change |
 | SC-2 | **core #1873** (filed) | Executor host step (patch in core `ops/patches`) | Every core commit bumps → 7.9/day, 55% no-op, 190 h in flight | `bump_open_games` runs only on a request file; skips when no vendored package changed | the automatic bump trigger | bumps/day, bump-run hours, bump publish attempts |
 | SC-3 | **core #1874** (filed, blocked by #1364) | Executor host step | `vendor/`/lockfile → every game CI and publish; ~30 min publish each | Select games from lockfile importers + own files; one helper for og-local-ci, og-batch, og-merge | blanket rebuild/republish; `publish-skip.txt` | games built/published per core change; publish-lock h/day |
-| SC-4 | later | core (API + gm publish) | `builds.sdk_version` is `*`; no way to say which core a live build runs | Record the core set sha per build; print it in `gm publish`; feed #1591's running ≡ main check | guessing from logs | every live build names its core |
-| SC-5 | later | core (contracts, host, gm publish) | Manifest validated by host-latest → RestoreBound `ManifestInvalid` 4 days (OG #1294) | Validate against the game's pinned contracts; host accepts N and N-1 of bridge and manifest; contract fixtures of the oldest pinned set in core CI | host-latest-only validation | publish failures with a manifest/contract cause → 0 |
+| SC-4 | **core #2074** (filed 12-05) | core (API + gm publish) | `builds.sdk_version` is `*`; no way to say which core a live build runs | Record the core set sha per build; print it in `gm publish`; feed #1591's running ≡ main check | guessing from logs | every live build names its core |
+| SC-5 | **core #2075** (filed 12-05) | core (contracts, host, gm publish) | Manifest validated by host-latest → RestoreBound `ManifestInvalid` 4 days (OG #1294) | Validate against the game's pinned contracts; host accepts N and N-1 of bridge and manifest; contract fixtures of the oldest pinned set in core CI | host-latest-only validation | publish failures with a manifest/contract cause → 0 |
 | SC-6 | later | core | App/API contracts share `@ogm/contracts` with games | Split game-facing contracts (bridge, game, input, assets, browser) from app contracts | app churn in game sets | share of core releases that touch the game-facing packages |
-| SC-7 | later | open-games | Vendored `@ogm/gm-cli` is never used (the shim and publish use host-latest), yet it changed 135 times in 14 days | Remove it from the sets; root `gm` script points at the host CLI the way the shim does | a vendored copy nobody runs | set size, set count |
-| SC-8 | later | Executor/metrics | Lock wait per PR can't be measured | host-steps logs a PR-ready time and a batch start; the metric script (appendix) moves into `scripts/meta/` | log-tail inference | ready → merge-start per game PR |
+| SC-7 | **open-games #1459** (filed 12-05) | open-games | Vendored `@ogm/gm-cli` is never used (the shim and publish use host-latest), yet it changed 135 times in 14 days | Remove it from the sets; root `gm` script points at the host CLI the way the shim does | a vendored copy nobody runs | set size, set count |
+| SC-8 | **core #2076** (filed 12-05) | Executor/metrics | Lock wait per PR can't be measured | host-steps logs a PR-ready time and a batch start; the metric script (appendix) moves into `scripts/meta/` | log-tail inference | ready → merge-start per game PR |
 
 **Existing work, reconciled:**
 - **core #1849** (closed, research done): its plan is the deferred point 7. Its "quick fixes" (release the lock
@@ -195,6 +195,13 @@ Command: `scripts/meta/core-bump-metrics.py`, same definitions as §2 and the fr
 **Why every bump is still 5 of 5.** Each requested bump moves the root `@ogm/gm-cli` devDependency to the new set, because gm-cli changes in almost every core diff. Every game's `prebuild` runs that root `gm build assets`, so the root importer change is correctly shared and every game builds and publishes. That includes Dusk Helm, which is on hold. Requests also carry no game scope: `core-bump-request.sh <ticket>` moves every game whose closure changed. Filed **open-games #1459** (SC-7: each game resolves `gm` from its own set). Game-scoped requests follow it. Until #1459 lands, #1874's one-game acceptance can't be observed and the start → last-publish time stays above baseline.
 
 **After measurement:** rerun `core-bump-metrics.py --start 2026-12-03T17:17Z --end 2026-12-10T17:17Z` at 2026-12-10 17:17Z (the confirmatory read in experiment-shared-core.md), and read #1874's one-game case from the first `core-use.sh` or partial bump after #1459 merges.
+
+**Interim, 2026-12-05 18:44Z** (same script; since T0 = 49 h, last 24 h in brackets): bump share 10 % (5 %), 2.4
+bumps/day (1.0), 0 unrequested pushes, bump run in flight 22 % of hours (7 %), bump start → last publish median 135 min
+(101, n 1), 5 of 5 games per bump, bump publish 96 % (83 %), game-PR publish 94 % (88 %), game PR open → merge median
+87 min (**181 min**, n 20). The last-24 h slowdown is the game-batch lock (held 15.5 of 24 h; og-batch 160208Z running
+since 16:02Z, no open-games merge since 12:14Z), not bumps (5 of 20 PRs overlapped one). Next steps filed: core#2074
+(SC-4), core#2075 (SC-5), core#2076 (SC-8). Detail: `docs/meta/2026-12-05/initiative-lane.md` §1.
 
 ## 6. Decisions
 

@@ -93,11 +93,17 @@ def pull_github(repo, w0, w1):
 
 
 def _events_page(path):
-    r = subprocess.run(['gh', 'api', path, '-q', '[.[]|{n:(.issue.number//null),t:.created_at,ev:.event,label:(.label.name//null)}]'],
-                       capture_output=True, text=True, timeout=120)
-    if r.returncode:
-        return None, r.stderr.strip()
-    return json.loads(r.stdout or '[]'), ''
+    # 3 tries on network errors: one TLS handshake timeout on page 151 of 7 d lost ~900 calls of a run (2026-12-05).
+    for attempt in range(3):
+        r = subprocess.run(['gh', 'api', path, '-q', '[.[]|{n:(.issue.number//null),t:.created_at,ev:.event,label:(.label.name//null)}]'],
+                           capture_output=True, text=True, timeout=120)
+        if not r.returncode:
+            return json.loads(r.stdout or '[]'), ''
+        err = r.stderr.strip()
+        if not re.search(r'timeout|connection reset|EOF|50[234]', err, re.I):
+            break
+        print(f'events retry {attempt + 1}: {err[:200]}', file=sys.stderr)
+    return None, err
 
 
 def issue_events(repo, w0, issues):
@@ -359,7 +365,8 @@ def main():
     w0 = w1 - timedelta(days=a.days)
     out = {'window': [w0.isoformat(), w1.isoformat()], 'hung_hours': a.hung_hours, 'repos': {}}
     for key, (repo, dirs) in REPOS.items():
-        cache = a.cache and os.path.join(a.cache, f'{key}-{w1:%Y%m%dT%H%M}.json')
+        # The key carries the window length: a 1-day pull reused for --days 7 with the same --end gave 1-day numbers (2026-12-05).
+        cache = a.cache and os.path.join(a.cache, f'{key}-{w1:%Y%m%dT%H%M}' + (f'-{a.days:g}d' if a.days != 14 else '') + '.json')
         if cache and os.path.exists(cache):
             data = json.load(open(cache))
         else:
