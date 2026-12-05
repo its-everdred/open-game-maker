@@ -101,6 +101,14 @@ describe('QA creator account (#859)', () => {
       cookieName: expect.any(String),
     });
     expect(deps.db.select().from(schema.session).all()).toEqual([]);
+    const fresh = await signIn(
+      app,
+      () => deps.sqlite.prepare('SELECT text FROM mail_outbox ORDER BY created_at').all() as { text: string }[],
+      QA_EMAIL,
+    );
+    const headers = { cookie: fresh.session };
+    expect((await app.request('/api/v1/jobs?state=active', { headers })).status).toBe(200);
+    expect((await app.request('/api/v1/me/commands', { headers })).status).toBe(403);
   });
 
   // The fixture routes write and delete rows in the prod database; a user session or no credential never reaches them.

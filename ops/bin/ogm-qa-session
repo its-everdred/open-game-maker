@@ -92,7 +92,10 @@ try {
   const state = join(scratch, 'storage.json');
   const args = ['--email', email, '--out', state];
   if (origin) args.push('--origin', origin);
-  const result = spawnSync(signin, args, { stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8' });
+  const signinEnv = { ...process.env };
+  delete signinEnv.QA_TOKEN;
+  delete signinEnv.OGM_INTERNAL_TOKEN;
+  const result = spawnSync(signin, args, { stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', env: signinEnv });
   if (result.status !== 0) throw new Error('magic-link sign-in failed');
   const storage = JSON.parse(readFileSync(state, 'utf8'));
   const cookies = storage.cookies.filter((entry) => entry.name === body.cookieName && entry.value);

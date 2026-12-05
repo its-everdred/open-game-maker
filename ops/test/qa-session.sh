@@ -19,6 +19,7 @@ session=$repo/ops/bin/ogm-qa-session
 cat > "$scratch/signin" <<'SIGNIN'
 #!/usr/bin/env bash
 set -eu
+[[ -z ${QA_TOKEN:-} && -z ${OGM_INTERNAL_TOKEN:-} ]] || exit 1
 while (($#)); do
   case "$1" in --out) out=$2; shift 2;; *) shift 2;; esac
 done

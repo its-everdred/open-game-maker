@@ -25,6 +25,7 @@ createServer((req, res) => {
     if (req.url === '/internal/qa/energy-budget/begin') return res.end(JSON.stringify({ id }));
     if (req.url === '/internal/qa/energy-budget/end') { res.statusCode = 204; return res.end(); }
     if (req.url === '/internal/qa/energy-budget') return res.end(JSON.stringify({ active: { id } }));
+    if (req.headers.cookie !== 'qa=test-cookie') { res.statusCode = 401; return res.end('{}'); }
     if (req.url === '/api/v1/game-drafts' && mode === 'fail') { res.statusCode = 409; return res.end('{}'); }
     if (req.url === '/api/v1/reports') { res.statusCode = 201; return res.end(JSON.stringify({ pendingBudget: true, budgetReason: 'weekly_user', resetsAt: '2026-11-30T08:00:00Z' })); }
     res.statusCode = 402;
