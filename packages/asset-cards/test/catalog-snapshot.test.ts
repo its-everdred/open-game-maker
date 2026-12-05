@@ -101,6 +101,15 @@ describe('persisted catalogue search snapshot', () => {
     expect(orc!.card).toEqual((await loadIndex(root)).cards.find((card) => card.id === orc!.asset.id));
   });
 
+  it('serves audio lists from the snapshot with a playable preview source (#2031)', async () => {
+    const root = library();
+    await searchCatalogue(root, { kind: 'music' }, 10);
+    const hits = await searchCatalogue(root, { kind: 'music' }, 10);
+    expect(hits.length).toBeGreaterThan(0);
+    for (const { asset } of hits)
+      expect(asset.previews.source ?? asset.previews.loop ?? asset.previews.clip).toBeTruthy();
+  });
+
   it('answers from the snapshot without walking pack files again', async () => {
     const root = library();
     await searchCatalogue(root, { words: 'zanzibar' }, 10);
