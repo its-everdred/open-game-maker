@@ -9,7 +9,6 @@ import type { ReplayRunnerResult } from '@gm/host';
 import {
   bootDeadlineFailure,
   changedShare,
-  drawnArea,
   expectsHostStick,
   firstTapPath,
   frameStddev,
@@ -19,6 +18,7 @@ import {
   moveKey,
   requiredReplayFailure,
   sawFirstFrame,
+  settledBaseline,
   startsInPlay,
   updatePlayState,
   type PlayInput,
@@ -455,11 +455,6 @@ async function runViewport(
       const frame = observation.stopped ? null : await page.locator('.game-frame').boundingBox();
       if (frame && observation.tapFailed === undefined) {
         const shot = () => page.screenshot({ clip: frame, scale: 'css', timeout: left(20_000 * factor) });
-        const before = await shot();
-        writeFileSync(join(out, 'ingame.png'), before);
-        observation.frameStddev = await frameStddev(before);
-        await page.waitForTimeout(800);
-        const idle = await shot();
         const stick = await page
           .locator('[data-stick="move"]')
           .first()
@@ -478,9 +473,11 @@ async function runViewport(
               },
             ]
           : [];
-        // One crop for both comparisons, so the idle and input shares are comparable.
-        const area = await drawnArea(before, exclude);
-        observation.idleChange = await changedShare(before, idle, exclude, area);
+        const baseline = await settledBaseline(shot, (ms) => page.waitForTimeout(ms), exclude);
+        const { before, idle, area } = baseline;
+        writeFileSync(join(out, 'ingame.png'), before);
+        observation.frameStddev = await frameStddev(before);
+        [observation.idleChange, observation.unsettled] = [baseline.idleChange, !baseline.settled];
         const dpad = await page
           .locator('[data-stick="move"][data-dpad] [data-direction="right"]')
           .first()
