@@ -164,6 +164,72 @@ it('rechecks the host after the background wait before sampling resume', async (
   }
 });
 
+it('records an inconclusive sample when resume setup stops responding', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'resume-setup-timeout-'));
+  vi.useFakeTimers();
+  try {
+    const env = join(home, '.config/ogm/env');
+    mkdirSync(env, { recursive: true });
+    writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
+    writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
+    const selected = {
+      count: vi.fn().mockResolvedValue(1),
+      waitFor: vi.fn(),
+      getAttribute: vi.fn().mockResolvedValue('g_1'),
+    };
+    const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
+    const page = {
+      on() {},
+      goto: vi.fn(),
+      locator: () => cell,
+      waitForTimeout: vi.fn(),
+      evaluate: vi.fn((fn: () => unknown) =>
+        String(fn).includes('qaResumeDocument') ? new Promise(() => {}) : undefined,
+      ),
+    };
+    launchWebkit.mockResolvedValueOnce({
+      newContext: vi.fn().mockResolvedValue({ addCookies: vi.fn(), newPage: () => page, close: vi.fn() }),
+      close: vi.fn(),
+    });
+    const out = vi.fn();
+    const result = command.run(
+      {
+        cwd: home,
+        home,
+        assetsRoot: null,
+        skillsDir: null,
+        config: { verifySoftwareGl: true, verifyQueue: true },
+        json: true,
+        limit: 10,
+        fields: null,
+        out,
+        err() {},
+        emit() {},
+        blobRoot: null,
+        blocklistFile: null,
+        env: {},
+      },
+      [],
+      { app: 'https://app.example.test', out: 'out' },
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await result).toBe(75);
+    const report = JSON.parse(out.mock.calls[0]![0]);
+    expect(report.samples).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          elapsedMs: null,
+          controlInconclusive: true,
+          evidenceErrors: [expect.stringContaining('resume setup failed')],
+        }),
+      ]),
+    );
+  } finally {
+    vi.useRealTimers();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 it('keeps a host verdict when viewport cleanup stalls after a low control', async () => {
   const home = mkdtempSync(join(tmpdir(), 'resume-context-timeout-'));
   vi.useFakeTimers();
@@ -513,89 +579,104 @@ it('keeps a confirmed phone failure when the tablet control is inconclusive', as
 });
 
 it.each([
-  [4, 75, false],
-  [60, 1, false],
-  [4, 75, true],
-])('classifies a late resume with rendered control %i fps (lost=%s)', async (fps, expected, lost) => {
-  const home = mkdtempSync(join(tmpdir(), 'resume-late-control-'));
-  try {
-    const env = join(home, '.config/ogm/env');
-    mkdirSync(env, { recursive: true });
-    writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
-    writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
-    measureRenderedFrameRate.mockResolvedValue(fps);
-    const selected = {
-      count: vi.fn().mockResolvedValue(1),
-      waitFor: vi.fn(),
-      getAttribute: vi.fn().mockResolvedValue('g_1'),
-      isVisible: vi.fn().mockResolvedValue(!lost),
-    };
-    const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
-    const evaluate = vi.fn(async (fn: () => unknown) => {
-      const source = String(fn);
-      if (source.includes('visibleSince')) return lost ? 500 : 1_000;
-      if (source.includes('cellPresent')) return { cellPresent: true, spotlightPresent: false, spotlightHeight: null };
-      if (source.includes('serviceWorkerControlled'))
-        return { serviceWorkerControlled: false, imagesPending: 0, imageDecodeMs: [], resources: [] };
-      if (source.includes('dataset.qaResumeDocument') && !/dataset\.qaResumeDocument\s*=/.test(source))
-        return 'original';
-      if (source.includes('performance.now()')) return 0;
-      return undefined;
-    });
-    const page = {
-      on() {},
-      goto: vi.fn(),
-      locator: () => cell,
-      evaluate,
-      waitForTimeout: vi.fn(),
-      screenshot: vi.fn(),
-    };
-    launchWebkit.mockResolvedValueOnce({
-      newContext: vi.fn().mockResolvedValue({ addCookies: vi.fn(), newPage: () => page, close: vi.fn() }),
-      close: vi.fn(),
-    });
-    const out = vi.fn();
-    const code = await command.run(
-      {
-        cwd: home,
-        home,
-        assetsRoot: null,
-        skillsDir: null,
-        config: { verifySoftwareGl: true, verifyQueue: true },
-        json: true,
-        limit: 10,
-        fields: null,
-        out,
-        err() {},
-        emit() {},
-        blobRoot: null,
-        blocklistFile: null,
-        env: {},
-      },
-      [],
-      { app: 'https://app.example.test', out: 'out' },
-    );
-    const report = JSON.parse(out.mock.calls[0]![0]);
-    expect(code).toBe(expected);
-    expect(measureRenderedFrameRate).toHaveBeenCalled();
-    if (lost) {
-      expect(report.samples).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            elapsedMs: null,
-            controlInconclusive: true,
-            selection: { cellPresent: true, spotlightPresent: false, spotlightHeight: null },
-          }),
-        ]),
+  [4, 75, false, false],
+  [60, 1, false, false],
+  [4, 75, true, false],
+  [60, 1, false, true],
+])(
+  'classifies resume with rendered control %i fps (expected=%i, lost=%s, capture failure=%s)',
+  async (fps, expected, lost, captureFailure) => {
+    const home = mkdtempSync(join(tmpdir(), 'resume-late-control-'));
+    try {
+      const env = join(home, '.config/ogm/env');
+      mkdirSync(env, { recursive: true });
+      writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
+      writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
+      measureRenderedFrameRate.mockResolvedValue(fps);
+      const selected = {
+        count: vi.fn().mockResolvedValue(1),
+        waitFor: vi.fn(),
+        getAttribute: vi.fn().mockResolvedValue('g_1'),
+        isVisible: vi.fn().mockResolvedValue(!lost),
+      };
+      const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
+      const evaluate = vi.fn(async (fn: () => unknown) => {
+        const source = String(fn);
+        if (source.includes('visibleSince')) return lost || captureFailure ? 500 : 1_000;
+        if (source.includes('cellPresent'))
+          return { cellPresent: true, spotlightPresent: false, spotlightHeight: null };
+        if (source.includes('serviceWorkerControlled'))
+          return { serviceWorkerControlled: false, imagesPending: 0, imageDecodeMs: [], resources: [] };
+        if (source.includes('dataset.qaResumeDocument') && !/dataset\.qaResumeDocument\s*=/.test(source))
+          return 'original';
+        if (source.includes('performance.now()')) return 0;
+        return undefined;
+      });
+      const page = {
+        on() {},
+        goto: vi.fn(),
+        locator: () => cell,
+        evaluate,
+        waitForTimeout: vi.fn(),
+        screenshot: captureFailure ? vi.fn().mockRejectedValue(new Error('capture failed')) : vi.fn(),
+      };
+      launchWebkit.mockResolvedValueOnce({
+        newContext: vi.fn().mockResolvedValue({ addCookies: vi.fn(), newPage: () => page, close: vi.fn() }),
+        close: vi.fn(),
+      });
+      const out = vi.fn();
+      const code = await command.run(
+        {
+          cwd: home,
+          home,
+          assetsRoot: null,
+          skillsDir: null,
+          config: { verifySoftwareGl: true, verifyQueue: true },
+          json: true,
+          limit: 10,
+          fields: null,
+          out,
+          err() {},
+          emit() {},
+          blobRoot: null,
+          blocklistFile: null,
+          env: {},
+        },
+        [],
+        { app: 'https://app.example.test', out: 'out' },
       );
-      expect(page.screenshot).toHaveBeenCalled();
+      const report = JSON.parse(out.mock.calls[0]![0]);
+      expect(code).toBe(expected);
+      if (!captureFailure) expect(measureRenderedFrameRate).toHaveBeenCalled();
+      if (captureFailure) {
+        expect(report.failures).toEqual(
+          expect.arrayContaining([expect.stringContaining('resume evidence unavailable')]),
+        );
+        expect(report.samples).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ elapsedMs: 500, evidenceErrors: [expect.stringContaining('capture failed')] }),
+          ]),
+        );
+      }
+      if (lost) {
+        expect(report.samples).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              elapsedMs: null,
+              controlInconclusive: true,
+              selection: { cellPresent: true, spotlightPresent: false, spotlightHeight: null },
+            }),
+          ]),
+        );
+        expect(page.screenshot).toHaveBeenCalled();
+      }
+      if (fps >= 20 && !captureFailure)
+        expect(report.samples).toEqual(expect.arrayContaining([expect.objectContaining({ elapsedMs: 1_000 })]));
+    } finally {
+      rmSync(home, { recursive: true, force: true });
     }
-    if (fps >= 20)
-      expect(report.samples).toEqual(expect.arrayContaining([expect.objectContaining({ elapsedMs: 1_000 })]));
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
+  },
+);
 
 it('preserves a confirmed late resume when diagnostics stall', async () => {
   const home = mkdtempSync(join(tmpdir(), 'resume-late-control-'));

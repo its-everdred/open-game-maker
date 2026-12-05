@@ -262,11 +262,30 @@ export const command: GmCommand = {
                     }
                     throw error;
                   }
-                  await page.evaluate(() => {
-                    document.documentElement.dataset.qaResumeDocument = 'original';
-                  });
+                  let resourceStart: number;
+                  try {
+                    await boundedResume(
+                      page.evaluate(() => {
+                        document.documentElement.dataset.qaResumeDocument = 'original';
+                      }),
+                      5_000,
+                    );
+                    resourceStart = await boundedResume(
+                      page.evaluate(() => performance.now()),
+                      5_000,
+                    );
+                  } catch (error) {
+                    const message = `inconclusive: ${name} resume setup failed: ${describe(error)}`;
+                    results.push({
+                      viewport: name,
+                      backgroundMs,
+                      elapsedMs: null,
+                      controlInconclusive: true,
+                      evidenceErrors: [message],
+                    });
+                    throw new FrameControlError(message);
+                  }
                   const requestStart = Date.now();
-                  const resourceStart = await page.evaluate(() => performance.now());
                   const checkSampleControl = async () => {
                     try {
                       await checkRenderedControl({ width, height }, name, backgroundMs);
@@ -438,6 +457,10 @@ export const command: GmCommand = {
                   } catch (error) {
                     (sample.evidenceErrors ??= []).push(`screenshot: ${describe(error)}`);
                   }
+                  if (sample.evidenceErrors?.length)
+                    viewportErrors.push(
+                      new Error(`${name}: resume evidence unavailable: ${sample.evidenceErrors.join('; ')}`),
+                    );
                 }
               } catch (error) {
                 operationFailed = true;
