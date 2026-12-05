@@ -14,6 +14,7 @@ import {
   moveKey,
   requiredReplayFailure,
   startsInPlay,
+  tapErrorTail,
   updatePlayState,
   type PlayObservation,
   type PlayTraceEntry,
@@ -118,6 +119,43 @@ describe('qa play-check verdict', () => {
     const stuck = judgePlay(played({ bridgeState: 'error', tryAgain: true, bootMs: null }));
     expect(stuck.failures).toEqual(['bridge error', 'the shell shows Try again', expect.stringMatching(/in time/u)]);
     expect(judgePlay(played({ bootMs: 52_000 })).failures).toEqual([]);
+  });
+
+  it('keeps the reason a tap timed out in the report and its failure line', () => {
+    const error = Object.assign(
+      new Error(
+        [
+          'locator.tap: Timeout 30000ms exceeded.',
+          'Call log:',
+          "  - waiting for frameLocator('.game-frame iframe').getByText('Endless', { exact: true })",
+          '    - locator resolved to <span>Endless</span>',
+          '  - attempting tap action',
+          '    2 x waiting for element to be visible, enabled and stable',
+          '      - element is not stable',
+          '    - retrying tap action',
+          '      - waiting 500ms',
+          '  - <div class="veil"></div> intercepts pointer events',
+          '  - retrying tap action',
+          '    - waiting 500ms',
+        ].join('\n'),
+      ),
+      { name: 'TimeoutError' },
+    );
+    const tapError = tapErrorTail(error.message);
+    expect(tapError).toContain('element is not stable');
+    expect(tapError).not.toContain('Timeout 30000ms');
+    expect(tapErrorTail(`Call log:\n${'x'.repeat(900)}`)).toHaveLength(600);
+    const blocked = {
+      tapFailed: 'Endless',
+      tapError,
+      frameStddev: null,
+      idleChange: null,
+      inputChange: null,
+      input: null,
+    };
+    expect(judgePlay(played(blocked)).failures).toEqual([
+      'could not tap "Endless" (<div class="veil"></div> intercepts pointer events)',
+    ]);
   });
 
   it('fails a frame that stays blank, a tap that never appears, and an input that changes nothing', () => {
