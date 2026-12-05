@@ -5,7 +5,7 @@ Run this only against a standalone SQLite backup and a copied assets tree, never
 Build the API and install its locked dependencies first. Create a private parent directory for the output, with enough free disk space for a second copy of the inputs and two heap snapshots. The output directory itself must not exist. Run the command on the host in the heavy slice:
 
 ```sh
-systemd-run --user --machine=orangekid@.host --scope --slice=ogm-heavy.slice --quiet -- node services/api/scripts/heap-profile.mjs --database=/absolute/path/to/backup.sqlite3 --assets=/absolute/path/to/copied-assets --archive=/absolute/path/to/game.tar.gz --game=GAME_SLUG --output=/absolute/path/to/private-parent/replay
+systemd-run --user --machine="${USER}@.host" --scope --slice=ogm-heavy.slice --quiet -- node services/api/scripts/heap-profile.mjs --database=/absolute/path/to/backup.sqlite3 --assets=/absolute/path/to/copied-assets --archive=/absolute/path/to/game.tar.gz --game=GAME_SLUG --output=/absolute/path/to/private-parent/replay
 ```
 
 The replay creates a private writable copy of both inputs, runs the built API with a read-only root and an isolated network namespace, and captures a snapshot after catalogue warm-up and another after one isolated publish. The two `retainers-*.json` files list the largest object dominators by retained bytes; retained sizes overlap when one listed object dominates another. `measurements.jsonl` reports post-GC heap usage. Snapshot parsing can itself use multiple gigabytes of memory. If available host memory falls below 8 GiB during capture or analysis, the script stops; retry only after sufficient capacity is available.
