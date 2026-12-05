@@ -1,5 +1,5 @@
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { writeHeapSnapshot } from 'node:v8';
+import { getHeapSpaceStatistics } from 'node:v8';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { Session } from 'node:inspector';
@@ -46,8 +46,11 @@ if (isMainThread) {
       writeFileSync(join(replay.output, 'catalog-ready'), '', { mode: 0o600 });
     })();
   if (replay.output) {
+    // A full heap snapshot needs about its heap size again in free memory, which the
+    // host cannot spare at production scale. Sample live allocations from boot instead.
     const inspector = new Session();
     inspector.connect();
+    inspector.post('HeapProfiler.startSampling', { samplingInterval: 32768 });
     let count = 0;
     let capturing = false;
     const control = net.createServer((socket) => {
@@ -56,20 +59,40 @@ if (isMainThread) {
         return;
       }
       capturing = true;
+      const fail = (error) => {
+        console.error('Heap capture failed:', error?.code ?? error?.name ?? 'unknown');
+        socket.destroy();
+        capturing = false;
+      };
       inspector.post('HeapProfiler.collectGarbage', (error) => {
+        if (error) return fail(error);
+        const number = ++count;
         try {
-          if (error) throw error;
-          const heapUsed = process.memoryUsage().heapUsed;
-          const number = ++count;
-          const path = writeHeapSnapshot(`${replay.output}/heap-${number}.heapsnapshot`);
-          appendFileSync(`${replay.output}/measurements.jsonl`, `${JSON.stringify({ number, heapUsed, path })}\n`);
-          socket.end('ok');
+          // Record usage before the profile is serialized so a failed capture keeps it.
+          const { heapUsed, heapTotal, rss, external, arrayBuffers } = process.memoryUsage();
+          const spaces = getHeapSpaceStatistics().map(({ space_name, space_used_size }) => ({
+            space: space_name,
+            used: space_used_size,
+          }));
+          appendFileSync(
+            `${replay.output}/measurements.jsonl`,
+            `${JSON.stringify({ number, heapUsed, heapTotal, rss, external, arrayBuffers, spaces })}\n`,
+          );
         } catch (error) {
-          console.error('Snapshot capture failed:', error?.code ?? error?.name ?? 'unknown');
-          socket.destroy();
-        } finally {
-          capturing = false;
+          return fail(error);
         }
+        inspector.post('HeapProfiler.getSamplingProfile', (error, result) => {
+          try {
+            if (error) throw error;
+            writeFileSync(`${replay.output}/heap-${number}.heapprofile`, JSON.stringify(result.profile), {
+              mode: 0o600,
+            });
+            socket.end('ok');
+            capturing = false;
+          } catch (error) {
+            fail(error);
+          }
+        });
       });
     });
     listen.call(control, { path: 'snapshot.sock' });
