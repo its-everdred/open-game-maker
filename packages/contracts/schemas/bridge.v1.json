@@ -4410,6 +4410,9 @@
                 "firstFrameSignal": {
                   "type": "boolean"
                 },
+                "reportCaptureAsync": {
+                  "type": "boolean"
+                },
                 "startupHold": {
                   "type": "boolean"
                 }
