@@ -667,7 +667,9 @@ endpoint listens on its internal port, which no ingress exposes, behind the inte
 
 `ops/bin/ogm-qa-game-health --repo <checkout>` checks each released game through the real signed-in games list,
 tile, published build, manifest tap path, one input and pause menu. It runs the owner, player and family sessions
-in WebKit with an iPhone profile and Chromium with an Android profile. Launch API calls and artifact grants are not mocked;
+in WebKit with an iPhone profile and Chromium with an Android profile. The iPhone profile uses emulated DPR 1;
+matrix output and the saved report identify the emulated DPR. Check native-DPR rendering on a physical iPhone separately.
+Launch API calls and artifact grants are not mocked;
 the session's identity and relationship to each game are checked before play. A missing path, wrong or expired
 session, bridge error, Try again, game asset 403/404 or browser error prevents a passing check, except that an
 unprovisioned owner session is reported as a skipped owner leg. Session setup errors, capture-slot timeouts and browser
