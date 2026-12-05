@@ -1,6 +1,6 @@
 # Bake-off: game UI from a code design source (#2061)
 
-Which worker and skill set copies a game UI design best. Status: protocol fixed, parked until the setup tickets below merge.
+Which worker and skill set copies a game UI design best. Status: parked until the setup tickets below merge.
 
 ## Fixed inputs
 
@@ -37,5 +37,6 @@ open-games `.aiur/config`.
 - The live game must expose `window.__gmParts()` with boxes under the same part names; Blobs has none at the pinned
   base. Add it before the run (og#1472).
 - `frontend-design` is vendored (`skills/vendor/frontend-design`) but not in a worker skill root, and
-  `ce-design-iterator` is not present anywhere; arms 1b–3b need both installed, or a named substitute, before they run (#2080).
+  `ce-design-iterator` is not present anywhere; arms 1b–3b need both installed, or a named substitute, before they
+  run (#2080).
 - Running the arms means dispatching six worker runs on open-games (the Executor's call).
