@@ -134,7 +134,10 @@ and stay visible for 5 s (`--hold`; `--load` caps the wait for each, 30 s) in We
 `gm qa resume-check --app <origin> --out <dir>` to measure the selected game after simulated 30-second and five-minute
 background periods on phone and tablet WebKit. A blank-page control below 20 fps reports an inconclusive host problem (exit 75). After a failed sample, a slow neutral rendered-page control also reports exit 75 unless a games or deploy request failed during resume (exit 1). The report identifies each control by viewport and background interval. It uses the QA session and real network; physical iOS suspension remains unchecked.
 Use `gm qa health-check <game id> <build id> --role <owner|player|family> --device <iphone|android> --out <dir>` to
-exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates. Tap paths in
+exercise the real signed-in tile-to-pause path; canvas tap steps may use normalized `@x,y` coordinates.
+The iPhone profile uses an emulated DPR of 1 to avoid software WebKit starvation; the report's
+`emulatedDeviceScaleFactor` records the configured value. Verify native-DPR rendering on a physical iPhone separately.
+Tap paths in
 play-check and playtest also accept `host:confirm` and `host:cancel` for the shell's confirm and back controls. In
 `gm qa drive`, use the same values as the `text` of a tap step. Health-check's JSON output and saved report include
 `missingQaInvite` when an authenticated session receives an explicit missing-grant denial;
