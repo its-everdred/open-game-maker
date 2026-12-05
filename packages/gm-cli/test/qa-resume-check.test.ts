@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { boundedResume, resumeFailures, sampleResumeSelection, waitForBackground } from '../src/qa-resume-check.js';
 
 it('counts an already-visible selection at zero without waiting for animation frames', async () => {
+  vi.useFakeTimers();
   const frame = vi.fn();
   const spotlight = { getBoundingClientRect: () => ({ height: 645 }) };
   const cell = { dataset: { gameId: 'game-1' }, querySelector: () => spotlight };
@@ -11,10 +12,62 @@ it('counts an already-visible selection at zero without waiting for animation fr
   vi.stubGlobal('PageTransitionEvent', Event);
   vi.stubGlobal('requestAnimationFrame', frame);
   try {
-    expect(await sampleResumeSelection('game-1')).toBe(0);
+    const result = sampleResumeSelection('game-1');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await result).toBe(0);
     expect(dispatch).toHaveBeenCalledOnce();
     expect(frame).not.toHaveBeenCalled();
   } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+it('rejects an initially visible selection that disappears after resume', async () => {
+  vi.useFakeTimers();
+  let present = true;
+  const cell = {
+    dataset: { gameId: 'game-1' },
+    querySelector: () => (present ? { getBoundingClientRect: () => ({ height: 645 }) } : null),
+  };
+  vi.stubGlobal('document', {
+    querySelectorAll: () => [cell],
+    dispatchEvent: () =>
+      setTimeout(() => {
+        present = false;
+      }, 0),
+  });
+  vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+  vi.stubGlobal('PageTransitionEvent', Event);
+  try {
+    const result = sampleResumeSelection('game-1');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await result).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+it('reports slow synchronous resume handlers even when the selection stays visible', async () => {
+  let time = 0;
+  const now = vi.spyOn(performance, 'now').mockImplementation(() => time);
+  const cell = {
+    dataset: { gameId: 'game-1' },
+    querySelector: () => ({ getBoundingClientRect: () => ({ height: 645 }) }),
+  };
+  vi.stubGlobal('document', {
+    querySelectorAll: () => [cell],
+    dispatchEvent: () => {
+      time = 1_200;
+    },
+  });
+  vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+  vi.stubGlobal('PageTransitionEvent', Event);
+  try {
+    expect(await sampleResumeSelection('game-1')).toBe(1_200);
+  } finally {
+    now.mockRestore();
     vi.unstubAllGlobals();
   }
 });

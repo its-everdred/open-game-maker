@@ -33,7 +33,14 @@ export async function sampleResumeSelection(gameId: string): Promise<number | nu
     const spotlight = cell?.querySelector<HTMLElement>('.games-spotlight');
     return Boolean(spotlight && spotlight.getBoundingClientRect().height > 0);
   };
-  if (visible()) return 0;
+  if (visible()) {
+    if (performance.now() - start >= 1_000) return performance.now() - start;
+    do {
+      await new Promise<void>((done) => setTimeout(done, 50));
+      if (!visible()) return null;
+    } while (performance.now() - start < 1_000);
+    return 0;
+  }
   do {
     await new Promise<void>((done) => requestAnimationFrame(() => done()));
     visibleSince = visible() ? (visibleSince ?? performance.now() - start) : null;

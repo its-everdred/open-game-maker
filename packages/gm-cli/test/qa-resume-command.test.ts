@@ -664,13 +664,15 @@ it('keeps a confirmed phone failure when the tablet control is inconclusive', as
 });
 
 it.each([
-  [4, 75, false, false],
-  [60, 1, false, false],
-  [4, 75, true, false],
-  [60, 1, false, true],
+  [4, 75, false, false, false, false],
+  [60, 1, false, false, false, false],
+  [4, 75, true, false, false, false],
+  [60, 1, false, true, false, false],
+  [60, 1, false, false, true, false],
+  [60, 1, false, false, true, true],
 ])(
-  'classifies resume with rendered control %i fps (expected=%i, lost=%s, capture failure=%s)',
-  async (fps, expected, lost, captureFailure) => {
+  'classifies resume with rendered control %i fps (expected=%i, lost=%s, capture failure=%s, swapped=%s, late=%s)',
+  async (fps, expected, lost, captureFailure, swapped, lateSwap) => {
     const home = mkdtempSync(join(tmpdir(), 'resume-late-control-'));
     try {
       const env = join(home, '.config/ogm/env');
@@ -678,6 +680,14 @@ it.each([
       writeFileSync(join(env, 'api.env'), 'OGM_APP_ORIGIN=https://app.example.test\n');
       writeFileSync(join(env, 'qa.env'), 'OGM_QA_SESSION_COOKIE_NAME=session\nOGM_QA_SESSION_COOKIE=test\n');
       measureRenderedFrameRate.mockResolvedValue(fps);
+      if (lateSwap) {
+        const calls = new Map<number, number>();
+        measureRenderedFrameRate.mockImplementation(async (_browser, viewport: { width: number }) => {
+          const count = (calls.get(viewport.width) ?? 0) + 1;
+          calls.set(viewport.width, count);
+          return count === 1 ? 60 : 4;
+        });
+      }
       const selected = {
         count: vi.fn().mockResolvedValue(1),
         waitFor: vi.fn(),
@@ -687,7 +697,10 @@ it.each([
       const cell = { first: () => ({ waitFor: vi.fn() }), filter: () => selected };
       const evaluate = vi.fn(async (fn: () => unknown) => {
         const source = String(fn);
-        if (source.includes('visibleSince')) return lost || captureFailure ? 500 : 1_000;
+        if (source.includes('visibleSince'))
+          return lateSwap ? 1_000 : swapped ? 0 : lost || captureFailure ? 500 : 1_000;
+        if (source.includes('finalSpotlight'))
+          return { cellPresent: true, spotlightPresent: !swapped, spotlightHeight: swapped ? null : 645 };
         if (source.includes('cellPresent'))
           return { cellPresent: true, spotlightPresent: false, spotlightHeight: null };
         if (source.includes('serviceWorkerControlled'))
@@ -732,7 +745,20 @@ it.each([
       );
       const report = JSON.parse(out.mock.calls[0]![0]);
       expect(code).toBe(expected);
-      if (!captureFailure) expect(measureRenderedFrameRate).toHaveBeenCalled();
+      if (!captureFailure && !swapped) expect(measureRenderedFrameRate).toHaveBeenCalled();
+      if (swapped)
+        expect(report.samples).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              elapsedMs: null,
+              selection: { cellPresent: true, spotlightPresent: false, spotlightHeight: null },
+            }),
+          ]),
+        );
+      if (lateSwap)
+        expect(report.samples).toEqual(
+          expect.arrayContaining([expect.not.objectContaining({ controlInconclusive: true })]),
+        );
       if (captureFailure) {
         expect(report.failures).toEqual(
           expect.arrayContaining([expect.stringContaining('resume evidence unavailable')]),
@@ -759,7 +785,7 @@ it.each([
         );
         expect(page.screenshot).toHaveBeenCalled();
       }
-      if (fps >= 20 && !captureFailure)
+      if (fps >= 20 && !captureFailure && !swapped)
         expect(report.samples).toEqual(expect.arrayContaining([expect.objectContaining({ elapsedMs: 1_000 })]));
     } finally {
       rmSync(home, { recursive: true, force: true });
@@ -786,6 +812,7 @@ it('preserves a confirmed late resume when diagnostics stall', async () => {
     const evaluate = vi.fn(async (fn: () => unknown) => {
       const source = String(fn);
       if (source.includes('visibleSince')) return 1_000;
+      if (source.includes('finalSpotlight')) return { cellPresent: true, spotlightPresent: true, spotlightHeight: 645 };
       if (source.includes('serviceWorkerControlled')) return new Promise(() => {});
       if (source.includes('dataset.qaResumeDocument') && !/dataset\.qaResumeDocument\s*=/.test(source))
         return 'original';

@@ -381,7 +381,8 @@ export const command: GmCommand = {
                   }
                   const sample: ResumeSample = { viewport: name, backgroundMs, elapsedMs };
                   results.push(sample);
-                  if (elapsedMs >= 1_000) {
+                  const lateSample = elapsedMs >= 1_000;
+                  if (lateSample) {
                     try {
                       await checkSampleControl();
                     } catch (error) {
@@ -459,6 +460,42 @@ export const command: GmCommand = {
                     );
                   } catch (error) {
                     (sample.evidenceErrors ??= []).push(`screenshot: ${describe(error)}`);
+                  }
+                  try {
+                    const visible = await boundedResume(selected.isVisible(), 5_000);
+                    const original =
+                      (await boundedResume(
+                        page.evaluate(() => document.documentElement.dataset.qaResumeDocument),
+                        5_000,
+                      )) === 'original';
+                    const selection = await boundedResume(
+                      page.evaluate((gameId) => {
+                        const cell = [
+                          ...document.querySelectorAll<HTMLElement>('.games-screen [role="gridcell"][data-game-id]'),
+                        ].find((item) => item.dataset.gameId === gameId);
+                        const finalSpotlight = cell?.querySelector<HTMLElement>('.games-spotlight');
+                        return {
+                          cellPresent: Boolean(cell),
+                          spotlightPresent: Boolean(finalSpotlight),
+                          spotlightHeight: finalSpotlight ? finalSpotlight.getBoundingClientRect().height : null,
+                        };
+                      }, id),
+                      5_000,
+                    );
+                    if (!visible || !original || !selection.spotlightHeight) {
+                      sample.elapsedMs = null;
+                      sample.selection = selection;
+                    }
+                  } catch (error) {
+                    (sample.evidenceErrors ??= []).push(`final selection: ${describe(error)}`);
+                  }
+                  if (sample.elapsedMs === null && !lateSample) {
+                    try {
+                      await checkSampleControl();
+                    } catch (error) {
+                      sample.controlInconclusive = true;
+                      throw error;
+                    }
                   }
                   if (sample.evidenceErrors?.length)
                     viewportErrors.push(
