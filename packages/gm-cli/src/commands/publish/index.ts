@@ -713,6 +713,7 @@ export const command: GmCommand = {
                 state?: string;
                 buildId?: string | null;
                 publishResult?: string;
+                skipReason?: string;
                 failureReasons?: string[];
               };
               if (result.state === 'done' && result.buildId)
@@ -722,6 +723,7 @@ export const command: GmCommand = {
                     buildId: result.buildId,
                     jobId: requestId,
                     publishResult: result.publishResult,
+                    skipReason: result.skipReason,
                   }),
                 };
               // A lost connection must still show the gate's refusals (#1786).
@@ -778,7 +780,10 @@ export const command: GmCommand = {
         if (usedIn && assetsRoot) await saveMain(assetsRoot, usedIn, revParse('refs/remotes/origin/main'), ctx.err);
         const buildId = String(answer.buildId ?? '');
         const play = `${env.OGM_APP_ORIGIN?.replace(/\/+$/, '') ?? ''}/g/${encodeURIComponent(facts.gameId)}?build=${encodeURIComponent(buildId)}`;
-        if (answer.publishResult !== 'published') {
+        if (
+          answer.publishResult !== 'published' &&
+          !(answer.publishResult === 'skipped' && answer.skipReason === 'private')
+        ) {
           const outcome = answer.publishResult === 'skipped' ? 'skipped' : 'unknown';
           if (ctx.json)
             printJson(ctx, {
@@ -797,6 +802,7 @@ export const command: GmCommand = {
         let reviewState: 'posted' | 'existing' | 'failed' | 'skipped' = 'skipped';
         let reviewRoundId: string | undefined;
         let publishAttention = '';
+        let noReviewRecorded = false;
         const retryBase =
           facts.previousBuildSha === commit ? exec('git', ['rev-parse', `${commit}^`], checkout).out.trim() : null;
         const base = facts.lastReviewedSha ?? retryBase ?? facts.previousBuildSha ?? previousOriginMainSha;
@@ -908,6 +914,7 @@ export const command: GmCommand = {
             `${api}/internal/operator/games/${encodeURIComponent(facts.slug)}/builds/${encodeURIComponent(buildId)}/prototype-review-check`,
             { method: 'POST', headers: { 'x-ogm-internal': token }, signal: AbortSignal.timeout(20_000) },
           ).catch((error: unknown) => ({ status: 0, body: error instanceof Error ? error.message : String(error) }));
+          if (checked.status >= 200 && checked.status < 300) noReviewRecorded = true;
           if (checked.status < 200 || checked.status >= 300) {
             const failure = `Published build ${buildId}, but its no-review disposition could not be recorded (HTTP ${checked.status}).`;
             publishAttention = [publishAttention, failure].filter(Boolean).join(' ');
@@ -1089,25 +1096,25 @@ export const command: GmCommand = {
                 .join(' ');
             }
           }
-          const coreRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
-          const hook = join(coreRoot, 'ops/bin/ogm-qa-review-hook');
-          const hookArgs = ['--game-publish', facts.slug, buildId, '--api', api, '--repo', coreRoot];
-          if (publishAttention) hookArgs.push('--attention-message', publishAttention);
-          if (ctx.env?.OGM_QA_ATTENTION) hookArgs.push('--attention', ctx.env.OGM_QA_ATTENTION);
-          const checked = exec(
-            hook,
-            hookArgs,
-            coreRoot,
-            { HOME: home, ...(env.OGM_INTERNAL_TOKEN ? { OGM_INTERNAL_TOKEN: env.OGM_INTERNAL_TOKEN } : {}) },
-            9_000_000 /* allow bounded review, boot, and both replay attempts to finish */,
-          );
-          if (publishAttention) ctx.err(`attention: ${publishAttention}`);
-          if (!checked.ok && checked.out.trim() && !ctx.json) ctx.out(checked.out.trim());
-          if (checked.ok && checked.out.trim() && !ctx.json && ctx.env?.OGM_QA_GM !== 'true')
-            ctx.out(checked.out.trim());
-          if (!checked.ok && !publishAttention)
-            ctx.err(`attention: ${checked.err.trim() || `prototype review hook failed for ${buildId}`}`);
         }
+        const coreRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
+        const hook = join(coreRoot, 'ops/bin/ogm-qa-review-hook');
+        const hookArgs = ['--game-publish', facts.slug, buildId, '--api', api, '--repo', coreRoot];
+        if (noReviewRecorded) hookArgs.push('--skip-review-check');
+        if (publishAttention) hookArgs.push('--attention-message', publishAttention);
+        if (ctx.env?.OGM_QA_ATTENTION) hookArgs.push('--attention', ctx.env.OGM_QA_ATTENTION);
+        const checked = exec(
+          hook,
+          hookArgs,
+          coreRoot,
+          { HOME: home, ...(env.OGM_INTERNAL_TOKEN ? { OGM_INTERNAL_TOKEN: env.OGM_INTERNAL_TOKEN } : {}) },
+          9_000_000 /* allow bounded review, boot, and both replay attempts to finish */,
+        );
+        if (publishAttention) ctx.err(`attention: ${publishAttention}`);
+        if (!checked.ok && checked.out.trim() && !ctx.json) ctx.out(checked.out.trim());
+        if (checked.ok && checked.out.trim() && !ctx.json && ctx.env?.OGM_QA_GM !== 'true') ctx.out(checked.out.trim());
+        if (!checked.ok && !publishAttention)
+          ctx.err(`attention: ${checked.err.trim() || `prototype review hook failed for ${buildId}`}`);
         rmSync(join(workRoot, `${facts.slug}.review-${buildId}`), { recursive: true, force: true });
         if (ctx.json) {
           printJson(ctx, {
@@ -1117,6 +1124,7 @@ export const command: GmCommand = {
             sha: commit,
             buildId,
             jobId: answer.jobId,
+            ...(answer.publishResult === 'skipped' ? { publishResult: 'skipped' } : {}),
             play,
             prototypeReview: {
               state: reviewState,
@@ -1124,16 +1132,22 @@ export const command: GmCommand = {
             },
           });
         } else {
-          ctx.out(`published ${facts.repoPath || '.'} at ${commit}: build ${buildId}`);
+          ctx.out(
+            answer.publishResult === 'skipped'
+              ? `built ${facts.repoPath || '.'} at ${commit}: build ${buildId}; automatic release skipped`
+              : `published ${facts.repoPath || '.'} at ${commit}: build ${buildId}`,
+          );
           ctx.out(`play ${play}`);
         }
         // The build is published; an unwritable events file must not turn that into a failure and a re-run.
-        try {
-          ctx.emit('publish.done', { gameId: facts.gameId, sha: commit, buildId });
-        } catch (error) {
-          ctx.err(
-            `published, but the activity event was not written: ${error instanceof Error ? error.message : String(error)}`,
-          );
+        if (answer.publishResult === 'published') {
+          try {
+            ctx.emit('publish.done', { gameId: facts.gameId, sha: commit, buildId });
+          } catch (error) {
+            ctx.err(
+              `published, but the activity event was not written: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
         }
         return EXIT.ok;
       }

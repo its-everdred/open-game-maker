@@ -563,9 +563,18 @@ describe('gm publish', () => {
     remoteSha = git(origin, 'rev-parse', 'HEAD');
     uploadAnswer = { status: 201, body: '{"state":"done","jobId":"j_clear","buildId":"build_clear"}' };
     changedPrs = new Set(['803']);
+    const qa = join(bin, 'unexpected-review-check');
+    writeFileSync(qa, '#!/bin/sh\necho unexpected-review-check >&2\nexit 1\n', { mode: 0o755 });
     try {
-      const run = await publish(['blobs', '--api', api], { env: { OGM_INTERNAL_TOKEN: TOKEN } });
+      const run = await publish(['blobs', '--api', api], {
+        env: { OGM_INTERNAL_TOKEN: TOKEN, OGM_QA_GM: qa, GH_NONE_PR: '42' },
+      });
       expect(run.code).toBe(0);
+      expect(run.err.join('\n')).not.toContain('prototype review hook failed');
+      expect(run.out.join('\n')).not.toContain('exit=1 qa-publish-review-check');
+      expect(readFileSync(join(run.home, '.local/state/ogm/qa/game-publish/build_clear.play.log'), 'utf8')).toContain(
+        'exit=0 qa-game-play',
+      );
       expect(requests.some((entry) => entry.url.includes('/review-change/803?'))).toBe(true);
       expect(requests.some((entry) => entry.url.endsWith('/prototype-reviews'))).toBe(false);
       expect(requests.some((entry) => entry.url.endsWith('/prototype-review-check'))).toBe(true);
@@ -798,13 +807,24 @@ describe('gm publish', () => {
   it('reports a skipped automatic release without claiming it was published', async () => {
     uploadAnswer = {
       status: 201,
-      body: '{"state":"done","jobId":"j_skipped","buildId":"build_skipped","publishResult":"skipped"}',
+      body: '{"state":"done","jobId":"j_skipped","buildId":"build_skipped","publishResult":"skipped","skipReason":"private"}',
     };
     const run = await publish(['blobs', '--api', api]);
     expect(run.code).toBe(0);
     expect(run.out.join('\n')).toContain('automatic release skipped');
     expect(run.out.join('\n')).not.toContain('published games/');
-    expect(requests.some((request) => request.url.endsWith('/prototype-reviews'))).toBe(false);
+    expect(requests.some((request) => /\/prototype-reviews$|\/prototype-review-check$/u.test(request.url))).toBe(true);
+    expect(readFileSync(join(run.home, '.local/state/ogm/qa/game-publish/build_skipped.play.log'), 'utf8')).toContain(
+      'exit=0 qa-game-play',
+    );
+    uploadAnswer = {
+      status: 201,
+      body: '{"state":"done","jobId":"j_other","buildId":"build_other","publishResult":"skipped"}',
+    };
+    const other = await publish(['blobs', '--api', api]);
+    expect(other.code).toBe(0);
+    expect(requests.some((request) => /\/prototype-reviews$|\/prototype-review-check$/u.test(request.url))).toBe(false);
+    expect(existsSync(join(other.home, '.local/state/ogm/qa/game-publish/build_other.play.log'))).toBe(false);
   });
 
   it('does not send the upload again when it times out, as the API may still be publishing it', async () => {
@@ -825,6 +845,37 @@ describe('gm publish', () => {
       expect(uploads).toBe(1);
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  it('runs the private build check after recovering a lost publish response', async () => {
+    const realFetch = globalThis.fetch;
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (init?.method === 'POST' && url.endsWith('/builds'))
+        return Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+      if (url.includes('/builds/j_'))
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              state: 'done',
+              buildId: 'build_recovered_private',
+              publishResult: 'skipped',
+              skipReason: 'private',
+            }),
+            { status: 200 },
+          ),
+        );
+      return realFetch(input, init);
+    });
+    try {
+      const run = await publish(['blobs', '--api', api]);
+      expect(run.code).toBe(0);
+      expect(
+        readFileSync(join(run.home, '.local/state/ogm/qa/game-publish/build_recovered_private.play.log'), 'utf8'),
+      ).toContain('exit=0 qa-game-play');
+    } finally {
+      fetch.mockRestore();
     }
   });
 

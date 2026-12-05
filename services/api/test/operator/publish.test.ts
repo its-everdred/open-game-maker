@@ -302,10 +302,16 @@ describe('operator publish', () => {
     expect(response.status).toBe(201);
     const body = (await response.json()) as { state: string; jobId: string; buildId: string };
     expect(body.state).toBe('done');
+    expect(body).toMatchObject({ publishResult: 'skipped', skipReason: 'private' });
     const lookup = await app.request(`${operatorPrefix}/games/castle-game/builds/${body.jobId}`, {
       headers: { 'x-ogm-internal': INTERNAL_TOKEN },
     });
-    expect(await lookup.json()).toEqual({ state: 'done', buildId: body.buildId, publishResult: 'skipped' });
+    expect(await lookup.json()).toEqual({
+      state: 'done',
+      buildId: body.buildId,
+      publishResult: 'skipped',
+      skipReason: 'private',
+    });
     expect((await app.request(`${operatorPrefix}/games/castle-game/builds/${body.jobId}`)).status).toBe(401);
 
     const build = buildRow(deps, body.jobId);
@@ -317,6 +323,27 @@ describe('operator publish', () => {
     expect(job).toMatchObject({ kind: 'feature', state: 'done', branchId: 'main' });
     // The publish is settled before the request returns, so it never holds a family's job slot afterwards.
     expect(job.releasedAt).not.toBeNull();
+    const protectedGame = operator();
+    protectedGame.deps.db
+      .update(schema.games)
+      .set({ releaseState: 'coming_soon' })
+      .where(eq(schema.games.id, ids.game))
+      .run();
+    const protectedResponse = await publish(protectedGame.app, 'castle-game', SHA, archiveOf(builtFiles()));
+    const protectedBody = (await protectedResponse.json()) as { jobId: string; buildId: string };
+    expect(protectedBody).toMatchObject({ publishResult: 'skipped' });
+    expect(protectedBody).not.toHaveProperty('skipReason');
+    const protectedLookup = await protectedGame.app.request(
+      `${operatorPrefix}/games/castle-game/builds/${protectedBody.jobId}`,
+      {
+        headers: { 'x-ogm-internal': INTERNAL_TOKEN },
+      },
+    );
+    expect(await protectedLookup.json()).toEqual({
+      state: 'done',
+      buildId: protectedBody.buildId,
+      publishResult: 'skipped',
+    });
   });
 
   it('publishes the next build when it runs again for a newer SHA, and keeps the earlier build', async () => {

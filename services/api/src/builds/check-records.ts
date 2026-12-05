@@ -110,7 +110,7 @@ export function listCheckRecords(deps: AppDeps, gameId: string) {
       sizes: JSON.parse(row.sizesJson) as string[],
       checks: JSON.parse(row.checksJson) as unknown,
       result: row.result,
-      publishResult: row.publishResult,
+      publishResult: row.publishResult === 'skipped_private' ? 'skipped' : row.publishResult,
       createdAt: row.createdAt,
     }));
 }
