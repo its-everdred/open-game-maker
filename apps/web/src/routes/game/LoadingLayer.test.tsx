@@ -24,6 +24,13 @@ afterEach(() => {
 });
 
 describe('LoadingLayer', () => {
+  it('uses compressed loading artwork through authenticated media', () => {
+    const portrait = '/api/v1/artifacts/media/d/game/build/media/p.webp';
+    const landscape = '/api/v1/artifacts/media/d/game/build/media/l.avif';
+    const view = render(<LoadingLayer game={{ ...game, loadingUrls: { portrait, landscape } }} />);
+    expect(view.container.querySelector('.game-loading-art img')).toHaveAttribute('src', portrait);
+    expect(sourceFor(view.container, DESKTOP, 'image/avif')).toHaveAttribute('srcset', landscape);
+  });
   it('shows embedded-logo landscape artwork in a foreground and blurred fill without a logo', () => {
     const view = render(
       <LoadingLayer

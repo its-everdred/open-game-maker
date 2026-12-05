@@ -160,9 +160,9 @@ export const gameManifestSchema = z.looseObject({
     .looseObject({
       portrait: z
         .string()
-        .regex(/^media\/[a-zA-Z0-9_-]+\.png$/u)
+        .regex(/^media\/[a-zA-Z0-9_-]+\.(png|webp|avif)$/u)
         .optional(),
-      landscape: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.png$/u),
+      landscape: z.string().regex(/^media\/[a-zA-Z0-9_-]+\.(png|webp|avif)$/u),
     })
     .optional(),
   /** Build-relative track the app plays while this game loads; without one it plays its title music. */

@@ -554,6 +554,16 @@ describe('games routes', () => {
       },
     });
     expect(landscapeOnly).not.toHaveProperty('loadingImages');
+    writeFileSync(join(directory, 'media', 'portrait.webp'), 'webp');
+    writeFileSync(join(directory, 'media', 'landscape.avif'), 'avif');
+    writeFileSync(
+      join(directory, 'manifest.json'),
+      JSON.stringify({ loading: { portrait: 'media/portrait.webp', landscape: 'media/landscape.avif' } }),
+    );
+    expect((await list()).loadingUrls).toMatchObject({
+      portrait: expect.stringContaining('/media/portrait.webp'),
+      landscape: expect.stringContaining('/media/landscape.avif'),
+    });
     writeFileSync(join(directory, 'manifest.json'), JSON.stringify({ loadingMusic: '../secret.mp3' }));
     expect(await list()).not.toHaveProperty('loadingMusicUrl');
   });

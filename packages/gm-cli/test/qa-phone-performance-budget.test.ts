@@ -48,4 +48,15 @@ describe('phone performance measurements', () => {
     expect(report.failures).toContain('blobs cold load: 9000 ms exceeds 8000 ms');
     expect(report.failures).toContain('blobs warm load: 2100 ms exceeds 2000 ms');
   });
+
+  it('names a startup failure for surfaces without a measurement', async () => {
+    const report = await collectPhoneReport(async () => {
+      throw new Error('private startup detail');
+    });
+    expect(report.measurements.blobs?.error).toMatchObject({
+      step: 'startup or cleanup',
+      message: 'Browser measurement could not complete',
+      screenshot: null,
+    });
+  });
 });

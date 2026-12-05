@@ -50,6 +50,7 @@ async function main(): Promise<number> {
         value: qa.OGM_QA_SESSION_COOKIE,
       },
       onProgress,
+      out,
     ),
   );
   const report = {

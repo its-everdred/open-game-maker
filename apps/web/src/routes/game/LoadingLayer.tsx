@@ -133,23 +133,23 @@ function fallbackUrl(path: string, gameId?: string, buildId?: string): string | 
     if (
       url.origin === window.location.origin &&
       url.pathname.startsWith('/api/v1/artifacts/media/d/') &&
-      url.pathname.endsWith('.png')
+      /\.(png|webp|avif)$/u.test(url.pathname)
     ) {
-      url.searchParams.set('loadingPreview', '1');
+      if (url.pathname.endsWith('.png')) url.searchParams.set('loadingPreview', '1');
       return `${url.pathname}${url.search}`;
     }
     const gamesOrigin = new URL(import.meta.env.VITE_GAMES_ORIGIN ?? 'http://127.0.0.1:10000').origin;
     if (url.origin !== gamesOrigin) return undefined;
     const scoped =
-      /^\/(?:g\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)|d\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/[A-Za-z0-9_-]+)\/((?:media\/[A-Za-z0-9_./-]+|a\/[a-f0-9]{64})\.png)$/u.exec(
+      /^\/(?:g\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)|d\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/[A-Za-z0-9_-]+)\/((?:media\/[A-Za-z0-9_./-]+|a\/[a-f0-9]{64})\.(?:png|webp|avif))$/u.exec(
         url.pathname,
       );
-    const shared = /^\/a\/([a-f0-9]{64}\.png)$/u.exec(url.pathname);
+    const shared = /^\/a\/([a-f0-9]{64}\.(?:png|webp|avif))$/u.exec(url.pathname);
     const game = scoped?.[1] ?? scoped?.[3] ?? (shared ? gameId : undefined);
     const build = scoped?.[2] ?? scoped?.[4] ?? (shared ? buildId : undefined);
     const file = scoped?.[5] ?? (shared ? `a/${shared[1]}` : undefined);
     if (!game || !build || !file || file.split('/').some((part) => part === '.' || part === '..')) return undefined;
-    return `/api/v1/artifacts/media/d/${encodeURIComponent(game)}/${encodeURIComponent(build)}/${file}?loadingPreview=1`;
+    return `/api/v1/artifacts/media/d/${encodeURIComponent(game)}/${encodeURIComponent(build)}/${file}${file.endsWith('.png') ? '?loadingPreview=1' : ''}`;
   } catch {
     return undefined;
   }
@@ -218,6 +218,7 @@ function ResponsiveLoadingArt({
       {LOADING_BUCKETS.flatMap(([viewport, media]) => {
         const { image, url } = art[closestLoadingVariant(viewport, staged)!]!;
         const png = url ? fallbackUrl(url, gameId, buildId) : image && set(image, 'png');
+        const type = url?.match(/\.(webp|avif)(?:\?|$)/u)?.[1] ?? 'png';
         return [
           ...(image
             ? (['avif', 'webp'] as const).map((format) => (
@@ -231,7 +232,7 @@ function ResponsiveLoadingArt({
               ))
             : []),
           ...(png
-            ? [<source key={`${viewport}-png`} media={media} type="image/png" srcSet={png} sizes="100vw" />]
+            ? [<source key={`${viewport}-png`} media={media} type={`image/${type}`} srcSet={png} sizes="100vw" />]
             : []),
         ];
       })}
