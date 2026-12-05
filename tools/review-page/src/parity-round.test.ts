@@ -64,11 +64,15 @@ function report(pass: boolean, build = 'b7'): string {
   return join(dir, 'parity.json');
 }
 
-function gate(open: Card[], labels: string[]) {
+function gate(
+  open: Card[],
+  labels: string[],
+  stage = (path: string): Media | undefined => ({ kind: 'img', src: `m/${path.split('/').pop()}` }),
+) {
   return gateParityRounds(open, {
     source,
     labels: () => labels,
-    stage: (path): Media => ({ kind: 'img', src: `m/${path.split('/').pop()}` }),
+    stage,
     permitted: (path) => path.startsWith(root),
     run: (program, args) => {
       calls.push([program, ...args]);
@@ -153,6 +157,38 @@ it('files a mocked screen without a design source back for the design pass inste
     ['decide.sh', 'og', '1410'],
   ]);
   expect(calls[1]).toContain('role:design');
+});
+
+it('keeps a UI round filed back for the design pass off the page until it has a parity report', () => {
+  decisions({ target: 'review/1410/01-idle.png' });
+  gate([card()], ['role:ui']);
+  gate([card()], ['role:ui']);
+  expect(calls.filter((call) => call[0] === 'decide.sh')).toHaveLength(1);
+  const next = [card({ key: 'dec_2', decision: 'dec_2' })];
+  gate(next, ['role:ui', 'role:design']);
+  expect(next).toEqual([]);
+});
+
+it('refuses a passing report measured on another screen than the ticket owns', () => {
+  decisions({ target: 'review/1410/01-idle.png', source: 'design/1410/versus.html' });
+  const path = report(true);
+  writeFileSync(path, readFileSync(path, 'utf8').replace('"versus-play"', '"title"'));
+  const open = [card({ parity: path })];
+  gate(open, ['role:ui']);
+  expect(open).toEqual([]);
+  expect(calls[0]![3]).toContain('parity report is for blobs/title');
+});
+
+it('refuses a report outside the media roots and a passing report whose sheet cannot be staged', () => {
+  decisions({ target: 'review/1410/01-idle.png', source: 'design/versus.html' });
+  const outside = [card({ parity: '/etc/hostname' })];
+  gate(outside, ['role:ui']);
+  expect(outside).toEqual([]);
+  expect(calls[0]![3]).toContain('outside the media roots');
+  const unstaged = [card({ key: 'dec_3', parity: report(true) })];
+  gate(unstaged, ['role:ui'], () => undefined);
+  expect(unstaged).toEqual([]);
+  expect(calls[1]![3]).toContain('parity sheet is missing');
 });
 
 it('does not gate a design pass round that has no approved design yet', () => {

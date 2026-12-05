@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Score = { ssim: number; meanColour: number; pass: boolean };
@@ -55,9 +55,9 @@ export function decisionScreens(checkout: string): GateScreen[] {
 }
 
 /** A screen belongs to a ticket when its approved target or design source sits in that ticket's review folder. */
-export function ticketScreen(screens: GateScreen[], ticket: number): GateScreen | undefined {
+export function ticketScreens(screens: GateScreen[], ticket: number): GateScreen[] {
   const folder = new RegExp(`(?:^|/)${ticket}/`);
-  return screens.find((screen) => [screen.target, screen.source].some((path) => !!path && folder.test(path)));
+  return screens.filter((screen) => [screen.target, screen.source].some((path) => !!path && folder.test(path)));
 }
 
 function deltas(report: ParityReport): string {
@@ -93,15 +93,17 @@ export function parityVerdict(input: {
   permitted: (path: string) => boolean;
 }): ParityVerdict {
   const { labels } = input;
-  const design = labels.includes('role:design');
-  if (!labels.includes('role:ui') && !design) return { kind: 'skip' };
-  // A design pass round shows the design itself; there is no live build to compare yet.
-  if (design && !labels.includes('design:approved')) return { kind: 'skip' };
+  const ui = labels.includes('role:ui'),
+    design = labels.includes('role:design'),
+    approved = labels.includes('design:approved');
+  if (!ui && !design) return { kind: 'skip' };
+  // A design pass round shows the design itself; a UI ticket filed back for the design pass stays gated.
+  if (!ui && !approved) return { kind: 'skip' };
   let report: ParityReport | undefined;
   let unreadable: string | undefined;
   if (input.reportPath) {
-    const path = resolve(input.reportPath);
-    if (!existsSync(path) || !input.permitted(path)) unreadable = 'parity report is missing or outside the media roots';
+    const path = existsSync(input.reportPath) ? realpathSync(input.reportPath) : undefined;
+    if (!path || !input.permitted(path)) unreadable = 'parity report is missing or outside the media roots';
     else {
       try {
         report = JSON.parse(readFileSync(path, 'utf8')) as ParityReport;
@@ -110,13 +112,13 @@ export function parityVerdict(input: {
       }
     }
   }
-  const screens = input.screens();
-  const screen = report
-    ? screens.find((item) => item.game === report.game && item.name === report.screen)
-    : ticketScreen(screens, input.ticket);
-  if (!design && !input.reportPath && !screen?.target && !screen?.source) return { kind: 'skip' };
-  if (!design && !input.reportPath && screen && !screen.source) return { kind: 'design', screen };
+  const owned = ticketScreens(input.screens(), input.ticket);
+  if (!input.reportPath && !(design && approved) && !owned.length) return { kind: 'skip' };
+  if (!input.reportPath && owned.length && !owned.some((screen) => screen.source))
+    return { kind: 'design', screen: owned[0]! };
   if (!report) return { kind: 'refuse', reason: unreadable ?? 'no parity report' };
+  if (owned.length && !owned.some((screen) => screen.game === report.game && screen.name === report.screen))
+    return { kind: 'refuse', reason: `parity report is for ${report.game}/${report.screen}, not this ticket's screen` };
   if (report.version !== 1 || !Array.isArray(report.frames) || !report.frames.length)
     return { kind: 'refuse', reason: 'parity report is incomplete' };
   if (!report.build) return { kind: 'refuse', reason: 'parity report is not for a published build' };
@@ -126,7 +128,7 @@ export function parityVerdict(input: {
   if (report.pass !== true || !report.frames.every((frame) => frame.pass === true))
     return { kind: 'refuse', reason: deltas(report) };
   const sheets = report.frames.flatMap((frame) =>
-    frame.sheet ? [join(dirname(resolve(input.reportPath!)), frame.sheet)] : [],
+    frame.sheet ? [join(dirname(realpathSync(input.reportPath!)), frame.sheet)] : [],
   );
   if (sheets.length !== report.frames.length) return { kind: 'refuse', reason: 'parity sheet is missing' };
   return { kind: 'pass', sheets };

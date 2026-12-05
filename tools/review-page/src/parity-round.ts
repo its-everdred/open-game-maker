@@ -58,7 +58,7 @@ export function gateParityRounds(
     open.splice(i, 1);
     blocked.add(card.key);
     console.error(`CARD-BLOCKED ${card.key}: ${reason ?? 'screen has no design source'}`);
-    const marker = `${card.repo}#${card.source ?? ''}#${card.ticket}#${createHash('sha256')
+    const marker = `${card.repo}#${card.source ?? ''}#${card.ticket}#${card.key}#${createHash('sha256')
       .update(reason ?? 'design')
       .digest('hex')
       .slice(0, 16)}`;
