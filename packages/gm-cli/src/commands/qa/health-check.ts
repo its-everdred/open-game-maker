@@ -92,6 +92,13 @@ export const command: GmCommand = {
     const httpErrors: string[] = [];
     const httpResponses: { url: string; method: string; status: number; errorCode?: string }[] = [];
     const responseReadings: Promise<void>[] = [];
+    const markResponseOverflow = () => {
+      if (!failures.includes('health response collection exceeded limit'))
+        failures.push('health response collection exceeded limit');
+    };
+    const drainResponses = async () => {
+      if (!(await drainHealthResponseReadings(responseReadings))) markResponseOverflow();
+    };
     let resourceConsoleErrors = 0;
     let trace: PlayTraceEntry[] = [];
     let observedBuild: string | undefined;
@@ -324,6 +331,10 @@ export const command: GmCommand = {
         page.on('response', (response) => {
           const status = response.status();
           if (status >= 400) {
+            if (httpResponses.length >= 2000) {
+              markResponseOverflow();
+              return;
+            }
             const detail = `HTTP ${status} ${healthResource(response.url())}`;
             httpErrors.push(detail);
             const recorded: (typeof httpResponses)[number] = {
@@ -336,10 +347,9 @@ export const command: GmCommand = {
             if (
               role === 'family' &&
               recorded.method === 'GET' &&
-              (status === 401 || status === 403) &&
+              status === 401 &&
               deniedUrl.origin === app &&
               [
-                '/api/v1/me/commands',
                 '/api/v1/me/core-commands',
                 '/api/v1/me/executor/thread',
                 '/api/v1/jobs',
@@ -351,7 +361,7 @@ export const command: GmCommand = {
                 bounded(response.json(), 2_000, 'denial body')
                   .then((body: unknown) => {
                     const code = (body as { error?: unknown } | null)?.error;
-                    if (code === 'forbidden' || code === 'fresh_sign_in_required') recorded.errorCode = code;
+                    if (code === 'fresh_sign_in_required') recorded.errorCode = code;
                   })
                   .catch(() => undefined),
               );
@@ -566,7 +576,7 @@ export const command: GmCommand = {
         } finally {
           clearTimeout(deadline);
           if (concurrentProbe) concurrentFrames = await concurrentProbe;
-          await drainHealthResponseReadings(responseReadings);
+          await drainResponses();
           if (resourceConsoleErrors > httpErrors.length)
             failures.push('an HTTP resource error had no attributable response');
           if (
@@ -604,7 +614,7 @@ export const command: GmCommand = {
             }
           }
           await page.screenshot({ path: join(out, 'end.png'), scale: 'css', timeout: 5_000 }).catch(() => undefined);
-          await drainHealthResponseReadings(responseReadings);
+          await drainResponses();
           await bounded(context.close(), 5_000, 'browser context close').catch(() => {
             failures.push('browser context did not close');
           });
@@ -621,7 +631,7 @@ export const command: GmCommand = {
       failures.push(error instanceof Error ? error.message.split('\n')[0]! : 'health check failed');
     }
     // Responses can arrive while the final screenshot and context shutdown are in progress.
-    await drainHealthResponseReadings(responseReadings);
+    await drainResponses();
     return finish();
   },
 };

@@ -53,17 +53,10 @@ beforeAll(async () => {
       res.statusCode = 403;
       return res.end('{}');
     }
-    if (familyDenial && ['/api/v1/me/commands', '/api/v1/jobs'].includes(path)) {
-      res.statusCode = path === '/api/v1/me/commands' ? 403 : 401;
+    if (familyDenial && path === '/api/v1/jobs') {
+      res.statusCode = 401;
       return res.end(
-        JSON.stringify({
-          error:
-            path === '/api/v1/me/commands'
-              ? 'forbidden'
-              : familyDenial === 'expected'
-                ? 'fresh_sign_in_required'
-                : 'unauthenticated',
-        }),
+        JSON.stringify({ error: familyDenial === 'expected' ? 'fresh_sign_in_required' : 'unauthenticated' }),
       );
     }
     if (
@@ -103,7 +96,6 @@ beforeAll(async () => {
       );
     return res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div data-game-id="g1"><button id="tile">Game</button></div><script>
       ${playerSession ? "fetch('/api/v1/jobs'); fetch('/api/v1/games/g1/commands'); fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread'); fetch('/api/v1/games/g1/published');" : ''}
-      ${familyDenial ? "fetch('/api/v1/me/commands');" : ''}
       ${qaSession ? "fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread');" : ''}
       document.querySelector('#tile').onclick = () => {
         document.body.insertAdjacentHTML('beforeend', '<div class="games-spotlight"><button class="games-play">Play game</button></div>');

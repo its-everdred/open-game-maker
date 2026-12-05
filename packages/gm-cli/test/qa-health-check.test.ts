@@ -18,6 +18,10 @@ import {
 } from '../src/qa-health-check.js';
 
 describe('health check diagnostics', () => {
+  it('reports an incomplete response drain when its time budget is exhausted', async () => {
+    expect(await drainHealthResponseReadings([Promise.resolve()], 0)).toBe(false);
+    expect(await drainHealthResponseReadings([], 0)).toBe(true);
+  });
   it('drains response reads queued while an earlier read is pending', async () => {
     let finishFirst!: () => void;
     let finishSecond!: () => void;
@@ -62,7 +66,7 @@ describe('health check diagnostics', () => {
       actual: string | undefined,
       error: string,
     ) => expectedHealthHttpError(role, method, `${app}${path}`, app, status, 'g1', false, actual, error);
-    expect(check('family', 'GET', '/api/v1/me/commands', 403, 'family', 'forbidden')).toBe(true);
+    expect(check('family', 'GET', '/api/v1/me/commands', 403, 'family', 'forbidden')).toBe(false);
     for (const path of [
       '/api/v1/jobs',
       '/api/v1/energy',

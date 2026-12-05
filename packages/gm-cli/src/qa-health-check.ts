@@ -5,13 +5,16 @@ export const HEALTH_DEVICES = ['iphone', 'android'] as const;
 export type CaptureInterval = { startedAtMs: number; endedAtMs: number; error: 'timeout' | 'other' | null };
 
 /** Include body reads queued while earlier reads are still settling. */
-export async function drainHealthResponseReadings(readings: Promise<void>[]): Promise<void> {
+export async function drainHealthResponseReadings(readings: Promise<void>[], maxMs = 5_000): Promise<boolean> {
   let consumed = 0;
+  const deadline = Date.now() + maxMs;
   while (consumed < readings.length) {
+    if (Date.now() >= deadline) return false;
     const pending = readings.slice(consumed);
     consumed += pending.length;
     await Promise.all(pending);
   }
+  return true;
 }
 
 /** Preserve the early probe window and the most recent capture attempts. */
@@ -71,16 +74,15 @@ export function expectedHealthHttpError(
       ((role === 'family' &&
         actualRole === 'family' &&
         method === 'GET' &&
-        ((status === 403 && errorCode === 'forbidden' && url.pathname === '/api/v1/me/commands') ||
-          (status === 401 &&
-            errorCode === 'fresh_sign_in_required' &&
-            [
-              '/api/v1/me/core-commands',
-              '/api/v1/me/executor/thread',
-              '/api/v1/jobs',
-              '/api/v1/energy',
-              `/api/v1/games/${gameId}/commands`,
-            ].includes(url.pathname)))) ||
+        status === 401 &&
+        errorCode === 'fresh_sign_in_required' &&
+        [
+          '/api/v1/me/core-commands',
+          '/api/v1/me/executor/thread',
+          '/api/v1/jobs',
+          '/api/v1/energy',
+          `/api/v1/games/${gameId}/commands`,
+        ].includes(url.pathname)) ||
         (method === 'POST' &&
           status === 403 &&
           actualRole === 'qa' &&
