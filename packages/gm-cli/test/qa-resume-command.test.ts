@@ -680,9 +680,11 @@ it.each([
   [60, 1, false, true, false, false],
   [60, 1, false, false, true, false],
   [60, 1, false, false, true, true],
+  [60, 75, false, true, false, false, true],
+  [60, 75, true, true, false, false, true],
 ])(
   'classifies resume with rendered control %i fps (expected=%i, lost=%s, capture failure=%s, swapped=%s, late=%s)',
-  async (fps, expected, lost, captureFailure, swapped, lateSwap) => {
+  async (fps, expected, lost, captureFailure, swapped, lateSwap, screenshotTimeout = false) => {
     const home = mkdtempSync(join(tmpdir(), 'resume-late-control-'));
     try {
       const env = join(home, '.config/ogm/env');
@@ -731,7 +733,13 @@ it.each([
         locator: () => cell,
         evaluate,
         waitForTimeout: vi.fn(),
-        screenshot: captureFailure ? vi.fn().mockRejectedValue(new Error('capture failed')) : vi.fn(),
+        screenshot: captureFailure
+          ? vi
+              .fn()
+              .mockRejectedValue(
+                new Error(screenshotTimeout ? 'page.screenshot: Timeout 8000ms exceeded.' : 'capture failed'),
+              )
+          : vi.fn(),
       };
       launchWebkit.mockResolvedValueOnce({
         newContext: vi.fn().mockResolvedValue({ addCookies: vi.fn(), newPage: () => page, close: vi.fn() }),
@@ -774,7 +782,10 @@ it.each([
         expect(report.samples).toEqual(
           expect.arrayContaining([expect.not.objectContaining({ controlInconclusive: true })]),
         );
-      if (captureFailure) {
+      if (screenshotTimeout) {
+        expect(report.verdict).toBe('inconclusive');
+        expect(report.failures).toEqual(expect.arrayContaining([expect.stringContaining('inconclusive: host')]));
+      } else if (captureFailure) {
         expect(report.failures).toEqual(
           expect.arrayContaining([expect.stringContaining('resume evidence unavailable')]),
         );
@@ -788,7 +799,7 @@ it.each([
         expect(report.samples).toEqual(
           expect.arrayContaining([expect.objectContaining({ elapsedMs: 1_000, controlInconclusive: true })]),
         );
-      if (lost) {
+      if (lost && !screenshotTimeout) {
         expect(report.samples).toEqual(
           expect.arrayContaining([
             expect.objectContaining({

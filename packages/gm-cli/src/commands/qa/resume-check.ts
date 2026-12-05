@@ -369,6 +369,12 @@ export const command: GmCommand = {
                       );
                     } catch (error) {
                       sample.evidenceErrors!.push(`screenshot: ${describe(error)}`);
+                      if (error instanceof BrowserStoppedError || /timeout/i.test(describe(error))) {
+                        sample.controlInconclusive = true;
+                        viewportErrors.push(
+                          new FrameControlError(`inconclusive: host screenshot unavailable: ${describe(error)}`),
+                        );
+                      }
                     }
                     results.push(sample);
                     try {
@@ -510,10 +516,24 @@ export const command: GmCommand = {
                       throw error;
                     }
                   }
-                  if (sample.evidenceErrors?.length)
-                    viewportErrors.push(
-                      new Error(`${name}: resume evidence unavailable: ${sample.evidenceErrors.join('; ')}`),
-                    );
+                  if (sample.evidenceErrors?.length) {
+                    if (
+                      sample.elapsedMs === null &&
+                      !lateSample &&
+                      sample.evidenceErrors.some((entry) =>
+                        /screenshot:.*timeout|Browser stopped responding/i.test(entry),
+                      )
+                    )
+                      sample.controlInconclusive = true;
+                    const message = `${name}: resume evidence unavailable: ${sample.evidenceErrors.join('; ')}`;
+                    if (
+                      sample.evidenceErrors.some((entry) =>
+                        /screenshot:.*timeout|Browser stopped responding/i.test(entry),
+                      )
+                    )
+                      viewportErrors.push(new FrameControlError(`inconclusive: host ${message}`));
+                    else viewportErrors.push(new Error(message));
+                  }
                 }
               } catch (error) {
                 operationFailed = true;

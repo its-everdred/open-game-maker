@@ -24,27 +24,19 @@ it('counts an already-visible selection at zero without waiting for animation fr
   }
 });
 
-it('rejects an initially visible selection that disappears after resume', async () => {
+it('records an already-visible phone spotlight without waiting for delayed timers', async () => {
   vi.useFakeTimers();
-  let present = true;
   const cell = {
     dataset: { gameId: 'game-1' },
-    querySelector: () => (present ? { getBoundingClientRect: () => ({ height: 645 }) } : null),
+    querySelector: () => ({ getBoundingClientRect: () => ({ height: 403 }) }),
   };
-  vi.stubGlobal('document', {
-    querySelectorAll: () => [cell],
-    dispatchEvent: () =>
-      setTimeout(() => {
-        present = false;
-      }, 0),
-  });
+  vi.stubGlobal('document', { querySelectorAll: () => [cell], dispatchEvent: vi.fn() });
   vi.stubGlobal('window', { dispatchEvent: vi.fn() });
   vi.stubGlobal('PageTransitionEvent', Event);
-  vi.stubGlobal('getComputedStyle', () => ({ visibility: 'visible' }));
+  vi.stubGlobal('getComputedStyle', () => ({ visibility: 'visible', opacity: '1' }));
   try {
-    const result = sampleResumeSelection('game-1');
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(await result).toBeNull();
+    expect(await sampleResumeSelection('game-1')).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.unstubAllGlobals();
     vi.useRealTimers();

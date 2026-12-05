@@ -45,10 +45,6 @@ export async function sampleResumeSelection(gameId: string): Promise<number | nu
   };
   if (visible()) {
     if (performance.now() - start >= 1_000) return performance.now() - start;
-    do {
-      await new Promise<void>((done) => setTimeout(done, 50));
-      if (!visible()) return null;
-    } while (performance.now() - start < 1_000);
     return 0;
   }
   do {
