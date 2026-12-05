@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ReviewAnswerPayload } from '@ogm/contracts';
-import { reviewOptionImageReady, reviewRoundMediaReady } from './qa-review-media.js';
+import { decodeQaMedia, reviewOptionImageReady, reviewRoundMediaReady } from './qa-review-media.js';
 import { swipeReviewMedia as swipe } from './qa-review-touch.js';
 
 import {
@@ -40,6 +40,8 @@ export type ReviewE2eConfig = {
   breakMedia: boolean;
   /** One id per run, so a viewport's fixtures never meet another's. */
   stamp: string;
+  /** Run creator-accessible checks only; owner verdicts are checked separately. */
+  creatorOnly?: boolean;
 };
 
 export type ViewportResult = { viewport: string; ok: boolean; failure?: string; stills: string[]; url?: string };
@@ -151,8 +153,6 @@ async function runViewport(
         stills.push(file);
       }),
     );
-    await ticketPage.close();
-    ticketPage = undefined;
     const seeded = await internal(config, '/review-fixtures', {
       method: 'POST',
       body: JSON.stringify({
@@ -162,6 +162,40 @@ async function runViewport(
     });
     if (typeof seeded.gameId !== 'string' || typeof seeded.decisionId !== 'string')
       throw new StepFailed('the fixture seed did not identify its game Command');
+    if (config.creatorOnly) {
+      if (typeof seeded.roundId !== 'string')
+        throw new StepFailed('the fixture seed did not identify its review round');
+      await step('check creator review access', async () => {
+        const response = await context.request.get(
+          `${config.origin}/api/v1/games/${encodeURIComponent(seeded.gameId as string)}/review-rounds`,
+        );
+        if (!response.ok()) throw new StepFailed(`review list returned ${response.status()}`);
+        const data = (await response.json()) as {
+          rounds?: { id: string; question: string; media: { kind: string; url: string }[] }[];
+        };
+        const round = data.rounds?.find((item) => item.id === seeded.roundId);
+        if (!round || round.question !== 'QA review round') throw new StepFailed('seeded review is missing');
+        for (const kind of ['still', 'clip', 'audio'] as const) {
+          const item = round.media.find((entry) => entry.kind === kind);
+          if (!item) throw new StepFailed(`review has no ${kind}`);
+          const url = new URL(item.url, config.origin);
+          if (url.origin !== config.origin) throw new StepFailed('review media has an unexpected origin');
+          const media = await context.request.get(url.href);
+          const expectedType = { still: 'image/', clip: 'video/', audio: 'audio/' }[kind];
+          const mediaType = media.headers()['content-type']?.toLowerCase() ?? '';
+          if (!media.ok() || !expectedType || !mediaType.startsWith(expectedType) || (await media.body()).length === 0)
+            throw new StepFailed(`review ${kind} failed to load`);
+          const decoded = await ticketActive.evaluate(decodeQaMedia, { mediaUrl: url.href, mediaKind: kind });
+          if (!decoded) throw new StepFailed(`review ${kind} failed to decode`);
+        }
+        const commands = await context.request.get(`${config.origin}/api/v1/me/commands`);
+        if (commands.status() !== 403)
+          throw new StepFailed(`non-owner command feed returned ${commands.status()}, expected 403`);
+      });
+      return { viewport: name, ok: true, stills };
+    }
+    await ticketPage.close();
+    ticketPage = undefined;
     const answerPath = `/api/v1/games/${encodeURIComponent(seeded.gameId)}/commands/${encodeURIComponent(seeded.decisionId)}/answer`;
     if (config.breakMedia) {
       const picture = readFileSync(new URL('still.png', MEDIA_DIR));

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# OGM QA review hook: after a deploy, run the prod review E2E (`gm qa review-e2e`) when the deploy touched the review
+# OGM QA review hook: after a deploy, check creator ticket and review reads (`gm qa review-e2e --creator-only`) when it touched the review
 # screens or the review API, and the prod voice E2E (`gm qa voice-e2e`, #879) when it touched a voice path, and wake the
 # Executor when a run fails. New Game runs for template, games API or commit-service changes and on the daily timer.
 # Deploys that touch a player's boot path (the shell, the bridge, the SDK, the games host, publishing) also play every
 # published game in the production shell (ops/bin/ogm-qa-game-play, #1272); a game publish plays that game.
-# Deploys that touch the ticket chat run its round trip as the QA creator (`gm qa ticket-chat`, #1417).
+# Ticket-chat changes check creator message delivery (`gm qa ticket-chat --creator-only`, #1417).
+# Owner verdicts are unchecked here; the full owner checks remain separate.
 # Every run also checks that paid APIs stay refused to games while the admin setting is off (ops/bin/ogm-qa-paid-apis).
 # The host's auto-update calls it right after a successful deploy with the commits it
 # deployed from and to.
@@ -20,9 +21,9 @@
 #
 # Review paths: apps/web/src/**review**, the deck's apps/web/src/features/{worker-builds,commands-inbox}/ and
 # app/StudioMenu*, and services/api/src/{review-rounds,commands,previews,qa,worker-progress,blobs,blob-proxy}/. Voice
-# paths: the list in ops/voice-paths, the same one CI's voice host job reads. Before the runs it mints a fresh QA session
+# paths: the list in ops/voice-paths, the same one CI's voice host job reads. Before the runs it signs in the QA creator
 # (ops/bin/ogm-qa-session). Stills land in <repo>/assets-local/review/app/{qa-e2e,voice-e2e}/<want>/ and each run's log
-# in ~/.local/state/ogm/qa/{review-e2e,voice-e2e}/<want>.log. Prints each E2E's last line, `exit=<n> qa-review-e2e` and
+# in ~/.local/state/ogm/qa/{review-e2e,voice-e2e}/<want>.log. Prints each E2E's last line, `exit=<n> qa-review-creator-e2e` and
 # `exit=<n> qa-voice-e2e`.
 #
 # exit 0 passed or nothing to check; 1 an E2E or the session failed; 64 bad usage.
@@ -252,7 +253,8 @@ for kind in "${runs[@]}"; do
   [[ $kind == game-play ]] && name=qa-game-play
   [[ $kind == paid-apis ]] && name=qa-paid-apis
   [[ $kind == executor-notify ]] && name=qa-executor-notify
-  [[ $kind == ticket-chat ]] && name=qa-ticket-chat
+  [[ $kind == review ]] && name=qa-review-creator-e2e
+  [[ $kind == ticket-chat ]] && name=qa-ticket-chat-creator
   [[ $kind == phone-performance ]] && name=qa-phone-performance
   stills=qa-e2e
   [[ $kind == voice ]] && stills=voice-e2e
@@ -286,7 +288,9 @@ for kind in "${runs[@]}"; do
     elif [[ $kind == game-boot ]]; then
       timeout --kill-after=30 "$limit" ${OGM_QA_GAME_BOOT:-$repo/ops/bin/ogm-qa-game-boot} >> "$log" 2>&1
     elif [[ $kind == ticket-chat ]]; then
-      (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa ticket-chat) >> "$log" 2>&1
+      (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa ticket-chat --creator-only) >> "$log" 2>&1
+    elif [[ $kind == review ]]; then
+      (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa review-e2e --creator-only --sha "$sha" --out "$repo/assets-local/review/app/$stills/$sha") >> "$log" 2>&1
     elif [[ $kind == games-cache ]]; then
       (cd "$repo" && timeout --kill-after=30 "$limit" $gm qa games-cache --game blobs --json) >> "$log" 2>&1
     else

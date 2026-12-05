@@ -10,7 +10,7 @@ const json = (body: unknown, status = 200) =>
 
 // A stand-in for the API's QA routes: it stores the upload, shows it on the message and records what the worker gets.
 // `tamper` makes the worker receive other bytes than the thread shows; `mute` drops the verdict on the way.
-function fakeApi({ tamper = false, mute = false } = {}) {
+function fakeApi({ tamper = false, mute = false, nonOwner = false } = {}) {
   let image = new Uint8Array();
   let sent: { text: string } | undefined;
   let answer: string | undefined;
@@ -50,6 +50,7 @@ function fakeApi({ tamper = false, mute = false } = {}) {
       });
     if (path === '/api/v1/blobs/sha256/ab') return new Response(image, { headers: { 'content-type': 'image/webp' } });
     if (path === '/api/v1/blobs/sha256/cd') return new Response('png', { headers: { 'content-type': 'image/png' } });
+    if (path === '/api/v1/me/commands' && nonOwner) return json({ error: 'forbidden' }, 403);
     if (path === '/api/v1/me/commands')
       return json({
         commands: [
@@ -83,6 +84,20 @@ describe('qa ticket-chat (#1417)', () => {
       ['verdict', true],
     ]);
     expect(ticketChatPassed(steps)).toBe(true);
+  });
+
+  it('checks creator delivery and the owner boundary without claiming a verdict', async () => {
+    const steps = await ticketChat({ ...config, creatorOnly: true }, fakeApi({ nonOwner: true }));
+    expect(steps.map((step) => [step.name, step.ok])).toEqual([
+      ['send', true],
+      ['thread', true],
+      ['delivered', true],
+      ['owner-boundary', true],
+    ]);
+    expect(ticketChatPassed(steps, true)).toBe(true);
+    expect(ticketChatPassed(steps)).toBe(false);
+    const unexpectedAccess = await ticketChat({ ...config, creatorOnly: true }, fakeApi());
+    expect(ticketChatPassed(unexpectedAccess, true)).toBe(false);
   });
 
   it('fails when the worker receives a different picture than the creator sees', async () => {

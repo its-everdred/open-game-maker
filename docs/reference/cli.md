@@ -126,6 +126,10 @@ The publish host's `api.env` supplies `OGM_APP_ORIGIN` for the owner link and `O
 
 For a review Play link, `gm qa review-play <url> --storage-state <qa-state> --json` observes the exact URL in iPhone-size WebKit for 60 seconds. It reports crashes, repeated frame navigation, and available heap and DOM image estimates; CSS, canvas and GPU image memory are not measured. A physical iPhone remains a separate check.
 
+For a dedicated non-owner QA creator, `gm qa review-e2e --creator-only` checks ticket details, review reads and decoded media,
+and `gm qa ticket-chat --creator-only` checks message delivery. Both verify the owner-only Command feed denies that
+creator and explicitly report owner verdicts unchecked; omit the flag for the full owner checks.
+
 The post-publish check runs through `ops/bin/ogm-qa-review-hook`; it also plays the published game in the production
 shell with `gm qa play-check <game id> <build id> --out <dir>` in iPhone-size WebKit (first frame, first tap path, one input, and a 60-second crash watch; see the ops
 runbook), after `gm qa frame-check <frame url> --app <origin>...` frames that build in WebKit on every app domain and

@@ -456,8 +456,8 @@ It runs two parts and never creates or deletes a game on prod:
 - **Prod:** the QA session, `ogm-qa-signin`, `gm qa voice-e2e`, `gm qa review-e2e`, `gm qa ticket-chat`,
   `qa-energy-budget`, `ogm-qa-paid-apis`, `ogm-qa-game-boot`, `ogm-qa-game-play` and `ogm-qa-coming-soon`.
 
-The agent-facing QA creator checks currently cannot pass with the internally minted QA session; see the sign-in
-limitation under “Check new game creation on prod”.
+The dedicated QA creator signs in through a fresh magic link. The full review and ticket-chat owner verdict checks
+still require an instance-owner session with access to the QA game; without one the launch report remains NO-GO.
 
 The table keeps app checks and game checks apart, records the checkout, where each row ran and on which surface, and
 lists every prod write with its reason under Prod writes; a new check that writes to prod needs that line. GO means
@@ -488,9 +488,11 @@ address, origin or database.
 
 ## Check new game creation on prod
 
-The internally minted `ogm-qa-session` session does not have passkey or magic-link proof and cannot call agent-facing
-routes. The automated QA creator checks below require an updated sign-in workflow before they can run under this policy.
-The QA player sign-in remains usable for play and for checking that agent routes are denied.
+The QA creator signs in through the normal magic-link flow at the start of each host run. Add its dedicated address to
+`OGM_QA_EMAILS` so the sign-in message is available in the host inbox. The QA host also needs a working systemd
+user bus that permits transient scopes; sign-in fails closed if its browser cannot be contained in one. Internally minted sessions alone do not have
+agent-route proof; the separate QA player account remains restricted. Magic-link requests are limited to ten per hour
+per address and per source IP; schedule repeated QA runs accordingly and wait for the limit to reset if necessary.
 
 On the host after deploy, run `gm qa new-game-e2e --sha <deployed sha>` with the QA creator session from
 `ops/bin/ogm-qa-session`. The host needs ffmpeg, its user service manager, and a `gh` credential with write access to
@@ -519,24 +521,23 @@ Actual paid spend remains unknown when the upstream data cannot distinguish bill
 The API checks resource readings every minute and emails allowed administrators and configured maintainers at 95% use,
 once per resource and reset period; unavailable or stale readings do not trigger mail.
 
-The following check requires an eligible non-QA creator session with fresh passkey or magic-link proof; the current
-`ogm-qa-session` cannot provide it. `ops/bin/qa-energy-budget` must be updated for that workflow before it can run
-on the API host. The current check sets the dedicated QA account's weekly limits to zero and verifies the draft, job and report routes return the personal interim-limit
+`ops/bin/qa-energy-budget` signs the dedicated creator in afresh and sets the dedicated QA account's weekly limits to zero and verifies the draft, job and report routes return the personal interim-limit
 refusal and reset. Its fence prevents dispatch even if a limit check fails. The command restores the prior QA budget and
 removes its probe report. If the command is interrupted, run `ops/bin/qa-energy-budget --recover` before the next check.
 
 ## Check the review deck on prod
 
-`gm qa review-e2e` requires an updated sign-in workflow before it can access agent routes. It is intended to check a
-review round and a three-option Command in the deployed app. The current QA creator is its own account: a maker in a family of its own
-that owns one private game (`QA Review`), never a person's account, and unlike the family member `ogm-qa-signin`
-signs in. The QA game has no repository and no aiur instance: its rounds and Commands are seeded on the host, and what
+`gm qa review-e2e` checks a review round and a three-option Command in the deployed app. Review decisions and
+Command answers require the configured instance owner; the dedicated QA maker cannot perform those owner-only steps. The current QA creator is its own account: a maker in a family of its own
+that owns one private game (`QA Review`), never a person's account. It is separate from the family-member account used
+for play checks. The QA game has no repository and no aiur instance: its rounds and Commands are seeded on the host, and what
 the app sends to aiur for it is recorded on the host instead of starting an agent.
 
 1. `ops/bin/ogm-qa-session` creates the QA account the first time (`qa@<app host>` unless `--email` names another
-   address no one signs in with) and mints a 7-day session into `~/.config/ogm/env/qa.env` (mode 600). It prints the
+   address no one signs in with), then signs in through a magic link and writes the session into `~/.config/ogm/env/qa.env` (mode 600). It prints the
    account, the game and the key names it wrote, never the cookie.
-2. `gm qa review-e2e --sha <deployed sha>`, at 390×844, 844×390, 820×1180 and 1180×820: seeds a round (picture, clip,
+2. After obtaining a fresh instance-owner session with edit access to the QA game, run
+   `gm qa review-e2e --sha <deployed sha>`, at 390×844, 844×390, 820×1180 and 1180×820: seeds a round (picture, clip,
    sound) and a Command (A picture, B clip, C sound), verifies the image decodes and the video and audio load, swipes
    the round right, undoes, swipes it left with a note, views B and C, picks B with a note, and checks that both
    verdicts reached the QA game's aiur boundary and that the deck showed no error.
@@ -554,13 +555,16 @@ the app sends to aiur for it is recorded on the host instead of starting an agen
    It deletes its fixtures, saves stills per size in `assets-local/review/app/qa-e2e/<sha>/` and ends with
    `exit=<n> qa-review-e2e` (0 passed, 1 failed). `--inject-regression` hides the round's note box and
    `--break-media` answers the review picture with a 404, each to prove a broken deck fails the run.
-3. After a deploy, auto-update calls `ops/bin/ogm-qa-review-hook <have> <want> --attention <file>`. It runs both
-   steps when the deploy changed the review deck (`apps/web/src/**review**`,
+3. After a deploy, auto-update calls `ops/bin/ogm-qa-review-hook <have> <want> --attention <file>`. Its
+   `--creator-only` replacement checks ticket details at four sizes, reads the seeded review, loads and decodes its media, and confirms
+   the non-owner Command feed is denied. It reports `qa-review-creator-e2e`; owner review and Command verdicts are
+   unchecked. The full `gm qa review-e2e` requires a freshly signed-in instance owner with edit access to the QA game and is not claimed by this check.
+   It runs when the deploy changed the review deck (`apps/web/src/**review**`,
    `apps/web/src/features/{worker-builds,commands-inbox}/`, `apps/web/src/app/StudioMenu*`) or the review API
    (`services/api/src/{review-rounds,commands,previews,qa,worker-progress,blobs,blob-proxy}/`) and appends one line to the attention file when the run fails, which wakes the Executor. Its log is
    `~/.local/state/ogm/qa/review-e2e/<sha>.log`.
 
-   Every app deploy also measures phone performance after minting the QA session. The check uses a fresh Chromium
+   Every app deploy also measures phone performance after signing in the QA creator. The check uses a fresh Chromium
    context for each surface, an Android-sized viewport, 4x CPU slowdown and a 4G network profile (150 ms latency,
    1.6 Mbps down); it is an emulation, not a physical-phone benchmark. Service workers are blocked to prevent writes
    outside the QA save guard, so the repeat load does not measure service-worker caching. It records cold and repeat loads of the games
@@ -620,8 +624,7 @@ fails. Run `ops/bin/ogm-voice-host build` and `restart` before it when the voice
 
 ## Check the ticket chat round trip
 
-`gm qa ticket-chat` (#1417) requires an updated sign-in workflow before it can access agent routes. It is intended to
-chat with a running QA ticket over the app API. It seeds a running ticket and a worker reply on the QA game, then:
+`gm qa ticket-chat` (#1417) chats with a running QA ticket over the app API when signed in as the instance owner with edit access to the QA game. It seeds a running ticket and a worker reply on the QA game, then:
 
 1. send: uploads a picture and posts it with words to the ticket's conversation.
 2. thread: the conversation shows the message as delivered, with the picture, which loads.
@@ -632,10 +635,13 @@ chat with a running QA ticket over the app API. It seeds a running ticket and a 
 It makes no agent run and spends nothing: the QA game's aiur boundary records what a real daemon would receive (a real
 daemon writes the picture into the worker's `.aiur/inbox/`). The real worker leg is checked on a phone. It shares the
 review E2E's lock, because both seed and clear Commands on the QA game, and deletes its fixtures when it ends. It prints
-one line per step and ends with `exit=<n> qa-ticket-chat`. `ogm-qa-review-hook` runs it after a deploy that touches the
+one line per step and ends with `exit=<n> qa-ticket-chat`. The deploy hook instead runs `--creator-only`, which verifies
+send, thread and delivery as the dedicated QA creator and confirms the owner-only feed rejects that creator. It reports
+`qa-ticket-chat-creator`; reply and verdict are unchecked. The isolated API tests exercise the full owner flow, and
+`ogm-qa launch` retains the full check rather than claiming a GO for this partial check. The hook runs after a deploy that touches the
 ticket chat (`apps/web/src/features/worker-builds/`, the composer, the API's `worker-progress`, `qa`, `build-chat` or
 `commands` routes, or `packages/aiur-client/`), logs to `~/.local/state/ogm/qa/ticket-chat/<sha>.log`, and appends a
-`qa-ticket-chat failed` line to the attention file when it fails.
+`qa-ticket-chat-creator failed` line to the attention file when it fails.
 
 ## Check paid APIs stay off during gameplay
 
