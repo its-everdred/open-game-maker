@@ -69,21 +69,17 @@ function renderMenu() {
 const creator = { capability: 'creator', platformRole: 'none' };
 
 // #1782: a family creator who is not the instance owner polled /me/commands and /me/core-commands into 403s on every
-// game page, and the production game-health matrix counted each one as a P0 failure.
-it('never asks for Commands as a creator the API says cannot read them', () => {
-  state.me = { ...creator, commandOwner: false };
-  expect(renderMenu()).toEqual([undefined]);
-});
-
-it('reads Commands as the instance owner', () => {
-  state.me = { ...creator, commandOwner: true };
-  expect(renderMenu()).toContain('u_member');
-});
-
-it('waits for the account before asking, and keeps the inbox on an API that predates the field', () => {
-  expect(renderMenu()).toEqual([undefined]);
-  cleanup();
-  state.calls = { creator: [], review: [], core: [] };
-  state.me = creator;
-  expect(renderMenu()).toContain('u_member');
+// game page, and the production game-health matrix counted each one as a P0 failure. The owner must keep the inbox,
+// including against an API that predates the field.
+it('asks for Commands only once the API says this creator may read them', () => {
+  const principals = (me: Record<string, unknown> | undefined) => {
+    cleanup();
+    state.me = me;
+    state.calls = { creator: [], review: [], core: [] };
+    return renderMenu();
+  };
+  expect(principals({ ...creator, commandOwner: false })).toEqual([undefined]);
+  expect(principals(undefined)).toEqual([undefined]);
+  expect(principals({ ...creator, commandOwner: true })).toContain('u_member');
+  expect(principals(creator)).toContain('u_member');
 });
