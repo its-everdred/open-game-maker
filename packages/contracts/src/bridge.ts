@@ -326,6 +326,7 @@ export const gameToHostSchema = z
         manifest: readyManifestSchema,
         marks: z.array(z.tuple([z.string(), z.number()])),
         firstFrameSignal: z.boolean().optional(),
+        reportCaptureAsync: z.boolean().optional(),
         startupHold: z.boolean().optional(),
       }),
     ),

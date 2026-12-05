@@ -129,7 +129,7 @@ export async function encodeReportFrame(
       worker = new Worker(url);
       const copy = await createImageBitmap(bitmap);
       const blob = await new Promise<Blob | undefined>((resolve) => {
-        const timer = setTimeout(() => resolve(undefined), 3_000);
+        const timer = setTimeout(() => resolve(undefined), 10_000);
         worker!.onmessage = ({ data }) => {
           clearTimeout(timer);
           resolve(data instanceof Blob ? data : undefined);
@@ -168,7 +168,7 @@ export async function encodeReportFrame(
     context.drawImage(bitmap, 0, 0);
     for (const quality of [0.8, 0.6, 0.4, 0.2]) {
       const blob = await new Promise<Blob | null>((resolve) => {
-        const timer = setTimeout(() => resolve(null), 2_000);
+        const timer = setTimeout(() => resolve(null), 10_000);
         canvas.toBlob(
           (value) => {
             clearTimeout(timer);

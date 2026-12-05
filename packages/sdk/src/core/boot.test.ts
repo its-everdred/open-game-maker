@@ -409,6 +409,7 @@ describe('boot', () => {
           manifest: expect.objectContaining({ ...module.manifest, saveSchema: 1, migratesFrom: 0 }),
           marks: expect.any(Array),
           firstFrameSignal: true,
+          reportCaptureAsync: true,
         }),
       }),
     );

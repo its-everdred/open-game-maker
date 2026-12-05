@@ -148,7 +148,8 @@ export class HostBridge {
     const parsed = hostToGameSchema.safeParse({ v: 1, id: this.nextId(), t: 'capture.still', payload: { offsetMs } });
     if (!parsed.success) throw new TypeError('invalid capture.still payload');
     try {
-      const reply = await this.transport.request<Envelope<string, unknown>>(parsed.data, 15_000);
+      const timeout = this.readyPayload.reportCaptureAsync === true ? 55_000 : 500;
+      const reply = await this.transport.request<Envelope<string, unknown>>(parsed.data, timeout);
       const result = gameToHostSchema.safeParse(reply);
       if (!result.success || result.data.t !== 'capture.frame') return undefined;
       const { image, fallback } = result.data.payload;
