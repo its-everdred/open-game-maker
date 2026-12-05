@@ -33,6 +33,7 @@ it('writes measured data and a named editable artboard from a broker response', 
     width: 20,
     height: 20,
     palette: [{ hex: '#ff0000', role: 'red' }],
+    visionParts: answer.parts,
     parts: answer.parts,
   });
   expect(readFileSync(join(root, 'artboard', 'index.html'), 'utf8')).toContain('data-part="play"');

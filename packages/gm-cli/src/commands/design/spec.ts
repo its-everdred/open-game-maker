@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { edges, palette, regions } from '../../design/measure.js';
 import { scaffold } from '../../design/scaffold.js';
+import { refineParts } from '../../design/refine.js';
 import { parseVision } from '../../design/vision.js';
 import { workspaceRoot } from '../../outbox.js';
 import { catalogRoot } from '../../skills/catalog.js';
@@ -57,6 +58,7 @@ export const command: GmCommand = {
     );
     const answer = await readFile(resolve(root, result.stdout.trim()), 'utf8');
     const measured = parseVision(answer, info.width, info.height, colors.length);
+    const refined = refineParts(measured.parts, data, info.width, info.height);
     await mkdir(dirname(out), { recursive: true });
     await mkdir(out);
     await writeFile(
@@ -70,14 +72,15 @@ export const command: GmCommand = {
           palette: colors.map((color, i) => ({ ...color, role: measured.paletteRoles[i] })),
           candidates: boxes,
           edges: lines,
-          parts: measured.parts,
+          visionParts: measured.parts,
+          parts: refined,
         },
         null,
         2,
       ) + '\n',
       { flag: 'wx' },
     );
-    await writeFile(join(out, 'index.html'), scaffold(info.width, info.height, measured.parts, measured.background), {
+    await writeFile(join(out, 'index.html'), scaffold(info.width, info.height, refined, measured.background), {
       flag: 'wx',
     });
     ctx.out(`wrote ${out}; review and refine the artboard against the image before approving it`);

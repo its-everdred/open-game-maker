@@ -73,3 +73,12 @@ it('rejects duplicate names, missing font measurements and out-of-bounds vision 
     parseVision(JSON.stringify({ ...body, parts: [{ ...part, fontSize: undefined }] }), 20, 20, 1),
   ).toThrow();
 });
+
+it('refines estimated panels to nearby measured edges without shifting text', async () => {
+  const { refineParts } = await import('../src/design/refine.js');
+  const data = new Uint8Array(20 * 20 * 3);
+  for (let y = 4; y < 12; y++) for (let x = 5; x < 15; x++) data[(y * 20 + x) * 3] = 255;
+  const panel = { name: 'panel', kind: 'panel' as const, x: 6, y: 5, width: 8, height: 6, color: '#ff0000' };
+  const text = { ...panel, name: 'text', kind: 'text' as const };
+  expect(refineParts([panel, text], data, 20, 20)).toEqual([{ ...panel, x: 5, y: 4, width: 10, height: 8 }, text]);
+});
