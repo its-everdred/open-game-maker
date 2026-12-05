@@ -1,6 +1,6 @@
 import { publishedPlayLink } from '@ogm/contracts';
 import { readFile } from 'node:fs/promises';
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import {
@@ -53,6 +53,7 @@ export type CommandRequestPayload = {
   topic?: string;
   choiceKind?: 'media' | 'audio' | 'gameplay' | 'rules' | 'feel' | 'controls' | 'confirmation' | 'verdict';
   playLink?: string;
+  parity?: string;
   play_url?: string;
   choice_kind?: 'media' | 'gameplay' | 'rules' | 'feel' | 'controls' | 'confirmation' | 'verdict';
   eventMedia?: Record<
@@ -191,7 +192,7 @@ export function buildEmitEvent(payload: CommandRequestPayload, decide?: DecideCo
         short_summary: decide?.topic ?? 'Direction command for the creator',
         long_context_markdown: `<!-- gm-command:${payload.command_id} -->\n${CREATOR_AUDIENCE_MARKER}\n<!-- gm-choice-kind:${payload.choiceKind ?? 'media'} -->\n${
           key === undefined ? '' : `${decisionKeyMarker(key)}\n`
-        }${metadata.size > 0 ? `${reviewMetaMarker(metadata)}\n` : ''}${payload.playLink ? `<!-- gm-play-link:${payload.playLink} -->\n` : ''}${
+        }${metadata.size > 0 ? `${reviewMetaMarker(metadata)}\n` : ''}${payload.playLink ? `<!-- gm-play-link:${payload.playLink} -->\n` : ''}${payload.parity ? `<!-- gm-parity:${payload.parity} -->\n` : ''}${
           playables.size > 0
             ? `Options are slices of the game the creator plays in the review deck.\n${playableMarker(playables)}`
             : 'Options are previews already posted in the build chat.'
@@ -253,6 +254,9 @@ export async function requestCommand(
       'gameplay, rules, feel and controls decisions need a published play link',
       'ship your recommendation and raise the review once a playable build exists; use /play/<slug>, /live/<slug>/<ticket>, or /g/<game>?build=<id>',
     );
+  const parity = typeof flags.parity === 'string' ? resolve(ctx.cwd, flags.parity) : undefined;
+  if (parity && (!parity.endsWith('.json') || /\s/.test(parity) || !existsSync(parity)))
+    throw new UsageError('--parity needs the parity.json written by gm design parity', 'gm help design parity');
   if (URL_TEXT.test(question) || optionPairs.some(([, label]) => URL_TEXT.test(label)))
     throw new UsageError('the question and labels must not contain links', 'use --playable to let the creator try it');
   if (new Set(ids).size !== ids.length)
@@ -541,6 +545,7 @@ export async function requestCommand(
         ? 'audio'
         : (choiceKind as CommandRequestPayload['choiceKind']),
     ...(playLink ? { playLink } : {}),
+    ...(parity ? { parity } : {}),
     eventMedia,
   };
 }
@@ -578,6 +583,7 @@ export const command: GmCommand = {
       help: 'media (default), gameplay, rules, feel, controls, confirmation, or verdict',
     },
     'play-link': { type: 'string', help: 'HTTPS published build URL for gameplay reviews' },
+    parity: { type: 'string', help: 'parity.json from gm design parity for a game UI round' },
     media: {
       type: 'string',
       multiple: true,

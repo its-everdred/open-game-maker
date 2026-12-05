@@ -121,7 +121,7 @@ export class MediaStager {
     this.legacyMedia = legacyMedia;
   }
 
-  private permitted(path: string): boolean {
+  permitted(path: string): boolean {
     return this.allowedRoots.some((root) => {
       const rel = relative(realpathSync(root), path);
       return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
