@@ -624,6 +624,7 @@ describe('StudioMenu', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
       target: { value: 'The gate froze' },
     });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(file).toHaveBeenCalledWith('The gate froze', 'frame log', expect.any(String), []));
   });

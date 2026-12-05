@@ -574,6 +574,7 @@ describe('GameScreen', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Describe the issue' }), {
       target: { value: 'The door is stuck' },
     });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/reports', expect.anything()));
