@@ -186,9 +186,10 @@ describe('qa play-check published build', () => {
     { declared: false, failLandscape: false, requireReplay: false },
     { declared: true, failLandscape: true, requireReplay: false },
     { declared: true, failLandscape: false, requireReplay: true },
+    { declared: true, failLandscape: false, requireReplay: true, starved: true },
   ])(
     'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay)',
-    async ({ declared, failLandscape, requireReplay }) => {
+    async ({ declared, failLandscape, requireReplay, starved }) => {
       const root = tempDir();
       try {
         const env = join(root, 'env');
@@ -251,15 +252,19 @@ describe('qa play-check published build', () => {
             goto: vi.fn(),
             waitForTimeout: vi.fn(),
             evaluate: vi.fn(async (evaluate: () => unknown) =>
-              evaluate.toString().includes('captureReplay')
-                ? undefined
-                : {
-                    bridge: 'ready',
-                    trace: [
-                      { dir: 'in', t: 'load.frame', ms: 1, n: 1 },
-                      { dir: 'in', t: 'load.done', ms: 2, n: 1 },
-                    ],
-                  },
+              evaluate.name === 'samplePlayFrames'
+                ? starved
+                  ? 0
+                  : 30
+                : evaluate.toString().includes('captureReplay')
+                  ? undefined
+                  : {
+                      bridge: 'ready',
+                      trace: [
+                        { dir: 'in', t: 'load.frame', ms: 1, n: 1 },
+                        { dir: 'in', t: 'load.done', ms: 2, n: 1 },
+                      ],
+                    },
             ),
             getByRole: () => ({ isVisible: async () => false }),
             frameLocator: vi.fn(),
@@ -301,17 +306,19 @@ describe('qa play-check published build', () => {
             stall: 0,
             'require-replay': requireReplay,
           }),
-        ).toBe(failLandscape || requireReplay ? 1 : 0);
+        ).toBe(starved ? 75 : failLandscape || requireReplay ? 1 : 0);
         expect(launch).toHaveBeenCalledWith();
         expect(newContext).toHaveBeenCalledWith(
           expect.objectContaining({
-            deviceScaleFactor: 3,
+            deviceScaleFactor: 1,
             hasTouch: true,
             userAgent: 'iPhone WebKit test agent',
           }),
         );
         const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
-        if (requireReplay)
+        if (starved)
+          expect(report.failures).toEqual([expect.stringContaining('phone: inconclusive: host frame starvation')]);
+        else if (requireReplay)
           expect(report.failures).toEqual([
             expect.stringContaining('phone: the check stopped: required replay capture is unavailable'),
             expect.stringContaining('phone-landscape: the check stopped: required replay capture is unavailable'),
