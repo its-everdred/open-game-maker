@@ -13,7 +13,7 @@ email=${OGM_QA_EMAIL:-$(env_value qa OGM_QA_EMAIL)}
 [[ -n $email || $# -eq 1 ]] || { printf '%s\n' 'qa-energy-budget: run ogm-qa-session first' >&2; exit 65; }
 if [[ $# -eq 0 ]]; then
   repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
-  "${OGM_QA_SESSION_CMD:-$repo/ops/bin/ogm-qa-session}" || exit $?
+  "${OGM_QA_SESSION_CMD:-$repo/ops/bin/ogm-qa-session}" --email "$email" || exit $?
 fi
 cookie_name=$(env_value qa OGM_QA_SESSION_COOKIE_NAME)
 cookie_value=$(env_value qa OGM_QA_SESSION_COOKIE)

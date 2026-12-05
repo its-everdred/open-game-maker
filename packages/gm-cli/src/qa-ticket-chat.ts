@@ -16,6 +16,7 @@ export type TicketChatConfig = {
   internalToken: string;
   cookie: { name: string; value: string };
   run: string;
+  creatorOnly?: boolean;
 };
 export type TicketChatStep = { name: string; ok: boolean; detail?: string; failure?: string };
 
@@ -100,6 +101,18 @@ export async function ticketChat(config: TicketChatConfig, fetcher: typeof fetch
       return `${file.mime_type} matches the thread`;
     });
 
+    if (config.creatorOnly) {
+      await step('owner-boundary', async () => {
+        const response = await fetcher(`${config.api}/api/v1/me/commands`, {
+          headers: { cookie: `${config.cookie.name}=${config.cookie.value}` },
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (response.status !== 403)
+          throw new StepFailed(`non-owner command feed returned ${response.status}, expected 403`);
+        return 'owner-only command feed denied';
+      });
+      return steps;
+    }
     let version = 0;
     await step('reply', async () => {
       const page = await json<{ commands: { decision_id: string; version: number; ticket: string | null }[] }>(
@@ -141,6 +154,7 @@ export async function ticketChat(config: TicketChatConfig, fetcher: typeof fetch
 
 export const TICKET_CHAT_STEPS = ['send', 'thread', 'delivered', 'reply', 'verdict'] as const;
 
-export function ticketChatPassed(steps: TicketChatStep[]): boolean {
-  return TICKET_CHAT_STEPS.every((name) => steps.some((step) => step.name === name && step.ok));
+export function ticketChatPassed(steps: TicketChatStep[], creatorOnly = false): boolean {
+  const required = creatorOnly ? ['send', 'thread', 'delivered', 'owner-boundary'] : TICKET_CHAT_STEPS;
+  return required.every((name) => steps.some((step) => step.name === name && step.ok));
 }

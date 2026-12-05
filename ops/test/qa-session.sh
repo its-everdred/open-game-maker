@@ -21,8 +21,9 @@ cat > "$scratch/signin" <<'SIGNIN'
 set -eu
 [[ -z ${QA_TOKEN:-} && -z ${OGM_INTERNAL_TOKEN:-} ]] || exit 1
 while (($#)); do
-  case "$1" in --out) out=$2; shift 2;; *) shift 2;; esac
+  case "$1" in --out) out=$2; shift 2;; --email) email=$2; shift 2;; *) shift 2;; esac
 done
+[[ $email == qa@app.example.test ]] || exit 1
 [[ ${OGM_TEST_SIGNIN_FAIL:-0} == 0 ]] || exit 1
 printf '%s\n' '{"cookies":[{"name":"__Secure-better-auth.session_token","value":"FRESH-COOKIE","expires":2000000000}]}' > "$out"
 SIGNIN
@@ -49,6 +50,7 @@ const server = createServer((req, res) => {
   req.on('data', (chunk) => (body += chunk));
   req.on('end', () => {
     appendFileSync(log, `${req.method} ${req.url} ${req.headers['x-ogm-internal']} ${body}\n`);
+    if (mode === 'stall') return;
     if (mode === 'refuse') {
       res.writeHead(409, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ error: { code: 'qa_email_in_use' } }));
@@ -69,6 +71,7 @@ SERVER
 
 start_server() {
   : > "$scratch/requests"
+  : > "$scratch/port"
   node "$scratch/server.mjs" "$scratch/requests" "$1" > "$scratch/port" &
   server_pid=$!
   for _ in $(seq 50); do [[ -s $scratch/port ]] && break; sleep 0.1; done
@@ -86,6 +89,17 @@ kill "$server_pid"
 assert_eq 1 "$rc" 'a refusal exits 1'
 assert_grep 'qa_email_in_use' "$scratch/err"
 [[ ! -e $OGM_ENV_DIR/qa.env ]] || fail 'a refused run wrote qa.env'
+
+# A stalled internal API must not block a standalone run indefinitely.
+start_server stall
+set +e
+timeout 60 "$session" > "$scratch/out" 2> "$scratch/err"
+rc=$?
+set -e
+kill "$server_pid"
+assert_eq 1 "$rc" 'a stalled API is bounded by the session helper'
+assert_grep 'the API did not answer' "$scratch/err"
+[[ ! -e $OGM_ENV_DIR/qa.env ]] || fail 'a stalled run wrote qa.env'
 
 # Saved: the default address comes from the app's host, the env file is 600, and the cookie is never printed.
 start_server ok

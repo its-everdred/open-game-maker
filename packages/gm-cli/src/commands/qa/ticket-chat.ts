@@ -17,6 +17,7 @@ export const command: GmCommand = {
   usage: '[--api <url>]',
   example: 'qa ticket-chat',
   flags: {
+    'creator-only': { type: 'boolean', help: 'check creator messages; owner replies and verdicts are not checked' },
     api: { type: 'string', help: 'the API the host reaches (default: http://127.0.0.1:<OGM_API_PORT>)' },
   },
   async run(ctx, args, flags) {
@@ -27,7 +28,7 @@ export const command: GmCommand = {
     const apiUrl =
       (flags.api as string | undefined) ?? (api.OGM_API_PORT ? `http://127.0.0.1:${api.OGM_API_PORT}` : '');
     const done = (code: number) => {
-      ctx.out(`exit=${code} qa-ticket-chat`);
+      ctx.out(`exit=${code} ${flags['creator-only'] === true ? 'qa-ticket-chat-creator' : 'qa-ticket-chat'}`);
       return code;
     };
     const missing = [
@@ -63,6 +64,7 @@ export const command: GmCommand = {
         internalToken: api.OGM_INTERNAL_TOKEN!,
         cookie: { name: qa.OGM_QA_SESSION_COOKIE_NAME!, value: qa.OGM_QA_SESSION_COOKIE! },
         run: `chat-${Date.now().toString(36)}`,
+        creatorOnly: flags['creator-only'] === true,
       });
     } catch (error) {
       ctx.err(`qa ticket-chat: ${(error as Error).message}`);
@@ -70,8 +72,10 @@ export const command: GmCommand = {
     } finally {
       lock?.release();
     }
-    const ok = ticketChatPassed(steps);
-    if (ctx.json) printJson(ctx, { ok, steps });
+    const ok = ticketChatPassed(steps, flags['creator-only'] === true);
+    if (flags['creator-only'] === true && !ctx.json) ctx.out('owner reply and verdict: unchecked');
+    if (ctx.json)
+      printJson(ctx, { ok, steps, ...(flags['creator-only'] === true ? { ownerVerdict: 'unchecked' } : {}) });
     else
       for (const step of steps)
         ctx.out(`${step.name} ${step.ok ? `pass${step.detail ? `: ${step.detail}` : ''}` : `fail: ${step.failure}`}`);

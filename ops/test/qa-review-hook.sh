@@ -39,7 +39,10 @@ fi
 rc=$OGM_TEST_RC
 [[ $2 == voice-e2e ]] && rc=${OGM_TEST_RC_VOICE:-$OGM_TEST_RC}
 [[ $2 == ticket-chat ]] && rc=${OGM_TEST_RC_CHAT:-$OGM_TEST_RC}
-printf 'exit=%s qa-%s\n' "$rc" "$2"
+name=qa-$2
+[[ $2 == review-e2e && " $* " == *" --creator-only "* ]] && name=qa-review-creator-e2e
+[[ $2 == ticket-chat && " $* " == *" --creator-only "* ]] && name=qa-ticket-chat-creator
+printf 'exit=%s %s\n' "$rc" "$name"
 exit "$rc"
 GM
 printf '#!/usr/bin/env bash\necho session >> "$OGM_TEST_CALLS"\n' > "$scratch/session"
@@ -288,8 +291,8 @@ rm -f "$attention" "$scratch/host-once"
 OGM_TEST_RC=0 "$hook" "$other" "$review" --repo "$stack" --attention "$attention" > "$scratch/out"
 short=$(git -C "$stack" rev-parse --short=12 "$review")
 assert_eq "session
-qa review-e2e --sha $short --out $stack/assets-local/review/app/qa-e2e/$short" "$(cat "$scratch/calls")" 'review deploy runs the E2E'
-assert_eq 'exit=0 qa-review-e2e
+qa review-e2e --creator-only --sha $short --out $stack/assets-local/review/app/qa-e2e/$short" "$(cat "$scratch/calls")" 'review deploy runs the E2E'
+assert_eq 'exit=0 qa-review-creator-e2e
 exit=0 qa-paid-apis' "$(cat "$scratch/out")" 'passes the E2E result line on'
 [[ ! -e $attention ]] || fail 'a passing run woke the Executor'
 
@@ -301,11 +304,11 @@ rc=$?
 set -e
 short=$(git -C "$stack" rev-parse --short=12 "$api")
 assert_eq 1 "$rc" 'a failing E2E exits 1'
-assert_eq 'exit=1 qa-review-e2e
+assert_eq 'exit=1 qa-review-creator-e2e
 exit=0 qa-paid-apis' "$(cat "$scratch/out")" 'passes the failing result line on'
 assert_eq 1 "$(wc -l < "$attention")" 'one attention line'
-assert_grep "qa-review-e2e failed on $short (exit 1): $OGM_QA_ROOT/review-e2e/$short.log" "$attention"
-assert_grep 'exit=1 qa-review-e2e' "$OGM_QA_ROOT/review-e2e/$short.log"
+assert_grep "qa-review-creator-e2e failed on $short (exit 1): $OGM_QA_ROOT/review-e2e/$short.log" "$attention"
+assert_grep 'exit=1 qa-review-creator-e2e' "$OGM_QA_ROOT/review-e2e/$short.log"
 
 # Every part of the deck triggers the run, not only files named review.
 for path in apps/web/src/features/worker-builds/SwipeVerdict.tsx apps/web/src/features/commands-inbox/commands.ts \
@@ -332,13 +335,13 @@ rc=$?
 set -e
 assert_eq 1 "$rc" 'a failing ticket chat round trip fails the deploy hook'
 assert_eq "session
-qa review-e2e --sha $short --out $stack/assets-local/review/app/qa-e2e/$short
-qa ticket-chat" "$(cat "$scratch/calls")" 'review and ticket chat runs, one session'
-assert_eq "exit=0 qa-review-e2e
-exit=1 qa-ticket-chat
+qa review-e2e --creator-only --sha $short --out $stack/assets-local/review/app/qa-e2e/$short
+qa ticket-chat --creator-only" "$(cat "$scratch/calls")" 'review and ticket chat runs, one session'
+assert_eq "exit=0 qa-review-creator-e2e
+exit=1 qa-ticket-chat-creator
 exit=0 qa-paid-apis" "$(cat "$scratch/out")" 'the ticket chat result line'
 assert_eq 1 "$(wc -l < "$attention")" 'only the ticket chat run wakes the Executor'
-assert_grep "qa-ticket-chat failed on $short (exit 1): $OGM_QA_ROOT/ticket-chat/$short.log" "$attention"
+assert_grep "qa-ticket-chat-creator failed on $short (exit 1): $OGM_QA_ROOT/ticket-chat/$short.log" "$attention"
 rm -f "$attention"
 
 # Every part of the ticket chat triggers it: the composer, the API routes behind it and the aiur client.
@@ -390,9 +393,9 @@ rc=$?
 set -e
 assert_eq 1 "$rc" 'a failing voice E2E exits 1'
 assert_eq "session
-qa review-e2e --sha $short --out $stack/assets-local/review/app/qa-e2e/$short
+qa review-e2e --creator-only --sha $short --out $stack/assets-local/review/app/qa-e2e/$short
 qa voice-e2e --sha $short --out $stack/assets-local/review/app/voice-e2e/$short" "$(cat "$scratch/calls")" 'both runs, one session'
-assert_eq "exit=0 qa-review-e2e
+assert_eq "exit=0 qa-review-creator-e2e
 exit=1 qa-voice-e2e
 exit=0 qa-paid-apis" "$(cat "$scratch/out")" 'both result lines'
 assert_eq 1 "$(wc -l < "$attention")" 'only the failing run wakes the Executor'
