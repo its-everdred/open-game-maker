@@ -16,7 +16,7 @@ export const publishChecks = sqliteTable(
     sizesJson: text('sizes_json').notNull(),
     checksJson: text('checks_json').notNull(),
     result: text('result', { enum: ['passed', 'failed'] }).notNull(),
-    publishResult: text('publish_result', { enum: ['pending', 'published', 'skipped', 'failed'] })
+    publishResult: text('publish_result', { enum: ['pending', 'published', 'skipped', 'skipped_private', 'failed'] })
       .notNull()
       .default('pending'),
     createdAt: text('created_at').notNull(),

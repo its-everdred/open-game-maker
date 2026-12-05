@@ -713,6 +713,7 @@ export const command: GmCommand = {
                 state?: string;
                 buildId?: string | null;
                 publishResult?: string;
+                skipReason?: string;
                 failureReasons?: string[];
               };
               if (result.state === 'done' && result.buildId)
@@ -722,6 +723,7 @@ export const command: GmCommand = {
                     buildId: result.buildId,
                     jobId: requestId,
                     publishResult: result.publishResult,
+                    skipReason: result.skipReason,
                   }),
                 };
               // A lost connection must still show the gate's refusals (#1786).
@@ -778,7 +780,10 @@ export const command: GmCommand = {
         if (usedIn && assetsRoot) await saveMain(assetsRoot, usedIn, revParse('refs/remotes/origin/main'), ctx.err);
         const buildId = String(answer.buildId ?? '');
         const play = `${env.OGM_APP_ORIGIN?.replace(/\/+$/, '') ?? ''}/g/${encodeURIComponent(facts.gameId)}?build=${encodeURIComponent(buildId)}`;
-        if (answer.publishResult !== 'published' && answer.publishResult !== 'skipped') {
+        if (
+          answer.publishResult !== 'published' &&
+          !(answer.publishResult === 'skipped' && answer.skipReason === 'private')
+        ) {
           const outcome = answer.publishResult === 'skipped' ? 'skipped' : 'unknown';
           if (ctx.json)
             printJson(ctx, {

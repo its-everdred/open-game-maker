@@ -226,7 +226,7 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
     await updateBuild(deps, release, published.buildId, checkId ? 'tested' : 'failed');
 
     const game = deps.db
-      .select({ visibility: schema.games.visibility })
+      .select({ visibility: schema.games.visibility, releaseState: schema.games.releaseState })
       .from(schema.games)
       .where(eq(schema.games.id, job.gameId))
       .get();
@@ -235,7 +235,14 @@ async function publishStagedLocked(deps: AppDeps, jobId: string): Promise<Publis
       .from(schema.branches)
       .where(eq(schema.branches.id, published.branchId))
       .get();
-    let publishResult: 'published' | 'skipped' | 'failed' = 'skipped';
+    let publishResult: 'published' | 'skipped' | 'skipped_private' | 'failed' =
+      checkId &&
+      game?.visibility === 'private' &&
+      game.releaseState === 'released' &&
+      branch?.name === 'main' &&
+      awaitsBuild(deps, jobId)
+        ? 'skipped_private'
+        : 'skipped';
     let errors: string[] = [];
     if (!checkId && game?.visibility === 'listed' && branch?.name === 'main') {
       deps.log({

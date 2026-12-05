@@ -48,14 +48,16 @@ function gameFor(deps: AppDeps, ref: string) {
   return game;
 }
 
-function releaseOutcome(deps: AppDeps, buildId: string): 'published' | 'skipped' | 'failed' | 'pending' {
-  return (
+function releaseOutcome(deps: AppDeps, buildId: string) {
+  const outcome =
     deps.db
       .select({ value: schema.publishChecks.publishResult })
       .from(schema.publishChecks)
       .where(eq(schema.publishChecks.buildId, buildId))
-      .get()?.value ?? 'skipped'
-  );
+      .get()?.value ?? 'skipped';
+  return outcome === 'skipped_private'
+    ? { publishResult: 'skipped', skipReason: 'private' }
+    : { publishResult: outcome };
 }
 
 // What the host script needs to build the game at a SHA and to say what it is replacing: the game's folder in the
@@ -540,7 +542,7 @@ const routes = new Hono<ApiBindings>()
     return c.json({
       state: job.state,
       buildId: job.state === 'done' && build ? build.id : null,
-      ...(job.state === 'done' && build ? { publishResult: releaseOutcome(deps, build.id) } : {}),
+      ...(job.state === 'done' && build ? releaseOutcome(deps, build.id) : {}),
       ...(job.state === 'failed' && job.failureReasons
         ? { failureReasons: JSON.parse(job.failureReasons) as string[] }
         : {}),
@@ -587,7 +589,7 @@ const routes = new Hono<ApiBindings>()
             state: 'done',
             jobId: result.jobId,
             buildId: result.buildId,
-            publishResult: releaseOutcome(deps, result.buildId),
+            ...releaseOutcome(deps, result.buildId),
           },
           201,
         );
