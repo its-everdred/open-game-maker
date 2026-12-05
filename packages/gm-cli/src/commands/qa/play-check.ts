@@ -62,6 +62,10 @@ export const command: GmCommand = {
     const out = resolve(ctx.cwd, flags.out as string);
     rmSync(join(out, 'play-check.json'), { force: true });
     const results = [];
+    const cleanup: { stalled: boolean; priorGameFailure: boolean; backstop?: number } = {
+      stalled: false,
+      priorGameFailure: false,
+    };
     for (const viewport of [
       { name: 'phone', width: 390, height: 844 },
       { name: 'phone-landscape', width: 844, height: 390 },
@@ -83,6 +87,7 @@ export const command: GmCommand = {
         args,
         { ...flags, out: dir },
         viewport,
+        cleanup,
       );
       results.push({
         viewport: viewport.name,
@@ -92,7 +97,8 @@ export const command: GmCommand = {
           : { failures: [diagnostics.at(-1) ?? `check exited ${result} without a report`], unchecked: [] }),
       });
       // Scoped access is the same for both viewports: do not wait out its retries twice.
-      if (result === EXIT.host) break;
+      if (result === EXIT.failed) cleanup.priorGameFailure = true;
+      if (result === EXIT.host || cleanup.stalled) break;
     }
     mkdirSync(out, { recursive: true });
     const failures = results.flatMap((item) =>
@@ -105,6 +111,7 @@ export const command: GmCommand = {
       join(out, 'play-check.json'),
       `${JSON.stringify({ gameId: args[0], buildId: args[1], failures, unchecked, observation: results.find((item) => item.failures?.length)?.observation ?? results[0]?.observation, viewports: results }, null, 2)}\n`,
     );
+    if (cleanup.backstop !== undefined) ctx.onTestTimeout?.(cleanup.backstop);
     if (ctx.json)
       printJson(ctx, {
         verdict: results.some((item) => item.result === EXIT.failed)
@@ -148,6 +155,7 @@ async function runViewport(
   args: string[],
   flags: Record<string, unknown>,
   viewport: { name: string; width: number; height: number },
+  cleanup: { stalled: boolean; priorGameFailure: boolean; backstop?: number },
 ): Promise<number> {
   const [gameId, buildId] = args as [string, string];
   const timeout = flags.timeout as number;
@@ -627,7 +635,15 @@ async function runViewport(
     } catch (error) {
       observation.stopped ??= 'check/host problem: browser could not close';
       frameCheckFailed = true;
-      if (error instanceof BrowserStoppedError) ctx.onTestTimeout?.(EXIT.host);
+      if (error instanceof BrowserStoppedError) {
+        cleanup.stalled = true;
+        const definitiveFailure =
+          observation.stopped === 'WebKit tab crash' ||
+          observation.stopped === 'page exceeded 4 GB' ||
+          observation.stopped?.startsWith('replay fingerprint mismatch at tick ') === true ||
+          errors.some((line) => line.startsWith('pageerror:'));
+        cleanup.backstop = cleanup.priorGameFailure || definitiveFailure ? EXIT.failed : EXIT.host;
+      }
     }
     slot.release();
   }

@@ -195,9 +195,20 @@ describe('qa play-check published build', () => {
     { declared: true, failLandscape: false, requireReplay: false, memoryExceeded: true },
     { declared: true, failLandscape: false, requireReplay: false, starved: true, pageError: true },
     { declared: true, failLandscape: false, requireReplay: true, closeStuck: true },
+    { declared: true, failLandscape: false, requireReplay: false, pageError: true, closeStuck: true },
+    { declared: true, failLandscape: false, requireReplay: false, firstPageError: true, closeStuck: true },
   ])(
     'checks direct play after capture ($declared, landscape failure $failLandscape, replay required $requireReplay)',
-    async ({ declared, failLandscape, requireReplay, starved, memoryExceeded, pageError, closeStuck }) => {
+    async ({
+      declared,
+      failLandscape,
+      requireReplay,
+      starved,
+      memoryExceeded,
+      pageError,
+      closeStuck,
+      firstPageError,
+    }) => {
       const root = tempDir();
       try {
         const env = join(root, 'env');
@@ -258,7 +269,7 @@ describe('qa play-check published build', () => {
           const page = {
             route: vi.fn(),
             on: vi.fn((_event: string, handler: (error: Error) => void) => {
-              if (pageError) handler(new Error('broken game'));
+              if (pageError || (firstPageError && contextCount === 1)) handler(new Error('broken game'));
             }),
             goto: vi.fn(),
             waitForTimeout: vi.fn(),
@@ -299,7 +310,9 @@ describe('qa play-check published build', () => {
         });
         launch.mockReset().mockResolvedValue({
           newContext,
-          close: closeStuck ? vi.fn(() => new Promise(() => {})) : vi.fn(),
+          close: closeStuck
+            ? vi.fn(() => (firstPageError && contextCount === 1 ? Promise.resolve() : new Promise(() => {})))
+            : vi.fn(),
         });
         const ctx = {
           cwd: root,
@@ -314,6 +327,7 @@ describe('qa play-check published build', () => {
           emit() {},
           blobRoot: null,
           env: { OGM_ENV_DIR: env },
+          onTestTimeout: vi.fn(),
         };
         expect(
           await command.run(ctx, ['game', 'build'], {
@@ -322,8 +336,17 @@ describe('qa play-check published build', () => {
             stall: 0,
             'require-replay': requireReplay,
           }),
-        ).toBe(pageError ? 1 : starved || closeStuck ? 75 : failLandscape || requireReplay || memoryExceeded ? 1 : 0);
+        ).toBe(
+          pageError || firstPageError
+            ? 1
+            : starved || closeStuck
+              ? 75
+              : failLandscape || requireReplay || memoryExceeded
+                ? 1
+                : 0,
+        );
         expect(launch).toHaveBeenCalledWith();
+        if (closeStuck) expect(ctx.onTestTimeout).toHaveBeenCalledWith(pageError || firstPageError ? 1 : 75);
         expect(newContext).toHaveBeenCalledWith(
           expect.objectContaining({
             deviceScaleFactor: 1,
@@ -332,7 +355,17 @@ describe('qa play-check published build', () => {
           }),
         );
         const report = JSON.parse(readFileSync(join(root, 'out/play-check.json'), 'utf8'));
-        if (closeStuck)
+        if (firstPageError)
+          expect(report.failures).toEqual([
+            expect.stringContaining('phone: game/shell problem: pageerror: broken game'),
+            expect.stringContaining('phone-landscape: inconclusive: host frame rate'),
+          ]);
+        else if (closeStuck && pageError)
+          expect(report.failures).toEqual([
+            expect.stringContaining('phone: game/shell problem: pageerror: broken game'),
+            expect.stringContaining('phone: the check stopped: check/host problem: browser could not close'),
+          ]);
+        else if (closeStuck)
           expect(report.failures).toEqual([expect.stringContaining('phone: inconclusive: host frame rate')]);
         else if (pageError)
           expect(report.failures).toEqual([
