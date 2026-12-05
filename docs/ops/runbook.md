@@ -489,7 +489,8 @@ address, origin or database.
 ## Check new game creation on prod
 
 The QA creator signs in through the normal magic-link flow at the start of each host run. Add its dedicated address to
-`OGM_QA_EMAILS` so the sign-in message is available in the host inbox. Internally minted sessions alone do not have
+`OGM_QA_EMAILS` so the sign-in message is available in the host inbox. The QA host also needs a working systemd
+user bus that permits transient scopes; sign-in fails closed if its browser cannot be contained in one. Internally minted sessions alone do not have
 agent-route proof; the separate QA player account remains restricted. Magic-link requests are limited to ten per hour
 per address and per source IP; schedule repeated QA runs accordingly and wait for the limit to reset if necessary.
 

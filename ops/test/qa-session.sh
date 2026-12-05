@@ -34,6 +34,20 @@ done
 printf '%s\n' '{"cookies":[{"name":"__Secure-better-auth.session_token","value":"FRESH-COOKIE","expires":2000000000}]}' > "$out"
 SIGNIN
 chmod +x "$scratch/signin"
+# The host supervisor is faked here; the real user-scope behavior is a post-deploy host check.
+mkdir -p "$scratch/scope-bin"
+cat > "$scratch/scope-bin/systemd-run" <<'SCOPE'
+#!/usr/bin/env bash
+printf '%s\n' "$*" > "$OGM_TEST_SCOPE_ARGS"
+[[ ${OGM_TEST_SCOPE_FAIL:-0} == 0 ]] || exit 1
+while (($#)); do
+  [[ $1 == -- ]] && { shift; break; }
+  shift
+done
+exec "$@"
+SCOPE
+chmod +x "$scratch/scope-bin/systemd-run"
+export PATH="$scratch/scope-bin:$PATH" OGM_TEST_SCOPE_ARGS="$scratch/scope-args"
 export OGM_QA_SIGNIN_CMD=$scratch/signin
 
 # No internal token: a usage stop, nothing written.
@@ -114,6 +128,9 @@ assert_grep 'POST /internal/qa/session internal-secret {"email":"qa@app.example.
 assert_eq 600 "$(stat -c %a "$OGM_ENV_DIR/qa.env")" 'qa.env is 600'
 assert_grep 'OGM_QA_SESSION_COOKIE=FRESH-COOKIE' "$OGM_ENV_DIR/qa.env"
 assert_grep 'OGM_QA_GAME_ID=g_qa' "$OGM_ENV_DIR/qa.env"
+assert_grep '--property=RuntimeMaxSec=120s' "$scratch/scope-args"
+assert_grep '--property=KillMode=control-group' "$scratch/scope-args"
+assert_grep '--property=KillSignal=SIGKILL' "$scratch/scope-args"
 assert_grep 'OGM_QA_SESSION_COOKIE ' "$scratch/out"
 assert_not_grep 'SECRET-COOKIE-VALUE' "$scratch/out"
 assert_not_grep 'SECRET-COOKIE-VALUE' "$scratch/err"
@@ -121,6 +138,9 @@ assert_not_grep 'FRESH-COOKIE' "$scratch/out"
 # A failed sign-in cannot publish the internally minted session.
 cp "$OGM_ENV_DIR/qa.env" "$scratch/previous"
 if OGM_TEST_SIGNIN_FAIL=1 "$session" > "$scratch/out" 2> "$scratch/err"; then fail 'failed sign-in accepted'; fi
+cmp "$scratch/previous" "$OGM_ENV_DIR/qa.env"
+# A missing user scope fails closed rather than signing in without containment.
+if OGM_TEST_SCOPE_FAIL=1 "$session" > "$scratch/out" 2> "$scratch/err"; then fail 'scope failure was accepted'; fi
 cmp "$scratch/previous" "$OGM_ENV_DIR/qa.env"
 
 # The timeout must stop the signer and its children before releasing the lock.

@@ -96,11 +96,12 @@ try {
   const signinEnv = { ...process.env };
   delete signinEnv.QA_TOKEN;
   delete signinEnv.OGM_INTERNAL_TOKEN;
-  // GNU timeout supervises the signer group; Playwright separately handles its detached browser on SIGTERM.
-  const result = spawnSync('timeout', ['--kill-after=5s', '120s', signin, ...args], {
-    stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', env: signinEnv,
-  });
-  if (result.status !== 0) throw new Error('magic-link sign-in failed');
+  // A user scope also contains Playwright's detached Chromium process group.
+  const result = spawnSync('timeout', [
+    '--kill-after=5s', '130s', 'systemd-run', '--user', '--scope', '--collect', '--quiet',
+    '--property=RuntimeMaxSec=120s', '--property=KillMode=control-group', '--property=KillSignal=SIGKILL', '--', signin, ...args,
+  ], { stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', env: signinEnv });
+  if (result.status !== 0) throw new Error('magic-link sign-in or user-scope supervision failed');
   const storage = JSON.parse(readFileSync(state, 'utf8'));
   const cookies = storage.cookies.filter((entry) => entry.name === body.cookieName && entry.value);
   if (cookies.length !== 1) throw new Error('sign-in did not return exactly one session cookie');
