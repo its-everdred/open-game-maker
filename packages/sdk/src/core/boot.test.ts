@@ -722,13 +722,22 @@ describe('boot', () => {
   });
 
   it('releases a network pause when the room detaches', async () => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const snapshot = vi.spyOn(thumbnail, 'snapshotReportFrame').mockResolvedValue(undefined);
     const { runtime } = await start();
     const resume = vi.spyOn(runtime.instance, 'resume');
+    (runtime as RuntimeImpl<unknown, unknown>).render();
+    await vi.waitFor(() => expect(snapshot).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setTimeout(resolve, 0));
     bridge.onMessage!(message('net.pause', {}));
     expect(runtime.clock.paused).toBe(true);
     bridge.onMessage!(message('net.room.detached', {}));
     expect(runtime.clock.paused).toBe(false);
     expect(resume).toHaveBeenCalledOnce();
+    now = 6_000;
+    (runtime as RuntimeImpl<unknown, unknown>).render();
+    await vi.waitFor(() => expect(snapshot).toHaveBeenCalledTimes(2));
     runtime.dispose();
   });
 

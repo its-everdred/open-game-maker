@@ -624,6 +624,7 @@ export async function boot<D, S>(module: GameModule<D, S>, options: BootOptions 
           deferredRecoveries.length = 0;
           active.handleNet(envelope.t, envelope.payload);
           if (wasNetworkPaused && !lifecyclePaused) {
+            captureCache?.resume();
             active.discardPendingInput();
             active.instance.resume();
             active.clock.resume();
