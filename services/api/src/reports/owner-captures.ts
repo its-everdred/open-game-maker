@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { BlobHash } from '@ogm/blob-store';
 import { schema } from '@ogm/db';
+import { REPORT_CAPTURE_MAX_DIMENSION } from '@ogm/contracts';
 import { and, eq } from 'drizzle-orm';
 import sharp from 'sharp';
 
@@ -32,7 +33,7 @@ export async function prepareOwnerCaptures(deps: AppDeps, gameId: string, ownerI
   const prepared: { hash: BlobHash; bytes: number; name: string }[] = [];
   for (const [index, capture] of captures.entries()) {
     const bytes = Buffer.from(capture.image.slice(capture.image.indexOf(',') + 1), 'base64');
-    const metadata = await sharp(bytes, { limitInputPixels: 160 * 90 })
+    const metadata = await sharp(bytes, { limitInputPixels: REPORT_CAPTURE_MAX_DIMENSION ** 2 })
       .metadata()
       .catch(() => {
         throw new HttpError(422, 'invalid_image');
@@ -41,8 +42,8 @@ export async function prepareOwnerCaptures(deps: AppDeps, gameId: string, ownerI
       metadata.format !== 'webp' ||
       !metadata.width ||
       !metadata.height ||
-      metadata.width > 160 ||
-      metadata.height > 90 ||
+      metadata.width > REPORT_CAPTURE_MAX_DIMENSION ||
+      metadata.height > REPORT_CAPTURE_MAX_DIMENSION ||
       (metadata.pages ?? 1) !== 1
     )
       throw new HttpError(422, 'invalid_image');

@@ -1,3 +1,5 @@
+import { REPORT_CAPTURE_MAX_DIMENSION } from '@ogm/contracts/bridge';
+
 function visibleOpacity(element: Element, allowClipped = false): number {
   let opacity = 1;
   for (let node: Element | null = element; node; node = node.parentElement) {
@@ -337,6 +339,17 @@ function hasAmbiguousAncestor(canvas: HTMLCanvasElement): boolean {
 
 /** Capture visible canvas layers, keeping unreadable or transparent overlays from hiding the game. */
 export function captureSaveThumbnail(): string | undefined {
+  const canvas = renderCanvasFrame(160, 90, 1);
+  if (!canvas) return undefined;
+  try {
+    const image = canvas.toDataURL('image/webp', 0.6);
+    return image.length <= 32768 && /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/u.test(image) ? image : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function collectCanvasPlan() {
   if (typeof document === 'undefined' || !document.body || !document.documentElement) return undefined;
   // Top-layer backdrops paint outside their owning element and cannot be bounded
   // from its rectangle. Decline even closed popovers on browsers without a
@@ -379,7 +392,95 @@ export function captureSaveThumbnail(): string | undefined {
   const top = Math.min(...layers.map(({ bounds }) => bounds.top));
   const width = Math.max(...layers.map(({ bounds }) => bounds.right)) - left;
   const height = Math.max(...layers.map(({ bounds }) => bounds.bottom)) - top;
-  const scale = Math.min(160 / width, 90 / height, 1);
+  const domMasks = domCovers(layers.map(({ canvas }) => canvas));
+  if (!domMasks) return undefined;
+  return { layers, left, top, width, height, covers: [...pseudoMasks, ...domMasks] };
+}
+
+/** Take a masked bitmap without serializing the image during play. */
+export async function snapshotReportFrame(): Promise<ImageBitmap | undefined> {
+  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return undefined;
+  // The small safety pass preserves the same fail-closed checks as save captures.
+  if (!renderCanvasFrame(160, 90, 1)) return undefined;
+  const plan = collectCanvasPlan();
+  if (!plan) return undefined;
+  const { layers, left, top, width, height, covers } = plan;
+  // Avoid unbounded native-size ImageBitmap allocations on unusual canvases.
+  if (layers.length > 8 || layers.reduce((pixels, { canvas }) => pixels + canvas.width * canvas.height, 0) > 16_000_000)
+    return undefined;
+  const scale = Math.min(
+    REPORT_CAPTURE_MAX_DIMENSION / width,
+    REPORT_CAPTURE_MAX_DIMENSION / height,
+    window.devicePixelRatio || 1,
+    2,
+  );
+  const backgrounds = layers.map(({ canvas }) => getComputedStyle(canvas).backgroundColor);
+  const sizes = layers.map(({ canvas }) => ({ width: canvas.width, height: canvas.height }));
+  const snapshots = await Promise.allSettled(layers.map(({ canvas }) => createImageBitmap(canvas)));
+  const bitmaps = snapshots.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+  try {
+    if (bitmaps.length !== layers.length) return undefined;
+    const outputWidth = Math.max(1, Math.round(width * scale));
+    const outputHeight = Math.max(1, Math.round(height * scale));
+    const output =
+      typeof OffscreenCanvas === 'undefined'
+        ? document.createElement('canvas')
+        : new OffscreenCanvas(outputWidth, outputHeight);
+    output.width = outputWidth;
+    output.height = outputHeight;
+    const context = output.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+    if (!context) return undefined;
+    context.imageSmoothingEnabled = false;
+    for (const [index, { rect, bounds, opacity }] of layers.entries()) {
+      const size = sizes[index]!;
+      context.globalAlpha = opacity;
+      context.fillStyle = backgrounds[index]!;
+      const x = Math.floor((bounds.left - left) * scale);
+      const y = Math.floor((bounds.top - top) * scale);
+      context.fillRect(
+        x,
+        y,
+        Math.ceil((bounds.right - left) * scale) - x,
+        Math.ceil((bounds.bottom - top) * scale) - y,
+      );
+      context.drawImage(
+        bitmaps[index]!,
+        ((bounds.left - rect.left) * size.width) / rect.width,
+        ((bounds.top - rect.top) * size.height) / rect.height,
+        ((bounds.right - bounds.left) * size.width) / rect.width,
+        ((bounds.bottom - bounds.top) * size.height) / rect.height,
+        (bounds.left - left) * scale,
+        (bounds.top - top) * scale,
+        (bounds.right - bounds.left) * scale,
+        (bounds.bottom - bounds.top) * scale,
+      );
+    }
+    context.globalAlpha = 1;
+    context.fillStyle = '#000';
+    for (const cover of covers)
+      context.fillRect(
+        (cover.left - left) * scale - 1,
+        (cover.top - top) * scale - 1,
+        (cover.right - cover.left) * scale + 2,
+        (cover.bottom - cover.top) * scale + 2,
+      );
+    const result =
+      typeof OffscreenCanvas !== 'undefined' && output instanceof OffscreenCanvas
+        ? output.transferToImageBitmap()
+        : await createImageBitmap(output);
+    return result;
+  } catch {
+    return undefined;
+  } finally {
+    for (const bitmap of bitmaps) bitmap.close();
+  }
+}
+
+function renderCanvasFrame(maxWidth: number, maxHeight: number, pixelRatio: number): HTMLCanvasElement | undefined {
+  const plan = collectCanvasPlan();
+  if (!plan) return undefined;
+  const { layers, left, top, width, height, covers } = plan;
+  const scale = Math.min(maxWidth / width, maxHeight / height, pixelRatio);
   const output = document.createElement('canvas');
   output.width = Math.max(1, Math.round(width * scale));
   output.height = Math.max(1, Math.round(height * scale));
@@ -438,9 +539,6 @@ export function captureSaveThumbnail(): string | undefined {
   // hide extra pixels, but never exposes a canvas area obscured by that element.
   context.globalAlpha = 1;
   context.fillStyle = '#000';
-  const domMasks = domCovers(layers.map(({ canvas }) => canvas));
-  if (!domMasks) return undefined;
-  const covers = [...pseudoMasks, ...domMasks];
   for (const cover of covers) {
     context.fillRect(
       (cover.left - left) * scale - 1,
@@ -454,8 +552,7 @@ export function captureSaveThumbnail(): string | undefined {
       const pixels = context.getImageData(0, 0, output.width, output.height).data;
       if (pixels.every((value, index) => index % 4 === 3 || value === 0)) return undefined;
     }
-    const image = output.toDataURL('image/webp', 0.6);
-    return image.length <= 32768 && /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/u.test(image) ? image : undefined;
+    return output;
   } catch {
     return undefined;
   }

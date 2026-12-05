@@ -53,6 +53,7 @@ export class InputMerger {
   private readonly touch?: TouchInput;
   private readonly cleanupBridge?: () => void;
   private localPlayerIndex: number;
+  private localInputHeld = false;
 
   constructor(private readonly options: InputMergerOptions) {
     this.maxLocalPlayers = Math.min(MAX_PLAYERS, options.maxLocalPlayers ?? 4);
@@ -110,6 +111,22 @@ export class InputMerger {
     this.pendingPresses.clear();
     this.keyboard?.clearPending();
     this.held.clear();
+  }
+
+  resetLocalInput(): void {
+    this.pointer?.reset();
+    this.keyboard?.reset();
+    for (const state of [this.held, this.pendingPresses, this.transient]) {
+      const sources = state.get(this.localPlayerIndex);
+      if (!sources) continue;
+      for (const source of sources.keys()) if (source !== 'network') sources.delete(source);
+      if (sources.size === 0) state.delete(this.localPlayerIndex);
+    }
+  }
+
+  setLocalInputHeld(held: boolean): void {
+    this.localInputHeld = held;
+    this.resetLocalInput();
   }
 
   setLocalPlayerIndex(playerIndex: number): void {
@@ -204,6 +221,7 @@ export class InputMerger {
   }
 
   private setHeld(playerIndex: number, source: Source, actions: Actions, cancelPending = false): void {
+    if (this.localInputHeld && playerIndex === this.localPlayerIndex && source !== 'network') return;
     const bySource = this.held.get(playerIndex) ?? new Map<Source, Actions>();
     const previous = bySource.get(source) ?? {};
     const presses: Actions = {};
@@ -223,6 +241,7 @@ export class InputMerger {
   }
 
   private addTransient(playerIndex: number, source: Source, actions: Actions): void {
+    if (this.localInputHeld && playerIndex === this.localPlayerIndex && source !== 'network') return;
     const bySource = this.transient.get(playerIndex) ?? new Map<Source, Actions>();
     const current = bySource.get(source) ?? {};
     for (const [action, value] of Object.entries(actions)) {

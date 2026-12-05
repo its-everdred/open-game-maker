@@ -93,6 +93,12 @@ export class KeyboardInput {
     this.taps.clear();
   }
 
+  reset(): void {
+    this.pressed.clear();
+    this.clearPending();
+    this.emit();
+  }
+
   sample(): Record<string, ActionValue> | undefined {
     const codes = new Set(this.pressed);
     const opposite: Record<string, string> = { up: 'down', down: 'up', left: 'right', right: 'left' };

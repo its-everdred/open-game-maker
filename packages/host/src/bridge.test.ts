@@ -253,7 +253,7 @@ describe('HostBridge', () => {
     const { bridge, inbound, requests } = harness(() => 'owner');
     inbound(ready());
     await bridge.whenReady;
-    await expect(bridge.captureStill(5_000)).resolves.toBe('data:image/webp;base64,YWJj');
+    await expect(bridge.captureStill(5_000)).resolves.toEqual({ image: 'data:image/webp;base64,YWJj' });
     expect(requests.at(-1)).toMatchObject({ t: 'capture.still', payload: { offsetMs: 5_000 } });
     bridge.close();
   });
@@ -277,7 +277,7 @@ describe('HostBridge', () => {
         v: 1,
         id: 'capture-oversized',
         t: 'capture.frame',
-        payload: { image: `data:image/webp;base64,${'a'.repeat(32_769)}` },
+        payload: { image: `data:image/webp;base64,${'a'.repeat(3_145_729)}` },
       },
     ]) {
       const { bridge, inbound } = harness(() => 'owner', {}, false, response);
@@ -286,6 +286,33 @@ describe('HostBridge', () => {
       await expect(bridge.captureStill(0)).resolves.toBeUndefined();
       bridge.close();
     }
+  });
+
+  it('accepts a report frame larger than a save thumbnail', async () => {
+    const image = `data:image/webp;base64,${'a'.repeat(65_536)}`;
+    const { bridge, inbound } = harness(() => 'owner', {}, false, {
+      v: 1,
+      id: 'capture-large',
+      t: 'capture.frame',
+      payload: { image },
+    });
+    inbound(ready());
+    await bridge.whenReady;
+    await expect(bridge.captureStill(0)).resolves.toEqual({ image });
+    bridge.close();
+  });
+
+  it('preserves the fallback marker on a captured report frame', async () => {
+    const { bridge, inbound } = harness(() => 'owner', {}, false, {
+      v: 1,
+      id: 'capture-fallback',
+      t: 'capture.frame',
+      payload: { image: 'data:image/webp;base64,YWJj', fallback: true },
+    });
+    inbound(ready());
+    await bridge.whenReady;
+    await expect(bridge.captureStill(0)).resolves.toEqual({ image: 'data:image/webp;base64,YWJj', fallback: true });
+    bridge.close();
   });
 
   it('returns the state confirmed by a correlated save restore', async () => {

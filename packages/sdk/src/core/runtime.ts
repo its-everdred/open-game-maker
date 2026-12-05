@@ -188,6 +188,19 @@ export class RuntimeImpl<D, S> implements Runtime<D, S> {
     this.inputMerger?.discardTransient();
   }
 
+  setLocalInputHeld(held: boolean): void {
+    const discarded: ActionFrame[] = [];
+    for (let i = this.pendingHostFrames.length - 1; i >= 0; i--) {
+      const frame = this.pendingHostFrames[i]!;
+      if (frame.playerIndex === this.currentLocalPlayerIndex && frame.source !== 'network') {
+        discarded.unshift(frame);
+        this.pendingHostFrames.splice(i, 1);
+      }
+    }
+    if (discarded.length) for (const listener of this.hostInputListeners) listener(discarded, this.clock.tick, false);
+    this.inputMerger?.setLocalInputHeld(held);
+  }
+
   setLocalPlayerIndex(playerIndex: number): void {
     this.currentLocalPlayerIndex = playerIndex;
     this.inputMerger?.setLocalPlayerIndex(playerIndex);
