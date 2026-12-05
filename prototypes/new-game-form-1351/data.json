@@ -1,0 +1,31 @@
+{
+ "title": "New Game form: look, camera, setting (#1351 prototype)",
+ "at": "2026-12-02T11:30:00Z",
+ "source": "Counts of in-game-rights packs per look x camera x setting, from assets-local collection cards (describe.style_family, pov_fit, settings) on 2026-12-02; realistic = recorded store packs (review/pack-renders visual options), not owned; SSI = smallscaleint set by pack name.",
+ "avail": {
+  "ssi": {"iso": {"fantasy": 22, "modern": 9, "horror": 2}},
+  "pixel": {"iso": {"modern": 34, "sci-fi": 9, "horror": 3, "fantasy": 34, "pirate": 1},
+            "topdown": {"sci-fi": 5, "modern": 14, "fantasy": 15, "horror": 1, "pirate": 1},
+            "side": {"sci-fi": 5, "modern": 14, "fantasy": 15, "horror": 1, "pirate": 1}},
+  "stylized": {"iso": {"modern": 9, "fantasy": 14}, "topdown": {"modern": 1, "fantasy": 2},
+               "third": {"modern": 9, "fantasy": 14}, "first": {"fantasy": 8, "modern": 3}},
+  "realistic": {"iso": {"fantasy": 4}, "third": {"fantasy": 13, "horror": 2, "modern": 1},
+                "first": {"fantasy": 13, "horror": 2, "modern": 1}},
+  "lowpoly": {"iso": {"modern": 24, "sci-fi": 8, "horror": 3, "fantasy": 20, "pirate": 1},
+              "topdown": {"modern": 12, "fantasy": 13, "sci-fi": 4, "horror": 1, "pirate": 1},
+              "third": {"modern": 25, "sci-fi": 9, "horror": 3, "fantasy": 20, "pirate": 1},
+              "first": {"modern": 7, "sci-fi": 4, "fantasy": 8}}
+ },
+ "variants": [
+  {"slug": "approved", "title": "Approved mock, dimmed unavailable", "mode": "dim", "look": "ssi", "cam": "iso", "sets": ["fantasy"]},
+  {"slug": "lock", "title": "Locked unavailable", "mode": "lock", "look": "ssi", "cam": "iso", "sets": ["fantasy", "horror"]},
+  {"slug": "hide", "title": "Unavailable hidden", "mode": "hide", "look": "ssi", "cam": "iso", "sets": ["fantasy"]},
+  {"slug": "list", "title": "List rows", "mode": "hide", "grid_look": "g1", "grid_cam": "g1", "grid_set": "g1", "look": "stylized", "cam": "third", "sets": ["fantasy"]},
+  {"slug": "chips", "title": "Earlier answers as chips", "mode": "dim", "chips": true, "look": "realistic", "cam": "first", "sets": ["horror"]},
+  {"slug": "counts", "title": "Pack counts", "mode": "dim", "counts": true, "look": "lowpoly", "cam": "iso", "sets": ["sci-fi"]},
+  {"slug": "backdrop", "title": "Chosen look as backdrop", "mode": "dim", "backdrop": true, "look": "realistic", "cam": "third", "sets": ["fantasy"]},
+  {"slug": "dense", "title": "Three-column camera and world", "mode": "dim", "grid_cam": "g3", "grid_set": "g3", "look": "pixel", "cam": "topdown", "sets": ["fantasy", "sci-fi"]},
+  {"slug": "autoskip", "title": "Single camera preselected", "mode": "dim", "autoskip": true, "chips": true, "look": "ssi", "cam": "iso", "sets": ["fantasy"]},
+  {"slug": "combined", "title": "Look and camera on one screen", "mode": "dim", "combined": true, "chips": true, "grid_look": "g3", "look": "ssi", "cam": "iso", "look2": "stylized", "cam2": "third", "sets": ["fantasy"]}
+ ]
+}
