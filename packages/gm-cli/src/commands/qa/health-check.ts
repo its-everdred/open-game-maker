@@ -18,6 +18,7 @@ import {
 import {
   HEALTH_DEVICES,
   HEALTH_ROLES,
+  drainHealthResponseReadings,
   expectedHealthHttpError,
   healthCaptureFrame,
   healthFrameReady,
@@ -25,7 +26,9 @@ import {
   healthAssetFailure,
   healthResource,
   healthRoleMatches,
+  recordCaptureInterval,
   redactHealthText,
+  type CaptureInterval,
 } from '../../qa-health-check.js';
 import { readEnvFile } from '../publish/index.js';
 import { tapGameStep } from '../../qa-tap-path.js';
@@ -87,7 +90,8 @@ export const command: GmCommand = {
     const consoleLog: string[] = [];
     const network: string[] = [];
     const httpErrors: string[] = [];
-    const httpResponses: { url: string; method: string; status: number }[] = [];
+    const httpResponses: { url: string; method: string; status: number; errorCode?: string }[] = [];
+    const responseReadings: Promise<void>[] = [];
     let resourceConsoleErrors = 0;
     let trace: PlayTraceEntry[] = [];
     let observedBuild: string | undefined;
@@ -98,7 +102,7 @@ export const command: GmCommand = {
     const frameControl: { blank?: number; rendered?: number; postBlank?: number; postRendered?: number } = {};
     let concurrentFrames: Awaited<ReturnType<typeof measureScopedConcurrentFrames>> | undefined;
     let concurrentProbe: Promise<NonNullable<typeof concurrentFrames>> | undefined;
-    const captureIntervals: { startedAtMs: number; endedAtMs: number; error: 'timeout' | 'other' | null }[] = [];
+    const captureIntervals: CaptureInterval[] = [];
     let frameReadiness:
       | {
           iframeVisible: boolean | null;
@@ -136,6 +140,7 @@ export const command: GmCommand = {
             gameId,
             api.OGM_ARTIFACT_RELEASE_GATE === 'true' || api.OGM_ARTIFACT_RELEASE_GATE === '1',
             actualRole,
+            response.errorCode,
           )
         ) {
           const failure =
@@ -321,7 +326,36 @@ export const command: GmCommand = {
           if (status >= 400) {
             const detail = `HTTP ${status} ${healthResource(response.url())}`;
             httpErrors.push(detail);
-            httpResponses.push({ url: response.url(), method: response.request().method(), status });
+            const recorded: (typeof httpResponses)[number] = {
+              url: response.url(),
+              method: response.request().method(),
+              status,
+            };
+            httpResponses.push(recorded);
+            const deniedUrl = new URL(recorded.url);
+            if (
+              role === 'family' &&
+              recorded.method === 'GET' &&
+              (status === 401 || status === 403) &&
+              deniedUrl.origin === app &&
+              [
+                '/api/v1/me/commands',
+                '/api/v1/me/core-commands',
+                '/api/v1/me/executor/thread',
+                '/api/v1/jobs',
+                '/api/v1/energy',
+                `/api/v1/games/${gameId}/commands`,
+              ].includes(deniedUrl.pathname)
+            ) {
+              responseReadings.push(
+                bounded(response.json(), 2_000, 'denial body')
+                  .then((body: unknown) => {
+                    const code = (body as { error?: unknown } | null)?.error;
+                    if (code === 'forbidden' || code === 'fresh_sign_in_required') recorded.errorCode = code;
+                  })
+                  .catch(() => undefined),
+              );
+            }
           }
           if (network.length < 2000) network.push(`HTTP ${response.status()} ${healthResource(response.url())}`);
         });
@@ -405,8 +439,7 @@ export const command: GmCommand = {
                 for (const canvas of canvases.slice(0, 8)) {
                   const startedAtMs = Date.now();
                   const { image, error } = await healthCaptureFrame(() => canvas.screenshot({ timeout: 5_000 }));
-                  captureIntervals.push({ startedAtMs, endedAtMs: Date.now(), error });
-                  if (captureIntervals.length > 16) captureIntervals.shift();
+                  recordCaptureInterval(captureIntervals, { startedAtMs, endedAtMs: Date.now(), error });
                   frameReadiness.captureErrors.push(error);
                   if (error === 'timeout' && !concurrentProbe) {
                     concurrentProbe = measureScopedConcurrentFrames(
@@ -533,6 +566,7 @@ export const command: GmCommand = {
         } finally {
           clearTimeout(deadline);
           if (concurrentProbe) concurrentFrames = await concurrentProbe;
+          await drainHealthResponseReadings(responseReadings);
           if (resourceConsoleErrors > httpErrors.length)
             failures.push('an HTTP resource error had no attributable response');
           if (
@@ -550,6 +584,7 @@ export const command: GmCommand = {
                 gameId,
                 api.OGM_ARTIFACT_RELEASE_GATE === 'true' || api.OGM_ARTIFACT_RELEASE_GATE === '1',
                 actualRole,
+                response.errorCode,
               ),
             )
           ) {
@@ -569,6 +604,7 @@ export const command: GmCommand = {
             }
           }
           await page.screenshot({ path: join(out, 'end.png'), scale: 'css', timeout: 5_000 }).catch(() => undefined);
+          await drainHealthResponseReadings(responseReadings);
           await bounded(context.close(), 5_000, 'browser context close').catch(() => {
             failures.push('browser context did not close');
           });
@@ -584,6 +620,8 @@ export const command: GmCommand = {
     } catch (error) {
       failures.push(error instanceof Error ? error.message.split('\n')[0]! : 'health check failed');
     }
+    // Responses can arrive while the final screenshot and context shutdown are in progress.
+    await drainHealthResponseReadings(responseReadings);
     return finish();
   },
 };

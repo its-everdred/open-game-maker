@@ -22,6 +22,7 @@ let triggerSave = false;
 let saveWrites = 0;
 let qaSession = false;
 let playerSession = false;
+let familyDenial: 'expected' | 'unauthenticated' | undefined;
 let gameDenial: string | undefined;
 let delayedFrame = false;
 let omitFrame = false;
@@ -51,6 +52,19 @@ beforeAll(async () => {
     if (path === '/api/v1/games/g1/play' && req.method === 'POST') {
       res.statusCode = 403;
       return res.end('{}');
+    }
+    if (familyDenial && ['/api/v1/me/commands', '/api/v1/jobs'].includes(path)) {
+      res.statusCode = path === '/api/v1/me/commands' ? 403 : 401;
+      return res.end(
+        JSON.stringify({
+          error:
+            path === '/api/v1/me/commands'
+              ? 'forbidden'
+              : familyDenial === 'expected'
+                ? 'fresh_sign_in_required'
+                : 'unauthenticated',
+        }),
+      );
     }
     if (
       ['/api/v1/jobs', '/api/v1/games/g1/commands', '/api/v1/me/core-commands', '/api/v1/me/executor/thread'].includes(
@@ -89,6 +103,7 @@ beforeAll(async () => {
       );
     return res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div data-game-id="g1"><button id="tile">Game</button></div><script>
       ${playerSession ? "fetch('/api/v1/jobs'); fetch('/api/v1/games/g1/commands'); fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread'); fetch('/api/v1/games/g1/published');" : ''}
+      ${familyDenial ? "fetch('/api/v1/me/commands');" : ''}
       ${qaSession ? "fetch('/api/v1/me/core-commands'); fetch('/api/v1/me/executor/thread');" : ''}
       document.querySelector('#tile').onclick = () => {
         document.body.insertAdjacentHTML('beforeend', '<div class="games-spotlight"><button class="games-play">Play game</button></div>');
@@ -208,6 +223,16 @@ describe('real tile-to-pause check', () => {
     expect(report.failures, JSON.stringify(report.failures)).toContain('game did not reach a ready first frame');
     expect(report.frameReadiness.spreads).toEqual([null]);
     expect(report.frameReadiness.captureErrors).toEqual(['timeout']);
+    expect(report.captureIntervals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ error: 'timeout', startedAtMs: expect.any(Number), endedAtMs: expect.any(Number) }),
+      ]),
+    );
+    expect(
+      report.captureIntervals.every(
+        (entry: { startedAtMs: number; endedAtMs: number }) => entry.endedAtMs >= entry.startedAtMs,
+      ),
+    ).toBe(true);
     expect(report.concurrentFrames).toMatchObject({ neutral: { state: 'complete' }, game: { state: 'timeout' } });
   }, 240_000);
   it('continues the health check while a timeout probe is pending', async () => {
@@ -320,6 +345,22 @@ describe('real tile-to-pause check', () => {
     },
     120_000,
   );
+  it('classifies exact family denial bodies without hiding other 401s', async () => {
+    playerSession = true;
+    try {
+      familyDenial = 'expected';
+      expect(await check('android', 'family-expected-denials', 'b1', false, 'family')).toBe(0);
+      const expected = JSON.parse(readFileSync(join(root, 'family-expected-denials', 'health-check.json'), 'utf8'));
+      expect(expected.httpErrors).toContain(`HTTP 401 ${origin}/api/v1/jobs`);
+      familyDenial = 'unauthenticated';
+      expect(await check('android', 'family-unexpected-denial', 'b1', false, 'family')).toBe(1);
+      const unexpected = JSON.parse(readFileSync(join(root, 'family-unexpected-denial', 'health-check.json'), 'utf8'));
+      expect(unexpected.failures).toContain(`HTTP 401 ${origin}/api/v1/jobs`);
+    } finally {
+      playerSession = false;
+      familyDenial = undefined;
+    }
+  }, 240_000);
   it.each([
     ['player', 'iphone'],
     ['player', 'android'],

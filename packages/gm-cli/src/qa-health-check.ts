@@ -2,6 +2,24 @@
 export const HEALTH_ROLES = ['owner', 'player', 'family'] as const;
 export const HEALTH_DEVICES = ['iphone', 'android'] as const;
 
+export type CaptureInterval = { startedAtMs: number; endedAtMs: number; error: 'timeout' | 'other' | null };
+
+/** Include body reads queued while earlier reads are still settling. */
+export async function drainHealthResponseReadings(readings: Promise<void>[]): Promise<void> {
+  let consumed = 0;
+  while (consumed < readings.length) {
+    const pending = readings.slice(consumed);
+    consumed += pending.length;
+    await Promise.all(pending);
+  }
+}
+
+/** Preserve the early probe window and the most recent capture attempts. */
+export function recordCaptureInterval(intervals: CaptureInterval[], interval: CaptureInterval): void {
+  intervals.push(interval);
+  if (intervals.length > 4096) intervals.splice(2048, 1);
+}
+
 /** Retain a bounded failure category without recording Playwright error text or URLs. */
 export async function healthCaptureFrame(
   screenshot: () => Promise<Buffer>,
@@ -44,15 +62,29 @@ export function expectedHealthHttpError(
   gameId: string,
   releaseGate: boolean,
   actualRole?: string,
+  errorCode?: string,
 ): boolean {
   try {
     const url = new URL(raw);
     return (
       url.origin === new URL(app).origin &&
-      ((method === 'POST' &&
-        status === 403 &&
-        actualRole === 'qa' &&
-        url.pathname === `/api/v1/games/${gameId}/play`) ||
+      ((role === 'family' &&
+        actualRole === 'family' &&
+        method === 'GET' &&
+        ((status === 403 && errorCode === 'forbidden' && url.pathname === '/api/v1/me/commands') ||
+          (status === 401 &&
+            errorCode === 'fresh_sign_in_required' &&
+            [
+              '/api/v1/me/core-commands',
+              '/api/v1/me/executor/thread',
+              '/api/v1/jobs',
+              '/api/v1/energy',
+              `/api/v1/games/${gameId}/commands`,
+            ].includes(url.pathname)))) ||
+        (method === 'POST' &&
+          status === 403 &&
+          actualRole === 'qa' &&
+          url.pathname === `/api/v1/games/${gameId}/play`) ||
         (method === 'GET' &&
           ((status === 403 && ['/api/v1/me/core-commands', '/api/v1/me/executor/thread'].includes(url.pathname)) ||
             ((role === 'player' || role === 'family') &&

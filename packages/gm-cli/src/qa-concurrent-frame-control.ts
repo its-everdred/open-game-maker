@@ -10,6 +10,22 @@ export type FrameSample = {
 export type CanvasFrameSample = FrameSample & { geometryChanges: number | null };
 export type FrameObservation<T> = { state: 'complete'; sample: T } | { state: 'timeout' | 'error' };
 
+function safeFrameSample(sample: FrameSample): FrameSample {
+  const number = (value: unknown): number => {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error('invalid frame sample');
+    return value;
+  };
+  const visibility = (value: unknown): string => (value === 'visible' || value === 'hidden' ? value : 'unknown');
+  return {
+    frames: number(sample.frames),
+    elapsedMs: number(sample.elapsedMs),
+    startedAtMs: number(sample.startedAtMs),
+    endedAtMs: number(sample.endedAtMs),
+    visibilityStart: visibility(sample.visibilityStart),
+    visibilityEnd: visibility(sample.visibilityEnd),
+  };
+}
+
 /** These functions execute in the respective browser frames, not in Node. */
 export function sampleNeutralFrames(): Promise<FrameSample> {
   return new Promise((resolve) => {
@@ -92,7 +108,19 @@ export async function measureConcurrentFrames(
       clearTimeout(timer);
     }
   };
-  const [neutralResult, gameResult] = await Promise.all([observe(neutral), observe(game)]);
+  const [neutralResult, gameResult] = await Promise.all([
+    observe(async () => safeFrameSample(await neutral())),
+    observe(async () => {
+      const sample = await game();
+      const geometryChanges = sample.geometryChanges;
+      if (
+        geometryChanges !== null &&
+        (typeof geometryChanges !== 'number' || !Number.isFinite(geometryChanges) || geometryChanges < 0)
+      )
+        throw new Error('invalid frame sample');
+      return { ...safeFrameSample(sample), geometryChanges };
+    }),
+  ]);
   return { neutral: neutralResult, game: gameResult };
 }
 import { boundedResume } from './qa-resume-check.js';
@@ -105,6 +133,7 @@ export async function measureScopedConcurrentFrames(
 ): Promise<Awaited<ReturnType<typeof measureConcurrentFrames>> | { state: 'setup-unavailable' }> {
   try {
     const slot = await verify.acquireSlot({ runtimeDir: options.runtimeDir, waitMs: 5_000 });
+    let releaseOnExit = true;
     try {
       const launching =
         options.device === 'iphone'
@@ -114,7 +143,15 @@ export async function measureScopedConcurrentFrames(
       try {
         browser = await boundedResume(launching, 30_000);
       } catch (error) {
-        void launching.then((late) => late.close()).catch(() => undefined);
+        releaseOnExit = false;
+        void launching.then(
+          (late) =>
+            late
+              .close()
+              .then(() => slot.release())
+              .catch(() => undefined),
+          () => slot.release(),
+        );
         throw error;
       }
       try {
@@ -140,10 +177,13 @@ export async function measureScopedConcurrentFrames(
           await boundedResume(context.close(), 5_000).catch(() => undefined);
         }
       } finally {
-        await boundedResume(browser.close(), 5_000).catch(() => undefined);
+        releaseOnExit = false;
+        const closing = browser.close();
+        void closing.then(() => slot.release()).catch(() => undefined);
+        await boundedResume(closing, 5_000).catch(() => undefined);
       }
     } finally {
-      slot.release();
+      if (releaseOnExit) slot.release();
     }
   } catch {
     return { state: 'setup-unavailable' };

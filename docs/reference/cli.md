@@ -145,8 +145,8 @@ value means it could not be checked; a null spread means the canvas measurement 
 classifies each attempted screenshot as `timeout`, `other`, or null for success, without storing exception text. A missing sample
 means no readiness sample was taken. After the first screenshot timeout, `concurrentFrames` records separate bounded
 neutral and game-frame callback counts, actual durations, wall-clock sample intervals and visibility. `captureIntervals`
-contains up to the last 16 screenshot attempt intervals. Compare counts only when both sample intervals overlap a relevant
-capture attempt and both pages are visible. The game sample also counts rectangle changes
+contains up to 4,096 screenshot attempt intervals, preserving the earliest and latest halves if the limit is reached. Compare counts only when both samples and a relevant
+capture attempt share a common time interval and both pages are visible. The game sample also counts rectangle changes
 without storing coordinates. A geometry count is null with fewer than two callbacks. A hidden page, unavailable setup,
 or a timed-out sample cannot establish a scheduling comparison. A failed blank or rendered control, or one below 20 fps, returns exit 75 for an
 inconclusive host check; an independently observed game failure still returns exit 1. See the ops
