@@ -29,8 +29,10 @@ open-games `.aiur/config`.
 
 ## Open before the run
 
-- `gm design parity` does not exist yet (#2058).
-- `pause.html` has no `data-part` annotations, so per-part deltas need a role:design export pass first.
+- `gm design parity` exists (#2058), but it refuses a screen without both `target` and `source` in
+  `games/blobs/review/decisions.json`; at the pinned base there is no `pause` entry at all.
+- `pause.html` has no `data-part` annotations, and parity fails an unannotated design, so a role:design export pass
+  must add them and record the `pause` entry first.
 - `frontend-design` is vendored (`skills/vendor/frontend-design`) but not in a worker skill root, and
   `ce-design-iterator` is not present anywhere; arms 1b–3b need both installed, or a named substitute, before they run.
 - Running the arms means dispatching six worker runs on open-games (the Executor's call).
