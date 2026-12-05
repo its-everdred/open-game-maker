@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  catalogueAudioMedia,
   catalogueAudioTiles,
   catalogueBrowserInterrupted,
   catalogueDeploymentSha,
@@ -93,4 +94,13 @@ it('requires a valid deployment identity for every audit', async () => {
     'deployment changed',
   );
   await expect(catalogueDeploymentSha('https://app.example', bad)).rejects.toThrow('invalid deployment marker');
+});
+
+it('names the audio media status behind a disabled Play button', () => {
+  const seen = new Map([
+    ['/api/catalog/assets/a%2Fb%401/media/source', '404'],
+    ['/api/catalog/assets/other/media/source', '200'],
+  ]);
+  expect(catalogueAudioMedia(seen, 'a/b@1')).toBe('source 404');
+  expect(catalogueAudioMedia(seen, 'missing')).toBe('no audio request was made');
 });

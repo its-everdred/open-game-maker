@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import {
+  catalogueAudioMedia,
   catalogueAudioTiles,
   catalogueBrowserInterrupted,
   catalogueDeploymentSha,
@@ -94,6 +95,15 @@ export const command: GmCommand = {
       let pageCrashed = false;
       page.on('crash', () => {
         pageCrashed = true;
+      });
+      const media = new Map<string, string>();
+      page.on('response', (response) => {
+        const path = new URL(response.url()).pathname;
+        if (path.includes('/media/')) media.set(path, String(response.status()));
+      });
+      page.on('requestfailed', (request) => {
+        const path = new URL(request.url()).pathname;
+        if (path.includes('/media/')) media.set(path, `failed (${request.failure()?.errorText ?? 'unknown'})`);
       });
       for (const [kind, filter] of kinds) {
         await requireSameDeployment();
@@ -206,7 +216,8 @@ export const command: GmCommand = {
                     .waitFor({ timeout: 60_000 });
                   const play = page.getByRole('button', { name: 'Play', exact: true });
                   await play.waitFor({ state: 'visible', timeout: 60_000 });
-                  if (await play.isDisabled()) throw new Error(`Play is disabled for ${audio.id}`);
+                  if (await play.isDisabled())
+                    throw new Error(`Play is disabled for ${audio.id}: ${catalogueAudioMedia(media, audio.id)}`);
                   stage = `starting audio ${position + 1} of ${tiles.length}`;
                   await play.click({ timeout: 60_000 });
                   await page.getByRole('button', { name: 'Pause', exact: true }).waitFor({ timeout: 60_000 });
