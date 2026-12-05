@@ -11,7 +11,9 @@ An image of a screen is inspiration only: never record it as a `decisions.json` 
 Image generation remains appropriate for scenes, art direction and moods. A worker without Claude Design asks the
 Executor for the artboards. When a screen already has an image mock, start its artboard from
 `gm design spec <image> --out <dir>` (measured parts, palette and type sizes) and compare its render with the image
-(`gm look score`) before the design pass.
+(`gm look score`) before the design pass. The artboard passes when SSIM against the image is at least 0.7 and every
+part the image shows has its `data-part`; never embed the image to pass. The strict parity limits (SSIM 0.99, mean
+colour 3) apply only between the artboard and the live game.
 
 Follow `gm-design-loop` for every turn; this skill adds only what the mock step does. How each image is made (broker,
 references, art brief, aspect sets, critique): `gm-image-mock`. How the round is posted and answered:
