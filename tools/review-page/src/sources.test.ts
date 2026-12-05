@@ -333,3 +333,25 @@ it('requires published play links on gameplay review tickets', () => {
   expect(blocked[0]).toMatchObject({ requiresPlay: true });
   expect(isReviewable(blocked[0]!)).toBe(false);
 });
+
+// A worker that re-runs gm design parity posts the new report later; the gate must read that one, not the stale one.
+it('takes the newest Parity line from a review ticket', () => {
+  const run: Run = (_program, args) => {
+    if (args[0] === 'issue' && args[1] === 'list')
+      return JSON.stringify([{ number: 12, title: 'Board', body: '', labels: [], updatedAt: '2026-12-02' }]);
+    if (args[0] === 'issue')
+      return JSON.stringify({
+        comments: [
+          {
+            body: '## Agent Workpad\nParity: /r/old/parity.json\nParity: /r/new/parity.json',
+            author: { login: 'worker' },
+          },
+        ],
+      });
+    return JSON.stringify([]);
+  };
+  const cards = collectReviewTickets({ ...source, trustedAuthors: ['worker'] }, run, () => [
+    { kind: 'img', src: 'still.png' },
+  ]);
+  expect(cards[0]?.parity).toBe('/r/new/parity.json');
+});

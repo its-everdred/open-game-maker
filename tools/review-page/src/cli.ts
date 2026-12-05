@@ -19,6 +19,7 @@ import { isReviewable, selectCards, renderPage } from './build.ts';
 import { filesDelta } from './bundle.ts';
 import type { Card } from './cards.ts';
 import { commandMedia, encodeMedia, hashFile, MediaStager, stageTextPaths } from './media.ts';
+import { gateParityRounds } from './parity-round.ts';
 import { phaseFor, updatePhase } from './phase.ts';
 import { isComplete, readPicks, relayPicks, validatePick, type Pick } from './relay.ts';
 import { collectCommands, collectReviewTickets, feedCards, type Source } from './sources.ts';
@@ -41,6 +42,7 @@ interface Config {
   legacyMedia?: string;
   playLinks?: string;
   playGate?: PlayGateConfig;
+  attention?: string;
 }
 
 function readJson<T>(path: string, fallback: T): T {
@@ -201,10 +203,13 @@ function build(config: Config): void {
     }
   }
   const labelsByTicket = new Map<string, string[]>();
-  for (const card of open.filter(isReviewable)) {
-    if (!card.ticket) continue;
+  const sourceOf = (card: Card) => {
     const source = config.sources.find((item) => item.key === card.repo && (item.id ?? '') === (card.source ?? ''));
     if (!source) throw new Error(`Unknown card repository: ${card.repo}`);
+    return source;
+  };
+  const labelsOf = (card: Card) => {
+    const source = sourceOf(card);
     const key = `${card.repo}#${card.source ?? ''}#${card.ticket}`;
     if (!labelsByTicket.has(key)) {
       const result = JSON.parse(
@@ -219,7 +224,22 @@ function build(config: Config): void {
         result.labels.map((label) => label.name),
       );
     }
-    const phase = phaseFor(labelsByTicket.get(key)!);
+    return labelsByTicket.get(key)!;
+  };
+  for (const key of gateParityRounds(open, {
+    source: sourceOf,
+    labels: labelsOf,
+    run,
+    decide: config.decide,
+    state: config.state,
+    stage: (path) => stager.stage(path),
+    permitted: (path) => stager.permitted(path),
+    ...(config.attention ? { attention: config.attention } : {}),
+  }))
+    blockedKeys.add(key);
+  for (const card of open.filter(isReviewable)) {
+    if (!card.ticket) continue;
+    const phase = phaseFor(labelsOf(card));
     if (phase) card.phase = phase;
   }
   const picks = readJson<Record<string, number>>(join(config.state, 'picks-at.json'), {});

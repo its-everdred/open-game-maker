@@ -466,6 +466,30 @@ describe('gm command request', () => {
     },
   );
 
+  // The review-page card gate (#2059) reads this marker to find the round's mock | design | live evidence.
+  it('marks a UI round with its parity report and refuses a missing one', async () => {
+    const root = workspace();
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const args = [
+      'command',
+      'request',
+      '--question',
+      'Which board?',
+      ...ids.flatMap((id) => ['--option', `${id}=${id}`]),
+      ...previews(root, ids),
+      '--json',
+    ];
+    const missing = await gm([...args, '--parity', 'look/parity/versus-play/parity.json'], { cwd: root });
+    expect(missing.code).toBe(2);
+    mkdirSync(join(root, 'look', 'parity', 'versus-play'), { recursive: true });
+    writeFileSync(join(root, 'look', 'parity', 'versus-play', 'parity.json'), '{}');
+    const marked = await gm([...args, '--parity', 'look/parity/versus-play/parity.json'], { cwd: root });
+    expect(marked.code, marked.err.join('\n')).toBe(0);
+    expect(JSON.parse(marked.out[0]!).emit_event.payload.context.long_context_markdown).toContain(
+      `<!-- gm-parity:${join(root, 'look', 'parity', 'versus-play', 'parity.json')} -->`,
+    );
+  });
+
   it('writes each option’s playable slice with its seconds, lead-in and branch', async () => {
     const root = workspace();
     const result = await gm(
