@@ -175,6 +175,8 @@ describe('real tile-to-pause check', () => {
     try {
       expect(await check('android', 'player-menu')).toBe(0);
       const report = JSON.parse(readFileSync(join(root, 'player-menu', 'health-check.json'), 'utf8'));
+      expect(report.observedBuildMatches).toBe(true);
+      expect(report.observedBuild).toBe('b1');
       expect(report.frameReadiness).toMatchObject({ iframeVisible: true, canvasCount: 1, loadingVisible: false });
       expect(report.frameReadiness.spreads[0]).toBeGreaterThanOrEqual(4);
       expect(report.frameReadiness.captureErrors).toEqual([null]);
