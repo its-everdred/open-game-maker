@@ -141,3 +141,11 @@ export async function catalogueAudioTiles(
     page = await next(parsed.nextCursor);
   }
 }
+
+/** What the browser saw for one asset's audio media, so a disabled Play names its cause (#2031). */
+export function catalogueAudioMedia(seen: ReadonlyMap<string, string>, id: string): string {
+  const prefix = `/api/catalog/assets/${encodeURIComponent(id)}/media/`;
+  const hits = [...seen].filter(([path]) => path.startsWith(prefix));
+  if (!hits.length) return 'no audio request was made';
+  return hits.map(([path, status]) => `${path.slice(prefix.length)} ${status}`).join(', ');
+}
