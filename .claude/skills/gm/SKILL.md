@@ -78,7 +78,7 @@ Only aiur main runs on the NUC: fixes reach us by ticket → branch → PR → m
 - **Before any "ship your recommendation" decision, check Kevin's picks** (`picks-live/picks/<dec>.json` and the ticket's relay comments). On 2026-11-28 two of his picks, #1008 camp and #753 title B, were overridden that way.
 - **A pause Kevin asks for goes into tracker state the same hour:** label `hold:after-monday` + `agent:paused`, and park any running workers. A pause recorded only in a handoff or memory doesn't stop dispatch: Dusk Helm kept running two days after "pause until after Monday". Lift the hold by removing the labels.
 - The review artifact caps at 512 files: move answered cards' media out (sha-verified copy in `~/.local/state/ogm/scratch/review-archive/m/` + manifest.tsv, then republish without them); never drop a file without a verified original (12-04: 379 moved, 510→131).
-- End EVERY reply to Kevin (short status lines too) with the page link and the open count while any card is unreviewed, not only when a new card was added (Kevin 11-27).
+- End EVERY reply to Kevin (short status lines too) with the page link and the open count while any card is unreviewed, not only when a new card was added (Kevin 11-27). Read the count live with `executor/review-open-count.sh`, never from memory (12-05: "7 open" repeated for 4 h while the page had 0); at 0, no footer.
 - Titles are plain words, never bare ticket numbers.
 
 ## Host steps and protection
