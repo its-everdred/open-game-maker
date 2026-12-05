@@ -90,6 +90,7 @@ Only aiur main runs on the NUC: fixes reach us by ticket → branch → PR → m
 - **An Executor hotfix PR** opens with `Closes #<ticket>` (file the ticket first) and a `## Related work` section, or the PR body check fails `required`. Editing the body later doesn't rerun that check: close and reopen the PR (#1921 lost 40 min, 2026-12-03).
 - **Merges and publishes:** `og-batch` / `og-merge` / `og-publish`. Game publishes are unlimited. Netlify deploys are at most one per hour each (app, site), and none 23:00–05:00 Pacific (`executor/quiet-hours.sh`).
 - **Heavy jobs** go in `ogm-heavy.slice`.
+- **Never profile the live prod API in place** (heap snapshot, inspector, forced GC): a snapshot blocked its main thread and grew it 3.3→11 GB, a 7-min prod outage (12-05 12:46Z). Profile a copy started from the same build and DB, or read `process.memoryUsage()` from its metrics.
 - **Zomboid must keep running.** If load stays above about 80 or RPCs time out, lower `max_concurrent_agents` in `.aiur/config`, which hot-reloads.
 - **Never delete** without Kevin's OK, and never `commit -a`.
 
