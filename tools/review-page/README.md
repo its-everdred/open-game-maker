@@ -29,6 +29,7 @@ and must deliver it to the Executor, returning a nonzero exit on failure.
   "initialPicks": "<historical-picks-json>",
   "legacyMedia": "<existing-page-media-directory>",
   "decide": "<executor-decide-script>",
+  "attention": "<executor-attention-file>",
   "message": "<executor-message-script>"
 }
 ```
@@ -66,6 +67,15 @@ The included `src/repair.ts` adapter reads `OGM_REVIEW_REPAIR_URL=<daemon-url>` 
 lines from the source's `repairConfig` env file. Keep it under the host's private OGM env directory with mode `0600`. The URL must be HTTPS or
 loopback HTTP; the token is never written to the page or log.
 Invalid local audio found in ticket text is likewise recorded in `quarantined-text-audio.json`; other ticket media remains available.
+Game UI rounds (`role:ui`, or `role:design` with `design:approved`) on a screen with an approved mock or design
+source must carry a passing `gm design parity` report for the published build: a Command's `<!-- gm-parity:<path> -->`
+marker (written by `gm command request --parity`) or a `Parity: <absolute-path>` line in trusted ticket text. A screen is
+the report's, or the one in the source checkout's `games/*/review/decisions.json` whose target or source sits in a
+`<ticket>/` folder. The report and its sheets must lie inside `mediaRoots`. A passing round shows the mock | design |
+live sheets first. A missing, failing or other-build report holds the card back and sends the measured deltas once
+through `decide`; a screen with a target but no design source is labelled `role:design` (dropping `design:approved`)
+and sent back for the design pass instead. Each refusal is appended once to the optional `attention` file. Other cards
+are untouched.
 Set each source's `trustedAuthors` to the GitHub logins allowed to contribute
 issue, workpad, and PR media. An omitted or empty list imports none of that
 repository's text media. For a key-only legacy relay ledger, `initialPicks`
