@@ -20,6 +20,12 @@ cat > "$scratch/signin" <<'SIGNIN'
 #!/usr/bin/env bash
 set -eu
 [[ -z ${QA_TOKEN:-} && -z ${OGM_INTERNAL_TOKEN:-} ]] || exit 1
+if [[ -n ${OGM_TEST_CHILD_PID:-} ]]; then
+  sleep 120 &
+  printf '%s\n' "$!" > "$OGM_TEST_CHILD_PID"
+  wait
+  exit 1
+fi
 while (($#)); do
   case "$1" in --out) out=$2; shift 2;; --email) email=$2; shift 2;; *) shift 2;; esac
 done
@@ -115,6 +121,25 @@ assert_not_grep 'FRESH-COOKIE' "$scratch/out"
 # A failed sign-in cannot publish the internally minted session.
 cp "$OGM_ENV_DIR/qa.env" "$scratch/previous"
 if OGM_TEST_SIGNIN_FAIL=1 "$session" > "$scratch/out" 2> "$scratch/err"; then fail 'failed sign-in accepted'; fi
+cmp "$scratch/previous" "$OGM_ENV_DIR/qa.env"
+
+# The timeout must stop the signer and its children before releasing the lock.
+mkdir -p "$scratch/timeout-bin"
+cat > "$scratch/timeout-bin/timeout" <<'TIMEOUT'
+#!/usr/bin/env bash
+shift 2
+exec /usr/bin/timeout --kill-after=1s 1s "$@"
+TIMEOUT
+chmod +x "$scratch/timeout-bin/timeout"
+set +e
+timeout 10 env PATH="$scratch/timeout-bin:$PATH" OGM_TEST_CHILD_PID="$scratch/child-pid" "$session" > "$scratch/out" 2> "$scratch/err"
+rc=$?
+set -e
+assert_eq 1 "$rc" 'the signer timeout stops the process group promptly'
+[[ -s $scratch/child-pid ]] || fail 'signer did not start its child'
+child=$(cat "$scratch/child-pid")
+state=$(ps -o stat= -p "$child" 2>/dev/null || true)
+[[ -z $state || $state == Z* ]] || fail 'timed-out signer left its child running'
 cmp "$scratch/previous" "$OGM_ENV_DIR/qa.env"
 
 # The next run reuses the address it saved.
