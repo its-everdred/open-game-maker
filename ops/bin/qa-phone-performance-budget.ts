@@ -7,9 +7,15 @@ export interface PhonePerformanceMeasurements {
 }
 
 export type PartialPhonePerformanceMeasurements = {
-  shell?: Partial<PhonePerformanceMeasurements['shell']>;
-  blobs?: Partial<PhonePerformanceMeasurements['blobs']>;
+  shell?: Partial<PhonePerformanceMeasurements['shell']> & { error?: PhoneMeasurementError };
+  blobs?: Partial<PhonePerformanceMeasurements['blobs']> & { error?: PhoneMeasurementError };
 };
+
+export interface PhoneMeasurementError {
+  step: string;
+  message: string;
+  screenshot: string | null;
+}
 
 /** A missing or invalid reading is a failed measurement, never a budget pass. */
 export function judgePhonePerformance(measurements: PartialPhonePerformanceMeasurements): string[] {
@@ -50,6 +56,16 @@ export async function collectPhoneReport(
     });
   } catch {
     incomplete = true;
+    for (const surface of ['shell', 'blobs'] as const) {
+      const reading = (measurements[surface] ??= {});
+      if (!reading.error && ['coldMs', 'warmMs', 'frameP95Ms'].some((metric) => !(metric in reading))) {
+        reading.error = {
+          step: 'startup or cleanup',
+          message: 'Browser measurement could not complete',
+          screenshot: null,
+        };
+      }
+    }
   }
   return { measurements, failures: judgePhonePerformance(measurements), incomplete };
 }

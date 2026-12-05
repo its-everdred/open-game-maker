@@ -300,8 +300,8 @@ const readyManifestSchema = gameManifestSchema.extend({
   logo: gameManifestSchema.shape.logo.unwrap().or(sharedMedia('png|webp|svg')).optional(),
   loading: z
     .looseObject({
-      portrait: buildLoading.portrait.unwrap().or(sharedMedia('png')).optional(),
-      landscape: buildLoading.landscape.or(sharedMedia('png')),
+      portrait: buildLoading.portrait.unwrap().or(sharedMedia('png|webp|avif')).optional(),
+      landscape: buildLoading.landscape.or(sharedMedia('png|webp|avif')),
     })
     .optional(),
 });

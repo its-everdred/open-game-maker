@@ -192,6 +192,13 @@ describe('bridge contract', () => {
     }
   });
 
+  it('accepts compressed shared loading art in ready messages', () => {
+    const ready = loadJson<{ payload: { manifest: Record<string, unknown> } }>('fixtures/bridge-ready.v1.json');
+    ready.payload.manifest.loading = { portrait: `/a/${'1'.repeat(64)}.webp`, landscape: `/a/${'2'.repeat(64)}.avif` };
+    expect(gameToHostSchema.safeParse(ready).success).toBe(true);
+    expect(bridgeJson(ready)).toBe(true);
+  });
+
   it('keeps direction: a game cannot send design.apply and a host cannot send ready', () => {
     expect(gameToHostSchema.safeParse(loadJson('fixtures/bridge-design-apply.v1.json')).success).toBe(false);
     expect(hostToGameSchema.safeParse(loadJson('fixtures/bridge-ready.v1.json')).success).toBe(false);

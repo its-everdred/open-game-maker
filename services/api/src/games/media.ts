@@ -87,7 +87,9 @@ async function manifestMedia(directory: string): Promise<{
       value.every((name) => typeof name === 'string' && name.length > 0 && name.length <= 32);
     const loading = manifest.loading as Record<string, unknown> | null | undefined;
     const validLoading = async (path: unknown): Promise<boolean> =>
-      typeof path === 'string' && /^media\/[a-zA-Z0-9_-]+\.png$/u.test(path) && (await exists(join(directory, path)));
+      typeof path === 'string' &&
+      /^media\/[a-zA-Z0-9_-]+\.(png|webp|avif)$/u.test(path) &&
+      (await exists(join(directory, path)));
     const portrait = loading?.portrait;
     const landscape = loading?.landscape;
     const loadingValid = (portrait === undefined || (await validLoading(portrait))) && (await validLoading(landscape));

@@ -85,6 +85,12 @@ describe('game contract', () => {
     }
   });
 
+  it('accepts compressed loading art in both contract validators', () => {
+    const doc = { ...manifest(), loading: { portrait: 'media/portrait.webp', landscape: 'media/landscape.avif' } };
+    expect(gameManifestSchema.safeParse(doc).success).toBe(true);
+    expect(gameJson(doc)).toBe(true);
+  });
+
   it('limits genre names and count', () => {
     expect(gameManifestSchema.safeParse({ ...manifest(), genres: ['puzzle'] }).success).toBe(true);
     expect(gameManifestSchema.safeParse({ ...manifest(), genres: ['x'.repeat(33)] }).success).toBe(false);
