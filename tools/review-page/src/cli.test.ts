@@ -345,6 +345,7 @@ it('builds a publish bundle, records a version, and relays picks once', () => {
     writeFileSync(picks, '[]');
     run('relay', config, picks);
     expect(JSON.parse(readFileSync(join(state, 'relay-pending.json'), 'utf8'))).toEqual({});
+    expect(existsSync(join(state, 'design-overrides.jsonl'))).toBe(false);
     run('relay', config, picks);
     expect(readFileSync(log, 'utf8').trim().split('\n')).toHaveLength(2);
     // A legacy key-only ledger is bound to its imported historical pick,
