@@ -10,6 +10,7 @@ import {
   boundedResume,
   BrowserStoppedError,
   resumeFailures,
+  sampleResumeSelection,
   waitForBackground,
   type ResumeSample,
 } from '../../qa-resume-check.js';
@@ -244,16 +245,49 @@ export const command: GmCommand = {
                     document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
                     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
                   });
-                  await waitForBackground(
-                    (ms) => page.waitForTimeout(ms),
-                    () => checkFrameControl({ width, height }, name, backgroundMs),
-                    backgroundMs,
-                  );
-                  await page.evaluate(() => {
-                    document.documentElement.dataset.qaResumeDocument = 'original';
-                  });
+                  try {
+                    await waitForBackground(
+                      (ms) => page.waitForTimeout(ms),
+                      () => checkFrameControl({ width, height }, name, backgroundMs),
+                      backgroundMs,
+                    );
+                  } catch (error) {
+                    if (error instanceof FrameControlError) {
+                      results.push({
+                        viewport: name,
+                        backgroundMs,
+                        elapsedMs: null,
+                        controlInconclusive: true,
+                        evidenceErrors: [`background control: ${describe(error)}`],
+                      });
+                    }
+                    throw error;
+                  }
+                  let resourceStart: number;
+                  try {
+                    await boundedResume(
+                      page.evaluate(() => {
+                        document.documentElement.dataset.qaResumeDocument = 'original';
+                      }),
+                      5_000,
+                    );
+                    resourceStart = await boundedResume(
+                      page.evaluate(() => performance.now()),
+                      5_000,
+                    );
+                  } catch (error) {
+                    const stopped = error instanceof BrowserStoppedError;
+                    const message = `${stopped ? 'inconclusive: ' : ''}${name} resume setup failed: ${describe(error)}`;
+                    results.push({
+                      viewport: name,
+                      backgroundMs,
+                      elapsedMs: null,
+                      controlInconclusive: stopped,
+                      evidenceErrors: [message],
+                    });
+                    throw stopped ? new FrameControlError(message) : new Error(message);
+                  }
                   const requestStart = Date.now();
-                  const resourceStart = await page.evaluate(() => performance.now());
                   const checkSampleControl = async () => {
                     try {
                       await checkRenderedControl({ width, height }, name, backgroundMs);
@@ -273,90 +307,147 @@ export const command: GmCommand = {
                   };
                   let elapsedMs: number | null = null;
                   try {
-                    elapsedMs = await boundedResume(
-                      page.evaluate(async (gameId) => {
-                        const start = performance.now();
-                        let visibleSince: number | null = null;
-                        Reflect.deleteProperty(document, 'visibilityState');
-                        Reflect.deleteProperty(document, 'hidden');
-                        document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
-                        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-                        do {
-                          await new Promise<void>((done) => requestAnimationFrame(() => done()));
+                    elapsedMs = await boundedResume(page.evaluate(sampleResumeSelection, id), 5_000);
+                  } catch {
+                    /* Recorded as a missing selection. */
+                  }
+                  if (elapsedMs !== null) {
+                    try {
+                      if (
+                        !(await boundedResume(selected.isVisible(), 5_000)) ||
+                        (await boundedResume(
+                          page.evaluate(() => document.documentElement.dataset.qaResumeDocument),
+                          5_000,
+                        )) !== 'original'
+                      )
+                        elapsedMs = null;
+                    } catch (error) {
+                      const stopped = error instanceof BrowserStoppedError;
+                      const message = `${stopped ? 'inconclusive: ' : ''}${name} resume verification failed: ${describe(error)}`;
+                      results.push({
+                        viewport: name,
+                        backgroundMs,
+                        elapsedMs,
+                        controlInconclusive: stopped,
+                        evidenceErrors: [message],
+                      });
+                      throw stopped ? new FrameControlError(message) : new Error(message);
+                    }
+                  }
+                  if (elapsedMs === null) {
+                    const sample: ResumeSample = { viewport: name, backgroundMs, elapsedMs, evidenceErrors: [] };
+                    sample.requests = [...requests.values()]
+                      .filter((item) => item.ended === undefined || item.ended >= requestStart)
+                      .map((item) => ({
+                        kind: item.kind,
+                        state: item.ended === undefined ? 'pending' : item.failed ? 'failed' : 'finished',
+                        durationMs: (item.ended ?? Date.now()) - item.started,
+                      }));
+                    try {
+                      sample.selection = await boundedResume(
+                        page.evaluate((gameId) => {
                           const cell = [
                             ...document.querySelectorAll<HTMLElement>('.games-screen [role="gridcell"][data-game-id]'),
                           ].find((item) => item.dataset.gameId === gameId);
                           const spotlight = cell?.querySelector<HTMLElement>('.games-spotlight');
-                          if (spotlight && spotlight.getBoundingClientRect().height > 0) {
-                            visibleSince ??= performance.now() - start;
-                          } else {
-                            visibleSince = null;
-                          }
-                        } while (performance.now() - start < 1_000);
-                        return visibleSince;
-                      }, id),
-                      5_000,
-                    );
-                  } catch {
-                    /* Recorded as a missing selection. */
-                  }
-                  if (elapsedMs === null) {
-                    await checkSampleControl();
-                    results.push({ viewport: name, backgroundMs, elapsedMs });
+                          return {
+                            cellPresent: Boolean(cell),
+                            spotlightPresent: Boolean(spotlight),
+                            spotlightHeight: spotlight ? spotlight.getBoundingClientRect().height : null,
+                          };
+                        }, id),
+                        5_000,
+                      );
+                    } catch (error) {
+                      sample.selection = null;
+                      sample.evidenceErrors!.push(`selection: ${describe(error)}`);
+                    }
+                    try {
+                      await boundedResume(
+                        page.screenshot({ path: join(out, `${name}-${backgroundMs}.png`), timeout: 8_000 }),
+                        10_000,
+                      );
+                    } catch (error) {
+                      sample.evidenceErrors!.push(`screenshot: ${describe(error)}`);
+                      if (error instanceof BrowserStoppedError || /timeout/i.test(describe(error))) {
+                        sample.controlInconclusive = true;
+                        viewportErrors.push(
+                          new FrameControlError(`inconclusive: host screenshot unavailable: ${describe(error)}`),
+                        );
+                      }
+                    }
+                    results.push(sample);
+                    try {
+                      await checkSampleControl();
+                    } catch (error) {
+                      sample.controlInconclusive = true;
+                      throw error;
+                    }
                     break;
                   }
-                  if (
-                    !(await selected.isVisible()) ||
-                    (await page.evaluate(() => document.documentElement.dataset.qaResumeDocument)) !== 'original'
-                  )
-                    elapsedMs = null;
-                  if (elapsedMs === null || elapsedMs >= 1_000) await checkSampleControl();
                   const sample: ResumeSample = { viewport: name, backgroundMs, elapsedMs };
                   results.push(sample);
-                  const observation = await page.evaluate(
-                    async (since) => ({
-                      serviceWorkerControlled: Boolean(navigator.serviceWorker?.controller),
-                      imagesPending: [...document.images].filter((image) => !image.complete).length,
-                      imageDecodeMs: await Promise.all(
-                        [...document.images]
-                          .filter((image) => {
-                            const box = image.getBoundingClientRect();
-                            return image.complete && image.naturalWidth > 0 && box.bottom > 0 && box.top < innerHeight;
-                          })
-                          .slice(0, 12)
-                          .map(async (image) => {
-                            const start = performance.now();
-                            try {
-                              await Promise.race([
-                                image.decode(),
-                                new Promise<never>((_, reject) =>
-                                  setTimeout(() => reject(new Error('decode timeout')), 2_000),
-                                ),
-                              ]);
-                              return Math.round(performance.now() - start);
-                            } catch {
-                              return null;
-                            }
-                          }),
-                      ),
-                      resources: performance
-                        .getEntriesByType('resource')
-                        .filter((entry) => entry.startTime >= since)
-                        .map((entry) => ({
-                          kind: entry.name.includes('ogm-version=1')
-                            ? 'deploy-check'
-                            : entry.name.includes('/api/v1/games')
-                              ? 'games-fetch'
-                              : (entry as PerformanceResourceTiming).initiatorType === 'img'
-                                ? 'image'
-                                : 'other',
-                          durationMs: Math.round(entry.duration),
-                        })),
-                    }),
-                    resourceStart,
-                  );
+                  const lateSample = elapsedMs >= 1_000;
+                  if (lateSample) {
+                    try {
+                      await checkSampleControl();
+                    } catch (error) {
+                      sample.controlInconclusive = true;
+                      throw error;
+                    }
+                  }
+                  const observation = await boundedResume(
+                    page.evaluate(
+                      async (since) => ({
+                        serviceWorkerControlled: Boolean(navigator.serviceWorker?.controller),
+                        imagesPending: [...document.images].filter((image) => !image.complete).length,
+                        imageDecodeMs: await Promise.all(
+                          [...document.images]
+                            .filter((image) => {
+                              const box = image.getBoundingClientRect();
+                              return (
+                                image.complete && image.naturalWidth > 0 && box.bottom > 0 && box.top < innerHeight
+                              );
+                            })
+                            .slice(0, 12)
+                            .map(async (image) => {
+                              const start = performance.now();
+                              try {
+                                await Promise.race([
+                                  image.decode(),
+                                  new Promise<never>((_, reject) =>
+                                    setTimeout(() => reject(new Error('decode timeout')), 2_000),
+                                  ),
+                                ]);
+                                return Math.round(performance.now() - start);
+                              } catch {
+                                return null;
+                              }
+                            }),
+                        ),
+                        resources: performance
+                          .getEntriesByType('resource')
+                          .filter((entry) => entry.startTime >= since)
+                          .map((entry) => ({
+                            kind: entry.name.includes('ogm-version=1')
+                              ? 'deploy-check'
+                              : entry.name.includes('/api/v1/games')
+                                ? 'games-fetch'
+                                : (entry as PerformanceResourceTiming).initiatorType === 'img'
+                                  ? 'image'
+                                  : 'other',
+                            durationMs: Math.round(entry.duration),
+                          })),
+                      }),
+                      resourceStart,
+                    ),
+                    8_000,
+                  ).catch((error: unknown) => {
+                    sample.evidenceErrors = [`observation: ${describe(error)}`];
+                    return {};
+                  });
                   const requestSamples = [...requests.values()]
-                    .filter((item) => item.started >= requestStart || item.ended === undefined)
+                    .filter((item) => item.ended === undefined || item.ended >= requestStart)
                     .map((item) => ({
                       kind: item.kind,
                       state:
@@ -368,7 +459,81 @@ export const command: GmCommand = {
                       durationMs: (item.ended ?? Date.now()) - item.started,
                     }));
                   Object.assign(sample, observation, { requests: requestSamples });
-                  await page.screenshot({ path: join(out, `${name}-${backgroundMs}.png`), timeout: 60_000 });
+                  try {
+                    await boundedResume(
+                      page.screenshot({ path: join(out, `${name}-${backgroundMs}.png`), timeout: 8_000 }),
+                      10_000,
+                    );
+                  } catch (error) {
+                    (sample.evidenceErrors ??= []).push(`screenshot: ${describe(error)}`);
+                  }
+                  try {
+                    const visible = await boundedResume(selected.isVisible(), 5_000);
+                    const original =
+                      (await boundedResume(
+                        page.evaluate(() => document.documentElement.dataset.qaResumeDocument),
+                        5_000,
+                      )) === 'original';
+                    const selection = await boundedResume(
+                      page.evaluate((gameId) => {
+                        const cell = [
+                          ...document.querySelectorAll<HTMLElement>('.games-screen [role="gridcell"][data-game-id]'),
+                        ].find((item) => item.dataset.gameId === gameId);
+                        const finalSpotlight = cell?.querySelector<HTMLElement>('.games-spotlight');
+                        let spotlightVisible = Boolean(finalSpotlight);
+                        for (
+                          let element: HTMLElement | null = finalSpotlight ?? null;
+                          element;
+                          element = element.parentElement
+                        ) {
+                          const style = getComputedStyle(element);
+                          if (style.visibility !== 'visible' || Number(style.opacity) === 0) {
+                            spotlightVisible = false;
+                            break;
+                          }
+                        }
+                        return {
+                          cellPresent: Boolean(cell),
+                          spotlightPresent: Boolean(finalSpotlight),
+                          spotlightHeight: finalSpotlight ? finalSpotlight.getBoundingClientRect().height : null,
+                          spotlightVisible,
+                        };
+                      }, id),
+                      5_000,
+                    );
+                    if (!visible || !original || !selection.spotlightHeight || !selection.spotlightVisible) {
+                      sample.elapsedMs = null;
+                      sample.selection = selection;
+                    }
+                  } catch (error) {
+                    (sample.evidenceErrors ??= []).push(`final selection: ${describe(error)}`);
+                  }
+                  if (sample.elapsedMs === null && !lateSample) {
+                    try {
+                      await checkSampleControl();
+                    } catch (error) {
+                      sample.controlInconclusive = true;
+                      throw error;
+                    }
+                  }
+                  if (sample.evidenceErrors?.length) {
+                    if (
+                      sample.elapsedMs === null &&
+                      !lateSample &&
+                      sample.evidenceErrors.some((entry) =>
+                        /screenshot:.*timeout|Browser stopped responding/i.test(entry),
+                      )
+                    )
+                      sample.controlInconclusive = true;
+                    const message = `${name}: resume evidence unavailable: ${sample.evidenceErrors.join('; ')}`;
+                    if (
+                      sample.evidenceErrors.some((entry) =>
+                        /screenshot:.*timeout|Browser stopped responding/i.test(entry),
+                      )
+                    )
+                      viewportErrors.push(new FrameControlError(`inconclusive: host ${message}`));
+                    else viewportErrors.push(new Error(message));
+                  }
                 }
               } catch (error) {
                 operationFailed = true;
