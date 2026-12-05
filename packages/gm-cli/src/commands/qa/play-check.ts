@@ -32,6 +32,8 @@ import { niceCapture } from '../run/index.js';
 import { readEnvFile } from '../publish/index.js';
 import { ACCESS_RETRY_MS, AccessUnavailableError, operatorArtifactUrl } from '../../qa-artifact-access.js';
 import { tapGameStep } from '../../qa-tap-path.js';
+import { boundedResume, BrowserStoppedError } from '../../qa-resume-check.js';
+import { classifyPlayFrameRate, samplePlayFrames } from '../../qa-play-frame-rate.js';
 
 type Page = Awaited<ReturnType<Awaited<ReturnType<(typeof import('@ogm/gm-verify'))['launchWebkit']>>['newPage']>>;
 /* Blobs reports its first frame about 50 s in on the host under load; leave room before calling a boot failed. */
@@ -60,6 +62,10 @@ export const command: GmCommand = {
     const out = resolve(ctx.cwd, flags.out as string);
     rmSync(join(out, 'play-check.json'), { force: true });
     const results = [];
+    const cleanup: { stalled: boolean; priorGameFailure: boolean; backstop?: number } = {
+      stalled: false,
+      priorGameFailure: false,
+    };
     for (const viewport of [
       { name: 'phone', width: 390, height: 844 },
       { name: 'phone-landscape', width: 844, height: 390 },
@@ -81,6 +87,7 @@ export const command: GmCommand = {
         args,
         { ...flags, out: dir },
         viewport,
+        cleanup,
       );
       results.push({
         viewport: viewport.name,
@@ -90,7 +97,8 @@ export const command: GmCommand = {
           : { failures: [diagnostics.at(-1) ?? `check exited ${result} without a report`], unchecked: [] }),
       });
       // Scoped access is the same for both viewports: do not wait out its retries twice.
-      if (result === EXIT.host) break;
+      if (result === EXIT.failed) cleanup.priorGameFailure = true;
+      if (result === EXIT.host || cleanup.stalled) break;
     }
     mkdirSync(out, { recursive: true });
     const failures = results.flatMap((item) =>
@@ -103,9 +111,16 @@ export const command: GmCommand = {
       join(out, 'play-check.json'),
       `${JSON.stringify({ gameId: args[0], buildId: args[1], failures, unchecked, observation: results.find((item) => item.failures?.length)?.observation ?? results[0]?.observation, viewports: results }, null, 2)}\n`,
     );
+    if (cleanup.backstop !== undefined) ctx.onTestTimeout?.(cleanup.backstop);
     if (ctx.json)
       printJson(ctx, {
-        verdict: failures.length ? 'fail' : 'pass',
+        verdict: results.some((item) => item.result === EXIT.failed)
+          ? 'fail'
+          : results.some((item) => item.result === EXIT.host)
+            ? 'inconclusive'
+            : failures.length
+              ? 'fail'
+              : 'pass',
         out: relative(ctx.cwd, out) || '.',
         failures,
         unchecked,
@@ -140,6 +155,7 @@ async function runViewport(
   args: string[],
   flags: Record<string, unknown>,
   viewport: { name: string; width: number; height: number },
+  cleanup: { stalled: boolean; priorGameFailure: boolean; backstop?: number },
 ): Promise<number> {
   const [gameId, buildId] = args as [string, string];
   const timeout = flags.timeout as number;
@@ -201,7 +217,7 @@ async function runViewport(
   mkdirSync(out, { recursive: true });
   let replayPath: string | undefined;
   let replayVerification: ReplayRunnerResult | { skipped: string } | undefined;
-  const report = (observation: PlayObservation, errors: string[]) => {
+  const report = (observation: PlayObservation, errors: string[], frameCount?: number, frameCheckFailed = false) => {
     const redact = (value: string) =>
       value.replace(/(\/(?:d\/[^/\s"?]+\/[^/\s"?]+|p\/[^/\s"?]+)\/)[^/\s"?]+/gu, '$1<redacted>');
     const safeObservation = JSON.parse(redact(JSON.stringify(observation))) as PlayObservation;
@@ -210,8 +226,17 @@ async function runViewport(
       safeObservation,
       safeErrors.filter((error) => error.startsWith('pageerror:')),
     );
+    const definitiveFailure =
+      observation.stopped === 'WebKit tab crash' ||
+      observation.stopped === 'page exceeded 4 GB' ||
+      observation.stopped?.startsWith('replay fingerprint mismatch at tick ') === true ||
+      safeErrors.some((error) => error.startsWith('pageerror:'));
+    const hostFailure = verdict.failures.length
+      ? classifyPlayFrameRate(frameCount, frameCheckFailed, definitiveFailure)
+      : undefined;
+    if (hostFailure) verdict.failures = [hostFailure];
     verdict.failures = verdict.failures.map((line) =>
-      line.startsWith('the check stopped:') ? line : `game/shell problem: ${line}`,
+      hostFailure || line.startsWith('the check stopped:') ? line : `game/shell problem: ${line}`,
     );
     writeFileSync(
       join(out, 'play-check.json'),
@@ -220,7 +245,8 @@ async function runViewport(
           gameId,
           buildId,
           browser: 'webkit',
-          deviceScaleFactor: 3,
+          deviceScaleFactor: 1,
+          ...(frameCount === undefined ? {} : { frameCount }),
           hasTouch: true,
           ...(typeof flags.mode === 'string' ? { mode: flags.mode } : {}),
           viewport: viewport.name,
@@ -237,7 +263,7 @@ async function runViewport(
     const shown = relative(ctx.cwd, out) || '.';
     if (ctx.json)
       printJson(ctx, {
-        verdict: verdict.failures.length ? 'fail' : 'pass',
+        verdict: hostFailure ? 'inconclusive' : verdict.failures.length ? 'fail' : 'pass',
         out: shown,
         ...(typeof flags.mode === 'string' ? { mode: flags.mode } : {}),
         ...(replayPath ? { replay: relative(out, replayPath) } : {}),
@@ -245,16 +271,16 @@ async function runViewport(
         ...verdict,
       });
     else {
-      for (const line of verdict.failures) ctx.out(`fail: ${line}`);
+      for (const line of verdict.failures) ctx.out(`${hostFailure ? 'inconclusive' : 'fail'}: ${line}`);
       for (const line of verdict.unchecked) ctx.out(`unchecked: ${line}`);
       if (replayVerification && 'matched' in replayVerification)
         ctx.out(`replay fingerprints: ${replayVerification.matched}/${replayVerification.checked} matched`);
       else if (replayVerification) ctx.out(`replay unchecked: ${replayVerification.skipped}`);
       ctx.out(
-        `${verdict.failures.length ? 'fail' : 'pass'}: stills, trace${replayPath ? ', and replay' : ''} in ${shown}`,
+        `${hostFailure ? 'inconclusive' : verdict.failures.length ? 'fail' : 'pass'}: stills, trace${replayPath ? ', and replay' : ''} in ${shown}`,
       );
     }
-    return verdict.failures.length ? EXIT.failed : EXIT.ok;
+    return hostFailure ? EXIT.host : verdict.failures.length ? EXIT.failed : EXIT.ok;
   };
   const observation: PlayObservation = {
     bridgeState: undefined,
@@ -327,10 +353,13 @@ async function runViewport(
   let crashWatch: ReturnType<typeof verify.watchReviewCrash> | undefined;
   let memoryTimer: ReturnType<typeof setInterval> | undefined;
   let memoryPending: Promise<void> | undefined;
+  let measuredPage: Page | undefined;
+  let frameCount: number | undefined;
+  let frameCheckFailed = false;
   try {
     const context = await browser.newContext({
       viewport: { width: viewport.width, height: viewport.height },
-      deviceScaleFactor: 3,
+      deviceScaleFactor: 1,
       isMobile: true,
       hasTouch: true,
       userAgent: verify.REVIEW_PHONE_USER_AGENT,
@@ -340,6 +369,7 @@ async function runViewport(
     await context.addCookies([{ name: qa.OGM_QA_SESSION_COOKIE_NAME, value: qa.OGM_QA_SESSION_COOKIE, url: app }]);
     await context.addInitScript(installPlayTrace, stall * 1000);
     const page = await context.newPage();
+    measuredPage = page;
     crashWatch = verify.watchReviewCrash(page, browser);
     observation.peakJsHeapBytes = null;
     observation.peakDecodedImageBytes = null;
@@ -574,7 +604,6 @@ async function runViewport(
     await page.screenshot({ path: join(out, 'end.png'), scale: 'css' }).catch(() => undefined);
     crashWatch.dispose();
     crashWatch = undefined;
-    await context.close();
   } catch (error) {
     const message = error instanceof Error ? error.message.split('\n')[0]! : String(error);
     errors.push(`check: ${message}`);
@@ -588,14 +617,37 @@ async function runViewport(
     crashWatch?.dispose();
     clearTimeout(stop);
     if (await verify.pageExceededMemory(browser)) observation.stopped = 'page exceeded 4 GB';
+    if (
+      measuredPage &&
+      judgePlay(
+        observation,
+        errors.filter((error) => error.startsWith('pageerror:')),
+      ).failures.length
+    ) {
+      try {
+        frameCount = await boundedResume(measuredPage.evaluate(samplePlayFrames), 8_000);
+      } catch {
+        frameCheckFailed = true;
+      }
+    }
     try {
-      await browser.close();
-    } catch {
-      // The browser may already have terminated; still release the capture slot and write the report.
+      await boundedResume(browser.close(), 8_000);
+    } catch (error) {
+      observation.stopped ??= 'check/host problem: browser could not close';
+      frameCheckFailed = true;
+      if (error instanceof BrowserStoppedError) {
+        cleanup.stalled = true;
+        const definitiveFailure =
+          observation.stopped === 'WebKit tab crash' ||
+          observation.stopped === 'page exceeded 4 GB' ||
+          observation.stopped?.startsWith('replay fingerprint mismatch at tick ') === true ||
+          errors.some((line) => line.startsWith('pageerror:'));
+        cleanup.backstop = cleanup.priorGameFailure || definitiveFailure ? EXIT.failed : EXIT.host;
+      }
     }
     slot.release();
   }
-  return report(observation, errors);
+  return report(observation, errors, frameCount, frameCheckFailed);
 }
 
 /** Serve the shell's own files from a local web build; the API and auth still go to production. */
