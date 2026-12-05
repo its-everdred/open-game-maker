@@ -54,7 +54,7 @@ export function PlayableCard({ gameId, card, options }: { gameId: string; card: 
             onClick={() => restart(null)}
             type="button"
           >
-            <Icon name="replay" />
+            <Icon name="play" className="review-deck-play-icon" />
           </button>
           {playableCount > 1 ? (
             <button
