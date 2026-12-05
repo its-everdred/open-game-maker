@@ -148,6 +148,16 @@ export function healthResource(raw: string): string {
   }
 }
 
+/** A failed request's reason as a fixed category: browser error text can carry hosts or paths, so none is kept. */
+export function healthRequestFailure(errorText: string | undefined): string {
+  if (errorText && /^net::ERR_[A-Z0-9_]{1,60}$/u.test(errorText)) return errorText;
+  if (!errorText) return 'unknown';
+  if (/cancel/iu.test(errorText)) return 'cancelled';
+  if (/timed? ?out/iu.test(errorText)) return 'timeout';
+  if (/connect|network/iu.test(errorText)) return 'connection';
+  return 'other';
+}
+
 /** Only failed game-host assets are game failures; unrelated third-party requests do not prove a broken build. */
 export function healthAssetFailure(raw: string, gamesOrigin: string, status: number): string | undefined {
   try {

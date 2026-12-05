@@ -12,6 +12,7 @@ import {
   healthMenuError,
   healthAssetFailure,
   healthResource,
+  healthRequestFailure,
   healthRoleMatches,
   healthFrameBuildMatches,
   recordCaptureInterval,
@@ -232,5 +233,16 @@ describe('health check diagnostics', () => {
     expect(healthResource('https://app.example.test/api/v1/invites/secret?key=secret')).toBe(
       'https://app.example.test/api/v1/invites/<redacted>',
     );
+  });
+
+  it('keeps a failed request reason to a fixed category without browser text', () => {
+    expect(healthRequestFailure('net::ERR_ABORTED')).toBe('net::ERR_ABORTED');
+    expect(healthRequestFailure('net::ERR_NAME_NOT_RESOLVED')).toBe('net::ERR_NAME_NOT_RESOLVED');
+    expect(healthRequestFailure('Operation was cancelled')).toBe('cancelled');
+    expect(healthRequestFailure('The request timed out.')).toBe('timeout');
+    expect(healthRequestFailure('Could not connect to server')).toBe('connection');
+    expect(healthRequestFailure('net::ERR_X https://games.example/d/g/b/grant')).toBe('other');
+    expect(healthRequestFailure('Blocked https://games.example/d/g/b/grant')).toBe('other');
+    expect(healthRequestFailure(undefined)).toBe('unknown');
   });
 });

@@ -678,7 +678,9 @@ in play declares `"playArea": { "tap": "" }`; an absent tap path is a failure.
 Blank-page and rendered-page frame controls check the host before each leg and again after a first-frame or tap
 timeout. A failed control or a rate below 20 fps reports host starvation as inconclusive (exit 75); other observed
 game failures remain failures. The report retains the measured frame rates and any original timeout.
-The report records every HTTP error URL with grants and query strings redacted. Expected read-only denials for
+The report records every HTTP error URL with grants and query strings redacted. A request that fails without a
+response is recorded with its Chromium `net::ERR_*` code or as `cancelled`, `timeout`, `connection`, `other` or
+`unknown`, never with the browser's error text. Expected read-only denials for
 player and family sessions remain in the report without failing the check; unexpected errors still fail it.
 An explicit missing game grant for an authenticated, verified player or family session is reported once per game as
 `skipped (no QA invite)` and leaves the matrix incomplete (exit 3), without repeatedly alerting or holding the queue.
