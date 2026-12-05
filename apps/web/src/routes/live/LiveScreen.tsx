@@ -100,7 +100,7 @@ function LiveGame({ slug, ticket }: { slug: string; ticket: string }) {
       [10_000, '−10 s'],
     ] as const;
     const images = await Promise.all(requests.map(([offset]) => frame.captureStill(offset)));
-    return requests.flatMap(([, label], index) => (images[index] ? [{ label, image: images[index]! }] : []));
+    return requests.flatMap(([, label], index) => (images[index] ? [{ label, ...images[index]! }] : []));
   }, [frame]);
   useEffect(() => {
     const gameId = live?.gameId;

@@ -5,7 +5,7 @@ import type { ReplayRecord } from '@gm/host';
 import { openConversation } from '../build-chat/conversation';
 import './game-menu.css';
 
-export type BugCapture = { label: string; image: string };
+export type BugCapture = { label: string; image: string; fallback?: boolean };
 export type BugReplay = ReplayRecord;
 /** `attempt` names one bug: a retry sends the same one, so it never files twice. */
 export type FileBug = (
@@ -43,17 +43,24 @@ export function BugComposer({
   const attempt = useRef<string>('');
   const [bugId] = useState(() => crypto.randomUUID());
   const [captures, setCaptures] = useState<BugCapture[]>([]);
+  const [captureIncomplete, setCaptureIncomplete] = useState(false);
+  const [capturePending, setCapturePending] = useState(Boolean(captureStills));
   const captureRequest = useRef<Promise<[BugCapture[], BugReplay | undefined]> | undefined>(undefined);
 
   useEffect(() => {
     let current = true;
+    setCapturePending(Boolean(captureStills));
     const request = Promise.all([
       captureStills ? captureStills().catch(() => []) : Promise.resolve([]),
       captureReplay ? captureReplay().catch(() => undefined) : Promise.resolve(undefined),
     ]);
     captureRequest.current = request;
     void request.then(([result]) => {
-      if (current && captureRequest.current === request) setCaptures(result);
+      if (current && captureRequest.current === request) {
+        setCaptures(result);
+        if (captureStills) setCaptureIncomplete(result.length < 3);
+        setCapturePending(false);
+      }
     });
     return () => {
       current = false;
@@ -147,6 +154,8 @@ export function BugComposer({
               ))}
             </div>
           ) : null}
+          {captureIncomplete ? <p role="status">Some recent screenshots could not be captured.</p> : null}
+          {capturePending ? <p role="status">Preparing recent screenshots…</p> : null}
           <div className="game-menu-chips">
             <span className="game-menu-chip">
               <Icon name="paperclip" />
@@ -165,7 +174,12 @@ export function BugComposer({
               autoFocus
               onChange={(event) => setDraft(event.target.value)}
             />
-            <button type="submit" className="game-menu-circle is-go" aria-label="Send" disabled={!draft.trim()}>
+            <button
+              type="submit"
+              className="game-menu-circle is-go"
+              aria-label="Send"
+              disabled={!draft.trim() || capturePending}
+            >
               <Icon name="send" />
             </button>
           </form>

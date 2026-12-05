@@ -3,11 +3,13 @@ import { build } from 'esbuild';
 
 const bundle = await build({
   stdin: {
-    contents: `import { captureSaveThumbnail, createSaveThumbnailCache } from './src/saves/thumbnail.ts';
+    contents: `import { captureSaveThumbnail, snapshotReportFrame, createSaveThumbnailCache } from './src/saves/thumbnail.ts';
+      import { createReportViewHold, encodeReportFrame } from './src/saves/report-frame-encoding.ts';
+      import { createReportFrameRing } from './src/saves/report-frame-ring.ts';
       import { onThreeRender } from './src/three/render-events.ts';
       import { Scene, OrthographicCamera, Color } from 'three';
       import { createRenderer } from './src/three/renderer.ts';
-      Object.assign(window, { captureSaveThumbnail, createSaveThumbnailCache, onThreeRender, createRenderer, Scene, OrthographicCamera, Color });`,
+      Object.assign(window, { captureSaveThumbnail, snapshotReportFrame, encodeReportFrame, createReportViewHold, createReportFrameRing, createSaveThumbnailCache, onThreeRender, createRenderer, Scene, OrthographicCamera, Color });`,
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -15,6 +17,252 @@ const bundle = await build({
   write: false,
   format: 'iife',
   platform: 'browser',
+});
+
+test('encodes a retained frame at its original size after capture', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const result = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 780;
+    canvas.height = 1688;
+    canvas.getContext('2d')!.fillRect(0, 0, canvas.width, canvas.height);
+    const bitmap = await createImageBitmap(canvas);
+    const result = await (
+      window as unknown as {
+        encodeReportFrame(
+          b: ImageBitmap,
+          hold: () => () => void,
+        ): Promise<{ image: string; fallback: boolean } | undefined>;
+      }
+    ).encodeReportFrame(bitmap, () => () => {});
+    const image = result?.image;
+    const decoded = new Image();
+    decoded.src = image ?? '';
+    await decoded.decode();
+    bitmap.close();
+    return { width: decoded.width, height: decoded.height, type: image?.slice(0, 16) };
+  });
+  expect(result).toEqual({ width: 780, height: 1688, type: 'data:image/webp;' });
+});
+
+test('keeps an opaque non-preserved WebGL layer above another canvas', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 180 });
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const pixel = await page.evaluate(async () => {
+    document.body.innerHTML = '';
+    document.body.style.margin = '0';
+    const lower = document.createElement('canvas');
+    lower.width = 320;
+    lower.height = 180;
+    Object.assign(lower.style, { position: 'absolute', inset: '0', zIndex: '0' });
+    const ctx = lower.getContext('2d')!;
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 320, 180);
+    document.body.append(lower);
+    const upper = document.createElement('canvas');
+    upper.width = 320;
+    upper.height = 180;
+    Object.assign(upper.style, { position: 'absolute', inset: '0', zIndex: '1' });
+    document.body.append(upper);
+    const gl = upper.getContext('webgl', { alpha: true, preserveDrawingBuffer: false })!;
+    gl.clearColor(0, 1, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    const bitmap = await (
+      window as unknown as { snapshotReportFrame(): Promise<ImageBitmap | undefined> }
+    ).snapshotReportFrame();
+    if (!bitmap) return undefined;
+    const result = document.createElement('canvas');
+    result.width = bitmap.width;
+    result.height = bitmap.height;
+    const out = result.getContext('2d')!;
+    out.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return Array.from(out.getImageData(100, 50, 1, 1).data);
+  });
+  expect(pixel).toBeDefined();
+  expect(pixel![0]).toBeLessThan(40);
+  expect(pixel![1]).toBeGreaterThan(200);
+});
+
+test('encodes a retained frame when worker support is unavailable', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const result = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 780;
+    canvas.height = 1688;
+    canvas.getContext('2d')!.fillRect(0, 0, canvas.width, canvas.height);
+    const bitmap = await createImageBitmap(canvas);
+    const originalWorker = window.Worker;
+    try {
+      Object.defineProperty(window, 'Worker', { value: undefined, configurable: true });
+      let overlaySeen = false;
+      const observer = new MutationObserver((records) => {
+        if (records.some((record) => record.addedNodes.length > 0)) overlaySeen = true;
+      });
+      observer.observe(document.body, { childList: true });
+      const sdk = window as unknown as {
+        createReportViewHold(b: ImageBitmap): () => () => void;
+        encodeReportFrame(
+          b: ImageBitmap,
+          hold: () => () => void,
+        ): Promise<{ image: string; fallback: boolean } | undefined>;
+      };
+      const result = await sdk.encodeReportFrame(bitmap, sdk.createReportViewHold(bitmap));
+      observer.disconnect();
+      const image = result?.image;
+      const decoded = new Image();
+      decoded.src = image ?? '';
+      await decoded.decode();
+      return { width: decoded.width, height: decoded.height, fallback: result?.fallback, overlaySeen };
+    } finally {
+      Object.defineProperty(window, 'Worker', { value: originalWorker, configurable: true });
+      bitmap.close();
+    }
+  });
+  expect(result).toEqual({ width: 780, height: 1688, fallback: true, overlaySeen: true });
+});
+
+test('shares one correctly placed view hold across fallback encodes', async ({ page }) => {
+  await page.goto('/health');
+  await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+  const result = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 20;
+    canvas.height = 20;
+    const bitmap = await createImageBitmap(canvas);
+    const sdk = window as unknown as { createReportViewHold(b: ImageBitmap): () => () => void };
+    const hold = sdk.createReportViewHold(bitmap);
+    const releaseOne = hold();
+    const releaseTwo = hold();
+    const overlays = () => document.querySelectorAll('[aria-label="Capturing screenshots"]');
+    const item = overlays()[0] as HTMLCanvasElement;
+    const before = {
+      count: overlays().length,
+      left: item.style.left,
+      top: item.style.top,
+      width: item.style.width,
+      height: item.style.height,
+      pointer: item.style.pointerEvents,
+    };
+    releaseOne();
+    const middle = overlays().length;
+    releaseTwo();
+    const after = overlays().length;
+    bitmap.close();
+    return { before, middle, after };
+  });
+  expect(result).toEqual({
+    before: { count: 1, left: '0px', top: '0px', width: '100vw', height: '100vh', pointer: 'auto' },
+    middle: 1,
+    after: 0,
+  });
+});
+
+test.describe('phone report frames', () => {
+  test.use({ deviceScaleFactor: 3 });
+  test('retains and encodes a detailed frame', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/health');
+    await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+    const result = await page.evaluate(async () => {
+      document.body.innerHTML = '';
+      document.body.style.margin = '0';
+      const canvas = document.createElement('canvas');
+      canvas.width = 780;
+      canvas.height = 1688;
+      canvas.style.width = '390px';
+      canvas.style.height = '844px';
+      document.body.append(canvas);
+      const context = canvas.getContext('2d')!;
+      const data = context.createImageData(canvas.width, canvas.height);
+      let seed = 123456789;
+      for (let i = 0; i < data.data.length; i += 4) {
+        seed ^= seed << 13;
+        seed ^= seed >>> 17;
+        seed ^= seed << 5;
+        data.data[i] = seed & 255;
+        data.data[i + 1] = (seed >>> 8) & 255;
+        data.data[i + 2] = (seed >>> 16) & 255;
+        data.data[i + 3] = 255;
+      }
+      context.putImageData(data, 0, 0);
+      const sdk = window as unknown as {
+        snapshotReportFrame(): Promise<ImageBitmap | undefined>;
+        encodeReportFrame(
+          bitmap: ImageBitmap,
+          hold: () => () => void,
+        ): Promise<{ image: string; fallback: boolean } | undefined>;
+      };
+      const bitmap = await sdk.snapshotReportFrame();
+      if (!bitmap) return undefined;
+      const encoded = await sdk.encodeReportFrame(bitmap, () => () => {});
+      bitmap.close();
+      return encoded?.image.length;
+    });
+    expect(result).toBeGreaterThan(196_608);
+    expect(result).toBeLessThanOrEqual(3_145_728);
+  });
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+  ] as const) {
+    test(`snapshots masked ${width}x${height} game at capped DPR`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/health');
+      await page.addScriptTag({ content: bundle.outputFiles[0]!.text });
+      const result = await page.evaluate(
+        async ({ width, height }) => {
+          document.body.innerHTML = '';
+          document.body.style.margin = '0';
+          const canvas = document.createElement('canvas');
+          canvas.width = width * 2;
+          canvas.height = height * 2;
+          canvas.style.width = `${width}px`;
+          canvas.style.height = `${height}px`;
+          const context = canvas.getContext('2d')!;
+          context.fillStyle = 'red';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          document.body.append(canvas);
+          const cover = document.createElement('div');
+          Object.assign(cover.style, {
+            position: 'absolute',
+            left: '0',
+            top: '0',
+            width: '40px',
+            height: '40px',
+            background: 'white',
+          });
+          document.body.append(cover);
+          const bitmap = await (
+            window as unknown as { snapshotReportFrame(): Promise<ImageBitmap | undefined> }
+          ).snapshotReportFrame();
+          if (!bitmap) return undefined;
+          const output = document.createElement('canvas');
+          output.width = bitmap.width;
+          output.height = bitmap.height;
+          const out = output.getContext('2d')!;
+          out.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          return {
+            width: output.width,
+            height: output.height,
+            hidden: Array.from(out.getImageData(10, 10, 1, 1).data),
+            visible: Array.from(out.getImageData(200, 200, 1, 1).data),
+          };
+        },
+        { width, height },
+      );
+      expect(result).toBeDefined();
+      expect(result!.width).toBe(width * 2);
+      expect(result!.height).toBe(height * 2);
+      expect(result!.hidden[0]).toBeLessThan(40);
+      expect(result!.visible[0]).toBeGreaterThan(200);
+    });
+  }
 });
 
 test('captures visible WebGL and 2D layers beneath a transparent overlay', async ({ page }) => {

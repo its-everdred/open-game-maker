@@ -185,109 +185,120 @@ function requireRepairService(c: Parameters<typeof requirePrincipal>[0]): void {
 }
 
 const routes = new Hono<ApiBindings>()
-  .post('/', bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
-    const principal = requirePrincipal(c, ['user']);
-    const deps = c.get('deps');
-    const actor = actorFromPrincipal(principal);
-    if (!context(deps).perUser(actor.userId)) throw new HttpError(429, 'rate_limited');
-    const body = await parseBody(c, CreateReport);
-    const round =
-      body.liveTicket && body.skipRepair === true && !body.error && isReviewAdmin(deps, principal)
-        ? latestRoundForTicket(deps.db, body.gameId, body.liveTicket)
-        : undefined;
-    const liveReview = Boolean(
-      round &&
-      round.verdict === null &&
-      (JSON.parse(round.media) as { kind: string; ref: string }[]).some(
-        (item) => item.kind === 'build' && item.ref === `live-${round.id}`,
-      ),
-    );
-    const game = liveReview ? findGame(deps.db, body.gameId) : findGameForPlay(deps.db, body.gameId, actor);
-    if (liveReview && game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
-    const resource = {
-      gameId: game.id,
-      familyId: game.familyId,
-      ownerId: game.ownerId,
-      visibility: game.visibility,
-      releaseState: game.releaseState,
-      granted: hasGameAccess(deps.db, game.id, actor.userId, actor.capability),
-      gameAccess: getGameAccess(deps.db, game.id, actor.userId),
-    };
-    if (!liveReview) requireAuthorization(authorize(actor, 'game.play', resource));
-    requireAuthorization(authorize(actor, 'report.file'));
-    const canEdit = authorize(actor, 'game.edit', resource).ok;
-    if (canEdit && actor.userId === game.ownerId && !body.skipRepair) {
-      if (principal.capability !== 'creator' || principal.platformRole === 'qa') throw new HttpError(403, 'forbidden');
-      if (!c.get('agentAuthenticated')) throw new HttpError(401, 'fresh_sign_in_required');
-    }
-
-    const probe = isEnergyProbe(c, principal.userId);
-    const probeId = probe ? c.req.header('x-ogm-qa-energy-probe') : undefined;
-    if (probe && activeEnergyProbe(deps.db)?.id !== probeId) throw new HttpError(409, 'qa_energy_probe_stale');
-    if (
-      probe &&
-      (!probeId ||
-        !z.uuid().safeParse(probeId).success ||
-        game.ownerId !== principal.userId ||
-        body.text !== `qa-energy-probe:${probeId}` ||
-        body.error?.type !== 'QaEnergyProbe' ||
-        body.error.frames.length !== 1 ||
-        body.error.frames[0]?.file !== `/g/${game.id}/qa/probe-${probeId}.js`)
-    ) {
-      throw new HttpError(400, 'qa_energy_probe_invalid');
-    }
-    try {
-      // A client-supplied bundleKey is ignored: bundles arrive through POST /:id/bundle only.
-      const intake = recordReport(deps, {
-        body: { ...body, bundleKey: undefined },
-        reporterId: actor.userId,
-        ...(canEdit ? {} : { approval: { reporterType: actor.capability } }),
-        now: new Date(),
-        ...(!probe &&
-        canEdit &&
-        actor.userId === game.ownerId &&
-        actor.userId === deps.config.instanceOwnerId &&
-        principal.capability === 'creator' &&
-        principal.platformRole !== 'qa' &&
-        c.get('agentAuthenticated')
-          ? { qaOrigin: deps.config.appOrigin }
-          : {}),
-      });
-      const { report, signature: sig } = intake;
-      if (probe && report.route !== 'game_repair') throw new HttpError(409, 'qa_energy_probe_wrong_route');
-      const response: CreateReportResponse = {
-        reportId: report.id,
-        signature: sig.signature,
-        route: report.route,
-        ...(report.capturesJson && body.captures && report.capturesJson === JSON.stringify(body.captures)
-          ? { capturesStored: body.captures.length }
-          : {}),
+  .post(
+    '/',
+    async (c, next) => {
+      const principal = requirePrincipal(c, ['user']);
+      const deps = c.get('deps');
+      const actor = actorFromPrincipal(principal);
+      if (!context(deps).perUser(actor.userId)) throw new HttpError(429, 'rate_limited');
+      await next();
+    },
+    bodyLimit({ maxSize: 10 * 1024 * 1024 }),
+    async (c) => {
+      const principal = requirePrincipal(c, ['user']);
+      const deps = c.get('deps');
+      const actor = actorFromPrincipal(principal);
+      const body = await parseBody(c, CreateReport);
+      const round =
+        body.liveTicket && body.skipRepair === true && !body.error && isReviewAdmin(deps, principal)
+          ? latestRoundForTicket(deps.db, body.gameId, body.liveTicket)
+          : undefined;
+      const liveReview = Boolean(
+        round &&
+        round.verdict === null &&
+        (JSON.parse(round.media) as { kind: string; ref: string }[]).some(
+          (item) => item.kind === 'build' && item.ref === `live-${round.id}`,
+        ),
+      );
+      const game = liveReview ? findGame(deps.db, body.gameId) : findGameForPlay(deps.db, body.gameId, actor);
+      if (liveReview && game.delistedAt !== null) throw new HttpError(404, 'game_not_found');
+      const resource = {
+        gameId: game.id,
+        familyId: game.familyId,
+        ownerId: game.ownerId,
+        visibility: game.visibility,
+        releaseState: game.releaseState,
+        granted: hasGameAccess(deps.db, game.id, actor.userId, actor.capability),
+        gameAccess: getGameAccess(deps.db, game.id, actor.userId),
       };
-      if (intake.duplicate) {
-        if (report.jobId) response.jobId = report.jobId;
+      if (!liveReview) requireAuthorization(authorize(actor, 'game.play', resource));
+      requireAuthorization(authorize(actor, 'report.file'));
+      const canEdit = authorize(actor, 'game.edit', resource).ok;
+      if (canEdit && actor.userId === game.ownerId && !body.skipRepair) {
+        if (principal.capability !== 'creator' || principal.platformRole === 'qa')
+          throw new HttpError(403, 'forbidden');
+        if (!c.get('agentAuthenticated')) throw new HttpError(401, 'fresh_sign_in_required');
+      }
+
+      const probe = isEnergyProbe(c, principal.userId);
+      const probeId = probe ? c.req.header('x-ogm-qa-energy-probe') : undefined;
+      if (probe && activeEnergyProbe(deps.db)?.id !== probeId) throw new HttpError(409, 'qa_energy_probe_stale');
+      if (
+        probe &&
+        (!probeId ||
+          !z.uuid().safeParse(probeId).success ||
+          game.ownerId !== principal.userId ||
+          body.text !== `qa-energy-probe:${probeId}` ||
+          body.error?.type !== 'QaEnergyProbe' ||
+          body.error.frames.length !== 1 ||
+          body.error.frames[0]?.file !== `/g/${game.id}/qa/probe-${probeId}.js`)
+      ) {
+        throw new HttpError(400, 'qa_energy_probe_invalid');
+      }
+      try {
+        // A client-supplied bundleKey is ignored: bundles arrive through POST /:id/bundle only.
+        const intake = recordReport(deps, {
+          body: { ...body, bundleKey: undefined },
+          reporterId: actor.userId,
+          ...(canEdit ? {} : { approval: { reporterType: actor.capability } }),
+          now: new Date(),
+          ...(!probe &&
+          canEdit &&
+          actor.userId === game.ownerId &&
+          actor.userId === deps.config.instanceOwnerId &&
+          principal.capability === 'creator' &&
+          principal.platformRole !== 'qa' &&
+          c.get('agentAuthenticated')
+            ? { qaOrigin: deps.config.appOrigin }
+            : {}),
+        });
+        const { report, signature: sig } = intake;
+        if (probe && report.route !== 'game_repair') throw new HttpError(409, 'qa_energy_probe_wrong_route');
+        const response: CreateReportResponse = {
+          reportId: report.id,
+          signature: sig.signature,
+          route: report.route,
+          ...(report.capturesJson && body.captures && report.capturesJson === JSON.stringify(body.captures)
+            ? { capturesStored: body.captures.length }
+            : {}),
+        };
+        if (intake.duplicate) {
+          if (report.jobId) response.jobId = report.jobId;
+          return c.json(response, 201);
+        }
+        if (report.route === 'game_repair') {
+          if (canEdit && actor.userId === game.ownerId && !body.skipRepair) {
+            Object.assign(response, await routeRepair(deps, intake, game, probe));
+          } else {
+            setReportRoute(deps.db, report.id, 'stored');
+            response.route = 'stored';
+          }
+        } else if (report.route === 'platform' && body.error && claimPlatformFiling(deps.db, sig.signature)) {
+          try {
+            const { ref } = await context(deps).issueWriter.file(platformIssue(deps, intake, body.error));
+            setPlatformRef(deps.db, sig.signature, ref);
+          } catch (error) {
+            releasePlatformFiling(deps.db, sig.signature);
+            deps.log({ event: 'report-platform-issue-failed', reportId: report.id, error: String(error) });
+          }
+        }
         return c.json(response, 201);
+      } finally {
+        if (probeId) cleanupEnergyProbeReport(deps.db, probeId);
       }
-      if (report.route === 'game_repair') {
-        if (canEdit && actor.userId === game.ownerId && !body.skipRepair) {
-          Object.assign(response, await routeRepair(deps, intake, game, probe));
-        } else {
-          setReportRoute(deps.db, report.id, 'stored');
-          response.route = 'stored';
-        }
-      } else if (report.route === 'platform' && body.error && claimPlatformFiling(deps.db, sig.signature)) {
-        try {
-          const { ref } = await context(deps).issueWriter.file(platformIssue(deps, intake, body.error));
-          setPlatformRef(deps.db, sig.signature, ref);
-        } catch (error) {
-          releasePlatformFiling(deps.db, sig.signature);
-          deps.log({ event: 'report-platform-issue-failed', reportId: report.id, error: String(error) });
-        }
-      }
-      return c.json(response, 201);
-    } finally {
-      if (probeId) cleanupEnergyProbeReport(deps.db, probeId);
-    }
-  })
+    },
+  )
   .get('/', (c) => {
     const principal = requirePrincipal(c, ['user']);
     const deps = c.get('deps');

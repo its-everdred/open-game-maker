@@ -130,7 +130,7 @@ describe('player report approval', () => {
 
   it('delivers recent player captures to the repair chat only after approval', async () => {
     const { fileWithBundle, answer, deps } = await setup();
-    const bytes = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#345678' } })
+    const bytes = await sharp({ create: { width: 390, height: 844, channels: 3, background: '#345678' } })
       .webp()
       .toBuffer();
     const image = `data:image/webp;base64,${bytes.toString('base64')}`;
@@ -186,7 +186,7 @@ describe('player report approval', () => {
 
   it('does not deliver images larger than an SDK capture', async () => {
     const { fileWithBundle, answer, deps } = await setup();
-    const oversize = await sharp({ create: { width: 161, height: 91, channels: 3, background: '#345678' } })
+    const oversize = await sharp({ create: { width: 3073, height: 91, channels: 3, background: '#345678' } })
       .webp()
       .toBuffer();
     const valid = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#345678' } })

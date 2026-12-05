@@ -298,9 +298,9 @@ async function main(): Promise<number> {
           if (
             result.status === 75 &&
             !result.error &&
-            failures.includes('inconclusive: host frame control failed or fell below 20 fps') &&
+            failures.some((failure) => String(failure).startsWith('inconclusive: host frame ')) &&
             failures.every((failure) =>
-              /^(?:inconclusive: host frame control failed or fell below 20 fps|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
+              /^(?:inconclusive: host frame control failed or fell below 20 fps|inconclusive: host frame starvation \(game \d+ frames in 3 s\)|game did not reach a ready first frame|locator\.tap: Timeout \d+ms exceeded\.?|browser (?:context )?did not close)$/u.test(
                 String(failure),
               ),
             )

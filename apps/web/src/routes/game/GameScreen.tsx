@@ -1016,7 +1016,7 @@ export function GameScreen({
       [10_000, '−10 s'],
     ] as const;
     const images = await Promise.all(requests.map(([offsetMs]) => frame.captureStill(offsetMs)));
-    return requests.flatMap((request, index) => (images[index] ? [{ label: request[1], image: images[index]! }] : []));
+    return requests.flatMap((request, index) => (images[index] ? [{ label: request[1], ...images[index]! }] : []));
   }, []);
   const captureBugReplay = useCallback(
     async (): Promise<BugReplay | undefined> => frameRef.current?.captureReplay?.(),

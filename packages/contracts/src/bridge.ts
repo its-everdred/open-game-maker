@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 import { loadPhaseSchema, tierSchema } from './assets.js';
 import { GameFault } from './telemetry.js';
+import { REPORT_CAPTURE_MAX_CHARS } from './reports.js';
+export { REPORT_CAPTURE_MAX_CHARS, REPORT_CAPTURE_MAX_DIMENSION } from './reports.js';
 import { gameManifestSchema, poseSchema, targetRefSchema } from './game.js';
 import { actionFrameSchema, controlsLayoutSchema, insetsSchema, MAX_PLAYERS } from './input.js';
 import {
@@ -324,6 +326,7 @@ export const gameToHostSchema = z
         manifest: readyManifestSchema,
         marks: z.array(z.tuple([z.string(), z.number()])),
         firstFrameSignal: z.boolean().optional(),
+        reportCaptureAsync: z.boolean().optional(),
         startupHold: z.boolean().optional(),
       }),
     ),
@@ -410,8 +413,13 @@ export const gameToHostSchema = z
     envelope(
       'capture.frame',
       z.looseObject({
-        image: webpData.optional(),
+        image: z
+          .string()
+          .max(REPORT_CAPTURE_MAX_CHARS)
+          .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/u)
+          .optional(),
         capturedAt: z.number().nonnegative().optional(),
+        fallback: z.boolean().optional(),
       }),
     ),
     envelope(

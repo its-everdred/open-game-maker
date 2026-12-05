@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 import { Id, IsoTime } from './api.js';
 
+/** A report frame stays below the bridge message limit, including its envelope. */
+export const REPORT_CAPTURE_MAX_CHARS = 3_145_728;
+export const REPORT_CAPTURE_MAX_DIMENSION = 3072;
+
 export const ReportFrame = z.object({
   file: z.string().max(300),
   line: z.number().int(),
@@ -32,9 +36,10 @@ const reportFields = z.object({
     .array(
       z.object({
         label: z.string().min(1).max(32),
+        fallback: z.boolean().optional(),
         image: z
           .string()
-          .max(32768)
+          .max(REPORT_CAPTURE_MAX_CHARS)
           .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/u),
       }),
     )

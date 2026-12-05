@@ -11,10 +11,27 @@ import { setPlayerCatalogue } from '../src/games/player-catalogue.js';
 type Created = { reportId: string; signature: string; route: string; jobId?: string; pendingBudget?: true };
 
 describe('POST /api/v1/reports', () => {
+  it('rejects an unauthenticated streaming request before reading its body', async () => {
+    const { app } = await reportsApp();
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(1024));
+      },
+    });
+    const request = new Request('http://localhost/api/v1/reports', {
+      method: 'POST',
+      body,
+      duplex: 'half',
+      headers: { 'content-type': 'application/json' },
+    } as RequestInit);
+    const response = await app.request(request);
+    expect(response.status).toBe(401);
+    expect(request.bodyUsed).toBe(false);
+  });
   it('stores recent screenshots privately for report readback', async () => {
     const { app, deps, post } = await reportsApp();
     const captures = [
-      { label: 'Now', image: 'data:image/webp;base64,YWJj' },
+      { label: 'Now', image: 'data:image/webp;base64,YWJj', fallback: true },
       { label: '−5 s', image: 'data:image/webp;base64,ZGVm' },
       { label: '−10 s', image: 'data:image/webp;base64,Z2hp' },
     ];

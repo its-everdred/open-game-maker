@@ -143,15 +143,17 @@ export class HostBridge {
   }
 
   /** Older and non-SDK games simply produce no still; bug reporting continues with diagnostics only. */
-  async captureStill(offsetMs: 0 | 5_000 | 10_000): Promise<string | undefined> {
+  async captureStill(offsetMs: 0 | 5_000 | 10_000): Promise<{ image: string; fallback?: boolean } | undefined> {
     if (!this.readyPayload) return undefined;
     const parsed = hostToGameSchema.safeParse({ v: 1, id: this.nextId(), t: 'capture.still', payload: { offsetMs } });
     if (!parsed.success) throw new TypeError('invalid capture.still payload');
     try {
-      const reply = await this.transport.request<Envelope<string, unknown>>(parsed.data, 500);
+      const timeout = this.readyPayload.reportCaptureAsync === true ? 55_000 : 500;
+      const reply = await this.transport.request<Envelope<string, unknown>>(parsed.data, timeout);
       const result = gameToHostSchema.safeParse(reply);
       if (!result.success || result.data.t !== 'capture.frame') return undefined;
-      return result.data.payload.image;
+      const { image, fallback } = result.data.payload;
+      return image ? { image, ...(fallback ? { fallback: true } : {}) } : undefined;
     } catch {
       return undefined;
     }

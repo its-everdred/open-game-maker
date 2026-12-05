@@ -17,6 +17,7 @@ import '../../../apps/web/src/routes/game/game-prototype.css';
 const query = new URLSearchParams(location.search);
 /* The local build's URL: its origin stands in for the games origin and its query goes on to the game. */
 const games = new URL(query.get('games')!);
+const build = query.get('published') === '1' ? 'published' : 'test';
 const replayEnabled = games.searchParams.get('replay') === '1';
 
 type ReplayFrameBridge = {
@@ -39,7 +40,7 @@ const frame = createGameFrame({
   gamesOrigin: games.origin,
   gameId: 'local',
   buildId: 'local',
-  build: 'test',
+  build,
   params: { ...Object.fromEntries(games.searchParams), capture: '1', tier: query.get('tier') ?? 'mobile' },
   mode: 'play',
   playerIndex: 0,
