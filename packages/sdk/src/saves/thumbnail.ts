@@ -253,7 +253,8 @@ function pseudoCovers(): Bounds[] | undefined {
   return covers;
 }
 
-/** Bound CSS shadow offsets, spread and blur conservatively on every side. */
+/** Bound CSS shadow offsets, spread and blur conservatively on every side.
+ * A blur radius B is a Gaussian with sigma B/2, invisible past 3 sigma (1.5B); 2B leaves headroom. */
 function paintMargin(style: CSSStyleDeclaration): number {
   let margin =
     style.outlineStyle && style.outlineStyle !== 'none'
@@ -262,8 +263,10 @@ function paintMargin(style: CSSStyleDeclaration): number {
       : 0;
   for (const shadows of [style.boxShadow, style.textShadow]) {
     for (const shadow of shadows.split(/,(?![^()]*\))/u)) {
-      const lengths = Array.from(shadow.matchAll(/(-?\d+(?:\.\d+)?)px/gu), (match) => Math.abs(Number(match[1])));
-      margin = Math.max(margin, (lengths[0] ?? 0) + (lengths[1] ?? 0) + 8 * (lengths[2] ?? 0) + (lengths[3] ?? 0));
+      const lengths = Array.from(shadow.matchAll(/(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)px/giu), (match) =>
+        Math.abs(Number(match[1])),
+      );
+      margin = Math.max(margin, (lengths[0] ?? 0) + (lengths[1] ?? 0) + 2 * (lengths[2] ?? 0) + (lengths[3] ?? 0));
     }
   }
   return margin;
