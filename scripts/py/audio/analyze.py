@@ -339,9 +339,10 @@ def _died(exitcode) -> str:
     return f"worker exited with code {exitcode}"
 
 
-def _kill_tree(pid):
-    """Kill a worker and every process under it (the ffmpeg/ffprobe it started). Workers stay in the caller's process
-    group, so whoever stops the run by group still reaches them; the tree is read from /proc (Linux)."""
+def _kill_tree(*pids):
+    """Kill workers and every process under them (the ffmpeg/ffprobe they started), from one /proc snapshot (Linux) so
+    the pool cannot reap a worker and orphan its children midway. Workers stay in the caller's process group, so
+    whoever stops the run by group still reaches them."""
     children = collections.defaultdict(list)
     for stat in Path("/proc").glob("[0-9]*/stat"):
         try:
@@ -349,7 +350,7 @@ def _kill_tree(pid):
         except (OSError, IndexError):
             continue
         children[int(fields[1])].append(int(stat.parent.name))
-    tree, i = [pid], 0
+    tree, i = list(pids), 0
     while i < len(tree):
         tree += children.get(tree[i], [])
         i += 1
@@ -385,7 +386,8 @@ def _isolated(worker, job, timeout: float) -> dict:
             return _failed(job, _died(proc.exitcode))
     finally:
         proc.join(10)  # a child that answered exits at once; one that did not is stuck
-        _kill_tree(proc.pid)
+        if proc.exitcode is None:  # not yet reaped, so the pid is still this child's
+            _kill_tree(proc.pid)
         proc.join()
         recv.close()
 
@@ -433,8 +435,7 @@ def run_jobs(jobs, worker, workers: int, timeout: float):
                 clean = True
         finally:
             if not clean:  # a worker may be stuck or dead, and shutdown would wait on it, so kill them all
-                for proc in list((pool._processes or {}).values()):
-                    _kill_tree(proc.pid)
+                _kill_tree(*[proc.pid for proc in list((pool._processes or {}).values()) if proc.exitcode is None])
             pool.shutdown(wait=True, cancel_futures=True)
         for job in suspects:
             yield _isolated(worker, job, timeout)
