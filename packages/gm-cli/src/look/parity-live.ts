@@ -1,8 +1,27 @@
 import type { Rect } from './score.js';
 
 type Browser = Awaited<ReturnType<typeof import('@ogm/gm-verify').launchWebkit>>;
+type Page = Awaited<ReturnType<Awaited<ReturnType<Browser['newContext']>>['newPage']>>;
 
-/** Capture the player-visible shell while reading part coordinates from its game frame. */
+/** gm-verify's bundled real-app capture of the host pause menu (`app-capture/host-pause.ts`). */
+type HostPause = {
+  readHostPauseParts(page: Page): Promise<Record<string, Rect>>;
+  captureHostPause(
+    browser: Browser,
+    options: { dist: string; width: number; height: number; scenario: string | undefined },
+  ): Promise<{ image: Buffer; parts: Record<string, Rect>; errors: string[] }>;
+};
+
+export async function hostPause(): Promise<HostPause> {
+  /* The bundle ships without declarations; the specifier is resolved at run time so the type above stands in. */
+  const specifier: string = import.meta.resolve('@ogm/gm-verify/app-capture/host-pause');
+  return (await import(specifier)) as HostPause;
+}
+
+/**
+ * Capture the player-visible shell while reading part coordinates from its game frame, or, for a screen the host draws
+ * (`pause`), from the shell's own pause menu.
+ */
 export async function captureLive(
   browser: Browser,
   url: string,
@@ -12,6 +31,7 @@ export async function captureLive(
   storageState?: string,
   build?: string,
   head?: string,
+  host?: 'pause',
 ): Promise<{ image: Buffer; parts: Record<string, Rect>; buildVerified: boolean }> {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -101,6 +121,12 @@ export async function captureLive(
       };
     });
     if (scenario && result.scenario !== scenario) throw new Error(`scenario ${scenario} did not start`);
+    if (host === 'pause')
+      return {
+        parts: await (await hostPause()).readHostPauseParts(page),
+        image: await page.screenshot(),
+        buildVerified,
+      };
     const element = await frame.frameElement();
     const bounds = await element.boundingBox();
     if (!bounds || !result.width || !result.height) throw new Error('game frame has no visible bounds');
