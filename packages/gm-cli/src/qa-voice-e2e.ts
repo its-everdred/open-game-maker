@@ -364,6 +364,8 @@ async function dictateOn(
 ): Promise<string> {
   const mic = container.getByRole('button', { name: LABELS.dictate });
   await mic.waitFor({ timeout: 20_000 });
+  // New Game's talk step puts its composer below the fold at phone size; a press off screen never reaches the mic.
+  await mic.scrollIntoViewIfNeeded();
   const composer = container.locator('aiur-composer');
   await composer.evaluate((element) => {
     element.addEventListener('aiur-composer-error', () => element.setAttribute('data-qa-dictation-error', ''));
