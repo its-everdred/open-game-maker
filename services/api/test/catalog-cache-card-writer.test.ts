@@ -73,7 +73,15 @@ it('serves the loaded catalogue while a card writer forces index rebuilds', asyn
     expect(warm).not.toBe('timed out');
     expect((warm as Response).status).toBe(200);
     expect(await (warm as Response).json()).toMatchObject({ generation: 'first' });
-    await vi.waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(2));
+    // A second matching observation starts the rebuild, which never finishes here.
+    await vi.waitFor(async () => {
+      clock += 6000;
+      expect((await identity()).status).toBe(200);
+      expect(mocks.load).toHaveBeenCalledTimes(2);
+    });
+    const during = await within(identity(), 3000);
+    expect(during).not.toBe('timed out');
+    expect(await (during as Response).json()).toMatchObject({ generation: 'first' });
   } finally {
     mocks.load.mockReset();
     rmSync(root, { recursive: true, force: true });
