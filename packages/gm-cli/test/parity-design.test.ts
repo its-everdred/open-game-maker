@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { designUrl, serveDesign } from '../src/look/parity-design.js';
+import { designUrl, designWidth, serveDesign } from '../src/look/parity-design.js';
 
 it('serves workspace artboards and the assets mount, while blocking other symlinks', async () => {
   const temp = mkdtempSync(join(tmpdir(), 'parity-design-'));
@@ -29,4 +29,13 @@ it('serves workspace artboards and the assets mount, while blocking other symlin
     await server.close();
     rmSync(temp, { recursive: true, force: true });
   }
+});
+
+it('reads the fixed width an artboard is drawn for, so other viewports are not-designed rather than failed', () => {
+  /* Blobs' portrait select artboard: a landscape capture of it can never match. */
+  expect(designWidth('<meta charset="utf-8">\n<meta name="viewport" content="width=390, initial-scale=1">')).toBe(390);
+  expect(designWidth(`<meta content='width=844' name=viewport>`)).toBe(844);
+  /* Responsive sources define every viewport. */
+  expect(designWidth('<meta name="viewport" content="width=device-width, initial-scale=1">')).toBeNull();
+  expect(designWidth('<style>body{min-width:390px}</style><div data-part="board"></div>')).toBeNull();
 });

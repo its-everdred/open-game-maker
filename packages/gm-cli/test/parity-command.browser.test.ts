@@ -24,7 +24,7 @@ it('writes a measured failing report and labelled sheet through the CLI', async 
     writeFileSync(join(game, 'gm.manifest.json'), JSON.stringify({ id: 'demo' }));
     writeFileSync(
       join(game, 'board.html'),
-      '<style>body{margin:0;background:red}div{width:40px;height:40px}</style><div data-part="board"></div>',
+      '<meta name="viewport" content="width=390"><style>body{margin:0;background:red}div{width:40px;height:40px}</style><div data-part="board"></div>',
     );
     await sharp({ create: { width: 390, height: 844, channels: 3, background: 'red' } })
       .png()
@@ -66,7 +66,7 @@ it('writes a measured failing report and labelled sheet through the CLI', async 
         '--dist',
         dist,
         '--sizes',
-        '390x844',
+        '390x844,844x390',
         '--out',
         'shots/parity',
       ],
@@ -83,7 +83,11 @@ it('writes a measured failing report and labelled sheet through the CLI', async 
       screen: 'board',
       pass: false,
       frames: [{ parts: { board: { pass: false } }, sheet: 'parity-board-390x844.png' }],
+      /* The artboard is drawn 390 wide: landscape is reported, not captured or failed. */
+      notDesigned: ['844x390'],
     });
+    expect(report.frames).toHaveLength(1);
+    expect(run.out.join('\n')).toContain('not-designed: 844x390');
     expect((await sharp(join(out, report.frames[0].sheet)).metadata()).width).toBe(1170);
   } finally {
     rmSync(root, { recursive: true, force: true });

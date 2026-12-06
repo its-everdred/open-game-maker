@@ -20,7 +20,7 @@ import { SCENARIO_NAME } from '@ogm/contracts';
 import { EXIT, UsageError, type GmCommand } from '../../command.js';
 import { workspaceRoot } from '../../outbox.js';
 import { reviewScreens, SCREEN } from '../../look/screens.js';
-import { captureDesign, designFile, designUrl, serveDesign } from '../../look/parity-design.js';
+import { captureDesign, designFile, designUrl, designWidth, serveDesign } from '../../look/parity-design.js';
 import { captureLive, hostPause } from '../../look/parity-live.js';
 import { scoreParityFrame, type ParityReport } from '../../look/parity-parts.js';
 import { image } from '../../look/score.js';
@@ -169,11 +169,20 @@ export const command: GmCommand = {
         }
         browser = await verify.launchWebkit();
         const frames: ParityReport['frames'] = [];
+        const notDesigned: string[] = [];
+        /* One clock for both sides, so the design and the game show the same time and animation frame. */
+        const clock = { time: Date.now(), ms: entry.settleMs ?? 0 };
+        const drawnWidth = designWidth(readFileSync(source, 'utf8'));
         const assets: Record<string, string> = Object.create(null) as Record<string, string>;
         let assetsVerified = true,
           buildVerified = true;
         for (const { width, height } of sizes) {
-          const mock = await captureDesign(browser, design, width, height, entry.host !== 'pause');
+          /* A fixed-width artboard says nothing about other viewports: report them, never fail them. */
+          if (drawnWidth !== null && drawnWidth !== width) {
+            notDesigned.push(`${width}x${height}`);
+            continue;
+          }
+          const mock = await captureDesign(browser, design, width, height, entry.host !== 'pause', clock);
           let actual: Awaited<ReturnType<typeof captureLive>>;
           if (entry.host === 'pause' && localDist) {
             const paused = await (
@@ -192,7 +201,8 @@ export const command: GmCommand = {
               typeof flags.build === 'string' ? flags.build : undefined,
               head,
               entry.host,
-              entry.settleMs,
+              clock.ms,
+              clock.time,
             );
           assetsVerified &&= mock.assetsVerified;
           for (const error of mock.errors) errors.add(error);
@@ -257,6 +267,7 @@ export const command: GmCommand = {
           cleanHead(root) !== head ||
           !decisionsAtHead(root, game);
         if (changed) errors.add('source or decisions changed during capture');
+        if (!frames.length) errors.add(`design source is drawn ${drawnWidth} px wide; no requested viewport matches`);
         const report: ParityReport = {
           version: 1,
           game: slug,
@@ -270,7 +281,8 @@ export const command: GmCommand = {
           buildVerified,
           errors: [...errors],
           frames,
-          pass: !changed && assetsVerified && buildVerified && frames.every((frame) => frame.pass),
+          notDesigned,
+          pass: !changed && assetsVerified && buildVerified && frames.length > 0 && frames.every((frame) => frame.pass),
         };
         writeFileSync(join(stage, 'parity.json'), JSON.stringify(report, null, 2) + '\n');
         if (requestedOut !== out) {
@@ -288,7 +300,7 @@ export const command: GmCommand = {
         renameSync(join(stage, 'parity.json'), join(out, 'parity.json'));
         published = true;
         ctx.out(
-          `parity ${report.pass ? 'pass' : 'fail'}: ${join(requestedOut, 'parity.json')}${changed ? ' (source or tracked files changed)' : ''}${!buildVerified ? ' (build could not be verified against HEAD)' : ''}${!assetsVerified ? ' (design assets could not be verified)' : ''}`,
+          `parity ${report.pass ? 'pass' : 'fail'}: ${join(requestedOut, 'parity.json')}${notDesigned.length ? ` (not-designed: ${notDesigned.join(', ')})` : ''}${changed ? ' (source or tracked files changed)' : ''}${!buildVerified ? ' (build could not be verified against HEAD)' : ''}${!assetsVerified ? ' (design assets could not be verified)' : ''}`,
         );
         return report.pass ? EXIT.ok : EXIT.failed;
       } finally {

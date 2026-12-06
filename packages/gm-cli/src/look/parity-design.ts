@@ -74,10 +74,39 @@ export function designUrl(server: string, root: string, source: string): string 
   return new URL(rel.split(sep).map(encodeURIComponent).join('/'), server).href;
 }
 
-/** Artboard annotations are unique, visible CSS-pixel boxes. */
-export function designParts(): Record<string, Rect> {
+/**
+ * The width a design source is drawn for: an artboard names its fixed width in its viewport meta
+ * (`<meta name="viewport" content="width=390">`), one file per orientation. A source without one, or with
+ * `width=device-width`, is responsive and defines every viewport (null).
+ */
+export function designWidth(html: string): number | null {
+  for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
+    if (!/\bname\s*=\s*["']?viewport\b/i.test(tag)) continue;
+    const content = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+    const width = /(?:^|[,;\s])width\s*=\s*(\d+)\b/i.exec(content?.[1] ?? content?.[2] ?? '');
+    return width ? Number(width[1]) : null;
+  }
+  return null;
+}
+
+/**
+ * Stop every CSS and Web Animation at `ms` of its own time: looping ones (idle sprites, pulses) are seeked there and
+ * paused, finite ones (entrances) rest at their end. Run on both the design and the live game so they show one frame.
+ */
+export function freezeAnimations(ms: number): void {
+  for (const animation of document.getAnimations()) {
+    if (animation.effect?.getComputedTiming().iterations === Infinity) {
+      animation.pause();
+      animation.currentTime = ms;
+    } else animation.finish();
+  }
+}
+
+/** Artboard annotations are unique, visible CSS-pixel boxes. Parts inside the host layer are the host's, not the game's. */
+export function designParts(skipHost = false): Record<string, Rect> {
   const parts: Record<string, Rect> = Object.create(null) as Record<string, Rect>;
   for (const element of document.querySelectorAll('[data-part]')) {
+    if (skipHost && element.closest('[data-host]')) continue;
     const name = element.getAttribute('data-part')?.trim();
     if (!name || Object.hasOwn(parts, name)) throw new Error(`empty or duplicate data-part: ${name ?? ''}`);
     const box = element.getBoundingClientRect();
@@ -88,7 +117,9 @@ export function designParts(): Record<string, Rect> {
 
 /**
  * Render the artboard at a fixed CSS-pixel viewport with WebKit. `game` is the same still with the artboard's drawing of
- * the OGM host layer (`data-host` elements) hidden, unless `hideHost` is false because the host is the screen itself.
+ * the OGM host layer (`data-host` elements and everything inside them) hidden, unless `hideHost` is false because the
+ * host is the screen itself. The page runs on a paused clock at `clock.time`, advanced by `clock.ms` as the live game's
+ * is after its first frame, with its animations frozen at that time.
  */
 export async function captureDesign(
   browser: Awaited<ReturnType<typeof import('@ogm/gm-verify').launchWebkit>>,
@@ -96,6 +127,7 @@ export async function captureDesign(
   width: number,
   height: number,
   hideHost = true,
+  clock = { time: Date.now(), ms: 0 },
 ): Promise<{
   image: Buffer;
   game: Buffer;
@@ -106,6 +138,8 @@ export async function captureDesign(
 }> {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   try {
+    await context.clock.install({ time: clock.time });
+    await context.clock.pauseAt(clock.time);
     const errors = new Set<string>();
     await context.route('**/*', async (route) => {
       const target = new URL(route.request().url());
@@ -161,11 +195,14 @@ export async function captureDesign(
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
-    const parts = await page.evaluate(designParts);
+    if (clock.ms > 0) await page.clock.runFor(clock.ms);
+    await page.evaluate(freezeAnimations, clock.ms);
+    const parts = await page.evaluate(designParts, hideHost);
     const image = await page.screenshot();
     let game = image;
     if (hideHost && (await page.locator('[data-host]').count())) {
-      await page.addStyleTag({ content: '[data-host] { visibility: hidden !important }' });
+      /* A child that sets its own visibility would otherwise show through a hidden host wrapper. */
+      await page.addStyleTag({ content: '[data-host], [data-host] * { visibility: hidden !important }' });
       game = await page.screenshot();
     }
     await Promise.all(pending);
