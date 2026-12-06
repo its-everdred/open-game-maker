@@ -52,7 +52,20 @@ export function buildFingerprint(dist: string): string {
   return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
 }
 
-/** Rebuild at HEAD into scratch and require the supplied dist to contain exactly those bytes. */
+const LISTED = 10;
+
+/**
+ * Every file the isolated build wrote must be in the dist with the same bytes. Files only in the dist pass: they come
+ * from the game's pre/post build scripts, whose inputs git doesn't hold, so a scratch copy of HEAD can't produce them.
+ */
+function differingPaths(built: string, dist: string): string[] {
+  const expected = files(built);
+  if (!expected.length) throw new Error('empty build');
+  const actual = new Map(files(dist));
+  return expected.filter(([name, digest]) => actual.get(name) !== digest).map(([name]) => name);
+}
+
+/** Rebuild at HEAD into scratch and require the supplied dist to hold every file it built, byte for byte. */
 export function verifyLocalBuild(
   root: string,
   game: string,
@@ -94,18 +107,23 @@ export function verifyLocalBuild(
       timeout: 600_000,
     });
     step = 'isolated game build';
-    execFileSync('pnpm', ['run', 'build', '--outDir', output], {
+    /* Pre/post scripts stage inputs git doesn't hold (Blobs' prebuild copies blob-store art and builds the asset
+       library into public/, 400s+ on a loaded host), so HEAD can't reproduce them; the comparison skips their outputs. */
+    execFileSync('pnpm', ['--config.enable-pre-post-scripts=false', 'run', 'build', '--outDir', output], {
       ...captured,
       cwd: join(source, gamePath),
       timeout: 600_000,
     });
     if (cleanHead(root) !== head) return { fingerprint: null, error: 'source changed during rebuild' };
     step = 'build fingerprint';
-    const expected = buildFingerprint(output),
-      actual = buildFingerprint(dist);
-    return expected === actual
-      ? { fingerprint: actual }
-      : { fingerprint: null, error: 'dist differs from the isolated build' };
+    const differing = differingPaths(output, dist),
+      fingerprint = buildFingerprint(dist);
+    if (!differing.length) return { fingerprint };
+    const more = differing.length > LISTED ? ` (+${differing.length - LISTED} more)` : '';
+    return {
+      fingerprint: null,
+      error: `dist differs from the isolated build: ${differing.slice(0, LISTED).join(', ')}${more}`,
+    };
   } catch (error) {
     const detail = commandOutput(error);
     return { fingerprint: null, error: detail ? `${step} failed: ${detail}` : `${step} failed` };
