@@ -33,7 +33,8 @@ then measurements, then the model** (`docs/research/asset-searchability-2026-11-
 folder are free and a CLAP pass is the slowest step in the run.
 
 1. `analyze.py` writes one sidecar per file: name tags (`names_for`), measurements, a CLAP embedding, a waveform and a
-   two-second OGG clip. It skips a file whose sidecar already matches its sha256.
+   two-second OGG clip. It skips a file whose sidecar already matches its sha256. A file whose worker crashes or runs
+   past `--timeout` seconds (default 1800) is reported as `fail` and the run carries on; any fail exits non-zero.
 2. `build_audio_cards.py` scores labels against those embeddings and writes the cards.
 3. `card_coverage.py` reports what the run actually produced, per pack and per field.
 

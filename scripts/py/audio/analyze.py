@@ -1,7 +1,7 @@
 """Analyse every audio file in assets-local/packs once (plan U2/U5): name tags, code facts, vendor tags, a CLAP embedding,
 a waveform preview and a two-second clip.
 
-usage: .venv/bin/python -I analyze.py [--workers N] [--packs DIR] [--only PACK_GLOB] [--limit N] [--refresh]
+usage: .venv/bin/python -I analyze.py [--workers N] [--packs DIR] [--only PACK_GLOB] [--limit N] [--refresh] [--timeout SECS]
 writes, per file, packs/<id>/<ver>/analysis/<path without ext>.analysis.json:
   {"file", "sha256", "bytes", "music", "names": {ucs, group, subkind, terms}, "measure": {audio, sidecar, timing_s},
    "vendor": {...}, "clap": {"model", "windows": [...], "excerpts": [{"name", "start_s", "end_s", "embedding": [512 floats]}]},
@@ -9,9 +9,11 @@ writes, per file, packs/<id>/<ver>/analysis/<path without ext>.analysis.json:
 Labels are not scored here: the card step scores any label set against the stored embeddings, so labels can change without
 re-listening. Re-runs skip files whose sidecar already has the same sha256; `--refresh` re-does them, which is how a run
 adds a newly recorded field to files carded earlier.
-Run with `--limit 20` first: the summary prints what the rest of the run will cost."""
-import argparse, fnmatch, hashlib, json, os, re, struct, subprocess, sys, time
-from multiprocessing import Pool
+Run with `--limit 20` first: the summary prints what the rest of the run will cost.
+A file whose worker crashes or runs past `--timeout` seconds is reported as `fail` and the run goes on with a fresh pool."""
+import argparse, collections, fnmatch, hashlib, json, multiprocessing, os, re, signal, struct, subprocess, sys, time
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -324,6 +326,93 @@ def analyse(job):
     return {"file": str(f), "status": "ok", "secs": res["secs"]}
 
 
+def _failed(job, reason: str) -> dict:
+    return {"file": str(job["file"]), "status": "fail", "error": reason}
+
+
+def _died(exitcode) -> str:
+    if exitcode is not None and exitcode < 0:
+        return f"worker killed by {signal.Signals(-exitcode).name}"
+    return f"worker exited with code {exitcode}"
+
+
+def _isolated_child(worker, job, conn):
+    try:
+        conn.send(worker(job))
+    except Exception as e:
+        conn.send(_failed(job, f"{type(e).__name__}: {e}"[:300]))
+    conn.close()
+
+
+def _isolated(worker, job, timeout: float) -> dict:
+    """Run one job in its own process, so a crash is pinned on this file and its signal can be read."""
+    ctx = multiprocessing.get_context("spawn")
+    recv, send = ctx.Pipe(duplex=False)
+    proc = ctx.Process(target=_isolated_child, args=(worker, job, send))
+    proc.start()
+    send.close()
+    try:
+        if not recv.poll(timeout):
+            proc.kill()
+            proc.join()
+            return _failed(job, f"timed out after {timeout:g} s")
+        try:
+            return recv.recv()
+        except EOFError:
+            proc.join()
+            return _failed(job, _died(proc.exitcode))
+    finally:
+        proc.join()
+        recv.close()
+
+
+def run_jobs(jobs, worker, workers: int, timeout: float):
+    """Yield one result per job, in completion order. Multiprocessing.Pool loses the task of a worker that dies, so its
+    caller waits forever; here a dead worker breaks the pool, every job it had in flight is re-run alone to find the one
+    that crashes, and a job past `timeout` seconds is failed. Either way the rest go on in a fresh pool."""
+    queue = collections.deque(jobs)
+    while queue:
+        pool = ProcessPoolExecutor(workers, max_tasks_per_child=200)
+        running = {}  # future -> (job, submitted at); never more than `workers`, so submitted is close to started
+        suspects, clean = [], False
+        try:
+            while queue or running:
+                while queue and len(running) < workers:
+                    job = queue.popleft()
+                    running[pool.submit(worker, job)] = (job, time.monotonic())
+                first_deadline = min(t for _, t in running.values()) + timeout
+                done, _ = wait(running, timeout=max(0.0, first_deadline - time.monotonic()), return_when=FIRST_COMPLETED)
+                for fut in done:
+                    job, _ = running.pop(fut)
+                    try:
+                        yield fut.result()
+                    except BrokenProcessPool:
+                        suspects.append(job)
+                    except Exception as e:
+                        yield _failed(job, f"{type(e).__name__}: {e}"[:300])
+                if suspects:  # the pool is dead: every job still in it is a suspect too
+                    suspects += [job for job, _ in running.values()]
+                    running.clear()
+                    break
+                now = time.monotonic()
+                late = [fut for fut, (_, t) in running.items() if now - t >= timeout]
+                if late:
+                    for fut in late:
+                        yield _failed(running.pop(fut)[0], f"timed out after {timeout:g} s")
+                    queue.extendleft(reversed([job for job, _ in running.values()]))  # innocent; run them again
+                    running.clear()
+                    break
+            else:  # no break: every job came back from this pool
+                clean = True
+        finally:
+            if not clean:  # a worker may be stuck or dead, and shutdown would wait on it, so kill them all
+                for proc in list((pool._processes or {}).values()):
+                    proc.kill()
+            pool.shutdown(wait=True, cancel_futures=True)
+        for job in suspects:
+            yield _isolated(worker, job, timeout)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=4)
@@ -332,19 +421,19 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--refresh", action="store_true")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--timeout", type=float, default=1800, help="seconds one file may take before it is failed")
     a = ap.parse_args()
     audio_rights.validate_inputs(a.packs, a.only)
     jobs = job_list(a.packs, a.only, a.limit, a.refresh)
     emit({"files": len(jobs), "workers": a.workers}, a.json, summary=True)
     counts = {}
     secs, timed = 0.0, 0
-    with Pool(a.workers, maxtasksperchild=200) as pool:
-        for i, r in enumerate(pool.imap_unordered(analyse, jobs, chunksize=1), 1):
-            counts[r["status"]] = counts.get(r["status"], 0) + 1
-            if r["status"] == "ok":
-                secs, timed = secs + (r.get("secs") or 0.0), timed + 1
-            if r["status"] != "skip":
-                emit({"n": i, **r}, a.json)
+    for i, r in enumerate(run_jobs(jobs, analyse, a.workers, a.timeout), 1):
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+        if r["status"] == "ok":
+            secs, timed = secs + (r.get("secs") or 0.0), timed + 1
+        if r["status"] != "skip":
+            emit({"n": i, **r}, a.json)
     per_file = secs / timed if timed else None
     emit({"done": counts, "calibration": {"files": timed, "secs_per_file": round(per_file, 1) if per_file else None, "projected_hours": project_run_hours(per_file, len(jobs) - timed)}}, a.json, summary=True)
     if counts.get("fail"):

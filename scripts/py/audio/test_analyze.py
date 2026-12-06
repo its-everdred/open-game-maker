@@ -4,6 +4,7 @@ import json
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -222,3 +223,44 @@ def test_audio_rights_refuses_symlinked_card(tmp_path):
     (cards / "alias.card.json").symlink_to(real)
     with pytest.raises(ValueError, match="card symlink"):
         a.audio_rights.source_cards(pack)
+
+
+def _crash_or_hang(job):
+    """A stand-in for analyse: "crash" segfaults its worker the way the numba crash did, "hang" never returns."""
+    import os, resource, signal, time
+    if job["file"] == "crash":
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))  # no core dump to write; keeps the test fast
+        os.kill(os.getpid(), signal.SIGSEGV)
+    if job["file"] == "hang":
+        time.sleep(600)
+    return {"file": job["file"], "status": "ok", "secs": 0.0}
+
+
+def _run(files, timeout=60.0):
+    t0 = time.monotonic()
+    results = {r["file"]: r for r in a.run_jobs([{"file": f} for f in files], _crash_or_hang, workers=2, timeout=timeout)}
+    return results, time.monotonic() - t0
+
+
+def test_a_worker_that_segfaults_fails_its_file_and_the_run_goes_on():
+    """multiprocessing.Pool lost a crashed worker's task and waited forever (#2112); the run must name the file and finish."""
+    results, _ = _run(["a", "crash", "b", "c", "d"])
+    assert set(results) == {"a", "crash", "b", "c", "d"}
+    assert results["crash"]["status"] == "fail" and "SIGSEGV" in results["crash"]["error"]
+    assert all(results[f]["status"] == "ok" for f in "abcd")  # jobs that shared the broken pool are not blamed
+
+
+def test_every_file_crashing_still_ends_the_run():
+    """The 2026-12-05 runs crashed on all 16 files; each must come back as its own fail."""
+    many = list(a.run_jobs([{"file": "crash"}] * 5, _crash_or_hang, workers=2, timeout=60.0))
+    assert len(many) == 5 and all(r["status"] == "fail" for r in many)
+
+
+def test_a_file_past_the_timeout_fails_and_the_rest_finish():
+    """A stuck worker must not stall the run: it is failed after the limit, including when it is the last job left."""
+    results, took = _run(["a", "hang", "b", "c"], timeout=3.0)
+    assert results["hang"]["status"] == "fail" and "timed out" in results["hang"]["error"]
+    assert all(results[f]["status"] == "ok" for f in "abc")
+    assert took < 60
+    results, took = _run(["hang"], timeout=2.0)
+    assert results["hang"]["status"] == "fail" and took < 60
