@@ -56,3 +56,29 @@ it('accepts only a dist that matches a clean source rebuild', () => {
     rmSync(root, { recursive: true, force: true });
   }
 }, 180_000);
+
+it('reports why the offline install failed, so parity.json names the cause', () => {
+  const root = mkdtempSync(join(tmpdir(), 'parity-install-'));
+  try {
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], {
+        cwd: root,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+    mkdirSync(join(root, 'dist'));
+    writeFileSync(join(root, '.gitignore'), 'dist/\n');
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { 'left-pad': '1.3.0' } }));
+    writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages: []\n');
+    writeFileSync(join(root, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\nimporters:\n  .: {}\n");
+    writeFileSync(join(root, 'dist/index.html'), 'built');
+    git('init');
+    git('add', '-A');
+    git('commit', '-m', 'fixture');
+    const { fingerprint, error } = verifyLocalBuild(root, root, join(root, 'dist'), git('rev-parse', 'HEAD'));
+    expect(fingerprint).toBeNull();
+    expect(error).toMatch(/^offline dependency install failed: [\s\S]*ERR_PNPM_OUTDATED_LOCKFILE/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 180_000);
