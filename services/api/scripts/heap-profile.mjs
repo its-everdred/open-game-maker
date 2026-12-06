@@ -192,7 +192,7 @@ const child = spawn(
     join(scriptDir, 'heap-profile-preload.mjs'),
     join(root, 'services/api/dist/main.js'),
   ],
-  { cwd: root, env, stdio: ['ignore', log, log] },
+  { cwd: output, env, stdio: ['ignore', log, log] },
 );
 let aborted;
 let exited = false;
@@ -444,14 +444,14 @@ for (let number = 1; number <= captures; number++) {
       '/proc',
       '--unshare-net',
       '--chdir',
-      root,
+      output,
       '--',
       process.execPath,
       join(scriptDir, 'heap-profile-summary.mjs'),
       join(output, `heap-${number}.heapprofile`),
       join(output, `retainers-${number}.json`),
     ],
-    { cwd: root, env: { PATH: process.env.PATH, HOME: dirs.home, TMPDIR: output }, stdio: 'inherit' },
+    { cwd: output, env: { PATH: process.env.PATH, HOME: dirs.home, TMPDIR: output }, stdio: 'inherit' },
   );
   const guard = setInterval(async () => {
     const memory = await readFile('/proc/meminfo', 'utf8').catch(() => '');
